@@ -8,6 +8,7 @@ import type { Amount } from '@/lib/engine/app-read.mjs';
 import type { SalesRead } from '@/lib/engine/sales.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { FeedWhen } from '../log/log-client';
+import { AgentsOlder } from '@/app/agents-older';
 import { useAppRead, type AppRead } from './app-read';
 import { money, odoo } from './figures';
 import { metaAds } from './spend';
@@ -54,6 +55,7 @@ export function Campaigns({company,period,spend,sales}:{company:string,period:Pe
  return <section className="panel camps" aria-labelledby={`${id}-h`} aria-busy={reading}>
   <div className="panel__h"><h2 id={`${id}-h`}>{t('numbersCampaigns')}</h2></div>
   {read===null?<p className="camps__note" role="status">{t('numbersReading')}</p>
+   :read.state==='older'?<p className="camps__note"><AgentsOlder company={company} onUpdated={()=>again(false)}/></p>
    :read.state==='unread'?<Unread says={t('numbersUnread')} reading={reading} again={()=>again(false)}/>
    :<Table read={read} heading={`${id}-h`} company={company} period={period} reading={reading} again={()=>again(false)} stale={(sides:unknown[])=>once(sides,()=>again(false))}/>}
  </section>;
@@ -76,6 +78,7 @@ function Table({read,heading,company,period,reading,again,stale}:{read:Extract<C
  const parts=(['leads','sales'] as const).filter(part=>unread(read.total,part)), names=!parts.length&&rows.some(row=>unread(row,'sales'));
  const lost=read.odoo.state==='read'?[...parts.map(part=>part==='leads'?'numbersLeads' as const:'numbersSales' as const),...(names?['numbersCampaigns' as const]:[])]:[];
  return <>
+  {(read.ads.state==='older'||read.odoo.state==='older')&&<p className="camps__note"><AgentsOlder company={company} onUpdated={again}/></p>}
   {read.ads.state==='unread'&&<Unread says={t('numbersAppUnread',metaAds)} reading={reading} again={again}/>}
   {read.odoo.state==='unread'&&<Unread says={t('numbersAppUnread',odoo)} reading={reading} again={again}/>}
   {lost.map(label=><Unread key={label} says={t('numbersPartUnread',t(label),odoo)} reading={reading} again={again}/>)}
@@ -113,7 +116,7 @@ function Source({app,source}:{app:string,source:{state:string,since?:string,unti
 // sale, which needs them.
 function Cells({row}:{row:Pick<CampaignRow,'spend'|'leads'|'sales'|'revenue'|'cost'>}) {
  const {t}=useI18n(); const {spend,leads,sales,revenue,cost}=row;
- const none=({why}:None,app:string)=><span className="camps__none">{why==='absent'?t('numbersNotIn',app):why==='apart'?t('unavailable'):why==='unread'?t('numbersUnread'):why==='no_app'?t('numbersNotConnected',app)
+ const none=({why}:None,app:string)=><span className="camps__none">{why==='absent'?t('numbersNotIn',app):why==='apart'||why==='older'?t('unavailable'):why==='unread'?t('numbersUnread'):why==='no_app'?t('numbersNotConnected',app)
   :why==='pick'?t('numbersNotChosen'):why==='none'?t('numbersNoSales'):t('numbersTwoCurrencies')}</span>;
  const spent=<td>{isNone(spend)?none(spend,metaAds):<Amounts values={money(spend)}/>}</td>;
  if(isNone(leads)&&isNone(sales)&&leads.why===sales.why) return <>{spent}<td colSpan={4} className="camps__lacks">{none(sales,odoo)}</td></>;
@@ -140,6 +143,7 @@ function Ads({company,period,campaign,spend,stale}:{company:string,period:Period
  },[read,spend,stale,campaign]);
  const line=(node:ReactNode)=><tr><td colSpan={6} className="camps__line"><div>{node}</div></td></tr>;
  if(read===null) return line(<span role="status">{t('numbersReading')}</span>);
+ if(read.state==='older') return line(<AgentsOlder company={company} onUpdated={()=>again(false)}/>);
  if(read.state!=='read') return line(<Unread says={read.state==='no_app'?t('numbersNotConnected',metaAds):t(read.state==='pick'?'numbersNotChosen':'numbersUnread')} reading={reading} again={()=>again(false)}/>);
  const ads=[...read.ads].sort((a,b)=>Number(Number(a.value)===0)-Number(Number(b.value)===0)||(a.currency===b.currency?Number(b.value)-Number(a.value):a.currency<b.currency?-1:1)), spent=ads.filter(ad=>Number(ad.value)!==0);
  const row=(key:string,name:ReactNode,sums:Amount[])=><tr key={key}><th scope="row"><span className="camps__name">{name}</span></th><td><Amounts values={money(sums)}/></td><td colSpan={4}/></tr>;

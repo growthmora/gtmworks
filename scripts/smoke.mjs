@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 const FILE = 'tests/smoke.json';
 // The `alone` and `measured` projects' files run in jobs of their own; under `ci.sh smoke` (GTMWORKS_HOSTED_ELSEWHERE)
 // they would select nothing, and the proxy suite has its own stack.
-const ELSEWHERE = new Set(['chat-steps.spec.ts', 'message-drawn.spec.ts', 'face-frames.spec.ts', 'settings-engine-fanout.spec.ts', 'navigation.spec.ts']);
+const ELSEWHERE = new Set(['chat-steps.spec.ts', 'message-drawn.spec.ts', 'face-frames.spec.ts', 'settings-engine-fanout.spec.ts', 'takeover.spec.ts', 'navigation.spec.ts']);
 
 /** The smoke set's spec files, or an error naming what is wrong with the list. */
 export function smokeSpecs(text, exists = existsSync) {

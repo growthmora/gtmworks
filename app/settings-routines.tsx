@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
+import { AgentsOlder, agentsOlder } from './agents-older';
 import { AgentFace } from '@/components/agent-face';
 import { cronOf, formOf, onceFormOf, scheduleLabel, whenOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
 import type { ScheduleDraft } from '@/lib/routine-sentence.mjs';
@@ -157,7 +158,7 @@ export async function send(company:string,agent:string,action:RoutineAction,fiel
  if(response.ok) return {error:null,unlogged:body?.logged===false,routine:body?.routine??null};
  // A model or a Skill the Agent may not use, and a change the Engine answered without, say so in their own words (#1258).
  // A toolset or a channel the Agent cannot use, and a change the Engine refused (#3707), likewise.
- const said=['routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineTextChanged','routineToolsetUnknown','routineTargetUnknown','routineRefused','routineLookNoApp','routineLookOwnScript','routineLookWatchesPage','routineLookBadValue','routineLookUnread'];
+ const said=[agentsOlder,'routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineTextChanged','routineToolsetUnknown','routineTargetUnknown','routineRefused','routineLookNoApp','routineLookOwnScript','routineLookWatchesPage','routineLookBadValue','routineLookUnread'];
  return {error:body?.error&&said.includes(body.error)?body.error:'routineFailed',unlogged:false,routine:body?.routine??null};
 }
 // An Agent's Routines by their id, for the ones a Routine follows (#3707).
@@ -167,7 +168,7 @@ export const warnUnlogged=(t:T,unlogged:boolean)=>{ if(unlogged) toast(t('routin
 // A Routine's last result (#1029), read from the Engine when the person asks for it and drawn under the row as text; a
 // run that wrote nothing, stayed silent, failed or is still going says so in words. A run the Engine holds as a session
 // opens from it (#1825), with its steps and what it ended with, read-only.
-type LastRead={state:'loading'}|{state:'unread'}|{state:'found',result:Extract<RoutineLastResult,{state:'found'}>['result']};
+type LastRead={state:'loading'}|{state:'unread',older?:boolean}|{state:'found',result:Extract<RoutineLastResult,{state:'found'}>['result']};
 function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:string,routine:string,read:LastRead,timezone:string|null,now:string}) {
  const {locale}=useI18n(); const {slug}=useParams<{slug:string}>();
  if(read.state==='loading') return <span className="rt-result" id={id} role="status"><span className="shimmer">{t('routineLastResultLoading')}</span></span>;
@@ -187,7 +188,7 @@ function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:
 // A Routine's earlier runs (#3996), read from the Engine when the person asks for them: each with when it started, how
 // long it took, how it ended and the result it answered, newest first. A run the Engine keeps a session for opens its
 // run page, as the last result does.
-type RunsRead={state:'loading'}|{state:'unread'}|{state:'found',runs:RoutineRunSummary[]};
+type RunsRead={state:'loading'}|{state:'unread',older?:boolean}|{state:'found',runs:RoutineRunSummary[]};
 function EarlierRuns({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:string,routine:string,read:RunsRead,timezone:string|null,now:string}) {
  if(read.state==='loading') return <span className="rt-result rt-runs" id={id} role="status"><span className="shimmer">{t('routineEarlierRunsLoading')}</span></span>;
  if(read.state==='unread') return <span className="rt-result rt-runs" id={id} role="alert">{t('routineEarlierRunsUnread')}</span>;
@@ -216,8 +217,8 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const title=routine.name||routine.prompt;
  const readLast=useCallback(async()=>{
   const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}`,{cache:'no-store'}).catch(()=>null);
-  const body=await response?.json().catch(()=>null) as {result?:Extract<LastRead,{state:'found'}>['result']}|null;
-  return response?.ok&&body&&'result' in body?{state:'found' as const,result:body.result??null}:{state:'unread' as const};
+  const body=await response?.json().catch(()=>null) as {error?:string,result?:Extract<LastRead,{state:'found'}>['result']}|null;
+  return response?.ok&&body&&'result' in body?{state:'found' as const,result:body.result??null}:{state:'unread' as const,older:body?.error===agentsOlder};
  },[company,agent,routine.id]);
  const showLast=async()=>{
   if(lastResult) { if(lastResult.state!=='loading') setLastResult(null); return; }
@@ -226,8 +227,8 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  };
  const readRuns=useCallback(async()=>{
   const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}&runs=1`,{cache:'no-store'}).catch(()=>null);
-  const body=await response?.json().catch(()=>null) as {runs?:RoutineRunSummary[]}|null;
-  return response?.ok&&body&&Array.isArray(body.runs)?{state:'found' as const,runs:body.runs}:{state:'unread' as const};
+  const body=await response?.json().catch(()=>null) as {error?:string,runs?:RoutineRunSummary[]}|null;
+  return response?.ok&&body&&Array.isArray(body.runs)?{state:'found' as const,runs:body.runs}:{state:'unread' as const,older:body?.error===agentsOlder};
  },[company,agent,routine.id]);
  const showRuns=async()=>{
   if(lastRuns) { if(lastRuns.state!=='loading') setLastRuns(null); return; }
@@ -303,7 +304,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
     {routine.model&&<span className="rt-uses__model">{t('routineUsesModel')} <bdi dir="ltr">{modelText(routine.model)}</bdi></span>}
     {routine.skills.length>0&&<span className="rt-uses__skills">{t('routineUsesSkills')} <bdi dir="ltr">{routine.skills.join(', ')}</bdi></span>}</span>}
    <RoutineFacts t={t} routine={routine} names={names}/>
-   <LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>
+   {routine.look?.state==='unread'&&routine.look.older?<span className="rt-uses rt-facts rt-look"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>}
    <span className="rt-meta"><span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}
@@ -316,9 +317,9 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
      <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} {...whileSaving(pending)} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
      <span className="rt-chat__text"><span className="rt-chat__t" aria-hidden="true">{t('routineToTeamChat')}</span><span className="rt-chat__d" id={`${id}-chat-d`}><bdi>{t('routineToTeamChatCost',agentName)}</bdi></span></span></span>
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
-   {failed&&<span className="set-err" role="alert">{t(failed)}</span>}
-   {lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} read={lastResult} timezone={routine.timezone} now={now}/>}
-   {lastRuns&&<EarlierRuns t={t} id={`${id}-runs`} agent={agent} routine={routine.id} read={lastRuns} timezone={routine.timezone} now={now}/>}
+   {failed===agentsOlder?<span className="set-hint"><AgentsOlder company={company} onUpdated={()=>setFailed(null)}/></span>:failed&&<span className="set-err" role="alert">{t(failed)}</span>}
+   {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={()=>void readLast().then(setLastResult)}/></span>:lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} read={lastResult} timezone={routine.timezone} now={now}/>}
+   {lastRuns?.state==='unread'&&lastRuns.older?<span className="rt-result rt-runs" id={`${id}-runs`}><AgentsOlder company={company} onUpdated={()=>void readRuns().then(setLastRuns)}/></span>:lastRuns&&<EarlierRuns t={t} id={`${id}-runs`} agent={agent} routine={routine.id} read={lastRuns} timezone={routine.timezone} now={now}/>}
    {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={closeEditor}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
    {tuning&&<RoutineOptionsForm t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-o-${routine.id}`} onClose={closeTuning}

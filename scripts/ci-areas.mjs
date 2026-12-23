@@ -116,6 +116,15 @@ export const inArea = (suite, path) => Object.values(suites[suite]).some(pattern
  */
 export const cloudWalk = paths => !paths.length || paths.some(path => !isDocument(path) && /^(app|components|lib|addons)\/|^scripts\/cloud-/.test(path));
 
+/**
+ * Whether a change can break the app on an Engine that still runs the plugin of the main build before it (#4491,
+ * scripts/plugin-before.mjs): the Engine's driver and what it is made of, the plugin, the walk, and what that Engine is
+ * started from. The same on a pull request, in the merge queue and on main. An empty or unreadable list runs it.
+ * @param {string[]} paths
+ */
+export const pluginBefore = paths => !paths.length || paths.some(path => !isDocument(path) && /^lib\/(engine\/|[^/]+\.mjs$)|^scripts\/(plugin-(before|walk)\.mjs|engine-(template\.yml|managed\.(yml|env)|ssh-sync-files\.sh))$/.test(path))
+  || paths.some(path => path.startsWith('docs/engine-probes/engine-stack/'));
+
 // Who is signed in, for how long, and what their Role reaches: every screen stands on these, so no choice of specs by a
 // file's name finds what a change to them breaks.
 const identityFiles = [
@@ -201,6 +210,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // Whether the pull request of the changed files on stdin (NUL-separated) runs the cloud walk.
   if (process.argv[2] === '--cloud-walk') {
     console.log(cloudWalk(readFileSync(0, 'utf8').split('\0').filter(Boolean)));
+    process.exit(0);
+  }
+  // Whether the changed files on stdin (NUL-separated) can break the app with the plugin of the build before.
+  if (process.argv[2] === '--plugin-before') {
+    console.log(pluginBefore(readFileSync(0, 'utf8').split('\0').filter(Boolean)));
     process.exit(0);
   }
   const main = process.argv[2] === '--main';

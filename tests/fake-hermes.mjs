@@ -102,9 +102,18 @@ const codexProfileClaim='https://'+['api','openai','com'].join('.')+'/profile';
 // #1385: the cover image an AI act's Run hands: a 1×1 PNG.
 const planCover='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 /** @param {any} settings @param {string} name */
+// Whether the plugin the Engine runs is an earlier one without this route (#4491), as the pinned Engine answers for one:
+// 404 `{"detail":"Not Found"}` on the dashboard, for a path and for a method alike, and `404: Not Found` on the gateway.
+const lacksRoute=(settings,method,path,which='lacks')=>!!settings.earlierPlugin?.[which]?.some((/** @type {string} */ one)=>{
+ const [only,at]=one.startsWith('/')?[null,one]:one.split(' ');
+ return (only===null||only===method)&&new RegExp(`^${at.replace(/\{[a-z]+\}/g,'[^/]+')}$`).test(path);
+});
+const pluginRoot='/api/plugins/gtmworks';
+// The plugin's own routes, read from its source as the Engine reads them, for the Engine's /openapi.json.
+const pluginRoutes=()=>[...readFileSync('lib/engine/gtmworks-plugin/dashboard/plugin_api.py','utf8').matchAll(/^@router\.(get|post|put|delete)\("([^"]+)"\)/gm)].map(([,method,path])=>({method,path}));
 const pluginToolOffered=(settings,name)=>pluginLoaded(settings,name)&&MAIN_PROFILE.test(name);
 /** @param {any} settings @param {string} name */
-const pluginDescription=(settings,name)=>settings.bundledPlugin===true?settings.bundledPluginDescription:settings.pluginsLoaded.get(name);
+const pluginDescription=(settings,name)=>settings.earlierPlugin?`gtmworks: the plugin of an earlier release. Revision ${settings.earlierPlugin.revision}.`:settings.bundledPlugin===true?settings.bundledPluginDescription:settings.pluginsLoaded.get(name);
 // #712: one grab of a Screen, as the pinned Engine's display.thumbnail sends it (tools/bot_desktop/thumbnail.py: a JPEG
 // data URL): a 16 by 10 JPEG whose comment names the grab, so every grab is a picture of its own.
 const screenJpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAKABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDGooor6Q8w/9k=','base64');
@@ -1248,6 +1257,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   pluginReadStrays:false,
   pluginMessageReads:0,
   pluginRouteGone:false,
+  // #4491: the Engine still runs the plugin of an earlier release: the revision it states, and the routes that plugin lacks,
+  // each `<METHOD> <path>` as the plugin's own (`POST /card-edits` on the management listener, `POST /gtmworks/sales` on the
+  // gateway's), or a path alone for all its methods; `{name}` stands for any one part; and `refuses`, those that do not know a
+  // part of what this release sends, refused as FastAPI refuses it. Null: this release's plugin, as `bundledPluginDescription` states it.
+  earlierPlugin:/** @type {{revision:string,lacks:string[],refuses?:string[]}|null} */(null),
   // What the plugin was asked each session ended with (#4434), and whether that read fails.
   sessionWordAsks:/** @type {{profile:string,sessions:string[]}[]} */([]),pluginWordsFail:false,
   backlogLimit:1000,runSeconds:41,sessionDelay:0,memoryDelay:0,memoryInFlight:0,memoryAtOnce:0,
@@ -1738,13 +1752,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
    if(!run.botChat) push(run.id,{event:'tool.started',tool:step.tool,preview:step.preview??null,tool_call_id:call});
    watched?.step(step,call);
-   found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:step.tool,arguments:'{}'}}],finish_reason:'tool_calls',timestamp:at()});
+   found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:step.tool,arguments:JSON.stringify(step.args??{})}}],finish_reason:'tool_calls',timestamp:at()});
    await wait(settings.livePace);
    stepped='done';
    if(run.stopped) { stepped='open'; found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"output": "[Command interrupted]", "exit_code": 130, "error": null}',timestamp:at()}); break; }
    if(!run.botChat) push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
    watched?.stepDone(step,call);
-   found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"success": true}',timestamp:at()});
+   found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:step.result??'{"success": true}',timestamp:at()});
   }
   // #1384: a Run of an Agent mentioned on a Plan card, with its tools' grant.
   if(!run.stopped&&settings.planGrants.get(run.profile)?.has(run.sessionId)&&await planTurn(run,found)==='failed') {
@@ -2020,6 +2034,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // #4204: what gtmworks's plugin answers for a Routine that runs only when something is new (gtmworks-plugin/
    // routine_looks.py): the App's kinds and fields a test gives it (`lookKinds`, null for an Agent without the App), and
    // the choice, which puts the plugin's own file on the job. `lookFault` answers in its place.
+   if(request.url.startsWith('/gtmworks/')&&lacksRoute(settings,request.method||'GET',request.url.split('?')[0])) { response.writeHead(404,{'Content-Type':'text/plain; charset=utf-8'}); return response.end('404: Not Found'); }
    if(request.method==='POST'&&request.url.startsWith('/gtmworks/routine-looks/')) {
     const act=request.url.split('/').at(-1); const body=JSON.parse(raw||'{}'); settings.lookAsked.push({act,body});
     if(settings.lookFault) return send(response,settings.lookFault.status??200,settings.lookFault.body??settings.lookFault);
@@ -2408,11 +2423,19 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // #2478: many of the Engine's own read routes answered in one call (gtmworks-plugin/profile_reads.py). Each path is
    // asked of this listener itself, as the plugin asks the dashboard's application, so every answer is the one a single
    // request gets; those inner requests are not calls to the Engine and are recorded as `batchedReads`, apart from `managed`.
+   if(settings.earlierPlugin&&url.pathname.startsWith(`${pluginRoot}/`)&&lacksRoute(settings,request.method||'GET',url.pathname.slice(pluginRoot.length))) return send(response,404,{detail:'Not Found'});
+   if(settings.earlierPlugin&&url.pathname.startsWith(`${pluginRoot}/`)&&lacksRoute(settings,request.method||'GET',url.pathname.slice(pluginRoot.length),'refuses')) return send(response,422,{detail:[{type:'missing',loc:['body','was'],msg:'Field required'}]});
+   // The routes the running dashboard serves, as FastAPI states them (measured on the pinned image, #4491).
+   if(url.pathname==='/openapi.json'&&request.method==='GET') {
+    const paths=/** @type {Record<string,Record<string,object>>} */({});
+    for(const {method,path} of pluginRoutes()) if(!lacksRoute(settings,method.toUpperCase(),path)) (paths[`${pluginRoot}${path}`]??={})[method]={};
+    return send(response,200,{openapi:'3.1.0',paths});
+   }
    if(url.pathname==='/api/plugins/gtmworks/reads') {
     if(!pluginLoaded(settings,url.searchParams.get('profile')||'default')) return send(response,404,{detail:'Plugin not found'});
     if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
     const paths=Array.isArray(body?.paths)?body.paths:[];
-    if(!paths.length||paths.length>600||!paths.every((/** @type {unknown} */ one)=>typeof one==='string'&&batchableRead.test(one))) return send(response,422,{detail:'not a path this route answers'});
+    if(!paths.length||paths.length>600||!paths.every((/** @type {unknown} */ one)=>typeof one==='string'&&batchableRead.test(one)&&!(one.startsWith(`${pluginRoot}/`)&&lacksRoute(settings,'GET',one.slice(pluginRoot.length).split('?')[0])))) return send(response,422,{detail:'not a path this route answers'});
     settings.batches.push(paths);
     const answerOne=async(/** @type {string} */ path)=>{
      try {
@@ -4682,6 +4705,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // gtmworks's plugin route that watches an Agent's Team chat (#2081, lib/engine/gtmworks-plugin/team_watch.py): the key is
    // checked before the socket is accepted, the chat is the profile's own Bot Chat, and a call from the caller is refused.
    if(url.pathname==='/api/plugins/gtmworks/team-chat-watch') {
+   // A route the plugin lacks is refused at the handshake (#4491).
+   if(lacksRoute(settings,'GET','/team-chat-watch')) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
    if(url.searchParams.get('token')!==settings.key) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
    if(settings.chatRefused) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
    sockets.handleUpgrade(request,socket,head,ws=>teamChatWatch(ws,url.searchParams.get('profile')??''));
@@ -4704,7 +4729,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    ws.on('message',async raw=>{
     let call; try { call=JSON.parse(String(raw)); } catch { return; }
     // The client's answer to one of the Engine's own requests (an approval, a clarify; #1462).
-    if(chat.answered(call)) return;
+    if(chat.answered(call,ws)) return;
     const params=call?.params&&typeof call.params==='object'?call.params:{};
     settings.screenCalls.push({method:call.method,params,token:url.searchParams.get('token')});
     const ok=result=>ws.send(JSON.stringify({jsonrpc:'2.0',id:call.id,result}));

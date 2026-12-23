@@ -45,6 +45,13 @@ test.afterEach(()=>{
  fake.settings.questions=()=>[]; fake.settings.approvals=()=>[]; fake.settings.reply=greeting; fake.settings.teamCallDelay=0; fake.settings.teamCallGate=null;
  for(const run of fake.settings.runs) { fake.settings.releaseWriting(run.id); if(!run.released) fake.settings.release(run.id); }
 });
+// The Steps drawn after the newest person's message, seen at every change of the page: how many lines at once, each count once.
+const watchSteps=(page:Page)=>page.evaluate(()=>{
+ const list=document.querySelector('ol.turns')!; const seen:number[]=[];
+ const look=()=>{ const rows=[...list.children]; const last=rows.findLastIndex(row=>row.getAttribute('data-author')==='person'); const count=rows.slice(last+1).reduce((sum,row)=>sum+row.querySelectorAll('.steps__toggle').length,0); if(seen.at(-1)!==count) seen.push(count); };
+ look(); new MutationObserver(look).observe(list,{childList:true,subtree:true}); (window as unknown as {stepsSeen:number[]}).stepsSeen=seen;
+});
+const stepsSeen=(page:Page)=>page.evaluate(()=>(window as unknown as {stepsSeen:number[]}).stepsSeen);
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 
 test('a Member opens an Agent\'s team chat: it is made, one Run carries the words under their name, and the same chat is found again',async({page})=>{
@@ -124,7 +131,7 @@ test('a message whose writer row is gone is shown as a Member\'s, with no name',
  await expect(message.locator('.sender--user')).not.toHaveText('Omar');
 });
 
-test('while a Run is open the screen says the Agent is writing and draws its Steps live, a Member has Stop, and the reply shows when it ends',async({page})=>{
+test('while a Run is open the screen says the Agent is writing and draws its Steps live, a Member has Stop, and the reply shows when it ends',async({page,browser})=>{
  test.setTimeout(120000);
  // #2081: the Engine's one watch of the chat (ADR 0041) draws a Turn's Steps with the Conversation's own parts. The Turn is
  // held after its Steps and the first word of its reply, so the page is seen mid-Turn.
@@ -145,9 +152,27 @@ test('while a Run is open the screen says the Agent is writing and draws its Ste
  // A question or a permission request is answered here now (#2083): no line says it cannot be, nor links away.
  await expect(page.locator('.note[data-outcome=team-chat]')).toHaveCount(0);
  const run=runsIn().at(-1)!;
+ await watchSteps(page);
  fake.settings.writingHold=false; fake.settings.releaseWriting(run.id); fake.settings.release(run.id);
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar',{timeout:20000});
  await expect(page.locator('[data-live]')).toHaveCount(0);
+ // The Steps stay above the reply (#4530), open as the reader left them, with no moment where they are gone or drawn twice.
+ const kept=(each:Page)=>each.locator('ol.turns > li').last().locator('.steps__toggle');
+ await expect(kept(page)).toHaveText(/^Used 2 tools · \d+ sec/);
+ await expect(kept(page)).toHaveAttribute('aria-expanded','true');
+ expect(await stepsSeen(page)).toEqual([1]);
+ // They are there after a reload, for a second Member and for a Viewer, and a Step opens to what it answered.
+ await page.reload();
+ const [second,viewer]=await Promise.all(['manager@example.com','viewer@example.com'].map(async email=>{ const each=await browser.newPage(); await signIn(each,email,`/c/rs-learning/team/${lead}`); return each; }));
+ for(const each of [page,second,viewer]) {
+  await expect(kept(each)).toHaveText(/^Used 2 tools · \d+ sec/);
+  await kept(each).click();
+  const step=each.locator('ol.turns > li').last().locator('.steps__list .step').nth(1);
+  await step.locator('.step__open').click();
+  await expect(step.locator('.sdet')).toContainText('cat plans.txt');
+  await expect(step.locator('.sdet')).toContainText('Two plans were read from the sheet');
+ }
+ await second.close(); await viewer.close();
 });
 
 test('two Members on one team chat see the same Steps live, a Member who comes mid-Turn sees the earlier ones too, and a Viewer sees them with no control',async({page,browser})=>{
@@ -634,6 +659,10 @@ test('the live read of a team chat answers only for an Agent the reader is shown
  expect((await page.request.get(`/api/team-chat-live?company=${company}&agent=${randomUUID()}`)).status()).toBe(404);
  expect((await page.request.get(`/api/team-chat-live?company=${randomUUID()}&agent=${lead}`)).status()).toBeGreaterThanOrEqual(403);
  expect((await page.request.get('/api/team-chat-live?company=x&agent=y')).status()).toBe(400);
+ // Nor does a Step of a reply open for them (#4530).
+ expect((await page.request.get(`/api/team-chat-step?company=${company}&agent=${randomUUID()}&reply=1&step=0`)).status()).toBe(404);
+ expect((await page.request.get(`/api/team-chat-step?company=${randomUUID()}&agent=${lead}&reply=1&step=0`)).status()).toBe(403);
+ expect((await page.request.get(`/api/team-chat-step?company=${company}&agent=${lead}&reply=x&step=0`)).status()).toBe(400);
  // Each refusal was answered before any watch could be made, so the count is read with every request done.
  expect(fake.settings.teamWatches.length).toBe(before);
 });
@@ -891,4 +920,23 @@ test('a stored message whose Run failed is still not answered after a reload, wi
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar',{timeout:20000});
  await page.reload();
  await expect(mine).toBeVisible(); await expect(line).toHaveCount(0);
+});
+
+// #4530, last in the file: the chat is one for every case, and the cases above count its stops.
+test('a Turn a Member stops keeps the Steps it made before the stop, beside who stopped it',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.writingHold=true;
+ fake.settings.liveSteps=()=>[{tool:'skills_list'}];
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'Stop after a Step');
+ await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+ await watchSteps(page);
+ await page.locator('.composer__send.is-stop').click();
+ const last=page.locator('ol.turns > li').last();
+ await expect(last.locator('.note[data-outcome=stopped-by]')).toHaveText('Stopped by Omar',{timeout:20000});
+ await expect(last.locator('.steps__toggle')).toHaveText(/^Used 1 tool · \d+ sec/);
+ await expect(page.locator('[data-live]')).toHaveCount(0);
+ expect(await stepsSeen(page)).toEqual([1]);
+ await page.reload();
+ await expect(last.locator('.steps__toggle')).toHaveText(/^Used 1 tool · \d+ sec/);
 });

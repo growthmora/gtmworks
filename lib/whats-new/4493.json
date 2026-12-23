@@ -1,0 +1,8 @@
+{
+ "issue": 4493,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A full backup every night, and quicker automatic updates",
+  "body": "gtmworks now backs itself up once a night and tells the install owner when that failed. On the main channel, an automatic update that leaves the Agents alone copies only the database, in seconds."
+ }
+}

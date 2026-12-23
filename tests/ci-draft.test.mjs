@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { cloudWalk, specFileBudget } from '../scripts/ci-areas.mjs';
+import { cloudWalk, pluginBefore, specFileBudget } from '../scripts/ci-areas.mjs';
 
 // Which CI jobs an event starts (#405, replacing the draft rule of #333): a draft pull request runs what its files need,
 // exactly as a ready one does, and marking it ready starts nothing by itself. A pull request runs the light stage only
@@ -16,7 +16,7 @@ import { cloudWalk, specFileBudget } from '../scripts/ci-areas.mjs';
 const ci = load(readFileSync(resolve('.github/workflows/ci.yml'), 'utf8'));
 const areas = (files, main) => Object.fromEntries(
   execFileSync(process.execPath, [resolve('scripts/ci-areas.mjs'), ...(main ? ['--main'] : []), ...files], { encoding: 'utf8' })
-    .trim().split('\n').map(line => line.split('=')).concat([['cloud-walk', String(!main && cloudWalk(files))]]),
+    .trim().split('\n').map(line => line.split('=')).concat([['cloud-walk', String(!main && cloudWalk(files))], ['plugin-before', String(pluginBefore(files))]]),
 );
 
 // GitHub's expression syntax, for the operators ci.yml's job conditions use, read as JavaScript: no job fails here, and
@@ -103,7 +103,7 @@ const documentFiles = ['docs/testing.md', 'README.md'];
 // database, the smoke set and the boot proof, `check`, the flaky record of the smoke set's report and the images' cache.
 const gateJobs = ['boot', 'changes', 'check', 'database', 'fast', 'flaky-record', 'node', 'smoke', 'supabase-images'];
 // The first job's answer when `Full suite after merge` calls the workflow with `full` (#2800): every suite, whatever changed.
-const full = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true', smoke: 'false', boot: 'false', 'cloud-walk': 'false', 'edit-only': 'false', 'install-areas': JSON.stringify(['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'sandbox-update-failed', 'staged-update', 'staged-update-failed', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater']) };
+const full = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true', smoke: 'false', boot: 'false', 'cloud-walk': 'false', 'plugin-before': 'true', 'edit-only': 'false', 'install-areas': JSON.stringify(['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'sandbox-update-failed', 'staged-update', 'staged-update-failed', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater']) };
 
 test('marking a pull request ready starts no run by itself: the pull request event types leave out ready_for_review', () => {
   assert.equal(ci.on.pull_request.types.includes('ready_for_review'), false);
@@ -143,7 +143,7 @@ test('a pull request edited alone runs check, the edit result, and no suite, and
   assert.equal(step.env.EVENT_ACTION, '${{ github.event.action }}');
   assert.equal(step.env.BASE_FROM, '${{ github.event.changes.base.ref.from }}');
   const answers = classify('pull_request', heavyFiles, 'edited');
-  assert.deepEqual(answers, { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false', smoke: 'false', boot: 'false', 'edit-only': 'true', 'install-areas': '[]' });
+  assert.deepEqual(answers, { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false', smoke: 'false', boot: 'false', 'plugin-before': 'false', 'edit-only': 'true', 'install-areas': '[]' });
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: heavyFiles, answers }), ['changes', 'check', 'edit-code-result']);
   const retarget = classify('pull_request', heavyFiles, 'edited', 'release');
   assert.equal(retarget['edit-only'], 'false');
@@ -254,12 +254,12 @@ test('a pull request that changes sign-in starts the whole suite, and the queue 
   const answers = classify('pull_request', files, '', '', {}, ['tests/numbers.spec.ts']);
   assert.equal(answers['install-areas'], full['install-areas']);
   assert.equal(answers['area-specs-run'], undefined);
-  const wholeJobs = ['changes', 'chat-open', 'check', 'cloud-verify', 'database', 'fast', 'image', 'install', 'integration', 'node', 'sandbox-image', 'supabase-images'];
+  const wholeJobs = ['changes', 'chat-open', 'check', 'cloud-verify', 'database', 'fast', 'image', 'install', 'integration', 'node', 'plugin-before', 'sandbox-image', 'supabase-images'];
   assert.deepEqual(started({ event: 'pull_request', draft: false, files, answers }), wholeJobs);
   const repeated = classify('pull_request', [...files, 'tests/numbers.spec.ts'], '', '', {}, ['tests/numbers.spec.ts']);
   assert.equal(repeated['specs-shards'], '[1]');
   assert.deepEqual(started({ event: 'pull_request', draft: false, files, answers: repeated }), [...wholeJobs, 'specs'].sort());
-  assert.deepEqual(started({ event: 'merge_group', files }), gateJobs);
+  assert.deepEqual(started({ event: 'merge_group', files }), [...gateJobs, 'plugin-before'].sort());
 });
 
 // #3557: the area specs leave out exactly the specs the `specs` stage repeats, from that stage's own list (the merge commit
@@ -371,7 +371,11 @@ function classify(event, files, action = '', baseFrom = '', extra = {}, baseFile
         : { github: { event: { merge_group: { base_sha: base, head_sha: head } }, sha: head } };
     for (const name of ['BASE_SHA', 'HEAD_SHA']) env[name] = evaluate(step.env[name], context) ?? '';
     execFileSync('bash', ['-e', '-o', 'pipefail', '-c', step.run], { cwd: dir, env, encoding: 'utf8' });
-    return Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map(line => line.split('=')));
+    const answers = Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map(line => line.split('=')));
+    // The commit whose plugin the app is run with (#4491), a throwaway commit's hash but on a pull request.
+    if (answers['plugin-base'] !== undefined && event !== 'push') assert.equal(answers['plugin-base'], event === 'pull_request' ? 'HEAD^1' : env.BASE_SHA, 'the build before the change');
+    delete answers['plugin-base'];
+    return answers;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -402,18 +406,38 @@ test('a pull request that can break the cloud walk runs it, and check is red wit
   assert.equal(asked('merge_group', ['app/c/[slug]/numbers/page.tsx']), false);
 });
 
+// #4491: a change to the Engine's driver, to what it is made of or to the plugin runs the app with the plugin of the main
+// build before it, on a pull request, in the queue and on main, and `check` asks for it by the same answer.
+test('a change that can break the app with the plugin before it runs that check on every event, and check is red without it', () => {
+  const env = ci.jobs.check.steps.at(-1).env;
+  const asked = (event, files) => {
+    const outputs = classify(event, files);
+    const jobs = started({ event, answers: outputs });
+    assert.equal(evaluate(env.PLUGIN_BEFORE_RUN, { github: { event_name: event }, needs: { changes: { result: 'success', outputs } } }), outputs['plugin-before'], `${event}: ${files}`);
+    assert.equal(outputs['plugin-before'] === 'true', jobs.includes('plugin-before'), `${event}: ${files}`);
+    return jobs.includes('plugin-before');
+  };
+  for (const event of ['pull_request', 'merge_group', 'push']) {
+    for (const file of ['lib/engine/sessions.mjs', 'lib/engine/gtmworks-plugin/lines.py', 'lib/agent-toolsets.mjs', 'scripts/plugin-walk.mjs', 'scripts/engine-template.yml']) assert.equal(asked(event, [file]), true, `${event}: ${file}`);
+    for (const file of ['app/page.tsx', 'lib/messages/areas/numbers.en.json', 'docs/testing.md', 'scripts/register.mjs']) {
+      // A push whose last green one is not known here runs it, as an unknown history runs everything.
+      assert.equal(asked(event, [file]), event === 'push', `${event}: ${file}`);
+    }
+  }
+});
+
 test('the workflow runs for a group of the merge queue', () => {
   assert.ok('merge_group' in ci.on, 'ci.yml is started by merge_group');
 });
 
 test('a group of the merge queue runs the fast gate for a code change, as a push to main does, and nothing heavy for documents only', () => {
   const gate = { components: 'true', database: 'true', integration: 'false', specs: 'false', install: 'false', smoke: 'true', boot: 'true' };
-  const suites = answers => Object.fromEntries(Object.entries(answers).filter(([key]) => key !== 'install-areas' && key !== 'edit-only' && key !== 'cloud-walk'));
+  const suites = answers => Object.fromEntries(Object.entries(answers).filter(([key]) => key !== 'install-areas' && key !== 'edit-only' && key !== 'cloud-walk' && key !== 'plugin-before'));
   const group = classify('merge_group', ['app/page.tsx']);
   assert.deepEqual(suites(group), gate, 'a screen alone runs the fast gate in the queue');
   assert.equal(group['edit-only'], 'false', 'a group is no edit alone');
   assert.deepEqual(JSON.parse(group['install-areas']), [], 'and no install area');
-  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false', smoke: 'false', boot: 'false', 'cloud-walk': 'false', 'edit-only': 'false', 'install-areas': '[]' });
+  assert.deepEqual(classify('merge_group', ['docs/testing.md']), { components: 'false', database: 'false', integration: 'false', specs: 'false', install: 'false', smoke: 'false', boot: 'false', 'cloud-walk': 'false', 'plugin-before': 'false', 'edit-only': 'false', 'install-areas': '[]' });
   assert.deepEqual(started({ event: 'merge_group', files: ['app/page.tsx'] }), gateJobs);
 });
 
@@ -476,7 +500,7 @@ test('the image job runs when the full browser suite or the install proof is ask
 // no shard, image, chat or install job, whatever the change breaks. The merge queue runs the fast gate (#2800).
 test('a pull request runs the light stage only, whatever it changes', () => {
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['tests/frame.spec.ts'] }), ['changes', 'check', 'fast', 'node', 'specs']);
-  assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['lib/engine.mjs'] }), ['changes', 'check', 'cloud-verify', 'fast', 'node']);
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['lib/engine.mjs'] }), ['changes', 'check', 'cloud-verify', 'fast', 'node', 'plugin-before']);
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['app/api/health/route.ts'] }), ['changes', 'check', 'cloud-verify', 'fast', 'node']);
   assert.deepEqual(started({ event: 'pull_request', draft: false, files: ['supabase/migrations/20260101000000_x.sql'] }), ['changes', 'check', 'database', 'fast', 'node']);
   // The CI definition, scripts/ and the install path run the light stage on a pull request too; the queue meets them.
@@ -485,7 +509,7 @@ test('a pull request runs the light stage only, whatever it changes', () => {
   }
 });
 
-const everyJob = ['changes', 'chat-open', 'check', 'cloud-verify', 'database', 'fast', 'flaky-record', 'image', 'install', 'integration', 'node', 'sandbox-image', 'supabase-images'];
+const everyJob = ['changes', 'chat-open', 'check', 'cloud-verify', 'database', 'fast', 'flaky-record', 'image', 'install', 'integration', 'node', 'plugin-before', 'sandbox-image', 'supabase-images'];
 
 // #2800 (decision 0175): the whole suite runs in `Full suite after merge`, which calls this workflow with `full` on a push
 // to main, nightly and by hand. Every job of the whole suite runs there, the budgets and the profile measurement
@@ -505,8 +529,10 @@ test('the whole suite, called with full on a push to main, nightly or by hand, r
 
 test('a group of the merge queue runs the fast gate for any code change, and nothing heavy for documents only', () => {
   for (const files of [['lib/engine.mjs'], ['app/page.tsx'], ['scripts/install.sh'], ['tests/frame.spec.ts'], ['supabase/migrations/20260101000000_x.sql'], ['.github/workflows/ci.yml']]) {
-    assert.deepEqual(started({ event: 'merge_group', files }), gateJobs, files.join(', '));
-    assert.deepEqual(started({ event: 'push', files }), gateJobs, files.join(', '));
+    // The Engine's driver changed: the app is run with the plugin of the build before it too (#4491).
+    const jobs = pluginBefore(files) ? [...gateJobs, 'plugin-before'].sort() : gateJobs;
+    assert.deepEqual(started({ event: 'merge_group', files }), jobs, files.join(', '));
+    assert.deepEqual(started({ event: 'push', files }), jobs, files.join(', '));
   }
   assert.deepEqual(started({ event: 'merge_group', files: documentFiles }), ['changes', 'check', 'fast', 'node']);
 });
@@ -546,7 +572,7 @@ test('a manual run with full=true asks for every suite, the whole suite\'s, and 
   const full = classify('workflow_dispatch', ['lib/engine.mjs'], '', '', { FULL: 'true' });
   assert.deepEqual(
     Object.fromEntries(Object.entries(full).filter(([key]) => key !== 'install-areas')),
-    { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true', smoke: 'false', boot: 'false', 'cloud-walk': 'false', 'edit-only': 'false' },
+    { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true', smoke: 'false', boot: 'false', 'cloud-walk': 'false', 'plugin-before': 'true', 'edit-only': 'false' },
   );
   assert.equal(JSON.parse(full['install-areas']).length, 20);
   const none = classify('workflow_dispatch', ['lib/engine.mjs'], '', '', { FULL: 'false' });

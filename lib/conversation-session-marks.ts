@@ -3,6 +3,8 @@ import type { supabase } from './supabase';
 import { agentEngine, cancelScheduledRetry, stoppableTurn } from './engine/handle.mjs';
 import { noteSession, sessionFor } from './conversation-list';
 import { conversationForAct, readableConversation } from './conversation-access';
+import { holderAddress } from './holding.mjs';
+import { openTurnsRead } from './open-turns-read.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,hermes_session_id:string|null};
@@ -23,6 +25,12 @@ async function rowsOf(db:Database,company:string,ids:string[],person:string) {
  // The owner or a Company Administrator of the Company (#3902, #3903).
  const {data,error}=await db.from('conversations').select('id,agent_id,hermes_session_id,person_id').eq('company_id',company).in('id',ids);
  return error?null:await allowedRows(db,company,(data||[]) as RowWithOwner[],person);
+}
+// The Conversations with a Turn a stop reaches: this process's own, and those of the process that took over from it, whose
+// Turns begun since are only there (#4494).
+async function stoppable(company:string) {
+ const elsewhere=holderAddress()?new Set((await openTurnsRead(company)).map(turn=>turn.conversation)):null;
+ return (id:string)=>!!stoppableTurn(id)||!!elsewhere?.has(id);
 }
 async function write(db:Database,company:string,row:Found,change:{archived:boolean}|{title:string}):Promise<SessionWrite> {
  if(!row.agent_id||!row.hermes_session_id) return 'missing';
@@ -45,7 +53,8 @@ export async function markConversations(db:Database,company:string,ids:string[],
  const answers=await Promise.all(rows.map(async row=>[row.id,await write(db,company,row,{archived}).catch(()=>'unreachable' as const)] as const));
  // Archiving stops the work its confirmation named (#674): the holder's open Turn on the Engine's socket (#1473) is
  // stopped as Stop stops it; a `/bg` task it follows goes on, as turnsNow told (#1502).
- if(archived) await Promise.all(rows.filter(row=>row.agent_id&&stoppableTurn(row.id)&&answers.some(([id,answer])=>id===row.id&&answer==='marked')).map(async row=>{
+ const runs=await stoppable(company);
+ if(archived) await Promise.all(rows.filter(row=>row.agent_id&&runs(row.id)&&answers.some(([id,answer])=>id===row.id&&answer==='marked')).map(async row=>{
   const target=await agentEngine(db,{company,agent:row.agent_id}).catch(()=>null);
   if(target?.state==='found') await target.engine.turns.stop({conversation:row.id}).catch(()=>'unreachable');
  }));
@@ -57,7 +66,7 @@ export async function markConversations(db:Database,company:string,ids:string[],
  * stops: each one's Agent at work. A `/bg` task the Conversation follows is not among them: nothing stops it on the
  * socket, so archiving does not promise to (#1502). */
 export async function turnsNow(db:Database,company:string,ids:string[],person:string) {
- const open=ids.filter(id=>stoppableTurn(id));
+ const open=ids.filter(await stoppable(company));
  if(!open.length) return [];
  const {data}=await db.from('conversations').select('id,agent_id,agent_name,person_id').eq('company_id',company).in('id',open);
  const rows=await allowedRows(db,company,(data||[]) as (RowWithOwner&{agent_name:string|null})[],person) as {id:string,agent_id:string|null,agent_name:string|null}[]|null;

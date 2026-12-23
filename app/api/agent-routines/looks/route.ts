@@ -19,6 +19,7 @@ export async function GET(request:NextRequest) {
   if(read.state==='found') return reply('kinds' in read?{kinds:read.kinds}:{fields:read.fields});
   if(read.state==='missing') return reply({error:'routineNotFound'},404);
   if(read.state==='invalid') return reply({error:'routineInvalid'},400);
+  if(read.state==='older') return reply({error:'agentsOlder'},409);
   if(read.state==='noApp') return reply({error:'routineLookNoApp'},409);
   return reply({error:'routineLookUnread'},read.state==='unreachable'||read.state==='noEngine'?503:502);
  } catch { return reply({error:'routineFailed'},500); }

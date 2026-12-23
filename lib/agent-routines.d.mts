@@ -9,7 +9,7 @@ export type RoutineChangeState = { state: 'done', routine: Routine | null, logge
  | { state: 'refused', reason?: string }
  | { state: 'missing' | 'invalid' | 'notAllowed' | 'noEngine' | 'busy' | 'refused' | 'unreachable' | 'failed' | 'modelNotOffered' | 'skillUnknown' | 'toolsetUnknown' | 'targetUnknown' | 'zoneUnknown' | 'noApp' | 'ownScript' | 'watchesPage' | 'badValue' | 'unread' };
 export function readCompanyRoutines(db: unknown, request: { company: string }): Promise<CompanyRoutines>;
-export type CompanyRoutineWeek = { state: 'found', agents: import('./numbers.mjs').RoutineWeek[], partial: boolean } | { state: 'invalid' | 'failed' | 'noEngine', agents: null };
+export type CompanyRoutineWeek = { state: 'found', agents: import('./numbers.mjs').RoutineWeek[], partial: boolean, older?: boolean } | { state: 'invalid' | 'failed' | 'noEngine', agents: null };
 export function readCompanyRoutineWeek(db: unknown, request: { company: string, since: number }): Promise<CompanyRoutineWeek>;
 export function changeAgentRoutine(db: unknown, request: { company: string, agent: unknown, action: unknown, routine?: unknown, name?: unknown, prompt?: unknown, was?: unknown, schedule?: unknown, timezone?: unknown, toTeamChat?: unknown, model?: unknown, skills?: unknown, options?: unknown, look?: unknown, blueprint?: unknown, values?: unknown, openTeamChat?: () => Promise<string>, access?: unknown }): Promise<RoutineChangeState>;
 export function readAgentRoutines(db: unknown, request: { company: string, agent: unknown }): Promise<OneAgentRoutines>;
@@ -23,7 +23,7 @@ export type RoutineRun = {
  steps: { list: { tool: string, preview: string | null, state: 'started' | 'done' | 'failed', label?: string, error?: string }[], seconds: number | null } | null,
  text: string | null,
 };
-export type RoutineRunRead = { state: 'found', run: RoutineRun } | { state: 'invalid' | 'missing' | 'failed' | 'noEngine' | 'refused' | 'unreachable' };
+export type RoutineRunRead = { state: 'found', run: RoutineRun } | { state: 'invalid' | 'missing' | 'failed' | 'noEngine' | 'refused' | 'unreachable' | 'older' };
 export function readRoutineRun(db: unknown, request: { company: string, agent: unknown, session: unknown, routine: unknown }): Promise<RoutineRunRead>;
 // What a Routine may be given (#1258): the models the Company's Providers offer the Agent's profile, the Agent's own
 // model, and the Agent's Skills; and how it may run (#3707): the toolsets the Agent has on, the channels connected to the
