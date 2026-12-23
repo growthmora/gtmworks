@@ -36,18 +36,18 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked:dr
   return live.subscribe(look);
  },[live,missing]);
  const reading=!conversations&&(starting?read.state!=='failed':read.state==='reading');
+ const status=!conversations?(reading?t('agentConversationsLoading'):t('agentConversationsUnread')):'';
  return <section className="dp-sec agent-convos" aria-labelledby="dp-convos-h" aria-busy={reading||undefined}>
   <h3 className="dp-label" id="dp-convos-h"><span>{t('agentConversations')}{conversations&&conversations.length>0&&<> <span className="muted num">{conversations.length}</span></>}</span></h3>
   <p className="set-hint">{t('agentConversationsSub')}</p>
-  {!conversations
-   ? (reading?<><span className="sr-only">{t('agentConversationsLoading')}</span><div className="panel-card sk-hold" aria-hidden="true"><div className="sk sk-line"/></div></>
-    :<div className="panel-card"><p className="panel-empty">{t('agentConversationsUnread')}</p></div>)
-   :!conversations.length
+  <div className={status&&!reading?'panel-card':'sr-only'} role="status">{status&&(reading?<span>{status}</span>:<p className="panel-empty">{status}</p>)}</div>
+  {reading&&<div className="panel-card sk-hold" aria-hidden="true"><div className="sk sk-line"/></div>}
+  {conversations&&(!conversations.length
    ?<div className="panel-card"><p className="panel-empty">{t('agentConversationsEmpty',agentName)}</p></div>
    :<ul className="panel-card agent-convos__list">{conversations.map(chat=><li key={chat.id} className="agent-convo" data-conversation={chat.id}>
      <p className="agent-convo__t"><Link className="agent-convo__link" href={`/c/${slug}/conversations/${chat.id}`}>{chat.title}</Link></p>
      <ChatOptions company={company} conversation={chat.id} writer={writer} refresh={String(asked)}
       onPlan={writer?()=>router.push(sayHref(`/c/${slug}/conversations/${chat.id}`,'plan')):undefined}/>
-    </li>)}</ul>}
+    </li>)}</ul>)}
  </section>;
 }

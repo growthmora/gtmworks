@@ -152,6 +152,7 @@ test('an Agent\'s page shows its own usage and says when a Routine failed on its
  const figure = (name: string) => document.querySelector(`[data-figure="${name}"] dd`)?.textContent;
  await expect.poll(() => figure('tokens')).toBe('1,234');
  expect([figure('tokens'), figure('apiCalls'), figure('cost'), figure('sessions')]).toEqual(['1,234', '5', '$0.77', '2']);
+ expect(screen.container.querySelector('[role="status"]')?.querySelector('[data-figure]')).toBeNull();
  await expect.element(screen.getByText('Needs your attention: Weekly report failed on its last run.')).toBeVisible();
  const open = screen.getByRole('link', { name: 'Open its routines' });
  await expect.element(open).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/routines');
@@ -185,4 +186,22 @@ test('an Agent\'s usage says it is loading while it is read, and stops once the 
  await expect.poll(() => section.element().querySelector('[data-figure="tokens"] dd')?.textContent).toBe('1,234');
  await expect.element(section).not.toHaveAttribute('aria-busy');
  expect(section.getByText('Loading usage').elements()).toHaveLength(0);
+});
+
+// #4149: its loading and unread words share one status region, so a screen reader hears the change; the figures are outside it.
+test('an Agent\'s usage announces loading then unread in one status region', async () => {
+ let answer!: (response: Response) => void;
+ const pending = new Promise<Response>(resolve => { answer = resolve; });
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  if (String(url).includes('kept=1')) return new Response(JSON.stringify({ kept: false }), { status: 200 });
+  return pending;
+ }));
+ const screen = await render(<div className="gw"><div className="sov"><AgentUsagePart company="co-1" agent="ag-unread" asked={1}/></div></div>);
+ const status = screen.container.querySelector('[role="status"]');
+ await expect.poll(() => status?.textContent).toBe('Loading usage');
+ expect(status!.querySelector('dl, [data-figure]')).toBeNull();
+ answer(new Response('{}', { status: 500 }));
+ await expect.poll(() => status?.textContent).toBe('The Agent’s usage can’t be read right now.');
+ expect(screen.container.querySelector('[role="status"]')).toBe(status);
+ expect(status!.querySelector('dl, [data-figure]')).toBeNull();
 });

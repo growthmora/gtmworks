@@ -1,0 +1,5 @@
+{
+ "issue": 4149,
+ "date": "2026-12-23",
+ "en": { "title": "An Agent's Activity tab announces when Usage or Conversations are loading or unread", "body": "A screen reader hears when the Usage and Conversations sections are loading and when their read fails." }
+}
