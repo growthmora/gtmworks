@@ -79,6 +79,9 @@ case "$op" in
  backup) [ -f .install-release ] || { echo 'This install does not run it yet: run sh install.sh update first.' >&2; exit 1; }
   # A backup that stopped the install and could not start all of it again says so, as the real one does (#3098).
   [ -z "\${BACKUP_LEFT_STOPPED:-}" ] || { echo 'Not everything the backup stopped started again: run the install command again.' >&2; exit 1; }
+  # The nightly backup asks for one that never stops an Agent (#4493).
+  [ -z "\${GTMWORKS_BACKUP_NEVER_STOPS:-}" ] || echo 'never stops' >> "$INSTALLER_LOG"
+  [ -z "\${BACKUP_FAILS:-}" ] || { echo 'The backup could not compress the archive (is the disk full?), so nothing was archived.' >&2; exit 1; }
   # AT_BACKUP is what happens on the install while the backup copies: a Member comes back, an Agent begins working (#3079).
   [ -z "\${AT_BACKUP:-}" ] || sh -c "$AT_BACKUP"
   # BACKUP_NAME names the archive as the real installer does (gtmworks-<UTC time>Z-<pid>.tgz), for the tests that prune.
@@ -87,6 +90,10 @@ case "$op" in
  # The files written since a kept backup, saved before it is put back (#4451): the real one is proved in install.test.mjs.
  save-since) [ -z "\${SAVE_FAILS:-}" ] || { echo 'tar: write error: No space left on device' >&2; exit 1; }
   echo "files written since $2" > "$3"; exit 0;;
+ # Whether the release leaves every Company's Agents as they are (#4493): the real one is proved in leaves-agents.test.mjs.
+ leaves-agents) [ -z "\${LEAVES_AGENTS:-}" ] || exit 0; echo 'it starts the Engine or the work sandbox of gtmworks-engine-first again, or what runs there could not be read.'; exit 1;;
+ # Whether a copy of the database names the Companies' Engines the install has (#4493).
+ same-engines) exit "\${ENGINES_DIFFER:-0}";;
  # An Add-on an Administrator asked for (#1367): its last line is the version that runs, or it fails with ADDON_FAILS's status.
  # ADDON_RACE is the image a person's update started meanwhile, after this one and failing (#3474): it pinned the row
  # to its own image and marked it failed before this run's outcome is written. ADDON_STARTED is the image this
@@ -102,6 +109,10 @@ case "$op" in
  # gtmworks status's look at the Engines changes nothing either.
  engines) exit 0;;
 esac
+# Only the database was copied, and something of the Agents changed since the first asking (#4493).
+if [ -n "\${GTMWORKS_DATABASE_COPY:-}" ] && [ -n "\${AGENTS_CHANGED:-}" ]; then
+ echo 'The automatic update waits: only the database was copied, and it starts the Engine again. Nothing was migrated: the next try takes the full backup.'; exit 76
+fi
 [ -f .env.install ] || echo "SECRET=$$" > .env.install
 # A release whose image cannot be pulled fails before the record goes, as the real installer's docker pull does (#3098).
 case " \${PULL_FAIL_REFS:-} " in *" $release_image "*) echo "Error response from daemon: manifest for $release_image not found" >&2; exit 1;; esac
@@ -211,10 +222,20 @@ case "$*" in
  'inspect --format {{.Config.Image}} {{if .State.Health}}{{.State.Health.Status}}{{end}} id-plan-board-running')
   if [ -n "\${ADDON_IMAGE:-}" ]; then image=$ADDON_IMAGE; else image=$(sed -n '/^  plan-board:$/,/^  [^ ]/s/^    image: //p' docker-compose.install.yml | head -n 1); fi
   echo "$image \${ADDON_HEALTH-healthy}"; exit 0;;
- # The database's own dump, and its check (#4451): what a dump holds here is what people wrote, in $DB_FILE.written.
+ # The database's own dump, and its check (#4451): what a dump holds here is its migrations and what people wrote, in
+ # $DB_FILE.written, after the mark pg_dump writes. COPY_UNREADABLE is one that cannot be read back (#4493).
  *'exec -T db pg_dump '*) [ -z "\${DUMP_FAILS:-}" ] || { echo 'pg_dump: error: connection to server failed' >&2; exit 1; }
-  echo 'the database'; cat "$DB_FILE.written" 2> /dev/null; [ -z "\${AT_DUMP:-}" ] || sh -c "$AT_DUMP"; exit 0;;
- *'exec -T db pg_restore --list') cat > /dev/null; exit 0;;
+  echo PGDMP; cat "$DB_FILE"; echo 'the database'; cat "$DB_FILE.written" 2> /dev/null; [ -z "\${AT_DUMP:-}" ] || sh -c "$AT_DUMP"; exit 0;;
+ *'exec -T db pg_restore -f /dev/null') cat > /dev/null; [ -z "\${COPY_UNREADABLE:-}" ] || { echo 'pg_restore: error: could not read from input file: end of file' >&2; exit 1; }; exit 0;;
+ # A copy put back (#4493): loaded into a database of its own, which takes the other's place when they are renamed.
+ *'exec -T db pg_restore -U supabase_admin --exit-on-error -d gtmworks_restored')
+  sed -n '2,/^the database$/p' | grep -vx 'the database' > "$DB_FILE.restored"
+  [ -z "\${COPY_BREAKS:-}" ] || { echo 'pg_restore: error: unexpected end of file' >&2; exit 1; }; exit 0;;
+ *'exec -T db psql -X -q -U supabase_admin -d template1 '*)
+  sql=$(cat)
+  case "$sql" in *'rename to gtmworks_replaced'*) [ -z "\${SWAP_FAILS:-}" ] || { echo 'ERROR:  database "postgres" is being accessed by other users' >&2; exit 3; }
+   mv "$DB_FILE.restored" "$DB_FILE"; rm -f "$DB_FILE.written";; esac; exit 0;;
+ *'exec -T db psql -X -U postgres -d gtmworks_restored '*) cat > /dev/null; cat "$DB_FILE.restored"; exit 0;;
  'volume inspect gtmworks-install_database') [ -f "$DB_FILE" ]; exit $?;;
  'volume inspect -f {{.CreatedAt}} gtmworks-install_database')
   # A volume made anew (its data removed, then made again) has a new creation time.
@@ -296,7 +317,7 @@ case "$*" in
   [ -z "\${UPDATES_MISSING:-}" ] || { echo 'ERROR:  relation "public.install_updates" does not exist' >&2; exit 3; }
   step= version= stage= recovery= reason= done= total= unit= claimed= wrote_generation=
   for arg; do case "$arg" in step=*) step=\${arg#step=};; version=*) version=\${arg#version=};; stage=*) stage=\${arg#stage=};;
-   recovery=*) recovery=\${arg#recovery=};; reason=*) reason=\${arg#reason=};; done=*) done=\${arg#done=};; total=*) total=\${arg#total=};; unit=*) unit=\${arg#unit=};; attempt=*) claimed=\${arg#attempt=};; generation=*) wrote_generation=\${arg#generation=};; esac; done
+   recovery=*) recovery=\${arg#recovery=};; reason=*) reason=\${arg#reason=};; done=*) done=\${arg#done=};; total=*) total=\${arg#total=};; unit=*) unit=\${arg#unit=};; attempt=*) claimed=\${arg#attempt=};; generation=*) wrote_generation=\${arg#generation=};; good=*) version=\${arg#good=}\$version;; esac; done
   # A database that keeps a generation may still refuse its write (#3168), as a database that cannot answer does.
   [ -z "\${GENERATION_WRITE_FAILS:-}" ] || [ "$step" != generation ] || exit 3
   # A database from before #3411 refuses the reason unfinished, as its check constraint does.
@@ -317,7 +338,7 @@ case "$*" in
    button-on) button=t;; button-off) button=f;; auto-on) auto=t;; auto-off) auto=f;;
    ignore) state=idle;; updating) state=updating;; checked) ;; updated|failed|current) state=$step;;
    requested) [ "$state" != updating ] || state=requested;;
-   generation) generation=$wrote_generation;;
+   generation) generation=$wrote_generation;; backup-good|backup-failed) ;;
    generation-column) [ -z "\${NO_GENERATION_COLUMN:-}" ] || { printf 'f\\n'; exit 0; }; printf 't\\n'; exit 0;;
   esac
   if [ -n "\${attempt:-}" ]; then printf 'button=%s auto=%s state=%s used=%s attempt=%s' "$button" "$auto" "$state" "$used" "$attempt" > "$UPDATES_FILE"
@@ -348,6 +369,7 @@ case "$*" in
   esac;;
  *'exec -T db psql'*)
   sql=$(cat)
+  case "$sql" in *pg_database_size*) echo "\${DB_SIZE:-1000}"; exit 0;; esac
   [ ! -f "$DB_FILE" ] || cat "$DB_FILE"
   case "$sql" in *plan_board.migrations*) [ ! -f "$ADDON_FILE" ] || sed 's#^#plan-board/#' "$ADDON_FILE";; esac;;
  *'config --services') printf 'db\\nweb\\nworker\\n';;
@@ -463,7 +485,9 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
   // The hour on the machine's clock, some hours on, as the updater's date +%H writes it (its time zone, two digits).
   hour:(later=0)=>spawnSync(join(tools,'date'),['-d',`@${now()+later*3600}`,'+%H'],{env,encoding:'utf8'}).stdout.trim(),
   idle:()=>writeFileSync(join(dir,'.gtmworks-busy-at'),`${now()-7200}\n`),
-  line:(args=[],options)=>spawn([getScript,...args],options),
+  // The nightly backup (#4493) is due at an hour of the clock, so it stays out of every test but its own: last made far
+  // from now.
+  line:(args=[],options)=>{ const run=spawn([getScript,...args],options); if(existsSync(dir)) writeFileSync(join(dir,'.gtmworks-nightly-backup'),'99999999999\n'); return run; },
   piped:(args=[],options)=>spawn(['-s','--',...args],{...options,input:getText}),
   gtmworks:(args=[],options)=>spawn([join(home,'.local/bin/gtmworks'),...args],options),
   spawnIn:(args,options)=>spawn(args.slice(1),options),
@@ -1019,7 +1043,7 @@ test('a second gtmworks update on this machine exits non-zero, says another upda
   m.clear();
   const refused=m.gtmworks(args);
   assert.equal(refused.status,1,args.join(' '));
-  assert.match(refused.stderr,/^Another gtmworks update is running on this machine: wait for it to finish, then run this again\. Nothing was changed\.$/m,args.join(' '));
+  assert.match(refused.stderr,/^Another gtmworks update, or the nightly backup, is running on this machine: wait for it to finish, then run this again\. Nothing was changed\.$/m,args.join(' '));
   assert.deepEqual(m.installer(),[],args.join(' '));
   assert.doesNotMatch(m.docker(),/^pull /m,args.join(' '));
   assert.deepEqual(files.map(name=>m.file(name)),before,args.join(' '));
@@ -3050,7 +3074,7 @@ test('an update put back from a kept backup first saves what was written since t
  const [name,...more]=savedFolders(m);
  assert.deepEqual(more,[]);
  const folder=join(m.dir,'backups',name);
- assert.equal(readFileSync(join(folder,'database.dump'),'utf8'),'the database\na message written after the backup\n');
+ assert.equal(readFileSync(join(folder,'database.dump'),'utf8'),`PGDMP\n${readFileSync(join(m.env.FIXTURE,'migrations',hex('a')),'utf8')}the database\na message written after the backup\n`);
  assert.equal(readFileSync(join(folder,'files.tgz'),'utf8'),`files written since ${takenAt}\n`);
  assert.equal(statSync(folder).mode&0o777,0o700);
  assert.equal(statSync(join(folder,'database.dump')).mode&0o777,0o600);
@@ -3799,4 +3823,272 @@ test('a route that fails validation, gateway check or reload leaves no partial r
   const reloads=(m.docker().match(/exec -T gateway nginx -s reload/g)??[]).length;
   assert.equal(reloads,label==='nginx validation'?0:label==='gateway check'?1:2,`${label}: reloads ${reloads}`);
  }
+});
+
+// #4493 (ADR 0057): an automatic update that leaves the Agents alone copies the database alone, and only one of an install
+// on the main channel. The newer build migrates, as such an update may.
+const migratingMain=hex('8');
+function onMain(t) {
+ const m=machine(t);
+ ok(m.line(['--channel','main']));
+ writeFileSync(join(m.env.FIXTURE,'migrations',migratingMain),'001.sql\n002.sql\n003.sql\n004.sql\n005.sql\n');
+ m.freeze(Date.UTC(2026,11,23,12)/1000);
+ const quiet=()=>{ m.setRow('button=t auto=t state=idle used=7200'); m.idle(); m.clear(); m.clearUpdates(); };
+ quiet();
+ const run=(extra={},args=['updater'])=>m.gtmworks(args,{extra:{MAIN_HEX:migratingMain,LEAVES_AGENTS:'yes',TZ:'UTC',...extra}});
+ const copies=()=>readdirSync(join(m.dir,'backups')).filter(name=>name.startsWith('database-'));
+ return {m,quiet,run,copies};
+}
+const mainBefore=`main@sha256:${mainHex}`;
+
+test('an automatic update that leaves the Agents alone copies only the database, reads the copy back, then installs', t => {
+ const {m,run,copies}=onMain(t);
+ writeFileSync(`${m.env.DB_FILE}.written`,'a message\n');
+ ok(run());
+ assert.deepEqual(m.steps(),['update'],'no full backup');
+ assert.equal(m.file('.install-release'),`${mainRef.replace(mainHex,migratingMain)}\n`);
+ const [name,...more]=copies();
+ assert.deepEqual(more,[]);
+ assert.match(name,/^database-20261223T120000Z-\d+\.dump$/);
+ const copy=join(m.dir,'backups',name);
+ assert.equal(readFileSync(copy,'utf8'),'PGDMP\n001.sql\n002.sql\n003.sql\n004.sql\nthe database\na message\n','the database from before the migration');
+ assert.equal(statSync(copy).mode&0o777,0o600,'the install owner\'s alone');
+ // Written, read back whole, and only then the update's installer.
+ const steps=m.docker().split('\n');
+ const [dumped,read]=['pg_dump','pg_restore -f /dev/null'].map(what=>steps.findIndex(step=>step.includes(what)));
+ assert.ok(dumped>0&&read>dumped);
+ const log=m.file('.gtmworks-updater.log');
+ assert.match(log,new RegExp(`^Database copy: ${copy}$`,'m'));
+ assert.doesNotMatch(log,/^Backup: /m,'never named a full backup');
+ assert.equal(log.trim().split('\n').at(-1),`To go back to ${mainBefore}, with the database of the copy taken at 2026-12-23 12:00 UTC: gtmworks restore '${copy}' --version ${mainBefore}`);
+ // gtmworks status counts it apart from the full backups.
+ const status=m.gtmworks(['status'],{extra:{TZ:'UTC'}});
+ assert.match(status.stdout,/^Backups: 0 archives, /m);
+ assert.match(status.stdout,new RegExp(`^Copies of the database alone: 1, the newest ${name}\\.$`,'m'));
+});
+
+test('an update that cannot copy the database, or read the copy back, updates nothing', t => {
+ for(const [extra,why] of [[{DUMP_FAILS:'1'},/connection to server failed/],[{COPY_UNREADABLE:'1'},/could not read from input file/],[{DB_SIZE:'999999999999999999'},/^Not enough free space in /m]]) {
+  const {m,run,copies}=onMain(t);
+  mkdirSync(join(m.dir,'backups'),{recursive:true});
+  const failed=run(extra);
+  assert.equal(failed.status,1,failed.stdout);
+  assert.deepEqual(m.steps(),[],'nothing was backed up, installed or migrated');
+  assert.equal(m.file('.install-release'),`${mainRef}\n`);
+  assert.match(m.file('.gtmworks-updater.log'),why);
+  assert.deepEqual(readdirSync(join(m.dir,'backups')),[],'no copy that cannot be used is left');
+  assert.deepEqual(m.outcomes(),[`backup kept ${extra.DB_SIZE?'space':''}`]);
+ }
+});
+
+test('any other update takes the full backup: Agents changed, unknown, Update now, by hand, and an install on tagged releases', t => {
+ const full=(setup,extra,args,why)=>{
+  ok(setup.run(extra,args),why);
+  assert.deepEqual(setup.m.steps(),['backup','update'],why);
+  assert.ok(!setup.m.docker().includes('pg_dump'),why);
+ };
+ const changed=onMain(t);
+ full(changed,{LEAVES_AGENTS:''},undefined,'it changes the Agents');
+ assert.match(changed.m.file('.gtmworks-updater.log'),/^This update takes the full backup: it starts the Engine or the work sandbox of gtmworks-engine-first again, or what runs there could not be read\.$/m);
+ // A release from before #4493 cannot say, so it is unknown.
+ const older=onMain(t);
+ const template=join(older.m.env.FIXTURE,'template-install.sh');
+ writeFileSync(template,readFileSync(template,'utf8').replaceAll('leaves-agents','says-nothing'));
+ full(older,{},undefined,'a release that cannot say');
+ const asked=onMain(t);
+ asked.m.setRow('button=t auto=t state=requested used=0');
+ full(asked,{},undefined,'Update now');
+ full(onMain(t),{},['update'],'a person\'s own update');
+ // An install that follows tagged releases updates as it did.
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=t state=idle used=7200'); m.idle(); m.clear();
+ full({m,run:extra=>m.gtmworks(['updater'],{extra:{LEAVES_AGENTS:'yes',...extra}})},{},undefined,'tagged releases');
+});
+
+test('an update held after it copied the database keeps no copy, and Agents that changed meanwhile hold it before a migration', t => {
+ const {m,quiet,run,copies}=onMain(t);
+ const held=run({AT_DUMP:`sed -i 's/used=[0-9]*/used=0/' "$UPDATES_FILE"`});
+ ok(held);
+ assert.match(held.stdout,/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\./m);
+ assert.deepEqual([m.steps(),copies()],[[],[]]);
+ // The installer asks again right before it migrates: it stops as a wait, and the release from before runs on.
+ quiet();
+ const changed=run({AGENTS_CHANGED:'yes'});
+ ok(changed);
+ assert.match(changed.stdout,/^The automatic update waits: only the database was copied, and it starts the Engine again\. Nothing was migrated: the next try takes the full backup\.$/m);
+ assert.deepEqual([m.steps(),copies()],[['update','update'],[]],'the new release stopped, and the files of the one before went back');
+ assert.equal(m.file('.install-release'),`${mainRef}\n`);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-failed')),false,'a wait is not a failure');
+ assert.equal(readFileSync(m.env.DB_FILE,'utf8'),'001.sql\n002.sql\n003.sql\n004.sql\n');
+});
+
+test('copies of the database go by number, apart from the full backups, and only when an update goes ahead', t => {
+ const {m,quiet,run,copies}=onMain(t);
+ const backups=join(m.dir,'backups');
+ mkdirSync(backups,{recursive:true});
+ const archives=[1,2,3,4].map(n=>`gtmworks-2026122${n-1}T030000Z-1.tgz`), old=[1,2,3,4].map(n=>`database-2026122${n-1}T040000Z-1.dump`), own='database-mine.dump';
+ for(const name of [...archives,...old,own]) writeFileSync(join(backups,name),'');
+ ok(run({AT_DUMP:`sed -i 's/used=[0-9]*/used=0/' "$UPDATES_FILE"`}));
+ assert.deepEqual(readdirSync(backups).sort(),[...archives,...old,own].sort(),'an update that waits removes none');
+ quiet();
+ ok(run());
+ assert.deepEqual(copies().filter(name=>name!==own).length,3);
+ assert.deepEqual(readdirSync(backups).filter(name=>!copies().includes(name)),archives,'no full backup goes for a copy');
+ assert.ok([own,...old.slice(2)].every(name=>existsSync(join(backups,name))));
+});
+
+test('an update that copied only the database and never comes up is put back with that copy', t => {
+ const {m,run,copies}=onMain(t);
+ const failed=run({FAIL_REF:mainRef.replace(mainHex,migratingMain),FAIL_AFTER_MIGRATE:'1'});
+ assert.equal(failed.status,1);
+ assert.deepEqual(m.outcomes(),['install restored ']);
+ assert.match(failed.stdout,new RegExp(`^The new version did not come up healthy: gtmworks ${mainBefore} is back, with the data from before the update\\.$`,'m'));
+ assert.deepEqual(m.steps(),['update','update'],'the failed release, then the one from before on the database put back');
+ assert.equal(readFileSync(m.env.DB_FILE,'utf8'),'001.sql\n002.sql\n003.sql\n004.sql\n');
+ assert.equal(m.file('.install-release'),`${mainRef}\n`);
+ assert.equal(copies().length,1);
+ assert.doesNotMatch(m.docker(),/volume rm|compose .* down/,'no volume is touched');
+});
+
+// A copy put back by hand. It is loaded beside the database that serves, so one that cannot take its place changes nothing.
+test('gtmworks restore puts a copy of the database back on the release that runs, after a copy of the current one', t => {
+ const {m,copies}=onMain(t);
+ const copy=join(m.dir,'backups/database-20261222T040000Z-7.dump');
+ mkdirSync(join(m.dir,'backups'),{recursive:true});
+ writeFileSync(copy,'PGDMP\n001.sql\n002.sql\nthe database\n');
+ const unasked=m.gtmworks(['restore',copy]);
+ assert.equal(unasked.status,1);
+ assert.match(unasked.stderr,/This replaces the database of the gtmworks install .* Run it again with --yes to go on\. Nothing was changed\./);
+ m.clear();
+ const done=m.gtmworks(['restore',copy,'--yes'],{extra:{TZ:'UTC'}});
+ ok(done);
+ assert.deepEqual(m.installer().map(line=>line.split(' ').slice(1).join(' ')),['same-engines gtmworks_restored','update']);
+ assert.equal(copies().length,2,'the database from before is in a copy of its own');
+ assert.match(done.stdout,/^gtmworks is running with the database of .*database-20261222T040000Z-7\.dump\. The database from before is in .*database-20261223T120000Z-\d+\.dump\.$/m);
+ const steps=m.docker().split('\n');
+ const at=what=>{ const index=steps.findIndex(step=>step.includes(what)); assert.ok(index>=0,what); return index; };
+ assert.ok(at('--exit-on-error -d gtmworks_restored')<at('stop id-web-running id-worker-running id-plan-board-running'),'everything serves while the copy loads');
+});
+
+test('a copy of the database that cannot take the place of the one that serves changes nothing', t => {
+ for(const [extra,held,why] of [
+  [{COPY_BREAKS:'1'},'001.sql',/could not be loaded whole/],
+  [{},'001.sql\n999.sql',/holds migrations that the release this install runs does not carry \(999\.sql\)/],
+  [{ENGINES_DIFFER:'1'},'001.sql',/does not name the same Companies' Engines this install has/],
+  [{SWAP_FAILS:'1'},'001.sql',/could not take the place of the database that serves/],
+ ]) {
+  const {m}=onMain(t);
+  const copy=join(m.root,'copy.dump');
+  writeFileSync(copy,`PGDMP\n${held}\nthe database\n`);
+  const before=readFileSync(m.env.DB_FILE,'utf8');
+  const refused=m.gtmworks(['restore',copy,'--yes'],{extra});
+  assert.equal(refused.status,1,refused.stdout);
+  assert.match(refused.stderr,why);
+  assert.match(refused.stderr,/Nothing was changed\.$/m);
+  assert.deepEqual(m.steps(),[]);
+  assert.equal(readFileSync(m.env.DB_FILE,'utf8'),before);
+  if(extra.SWAP_FAILS) assert.match(m.docker(),/^start id-web-running id-worker-running id-plan-board-running$/m,'what was stopped runs again');
+  else assert.doesNotMatch(m.docker(),/^stop /m);
+ }
+});
+
+// The nightly backup (#4493): the updater's own run, once a night from 03:00, whether or not anything was updated.
+function nightly(t,{at=Date.UTC(2026,11,23,2,59)/1000,row='button=t auto=f state=idle used='}={}) {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ rmSync(join(m.dir,'.gtmworks-nightly-backup'));
+ m.setRow(row);
+ m.freeze(at);
+ const tick=(extra={})=>{ m.clear(); m.clearUpdates(); return m.gtmworks(['updater'],{extra:{TZ:'UTC',BACKUP_NAME:'gtmworks-20261223T030000Z-9.tgz',...extra}}); };
+ return {m,tick};
+}
+
+test('a full backup is taken once a night with nobody pressing anything and automatic updates off', t => {
+ const {m,tick}=nightly(t);
+ ok(tick());
+ assert.deepEqual(m.steps(),[],'an install that just began waits for the night');
+ m.tick(60);
+ ok(tick());
+ assert.deepEqual(m.steps(),['backup'],'03:00');
+ assert.ok(m.installer().includes('never stops'),'it asks for a backup that stops no Agent');
+ assert.ok(existsSync(join(m.dir,'backups/gtmworks-20261223T030000Z-9.tgz')));
+ assert.equal(statSync(join(m.dir,'.gtmworks-backup.log')).mode&0o777,0o600);
+ for(const later of [60,3600,22*3600]) { m.tick(later); ok(tick()); assert.deepEqual(m.steps(),[],`once: ${later}`); }
+ m.tick(3600);
+ ok(tick());
+ assert.deepEqual(m.steps(),['backup'],'the next night');
+});
+
+test('a nightly backup missed while the server was off is made when it is back, once', t => {
+ const {m,tick}=nightly(t);
+ ok(tick());
+ m.freeze(Date.UTC(2026,11,25,9,30)/1000);
+ ok(tick());
+ assert.deepEqual(m.steps(),['backup']);
+ m.tick(60);
+ ok(tick());
+ assert.deepEqual(m.steps(),[]);
+ m.freeze(Date.UTC(2026,11,26,3)/1000);
+ ok(tick());
+ assert.deepEqual(m.steps(),['backup'],'and the next night as ever');
+});
+
+test('the nightly backup never runs beside an update, and Update now goes first', t => {
+ const {m,tick}=nightly(t);
+ ok(tick());
+ m.tick(60);
+ // A person's own update holds the update lock: the backup waits for the next run.
+ const lock=join(m.home,'.local/state/gtmworks/update.lock');
+ const during=spawnSync('flock',[lock,'/bin/sh',join(m.home,'.local/bin/gtmworks'),'updater'],{env:{...m.env,TZ:'UTC'},encoding:'utf8'});
+ ok(during);
+ assert.deepEqual(m.steps(),[]);
+ // While it runs, an update by hand is refused by the same lock.
+ const refused=join(m.root,'refused');
+ ok(tick({AT_BACKUP:`/bin/sh '${join(m.home,'.local/bin/gtmworks')}' update > '${refused}' 2>&1; true`}));
+ assert.match(readFileSync(refused,'utf8'),/^Another gtmworks update, or the nightly backup, is running on this machine/m);
+ assert.deepEqual(m.steps(),['backup']);
+ // Update now, asked while a backup is due, is carried out first; the backup follows on the next run.
+ const asked=nightly(t);
+ ok(asked.tick());
+ asked.m.tick(60); asked.m.setRow('button=t auto=f state=requested used=');
+ ok(asked.tick());
+ assert.deepEqual(asked.m.steps(),['backup','update']);
+ assert.ok(!asked.m.installer().includes('never stops'),'the update\'s own backup');
+ ok(asked.tick());
+ assert.deepEqual(asked.m.steps(),['backup']);
+ // An automatic update that is due waits for the run after the backup.
+ const auto=nightly(t,{row:'button=t auto=t state=idle used=7200'});
+ ok(auto.tick());
+ auto.m.tick(60); auto.m.idle();
+ ok(auto.tick());
+ assert.deepEqual(auto.m.steps(),['backup']);
+ auto.m.idle();
+ ok(auto.tick());
+ assert.deepEqual(auto.m.steps(),['backup','update']);
+});
+
+test('a nightly backup that fails is recorded with the last good one, and any full backup after it ends that', t => {
+ const {m,tick}=nightly(t);
+ ok(tick());
+ m.tick(60);
+ mkdirSync(join(m.dir,'backups'),{recursive:true});
+ writeFileSync(join(m.dir,'backups/gtmworks-20261222T030007Z-41.tgz'),'');
+ writeFileSync(join(m.dir,'backups/database-20261222T235900Z-42.dump'),'');
+ const failed=tick({BACKUP_FAILS:'1'});
+ ok(failed,'the updater goes on');
+ assert.deepEqual(m.updates(),['read ','backup-failed 20261222T030007Z'],'a copy of the database is no full backup');
+ assert.match(m.file('.gtmworks-backup.log'),/could not compress the archive/);
+ assert.match(m.gtmworks(['status']).stdout,/^The last nightly backup failed: see .*\.gtmworks-backup\.log\. The last good full backup: gtmworks-20261222T030007Z-41\.tgz\.$/m);
+ ok(tick());
+ assert.deepEqual(m.steps(),[],'not again the same night');
+ ok(m.gtmworks(['backup']));
+ assert.ok(m.updates().includes('backup-good '));
+ assert.doesNotMatch(m.gtmworks(['status']).stdout,/nightly backup failed/);
+ // With no good one there is no date.
+ const none=nightly(t);
+ ok(none.tick());
+ none.m.tick(60);
+ ok(none.tick({BACKUP_FAILS:'1'}));
+ assert.deepEqual(none.m.updates(),['read ','backup-failed ']);
 });

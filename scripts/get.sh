@@ -25,7 +25,8 @@
 # of {"tag_name": "vX.Y.Z"}) and <tag>/<file> for each release; GTMWORKS_GET replaces the address of main's get.sh;
 # GTMWORKS_INSTALL_LOCK_WAIT shortens the seconds an update waits for the install lock after its installer met it held;
 # GTMWORKS_UPDATE_QUIET_WAIT shortens the quiet hour an automatic update waits for, GTMWORKS_UPDATE_FALLBACK_WAIT the 24
-# hours after which it runs at 04:00 instead, and GTMWORKS_UPDATE_FALLBACK_HOUR names that hour (#2889).
+# hours after which it runs at 04:00 instead, and GTMWORKS_UPDATE_FALLBACK_HOUR names that hour (#2889);
+# GTMWORKS_BACKUP_NIGHTLY_HOUR names the hour of the nightly backup, 03 (#4493).
 set +x
 set -eu
 # Read whole before anything runs: a pipe that breaks off, or a copy replaced on disk, cannot run half a script.
@@ -75,7 +76,7 @@ USAGE
 }
 wrong() { printf '%s\n' "$*" >&2; usage; }
 
-command_mode=no operation= archive= version= channel= dir= backup=yes yes=no provider= company= company_command=no setting= email=
+command_mode=no operation= archive= version= channel= dir= backup=yes yes=no provider= company= company_command=no setting= email= copy=
 destination= restore_archive=
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -162,7 +163,7 @@ lock_update() {
   mkdir -p "${update_lock%/*}" 2> /dev/null \
     || fail "Could not make the folder for gtmworks's update lock (${update_lock%/*}): set HOME or XDG_STATE_HOME to a folder this user can write, then run this again. Nothing was changed."
   exec 9>"$update_lock"
-  flock -n 9 || fail "Another gtmworks update is running on this machine: wait for it to finish, then run this again. Nothing was changed."
+  flock -n 9 || fail "Another gtmworks update, or the nightly backup, is running on this machine: wait for it to finish, then run this again. Nothing was changed."
 }
 need_curl() {
   command -v curl > /dev/null 2>&1 || fail "gtmworks needs curl to download its release files. Install curl, then run this again. Nothing was changed."
@@ -205,13 +206,14 @@ claim_data() {
   mkdir -p "${owner_record%/*}" && printf '%s\n' "$dir" > "$owner_record" || true
 }
 # None when the database has no migration table yet: a first install that stopped before its first migration. The Plan
-# board Add-on's own migrations count as the install's, as plan-board/<name> (#1790): its schema is the install's too.
+# board Add-on's own migrations count as the install's, as plan-board/<name> (#1790): its schema is the install's too. $1
+# names another database than the install's own: a copy being put back (#4493).
 database_migrations() {
   printf '%s\n' "select to_regclass('gtmworks_install.schema_migrations') is not null as present \\gset" '\if :present' \
     'select name from gtmworks_install.schema_migrations order by name;' '\endif' \
     "select to_regclass('plan_board.migrations') is not null as addon \\gset" '\if :addon' \
     "select 'plan-board/'||name from plan_board.migrations order by name;" '\endif' \
-    | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1
+    | compose exec -T db psql -X -U postgres -d "${1:-postgres}" -At -v ON_ERROR_STOP=1
 }
 # The migrations this folder's data has applied, read before a repair changes anything: none when there is no data
 # volume, and the database is started alone when it is not running.
@@ -420,24 +422,28 @@ in_install() {
     || fail "There is no gtmworks install in $dir. Install it with: $line"
   cd "$dir"
 }
-# The archives gtmworks itself names in a backups folder (#1115): gtmworks-<UTC date>T<UTC time>Z-<pid>.tgz, newest
-# first. A file the owner put there, or another program named, never matches, so pruning never touches it.
-backup_archives() {
-  for archive in "$1"/gtmworks-*.tgz; do
-    [ -f "$archive" ] || continue
-    name=${archive##*/}
+# The files gtmworks itself names in a backups folder (#1115), newest first: $2-<UTC date>T<UTC time>Z-<pid>.$3. A file
+# the owner put there, or another program named, never matches, so pruning never touches it.
+dated_files() {
+  for one in "$1/$2"-*."$3"; do
+    [ -f "$one" ] || continue
+    name=${one##*/}
     case "$name" in
-      gtmworks-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z-[0-9]*.tgz) ;;
+      "$2"-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z-[0-9]*."$3") ;;
       *) continue;;
     esac
     # The digits after Z- are the process id gtmworks wrote, and the whole suffix must be digits: a renamed copy such as
     # gtmworks-20200101T120000Z-123-manual.tgz is the owner's, not ours.
-    pid=${name#gtmworks-????????T??????Z-}
-    pid=${pid%.tgz}
+    pid=${name#"$2"-????????T??????Z-}
+    pid=${pid%."$3"}
     case "$pid" in ''|*[!0-9]*) continue;; esac
     printf '%s\n' "$name"
   done | sort -r
 }
+# The full backups, and the copies of the database alone (#4493): two kinds, so a copy is never counted, kept or read as a
+# full backup.
+backup_archives() { dated_files "$1" gtmworks tgz; }
+database_copies() { dated_files "$1" database dump; }
 # A retention number from the install's own settings (.env.install), with its default when the install names none (#1115).
 backup_number() {
   value=$(sed -n "s/^$1=//p" "$dir/.env.install" 2> /dev/null | tail -n 1)
@@ -452,9 +458,12 @@ backup_number() {
 # rest go, whatever the free space (#1115, #3676): on a disk other services share, archives kept until the disk is short
 # fill it for all of them. Each name after the folder is an archive that is never removed (the one a restore names, the
 # one just made). The count is at least 1, so the newest archive always stays.
-prune_backups() {
-  backups=$1; shift
-  archives=$(backup_archives "$backups")
+prune_backups() { prune_dated backup_archives "$@"; }
+# The copies of the database go by the same number, counted apart (#4493).
+prune_copies() { prune_dated database_copies "$@"; }
+prune_dated() {
+  lister=$1 backups=$2; shift 2
+  archives=$("$lister" "$backups")
   [ -n "$archives" ] || return 0
   count=$(backup_number GTMWORKS_BACKUP_KEEP 3)
   [ "$count" -ge 1 ] || { printf 'The setting GTMWORKS_BACKUP_KEEP in %s keeps no archive, so gtmworks keeps 1.\n' "$dir/.env.install" >&2; count=1; }
@@ -506,6 +515,28 @@ take_backup() {
   [ -f "$archive_made" ] || { echo "The backup wrote no archive." >&2; return 1; }
   # Only after a backup that wrote its archive (#3676): a failed one removes nothing.
   prune_backups "$dir/backups" "$archive_made" "$restore_archive"
+  forget_backup_failure
+}
+# The database saved into the new file $1, which only the install's owner on the host can read, then read back whole:
+# pg_restore writes every table and row of it to nowhere, so a copy that breaks off or cannot be read is never used.
+save_database() {
+  ( umask 077; mkdir -p "${1%/*}"; compose exec -T db pg_dump -U supabase_admin -Fc -d postgres < /dev/null > "$1" ) \
+    && compose exec -T db pg_restore -f /dev/null < "$1" && return 0
+  rm -f "$1"
+  return 1
+}
+# A copy of the database alone (#4493, ADR 0057), into $copy_made: seconds, where a full backup of a large install takes
+# about 20 minutes. It is compressed, so the database's own size on disk is room enough for it.
+copy_database() {
+  size=$(printf '%s\n' "select pg_database_size('postgres');" | compose exec -T db psql -X -U postgres -d postgres -At 2> /dev/null) || size=
+  ( umask 077; mkdir -p "$dir/backups" )
+  free_backups=$(backup_free_bytes "$dir/backups")
+  if backup_space_readable "$size" && backup_space_readable "$free_backups" && [ "$free_backups" -lt "$size" ]; then
+    fail "Not enough free space in $dir/backups for the copy of the database: it needs up to $size bytes, and $free_backups are free. Free space, then run this again. Nothing was changed."
+  fi
+  copy_made=$dir/backups/database-$(date -u +%Y%m%dT%H%M%SZ)-$$.dump
+  # It takes its name once it was read back whole.
+  save_database "$copy_made.part" && mv "$copy_made.part" "$copy_made"
 }
 
 # The gtmworks command of the build $1 ($release_ref), into $stage before anything changes (#437): the get.sh that build's
@@ -769,8 +800,10 @@ automatic_waits() {
   say "The automatic update waits: $waiting. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving as it was.${archive:+ The backup it took is kept: $archive}"
   update_waits
 }
-# Every wait ends here, once it has said why: a backup the update already took ($archive) is kept for a later try.
+# Every wait ends here, once it has said why: a backup the update already took ($archive) is kept for a later try. A copy
+# of the database alone ($copy) goes: the next try takes its own in seconds.
 update_waits() {
+  [ -z "$copy" ] || rm -f -- "$copy"
   [ -z "$archive" ] || keep_waiting_backup
   exit "$waits_status"
 }
@@ -827,9 +860,7 @@ forget_update_dump() { rm -f "$dir/backups/$update_dump"; }
 dump_database() {
   say 'Saving the database as it is now, beside the backup an earlier try took...'
   forget_update_dump
-  if ( umask 077; compose exec -T db pg_dump -U supabase_admin -Fc -d postgres < /dev/null > "$dir/backups/$update_dump" ) \
-    && compose exec -T db pg_restore --list < "$dir/backups/$update_dump" > /dev/null; then return 0; fi
-  forget_update_dump
+  if save_database "$dir/backups/$update_dump"; then return 0; fi
   say 'The database could not be saved (see above), so this try does not use that backup.' >&2
   return 1
 }
@@ -846,6 +877,8 @@ say_go_back() {
     say "The release this install ran before is not recorded, so there is no command to go back to it."
   elif [ "$now" = "$applied" ]; then
     say "To go back to $back: $(update_command "$back")"
+  elif [ -n "$copy" ]; then
+    say "To go back to $back, with the database of the copy taken at $(moment "$copy_at"): gtmworks restore $(quote "$copy") --version $back"
   elif [ -z "$archive" ]; then
     say "This update migrated the database and took no backup (--no-backup), so going back to $back needs a backup made before it."
   else
@@ -894,6 +927,24 @@ automatic_images() {
     docker pull "$one" || return 1
   done
 }
+# Whether a copy of the database is copy enough before this update (#4493, ADR 0057): an automatic update of an install on
+# the main channel whose release changes nothing of any Company's Agents, applies no cutover and changes no service around
+# the app. The release's own installer says so from what it would start, against what runs (install.sh leaves-agents). Any
+# other answer, one that cannot be read included, is a full backup, and the line it prints says why. Update now, a
+# person's own update and an install that follows tagged releases always take the full backup.
+database_is_enough() {
+  case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 1;; esac
+  [ "$previous" = main ] || return 1
+  # A release from before #4493 has no answer.
+  grep -q 'leaves-agents' "$stage/install.sh" || return 1
+  if why_full=$( cd "$stage" && sh ./install.sh leaves-agents "$dir" 2>&1 < /dev/null ); then return 0; fi
+  say "This update takes the full backup: $why_full"
+  return 1
+}
+say_copies() {
+  [ -z "$archive" ] || say "Backup: $archive"
+  [ -z "$copy" ] || say "Database copy: $copy"
+}
 # From a finished install of $running ($previous, when recorded) to $target, whose files are in $stage.
 update_to() {
   say "Updating gtmworks ${previous:-(unrecorded)} to $target: $release_ref"
@@ -905,9 +956,17 @@ update_to() {
     say "The automatic update waits: ${eligibility_reason:-the eligibility proof no longer matches}. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
     exit "$waits_status"
   fi
-  archive=
+  archive= copy=
   automatic_quiet || automatic_waits
-  if [ "$backup" = yes ]; then
+  if [ "$backup" = yes ] && database_is_enough; then
+    say 'This update leaves the Agents as they are, so only the database is copied before it.'
+    report_stage backup
+    copy_at=$(date +%s)
+    copy_database || fail 'The database could not be copied, so nothing was updated: the release you run keeps serving. See the lines above for why.'
+    copy=$copy_made
+    say "Database copy: $copy"
+    say "The copy was taken at $(moment "$copy_at"), and was read back whole."
+  elif [ "$backup" = yes ]; then
     if kept_backup && dump_database; then
       say 'Using the backup an earlier try took before it waited: it is less than 2 hours old, and the install still has the release, the data and the migrations it was taken on.'
     else
@@ -935,6 +994,8 @@ update_to() {
     mkdir -p ".gtmworks-main/${running##*@sha256:}"
     cp install.sh docker-compose.install.yml ".gtmworks-main/${running##*@sha256:}/"
   fi
+  # Only an update that goes ahead removes older copies: one that waits would push out the last update's way back.
+  [ -z "$copy" ] || prune_copies "$dir/backups" "$copy"
   # #3504: the held private warm-up path on the designated install. It switches only an eligible presentation-only
   # pair, by validated paired routing and rollback by routing; every other automatic update keeps the installer below.
   if [ -n "${GTMWORKS_ELIGIBILITY_PROOF:-}" ] && warm_activated; then
@@ -949,7 +1010,9 @@ update_to() {
   save_pending "$pin" "$stage"
   place_release "$stage"
   report_stage install
-  if run_installer update; then :; else
+  # With only the database copied, the installer asks again, before its first migration, that it changes nothing of the
+  # Agents (#4493): one that would stops there with waits_status, and the next try takes the full backup.
+  if GTMWORKS_DATABASE_COPY=$copy run_installer update; then :; else
     status=$?
     # 75: this update's installer could not take its lock and ran nothing, but the step that held it may have run on the
     # files this update placed, migrations included (#1596). The update waits for that lock itself, and under it judges
@@ -961,10 +1024,10 @@ update_to() {
       if ! flock -w "$install_lock_wait" 6; then
         exec 6>&-
         say "Another install step still holds the install lock, so this update cannot tell what it changed: $target's files stay in place. Run gtmworks install once it finishes." >&2
-        [ -z "$archive" ] || say "Backup: $archive" >&2
+        say_copies >&2
         exit 1
       fi
-    else
+    elif [ "$status" -ne "$waits_status" ] || [ -z "$copy" ]; then
       say "The update to $target failed (exit $status)." >&2
     fi
     now=$(database_migrations) || now='(unreadable)'
@@ -979,28 +1042,31 @@ update_to() {
         say "gtmworks ${previous:-(the previous release)} keeps serving, on its own files again." >&2
         # A held install lock is a wait too: the updater asks this update again on its next run.
         if [ "$status" -eq 75 ] && [ -n "$archive" ] && [ -n "${GTMWORKS_AUTOMATIC_UPDATE:-}" ]; then keep_waiting_backup; fi
+        # Nothing was migrated and the next try takes its own copy, so this one goes.
+        case "$status" in 75|"$waits_status") [ -z "$copy" ] || { rm -f -- "$copy"; copy=; };; esac
       elif [ "$returned" -eq 75 ] && [ "$status" -eq 75 ]; then
         cat "$stage/return.log" >&2
         say "The previous release's files are back; another install step holds the install lock again. Run gtmworks update again once it finishes." >&2
       else
         cat "$stage/return.log" >&2
         say "Putting the previous release's files back did not finish: run gtmworks install." >&2
-        [ "$status" -ne 75 ] || status=1
+        case "$status" in 75|"$waits_status") status=1;; esac
       fi
     else
       # Its migrations may have run, so the data may now be $target's: the install is recorded as $target, and a repair
       # (gtmworks install) finishes $target rather than putting back a release older than the data.
       record_target "$target"
-      [ "$status" -ne 75 ] || { exec 6>&-; status=1; }
+      [ "$status" -ne 75 ] || exec 6>&-
+      case "$status" in 75|"$waits_status") status=1;; esac
       say "Its migrations may have been applied before it failed, so this install stays on $target: run gtmworks install to finish it." >&2
     fi
-    [ -z "$archive" ] || say "Backup: $archive" >&2
+    say_copies >&2
     exit "$status"
   fi
   record_target "$target"
   place_command
   say "gtmworks $target is running: $release_ref"
-  [ -z "$archive" ] || say "Backup: $archive"
+  say_copies
   say_go_back
 }
 
@@ -1116,6 +1182,91 @@ confirm() {
   [ "$answer" = yes ] || fail "Nothing was changed."
 }
 
+# The marker `company add` refuses under, held to the end of a restore (#378, C5).
+hold_restore() {
+  restore_marker=$dir/.install-restore
+  exec 8>>"$restore_marker"
+  flock -n 8 || fail "Another gtmworks restore is running in $dir: wait for it to finish, then run this again. Nothing was changed."
+}
+# Whether a file is a copy of the database alone (#4493), as pg_dump marks its own format, and not a full backup.
+database_copy() { head -c 5 "$1" 2> /dev/null | grep -q '^PGDMP'; }
+admin_sql() { compose exec -T db psql -X -q -U supabase_admin -d "$1" -At -v ON_ERROR_STOP=1; }
+# A copy of the database put back (#4493, ADR 0057). It is loaded into a new, empty database beside the one that serves,
+# with everything running; only one that loaded whole, that this release can run and that names the Companies' Engines
+# there are takes the other's place, in one transaction with the app stopped for it. Everything else stays as it is now:
+# the stored files, the Agents' own files, the keys. With --version the install then runs that release, as after an
+# update that migrated the database.
+restored_database=gtmworks_restored
+replaced_database=gtmworks_replaced
+drop_restored() { printf 'drop database if exists %s with (force);\n' "$restored_database" | admin_sql template1 > /dev/null 2>&1 || true; }
+refuse_copy() { drop_restored; fail "$1 Nothing was changed."; }
+restore_database() {
+  hold_restore
+  new_stage
+  if [ -n "$version" ]; then
+    need_curl
+    download_release "$version" "$stage"
+    stage_command "$version"
+    copy_compose=$stage/docker-compose.install.yml copy_release="gtmworks $version"
+  else
+    ! unfinished || fail "The files in $dir are not those of the release it runs: an install or update did not finish. Name the release to run the copy on with --version, or repair it first with: gtmworks install. Nothing was changed."
+    release_ref=$(cat .install-release)
+    copy_compose=$dir/docker-compose.install.yml copy_release='the release this install runs'
+  fi
+  first=' The current database is copied first.'
+  [ "$backup" = yes ] || first=' The current database is not copied first (--no-backup).'
+  confirm "This replaces the database of the gtmworks install in $dir with the copy in $archive${version:+, and runs gtmworks $version on it}: what went into the database since that copy is not in it.$first The stored files, the Agents' own files and the keys stay as they are now."
+  copy_made=
+  if [ "$backup" = yes ]; then
+    copy_database || fail 'The current database could not be copied, so nothing was changed.'
+    say "Copy of the current database: $copy_made"
+    prune_copies "$dir/backups" "$copy_made" "$restore_archive"
+  fi
+  say "Loading the copy into an empty database: gtmworks keeps serving meanwhile..."
+  printf '%s\n' "drop database if exists $restored_database with (force);" "drop database if exists $replaced_database with (force);" \
+    "create database $restored_database template template0 owner postgres;" | admin_sql template1 > /dev/null \
+    || refuse_copy 'Could not make an empty database for the copy: is gtmworks running? See gtmworks status.'
+  compose exec -T db pg_restore -U supabase_admin --exit-on-error -d "$restored_database" < "$archive" \
+    || refuse_copy "The copy in $archive could not be loaded whole (see above)."
+  copied=$(database_migrations "$restored_database") && [ -n "$copied" ] || refuse_copy "Could not read the migrations of the copy in $archive."
+  carried=$(carried_for "$copied" "$copy_compose") || refuse_copy "Could not read the migrations of $release_ref."
+  missing=$(missing_from "$carried" "$copied" | tr '\n' ' ')
+  [ -z "$missing" ] || refuse_copy "$archive holds migrations that $copy_release does not carry (${missing% }): a later release made it. Restore it with that release or a newer one."
+  # A Company added or removed since has an Engine and a key that no copy of the database holds (install.sh reads them).
+  run_installer same-engines "$restored_database" \
+    || refuse_copy "The copy in $archive does not name the same Companies' Engines this install has: a Company was added or removed since. Restore a full backup instead (gtmworks-<date>-<number>.tgz)."
+  # What may do what on the database itself is in no copy of its contents.
+  printf '%s\n' "select format('grant %s on database $restored_database to %s;', a.privilege_type, case a.grantee when 0 then 'public' else quote_ident(pg_get_userbyid(a.grantee)) end) from pg_database d, aclexplode(d.datacl) a where d.datname='postgres' \\gexec" \
+    | admin_sql template1 > /dev/null || refuse_copy "The copy could not be given the database's own grants."
+  copy_stopped=
+  for service in web worker plan-board auth rest storage; do
+    one=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$service") || one=
+    [ -z "$one" ] || copy_stopped="$copy_stopped $one"
+  done
+  # shellcheck disable=SC2086 # one container ID per word
+  if ! { [ -z "$copy_stopped" ] || docker stop $copy_stopped > /dev/null; } || ! printf '%s\n' 'alter database postgres allow_connections false;' \
+    "select pg_terminate_backend(pid, 10000) from pg_stat_activity where datname='postgres';" 'begin;' \
+    "alter database postgres rename to $replaced_database;" "alter database $restored_database rename to postgres;" 'commit;' | admin_sql template1 > /dev/null; then
+    printf '%s\n' 'alter database postgres allow_connections true;' | admin_sql template1 > /dev/null || true
+    # shellcheck disable=SC2086 # one container ID per word
+    [ -z "$copy_stopped" ] || docker start $copy_stopped > /dev/null || true
+    refuse_copy 'The copy could not take the place of the database that serves (see above).'
+  fi
+  # The backup a waiting update keeps is of the data from before (#4451, kept_backup).
+  rm -f "$waiting_record"
+  [ -z "$version" ] || place_release "$stage"
+  # What the copy lacks of the release's migrations is applied, and everything stopped above starts again.
+  run_installer update || fail "The copy is in place, but gtmworks did not start on it: run gtmworks install. The database from before stays in the database service as $replaced_database until the next restore of a copy."
+  printf 'drop database if exists %s with (force);\n' "$replaced_database" | admin_sql template1 > /dev/null \
+    || say "The database from before could not be removed: it stays in the database service as $replaced_database until the next restore of a copy." >&2
+  incomplete=
+  stamp_generation || incomplete=yes
+  if [ -n "$version" ]; then record_target "$version"; place_command; fi
+  own_data
+  say "gtmworks${version:+ $version} is running with the database of $archive.${copy_made:+ The database from before is in $copy_made.}"
+  [ -z "$incomplete" ] || return 1
+}
+
 op_restore() {
   check_prerequisites
   case "$archive" in /*) ;; *)
@@ -1129,6 +1280,7 @@ op_restore() {
   restore_archive=$(readlink -f "$archive" 2> /dev/null) || restore_archive=$archive
   lock_update
   check_project_owner
+  if database_copy "$archive"; then restore_database; return; fi
   incomplete=
   # The data a restore puts back is not what a waiting update's backup holds, and this one keeps the data volume, so that
   # backup is never used again (#4451, kept_backup).
@@ -1140,9 +1292,7 @@ op_restore() {
   # The whole go-back holds .install-restore (#378, C5): `company add` takes install.sh's lock and refuses while the
   # marker is held, so a Company made between the safety backup below and the replacement is never lost without being in
   # that backup. A plain restore is one installer run under install.sh's own lock and needs no marker.
-  restore_marker=$dir/.install-restore
-  exec 8>>"$restore_marker"
-  flock -n 8 || fail "Another gtmworks restore is running in $dir: wait for it to finish, then run this again. Nothing was changed."
+  hold_restore
   need_curl
   new_stage
   download_release "$version" "$stage"
@@ -1245,6 +1395,7 @@ op_backup() {
   # The archive this backup made is the one the folder did not hold before: it stays, whatever its name sorts as.
   made=$(backup_archives "$dir/backups" | grep -Fvx -- "$before" | head -n 1)
   prune_backups "$dir/backups" "$made"
+  forget_backup_failure
 }
 
 # The Company commands are the installer's own (#382): get.sh keeps the gtmworks command's options, then hands the rest of
@@ -1276,6 +1427,9 @@ op_status() {
     count=0 size=0
   fi
   say "Backups: $count archives, $size in $backups."
+  copies=$(database_copies "$backups")
+  [ -z "$copies" ] || say "Copies of the database alone: $(printf '%s\n' "$copies" | wc -l | tr -d ' '), the newest $(printf '%s\n' "$copies" | head -n 1)."
+  [ ! -f .gtmworks-backup-failed ] || say "The last nightly backup failed: see $dir/.gtmworks-backup.log. The last good full backup: $(backup_archives "$backups" | head -n 1 | grep . || echo none)."
   if row=$(updates read 2> /dev/null); then
     IFS='|' read -r button auto _ used _ _ <<ROW
 $row
@@ -1348,11 +1502,12 @@ updates() {
   # A result names the attempt of the run that writes it (#3168): an automatic update's result can never land on an
   # install owner's request another run recorded meanwhile. A database from before #3098 has no attempt, and its
   # statements stay as they were.
-  v_version= v_stage= v_recovery= v_reason= v_done= v_total= v_unit= v_attempt= v_generation=
+  v_version= v_stage= v_recovery= v_reason= v_done= v_total= v_unit= v_attempt= v_generation= v_good=
   if [ "$1" = stage ]; then v_stage=${2:-} v_done=${3:-} v_total=${4:-} v_unit=${5:-}
   elif [ "$1" = updated ] || [ "$1" = current ]; then v_version=${2:-} v_attempt=${3:-}
   elif [ "$1" = failed ]; then v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-} v_attempt=${6:-}
   elif [ "$1" = generation ]; then v_generation=${2:-}
+  elif [ "$1" = backup-failed ]; then v_good=${2:-}
   else v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-}; fi
   claimed=; [ -z "$v_attempt" ] || claimed=" where attempt=:'attempt'"
   case "$1" in
@@ -1391,6 +1546,10 @@ update public.install_updates set state='failed', version=nullif(:'version',''),
     generation) sql="update public.install_updates set generation=:'generation';";;
     # Whether the database has the generation column at all (#3168): a release from before it has no window to tell.
     generation-column) sql="select exists(select 1 from information_schema.columns where table_schema='public' and table_name='install_updates' and column_name='generation');";;
+    # How the last nightly backup ended (#4493), for the install owner's updates window: when it failed, with when the last
+    # good full backup was taken; nothing once a full backup is made. A database from before the columns takes no write.
+    backup-failed) sql="update public.install_updates set backup_failed_at=now(), backup_good_at=nullif(:'good','')::timestamptz;";;
+    backup-good) sql="update public.install_updates set backup_failed_at=null, backup_good_at=null;";;
     *) echo "gtmworks knows no updater step $1." >&2; return 2;;
   esac
   # step names the statement in psql's own log (and to the tests' stand-in for the database); no statement reads it.
@@ -1398,7 +1557,59 @@ update public.install_updates set state='failed', version=nullif(:'version',''),
   # one its stage, recovery and reason; a generation its number.
   printf '%s\n' "$sql" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "step=$1" -v "version=$v_version" \
     -v "stage=$v_stage" -v "recovery=$v_recovery" -v "reason=$v_reason" -v "done=$v_done" -v "total=$v_total" -v "unit=$v_unit" \
-    -v "attempt=$v_attempt" -v "generation=$v_generation"
+    -v "attempt=$v_attempt" -v "generation=$v_generation" -v "good=$v_good"
+}
+# The nightly backup (#4493, ADR 0057): a full backup once a night, whether or not anything was updated, by this updater's
+# own run, so nothing more is installed on the host. It is due from 03:00 server time until it was made: one missed while
+# the server was off is made when it is back. .gtmworks-nightly-backup holds the second the last one began; an install
+# with none yet has its first the next night.
+nightly_file=.gtmworks-nightly-backup
+nightly_due() {
+  nightly_hour=$(seconds "${GTMWORKS_BACKUP_NIGHTLY_HOUR:-}" 3)
+  # The seconds since that hour last came, from the clock the server shows; an hour written 08 is not octal.
+  read -r now hours mins secs <<CLOCK
+$(date '+%s %H %M %S' | sed 's/ 0\([0-9]\)/ \1/g')
+CLOCK
+  nightly_since=$(( (hours * 3600 + mins * 60 + secs - (nightly_hour % 24) * 3600 + 86400) % 86400 ))
+  nightly_last=$(number_in "$dir/$nightly_file")
+  if [ -z "$nightly_last" ]; then printf '%s\n' "$now" > "$dir/$nightly_file"; return 1; fi
+  [ "$nightly_last" -lt $((now - nightly_since)) ]
+}
+# It holds the update lock from start to end, so it never runs beside an update, and the installer's lock as any backup
+# does. A lock another run holds leaves it due for the next minute, and so does an update that did not finish, whose
+# files no backup runs with. It never stops an Agent: where Docker cannot hold a container still, a backup by hand stops
+# everything for a moment, and this one fails instead (GTMWORKS_BACKUP_NEVER_STOPS, install.sh backup_archive). One that
+# failed is made again the next night.
+nightly_backup() {
+  ! unfinished || return 0
+  nightly_log=$dir/.gtmworks-backup.log
+  nightly_began=$(date +%s)
+  new_stage
+  nightly_status=0
+  ( flock -n 9 || exit 75
+    ( check_project_owner ) > /dev/null 2>&1 || exit 75
+    umask 077
+    GTMWORKS_BACKUP_NEVER_STOPS=yes; export GTMWORKS_BACKUP_NEVER_STOPS
+    take_backup > "$nightly_log" 2>&1 ) 9>> "$update_lock" || nightly_status=$?
+  rm -rf "$stage"; stage=
+  [ "$nightly_status" -ne 75 ] || return 0
+  printf '%s\n' "$nightly_began" > "$dir/$nightly_file"
+  if [ "$nightly_status" -eq 0 ]; then
+    rm -f "$dir/.gtmworks-backup-failed"
+    updates backup-good > /dev/null 2>&1 || true
+    say "The nightly backup is made; its output is in $nightly_log."
+    return 0
+  fi
+  : > "$dir/.gtmworks-backup-failed"
+  # When the last good one was taken is in its name, as it is still on disk: gtmworks-<UTC date>T<UTC time>Z-<pid>.tgz.
+  updates backup-failed "$(backup_archives "$dir/backups" | sed -n '1s/^gtmworks-\([0-9T]*Z\)-.*/\1/p')" > /dev/null 2>&1 || true
+  say "The nightly backup failed: see $nightly_log." >&2
+}
+# A full backup made after a nightly one that failed, by an update or by hand, ends what the updates window says of it.
+forget_backup_failure() {
+  [ -f "$dir/.gtmworks-backup-failed" ] || return 0
+  rm -f "$dir/.gtmworks-backup-failed"
+  updates backup-good > /dev/null 2>&1 || true
 }
 # Update now's progress (#3098): the stage this update is in, with what it has done of a known total where it has one
 # (`report_stage <stage> [done total unit]`). The updater asks for it in GTMWORKS_UPDATE_PROGRESS: `file` writes it to
@@ -2391,6 +2602,9 @@ ROW
     say 'An update was asked for while the Update now button is off (gtmworks update-button off): ignored.'
     return 0
   fi
+  # The nightly backup goes before an automatic update; a person who pressed Update now does not wait for it. What was
+  # read above is as old as the backup was long, so an update is looked at on the next run.
+  if [ "$state" != requested ] && nightly_due; then nightly_backup; return 0; fi
   if [ "$state" = requested ]; then why=request
   elif [ "$auto" = t ]; then why=auto
   else rm -f "$due_file" "$busy_file"; return 0; fi
@@ -2548,6 +2762,8 @@ ROW
   fi
   if [ -z "$after" ]; then
     archive=$(sed -n 's/^Backup: //p' "$log" | tail -n 1)
+    # An update that left the Agents alone copied only the database (#4493), so only that goes back.
+    [ -n "$archive" ] || archive=$(sed -n 's/^Database copy: //p' "$log" | tail -n 1)
     if [ -f "$archive" ] && [ -n "$back" ]; then
       ! put_back || recovery=restored
     else
