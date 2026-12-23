@@ -39,6 +39,7 @@ function connection(due,card={}) {
     repeat:null,repeat_zone:null,reminder:null,description:'',cover_attachment:null,cover_colour:null,cover_size:null,number:1,template:false,mirror_of:null,archived_at:null,...card}];
    if(text.startsWith('update plan_board.cards set due_at=')) { updates.push(values); stored=/** @type {Date} */(values[1]); return []; }
    if(text.startsWith('update plan_board.cards set start_at=')) { updates.push(values); stored=/** @type {Date} */(values[2]); return []; }
+   if(text.startsWith('delete from plan_board.reminders where card_id=$1 and due_at=$2 and reminder>$3')) return [];
    if(text.startsWith('with a as (insert into plan_board.activity')) {
     activities.push(values);
     return [{id:1,kind:values[5],at:new Date(),list:values[2],card:values[3],before:values[6],after:values[7],undo:null,reverses:null,
