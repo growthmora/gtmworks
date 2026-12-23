@@ -8,7 +8,7 @@ lanes=${GTMWORKS_TEST_LANES:-1}
 # The areas `./ci.sh install` can name, one area of the install proof each (scripts/ci-install-check.sh); the whole proof
 # is no area at all, never `all`, so a whole run is admitted only on its own measured floor and builds its fixed
 # releases (#3710).
-install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]'
+install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | company-agents | measure | pair-handoff]'
 usage() {
   echo "usage: ./ci.sh check | tree | fast | static | components | node | again <base> | database | images | integration | smoke | boot | plugin-before [base] | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
 }
@@ -544,7 +544,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # instead of building it. An area that uses no Add-on is not blocked by its build.
   images="$images $sandbox_tag $web_tag"
   case "${1:-}" in
-    '' | backup | proxy | pair-handoff | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | engines-update | one-line | updater)
+    '' | backup | proxy | pair-handoff | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | engines-update | one-line | updater | company-agents)
       addon_tag=$(sed -n '/^  plan-board:$/,/^  [a-z]/s/^    image: //p' "$work/src/docker-compose.install.yml" | head -n 1)
       bash scripts/docker-build.sh -q -t "$addon_tag" "$work/src/addons/plan-board" > /dev/null
       images="$images $addon_tag" ;;

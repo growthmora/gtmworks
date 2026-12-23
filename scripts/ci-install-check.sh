@@ -9,7 +9,7 @@
 # (an install the release before the work sandbox made, updated to this one, #397), `sandbox-update-failed` (that install's
 # updates that fail, split from it by #1446), `staged-update` (the staged removal of Agent levels: its cutover, ADR 0023),
 # `staged-update-failed` (updates that fail after its first step, split from it by #1446), `sizes` (the measured
-# sizes and the default sandbox limits a render finishes within, #400), `engines-update` (a release that pins another Engine image), `one-line` (the one-line install), `measure` (the
+# sizes and the default sandbox limits a render finishes within, #400), `engines-update` (a release that pins another Engine image), `one-line` (the one-line install), `company-agents` (each Company's Agents updated by themselves, #4492), `measure` (the
 # profile-size measurement, on a push to main and a manual run only, never on a pull request, #408) and `pair-handoff`
 # (the isolated pair handoff proof, by hand only, #3502). Every area makes
 # the install, its first run, the Companies, the archives, the local registry and the release files it needs itself
@@ -4402,6 +4402,155 @@ echo "capacity: engine memory $memory_before before and $memory_after after 20 a
 { install_secrets | docker exec -i -u hermes "$engine_id" /opt/hermes/.venv/bin/python -c "$(cat scripts/check-hermes-keys.py)"; } || fail "the Engine holds none of gtmworks's keys and passwords after the capacity profiles"
 }
 
+# company-agents: each Company's Agents updated by themselves (#4492, ADR 0058), on a real install of the test releases
+# with two Companies, each on its own Engine. A release that changes the pages, the plugin and the work sandbox goes in
+# while an Agent of the second Company works: the pages alone, every Engine and work sandbox the same container. One run of
+# the updater then updates the idle Company and leaves the busy one; its Agent's Run ends whole, and the run after it
+# updates that one, a Routine coming due while its Engine restarts and running once. A release whose Engine does not start
+# is taken back out of each Company, and not tried again at once. A run killed halfway is put right by the next one. The
+# fake model stands beside the Engines, so no update of the pages touches it.
+company_agents() {
+cd "$root"
+area_setup
+fail_prefix='company agents install check failed: '
+set -o pipefail
+workspace=$PWD
+dir="$workspace/company-agents-home/gtmworks"
+trap 'status=$?; docker rm -f company-agents-model > /dev/null 2>&1 || true; if [ "$status" -ne 0 ]; then cat "$dir"/.gtmworks-*.log 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; exit "$status"' EXIT
+reset_install
+start_registry
+publish_releases
+releases="$workspace/test-releases"
+mkdir -p "$releases/v0.0.0"
+cp release-first/docker-compose.install.yml release-first/install.sh "$releases/v0.0.0/" || fail 'test release v0.0.0'
+echo '[{"tag_name":"v0.0.0"}]' > "$releases/releases.json"
+export GTMWORKS_RELEASES="file://$releases" GTMWORKS_GET="file://$workspace/scripts/get.sh"
+export HOME="$workspace/company-agents-home" CRONTAB_FILE="$workspace/company-agents-crontab"
+mkdir -p "$HOME" "$workspace/company-agents-bin"
+printf '%s\n' '#!/bin/sh' 'exit 1' > "$workspace/company-agents-bin/systemctl"
+printf '%s\n' '#!/bin/sh' 'case "$1" in -l) cat "$CRONTAB_FILE" 2> /dev/null;; -) cat > "$CRONTAB_FILE";; *) exit 2;; esac' > "$workspace/company-agents-bin/crontab"
+chmod 755 "$workspace/company-agents-bin/systemctl" "$workspace/company-agents-bin/crontab"
+export PATH="$workspace/company-agents-bin:$HOME/.local/bin:$PATH"
+{ curl -fsSL "$GTMWORKS_GET" | sh -s -- --version v0.0.0 || fail 'the one line installs v0.0.0'; } 2>&1 | tee company-agents-install.log
+cd "$dir"
+echo 99999999999 > .gtmworks-nightly-backup
+docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
+  -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
+  "$node_image" node --input-type=module - < "$workspace/scripts/check-install-proxy.mjs" || fail 'first run before company add'
+gtmworks company add --name 'Second Company' --owner proxy-owner@example.com || fail 'company add'
+main_agent_plugin_settled || fail 'the plugin is loaded on the first Engine'
+second_folder=$(ls -d .engines/*/ | grep -v '/first/$')
+second=$(engine_value "$second_folder" NAME)
+docker run -d --name company-agents-model --network gtmworks-engine-first --network-alias fake-model \
+  -v "$workspace/docs/engine-probes/engine-stack/fake-model.mjs:/fake-model.mjs:ro" "$node_image" node /fake-model.mjs > /dev/null || fail 'start the fake model'
+docker network connect --alias fake-model "$(engine_value "$second_folder" NETWORK)" company-agents-model || fail 'the fake model on the second Engine network'
+# <Engine's folder> <step> ...: one step of the check beside that Engine.
+beside() {
+  docker run --rm -i --network "$(engine_value "$1" NETWORK)" -e ENGINE="$(engine_value "$1" NAME)" -e ENGINE_KEY="$(engine_value "$1" KEY)" \
+    "$node_image" node --input-type=module - "${@:2}" < "$workspace/scripts/check-install-company-agents.mjs"
+}
+for folder in .engines/first/ "$second_folder"; do beside "$folder" point || fail "point $folder at the fake model"; done
+gtmworks auto-update on || fail 'automatic updates on'
+gtmworks backup > "$RUNNER_TEMP/company-agents-backup.log" 2>&1 || { cat "$RUNNER_TEMP/company-agents-backup.log"; fail 'a full backup'; }
+# One release after another on the one before: <version> <Dockerfile lines after FROM> <work sandbox image>. Each names the
+# plugin it is proven with, its own and the one before it, as the release workflow writes them.
+named=$(engine_value .engines/first PLUGIN_REVISION)
+built=0.0.0
+agents_release_of() {
+  { echo "FROM localhost:5000/gtmworks:$built-ci"; printf '%s\n' "$2"
+    echo "RUN { echo $named; node -e \"import('/app/lib/engine/plugin-package.mjs').then(async at=>console.log(at.pluginRevision(await at.pluginFiles('/app/lib/engine/gtmworks-plugin'))))\"; } > /app/release-source/plugin-revisions"
+  } | docker build -q -t "localhost:5000/gtmworks:$1-ci" - > /dev/null || fail "build the release $1"
+  built=$1
+  image=$(publish "$1-ci") || fail "push the release $1"
+  (cd "$workspace" && node scripts/release-assets.mjs "$image" "$releases/v$1" "$3" "$plan_board") || fail "the files of the release $1"
+  named=$(docker run --rm "$image" tail -n 1 /app/release-source/plugin-revisions)
+}
+# An automatic update of an install on main, as the updater runs one when Agents work.
+pages_update() {
+  db -c "update public.install_updates set used_at=now() - interval '2 hours'" > /dev/null || fail 'the last use two hours ago'
+  echo main > .gtmworks-version
+  { GTMWORKS_AUTOMATIC_UPDATE=$(date +%s) GTMWORKS_PAGES_ALONE=yes gtmworks update --version "$1" || fail "the update of the pages to $1"; } 2>&1 | tee "$RUNNER_TEMP/company-agents-$1.log"
+  grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' "$RUNNER_TEMP/company-agents-$1.log" || fail "the update to $1 says the Agents were left running"
+}
+waits() { db -c "select coalesce((select string_agg(substr(w->>'engine',17)||' '||(w->>'why'),', ' order by w->>'engine') from jsonb_array_elements(agents_waiting) w),'nobody') from public.install_updates"; }
+# The parts of one Company, each its name, id and start time: <file> <Engine's name>.
+parts_of() { grep -E "^/gtmworks-(engine|sandbox|exit|screen-driver)-${2#gtmworks-engine-} " "$1"; }
+docker build -q -t localhost:5000/gtmworks-sandbox:0.0.1-ci - > /dev/null <<DOCKERFILE || fail 'build the changed work sandbox image'
+FROM $sandbox
+LABEL gtmworks.sandbox-release=0.0.1
+DOCKERFILE
+sandbox_1=$(publish_sandbox 0.0.1-ci) || fail 'push the changed work sandbox image'
+agents_release_of 0.0.1 "RUN echo '<svg xmlns=\"http://www.w3.org/2000/svg\"/>' > /app/public/another-page.svg && for lib in /app/lib /app/install/lib; do echo '# 0.0.1' >> \"\$lib/engine/gtmworks-plugin/__init__.py\"; done" "$sandbox_1"
+# <Engine's folder> <plugin's last line> <work sandbox image>: the Engine loaded that plugin beside that work sandbox.
+runs_release() {
+  local name; name=$(engine_value "$1" NAME)
+  [[ $(docker exec "$name" tail -n 1 /opt/hermes/plugins/gtmworks/__init__.py) == "$2" ]] || fail "$name runs the plugin that ends \"$2\""
+  [[ $(docker inspect -f '{{.Config.Image}}' "gtmworks-sandbox-${name#gtmworks-engine-}") == "$3" ]] || fail "the work sandbox of $name runs $3"
+  [[ $(docker inspect -f '{{.State.Health.Status}}' "$name") == healthy ]] || fail "$name is healthy"
+  docker exec "$name" sh -c '! test -e /opt/data/ESTOP && ! test -e /opt/data/.drain_request.json' || fail "$name is let go again"
+}
+plugin_before=$(tail -n 1 .engines/.gtmworks-plugin/__init__.py)
+
+echo '== the pages go in while an Agent works, and each Company follows by itself'
+busy_run=$(beside "$second_folder" run 150 'the long work') || fail 'an Agent of the second Company works'
+agents_containers > "$RUNNER_TEMP/agents-before" || fail 'read the Agents before the pages'
+pages_update v0.0.1
+[[ $(docker run --rm --network host "$curl_image" -fsS http://127.0.0.1:3000/another-page.svg) == '<svg '* ]] || fail 'the new page is served'
+agents_containers | diff "$RUNNER_TEMP/agents-before" - || fail 'the pages leave every Engine, work sandbox and helper the same container'
+GTMWORKS_ENGINE_WAIT=120 gtmworks updater || { cat .gtmworks-agents.log; fail 'the run of the updater after the pages'; }
+agents_containers > "$RUNNER_TEMP/agents-one" || fail 'read the Agents after one Company'
+runs_release .engines/first/ '# 0.0.1' "$sandbox_1"
+diff <(parts_of "$RUNNER_TEMP/agents-before" "$second") <(parts_of "$RUNNER_TEMP/agents-one" "$second") || fail 'the busy Company is left untouched'
+runs_release "$second_folder" "$plugin_before" "$sandbox"
+[[ $(waits) == "${second#gtmworks-engine-} working" ]] || fail "the updates window says who waits and why: $(waits)"
+gtmworks status | grep -Fx "The Agents of $second still run the version before: an Agent is working." || fail 'gtmworks status says it too'
+[[ $(beside "$second_folder" ended "$busy_run") == 'completed the long work came whole' ]] || fail 'the Run that worked through both updates ends whole'
+# A Routine comes due while the second Engine restarts.
+beside "$second_folder" routine 12 'due meanwhile' || fail 'a Routine due in a moment'
+GTMWORKS_ENGINE_WAIT=120 gtmworks updater || { cat .gtmworks-agents.log; fail 'the run of the updater after the Agent finished'; }
+runs_release "$second_folder" '# 0.0.1' "$sandbox_1"
+agents_containers > "$RUNNER_TEMP/agents-both" || fail 'read the Agents after both Companies'
+diff <(parts_of "$RUNNER_TEMP/agents-one" gtmworks-engine-first) <(parts_of "$RUNNER_TEMP/agents-both" gtmworks-engine-first) || fail 'the first Company is not touched again'
+[[ $(waits) == nobody ]] || fail "nobody waits any more: $(waits)"
+for attempt in $(seq 1 90); do [[ $(beside "$second_folder" asked 'due meanwhile') == 1 ]] && break; [[ $attempt == 90 ]] && fail 'the Routine that came due while its Engine restarted runs'; sleep 2; done
+probe 'after both Companies'
+
+echo '== a release whose Engine does not start is taken out of each Company again'
+agents_release_of 0.0.2 "RUN printf '#!/bin/sh\nexit 1\n' > /app/install/scripts/engine-listener-address.sh" "$sandbox_1"
+pages_update v0.0.2
+GTMWORKS_ENGINE_WAIT=60 gtmworks updater || { cat .gtmworks-agents.log; fail 'the run of the updater goes on past an Engine that does not start'; }
+for folder in .engines/first/ "$second_folder"; do runs_release "$folder" '# 0.0.1' "$sandbox_1"; done
+[[ $(waits) == "first failed, ${second#gtmworks-engine-} failed" ]] || fail "both failed: $(waits)"
+[[ $(beside "$second_folder" asked 'due meanwhile') == 1 ]] || fail 'the Routine ran once'
+agents_containers > "$RUNNER_TEMP/agents-back" || fail 'read the Agents put back'
+GTMWORKS_ENGINE_WAIT=60 gtmworks updater || fail 'the run of the updater a moment later'
+agents_containers | diff "$RUNNER_TEMP/agents-back" - || fail 'an Engine that did not start is not tried again at once'
+probe 'after the Engines that did not start'
+
+echo '== a run cut off halfway is put right by the next one'
+agents_release_of 0.0.3 "RUN printf '%s' '$(base64 -w0 "$workspace/scripts/engine-listener-address.sh")' | base64 -d > /app/install/scripts/engine-listener-address.sh && for lib in /app/lib /app/install/lib; do echo '# 0.0.3' >> \"\$lib/engine/gtmworks-plugin/__init__.py\"; done" "$sandbox"
+pages_update v0.0.3
+: > .gtmworks-agents-waiting
+setsid gtmworks updater > "$RUNNER_TEMP/company-agents-cut.log" 2>&1 &
+cut=$!
+for attempt in $(seq 1 240); do
+  [[ -f .engines/first/.env.before && $(docker inspect -f '{{.State.Running}}' gtmworks-engine-first 2> /dev/null || echo false) == false ]] && break
+  [[ $attempt == 240 ]] && fail 'the first Engine is stopped for its update'
+  sleep 0.5
+done
+kill -9 -- "-$cut" || fail 'kill the updater and its installer halfway'
+wait "$cut" 2> /dev/null || true
+# Containers a killed command left in the middle, as a server that restarts leaves them.
+sh install.sh disks 2>&1 | tee "$RUNNER_TEMP/company-agents-undo.log"
+grep -F 'An update of the Agents of gtmworks-engine-first was cut off' "$RUNNER_TEMP/company-agents-undo.log" || fail 'the next run says it puts the Company back'
+runs_release .engines/first/ '# 0.0.1' "$sandbox_1"
+GTMWORKS_ENGINE_WAIT=120 gtmworks updater || { cat .gtmworks-agents.log; fail 'the run of the updater after the one cut off'; }
+for folder in .engines/first/ "$second_folder"; do runs_release "$folder" '# 0.0.3' "$sandbox"; done
+[[ $(ls .engines/.releases | wc -l) == 1 ]] || fail 'the files no Engine runs from any more are gone'
+again=$(beside .engines/first/ run 1 'work again') && [[ $(beside .engines/first/ ended "$again") == 'completed work again came whole' ]] || fail 'the first Company works on the new version'
+probe 'after every Company updated by itself'
+}
+
 # pair-handoff (#3502, spec #3498): the isolated pair handoff proof, a feasibility proof that enables no updater path. It
 # is run by hand only (`./ci.sh install pair-handoff`), in neither `all` nor CI's matrix, since it judges whether a
 # path may be built at all. First setup, once: the source install (generation A), its first run, the Plan board Add-on
@@ -4462,7 +4611,7 @@ mark_area() { [[ -z ${INSTALL_ROOM_SAMPLES:-} ]] || printf '%s area %s\n' "$(dat
 # in a subshell of its own (#411): an area's fail_prefix, EXIT trap, HOME or cwd cannot reach the next one, and an area
 # that relies on the prefix or the trap sets it at its start.
 case "${1:-all}" in
- all) mark_area first_install; (first_install); mark_area companies; (companies); mark_area agents; (agents); mark_area agents_sandbox; (agents_sandbox); mark_area backup; (backup); mark_area backup_engines; (backup_engines); mark_area proxy; (proxy); mark_area rollback; (rollback); mark_area update; (update); mark_area previous_archive; (previous_archive); mark_area release_update; (release_update); mark_area sandbox_update; (sandbox_update); mark_area sandbox_update_failed; (sandbox_update_failed); mark_area staged_update; (staged_update); mark_area staged_update_failed; (staged_update_failed); mark_area sandbox_rollback; (sandbox_rollback); mark_area sizes; (sizes); mark_area engines_update; (engines_update); mark_area one_line; (one_line); mark_area updater; (updater); mark_area measure; (measure);;
+ all) mark_area first_install; (first_install); mark_area companies; (companies); mark_area agents; (agents); mark_area agents_sandbox; (agents_sandbox); mark_area backup; (backup); mark_area backup_engines; (backup_engines); mark_area proxy; (proxy); mark_area rollback; (rollback); mark_area update; (update); mark_area previous_archive; (previous_archive); mark_area release_update; (release_update); mark_area sandbox_update; (sandbox_update); mark_area sandbox_update_failed; (sandbox_update_failed); mark_area staged_update; (staged_update); mark_area staged_update_failed; (staged_update_failed); mark_area sandbox_rollback; (sandbox_rollback); mark_area sizes; (sizes); mark_area engines_update; (engines_update); mark_area one_line; (one_line); mark_area updater; (updater); mark_area company_agents; (company_agents); mark_area measure; (measure);;
  first-install) first_install;;
  companies) companies;;
  agents) agents;;
@@ -4483,7 +4632,8 @@ case "${1:-all}" in
  engines-update) engines_update;;
  one-line) one_line;;
  updater) updater;;
+ company-agents) company_agents;;
  measure) measure;;
  pair-handoff) pair_handoff;;
- *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;
+ *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | company-agents | measure | pair-handoff]' >&2; exit 2;;
 esac

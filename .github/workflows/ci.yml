@@ -264,7 +264,7 @@ jobs:
           echo "plugin-before=$plugin" | tee -a "$GITHUB_OUTPUT"
           echo 'edit-only=false' >> "$GITHUB_OUTPUT"
           # The install job's matrix (#2368): every area, or none. Only the whole suite, a pull request that changes sign-in, sessions or Roles, and a manual run ask for any (#2494, #2800).
-          all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater)
+          all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater company-agents)
           install=$(sed -n 's/^install=//p' <<< "$areas")
           case $install in
             true) run_areas=("${all_areas[@]}") ;;
@@ -1881,7 +1881,7 @@ jobs:
       fail-fast: false
       matrix:
         area: >-
-          ${{ fromJSON(needs.changes.outputs.install-areas || '["first-install","companies","agents","agents-sandbox","backup","backup-engines","proxy","rollback","update","previous-archive","release-update","sandbox-update","sandbox-update-failed","staged-update","staged-update-failed","sandbox-rollback","sizes","engines-update","one-line","updater"]') }}
+          ${{ fromJSON(needs.changes.outputs.install-areas || '["first-install","companies","agents","agents-sandbox","backup","backup-engines","proxy","rollback","update","previous-archive","release-update","sandbox-update","sandbox-update-failed","staged-update","staged-update-failed","sandbox-rollback","sizes","engines-update","one-line","updater","company-agents"]') }}
     # 10.0 min measured for its slowest area, updater, on run 44967491326, once #553 split agents and backup in two (from
     # 11.3 min for backup, run 44897434186).
     permissions:
