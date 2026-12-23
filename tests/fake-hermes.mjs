@@ -810,6 +810,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // Either way the plugin's own route keeps each profile's Owner sessions in `ownerSessions` and answers 404 Plugin not
   // found on a profile where the plugin is not loaded, as the dashboard does. The fake starts with it on, as every install
   // has it (#2939): only a test of the older per-profile place, or of an Engine with no plugin, turns it off.
+  // #4204: the looks gtmworks's plugin keeps by job, what the App has to choose from, and what was asked. A cron session a
+  // test marks `asleep` is a look that woke nobody: the Engine lists it, the plugin's own run history does not.
+  looks:/** @type {Map<string,any>} */(new Map()),lookAsked:/** @type {{act:string,body:any}[]} */([]),lookFault:/** @type {any} */(null),
+  lookKinds:/** @type {{id:string,name:string}[]|null} */(null),lookFields:/** @type {any[]} */([]),
   // #4198, #4199: what gtmworks's plugin answers for the ad spend, the ad accounts and the sales (gtmworks-plugin/ad_spend.py,
   // sales.py), by route.
   adAnswers:/** @type {Record<string,(body:any)=>any>} */({}),adAsked:/** @type {{path:string,body:any}[]} */([]),
@@ -1916,6 +1920,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    ...(failed?{display_metadata:{notification_category:'diagnostic'}}:{})});
   if(!failed) found.messages.push({role:'assistant',content:settings.reply(content,[],[],[]),finish_reason:'stop',timestamp:at+0.001});
  };
+ // A job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
+ // `active` is a run still going: no end, listed as active (#699).
+ const cronRuns=(owner,id)=>[...settings.sessions].filter(([session,found])=>found.profile===owner&&session.startsWith(`cron_${id}_`))
+  .map(([session,found])=>({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
+  .sort((a,b)=>b.started_at-a.started_at);
  // The profile that holds a job: the hint when it does, else whichever profile does (web_routers/cron.py _job_owner_profile).
  const cronOwner=(id,hint)=>hint&&settings.cron.get(hint)?.some(job=>job.id===id)?hint:[...settings.cron].find(([,jobs])=>jobs.some(job=>job.id===id))?.[0]??null;
  // A job stored with a profile of its own (a test of an answer that mixed profiles) keeps it.
@@ -1986,6 +1995,27 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const status=key&&request.headers.authorization===`Bearer ${key}`?settings.status:401;
    if(managed&&status===401) return send(response,401,{error:{message:request.headers.authorization,code:'gateway_auth_failed'}});
    if(status!==200) return send(response,status,{error:{message:request.headers.authorization}});
+   // #4204: what gtmworks's plugin answers for a Routine that runs only when something is new (gtmworks-plugin/
+   // routine_looks.py): the App's kinds and fields a test gives it (`lookKinds`, null for an Agent without the App), and
+   // the choice, which puts the plugin's own file on the job. `lookFault` answers in its place.
+   if(request.method==='POST'&&request.url.startsWith('/gtmworks/routine-looks/')) {
+    const act=request.url.split('/').at(-1); const body=JSON.parse(raw||'{}'); settings.lookAsked.push({act,body});
+    if(settings.lookFault) return send(response,settings.lookFault.status??200,settings.lookFault.body??settings.lookFault);
+    if(act==='off'||act==='on') {
+     const job=cronStore(body.profile).find(each=>each.id===body.job); if(!job) return send(response,200,{state:'missing'});
+     if(act==='off') { job.script=null; settings.looks.delete(job.id); return send(response,200,{state:'off'}); }
+     if(job.script&&job.script!==`gtmworks-look-${job.id}.py`) return send(response,200,{state:'own_script'});
+     if(!settings.lookKinds) return send(response,200,{state:'no_app'});
+     const kind=settings.lookKinds.find(each=>each.id===body.look.kind); const {filter}=body.look;
+     const field=filter&&settings.lookFields.find(each=>each.id===filter.field);
+     if(!kind||(filter&&!field?.compares.includes(filter.compare))) return send(response,422,{detail:'look'});
+     job.script=`gtmworks-look-${job.id}.py`;
+     settings.looks.set(job.id,{job:job.id,source:body.source,kind:kind.id,name:kind.name,filter,where:filter&&field?{field:field.name,compare:filter.compare,value:field.options.find(each=>each.id===filter.value)?.name??filter.value}:null,looked_at:null,outcome:null,saved:0,ran_at:null});
+     return send(response,200,{state:'on'});
+    }
+    if(!settings.lookKinds) return send(response,200,{state:'no_app'});
+    return send(response,200,act==='kinds'?{state:'read',kinds:settings.lookKinds}:{state:'read',fields:settings.lookFields});
+   }
    // #4198, #4199: gtmworks's plugin's routes on the gateway's own listener. An install with neither App has no figure; a test
    // gives `adAnswers` a function of the body for the route it needs answered.
    if(request.method==='POST'&&/^\/gtmworks\/(ad-|sales)/.test(request.url)) {
@@ -2458,6 +2488,16 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    // #3707 closing slice: an Agent profile's alias quick commands, kept in its config.yaml quick_commands and mirrored
   // into the socket catalogue as "User commands" (gtmworks-plugin/quick_commands.py). Only aliases are listed or written.
+  // #4204: the profile's looks, and one Routine's run history without the looks that woke nobody.
+  if(url.pathname==='/api/plugins/gtmworks/routine-looks'&&request.method==='GET') {
+   const jobs=new Set(cronStore(url.searchParams.get('profile')).map(job=>job.id));
+   return send(response,200,{looks:[...settings.looks.values()].filter(look=>jobs.has(look.job))});
+  }
+  if(url.pathname.startsWith('/api/plugins/gtmworks/routine-runs/')&&request.method==='GET') {
+   const id=url.pathname.split('/').at(-1); const owner=url.searchParams.get('profile'); const limit=Number(url.searchParams.get('limit')??20);
+   if(!cronStore(owner).some(job=>job.id===id)) return send(response,404,{detail:'Job not found'});
+   return send(response,200,{runs:cronRuns(owner,id).filter(run=>!settings.sessions.get(run.id)?.asleep).slice(0,limit),limit});
+  }
   if(url.pathname==='/api/plugins/gtmworks/quick-commands') {
    const named=url.searchParams.get('profile')||'default';
    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
@@ -4097,14 +4137,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!owner) return send(response,404,{detail:'Job not found'});
     const jobs=cronStore(owner); const job=jobs.find(found=>found.id===decodeURIComponent(cronPath[1]));
     if(!cronPath[2]&&request.method==='GET') return send(response,200,annotated(job,owner));
-    // The job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
-    // `active` is a run still going: no end, listed as active (#699).
     if(cronPath[2]==='runs'&&request.method==='GET') {
      // A run history answered 200 in a shape it never has (`cronRunsMalformed`, #1356).
      if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
      const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit')??20),100));
-     const runs=[...settings.sessions].filter(([id,found])=>found.profile===owner&&id.startsWith(`cron_${job.id}_`)).map(([id,found])=>({id,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true,title:found.runTitle??job.name,profile:owner}))
-      .sort((a,b)=>b.started_at-a.started_at).slice(0,Math.min(limit,settings.cronRunsAtMost));
+     const runs=cronRuns(owner,job.id).slice(0,Math.min(limit,settings.cronRunsAtMost));
      return send(response,200,{runs,limit});
     }
     if(!cronPath[2]&&request.method==='DELETE') { jobs.splice(jobs.indexOf(job),1); return send(response,200,{ok:true}); }

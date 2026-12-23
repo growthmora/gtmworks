@@ -138,7 +138,7 @@ out = {}
 A, B = 'co-' + 'a' * 32, 'co-' + 'b' * 32
 
 out['refused'] = []
-for tool in ('create_record', 'update_records', 'delete_record', 'post_message', 'call_model_method', 'search_records', 'ads_get_ad_accounts'):
+for tool in ('create_record', 'update_records', 'delete_record', 'post_message', 'call_model_method', 'ads_get_ad_accounts'):
     try:
         app_read.read_tool(lambda *asked: out['refused'].append('REACHED'), 'odoo', tool, {})
     except app_read.Refused:
@@ -300,10 +300,10 @@ rmSync(folder,{recursive:true,force:true});
 const said=()=>{ assert.equal(ran.status,0,ran.stderr); return JSON.parse(ran.stdout); };
 const egp=value=>({currency:'EGP',value});
 
-test('only Odoo\'s grouping and its list of fields can be called: no tool that writes, and none that reads rows',()=>{
+test('no tool of Odoo\'s that writes can be called, and the figures come from its grouping alone, with no row read',()=>{
  const out=said();
- assert.deepEqual(out.refused,['create_record','update_records','delete_record','post_message','call_model_method','search_records','ads_get_ad_accounts']);
- assert.deepEqual(out.tools,['aggregate_records']);
+ assert.deepEqual(out.refused,['create_record','update_records','delete_record','post_message','call_model_method','ads_get_ad_accounts']);
+ assert.deepEqual(out.tools,['aggregate_records'],'the figures read no row, though a Routine\'s look may (#4204)');
  assert.deepEqual(out.no_app,[{state:'no_app'},{state:'no_app'}]);
 });
 

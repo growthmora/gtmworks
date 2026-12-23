@@ -62,6 +62,22 @@ test('the Owner\'s save writes the profile and logs one row with the field and n
  } finally { await fake.close(); }
 });
 
+test('a save over instructions someone else changed since the page read them writes nothing and answers them (#4292)',async()=>{
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,companyProfile(company),{soul:`Theirs.\n${section}\n`});
+  const {db,logged}=sessions(fake); const soul=()=>fake.settings.profiles.get(companyProfile(company)).soul;
+  const save=(instructions,was)=>withDriver(DRIVER,driverAt(fake),()=>changeAgentInstructions(db,{company,agent:lead,instructions,...(was===undefined?{}:{was})}));
+  assert.deepEqual(await save('Mine.','Old words.'),{state:'changed',instructions:'Theirs.',sectionChars:section.length,limit:20000});
+  assert.equal(soul(),`Theirs.\n${section}\n`);
+  assert.deepEqual(logged,[]);
+  // Seen, it is written over knowingly; and the same words already there are no one else's change.
+  assert.equal((await save('Mine.','Theirs.')).state,'written');
+  assert.equal((await save('Mine.','Old words.')).state,'written');
+  assert.equal(soul(),`Mine.\n${section}\n`);
+ } finally { await fake.close(); }
+});
+
 test('an Agent on the Company profile, a Manager\'s refusal and a bad request are refused before the Engine is asked',async()=>{
  const fake=await engineServing(company);
  try {

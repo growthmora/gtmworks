@@ -207,3 +207,35 @@ test('a Manager opens the Agent\'s chat with /loop or /heartbeat started, and a 
   expect(fake.settings.cron.get(profile)!.find(each=>each.id===report)!.repeat.times).toBe(5);
  } finally { await laneRunAsync(`delete from public.member_agent_access where person_id='${viewer}' and agent_id='${id}'`); }
 });
+
+// #4204: what the App has is the plugin's to say (tests/fake-hermes.mjs answers as gtmworks-plugin/routine_looks.py does).
+test('a Manager has a Routine run only when something is new, the row says so with what it saved, and a Viewer reads it with nothing to change',async({page})=>{
+ const {id,profile,report}=await scout();
+ Object.assign(fake.settings,{lookKinds:[{id:'crm.lead',name:'Lead'},{id:'sale.order',name:'Sales Order'}],
+  lookFields:[{id:'state',name:'Status',type:'selection',compares:['is','not'],options:[{id:'sale',name:'Sales Order'}]}]});
+ await access(manager,id); await access(viewer,id);
+ await signIn(page,'manager@example.com',`/c/rs-learning/agents/${id}/routines`);
+ const row=tabRow(page,'Weekly report');
+ await row.getByRole('button',{name:'How Weekly report runs'}).click();
+ const form=row.getByRole('form',{name:'How it runs'});
+ await form.getByRole('checkbox',{name:'Only when something is new'}).check();
+ await form.getByRole('combobox',{name:'Kind of record'}).selectOption('sale.order');
+ await form.getByRole('combobox',{name:'Only records where'}).selectOption('state');
+ await form.getByRole('combobox',{name:'With'}).selectOption('sale');
+ await form.getByRole('button',{name:'Save'}).click();
+ await expect(form).toBeHidden();
+ await expect(row).toContainText('Only when something is new in Odoo: Sales Order where Status is Sales Order');
+ await expect(row).toContainText('Hasn\'t looked yet');
+ expect(fake.settings.cron.get(profile)?.find(each=>each.id===report)?.script).toBe(`gtmworks-look-${report}.py`);
+ expect((await logged(id,'routine_options_changed')).map(each=>each.details.new)).toEqual(['only_new']);
+ // A script in the choice, sent past the form, is refused and changes nothing.
+ const answer=await page.evaluate(async([company,agent,routine])=>(await fetch('/api/agent-routines',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({company,agent,action:'look',routine,look:{source:'odoo',kind:'sale.order',filter:null,script:'x.py'}})})).status,[company,id,report]);
+ expect(answer).toBe(400);
+ Object.assign(fake.settings.looks.get(report),{looked_at:Date.now()/1000-60,outcome:'nothing',saved:14});
+ await page.context().clearCookies();
+ await signIn(page,'viewer@example.com',`/c/rs-learning/agents/${id}/routines`);
+ await expect(tabRow(page,'Weekly report')).toContainText('Wake-ups saved: 14');
+ await expect(tabRow(page,'Weekly report').getByRole('button',{name:'How Weekly report runs'})).toBeHidden();
+ expect(await page.evaluate(async([company,agent])=>(await fetch(`/api/agent-routines/looks?company=${company}&agent=${agent}&source=odoo`)).status,[company,id])).toBe(403);
+});

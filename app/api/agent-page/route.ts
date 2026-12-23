@@ -45,10 +45,12 @@ export async function POST(request:NextRequest) {
  if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'agentPageNotAllowed'},403);
  const raw=await request.text();
  if(!raw.length||raw.length>bodyLimit) return reply({error:'agentPageInvalid'},400);
- let body:{company?:unknown,agent?:unknown,changes?:unknown}|null=null;
- try { body=JSON.parse(raw) as {company?:unknown,agent?:unknown,changes?:unknown}|null; } catch { return reply({error:'agentPageInvalid'},400); }
+ let body:{company?:unknown,agent?:unknown,changes?:unknown,was?:unknown}|null=null;
+ try { body=JSON.parse(raw) as {company?:unknown,agent?:unknown,changes?:unknown,was?:unknown}|null; } catch { return reply({error:'agentPageInvalid'},400); }
  const changes=body?.changes&&typeof body.changes==='object'&&!Array.isArray(body.changes)?body.changes as Record<string,unknown>:null;
  if(!isUuid(body?.company)||!isUuid(body.agent)||!changes||!Object.keys(changes).length) return reply({error:'agentPageInvalid'},400);
+ // `was` (#4292): the texts the page opened on, so a save made over someone else's change since is refused with what is there now.
+ const opened=(key:'about'|'instructions')=>{ const texts=body?.was as Record<string,unknown>|null|undefined; return typeof texts?.[key]==='string'?{was:texts[key] as string}:{}; };
  // Every field is read before any write: one malformed key saves nothing.
  const about=typeof changes.about==='string'?changes.about:undefined;
  const agentName=typeof changes.name==='string'?changes.name:undefined;
@@ -85,12 +87,14 @@ export async function POST(request:NextRequest) {
    saved.name=changed.name;
   }
   if(about!==undefined) {
-   const changed=await changeAgentAbout(db,{company:body.company,agent:body.agent,description:about});
+   const changed=await changeAgentAbout(db,{company:body.company,agent:body.agent,description:about,...opened('about')});
+   if(changed.state==='changed') return reply({error:'agentPageChanged',now:{about:changed.description},...written()},409);
    if(changed.state!=='written') return refused(changed.state,written());
    saved.about=changed.description;
   }
   if(instructions!==undefined) {
-   const changed=await changeAgentInstructions(db,{company:body.company,agent:body.agent,instructions});
+   const changed=await changeAgentInstructions(db,{company:body.company,agent:body.agent,instructions,...opened('instructions')});
+   if(changed.state==='changed') return reply({error:'agentPageChanged',now:{instructions:changed.instructions},...written()},409);
    if(changed.state!=='written') return refused(changed.state,written());
    saved.instructions=changed.instructions; sectionChars=changed.sectionChars;
    openKept=changed.openKept===true;

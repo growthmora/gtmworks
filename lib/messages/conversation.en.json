@@ -108,8 +108,6 @@
   "replyCopyTerminal": "Copy the terminal output",
   "replyCopiedTerminal": "Copied the terminal output",
   "replyNotCopiedTerminal": "The terminal output could not be copied. Try again",
-  "messageExpand": "Expand message",
-  "messageCollapse": "Collapse message",
   "artifactLabel": "Artifact: {0}",
   "artifactPage": "Page",
   "artifactSvg": "SVG image",

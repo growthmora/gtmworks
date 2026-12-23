@@ -1,7 +1,8 @@
-/* Pulled in by app/shell.css at its place in the cascade (#1753): a reply drawn as Markdown, and a long message folded (app/reply-markdown.tsx). */
-/* A reply drawn as Markdown, and a long message folded (#1474; design-reference-conversation/5-reading-a-reply.html,
-   "Markdown in a reply", "Copy, and its Copied", "terminal colour" and "the fold", copied as approved). A reply of words
-   alone keeps the bubble above; one with a heading, a list, a table or a block is the 560px Markdown bubble. */
+/* Pulled in by app/shell.css at its place in the cascade (#1753): a reply drawn as Markdown (app/reply-markdown.tsx). */
+/* A reply drawn as Markdown (#1474; design-reference-conversation/5-reading-a-reply.html,
+   "Markdown in a reply", "Copy, and its Copied" and "terminal colour", copied as approved; its "The fold" was dropped
+   by #4169). A reply of words alone keeps the bubble above; one with a heading, a list, a table or a block is the 560px
+   Markdown bubble. */
 .gw .md p { margin: 0; }
 .gw .bubble.md:not(.bubble--md) p + p { margin-top: 1lh; }
 .gw .bubble--md { display: grid; gap: 12px; width: 560px; max-width: 100%; padding: 12px 16px 14px; white-space: normal; }
@@ -51,11 +52,3 @@
 @media (hover: hover) { .gw .copy:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw :is(.copy, .flink) { transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out), transform var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .copy:active:not(:disabled) { transform: scale(0.96); }
-.gw .bubble.is-folded {
-  max-height: calc(1.7em * 8 + 16px); overflow: hidden;
-  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent);
-}
-.gw .bubble--md.is-folded { max-height: calc(1.7em * 8 + 26px); }
-.gw .fold-btn .gw-icon { width: 14px; height: 14px; }
-.gw .turn--user .fold-btn { align-self: flex-end; }
-.gw .turn--agent .fold-btn { align-self: flex-start; }
