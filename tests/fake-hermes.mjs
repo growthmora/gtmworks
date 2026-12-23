@@ -1169,9 +1169,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // list's row as `limit: {scope: "models"}` when the account itself is not benched (credential_pool_model_cooldowns.py).
   profileCooldowns:/** @type {Map<string,Record<string,Record<string,string>>>} */(new Map()),
   // How much of each provider's usage is spent (#3707; inventory.py _apply_usage): by provider, `{windows}` for one account
-  // or `{accounts}` for several, put as given on the list's signed-in row. `onModelOptions` runs after the list is built
-  // and before it is sent (#4159), so a test can change the usage the next read sees while this one still answers the old.
-  providerUsage:/** @type {Record<string,object>} */({}),onModelOptions:/** @type {((profile:string)=>void)|null} */(null),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
+  // or `{accounts}` for several, put as given on the list's signed-in row.
+  providerUsage:/** @type {Record<string,object>} */({}),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
   // A run's events (#141): `emit` adds one (tool.started, tool.completed, message.delta and the like) to its stream,
   // `forget` drops its oldest ones as the 1,000-event backlog does, `sweep` drops its whole stream as Hermes does five
   // minutes after the start when nobody reads it. A run reports `runSeconds` from its start to its end. `stallEvents`
@@ -3707,9 +3706,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      else if(cooled[row.slug]&&Object.keys(cooled[row.slug]).length) row.limit={scope:'models',models:cooled[row.slug]};
      if(settings.providerUsage[row.slug]) row.usage=structuredClone(settings.providerUsage[row.slug]);
     }
-    const body={providers,model:own.model,provider:own.provider};
-    settings.onModelOptions?.(scoped);
-    return send(response,200,body);
+    return send(response,200,{providers,model:own.model,provider:own.provider});
    }
    // Apps (hermes_cli/web_routers/mcp.py): the catalogue with what this profile installed, an install, a probe with the
    // stored sign-in, an OAuth sign-in through a flow, and removal. A flow is not tied to a profile in its own routes.

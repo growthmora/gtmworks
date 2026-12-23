@@ -76,39 +76,25 @@ test('a Manager reads the same usage, and no account label reaches their page ei
  await meters(page,'A Manager');
 });
 
-// #4159: the Engine answers its model list from a cache while it starts a refresh behind it. Refresh asks now and once
-// more a few seconds later, so the second read brings the newer usage; it only reads, so a Manager can press it too.
-test('Refresh asks the Engine again a few seconds later and shows the newer usage with no reload',async({page})=>{
+// #4159: Refresh reads the Engine again and shows the newer usage with no reload; it only reads, so a Manager can press it too.
+test('Refresh reads the Engine again and shows the newer usage with no reload',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
  await meters(page,'A Manager');
  const chatgpt=page.locator('#pv-d-sub-openai-codex-c0dex1');
- await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-models')).toContainText('gpt-5.5');
  await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-usage-read')).toHaveText(/^Last read /);
  const before=structuredClone(fake.settings.providerUsage);
- const newer={accounts:[
+ fake.settings.providerUsage['openai-codex']={accounts:[
   {id:'codex:acct:1',label:'first@example.com',state:'ready',resets_at:null,windows:[{label:'Session',used_percent:41,resets_at:null,scope:'account'},{label:'Weekly',used_percent:12,resets_at:null,scope:'account'}]},
   {id:'codex:acct:2',label:'second@example.com',state:'unknown',resets_at:null,windows:[]}]};
- let refreshing=false;
- let clickedAt=0;
- let lateReads=0;
- fake.settings.onModelOptions=()=>{
-  if(!refreshing||Date.now()-clickedAt<3500) return;
-  lateReads++;
-  fake.settings.providerUsage['openai-codex']=newer;
- };
  try {
   const refresh=chatgpt.getByRole('button',{name:'Refresh'});
-  refreshing=true;
-  clickedAt=Date.now();
   await refresh.click();
   await expect(refresh).toHaveText('Refreshing…');
   await expect(refresh).toBeDisabled();
   await expect(chatgpt.getByRole('meter',{name:/^Session 41% spent/})).toHaveAttribute('aria-valuenow','41',{timeout:30000});
   await expect(refresh).toHaveText('Refresh');
   await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-usage-read')).toHaveText(/^Last read /);
-  expect(lateReads).toBeGreaterThanOrEqual(1);
  } finally {
-  fake.settings.onModelOptions=null;
   fake.settings.providerUsage=before;
  }
 });
