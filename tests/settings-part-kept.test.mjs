@@ -94,6 +94,27 @@ test('the settings_part_read line names the part, its time, the profiles read an
   assert.deepEqual(Object.keys(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 3, source: 'kept', engine: spent }))).sort(), ['at', 'company', 'event', 'ms', 'part', 'profiles', 'source']);
 });
 
+// The writes of the day's work change nothing a Settings part shows: each message an Owner sent dropped every part kept for
+// the Company and every batch in flight. A write of an Agent, its settings, keys, apps, Skills, Routines or memory still does,
+// a board's own route to an Agent's About among them, and so does any route no list names.
+test('a message, a Task, a file or a spoken reply drops nothing kept; a write of what Settings shows drops it all', () => {
+  const kept = () => keptRead(keptKey(base)) !== null;
+  const keep = () => keepRead(keptKey(base), { data: { a: 1 }, readAt: Date.now() + 1000, engine, profiles: 1, good: true });
+  const call = (method, path) => engineCalled({ address: engine }, { listener: 'management', method, path, status: 200 });
+  const board = '/api/plugins/kanban', plugin = '/api/plugins/gtmworks';
+  for (const [method, path] of [['POST', `${plugin}/owner-sessions?profile=co-1`], ['DELETE', `${plugin}/owner-sessions?profile=co-1&session_id=s`], ['POST', `${plugin}/session-marks`], ['POST', `${plugin}/turn-stops`],
+    ['POST', `${plugin}/plan-grants?profile=co-1`], ['POST', `${plugin}/card-edits?profile=default`], ['POST', `${plugin}/prompt-refreshes?profile=default`], ['POST', `${board}/tasks?board=x`], ['PATCH', `${board}/tasks/t_1`],
+    ['POST', `${board}/links`], ['DELETE', `${board}/boards/x?delete=true`], ['POST', '/api/files/upload-stream'], ['DELETE', '/api/files'], ['POST', '/api/audio/speak?profile=co-1']]) {
+    forgetKept(); keep(); call(method, path);
+    assert.equal(kept(), true, `${method} ${path}`);
+  }
+  for (const [method, path] of [['PUT', '/api/config?profile=ag-1'], ['PUT', '/api/env?profile=ag-1'], ['PUT', '/api/profiles/ag-1/model'], ['POST', '/api/cron/jobs?profile=ag-1'], ['PUT', '/api/skills/toggle?profile=ag-1'],
+    ['DELETE', '/api/mcp/servers/notion?profile=ag-1'], ['PUT', '/api/learning/node?profile=ag-1'], ['PATCH', `${board}/profiles/ag-1`], ['PUT', `${board}/orchestration`], ['POST', `${plugin}/agent-names?profile=default`], ['POST', '/api/filesystem'], ['POST', '/api/new-route']]) {
+    forgetKept(); keep(); call(method, path);
+    assert.equal(kept(), false, `${method} ${path}`);
+  }
+});
+
 // The page draws with what was kept (#2477): the server asks for a reader's reads of one section, by what each is of.
 test('a page is given the reads kept for its reader and its section, by what each is of, and for nobody else', () => {
   const view = { company, engine, person: 'person-a', role: 'owner', seen: base.seen };

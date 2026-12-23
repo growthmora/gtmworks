@@ -65,6 +65,9 @@ export async function changeDates(db,by,card,dates,seen) {
  const from=!repeat?null:kept&&sameDate(due,card.due_at)?card.repeat_from??null:repeatFrom(/** @type {Date} */(due),repeat,/** @type {string} */(zone),kept?card.repeat_from:null);
  const complete=sameDate(due,card.due_at)&&card.complete;
  await db.query('update plan_board.cards set start_at=$2,due_at=$3,repeat=$4,repeat_zone=$5,reminder=$6,complete=$7,repeat_from=$8 where id=$1',[card.id,start,due,repeat,zone,reminder,complete,from]);
+ // A reminder set nearer to the due date than one that came already is still to come (#4192): the one that came is let go,
+ // as each due date is reminded of once (store/reminders.mjs). One set further away changes nothing: its time has passed.
+ if(due&&reminder!==null&&reminder!==card.reminder) await db.query('delete from plan_board.reminders where card_id=$1 and due_at=$2 and reminder>$3',[card.id,due,reminder]);
  for(const [kind,field,before,after] of changed) {
   // What undo needs to put back (#1391): the zone a repeat was set in, and a card's being done that a new due date
   // took away; and the zone a repeat is set in, which repeat (R) gives another card.
@@ -209,6 +212,7 @@ export async function changeOne(db,by,cardId,body) {
   const unassigned=await db.query(`update plan_board.checklist_items i set person_id=null from plan_board.checklists k,plan_board.checklist_items was
    where was.id=i.id and k.id=i.checklist_id and k.card_id=$1 and i.person_id is not null
    and not exists(select 1 from plan_board.people p where p.person_id=i.person_id and p.company_id=$3 and ${readsBoard})
+   and not ${agentOn('$2::uuid','i.person_id','$3::uuid')}
    returning i.id as item,was.person_id as person`,[card.id,board,by.company]);
   // Its acts withdrawn before it moves: a Run that ended first keeps its offer, one that ends after offers nothing.
   if(board!==card.board) await withdrawMovedActs(db,{card:card.id});

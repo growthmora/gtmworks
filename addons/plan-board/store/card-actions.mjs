@@ -1,12 +1,12 @@
 import { guest, uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, accessOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard, readsBoardOf } from './access.mjs';
+import { idOf, accessOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoardOf } from './access.mjs';
 import { entryColumns, recordActivity, voterShown } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { copyCommentsByCopier, withdrawMentions } from './comments.mjs';
 import { copyValues } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
-import { copyAttachments, copyChecklists, copyFiles, copyStickers, labelsThere, listDropped, notErasing } from './copies.mjs';
+import { copyAttachments, copyChecklists, copyFiles, copyMembers, copyStickers, labelsThere, listDropped, notErasing } from './copies.mjs';
 import { positionOf, spreadAfter } from './positions.mjs';
 import { claimKey, keptFor, sweepKeys } from './request-keys.mjs';
 import { aboutCard, cardColumns, cardOf, cardRead, cardRow, mirrored, nameOf, dateColumns, locationColumns, requestOf } from './rows.mjs';
@@ -117,24 +117,15 @@ export async function copyOne(db,by,cardId,body) {
  // Its description always comes with it, its images copied as the copy's own files (#1373), its dates as they are, and
  // its location (#1389) where the board it goes to has the Map on: a board whose Admin left it off is given no location.
  const located=board===source.board||(await featuresOf(db,board)).map;
- const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,${dateColumns},description,${locationColumns},created_by)
-  select $1,$2,$3,$4,$5,${dateColumns},description,${located?locationColumns:'null,null,null,null'},$7
+ const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,${dateColumns},description,cover_colour,cover_photo,cover_size,${locationColumns},created_by)
+  select $1,$2,$3,$4,$5,${dateColumns},description,cover_colour,cover_photo,cover_size,${located?locationColumns:'null,null,null,null'},$7
   from plan_board.cards where id=$6 returning id`,[by.company,board,list,name,position,source.id,by.person]);
  await copyFiles(db,source.id,made.id,by.person);
  // Its attachments, each file copied in the storage as the copy's own (#1719); an image its cover is made of is the
- // copy's attachment, and a colour cover goes with the card whatever else is kept.
+ // copy's attachment, and a cover of a colour or a library photo (#4187) goes with the card whatever else is kept.
  const attachments=keep.includes('attachments')?await copyAttachments(db,by.company,source.id,made.id,by.person):new Map();
- const cover=source.cover_attachment
-  ?attachments.has(source.cover_attachment)?{attachment:attachments.get(source.cover_attachment),colour:null,size:source.cover_size}:null
-  :source.cover_colour?{attachment:null,colour:source.cover_colour,size:source.cover_size}:null;
- if(cover) await db.query('update plan_board.cards set cover_attachment=$2,cover_colour=$3,cover_size=$4 where id=$1',[made.id,cover.attachment,cover.colour,cover.size]);
- if(keep.includes('members')) {
-  // Those the card shows (#1698, memberReads) who read the board it goes to: one who no longer reads its own board is
-  // not put on the copy, as the copy's form does not count them.
-  await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
-   select $1,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$1
-   join plan_board.cards s on s.id=m.card_id where m.card_id=$5 and ${readsBoard} and ${memberReads('s')}`,[by.company,board,made.id,by.person,source.id]);
- }
+ if(source.cover_attachment&&attachments.has(source.cover_attachment)) await db.query('update plan_board.cards set cover_attachment=$2 where id=$1',[made.id,attachments.get(source.cover_attachment)]);
+ if(keep.includes('members')) await copyMembers(db,by,source.id,made.id,board);
  if(keep.includes('labels')) {
   if(board===source.board) await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
    select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1`,[source.id,made.id]);
