@@ -527,13 +527,14 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   is defined once in `ci.yml`. On `main` it is never cancelled mid-run: a push that lands meanwhile waits, and a newer one
   takes its place. A run by hand on another branch is cancelled by a newer one there (#3626). Nothing requires it.
 - **Each of its failures is a ticket by itself** (`scripts/full-suite-tickets.mjs`): one `bug`, `priority:p0`,
-  `ready-for-agent` issue for the browser tests that failed every attempt and share a spec file and first error line (one
-  root cause, each test an acceptance line, #3848), one for each other test, and one CI incident, also `area:ci`, for every
+  `ready-for-agent` issue for the browser tests that failed every attempt in the same way (one root cause, each test an
+  acceptance line, #3848): in one file, or in several when the failure names the element of the page that was wrong
+  (`faultOf`, #4182), one for each other test, and one CI incident, also `area:ci`, for every
   failing job whose failure names no test (an install area, the cloud walk, a shard that never reached its tests): the
   jobs are evidence of one fault more often than not, so one session owns them, with a check for each job and the jobs
-  grouped by the step they failed at (#3598; run 49889974857 had opened 22 job tickets and 22 sessions). Past ten failing
-  tests in one run, each failing job lists them in the incident instead. A ticket still open for the same title (`Full
-  suite after merge fails: …`, every open `priority:p0` issue read) gets a comment with the new run; a job new to the open
+  grouped by the step they failed at (#3598; run 49889974857 had opened 22 job tickets and 22 sessions). Past ten ways of failing
+  in one run, each failing job lists its tests in the incident instead. A ticket still open for the same title (`Full
+  suite after merge fails: …`, every open `priority:p0` issue read), or whose acceptance lines hold each of the tests, gets a comment with the new run; a job new to the open
   incidents is added to the checks of the newest one nobody is building (`building`), read again just before the write,
   and otherwise opens an incident of its own, so it always has a ticket that holds it; a job whose own ticket from before
   is still open gets its comment there. An incident's body stays under GitHub's limit: failing tests it cannot hold go
