@@ -1,0 +1,22 @@
+#!/bin/sh
+# The probe of #4198: prints docs/engine-probes/app-read.md's answers again on a throwaway Engine of the pinned image,
+# then removes it. About two minutes.
+#
+#   sh docs/engine-probes/app-read/run.sh
+set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
+MANAGED=$(mktemp)
+trap 'rm -f "$MANAGED"' EXIT
+cat > "$MANAGED" <<'YAML'
+plugins:
+  enabled: [appread]
+  disabled: []
+  entries:
+    appread:
+      mcp_allowlist: [standin]
+YAML
+chmod 644 "$MANAGED"
+export STACK_MOUNTS="$HERE/plugin:/opt/hermes/plugins/appread:ro
+$MANAGED:/etc/hermes/config.yaml:ro
+$HERE/server.py:/opt/probe/server.py:ro"
+sh "$HERE/../engine-stack/stack.sh" run app-read node "$HERE/probe.mjs"
