@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 
@@ -38,7 +38,7 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
  const [read,setShown]=useState<Read>(()=>last.get(id)??{state:'reading',options:null,usage:{},models:[]});
  const [open,setOpen]=useState(false); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  const place=useRef<HTMLDivElement>(null); const [onScreen,setOnScreen]=useState(false);
- const setRead=(next:(was:Read)=>Read)=>setShown(was=>{ const now=next(was); if(now.state==='found') { last.delete(id); last.set(id,now); if(last.size>mostKept) last.delete(last.keys().next().value!); } return now; });
+ const setRead=useCallback((next:(was:Read)=>Read)=>setShown(was=>{ const now=next(was); if(now.state==='found') { last.delete(id); last.set(id,now); if(last.size>mostKept) last.delete(last.keys().next().value!); } return now; }),[id]);
  useEffect(()=>{
   if(onScreen||!place.current) return;
   const seen=new IntersectionObserver(entries=>{ if(entries.some(entry=>entry.isIntersecting)) setOnScreen(true); });
@@ -53,14 +53,14 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
    if(!stop.signal.aborted) setRead(was=>found.state==='found'?{...found,models:was.models}:was.state==='found'?was:found);
   },()=>{ /* The row left the screen before its turn. */ });
   return ()=>stop.abort();
- },[company,conversation,refresh,onScreen]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[company,conversation,refresh,onScreen,setRead]);
  // The person is waiting on these: asked at once, in no queue.
  useEffect(()=>{
   if(!open) return;
   const stop=new AbortController();
   void fetchOptions(company,conversation,true,stop.signal).then(found=>{ if(!stop.signal.aborted&&found.state==='found') setRead(()=>found); },()=>{ /* Closed before it answered. */ });
   return ()=>stop.abort();
- },[company,conversation,open]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[company,conversation,open,setRead]);
  const change=async(key:'model'|'fast'|'reasoning',value:unknown)=>{
   if(!writer||busy) return;
   setBusy(true); setError('');
