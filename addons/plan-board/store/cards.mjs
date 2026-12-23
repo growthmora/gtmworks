@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { withdrawMovedActs } from './acts.mjs';
-import { isZone, nextDue, reminders, repeats } from '../dates.mjs';
+import { isZone, nextDue, reminders, repeats, startAlongside } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
 import { agentOn, askedElsewhere, idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, readsBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
@@ -84,7 +84,7 @@ export async function changeDates(db,by,card,dates,seen) {
  *   names the due date the person saw, as a mark does: a change made from a due date the card no longer has (a
  *   repeating card a completion has moved on from) changes nothing, and the answer is the card as it is now (#1881).
  * - `{complete, due}`: its due date marked done or not, naming the due date the person saw. A repeating card marked
- *   done is not left done: its due date (and its start, by as much) moves to the next one, written as `card.repeated`.
+ *   done is not left done: its due date (and its start, by as many days) moves to the next one, written as `card.repeated`.
  *   A mark sent for a due date the card no longer has (two people marking one occurrence, or a retry after a lost
  *   answer) changes nothing, so no occurrence is skipped.
  * - `{complete}` with no `due` (or `due` null), for a card with no due date (#1378): the card itself marked complete or
@@ -178,7 +178,7 @@ export async function changeOne(db,by,cardId,body) {
   if(body.complete===card.complete||!sameDate(seen,card.due_at)) return cardRead(db,card.id);
   if(body.complete&&card.repeat) {
    const due=nextDue(card.due_at,card.repeat,card.repeat_zone);
-   const start=card.start_at?new Date(card.start_at.getTime()+due.getTime()-card.due_at.getTime()):null;
+   const start=card.start_at?startAlongside(card.start_at,card.due_at,due,card.repeat_zone):null;
    await db.query('update plan_board.cards set due_at=$2,start_at=$3 where id=$1',[card.id,due,start]);
    await recordActivity(db,by,{...about,kind:'card.repeated',before:{start:iso(card.start_at),due:iso(card.due_at)},after:{start:iso(start),due:iso(due),repeat:card.repeat}});
   } else {
