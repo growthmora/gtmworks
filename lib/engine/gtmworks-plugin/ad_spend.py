@@ -183,6 +183,10 @@ class Company(app_read.Company):
             if any(ident not in allowed for ident in ids):
                 return {"state": "unknown"}
             chosen = [allowed[ident] for ident in dict.fromkeys(ids)]
+        try:
+            self._left()
+        except Unread:
+            return {"state": "unread"}
         with self.scope(self.main):
             _keep_picked(chosen)
         return {"state": "saved"}
@@ -215,7 +219,8 @@ class Company(app_read.Company):
     def _account(self, account: dict, span: dict, asked: float, fresh: bool, conversation: str) -> dict:
         key = "|".join([account["id"], span["since"], span["until"]])
         kept = self._kept(key, asked, fresh)
-        if kept:
+        # A reading is the sign-in's that made it: with the App off for that Agent since, it is not given again.
+        if kept and kept.get("profile") in self.holders:
             return kept
         for profile in sorted(self.holders, key=lambda name: name != account["profile"]):
             try:
@@ -224,7 +229,7 @@ class Company(app_read.Company):
             except Unread as unread:
                 logger.info("gtmworks: an ad account's spend could not be read through %s: %s", profile, unread)
                 continue
-            return self._keep(key, {"currency": currency, "value": format(value, "f")})
+            return self._keep(key, {"currency": currency, "value": format(value, "f"), "profile": profile})
         raise Unread("app")
 
 

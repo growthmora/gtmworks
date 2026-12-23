@@ -1,5 +1,5 @@
 'use client';
-// "Only when something is new" (#4204, ADR 0078): what a Routine looks at before its Agent is woken. gtmworks makes the look
+// "Only when something is new" (#4204, ADR 0079): what a Routine looks at before its Agent is woken. gtmworks makes the look
 // with no model, so a Routine that finds nothing new costs nothing; one that finds something runs and is told what it is.
 // Anyone who reads the Routines sees on the row what it looks at, when it last looked and the wake-ups it saved (`LookFact`);
 // those who may change it choose it in "How it runs" (`LookFields`): an App, a kind of record and a filter, each read from

@@ -303,6 +303,24 @@ test('the Agents a reader sees are read by profile, and a Company profile with n
  assert.equal(agentsByProfile([{agent:lead,name:null,profile:companyProfile}],[]).byProfile.get(companyProfile)?.name,'');
 });
 
+// #4251: an Agent removed for good leaves its Tasks with a profile the Engine no longer has, which the dispatcher passes
+// over: a Ready one says it needs an Agent, as one given to nobody does.
+test('a Ready Task whose Agent was removed says it needs one, and one whose Agent is there does not (#4251)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const task=(fields)=>fake.settings.kanban.task(fields).id;
+  const gone=`ag-${'d'.repeat(32)}`;
+  const left=task({title:'Its Agent is gone',status:'ready',assignee:gone});
+  const waiting=task({title:'Gone, and not Ready',status:'todo',assignee:gone});
+  const held=task({title:'Its Agent is here',status:'ready',assignee:profileOf(ads)});
+  const engines=task({title:'On a profile of the Engine\'s own',status:'ready',assignee:'default'});
+  const read=await readCompanyBoard(reader(),{company,me:omar});
+  const shown=Object.fromEntries(read.cards.map(card=>[card.id,card]));
+  assert.deepEqual([left,waiting,held,engines].map(id=>shown[id].needsAssignee),[true,false,false,false]);
+  assert.equal(shown[left].agent,null);
+ } finally { await fake.close(); }
+});
+
 // #2156: a Task's face is the Engine's own read of it: its priority, its children done of all, the Tasks it is linked to,
 // its warnings, "Needs assignee", the border its age earns it, and its description, result and latest summary for search
 // (#2941); each from the Engine's
@@ -361,5 +379,27 @@ test('each Task carries what the Engine\'s own face shows: priority, progress, l
   // The answer to the browser still names no profile and no key.
   const sent=JSON.stringify(read);
   for(const secret of [fake.settings.key,companyProfile,profileOf(ads),fake.address,fake.managementAddress]) assert.ok(!sent.includes(secret),secret);
+ } finally { await fake.close(); }
+});
+
+// #4249: the database answers a thousand rows at most, and a Company makes more Tasks than that in a year, its archived ones
+// counted: the rows past the first thousand are read too, so a new Task with no Agent is on a Manager's board and says who made it.
+test('a Task with no Agent made after a thousand others is on the board of a Member who is no Owner (#4249)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const late=fake.settings.kanban.task({title:'Ideas for spring',status:'todo'}).id;
+  const rows=[...Array.from({length:2300},(_,n)=>({task_id:`t_${n.toString(16).padStart(8,'0')}`,made_by:omar})),{task_id:late,made_by:sara}];
+  const session=reader(agents);
+  const capped={...session,from:table=>{
+   if(table!=='kanban_cards') return session.from(table);
+   let first=0,last=999,held=rows;
+   const read={select:()=>read,eq:()=>read,order:key=>{ held=[...held].sort((one,two)=>one[key]<two[key]?-1:1); return read; },
+    range:(from,to)=>{ first=from; last=Math.min(to,from+999); return read; },
+    then:(done,failed)=>Promise.resolve({data:held.slice(first,last+1),error:null}).then(done,failed)};
+   return read;
+  }};
+  const read=await readCompanyBoard(capped,{company,me:sara});
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.cards.map(card=>card.id),[late]);
  } finally { await fake.close(); }
 });

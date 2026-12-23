@@ -1,4 +1,4 @@
-"""A Routine that runs only when something is new (#4204, ADR 0078): before Hermes wakes the Agent, gtmworks looks at the
+"""A Routine that runs only when something is new (#4204, ADR 0079): before Hermes wakes the Agent, gtmworks looks at the
 chosen App with no model, and only something new starts the Run, which is told what it is.
 
 The gate is Hermes's own: a cron job's ``script`` runs first and its last line ``{"wakeAgent": false}`` skips the Agent
@@ -16,8 +16,8 @@ The App's connection lives in this process, the gateway, so the look is made her
 
 What a look saw counts as seen only once the Run it started was answered by its model (`began`), so a Run that could not
 start is told the same again. A look that fails is never "nothing new": its script fails, and Hermes wakes the Agent with
-the fault. A run a person or an Agent asked for ("Run now") is one with no scheduled moment in Hermes's own ledger, and
-runs whatever the look finds.
+the fault. A run a person or an Agent asked for ("Run now"), or an outside event started (#4203), is one with no
+scheduled moment in Hermes's own ledger, and runs whatever the look finds.
 
 It leans on private names of the Engine, which docs/engine-probes/routine-look/run.sh runs again at each bump of the pin.
 """
@@ -162,7 +162,7 @@ class Look:
             return {"say": _told(row, rows, total, self.engine.refuses)}
         if asked:
             look_store.looked(row, "asked")
-            return {"say": f"Nothing is new in {_named(row)}. This run was asked for by hand, so do the task as it is written."}
+            return {"say": f"Nothing is new in {_named(row)}. This run was asked for outside its schedule, so do the task as it is written."}
         look_store.looked(row, "nothing")
         return {"say": ASLEEP}
 
@@ -359,7 +359,7 @@ def register(ctx) -> None:
 
 
 # Hermes's own scheduling tool, which every Agent has, takes a script, a folder of the Engine's and a job that is a script
-# alone. No Agent supplies one (ADR 0018, ADR 0078); an empty value passes, as models fill in arguments they do not use.
+# alone. No Agent supplies one (ADR 0018, ADR 0079); an empty value passes, as models fill in arguments they do not use.
 SCHEDULER = "cronjob_manage"
 NO_SCRIPT = ("A Routine cannot run a script or a command, or work in a folder of the Engine: gtmworks keeps those off. Leave out "
              "script, no_agent and workdir, and give monitor a web address only. For a Routine that runs only when something is "

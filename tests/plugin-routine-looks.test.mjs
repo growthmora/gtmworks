@@ -283,7 +283,7 @@ test('the looks of a Routine that runs only when something is new',async t=>{
   assert.deepEqual([out.slow,out.slow_then],[[150],true]); assert.equal(out.withheld.failed,true);
  });
  await t.test('a run asked for by hand runs whatever the look finds',()=>{
-  assert.match(out.by_hand,/^Nothing is new in Odoo.*by hand/); assert.equal(out.unknown_run,false); assert.equal(out.by_hand_saved,2);
+  assert.match(out.by_hand,/^Nothing is new in Odoo.*outside its schedule/); assert.equal(out.unknown_run,false); assert.equal(out.by_hand_saved,2);
  });
  await t.test('a look that fails says so, and never passes for nothing new',()=>{
   for(const [name,said] of Object.entries(out.faults)) { assert.equal(said.failed,true,name); assert.match(said.say,/^The check for something new in Odoo, Sales Order \(sale\.order\) failed/); }
