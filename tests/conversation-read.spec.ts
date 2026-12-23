@@ -55,9 +55,9 @@ const user=(timestamp:number,content:string,more:object={})=>({role:'user',conte
 const replied=(timestamp:number,content:string)=>({role:'assistant',content,timestamp});
 
 test('a Conversation of 2 000 messages opens on its last 50, and scrolling back reads 50 more each time until the first',async({page})=>{
- // 39 older pages over a growing 2,000-message DOM take about 2.5 min on a quiet worker and past 5 min under a shard's CPU: a
- // 300 s limit cut the walk at its last page while it was still moving (#4029).
- test.setTimeout(420000);
+ // 39 older pages over a growing 2,000-message DOM: each page draws only the 50 it adds (#4308), so the walk ends
+ // well under its first 300 s limit (#4029).
+ test.setTimeout(300000);
  const messages:Record<string,unknown>[]=[];
  for(let n=0;n<1000;n++) messages.push(user(n*2+1,`Message ${n*2}`),replied(n*2+2,`Reply ${n*2}`));
  const {conversation}=await talk(messages);
