@@ -4457,12 +4457,13 @@ gtmworks backup > "$RUNNER_TEMP/company-agents-backup.log" 2>&1 || { cat "$RUNNE
 named=$(engine_value .engines/first PLUGIN_REVISION)
 built=0.0.0
 agents_release_of() {
+  local other_sandbox=$3
   { echo "FROM localhost:5000/gtmworks:$built-ci"; printf '%s\n' "$2"
     echo "RUN { echo $named; node -e \"import('/app/lib/engine/plugin-package.mjs').then(async at=>console.log(at.pluginRevision(await at.pluginFiles('/app/lib/engine/gtmworks-plugin'))))\"; } > /app/release-source/plugin-revisions"
   } | docker build -q -t "localhost:5000/gtmworks:$1-ci" - > /dev/null || fail "build the release $1"
   built=$1
   image=$(publish "$1-ci") || fail "push the release $1"
-  (cd "$workspace" && node scripts/release-assets.mjs "$image" "$releases/v$1" "$3" "$plan_board") || fail "the files of the release $1"
+  (cd "$workspace" && node scripts/release-assets.mjs "$image" "$releases/v$1" "$other_sandbox" "$plan_board") || fail "the files of the release $1"
   named=$(docker run --rm "$image" tail -n 1 /app/release-source/plugin-revisions)
 }
 # An automatic update of an install on main, as the updater runs one when Agents work.
