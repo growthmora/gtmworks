@@ -1,0 +1,8 @@
+{
+ "issue": 4183,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Stop works from the moment you send, and an agent that cannot start says so",
+  "body": "Stop pressed before a reply had begun did nothing, and an agent whose sign-in was gone left its chat on “Thinking” for good. Both now end the turn at once, with the reason and Try again."
+ }
+}

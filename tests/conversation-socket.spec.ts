@@ -298,6 +298,40 @@ test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its wo
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY answered'})).toHaveCount(1);
 });
 
+// #4183: the Engine takes a message before its Agent is ready, and a Turn that ends in that time sends no start.
+test('Stop pressed before the Agent has started stops the Turn at once, nothing of it runs, and its words can be tried again',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ let start=()=>{}; fake.settings.chat.startLater=()=>new Promise<void>(resolve=>{ start=resolve; });
+ await send(page,'CALL skills_list {}\nREPLY never wanted');
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ await expect(page.getByText('Ads stopped before replying')).toBeVisible({timeout:20000});
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0);
+ start();
+ await page.reload();
+ await expect(page.getByRole('button',{name:'Try again'})).toBeVisible({timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]')).toHaveCount(0);
+ expect(liveOf(await storedOf(conversation)).running).toBe(false);
+});
+
+test('an Agent that cannot start says why at once, never Thinking for good, and answers once it can',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ fake.settings.chat.cannotStart='No Anthropic credentials found. Run \'hermes auth add anthropic\' to sign in.';
+ try {
+  await send(page,'REPLY at last');
+  await expect(page.getByRole('alert').filter({hasText:'the model provider refused the company’s key or sign-in'})).toBeVisible({timeout:20000});
+  await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0);
+ } finally { fake.settings.chat.cannotStart=null; }
+ await page.getByRole('button',{name:'Try again'}).click();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/at last/,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+});
+
 test('a Turn a rate limit ends shows the retry at its reset counting down, also after a reload, and the retry replies',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();

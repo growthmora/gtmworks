@@ -125,6 +125,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | The Conversation store: answers fed out of order, the view it gives (ADR 0063, #2754) | `components/conversation-store.test.tsx` |
 | A question drawn once whether the live card or the session's copy reaches the page first (#3225) | `components/live-question-copy.test.tsx` |
 | Stop | `conversation-turns-stop.test.mjs` |
+| A Turn that ends before it begins: Stop while its Agent starts, an Agent that cannot start (#4183) | `conversation-turns-start.test.mjs` |
 | Steer | `conversation-turns-steer.test.mjs` |
 | The live steps: labels, a Step's detail, thinking | `conversation-turns-steps.test.mjs` |
 | The Engine's requests | `conversation-turns-requests.test.mjs` |
