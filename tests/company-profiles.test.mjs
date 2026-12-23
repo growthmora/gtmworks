@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { provideProfile, readToolsets } from '../lib/engine/agents.mjs';
 import { readConfig } from '../lib/engine/config.mjs';
-import { readSignIns, startSignIn, pollSignIn, cancelSignIn, disconnectSignIn, readSubscriptionAccounts, readKeysOut, readAccountStates, removeSubscriptionAccount, removeProviderKey } from '../lib/engine/providers.mjs';
+import { readSignIns, startSignIn, pollSignIn, cancelSignIn, disconnectSignIn, readSubscriptionAccounts, readAccountStates, readKeysOut, removeSubscriptionAccount, removeProviderKey } from '../lib/engine/providers.mjs';
 import { prepareApp } from '../lib/engine/apps.mjs';
 import { readLimits, readPoolLimits } from '../lib/engine/models.mjs';
 import { keepCompanyProfiles, keepLeadSouls, leadSoul, baselineSoul } from '../lib/company-profiles.mjs';
@@ -311,12 +311,12 @@ function sessions(fake,{owner,agents=[],logFails=false,agentModels=null}) {
  return {db,service:{},asked,logged};
 }
 // The sign-in calls a test answers its own way, as the Engine handle names them.
-const SIGNINS={'read':'providers.signIns','start':'providers.startSignIn','poll':'providers.pollSignIn','cancel':'providers.cancelSignIn','disconnect':'providers.disconnectSignIn','accounts':'providers.accounts','removeAccount':'providers.removeAccount','keysOut':'providers.keysOut','limits':'models.limits','poolLimits':'models.poolLimits','accountStates':'providers.accountStates'};
+const SIGNINS={'read':'providers.signIns','start':'providers.startSignIn','poll':'providers.pollSignIn','cancel':'providers.cancelSignIn','disconnect':'providers.disconnectSignIn','accounts':'providers.accounts','accountStates':'providers.accountStates','removeAccount':'providers.removeAccount','keysOut':'providers.keysOut','limits':'models.limits','poolLimits':'models.poolLimits'};
 // The fake's management listener is not on port 9119 of the run address, so the driver is pointed at it.
 const pointedAt=fake=>{ const at=target=>({...target,managementAddress:fake.managementAddress});
  return {hermes:{address:fake.address,key:'test-only-key'},start:(target,provider)=>startSignIn(at(target),provider),poll:(target,provider,session)=>pollSignIn(at(target),provider,session),
   cancel:(target,session)=>cancelSignIn(at(target),session),disconnect:(target,provider)=>disconnectSignIn(at(target),provider),read:target=>readSignIns(at(target)),
-  accounts:(target,options)=>readSubscriptionAccounts(at(target),options),keysOut:target=>readKeysOut(at(target)),limits:target=>readLimits(at(target)),poolLimits:target=>readPoolLimits(at(target)),accountStates:target=>readAccountStates(at(target)),removeAccount:(target,provider,account)=>removeSubscriptionAccount(at(target),provider,account)}; };
+  accounts:(target,options)=>readSubscriptionAccounts(at(target),options),accountStates:target=>readAccountStates(at(target)),keysOut:target=>readKeysOut(at(target)),limits:target=>readLimits(at(target)),poolLimits:target=>readPoolLimits(at(target)),removeAccount:(target,provider,account)=>removeSubscriptionAccount(at(target),provider,account)}; };
 const ask=(person,driver,change)=>withDriver(SIGNINS,driver,()=>changeCompanySignIn(person.db,{company:two,provider:'openai-codex',...change}));
 const states=read=>read.signIns&&Object.fromEntries(Object.entries(read.signIns).map(([id,found])=>[id,found.state]));
 const signInPaths=fake=>fake.settings.managementRequests.filter(request=>request.path.startsWith('/api/providers/oauth/')).map(request=>`${request.method} ${request.path}`);
@@ -425,6 +425,61 @@ test('a second ChatGPT account is added beside the first, each subscription keep
   fake.settings.defaultPool['openai-codex'][0].last_status='dead';
   assert.deepEqual((await read()).accounts.map(row=>[row.exhausted,row.dead]),[[false,true],[false,undefined]]);
   fake.settings.defaultPool['openai-codex'][0].last_status='exhausted';
+ } finally { await fake.close(); }
+});
+
+// #4488: the read says of each account what the Engine would do with it (gtmworks's plugin, account_states.py), as the bell
+// does (#4438), never the pool's mark alone: that mark stays after its reset until the next Run clears it.
+test('an account whose reset has passed is not out, one its provider refused is signed out, and a mark the Engine said nothing of is not known (#4488)', async () => {
+ const fake=await fakeHermes({managementPort:0});
+ engineRecord(two,fake);
+ try {
+  const driver=pointedAt(fake);
+  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:profileConfig(companyProfile(two))});
+  const row=(id,more)=>({id,label:id,auth_type:'oauth',source:'manual:device_code',priority:0,access_token:`token-${id}`,...more});
+  const now=Date.now()/1000;
+  fake.settings.defaultPool['openai-codex']=[row('back',{last_status:'exhausted',resetAt:now-60}),row('used',{last_status:'exhausted',resetAt:now+3600}),
+   row('refused',{last_status:'exhausted',errorCode:401}),row('dead',{last_status:'dead'}),row('fine')];
+  const member=sessions(fake,{owner:false});
+  const read=async()=>(await withDriver(SIGNINS,driver,()=>readCompanySignIns(member.db,{company:two}))).accounts;
+  const provider='openai-codex';
+  assert.deepEqual(await read(),[{provider,account:'back',exhausted:false},{provider,account:'used',exhausted:true},{provider,account:'refused',exhausted:false,dead:true},
+   {provider,account:'dead',exhausted:false,dead:true},{provider,account:'fine',exhausted:false}]);
+  // An Engine whose plugin does not answer the route: an account with no mark still works, and a marked one is not known.
+  fake.settings.pluginRouteGone=true;
+  assert.deepEqual((await read()).map(found=>[found.account,found.dead??found.exhausted]),[['back',null],['used',null],['refused',null],['dead',true],['fine',false]]);
+ } finally { await fake.close(); }
+});
+
+test('the ChatGPT sign-in the Engine took out of its pool reads as signed out until it is signed in again or removed (#4488)', async () => {
+ const fake=await fakeHermes({managementPort:0});
+ engineRecord(two,fake);
+ try {
+  const driver=pointedAt(fake);
+  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:profileConfig(companyProfile(two))});
+  const owner=sessions(fake,{owner:true});
+  const read=()=>withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two}));
+  const lost={state:'notConnected',flow:'device_code',dead:true};
+  fake.settings.lostSignIns.add('openai-codex');
+  const gone=await read();
+  assert.deepEqual([gone.signIns['openai-codex'],gone.signIns.anthropic,gone.accounts],[lost,{state:'notConnected',flow:'external'},[]]);
+  // Signed in again, the account is back in the pool.
+  const {body:{session}}=await ask(owner,driver,{intent:'start'});
+  fake.settings.approve(session);
+  assert.equal((await ask(owner,driver,{intent:'poll',session})).body.status,'approved');
+  const back=await read();
+  assert.deepEqual([back.signIns['openai-codex'],back.accounts.length],[{state:'connected',flow:'device_code'},1]);
+  // Beside another account of its provider it is not said: a new sign-in is then added beside that one and the Engine keeps
+  // its mark, so it would read as signed out for good.
+  fake.settings.lostSignIns.add('openai-codex');
+  assert.deepEqual((await read()).signIns['openai-codex'],{state:'connected',flow:'device_code'});
+  // Removed, it is gone, and the name, place and switch of every account the root held of its provider with it, never the key's.
+  owner.db.from=()=>({select:()=>({eq:async()=>({data:['openai-codex:old','openai-codex:older','openai-codex:key','anthropic:c1'].map(key=>({provider:key.split(':')[0],account:key.split(':')[1],place:null,enabled:false})),error:null})})});
+  delete fake.settings.defaultPool['openai-codex']; delete fake.settings.defaultCredentials['openai-codex'];
+  assert.deepEqual((await read()).signIns['openai-codex'],lost);
+  assert.deepEqual(await ask(owner,driver,{intent:'disconnect'}),{status:200,body:{status:'disconnected'}});
+  assert.deepEqual((await read()).signIns['openai-codex'],{state:'notConnected',flow:'device_code'});
+  assert.deepEqual(owner.asked.filter(call=>call.name==='forget_provider_order').map(call=>call.args.account),['old','older']);
  } finally { await fake.close(); }
 });
 

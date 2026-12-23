@@ -12,7 +12,6 @@
  "tests/conversation-private.spec.ts",
  "tests/conversation-references.spec.ts",
  "tests/conversation-rerun.spec.ts",
- "tests/conversation-seven-tasks.spec.ts",
  "tests/conversation-turn-cards.spec.ts",
  "tests/conversation-wake-word.spec.ts",
  "tests/engine-dashboard-sockets.spec.ts",
@@ -24,7 +23,6 @@
  "tests/kanban-card-files.spec.ts",
  "tests/kanban-conversation.spec.ts",
  "tests/kanban-nudge-boards.spec.ts",
- "tests/live-steps.spec.ts",
  "tests/member-load/workload.ts",
  "tests/message-drawn.spec.ts",
  "tests/message-sending.spec.ts",
@@ -35,6 +33,5 @@
  "tests/reply-files.spec.ts",
  "tests/settings-apps-kept.spec.ts",
  "tests/settings-models-once.spec.ts",
- "tests/settings-reveal-held.spec.ts",
  "tests/spec-engine-records.ts"
 ]

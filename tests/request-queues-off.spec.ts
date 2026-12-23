@@ -127,7 +127,7 @@ test('a Manager and a Contributor have no way in to ask for an agent; a Viewer h
   await signIn(page,email,'/c/rs-learning/home');
   await openNavigation(page);
   await expect(page.locator('.sidebar .agent-grid .agent-tile').first()).toBeVisible();
-  await expect(page.locator('.sidebar .agent-tile--new')).toHaveCount(0);
+  await expect(page.locator('.sidebar .sb-newagent')).toHaveCount(0);
   await expect(page.locator('.sidebar').getByText('Ask for an agent')).toHaveCount(0);
   for(const path of ['/c/rs-learning/chat?new=agent','/c/rs-learning/chat?new=ready']) {
    await page.goto(path);
@@ -147,7 +147,7 @@ test('a Manager and a Contributor have no way in to ask for an agent; a Viewer h
  await signIn(page,'viewer@example.com','/c/rs-learning/home');
  await openNavigation(page);
  await expect(page.locator('.sidebar .agent-grid .agent-tile').first()).toBeVisible();
- await expect(page.locator('.sidebar .agent-tile--new')).toHaveCount(0);
+ await expect(page.locator('.sidebar .sb-newagent')).toHaveCount(0);
  await page.goto('/c/rs-learning/chat?new=agent');
  await expect(page.locator('.ro-line')).toHaveText('Your account is view-only: you read without writing or approving, and you can’t ask for a new agent.');
  await expect(page.locator('.new-hint')).toHaveCount(0);

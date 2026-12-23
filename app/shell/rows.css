@@ -8,7 +8,7 @@
   color: var(--gw-text-3); font-size: var(--gw-fs-xs); line-height: 20px; text-align: start; cursor: pointer;
   transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw .thread-head .sb-label { padding: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; font-weight: var(--gw-fw-semibold); line-height: inherit; color: inherit; }
+.gw .thread-head .sb-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; font-weight: var(--gw-fw-semibold); line-height: inherit; color: inherit; }
 .gw .thread-head__n { flex: none; font-variant-numeric: tabular-nums; }
 .gw .thread-head .gw-icon { flex: none; width: 14px; height: 14px; margin-inline-start: auto; transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .thread-head__fold[aria-expanded="false"] .gw-icon { transform: rotate(-90deg); }
