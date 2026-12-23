@@ -41,8 +41,8 @@ beforeEach(() => {
  });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
-const show = (which: 'board' | 'waiting') => render(<><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content">
- {which === 'board' ? <Board company={company} name="RS Learning" slug="rs-learning" writer manager me="p-1"/> : <Waiting company={company} slug="rs-learning" writer me="p-1" items={[item]} people={{ slug: 'rs-learning' }}/>}
+const show = (which: 'board' | 'waiting', more: Partial<ComponentProps<typeof Waiting>> = {}) => render(<><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content">
+ {which === 'board' ? <Board company={company} name="RS Learning" slug="rs-learning" writer manager me="p-1"/> : <Waiting company={company} slug="rs-learning" writer me="p-1" items={[item]} people={{ slug: 'rs-learning' }} {...more}/>}
 </main></LooksProvider></>);
 
 test('Waiting on you is its own page: the reader\'s waiting Tasks and their other rows, and no board column', async () => {
@@ -84,4 +84,12 @@ test('the board draws the Engine\'s eight columns in its order and with its labe
  await expect.poll(() => document.querySelector('.bbar__n b')?.textContent).toBe('1 selected');
  await screen.getByRole('button', { name: 'Select all visible' }).click();
  await expect.poll(() => document.querySelector('.bbar__n b')?.textContent).toBe('3 selected');
+});
+
+test('a waiting list the server could not read says so, never "Nothing waiting on you" (#4231)', async () => {
+ vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ cards: [], boards: [{ slug: 'default', name: 'Default' }], columns, manual }), { headers: { 'Content-Type': 'application/json' } }));
+ const screen = await show('waiting', { items: [], unread: true });
+ await expect.element(screen.getByText('What waits on you couldn’t be read in full. Reload the page to try again.')).toBeVisible();
+ await expect.poll(() => screen.container.querySelector('.waiting-view [role="status"]')).toBeNull();
+ expect(screen.container.textContent).not.toContain('Nothing waiting on you');
 });
