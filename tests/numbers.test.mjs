@@ -93,10 +93,10 @@ test('a Routine that ran twice this week and once last week is one week line nam
    [[routine.id, 'Meta ads daily numbers', 'Meta ads manager', 'routine', 2, now - 3600, false]]);
   // A Routine that has not run this week is no line.
   assert.deepEqual(agentsWeek([], (now + 7 * day) * 1000, [{ agent: ads, routines: read.routines }]), []);
-  // Its last run failed: the line says so, once the job's last run is the run the line shows.
+  // Its last run failed: the line says so, which the Engine says of the job as the run ends.
   const job = fake.settings.cron.get(profile)[0];
   const week = async () => agentsWeek([], now * 1000, [{ agent: ads, routines: (await readRoutineWeek(connection, { since: now - 7 * day })).routines }]);
-  Object.assign(job, { last_status: 'error', last_run_at: new Date((now - 3600) * 1000).toISOString() });
+  Object.assign(job, { last_status: 'error', last_run_at: new Date((now - 3540) * 1000).toISOString() });
   assert.deepEqual((await week()).map(line => [line.runs, line.failed, line.capped]), [[2, true, false]]);
   // The job's status names an earlier run than the history's newest (a run ended between the two reads, #3449 review):
   // nothing is said of the newest.

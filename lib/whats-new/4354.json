@@ -1,0 +1,8 @@
+{
+ "issue": 4354,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A chat's side panel fills in sooner",
+  "body": "Opening a chat no longer asks for the whole list of apps each time, so its Agent's apps, permissions and projects show sooner."
+ }
+}

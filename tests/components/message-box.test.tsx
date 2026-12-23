@@ -6,7 +6,8 @@ import { render } from 'vitest-browser-react';
 import { cdp, page, userEvent } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
-import { CallableAgentsProvider, ComposerPlaceProvider, MessageBox, postMessage, type CallableAgent, type MessageBoxHandle } from '@/app/conversation-composer';
+import { MessageBox, postMessage, type MessageBoxHandle } from '@/app/conversation-composer';
+import { CallableAgentsProvider, ComposerPlaceProvider, type CallableAgent } from '@/app/composer-place';
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import { askComposerFocus } from '@/lib/composer-focus';
 import { agentRenamed, agentsRead } from '@/app/agent-renames';
