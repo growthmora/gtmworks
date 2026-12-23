@@ -47,4 +47,6 @@ private Conversations, nor step in when one goes wrong.
 - The ordinary own-Conversation reads that relied on row-level security being own-only (the sidebar, the Engine's role
   marks, projects, file previews and the Outside assistant) name the reader or their owner explicitly so their lists
   stay theirs.
+- The Activity log follows the same rule (#4454): a row with the title or the words of a private Conversation is read by
+  the person it is kept for and the Company's Administrators, not by a Manager, rows from before this decision included.
 - Reading another's Conversation remains read-only until #3903, which opens every act through the same gate.
