@@ -1,0 +1,8 @@
+{
+ "issue": 4222,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A new webhook never replaces one in use",
+  "body": "Making a webhook under a name an agent already had silently broke the one in use; the name is now refused. Files, routines and quick commands that could not be read can be tried again on the spot."
+ }
+}
