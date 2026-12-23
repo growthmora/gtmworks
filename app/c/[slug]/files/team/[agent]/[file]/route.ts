@@ -2,11 +2,11 @@ import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { readTeamChatFile } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
-import { fileAnswer, fileNotFound, fileNotNow } from '@/lib/file-answer.mjs';
+import { fileAnswer, fileNotFound, fileNotNow } from '@/lib/reply-file-answer.mjs';
 
 // One file an Agent's message in a Team chat hands over (#4445), by its key under its message, read from the folder of the
 // Agent that wrote it each time (lib/team-chat.ts readTeamChatFile) and answered as a private Conversation's is
-// (lib/file-answer.mjs): the address holds no path and gtmworks keeps no copy. Whoever may read the Team chat opens it, a
+// (lib/reply-file-answer.mjs): the address holds no path and gtmworks keeps no copy. Whoever may read the Team chat opens it, a
 // Viewer included, checked on every request: the file is part of a message the team already reads. Someone outside the
 // Company, a Member who is not shown the Agent and a key no message holds all find the missing page, alike.
 export async function GET(request:Request,{params}:{params:Promise<{slug:string,agent:string,file:string}>}) {

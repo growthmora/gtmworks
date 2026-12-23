@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { byteRange } from '../lib/byte-range.mjs';
-import * as fileAnswers from '../lib/file-answer.mjs';
+import * as fileAnswers from '../lib/reply-file-answer.mjs';
 import { isUuid } from '../lib/uuid.mjs';
 
 // #2481: a Conversation's file route plays the video or sound an Agent made. It serves it inline with its own type, and
@@ -20,7 +20,7 @@ function load(read) {
  const {outputText}=ts.transpileModule(readFileSync(route,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
  const chain={select:()=>chain,eq:()=>chain,maybeSingle:async()=>({data:{id:'10000000-0000-0000-0000-000000000001'},error:null})};
  const db={auth:{getUser:async()=>({data:{user:{id:'p'}}})},from:()=>chain};
- const imports={'@/lib/supabase':{supabase:async()=>db},'@/lib/file-answer.mjs':fileAnswers,'@/lib/uuid.mjs':{isUuid},
+ const imports={'@/lib/supabase':{supabase:async()=>db},'@/lib/reply-file-answer.mjs':fileAnswers,'@/lib/uuid.mjs':{isUuid},
   '@/lib/route-permissions.mjs':{routePermission:async()=>'allowed'},'@/lib/conversation-messages':{fileKey:/^([ifc])(\d{1,15})-(\d{1,2})$/,readConversationFile:async()=>read}};
  runInNewContext(outputText,{exports,require:name=>imports[name],Response,Request,Headers,URL});
  return exports.GET;

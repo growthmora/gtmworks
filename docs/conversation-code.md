@@ -57,7 +57,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A Conversation's files: one read by its key, and the Files tab's list | `lib/conversation-messages/files.ts` |
 | The files an Agent's message hands over, for a private Conversation and a Team chat: their numbers and kinds, the folders listed for a name written alone, and what a stopped work sandbox says of them (#4445) | `lib/reply-message-files.ts` |
 | A Team chat's files: each message read with the folder of the Agent that wrote it, and nothing of `attachments/` (#4445); one read by its key is `readTeamChatFile` in `lib/team-chat.ts`, behind `app/c/[slug]/files/team/[agent]/[file]/route.ts` | `lib/team-chat-files.ts` |
-| The answer of both file routes: headers, `Range`, the ETag and the refusals | `lib/file-answer.mjs` |
+| The answer of both file routes: headers, `Range`, the ETag and the refusals | `lib/reply-file-answer.mjs` |
 | A reply read aloud | `lib/conversation-messages/speak.ts` |
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
 | A Conversation a message links, checked as the sender's own and written as Hermes Desktop's `@session:` line; read back as the reader's own (#1505) | `lib/conversation-links.mjs` |

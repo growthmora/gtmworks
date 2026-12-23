@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import * as fileAnswers from '../lib/file-answer.mjs';
+import * as fileAnswers from '../lib/reply-file-answer.mjs';
 import { routePermission } from '../lib/route-permissions.mjs';
 import { isUuid } from '../lib/uuid.mjs';
 
@@ -123,7 +123,7 @@ function world(session,{sandbox='running',held={},unread}={}) {
    const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({error:null,data:table==='companies'?{id:company}:table==='members'&&roles[who]?{role:roles[who]}:null})};
    return chain;
   }};
-  const imports={'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':{routePermission},'@/lib/team-chat':{readTeamChatFile},'@/lib/uuid.mjs':{isUuid},'@/lib/file-answer.mjs':fileAnswers};
+  const imports={'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':{routePermission},'@/lib/team-chat':{readTeamChatFile},'@/lib/uuid.mjs':{isUuid},'@/lib/reply-file-answer.mjs':fileAnswers};
   const exports={};
   runInNewContext(outputText,{exports,require:name=>imports[name]??require(name),Response,Request,Headers,URL});
   const response=await exports.GET(new Request(`http://app.test/c/rs-learning/files/team/${agent}/${key}`,{headers}),{params:Promise.resolve({slug:'rs-learning',agent,file:key})});
