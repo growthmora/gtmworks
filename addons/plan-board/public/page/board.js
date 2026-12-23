@@ -122,11 +122,13 @@ const holdRedrawn = () => { const holds = redrawnRegions.map(name => hold(name))
  * Whether a board answered 404 may still be the person's: their session ended, or it could not be checked. Asked without
  * one, a board answers as to a visitor, 404 unless it is public, which says nothing of it: it stays as it is, with what is
  * open and being written on it, and is read again until they are signed in. One the server knows is asked of once more,
- * as they may have signed in since that answer.
+ * as they may have signed in since that answer. Answers why it may be, the refusal met on the way (`signedOut` when the
+ * session ended) or nothing refused, and null when it is not theirs.
  */
 const mayStillBeTheirs = async () => {
-  try { await api('GET', 'me'); } catch (error) { return error.status !== 404 && error.status !== 403; }
-  return api('GET', `boards/${boardId}`).then(() => true, error => error.status !== 404 && error.status !== 403);
+  const why = error => error.status === 404 || error.status === 403 ? null : error;
+  try { await api('GET', 'me'); } catch (error) { return why(error); }
+  return api('GET', `boards/${boardId}`).then(() => ({}), why);
 };
 export const load = () => {
   clearTimeout(readAgain);
@@ -187,7 +189,9 @@ export const load = () => {
     }
     // The board read last stays shown, and is read again by itself, which is said once. A change that was not saved is what
     // the person is told of, however often the read after it fails: the board shows it until that read is back (#4194).
-    if (held.board) { if (held.unsaved) notice(t('saveFailedAway')); else if (!behind) notice(t('boardBehind')); held.unsaved = false; }
+    // A read refused because their session ended goes on asking them to sign in: no connection is down (#4452).
+    const refusal = unknown || error;
+    if (held.board) { if (held.unsaved) notice(refusal.reason === 'signedOut' ? failedWith(refusal) : t('saveFailedAway')); else if (!behind) notice(t('boardBehind')); held.unsaved = false; }
     else canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
     behind = true;
     // Every change that came meanwhile was saved before the next read begins, which holds it.

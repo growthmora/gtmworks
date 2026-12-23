@@ -18,6 +18,7 @@ registerHooks({resolve(specifier,context,next) {
  return next(specifier,context);
 }});
 const {drawn,answeredNames}=await import('../lib/team-chat.ts');
+const {teamFiles}=await import('../lib/team-chat-files.ts');
 
 const start=Date.UTC(2026,11,12,10,0,0)/1000;
 let row=0;
@@ -27,7 +28,7 @@ const call=(id,name,args,seconds)=>({role:'assistant',content:'',finish_reason:'
 const result=(id,name,content,seconds)=>({role:'tool',tool_call_id:id,tool_name:name,content:JSON.stringify(content),...at(seconds)});
 const reply=(text,seconds)=>({role:'assistant',content:text,finish_reason:'stop',...at(seconds)});
 const iso=seconds=>new Date((start+seconds)*1000).toISOString();
-const read=(session,newest=true)=>{ const waits=new Map(); const messages=drawn({messages:session,context:session,from:0,newest,names:new Map(),agentName:'Lead',agents:new Map(),waits}); return {messages,waits}; };
+const read=(session,newest=true)=>{ const waits=new Map(); const messages=drawn({messages:session,context:session,from:0,newest,names:new Map(),agentName:'Lead',agents:new Map(),waits,files:teamFiles('co-test')}); return {messages,waits}; };
 const cardOf=message=>message.cards?.[0]?.kind==='reply'?message.cards[0].card:null;
 const shown=messages=>messages.map(message=>{ const card=cardOf(message); return card?`${card.kind} ${card.kind==='question'?card.question:(card.description||'(no reason)')}: ${card.state}${card.state==='answered'?` ${card.answer}`:''}${card.state==='decided'?` ${card.choice}`:''}${message.answeredBy?` · ${message.answeredBy}`:''}`:`${message.author} ${message.body}`; });
 // A database that answers the read of who answered with these rows, as team_chat_answers_since does.

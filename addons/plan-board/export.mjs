@@ -44,7 +44,8 @@ const csvText=rows=>`\ufeff${rows.map(cells=>cells.map(csvCell).join(',')).join(
  */
 function boardRows(read,{words,link,comments=new Map()}) {
  const labels=new Map((read.labels??[]).map((/** @type {any} */ label)=>[label.id,label.name||label.colour]));
- const people=new Map((read.people??[]).map((/** @type {any} */ person)=>[person.id,person.name]));
+ // A Guest's read names those on its cards who are not the board's members apart (`named`, #4452).
+ const people=new Map([...(read.people??[]),...(read.named??[])].map((/** @type {any} */ person)=>[person.id,person.name]));
  const lists=new Map([...(read.lists??[]),...(read.archivedLists??[])].map(list=>[list.id,list.name]));
  const yes=words('csvYes'), no=words('csvNo');
  // With Hide votes on (#2825) a card read by someone who has not voted on it holds no voters: its count is withheld, not none.

@@ -9,7 +9,7 @@ would have been, status and body. A part reads the Engine's answers exactly as i
 
 Only the read routes in ALLOWED are answered, each as a plain GET with at most the query parameters named there (but for
 the one reveal below): nothing that writes, no route of the plugin's own but those that read a profile's usage
-(usage_outcomes.py) and its subscription accounts, and the routes' own answers hold only previews of a secret. The one
+(usage_outcomes.py), its subscription accounts and its accounts' states (account_states.py), and the routes' own answers hold only previews of a secret. The one
 reveal a batch carries is a profile's key and address for a provider that lists its own models (REVEALED, #2499): the Models page reads the list a key is served from the provider (lib/served-models.mjs), and asking
 the Engine for each profile's key and address one call at a time grew with the number of profiles. It is named as
 `/api/env/reveal?profile=<name>&key=<variable>` and answered as the Engine's own reveal route (POST /api/env/reveal)
@@ -99,7 +99,7 @@ ALLOWED = re.compile(
     r"|profiles"
     rf"|analytics/usage\?{_PROFILE}&days=(?:7|30|90)"
     rf"|plugins/gtmworks/usage-(?:sessions\?{_PROFILE}&days=(?:7|30|90)|outcomes\?{_PROFILE})"
-    rf"|plugins/gtmworks/subscription-accounts\?{_PROFILE}"
+    rf"|plugins/gtmworks/(?:subscription-accounts|account-states)\?{_PROFILE}"
     rf"|env/reveal\?{_PROFILE}&key=(?:{'|'.join(REVEALED)})"
     r")$"
 )

@@ -159,7 +159,7 @@ test('a role asked for in one browser is marked asked in another, added once Lea
   await expect(made.getByRole('button',{name:'Add Ad critic'})).toHaveCount(0);
   await made.getByRole('button',{name:'Open Critic'}).click();
   await expect(second).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
-  await expect(second.locator('.chat #btn-details')).toHaveAccessibleName(/Critic/);
+  await expect(second.locator('.chat .head-pill')).toHaveAccessibleName(/Critic/);
   // Once Critic is removed (its profile goes in the Engine too), the role can be added again, in this browser too, whose
   // memory of the press no longer counts.
   const critic=new URL(second.url()).pathname.split('/').pop()!;
@@ -228,7 +228,7 @@ for(const [role,email] of [['Manager','manager@example.com'],['Contributor','rev
   await signIn(page,email,'/c/rs-learning/home');
   for(const path of ['/c/rs-learning/chat?new=agent','/c/rs-learning/chat?new=ready']) {
    await page.goto(path);
-   await expect(page.locator('.chat #btn-details')).toHaveAccessibleName(/Lead/);
+   await expect(page.locator('.chat .head-pill')).toHaveAccessibleName(/Lead/);
    await expect(page.locator('.new-hint__alt')).toHaveCount(0);
    await expect(page.locator('.tpl, .modal')).toHaveCount(0);
    await expect(page.getByRole('dialog')).toHaveCount(0);

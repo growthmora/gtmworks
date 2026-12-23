@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, lockedCard, notFound, personReads } from './access.mjs';
+import { idOf, lockedCard, mayChoose, notFound, personReads } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { ordered, origin, positionOf, spreadAfter, step } from './positions.mjs';
 import { aboutCard, cardRead, dateOf, iso, nameOf, sameDate } from './rows.mjs';
@@ -107,8 +107,8 @@ export async function itemSet(db,by,card,item,field,value) {
   if(value!==null) {
    if(typeof value!=='string'||!uuid.test(value)) throw new Refused(400,'personInvalid');
    member=value.toLowerCase();
-   // One who reads the board (#1370), as a card's members are.
-   if(!await personReads(db,by.company,card.board,member)) throw new Refused(400,'personInvalid');
+   // One who reads the board (#1370), as a card's members are; a Guest's choice, one of the board's members (#4452).
+   if(!await mayChoose(db,by,card.board,member)) throw new Refused(400,'personInvalid');
   }
   if(member!==item.member) await set('person_id',member,'item.member_changed','member',item.member);
  } else {

@@ -61,6 +61,9 @@
   .gw .thread-row:has(> .thread-item--two):not(:hover, :has(:focus-visible), :has(.thread-more[aria-expanded="true"])) > .thread-acts { opacity: 0; }
   .gw .sidebar .thread-row:has(> .thread-acts):is(:hover, :focus-within, :has(.thread-more[aria-expanded="true"])) > .thread-item--two { padding-inline-end: 8px; }
   .gw .thread-row:is(:hover, :has(:focus-visible), :has(.thread-more[aria-expanded="true"])) > .thread-item--two .thread-item__meta { padding-inline-end: 66px; }
+  /* Another person's row has no Done (#4435): ⋯ alone stands there. */
+  .gw .thread-row:not(:has(.thread-done)):is(:hover, :has(:focus-visible), :has(.thread-more[aria-expanded="true"])) > .thread-item--two .thread-item__meta { padding-inline-end: 24px; }
+  .gw .sidebar .thread-row:has(> .thread-acts):not(:has(.thread-done)):is(:hover, :focus-within, :has(.thread-more[aria-expanded="true"])) > .thread-item:not(.thread-item--two) { padding-inline-end: 40px; }
   .gw .thread-row:has(.thread-unsnooze):is(:hover, :has(:focus-visible), :has(.thread-more[aria-expanded="true"])) > .thread-item--two .thread-item__meta { padding-inline-end: 92px; }
 }
 /* With no pointer to show them, ⋯ stays beside the standing and holds Done and Unsnooze, so the row says how it stands. */

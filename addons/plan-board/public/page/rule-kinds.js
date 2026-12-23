@@ -1,5 +1,5 @@
 import { el, t } from './shared.js';
-import { held } from './state.js';
+import { held, personNamed } from './state.js';
 import { dateSaid, listName, listOptions, moreActions, moreTriggers } from './automation.js';
 import { byChoices, bySaid, dateChoiceFields, inside, insideInput, sentence, word } from './rule-editor.js';
 import { featureOn } from './features.js';
@@ -74,7 +74,7 @@ for (const { op, head, said } of itemOps) moreActions.push({
   fresh: () => ({ do: 'item', op, item: '', ...op === 'add' ? { checklist: '' } : {}, ...op === 'assign' ? { person: held.board.people[0]?.id ?? null } : {},
     ...op === 'due' ? { on: 'later', amount: 1, unit: 'days', zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } : {} }),
   said: action => op === 'add' ? t(said, action.item, action.checklist)
-    : inChecklist(t(said, action.item, op === 'assign' ? held.board.people.find(one => one.id === action.person)?.name ?? '…' : dateSaid(action)), action),
+    : inChecklist(t(said, action.item, op === 'assign' ? personNamed(action.person)?.name ?? '…' : dateSaid(action)), action),
   draw: (row, action, id) => words(row, word(t(head)), text(id('item'), t('ruleItemName'), action.item, item => { action.item = item; }),
     word(t(op === 'add' ? 'ruleToChecklist' : 'ruleInChecklist')),
     insideInput(id('checklist'), t(op === 'add' ? 'ruleChecklistName' : 'ruleChecklistOptional'), action.checklist ?? '', checklist => { if (checklist || op === 'add') action.checklist = checklist; else delete action.checklist; },
