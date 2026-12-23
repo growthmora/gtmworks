@@ -1,0 +1,256 @@
+/* The side panel, round G2: its width and edge, the Agents, the section heads, the Conversations list (#sb-recent) and
+   what opens from it.
+   Loads after base/app.css and reads only its --gw-* tokens. What the app already draws (the section head, the menu, the
+   dialog, the toast) keeps its own classes; everything new starts with cl-. Line heights sit on the 4px grid. */
+
+.sidebar [hidden], .cl-layer [hidden], .mobile-menu [hidden] { display: none !important; }
+
+/* ---------- the panel's width, and its edge ---------- */
+/* --cl-panel is the width the person dragged it to. The chat always keeps 320px. */
+@media (min-width: 768px) { .gw.app-layout.has-rail { --gw-panel-w: clamp(248px, var(--cl-panel, 248px), max(248px, 100vw - 432px)); } }
+@media (min-width: 1024px) { .gw.app-layout.has-rail { --gw-panel-w: clamp(248px, var(--cl-panel, 248px), max(248px, 100vw - 732px)); } }
+/* 752px is the chat's 720px column with its gutters. The details panel gives what the wider side panel takes. */
+@media (min-width: 1280px) {
+  .gw.app-layout.has-rail {
+    --gw-panel-w: clamp(248px, var(--cl-panel, 300px), 420px);
+    --gw-details-w: clamp(264px, 100vw - var(--gw-rail-w) - var(--gw-panel-w) - var(--gw-strip-w) - 752px, 320px);
+  }
+}
+/* While it gives, its five tabs are each as wide as their word. */
+.gw .details .dp-scroll { container: details / inline-size; }
+@container details (max-width: 299px) { .gw .dp-tabs button { flex: 1 1 auto; } }
+.gw .cl-edge { position: absolute; z-index: 20; inset-block: 0; inset-inline-end: -6px; width: 8px; cursor: col-resize; touch-action: none; outline: none; }
+.gw .cl-edge::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 1px; width: 2px; background: transparent; transition: background-color var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .cl-edge:hover::after { background: var(--gw-border-1); }
+.cl-dragging .gw .cl-edge::after { background: var(--gw-text-3); }
+.gw .cl-edge:focus-visible::after { background: var(--gw-focus); }
+.cl-dragging, .cl-dragging * { cursor: col-resize !important; user-select: none !important; }
+
+/* ---------- the three section heads: one height, no air under them ---------- */
+.gw.has-rail .sidebar :is(.sb-head, .prj-head, .lhead) { min-height: 28px; margin: 0; padding-block: 0; padding-inline: 8px 6px; }
+.gw.has-rail .sidebar :is(.sb-head, .prj-head) > .sb-label { padding: 0; }
+.gw .sb-head > .sb-fold { margin-top: 0; }
+.gw .sb-head { gap: 0; }
+
+/* ---------- the Agents: names, one 28px line each ---------- */
+.gw .agent-grid .face { --s: 20px; }
+.gw.has-rail .sidebar .agent-tile { padding-block: 0; }
+.gw.has-rail .sidebar .agent-tile__text { flex-wrap: nowrap; }
+.gw.has-rail .sidebar .agent-tile__name { line-height: 20px; }
+.gw .agent-tile__text > * { flex: none; }
+.gw .agent-tile__main { margin-top: 0; }
+.gw .agent-grid:not(.is-faces) .fw > .dot { width: 6px; height: 6px; bottom: 0; inset-inline-end: 0; box-shadow: 0 0 0 2px var(--ring, var(--gw-bg-chrome)); }
+.gw .agent-grid:not(.is-faces) .fw > .dot--asleep { box-shadow: inset 0 0 0 1.5px var(--gw-idle-dot), 0 0 0 2px var(--ring, var(--gw-bg-chrome)); }
+.gw.has-rail .agent-tile:not([aria-current="true"]) { --ring: var(--gw-bg-chrome); }
+@media (hover: hover) {
+  /* The pen shows under the pointer or by keyboard, never after a plain click. */
+  .gw .agent-cell:not(:hover, :has(:focus-visible)) .agent-cell__pen { opacity: 0; }
+}
+
+.gw .cl-showmore {
+  display: block; width: 100%; height: 28px; padding: 0 8px; border-radius: var(--gw-r-sm); color: var(--gw-text-3); font-size: var(--gw-fs-xs); line-height: 28px;
+  text-align: start; cursor: pointer; transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .cl-showmore:focus-visible { outline-offset: -2px; }
+.gw .cl-crewmore .cl-showmore { padding-inline-start: 36px; }
+
+/* ---------- the Agents: faces ---------- */
+.gw.has-rail .sidebar .agent-grid.is-faces { display: flex; flex-wrap: wrap; padding-inline: 4px; }
+.gw .agent-grid.is-faces .face { --s: 24px; }
+.gw .agent-grid.is-faces :is(.agent-tile__main, .agent-cell__pen) { display: none; }
+.gw.has-rail .sidebar .is-faces .agent-tile { justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: var(--gw-r-sm); }
+.gw.has-rail .sidebar .is-faces .agent-tile__news { position: absolute; top: 2px; inset-inline: auto 2px; box-shadow: 0 0 0 2px var(--ring, var(--gw-bg-chrome)); }
+@media (min-width: 768px) {
+  .gw.has-rail .sidebar .is-faces .agent-tile__text { position: static; flex: none; width: 0; }
+  .gw .is-faces .agent-tile__name { display: none; }
+}
+
+/* ---------- groups ---------- */
+.gw .cl-group + .cl-group { margin-top: 8px; }
+.gw .cl-group > h3 { margin: 0; font: inherit; letter-spacing: normal; }
+.gw .cl-head {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 13px 0 8px; border-radius: var(--gw-r-sm);
+  color: var(--gw-text-3); font-size: var(--gw-fs-xs); line-height: 20px; text-align: start; cursor: pointer;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .cl-head__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gw-fw-semibold); }
+.gw .cl-head__n { flex: none; font-variant-numeric: tabular-nums; }
+.gw .cl-head .gw-icon { width: 14px; height: 14px; margin-inline-start: auto; transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .cl-head[aria-expanded="false"] .gw-icon { transform: rotate(-90deg); }
+.gw .cl-group[data-key="wait"] :is(.cl-head__t, .cl-head__n) { color: var(--gw-wait-text); }
+.gw .cl-group ul { margin: 0; padding: 0; list-style: none; }
+
+/* ---------- a row: the title's line, then the Agent and the state ---------- */
+.gw .cl-row { position: relative; }
+.gw .cl-link {
+  display: block; padding: 2px 8px; border-radius: var(--gw-r-sm); color: var(--gw-text-1); text-decoration: none;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+/* The title runs to 2px from the row's end, past the second line's edge. */
+.gw .cl-title {
+  display: block; margin-inline-end: -6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-regular); line-height: 20px;
+}
+.gw .cl-row.is-unread .cl-title { font-weight: var(--gw-fw-semibold); }
+.gw .cl-meta { display: flex; align-items: center; gap: 8px; height: 20px; color: var(--gw-text-3); font-size: var(--gw-fs-xs); line-height: 20px; }
+.gw .cl-sub { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.gw .cl-who { display: inline-flex; flex: none; margin-inline-end: -2px; }
+.gw .cl-who .me__av { width: 16px; height: 16px; font-size: var(--gw-fs-2xs); }
+/* The Agent's face, 6px before its name. */
+.gw .cl-meta > .fw { margin-inline-end: -2px; }
+.gw .cl-meta .face { --s: 16px; }
+.gw .cl-end { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gw .cl-end .gw-icon { width: 14px; height: 14px; }
+.gw .cl-end [data-icon="pin"] { color: var(--gw-text-3); }
+.gw .cl-end.is-fresh { animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
+.gw .is-wait { color: var(--gw-wait-text); }
+.gw .is-done { color: var(--gw-accent); }
+.gw .is-work { color: var(--gw-text-2); }
+.gw .is-work .gw-icon:not([data-icon="pin"]) { animation: cl-turn 3.2s linear infinite; }
+@keyframes cl-turn { to { transform: rotate(360deg); } }
+
+.gw .cl-link[aria-current="true"] { background: var(--gw-bg-active); }
+.gw .cl-link:focus-visible, .gw .cl-head:focus-visible { outline-offset: -2px; }
+.gw .cl-group:is([data-key="older"], [data-key="snoozed"]) .cl-title { color: var(--gw-text-2); }
+
+/* Done and ⋯ stand on the second line only, where the state was. */
+.gw .cl-acts { position: absolute; bottom: 2px; inset-inline-end: 4px; display: flex; align-items: center; gap: 2px; opacity: 0; pointer-events: none; }
+.gw :is(.cl-done, .cl-more) {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; height: 20px; border-radius: var(--gw-r-xs);
+  color: var(--gw-text-2); font-size: var(--gw-fs-xs); line-height: 20px; white-space: nowrap; cursor: pointer;
+}
+.gw .cl-done { padding: 0 6px; }
+.gw .cl-more { width: 24px; }
+.gw .cl-more .gw-icon { width: 16px; height: 16px; }
+.gw :is(.cl-done, .cl-more)::before { content: ""; position: absolute; inset: -2px 0; }
+.gw :is(.cl-done, .cl-more):hover, .gw .cl-more[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw :is(.cl-done, .cl-more):focus-visible { outline-offset: -2px; }
+
+@media (min-width: 768px) {
+  .gw .cl-row:hover .cl-link:not([aria-current="true"]), .gw .cl-row.is-open .cl-link:not([aria-current="true"]), .gw .cl-head:hover { background: var(--gw-bg-hover); }
+  .gw .cl-head:hover { color: var(--gw-text-2); }
+  .gw .cl-showmore:hover { background: var(--gw-bg-hover); color: var(--gw-text-2); }
+  .gw .cl-row:is(:hover, .is-open, :has(:focus-visible)) .cl-acts { opacity: 1; pointer-events: auto; }
+  .gw .cl-row:is(:hover, .is-open, :has(:focus-visible)) .cl-end { display: none; }
+  .gw .cl-row:is(:hover, .is-open, :has(:focus-visible)) .cl-meta { padding-inline-end: 66px; }
+  .gw .cl-row.is-snoozed:is(:hover, .is-open, :has(:focus-visible)) .cl-meta { padding-inline-end: 92px; }
+  /* A wide touch screen has no pointer to show them: ⋯ stays, beside the state, and holds Done. */
+  .cl-touch .gw .cl-row .cl-acts { opacity: 1; pointer-events: auto; }
+  .cl-touch .gw .cl-row .cl-done { display: none; }
+  .cl-touch .gw .cl-row .cl-end { display: inline-flex; }
+  .cl-touch .gw .cl-row .cl-meta { padding-inline-end: 24px; }
+}
+
+/* ---------- the layer over the page: the card, the menu, the sheet ---------- */
+.gw.cl-layer { font-family: var(--gw-font); font-size: var(--gw-fs-sm); line-height: 20px; color: var(--gw-text-1); }
+.gw.cl-layer .menu { position: fixed; z-index: 70; min-width: 200px; max-width: calc(100vw - 32px); }
+.gw.cl-layer .menu__item { cursor: pointer; }
+
+/* ---------- the phone's menu button: how many wait, or a dot for what is finished ---------- */
+.gw .cl-waiting {
+  position: absolute; top: 3px; inset-inline-end: 1px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--gw-r-full); pointer-events: none;
+  background: linear-gradient(var(--gw-wait-bg), var(--gw-wait-bg)), var(--gw-bg-chrome); outline: 2px solid var(--gw-bg-chrome);
+  color: var(--gw-wait-text); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.gw .sidebar:focus { outline: none; }
+
+.gw .cl-card {
+  position: fixed; z-index: 60; width: 320px; padding: 12px 16px; border: 0.5px solid var(--gw-border-2); border-radius: var(--gw-r-md);
+  background: var(--gw-bg-pane); box-shadow: var(--gw-shadow-popover); pointer-events: none;
+}
+.gw .cl-card.is-in { animation: gw-fade-in var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .cl-facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.gw .cl-facts p { margin: 0; }
+.gw .cl-facts__t { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 20px; overflow-wrap: anywhere; }
+.gw .cl-facts__by { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; font-size: var(--gw-fs-xs); line-height: 20px; color: var(--gw-text-3); }
+.gw .cl-facts__who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--gw-text-2); }
+.gw .cl-facts .face { --s: 20px; }
+.gw .cl-facts__last {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  font-size: var(--gw-fs-sm); line-height: 20px; color: var(--gw-text-2); overflow-wrap: anywhere; text-wrap: pretty;
+}
+.gw .cl-facts__tasks { display: flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 20px; color: var(--gw-text-2); }
+.gw .cl-facts__tasks .gw-icon { width: 14px; height: 14px; }
+
+dialog.gw.cl-sheet:not([open]) { display: none; }
+dialog.gw.cl-sheet {
+  position: fixed; inset: auto 0 0; width: 100%; max-width: 100%; max-height: calc(100dvh - 48px); margin: 0; padding: 16px 0 calc(8px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto; border: 0; border-radius: var(--gw-r-lg) var(--gw-r-lg) 0 0; background: var(--gw-bg-chrome); box-shadow: var(--gw-shadow-modal);
+  color: var(--gw-text-1); font-family: var(--gw-font); animation: gw-sheet-up var(--gw-dur-slow) var(--gw-ease-out);
+}
+.gw.cl-sheet::backdrop { background: var(--gw-bg-scrim); animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
+.gw.cl-sheet .cl-sheet__head { position: relative; padding: 0 16px 16px; border-bottom: 0.5px solid var(--gw-border-2); }
+.gw.cl-sheet .cl-sheet__head > .ibtn { position: absolute; top: -10px; right: 6px; cursor: pointer; }
+.gw.cl-sheet .cl-facts__t { padding-right: 40px; font-size: var(--gw-fs-lg); line-height: 24px; }
+.gw.cl-sheet .cl-facts__last { font-size: var(--gw-fs-base); }
+.gw.cl-sheet .cl-sheet__list { padding: 8px 8px 0; }
+.gw.cl-sheet .menu__item { min-height: 48px; padding-inline: 8px; gap: 12px; font-size: var(--gw-fs-base); cursor: pointer; }
+
+/* The app's own snooze dialog has no field style of its own in the frozen sheet: the app's .set-input values. Its
+   columns may shrink, so the date field stays inside a 390px screen. */
+.gw.modal.sn-dlg :is(.modal__body, .sn-pick, .sn-presets) { grid-template-columns: minmax(0, 1fr); }
+.gw.modal.sn-dlg .sn-input {
+  width: 0; height: 36px; padding: 0 10px; border: 0.5px solid var(--gw-border-2); border-radius: var(--gw-r-sm); background: var(--gw-bg-pane);
+  color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm);
+}
+.gw.modal.sn-dlg .set-err { margin: 0; color: var(--gw-danger-text); font-size: var(--gw-fs-xs); line-height: 1.5; }
+.gw.modal.sn-dlg button { cursor: pointer; }
+.gw.modal.sn-dlg button:disabled { cursor: default; }
+
+/* ---------- the phone ---------- */
+@media (max-width: 767px) {
+  .gw .sidebar, [dir="ltr"] .gw .sidebar { width: min(344px, 88vw); transition: transform var(--gw-dur-out) var(--gw-ease-in), visibility 0s linear var(--gw-dur-out); }
+  .gw .sidebar.is-open, [dir="ltr"] .gw .sidebar.is-open { transition: transform var(--gw-dur) var(--gw-ease-out), visibility 0s; }
+  .gw .cl-edge { display: none; }
+  /* The foot fades the list above it; with Update ready between them there is nothing to fade. */
+  .gw .drawer-update + .drawer-foot::before { content: none; }
+  .gw.has-rail > .sidebar > .sb-scroll { padding-inline: 8px; scrollbar-gutter: auto; scrollbar-width: none; }
+  .gw.has-rail .sidebar .sb-sec { margin-top: 4px; }
+  .gw.has-rail .sidebar :is(.sb-head, .prj-head, .lhead) { min-height: 44px; padding-inline-end: 0; }
+
+  /* One line of faces that scrolls sideways to the drawer's own edges. */
+  .gw.has-rail .sidebar .agent-grid.is-faces {
+    flex-wrap: nowrap; gap: 4px; margin-inline: -8px; padding: 0; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none;
+  }
+  .gw .agent-grid.is-faces::-webkit-scrollbar { display: none; }
+  .gw .is-faces .agent-cell { flex: none; width: 72px; }
+  .gw .agent-grid.is-faces .face { --s: 40px; }
+  .gw.has-rail .sidebar .is-faces .agent-tile { flex-direction: column; justify-content: flex-start; gap: 6px; width: 72px; height: auto; min-height: 88px; padding: 6px 0 4px; }
+  .gw.has-rail .sidebar .is-faces .agent-tile__text { flex: none; justify-content: center; width: 100%; }
+  .gw.has-rail .sidebar .is-faces .agent-tile__name {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 100%; white-space: normal; text-align: center;
+    font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 16px;
+  }
+  .gw.has-rail .sidebar .is-faces .agent-tile__news { top: 6px; inset-inline: auto 16px; }
+
+  .gw .agent-grid:not(.is-faces) .face { --s: 24px; }
+  .gw .agent-grid:not(.is-faces) .agent-cell__pen { background: none; box-shadow: none; }
+  .gw .cl-showmore { height: 44px; line-height: 44px; }
+  .gw .cl-crewmore .cl-showmore { padding-inline-start: 40px; }
+  .gw .cl-showmore:active { background: var(--gw-bg-hover); }
+  .gw .cl-who .me__av { width: 18px; height: 18px; font-size: var(--gw-fs-xs); }
+  .gw .cl-meta .face { --s: 18px; }
+  .gw.cl-layer .menu { max-height: calc(100dvh - 16px); }
+  .gw.cl-layer .menu__item { min-height: 44px; font-size: var(--gw-fs-base); }
+
+  .gw .cl-group + .cl-group { margin-top: 0; }
+  .gw .cl-head { height: 44px; padding-inline-end: 15px; }
+  .gw .cl-link { padding: 6px 8px; }
+  .gw .cl-meta { height: 24px; padding-inline-end: 30px; }
+  .gw .cl-acts { bottom: 0; inset-inline-end: 0; opacity: 1; pointer-events: auto; }
+  .gw .cl-done { display: none; }
+  /* 44 by 44, its dots on the second line. */
+  .gw .cl-more { width: 44px; height: 44px; padding-top: 8px; }
+  .gw .cl-more::before { content: none; }
+  .gw .cl-more:hover, .gw .cl-more[aria-expanded="true"] { background: none; }
+  .gw .cl-link:active, .gw .cl-head:active { background: var(--gw-bg-hover); }
+  .gw.modal.sn-dlg .sn-input { height: 44px; font-size: var(--gw-fs-lg); }
+  .gw .toast .cl-undo { position: relative; }
+  .gw .toast .cl-undo::before { content: ""; position: absolute; inset: -12px -8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gw .is-work .gw-icon:not([data-icon="pin"]), .gw .cl-end.is-fresh, .gw .cl-card.is-in, dialog.gw.cl-sheet, .gw.cl-sheet::backdrop { animation: none; }
+  .gw .cl-head .gw-icon, .gw .cl-edge::after, .gw .cl-showmore { transition: none; }
+  .gw .sidebar, [dir="ltr"] .gw .sidebar { transition: none; }
+}
