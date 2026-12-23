@@ -171,9 +171,11 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
  // Agent's face and name, to this one.
  const line=(side:'to'|'from'|'reply',profile:string,body:string,offset=0):ConversationMessage=>{
   const other=agents.get(profile);
-  // A profile the reader is not shown hands no file on: its line keeps a file's name where its path was.
-  if(!other) return {id:id+offset,body:namedFileTags(clean(body),[side==='to'?files.profile:profile]),created_at:at,author:'engine',author_name:'',to:handleOfProfile(profile),kind:side==='to'?'profileTo':side==='reply'?'profileReply':'profileFrom'};
-  const base={id:id+offset,created_at:at,...handedOver(body,id+offset,side==='to'?files.profile:profile,files)};
+  const own=()=>handedOver(body,id+offset,files.profile,files);
+  // A profile the reader is not shown hands no file on: its line keeps a file's name where its path was. This Agent's own
+  // message to it hands over this Agent's files all the same.
+  if(!other) return {id:id+offset,...(side==='to'?own():{body:namedFileTags(clean(body),[profile])}),created_at:at,author:'engine',author_name:'',to:handleOfProfile(profile),kind:side==='to'?'profileTo':side==='reply'?'profileReply':'profileFrom'};
+  const base={id:id+offset,created_at:at,...(side==='to'?own():handedOver(body,id+offset,profile,files))};
   return side==='to'?{...base,author:'agent',author_name:agentName,to:other.name,kind:'toAgent'}:{...base,author:'agent',author_name:other.name,face:other.id,to:agentName,kind:'fromAgent'};
  };
  return turn.map((part,offset)=>{
@@ -350,7 +352,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  };
  // A page that names files alone, beside a full path, is drawn again once their folders say which they hold.
  const first=draw();
- const has=await heldBesideIn(first.files,company,async profile=>profile===engine.profile?engine:await engineOfProfile(db,company,shown,profile));
+ const has=await heldBesideIn(first.files,company,async profile=>{ const one=profile===engine.profile?target:await targetOfProfile(db,company,shown,profile); return one.state==='found'?one.engine:null; });
  // shortcut: each read of the chat asks the work sandbox while the page names a work folder's file; upgrade if an open Team
  // chat's polls are seen to load it.
  const thread=await withSandboxState((has?draw(has):first).thread,engine.files);
@@ -402,18 +404,15 @@ export async function readTeamChatFile(db:Database,{company,agent,file}:{company
   named=inPage(read.messages,read.prefix,read.suffix);
  }
  if(!named) return {state:'missing'};
- const writer=named.profile===engine.profile?engine:await engineOfProfile(db,company,shown,named.profile);
- return writer?readReplyFile(writer,named.path,company):{state:'missing'};
+ const writer=named.profile===engine.profile?target:await targetOfProfile(db,company,shown,named.profile);
+ if(writer.state!=='found') return {state:writer.state==='failed'?'notNow':'missing'};
+ return readReplyFile(writer.engine,named.path,company);
 }
 type Shown=NonNullable<Awaited<ReturnType<typeof seenAgents>>>;
 // The other Agents the reader is shown, by profile.
 const otherAgents=(shown:Shown,agent:string):Agents=>new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==agent?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
-/** The Engine as an Agent the reader is shown holds it, or null. */
-async function engineOfProfile(db:Database,company:string,shown:Shown,profile:string):Promise<AgentEngine|null> {
- const one=shown.find(each=>each.profile===profile);
- const target=one?await agentEngine(db,{company,agent:one.agent}):null;
- return target?.state==='found'?target.engine:null;
-}
+/** An Agent the reader is shown, by its profile, with its Engine (agentEngine). */
+const targetOfProfile=(db:Database,company:string,shown:Shown,profile:string)=>agentEngine(db,{company,agent:shown.find(each=>each.profile===profile)?.agent});
 
 /** The Agent's team chat made if it is missing (#1029): a Routine's switch turned on needs it, because the Engine
  * delivers a result only into a Bot Chat the profile has. Answers `found` once the chat is there.

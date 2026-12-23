@@ -70,6 +70,9 @@ test('another Agent\'s message and reply name files of its own folder, and this 
  const unseen=draw([from],{agents:[]});
  assert.deepEqual([unseen.thread[0].author,unseen.thread[0].files,unseen.files.named.size],['engine',undefined,0]);
  assert.match(unseen.thread[0].body,/^Leads:\nleads\.csv/);
+ // This Agent's own message to it hands over this Agent's file.
+ const sent=draw([to],{agents:[]});
+ assert.deepEqual([sent.thread[0].kind,...told(sent.thread[0]),sent.files.named.size],['profileTo','Read this:',['brief.pdf'],[],1]);
 });
 
 test('a reply of files alone is a reply: it is drawn, closes the Turn and answers the message above it',()=>{
@@ -100,7 +103,7 @@ test('names alone are looked for in the folder of the Agent that wrote them, the
 });
 
 /** The real route, asked by `who` for `key` in the Lead's Team chat, whose session is `session`. */
-function world(session,{sandbox='running',held={}}={}) {
+function world(session,{sandbox='running',held={},unread}={}) {
  const downloads=[];
  const engineOf=one=>({profile:one.profile,
   botChat:{held:async()=>({state:'found',session:'bot-1'}),read:async(_session,{offset})=>offset>=session.length?{state:'found',messages:[],prefix:[],suffix:[]}:{state:'found',messages:session,prefix:[],suffix:[],more:false}},
@@ -112,7 +115,7 @@ function world(session,{sandbox='running',held={}}={}) {
   }}});
  const seen=db=>db.person===people.hidden?[reach]:[lead,reach];
  globalThis.teamChatWorld={seenAgents:async db=>seen(db),
-  agentEngine:async(db,{agent})=>{ const one=seen(db).find(each=>each.agent===agent); return one?{state:'found',agent:one,engine:engineOf(one)}:{state:'missing',agent:null,engine:null}; }};
+  agentEngine:async(db,{agent})=>{ if(agent===unread) return {state:'failed',agent:null,engine:null}; const one=seen(db).find(each=>each.agent===agent); return one?{state:'found',agent:one,engine:engineOf(one)}:{state:'missing',agent:null,engine:null}; }};
  const {outputText}=ts.transpileModule(readFileSync('app/c/[slug]/files/team/[agent]/[file]/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
  const get=async(who,key,{agent=lead.agent,headers={}}={})=>{
   const roles={[people.member]:'contributor',[people.viewer]:'viewer',[people.hidden]:'contributor'};
@@ -164,4 +167,6 @@ test('a stopped work sandbox answers 503, never a file that is gone, and a file 
  const answer=reply(work(lead,'page.html'));
  assert.equal((await world([answer],{sandbox:'stopped'}).get(people.member,keyOf(answer,0))).status,503);
  assert.equal((await world([answer]).get(people.member,keyOf(answer,0))).status,404);
+ const from={role:'user',content:`Message from 🤖 Reach (@${reach.profile}): ${work(reach,'leads.csv')}`,display_kind:'internal_notification',...at()};
+ assert.equal((await world([from],{unread:reach.agent}).get(people.member,keyOf(from,0))).status,503,'the other Agent\'s place not read now');
 });

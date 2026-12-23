@@ -72,9 +72,9 @@ export async function heldFiles(beside:readonly string[],files:FolderFiles,{prof
  * read from the Engine itself, sandbox or not (#1338). The sandbox is asked once, and only for a page that names a work
  * folder's file. */
 export async function withSandboxState<Message extends Pick<ConversationMessage,'author'|'files'|'changed'>>(messages:Message[],files:{sandbox():Promise<{state:string}>}):Promise<Message[]> {
- const agentFiles=(message:Message)=>message.author==='agent'?[...message.files??[],...message.changed??[]] as NamedFile[]:[];
+ const agentFiles=(message:Message)=>message.author!=='person'?[...message.files??[],...message.changed??[]] as NamedFile[]:[];
  const stopped=messages.some(message=>agentFiles(message).some(file=>file.work))&&(await files.sandbox().catch(()=>null))?.state!=='running';
  const settled=<File extends NamedFile>({work,...file}:File)=>stopped&&work?{...file,state:'notNow' as const}:file;
- return messages.map(message=>message.author==='agent'&&(message.files||message.changed)
+ return messages.map(message=>message.author!=='person'&&(message.files||message.changed)
   ?{...message,...(message.files?{files:message.files.map(settled)}:{}),...(message.changed?{changed:message.changed.map(settled)}:{})}:message);
 }
