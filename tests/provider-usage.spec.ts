@@ -85,25 +85,28 @@ test('Refresh asks the Engine again a few seconds later and shows the newer usag
  await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-models')).toContainText('gpt-5.5');
  await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-usage-read')).toHaveText(/^Last read /);
  const before=structuredClone(fake.settings.providerUsage);
+ const newer={accounts:[
+  {id:'codex:acct:1',label:'first@example.com',state:'ready',resets_at:null,windows:[{label:'Session',used_percent:41,resets_at:null,scope:'account'},{label:'Weekly',used_percent:12,resets_at:null,scope:'account'}]},
+  {id:'codex:acct:2',label:'second@example.com',state:'unknown',resets_at:null,windows:[]}]};
  let refreshing=false;
- let reads=0;
+ let clickedAt=0;
+ let lateReads=0;
  fake.settings.onModelOptions=()=>{
-  if(!refreshing) return;
-  reads++;
-  if(reads===1) fake.settings.providerUsage['openai-codex']={accounts:[
-   {id:'codex:acct:1',label:'first@example.com',state:'ready',resets_at:null,windows:[{label:'Session',used_percent:41,resets_at:null,scope:'account'},{label:'Weekly',used_percent:12,resets_at:null,scope:'account'}]},
-   {id:'codex:acct:2',label:'second@example.com',state:'unknown',resets_at:null,windows:[]}]};
+  if(!refreshing||Date.now()-clickedAt<3500) return;
+  lateReads++;
+  fake.settings.providerUsage['openai-codex']=newer;
  };
  try {
   const refresh=chatgpt.getByRole('button',{name:'Refresh'});
   refreshing=true;
+  clickedAt=Date.now();
   await refresh.click();
   await expect(refresh).toHaveText('Refreshing…');
   await expect(refresh).toBeDisabled();
   await expect(chatgpt.getByRole('meter',{name:/^Session 41% spent/})).toHaveAttribute('aria-valuenow','41',{timeout:30000});
   await expect(refresh).toHaveText('Refresh');
   await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-usage-read')).toHaveText(/^Last read /);
-  expect(reads).toBe(2);
+  expect(lateReads).toBeGreaterThanOrEqual(1);
  } finally {
   fake.settings.onModelOptions=null;
   fake.settings.providerUsage=before;
