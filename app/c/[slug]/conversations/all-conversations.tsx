@@ -63,6 +63,8 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  const [page,setPage]=useState<ShownPage|null>(first);
  // The toolbar's counts, from the same read as the rows: every later page carries the counts of its own read (#1636).
  const counts=page?.counts??null;
+ // The last read asked failed (#4217): said over the rows it was to read again, or in their place, with Try again.
+ const [failed,setFailed]=useState(!first);
  const [asked,setAsked]=useState<Asked>({show:tab,filters:noFilters,sort:'updated',q:''});
  // What the rows shown answer (the server's first page answers nothing asked): "Show more" extends only a page of what is
  // asked now.
@@ -78,9 +80,18 @@ export default function AllConversations({slug,company,person,tab,first,people,c
   window.setTimeout(async()=>{
    if(mine!==ask.current) return;
    const found=await conversationListPage(company,next.show,choicesOf(next),null).catch(()=>null);
-   if(mine===ask.current) { setPage(found); setShownFor(next); }
+   if(mine===ask.current) land(found,next);
   },pause);
  };
+ // A page that was read takes the rows' place. A read that failed keeps the rows only when they answer the same choices:
+ // rows of another list under the choices now pressed would say what is not so.
+ const land=(found:ShownPage|null,next:Asked)=>{
+  setFailed(!found);
+  if(found) setPage(found); else if(JSON.stringify(choicesOf(next))!==JSON.stringify(choicesOf(shownFor))||next.show!==shownFor.show) setPage(null);
+  setShownFor(next);
+ };
+ // The two as this draw has them, for what answers later.
+ const drawn=useRef({land,again:()=>{}}); useEffect(()=>{ drawn.current={land,again:()=>load(asked)}; });
  const search=(value:string)=>load({...asked,q:value},value.trim()?searchPause:0);
  const filter=(filters:ListFilters)=>load({...asked,filters});
  const order=(sort:ConversationSort)=>{ keepSort(person,sort); load({...asked,sort}); };
@@ -106,14 +117,16 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  if(served!==first) {
   const asking:Asked=asked.show===tab?asked:{...asked,show:tab};
   setServed(first); if(asking!==asked) { setAsked(asking); setSelected(null); }
-  if(plain(asking)) { setPage(first); setShownFor(asking); } else setReread({asked:asking});
+  if(plain(asking)) { if(first||asking.show!==shownFor.show||!plain(shownFor)) setPage(first); setFailed(!first); setShownFor(asking); } else setReread({asked:asking});
  }
  // A read asked before the server's page was taken in answers nothing now (#1601).
  const adopted=useRef(first);
  useEffect(()=>{ if(adopted.current===served) return; adopted.current=served; ++ask.current; },[served]);
  useEffect(()=>{ if(!reread) return; const mine=++ask.current; const asking=reread.asked;
-  void conversationListPage(company,asking.show,choicesOf(asking),null).catch(()=>null).then(found=>{ if(mine===ask.current) { setPage(found); setShownFor(asking); } });
+  void conversationListPage(company,asking.show,choicesOf(asking),null).catch(()=>null).then(found=>{ if(mine===ask.current) drawn.current.land(found,asking); });
  },[reread,company,conversationListPage]);
+ // Back on its network, the browser reads what it could not.
+ useEffect(()=>{ if(!failed) return; const back=()=>drawn.current.again(); window.addEventListener('online',back); return ()=>window.removeEventListener('online',back); },[failed]);
  // A page drawn while a Run it holds was not read yet is read again a moment later with the same choices, so "Waiting
  // on you" arrives without a reload (#1601); a few times at most while the Engine has not answered, and never over a
  // page extended or replaced meanwhile. A list extended by Show more is read again page by page, as far as it reached, so
@@ -164,7 +177,7 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  // Show is one more choice: it keeps the filters, the order and the search, and the address says which list is open, so a
  // reload or a link opens it again.
  const open=(to:ConversationTab)=>{
-  if(to===asked.show) return;
+  if(to===asked.show&&!failed) return;
   setSelected(null);
   window.history.replaceState(null,'',`/c/${slug}/conversations${to==='current'?'':`?tab=${to}`}`);
   load({...asked,show:to});
@@ -234,7 +247,8 @@ export default function AllConversations({slug,company,person,tab,first,people,c
    <button type="button" className="btn btn--primary btn--sm" disabled={!chosen.length} onClick={()=>act(chosen)}><ShellIcon name={archived?'restore':'archive'}/><span>{t(archived?'allConversationsRestoreSelected':'allConversationsArchiveSelected')}</span></button>
   </div>}
   <div className="cv-body">
-   {!page?<p className="col-empty arch-empty" role="alert"><b>{t('allConversationsFailed')}</b></p>
+   {failed&&<p className={page?'note convo-status':'col-empty arch-empty'} role="alert"><b>{t('allConversationsFailed')}</b> <button type="button" className="link-btn" onClick={()=>load(asked)}>{t('tryAgain')}</button></p>}
+   {!page?null
     :items.length?<>{current.length>0&&<ul className="panel-card cv-list" aria-label={lists}>{current.map(row)}</ul>}
      {shelved.length>0&&<><h2 className="cv-part" id="cv-archived">{t('allConversationsArchived')}</h2><ul className="panel-card cv-list" aria-labelledby="cv-archived">{shelved.map(row)}</ul></>}</>
     :filtered?<FilterEmpty filters={shownFor.filters} counts={page} people={people} onChange={filter}/>
