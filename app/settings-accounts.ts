@@ -2,7 +2,7 @@ import { locale } from '@/lib/i18n.mjs';
 import { markOf as letterOf } from '@/lib/app-mark.mjs';
 import { entryId } from '@/lib/provider-entry.mjs';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
-import { keyAccount, nameKey } from '@/lib/provider-names.mjs';
+import { droppedAccount, keyAccount, nameKey } from '@/lib/provider-names.mjs';
 import { inOrder, providerOn, type Placed } from '@/lib/provider-order.mjs';
 import { subscriptionById, subscriptionIds as subscriptions, type SubscriptionProvider } from '@/lib/subscription-providers.mjs';
 import type { AnsweringAccount } from '@/lib/agents-answering.mjs';
@@ -17,7 +17,8 @@ export type KeyRow={provider:string,label:string,set:boolean};
 // `own` is its kind's own name, which it reads under until the Owner names it. A subscription the Engine lists no account
 // for (an older sign-in left on an Agent's profile, or a list the Engine did not answer) is one row for its provider.
 // `on` is the Owner's switch (#619): off, the Provider stays connected and is skipped. `out`: the pool found it out of
-// usage (#2702), or its sign-in ended (`dead`); null when that could not be read.
+// usage (#2702), or its sign-in ended (`dead`); null when that could not be read. A provider's only sign-in that the Engine
+// dropped (#4488) has no account and is `dead` with the state `notConnected`.
 export type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,out:boolean|null,dead?:true,on:boolean,email?:string|null};
 
 // How much of an account's usage is spent (#3707; lib/engine/models.mjs readUsage): the windows the Engine read for it,
@@ -41,12 +42,15 @@ export const nearlyOut=90;
 // account of one kind reads as its kind's name and its place among the Engine's: ChatGPT 2.
 export function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns'],accounts:SubscriptionAccount[]|null|undefined,keys:KeyRow[]|null,names:Record<string,string>,order:Record<string,Placed>,keysOut:string[]|null=null):Entry[] {
  const signed=subscriptions.flatMap((provider):Entry[]=>{
-  if(!signIns||signIns[provider].state==='notConnected') return [];
-  const held=(accounts??[]).filter(row=>row.provider===provider);
+  if(!signIns) return [];
   const own=t(subscriptionById[provider].message);
+  if(signIns[provider].dead) { const was=droppedAccount(provider,[...Object.keys(names),...Object.keys(order)],[]);
+   return [{id:entryId('subscription',provider),kind:'subscription' as const,provider,account:null,name:(was&&names[nameKey(provider,was)])??own,own,state:signIns[provider].state,exhausted:false,out:true,dead:true,on:providerOn(order,{provider,account:was})}]; }
+  if(signIns[provider].state==='notConnected') return [];
+  const held=(accounts??[]).filter(row=>row.provider===provider);
   if(signIns[provider].state!=='connected'||!held.length) return [{id:entryId('subscription',provider),kind:'subscription' as const,provider,account:null,name:own,own,state:signIns[provider].state,exhausted:false,out:accounts==null?null:false,on:true}];
   return held.map((row,at)=>{ const placed=at?`${own} ${at+1}`:own;
-   return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:row.exhausted,out:row.exhausted||!!row.dead,...row.dead?{dead:row.dead}:{},on:providerOn(order,{provider,account:row.account}),...('email' in row?{email:row.email??null}:{})}; });
+   return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:!!row.exhausted,out:!!row.dead||row.exhausted,...row.dead?{dead:row.dead}:{},on:providerOn(order,{provider,account:row.account}),...('email' in row?{email:row.email??null}:{})}; });
  });
  const held=(keys??[]).filter(row=>row.set).map(row=>{ const out=keysOut===null?null:keysOut.includes(row.provider);
   return {id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:!!out,out,on:providerOn(order,{provider:row.provider,account:keyAccount})}; });
