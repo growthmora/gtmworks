@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { retryWriter } from '../lib/engine/turns/retry.mjs';
 import { cancelScheduledRetry, letRetryGo, openTurn, openTurns, rerunTurn, scheduledRetry, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 import { fake, connection, until, read, ended, rows, onTheFakeEngine, KEY, PROFILE } from './conversation-turns-helpers.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
@@ -408,4 +409,60 @@ test('a retry held while the Conversation opens on another link is ended on the 
  // The retry ended once the Engine took the cut is the new chat's: it is no longer scheduled, and its Turn ended stopped.
  assert.equal(scheduledRetry(conversation),null);
  assert.deepEqual(endsOf(conversation,scheduled?.turn).map(event=>[event.outcome,event.cause]),[['stopped','rateLimit']]);
+});
+
+// #4324: the wait can outlast the writer's right to send. The database answers whether they still may, by the rule a send
+// passes (supabase/tests/retry_writer.sql); here it is a Company of one Member, asked as the retry asks it.
+const company=()=>{
+ const member={role:'contributor',removed:false,sees:true}; const asked=[];
+ retryWriter.maySend=async at=>{ asked.push(at); return member.role!=='viewer'&&!member.removed&&member.sees; };
+ return {member,asked};
+};
+const limited=async words=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:`LIMIT 1\nREPLY ${words}`});
+ const {retry,row,resetsAt}=await until(()=>endsOf(conversation,sent.turn).find(event=>event.retry),'the retry scheduled');
+ return {conversation,session,retry,row,resetsAt,submitted:fake.settings.chat.submitted.length};
+};
+
+for(const [who,change] of /** @type {[string,object][]} */([['became a Viewer',{role:'viewer'}],['was removed from the Company',{removed:true}],['no longer sees the Agent',{sees:false}]])) {
+ test(`a retry whose writer ${who} while it waited is not sent: it ends stopped, as Cancel ends it (#4324)`,async()=>{
+  const {member,asked}=company();
+  const {conversation,session,retry,row,submitted}=await limited(`never, ${who}`);
+  Object.assign(member,change);
+  const end=await until(()=>endsOf(conversation,retry.turn)[0],'the retry to end');
+  assert.deepEqual([end.outcome,end.cause,end.row],['stopped','rateLimit',row]);
+  assert.deepEqual(asked,[{conversation,row}]);
+  assert.equal(fake.settings.chat.submitted.length,submitted,'no prompt.submit is made');
+  assert.equal(scheduledRetry(conversation),null); assert.equal(openTurn(conversation),null);
+  assert.equal(rows(session)[0],`user REPLY never, ${who}`);
+ });
+}
+
+test('a retry whose writer may still send is answered; one whose right cannot be read is not sent and keeps its limit (#4324)',async()=>{
+ company();
+ const same=await limited('as today');
+ assert.equal((await until(()=>endsOf(same.conversation,same.retry.turn)[0],'the retry to end')).outcome,'done');
+ assert.deepEqual(rows(same.session),['user REPLY as today','assistant as today']);
+ retryWriter.maySend=async()=>null;
+ const unread=await limited('not read');
+ const end=await until(()=>endsOf(unread.conversation,unread.retry.turn)[0],'the retry to end');
+ assert.deepEqual([end.outcome,end.cause,end.resetsAt,end.row],['failed','rateLimit',unread.resetsAt,unread.row]);
+ assert.equal(fake.settings.chat.submitted.length,unread.submitted);
+});
+
+test('a message sent while the retry asks about its writer lets the retry go: only the message is sent (#4324)',async()=>{
+ /** @type {(may:boolean)=>void} */ let answer; let asking=false;
+ retryWriter.maySend=()=>{ asking=true; return new Promise(resolve=>{ answer=resolve; }); };
+ const {conversation,session,retry}=await limited('replaced');
+ await until(()=>asking,'the retry to ask');
+ const next=await sendTurn({conversation,text:'REPLY the next one'});
+ await until(()=>endsOf(conversation,next.state==='started'?next.turn:'').length,'the next message to end');
+ // Read as it comes: the holder keeps the last two Turns' events.
+ assert.deepEqual(endsOf(conversation,retry.turn).map(event=>event.outcome),['stopped']);
+ answer(true);
+ await sendTurn({conversation,text:'REPLY after the answer'});
+ await until(()=>rows(session).at(-1)==='assistant after the answer','the message after it to be answered');
+ assert.deepEqual(fake.settings.chat.submitted.slice(-2).map(each=>each.text),['REPLY the next one','REPLY after the answer']);
 });

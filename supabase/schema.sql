@@ -4304,10 +4304,23 @@ CREATE FUNCTION public.conversation_can_write(c uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select auth.uid() is not null and exists(select 1 from public.members where company_id=c and person_id=auth.uid() and removed_at is null and role<>'viewer');
+ select public.conversation_can_write(c, auth.uid());
 $$;
 
 ALTER FUNCTION public.conversation_can_write(c uuid) OWNER TO postgres;
+
+--
+-- Name: conversation_can_write(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.conversation_can_write(c uuid, person uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role<>'viewer');
+$$;
+
+ALTER FUNCTION public.conversation_can_write(c uuid, person uuid) OWNER TO postgres;
 
 --
 -- Name: conversation_counts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -4499,6 +4512,21 @@ $$;
 ALTER FUNCTION public.conversation_live_run(conversation uuid) OWNER TO postgres;
 
 --
+-- Name: conversation_may_send(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.conversation_may_send(c uuid, conversation uuid, person uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select public.conversation_can_write(c, person) and public.conversation_can_act(c, conversation, person)
+  and exists(select 1 from public.conversations v join public.hermes_agents a on a.id=v.agent_id and a.company_id=v.company_id
+   where v.id=conversation and v.company_id=c and public.agent_visible_to(c, person, a.id));
+$$;
+
+ALTER FUNCTION public.conversation_may_send(c uuid, conversation uuid, person uuid) OWNER TO postgres;
+
+--
 -- Name: conversation_message_hand_card(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -4669,6 +4697,22 @@ CREATE FUNCTION public.conversation_working_for(conversation uuid) RETURNS TABLE
 $$;
 
 ALTER FUNCTION public.conversation_working_for(conversation uuid) OWNER TO postgres;
+
+--
+-- Name: conversation_writer_may_send(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select coalesce((select public.conversation_may_send(v.company_id, v.id, coalesce(
+   (select w.person_id from public.conversation_writers w where w.conversation_id=v.id and w.message_row=conversation_writer_may_send.message_row
+    order by w.created_at desc limit 1), v.person_id))
+  from public.conversations v where v.id=conversation_writer_may_send.conversation), false);
+$$;
+
+ALTER FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint) OWNER TO postgres;
 
 --
 -- Name: create_channel(uuid, uuid, text, uuid[], uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13570,7 +13614,7 @@ begin
  perform pg_advisory_xact_lock(hashtextextended('conversation_turn:'||conversation::text,0));
  select * into existing from public.conversations where id=conversation;
  if found then
-  if not public.conversation_can_act(c,conversation) or existing.company_id<>c or existing.agent_id is null then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+  if not public.conversation_may_send(c,conversation,auth.uid()) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
   agent := existing.agent_id;
  end if;
  select * into chosen from public.hermes_agents where id=agent and company_id=c;
@@ -22970,6 +23014,12 @@ REVOKE ALL ON FUNCTION public.conversation_can_write(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.conversation_can_write(c uuid) TO authenticated;
 
 --
+-- Name: FUNCTION conversation_can_write(c uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.conversation_can_write(c uuid, person uuid) FROM PUBLIC;
+
+--
 -- Name: FUNCTION conversation_counts(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23024,6 +23074,12 @@ GRANT ALL ON FUNCTION public.conversation_list(c uuid, q text, archived boolean,
 
 REVOKE ALL ON FUNCTION public.conversation_live_run(conversation uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.conversation_live_run(conversation uuid) TO authenticated;
+
+--
+-- Name: FUNCTION conversation_may_send(c uuid, conversation uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.conversation_may_send(c uuid, conversation uuid, person uuid) FROM PUBLIC;
 
 --
 -- Name: FUNCTION conversation_message_hand_card(); Type: ACL; Schema: public; Owner: postgres
@@ -23091,6 +23147,13 @@ REVOKE ALL ON FUNCTION public.conversation_title(conversation uuid, agent_name t
 
 REVOKE ALL ON FUNCTION public.conversation_working_for(conversation uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.conversation_working_for(conversation uuid) TO authenticated;
+
+--
+-- Name: FUNCTION conversation_writer_may_send(conversation uuid, message_row bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint) TO service_role;
 
 --
 -- Name: FUNCTION create_channel(c uuid, request_key uuid, channel_name text, people uuid[], agents uuid[]); Type: ACL; Schema: public; Owner: postgres

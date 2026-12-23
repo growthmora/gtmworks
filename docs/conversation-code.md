@@ -18,7 +18,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Reading a Conversation's Turns with no Engine call: the one open, the session held, the events as they come | `read.mjs` |
 | Stop | `stop.mjs` |
 | Steer: a person's words sent into the running Turn, where each lands, or the next Turn (#1499) | `steer.mjs` |
-| The rate limit's retry at its reset (#1493), and the press that arms one a day or more away (#2520) | `retry.mjs` |
+| The rate limit's retry at its reset (#1493), sent only while the message's writer may still send (#4324, `lib/conversation-writers.mjs` writerMaySend), and the press that arms one a day or more away (#2520) | `retry.mjs` |
 | Restart and resume: attached again after a drop or the Engine's restart, played back; a Turn this process did not see begin (#1486) | `resume.mjs` |
 | The served model: which provider and model answered a finished Turn | `served.mjs` |
 | The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `turns/requests.mjs` |
@@ -84,7 +84,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The first messages the page's server read drawn in its HTML until the page has hydrated, with their steps, the same on the server and in the browser's first draw; the transcript then takes their place (#3028, #4152) | `first-preview.tsx` | `thread.css` |
 | The thread: the turns in order, and the record they are drawn from | `turns.tsx`, `record.ts` | `thread.css` |
 | One turn drawn as its own component, again only when its own message or place changes, its time formatted once | `turn.tsx` | `thread.css` |
-| Where the reader is held while an older page is read, and a transcript put at its end | `scroll-place.ts` | |
+| The reader's place: held while an older page is read, or kept at the transcript's end as it grows (`useReaderPlace`) | `scroll-place.ts` | |
+| The person's words asked again: Try again on a message left with no reply, with its images, and Send again on one not sent, each press's send key (`useAskAgain`) | `ask-again.ts` | |
 | A reply's row: its face, its actions and where it was branched from; its ⋯ menu, which a right-click on the reply opens too (`app/conversation-branch.tsx`, #2534) | `reply-row.tsx` | `message-actions.css` |
 | Regenerate and edit: their buttons, the editor in a message's place, the cut drawn while it runs (#1504) | `rerun.tsx` | `message-actions.css` |
 | A reply drawn as Markdown, and a long message folded (`app/reply-markdown.tsx`) | | `reply.css` |
