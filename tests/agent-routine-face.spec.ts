@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -10,7 +9,6 @@ import { everyLoop, moveServerClockOn, workerPasses } from './server-time';
 // the sidebar's poll asks, holds the answer in memory, and the poll answers at once with what is held; an Agent's face
 // shows working while one of its Routines runs and stops once it ends, and with nobody polling the Engine is asked
 // nothing. RS Learning: Owner (omar@); Ads runs on a profile of its own. The Engine is the fake.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const [lead,ads]=[randomUUID(),randomUUID()];
 const companyProfile=`co-${company.replaceAll('-','')}`, adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -38,11 +36,11 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.cron.set(adsProfile,[job]);
  // Ads' Routine runs now: a cron session of its profile with no end, as the Engine lists a run still going.
  runAt(true);
- query(`update public.people set language='en' where id::text like '20000000%'`);
+ await laneRunAsync(`update public.people set language='en' where id::text like '20000000%'`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${randomUUID()}','Lead',true,'${companyProfile}'),
@@ -72,8 +70,9 @@ test('the sidebar\'s poll answers at once while the Engine\'s Routine read is he
  await page.route('**/api/sidebar**',route=>route.abort());
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  let held=false, heldAt=0;
- const hold=(path:unknown)=>{ if(!isRoutineRead(path)) return null; if(!held) { held=true; heldAt=Date.now(); } return 5000; };
- fake.settings.managedDelay=(method,path)=>method==='GET'?hold(path):null; fake.settings.batchedDelay=hold;
+ const holding=(path:unknown)=>{ if(!isRoutineRead(path)) return false; if(!held) { held=true; heldAt=Date.now(); } return true; };
+ fake.settings.managedDelay=(method,path)=>method==='GET'&&holding(path)?5000:null;
+ fake.settings.batchedDelay=path=>holding(path)?5000:null;
  try {
   // The server's clock moves past the held answer's 15 seconds, so it is due for a read.
   await moveServerClockOn(16000);
