@@ -29,7 +29,7 @@ export function AgentEffort({agent,effort,editable}:{agent:string,effort:string|
  };
  return <div className="panel-card set-card"><div className="set-field">
   <span className="set-label" id="set-effort-l">{t('settingsEffort')}</span>
-  <div className="segmented segmented--field" role="radiogroup" aria-labelledby="set-effort-l">
+  <div className="segmented segmented--field segmented--eight" role="radiogroup" aria-labelledby="set-effort-l">
    {effortLevels.map((choice,index)=><button type="button" role="radio" key={choice} id={`set-effort-${choice}`}
     aria-checked={level===choice} tabIndex={level===choice?0:-1} onClick={()=>setDraftValue(agent,'effort',choice)}
     onKeyDown={event=>move(event,index)}>{t(effortLabelKey(choice))}</button>)}

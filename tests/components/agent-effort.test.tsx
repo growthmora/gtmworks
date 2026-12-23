@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { AgentEffort } from '@/app/settings-agent-effort';
 import { AgentSaveBar } from '@/app/settings-agent-form';
@@ -89,4 +89,17 @@ test('the chosen level joins the page draft and is saved with the bar in one req
  expect(sent[0].body.changes).toEqual({effort:'high'});
  await expect.poll(()=>document.getElementById('dp-savebar')?.hidden).toBe(true);
  expect(document.getElementById('set-effort-hint')).toBeNull();
+});
+
+// #4182: eight levels in one row were 37px wide each on a phone, their words broken over two lines.
+test('on a phone each level is a finger\'s 44px each way, its words on one line and none over another',async()=>{
+ await page.viewport(390,844);
+ try {
+  await render(<div className="gw"><div className="ag-page"><AgentEffort agent={`ag-effort-${++count}`} effort="medium" editable/></div></div>);
+  await expect.poll(()=>document.querySelectorAll('[role=radio]').length).toBe(8);
+  const boxes=[...document.querySelectorAll('[role=radio]')].map(level=>level.getBoundingClientRect());
+  for(const {width,height} of boxes) { expect(width).toBeGreaterThanOrEqual(44); expect(Math.round(height)).toBe(44); }
+  expect(new Set(boxes.map(({top})=>Math.round(top))).size,'two rows').toBe(2);
+  for(const [at,one] of boxes.entries()) for(const other of boxes.slice(at+1)) expect(one.right<=other.left||one.bottom<=other.top,'one beside or above the next').toBe(true);
+ } finally { await page.viewport(1280,720); }
 });
