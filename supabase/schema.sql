@@ -3904,9 +3904,11 @@ CREATE FUNCTION public.company_key_profiles(c uuid) RETURNS TABLE(profile text, 
   select s.profile,'space' as kind,null::uuid as agent,null::text as name,0 as rank from public.company_shared_spaces s where s.company_id=c
   union all
   select p.profile,'company',k.id,k.name,1 from public.company_profiles p
-   left join public.hermes_agents k on k.company_id=c and k.id=public.company_profile_keeper(c) where p.company_id=c
+   left join public.hermes_agents k on k.company_id=c and k.id=public.company_profile_keeper(c) and public.can_see_agent(c,k.id)
+    where p.company_id=c
   union all
-  select o.profile,'agent',a.id,a.name,2 from public.hermes_agents a cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
+  select o.profile,'agent',case when s.seen then a.id end,case when s.seen then a.name end,2 from public.hermes_agents a cross join lateral (select public.can_see_agent(c,a.id) as seen) s
+   cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
    where a.company_id=c and o.profile is not null
  ) x
  where public.is_member(c) and exists(select 1 from public.company_profiles p where p.company_id=c)

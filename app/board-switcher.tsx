@@ -96,7 +96,7 @@ export default function BoardSwitcher({company,manage,onChanged,plan=null}:{comp
   const answer=await fetch(`/api/board/boards/export?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board.slug)}`,
    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company})}).catch(()=>null);
   setBusy(false);
-  if(!answer?.ok) { await answer?.text().catch(()=>null); setSaid(t('boardActFailed')); return; }
+  if(!answer?.ok) { const refused=await answer?.json().catch(()=>null) as {error?:string}|null; setSaid(t(refused?.error==='boardExportUnseen'?'boardExportUnseen':'boardActFailed')); return; }
   const blob=await answer.blob();
   const address=URL.createObjectURL(blob);
   const link=document.createElement('a'); link.href=address; link.download=`${board.slug}.tar.gz`; document.body.append(link); link.click(); link.remove();
