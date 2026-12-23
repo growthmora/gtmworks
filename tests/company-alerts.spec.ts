@@ -90,7 +90,10 @@ test('an account signed out with nobody on a page is one alert within five minut
  const [toSend]=await laneRowsAsync<import('../lib/company-alert-push.mjs').Alert>('select * from public.company_alerts_to_send()');
  expect(toSend.browsers).toHaveLength(1);
  const text=await written(toSend);
- expect(text).not.toMatch(/someone@example\.com|codex-token|401|exhausted/);
+ expect(text).not.toMatch(/someone@example\.com|codex-token|exhausted/);
+ // The Engine's code is looked for in what a person reads: an id, a time or a mark can hold the same three digits.
+ const {title,body,neutral}=JSON.parse(text);
+ expect(`${title} ${body} ${neutral}`).not.toMatch(/401/);
  await theirs.goto('/c/rs-learning/home');
  const addon='/c/rs-learning/plan/addon';
  const cdp=await device.newCDPSession(theirs);
@@ -124,7 +127,9 @@ test('an account signed out with nobody on a page is one alert within five minut
  await testInfo.attach('bell',{body:await page.screenshot(),contentType:'image/png'});
  const answered=await page.request.get(`/api/company-alerts?company=${company}`);
  expect(answered.headers()['cache-control']).toContain('no-store');
- expect(await answered.text()).not.toMatch(/token|someone@example\.com|401|exhausted/);
+ expect(await answered.text()).not.toMatch(/token|someone@example\.com|exhausted/);
+ const {alerts:[{kind,reason,names}]}=await answered.json();
+ expect(JSON.stringify({kind,reason,names})).not.toMatch(/401/);
  // Omar is the other Company's Administrator too, and its answer holds nothing of this one's.
  expect(await (await page.request.get(`/api/company-alerts?company=${other}`)).json()).toMatchObject({alerts:[]});
 
