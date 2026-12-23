@@ -303,6 +303,24 @@ test('the Agents a reader sees are read by profile, and a Company profile with n
  assert.equal(agentsByProfile([{agent:lead,name:null,profile:companyProfile}],[]).byProfile.get(companyProfile)?.name,'');
 });
 
+// #4251: an Agent removed for good leaves its Tasks with a profile the Engine no longer has, which the dispatcher passes
+// over: a Ready one says it needs an Agent, as one given to nobody does.
+test('a Ready Task whose Agent was removed says it needs one, and one whose Agent is there does not (#4251)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const task=(fields)=>fake.settings.kanban.task(fields).id;
+  const gone=`ag-${'d'.repeat(32)}`;
+  const left=task({title:'Its Agent is gone',status:'ready',assignee:gone});
+  const waiting=task({title:'Gone, and not Ready',status:'todo',assignee:gone});
+  const held=task({title:'Its Agent is here',status:'ready',assignee:profileOf(ads)});
+  const engines=task({title:'On a profile of the Engine\'s own',status:'ready',assignee:'default'});
+  const read=await readCompanyBoard(reader(),{company,me:omar});
+  const shown=Object.fromEntries(read.cards.map(card=>[card.id,card]));
+  assert.deepEqual([left,waiting,held,engines].map(id=>shown[id].needsAssignee),[true,false,false,false]);
+  assert.equal(shown[left].agent,null);
+ } finally { await fake.close(); }
+});
+
 // #2156: a Task's face is the Engine's own read of it: its priority, its children done of all, the Tasks it is linked to,
 // its warnings, "Needs assignee", the border its age earns it, and its description, result and latest summary for search
 // (#2941); each from the Engine's
@@ -361,23 +379,5 @@ test('each Task carries what the Engine\'s own face shows: priority, progress, l
   // The answer to the browser still names no profile and no key.
   const sent=JSON.stringify(read);
   for(const secret of [fake.settings.key,companyProfile,profileOf(ads),fake.address,fake.managementAddress]) assert.ok(!sent.includes(secret),secret);
- } finally { await fake.close(); }
-});
-
-// #4251: an Agent removed for good leaves its Tasks with a profile the Engine no longer has, which the dispatcher passes
-// over: a Ready one says it needs an Agent, as one given to nobody does.
-test('a Ready Task whose Agent was removed says it needs one, and one whose Agent is there does not (#4251)', async () => {
- const fake=await engineServing(company);
- try {
-  const task=(fields)=>fake.settings.kanban.task(fields).id;
-  const gone=`ag-${'d'.repeat(32)}`;
-  const left=task({title:'Its Agent is gone',status:'ready',assignee:gone});
-  const waiting=task({title:'Gone, and not Ready',status:'todo',assignee:gone});
-  const held=task({title:'Its Agent is here',status:'ready',assignee:profileOf(ads)});
-  const engines=task({title:'On a profile of the Engine\'s own',status:'ready',assignee:'default'});
-  const read=await readCompanyBoard(reader(),{company,me:omar});
-  const shown=Object.fromEntries(read.cards.map(card=>[card.id,card]));
-  assert.deepEqual([left,waiting,held,engines].map(id=>shown[id].needsAssignee),[true,false,false,false]);
-  assert.equal(shown[left].agent,null);
  } finally { await fake.close(); }
 });
