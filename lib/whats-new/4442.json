@@ -1,0 +1,8 @@
+{
+ "issue": 4442,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A working Agent is named once in its chat",
+  "body": "While an Agent works, its name stands over the reply being written and is no longer repeated in the line below it, and the Team chat no longer shows a Running now strip above the message box."
+ }
+}

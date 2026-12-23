@@ -353,8 +353,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  };
 
  const box=useRef<MessageBoxHandle>(null);
- // Only work already visible in the shared transcript belongs here. The private Conversation's shelf is personal.
- const writing=open&&!unread; const running=writing||live.working;
+ const writing=open&&!unread;
  if(lost) return <div className="convo team-chat"><AgentNoAccess name={agentName}/></div>;
  return <div className="convo team-chat">
   <div className="chat">
@@ -367,9 +366,6 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
       <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/>
      </div>
     </div>
-    {running&&<section className="team-work" data-shelf aria-label={t('teamChatWork',agentName)}>
-     <div><ShellIcon name="cpu"/><span>{t('teamChatRunning','1')}</span></div>
-    </section>}
     <div className="composer-area">
      {unread&&<p className="note convo-status" role="alert" data-outcome="unread">{t('teamChatUnread')} <button type="button" className="link-btn" onClick={()=>void sync()}>{t('tryAgain')}</button></p>}
      {writing&&!live.working&&<WorkingLine view={null} writing agent={agentName} face={agent.id} c={c} cb={cb}/>}
