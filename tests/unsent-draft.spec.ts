@@ -142,29 +142,30 @@ test('a message with a file still being sent when the page closes is back in the
 });
 
 // #4239: the first message of a new chat is kept as every other box's is.
-test('words and a file written in a new chat are back after leaving it and after a reload, and sending clears them',async({page})=>{
+test('words and an image written in a new chat are back after leaving it and after a reload, and sending clears them',async({page})=>{
  test.setTimeout(120000);
+ const tile=page.locator('.composer .att').filter({hasText:'brief.png'});
  await signIn(page,'omar@example.com','/c/rs-learning/chat'); await ready(page);
- await page.locator('.composer input[type=file]').setInputFiles({name:'brief.txt',mimeType:'text/plain',buffer:Buffer.from('One brief')});
+ await page.locator('.composer input[type=file]').setInputFiles({name:'brief.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
  await box(page).fill('Plan the winter launch');
- await expect(page.locator('.att-row')).toContainText('brief.txt');
+ await expect(tile).toBeVisible();
  await page.goto('/c/rs-learning/home');
  for(const back of [()=>page.goto('/c/rs-learning/chat'),()=>page.reload()]) {
   await back(); await ready(page);
   await expect(box(page)).toHaveValue('Plan the winter launch');
   await expect(restoredLine(page)).toBeVisible();
-  await expect(page.locator('.att-row')).toContainText('brief.txt');
+  await expect(tile).toBeVisible();
  }
  // Another new chat, a new Agent's, is another box.
  await page.goto('/c/rs-learning/chat?new=agent'); await ready(page);
  await expect(box(page)).toHaveValue('');
  await page.goto('/c/rs-learning/chat'); await ready(page);
- await expect(page.locator('.att-row')).toContainText('brief.txt');
+ await expect(tile).toBeVisible();
  await box(page).press('Enter');
  await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
  await page.goto('/c/rs-learning/chat'); await ready(page);
  await expect(box(page)).toHaveValue('');
- await expect(page.locator('.att-row')).toHaveCount(0);
+ await expect(tile).toHaveCount(0);
 });
 
 test('a new chat\'s first message whose answer was lost, sent again after a reload, is one Conversation and one Turn',async({page})=>{
