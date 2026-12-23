@@ -82,6 +82,7 @@ const acts=[
  ['a Routine\'s runs read','GET /routine-runs/{job}',on=>on(profile).routines.runs({id:'0123456789ab'})],
  ['what Routines look at read','GET /routine-looks',async on=>{ const read=await on(profile).routines.read(); return {state:read.state,older:read.routines?.some(one=>one.look?.older)}; }],
  ['a command App saved','POST /server-restarts',async on=>({state:await on(profile).apps.prepareCommandServer({key:'notes',command:'npx',args:['notes']})??'done'})],
+ ['several Agents given one sign-in','POST /app-sign-ins/join',on=>on(profile).apps.joinSignIn({app:'notion',profiles:[profile,`co-${'c'.repeat(32)}`]})],
  ['a look\'s kinds read','POST /gtmworks/routine-looks/kinds',on=>on(profile).routines.lookKinds({source:'odoo'})],
  ['a look turned on','POST /gtmworks/routine-looks/on',on=>on(profile).routines.look({id:'0123456789ab',look})],
  ['a look turned off','POST /gtmworks/routine-looks/off',on=>on(profile).routines.look({id:'0123456789ab',look:null})],
@@ -130,6 +131,9 @@ test('every route of the plugin is one of those acts, or says here why it has no
   ['POST /session-marks','the resume goes on, held by its own guards (tests/conversation-turns-subagents.test.mjs)'],
   ['POST /turn-stops','the Turn is stopped; only its mark in the session is missing'],
   ['GET /oauth-relay/{server}','the same plugin starts the sign-in this finishes, so there is none to finish'],
+  ['POST /app-sign-ins/share','each Agent keeps the sign-in it made, as that plugin has it (tests/company-apps.test.mjs)'],
+  ['POST /app-sign-ins/leave','that plugin shares no sign-in, so the App is turned off or removed as before (tests/company-apps.test.mjs)'],
+  ['POST /app-sign-ins/prune','that plugin shares no sign-in, so a deleted Agent leaves none'],
   ['WEBSOCKET /team-chat-watch','the chat is read from its session, as while the Engine is away'],
  ]);
  assert.deepEqual([...routes,...gateway].filter(route=>!acts.some(([,needs])=>needs===route)&&!none.has(route)),[]);

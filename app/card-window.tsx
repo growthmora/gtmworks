@@ -271,6 +271,12 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const agent=card?card.agent:seen?.agent??null;
  // A change saved from here (#837): the board takes its answer and the Card is read again.
  const editable=writer&&!!card&&!card.archived;
+ // The Card this window offered the comment box on, and whether it offered the answer box of its question too (#4468). The page draws the window again as soon as the reader's Role
+ // changes (#4402), so a box they may be writing in goes with no refusal: the window says their Role changed in its place,
+ // where a Card first opened by a Viewer reads Read only.
+ const [offered,setOffered]=useState({id:'',answer:false}); const asks=card?.symbol?.kind==='question';
+ if(editable&&(offered.id!==id||offered.answer!==asks)) setOffered({id,answer:asks});
+ const roleChanged=!writer&&offered.id===id;
  const saved=(answer:ChangeAnswer)=>{ onBoard(answer as BoardAnswer); read.reread(); };
  const shownColumns=columns.length?columns:read.columns??[]; const shownManual=columns.length?manual:read.manual??{};
  const workflow={columns:shownColumns,manual:shownManual,archived:'archived'};
@@ -374,7 +380,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
      {read.state==='missing'&&<p className="cw-said is-bad" role="alert">{c('cwMissing')}</p>}
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
-     {card&&card.symbol&&<CardCallout key={card.id} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} c={c} sym={sym(card.symbol)} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked}/>}
+     {card&&card.symbol&&<CardCallout key={`${card.id}:${writer}`} company={company} board={cardOn} card={card} writer={writer} roleChanged={roleChanged&&offered.answer} person={writer?me:''} c={c} sym={sym(card.symbol)} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked}/>}
      {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
     </div>
     {read.state!=='missing'&&side}
@@ -402,7 +408,8 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
        <ShellIcon name={name}/>{tab===key&&<span>{label}</span>}{count!=null&&<span className="num cw-tabs__n">{count}</span>}</button>)}
      </div>
      <div className="cw-list" id="cw-list" role="tabpanel" aria-labelledby={`cw-tab-${tab}`} tabIndex={-1}>{panel}</div>
-     <div className="cw-comp">{!writer?<p className="ro-line"><ShellIcon name="eye"/><span>{c('cwReadOnly')}</span></p>
+     <div className="cw-comp">{roleChanged?<p className="cw-said is-bad" role="alert">{c('cwRoleChanged')}</p>
+      :!writer?<p className="ro-line"><ShellIcon name="eye"/><span>{c('cwReadOnly')}</span></p>
       :card&&!card.archived&&<CommentField key={card.id} company={company} board={cardOn} card={card} person={me} c={c} onDone={talked}/>}</div>
     </section>}
    </div>

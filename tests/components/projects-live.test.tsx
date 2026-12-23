@@ -243,3 +243,28 @@ test('a retry that falls due while the tab is in the background waits until it s
  await expect.element(screen.getByText('Spring launch')).toBeVisible();
  expect(reads).toHaveBeenCalledTimes(3);
 });
+
+// #4468: an open page follows a changed Role (#4402), so the provider stays around the page of a reader whose Role has no
+// projects and is switched off there: the page under it is the same page, not one drawn from nothing.
+test('a Role lowered to Viewer takes the projects away and leaves the page under them as it was, and reads nothing', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { state, reads, polls } = engine({ name: 'Launch', mark: 'm1' });
+ const as = (writer: boolean) => <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
+  <ProjectsProvider company="co-1" slug="rs" person="p-1" on={writer}><Names/><input aria-label="Typed"/></ProjectsProvider>
+ </SidebarLive>;
+ const screen = await render(as(true));
+ await expect.element(screen.getByText('Launch')).toBeVisible();
+ await screen.getByRole('textbox', { name: 'Typed' }).fill('Half a sentence');
+ await screen.rerender(as(false));
+ await expect.element(screen.getByText('Launch')).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('textbox', { name: 'Typed' })).toHaveValue('Half a sentence');
+ // A mark the poll changes reads nothing for a Viewer.
+ state.mark = 'm2'; state.polled = 'm2';
+ await polled(2, polls);
+ expect(reads).toHaveBeenCalledTimes(1);
+ // Raised again, the projects are read again as they are now.
+ state.name = 'Spring launch';
+ await screen.rerender(as(true));
+ await expect.element(screen.getByText('Spring launch')).toBeVisible();
+ await expect.element(screen.getByRole('textbox', { name: 'Typed' })).toHaveValue('Half a sentence');
+});

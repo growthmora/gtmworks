@@ -71,8 +71,9 @@ export function CommentField({company,board=boardChoice(company),card,person,c,o
 /** The callout at the top (cwCalloutHTML): the question with its answer box, or a Card stopped after two failures with
  * Continue. A Viewer reads the question and is offered nothing that writes. Null for any other Card.
  * A Card the provider's usage limit stopped says so (#2984): when the limit resets, when the Engine's error says, and that
- * Continue before then stops the same way. `at` writes a moment in the reader's language. */
-export function CardCallout({company,board=boardChoice(company),card,writer,person,c,sym,at,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,person:string,c:Say,sym:ReactNode,at:(epoch:number)=>string,onDone:Done}) {
+ * Continue before then stops the same way. `at` writes a moment in the reader's language. `roleChanged` says the reader's
+ * Role was lowered while the window was open (#4468): the line stands where the answer box was. */
+export function CardCallout({company,board=boardChoice(company),card,writer,roleChanged=false,person,c,sym,at,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,roleChanged?:boolean,person:string,c:Say,sym:ReactNode,at:(epoch:number)=>string,onDone:Done}) {
  const kept=useKeptText(person,`card:${card.id}:answer`); const answer=kept.text;
  const [empty,setEmpty]=useState(false); const [busy,setBusy]=useState(false); const [said,setSaid]=useState(''); const [shut,setShut]=useState(false);
  const kind=card.archived?null:card.symbol?.kind;
@@ -111,7 +112,7 @@ export function CardCallout({company,board=boardChoice(company),card,writer,pers
      <span className="set-err" id="cw-ans-err" hidden={!empty}>{c('cwAnswerEmpty')}</span></div>
     <div className="cw-call__acts"><button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={send}>{c('cwSendAnswer')}</button></div>
    </>}
-   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
+   {(roleChanged||said)&&<p className="cw-said is-bad" role="alert">{roleChanged?c('cwRoleChanged'):said}</p>}
   </section>;
  }
  return <section className="cw-call cw-call--wait" aria-label={c('cwFailedCall')}>

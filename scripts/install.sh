@@ -2058,7 +2058,8 @@ volumes() {
       fi
       continue
     fi
-    work_disk_up "$name" || [ $? -eq 4 ] || return 1
+    # What it says goes beside the helper's output, never into it: save_since writes its archive there.
+    work_disk_up "$name" >&2 || [ $? -eq 4 ] || return 1
     set -- -v "$(work_volume "$name"):/work/$name:$mode" "$@"
   done
   docker run --rm --volumes-from "$(compose ps -aq db)" --volumes-from "$(compose ps -aq storage)" \
@@ -2266,14 +2267,17 @@ backup_hold() {
 # last change (ctime, which no program can set back) falls in or after the second before the live copy began, so a
 # change made while the live copy read is never missed. What was removed meanwhile is not in the held copy's list, so the
 # archive leaves it out. A copy of a held install must read every file it lists; the live one reads what it can.
+#
+# backup_left_out sets a helper's arguments to what is left out whole, as find reads it: the three folders at the root of
+# each Engine volume, and each cache in a work folder. save_since leaves out the same.
+backup_left_out='
+      set -- \( -type d \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
+        -o \( -path "work/*" -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) \)'
 backup_copy() {
   volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
     -v "$PWD/.install-lock/engines.list:/engines.list:ro" -v "$backup_staging:/staging" -e "BACKUP_PASS=$1" \
     -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_PREPARE:-}" "$alpine_image" sh -ec '
-      cd /
-      # What is left out whole: the three folders at the root of each Engine volume, and each cache in a work folder.
-      set -- \( -type d \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
-        -o \( -path "work/*" -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) \)
+      cd /'"$backup_left_out"'
       # tar is given every entry by its own path, one a line: tar reads a pattern to leave out (`-X`) against the end of
       # every path. A name with a line break cannot be one line, so the backup stops and names it rather than lose it.
       roots="var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work"
@@ -2383,6 +2387,32 @@ backup_compress() {
     cd /staging/data
     tar -czf - --no-recursion -T /staging/entries
   ' > .install-lock/backup.tgz || { echo 'The backup could not compress the archive (is the disk full?), so nothing was archived.' >&2; return 1; }
+}
+# The files written since the second $1, archived into $2 (#4451): in Storage, every Engine's volume and every work folder,
+# without what a backup leaves out. The updater runs it before it puts back a backup an earlier try took, whose restore
+# replaces them all. What writes them is stopped by then, so an Engine's SQLite file goes with its `-wal`: where one of a
+# database's files changed, all of them are taken. A file counts as written by its last change (ctime, which no program
+# can set back). No file written since leaves no archive.
+save_since() {
+  volumes ro -e "SINCE=$1" "$alpine_image" sh -ec '
+    cd /'"$backup_left_out"'
+    roots="var/lib/storage engines work"
+    find $roots \( "$@" \) -prune -o -name "*
+*" -print > /tmp/broken
+    if [ -s /tmp/broken ]; then
+      echo "A file name holds a line break, so what was written cannot be saved: rename it first. $(head -c 300 /tmp/broken)" >&2
+      exit 1
+    fi
+    find $roots \( "$@" \) -prune -o -type f -exec stat -c "%Z %n" {} + > /tmp/files
+    awk -v since="$SINCE" "{ name = \$0; sub(/^[0-9]+ /, \"\", name); database = name; sub(/-(wal|shm|journal)\$/, \"\", database) }
+      NR == FNR { if (\$1 >= since) written[database] = 1; next }
+      database in written { print name }" /tmp/files /tmp/files > /tmp/written
+    [ ! -s /tmp/written ] || tar -czf - --no-recursion -T /tmp/written
+  ' > .install-lock/written.tgz || return 1
+  if [ ! -s .install-lock/written.tgz ]; then echo 'No file was written since the backup.'; return 0; fi
+  # Read back whole before anything it holds is replaced.
+  docker run --rm -i "$alpine_image" tar -tzf - < .install-lock/written.tgz > /dev/null || return 1
+  mv .install-lock/written.tgz "$2"
 }
 # A cutover whose first line is `-- drops tables` drops tables for good: ADR 0036 item 6 drops one only after a full
 # backup that was checked (#1295). So a run that would apply such a cutover the database has not applied yet backs up the
@@ -2817,6 +2847,20 @@ elif [ "$operation" = check-restore ]; then
   test -f "${2:-}" || { echo 'Usage: sh scripts/install.sh check-restore <archive>' >&2; exit 1; }
   check_backup "$2" || exit 1
   echo 'The backup can be restored.'
+  return
+elif [ "$operation" = save-since ]; then
+  # The updater's step before it puts back a backup an earlier try took (#4451, scripts/get.sh). Everything stops first and
+  # stays stopped for the restore that follows; when the files cannot be saved, what was stopped starts again as it was.
+  case "${2:-}" in ''|*[!0-9]*) false;; *) test -n "${3:-}" && test ! -e "$3";; esac \
+    || { echo 'Usage: sh scripts/install.sh save-since <seconds> <new archive>' >&2; exit 1; }
+  test -f .env.install || { echo 'Install first.' >&2; exit 1; }
+  stop_listed > .install-lock/backup-stopped || { echo 'Could not list what runs, so nothing was saved.' >&2; exit 1; }
+  backup_stopped=yes
+  engine_stop
+  engines_stopped 'Nothing was saved, and what was stopped starts again.' || exit 1
+  compose stop || { echo 'The services did not all stop, so nothing was saved; what was stopped starts again.' >&2; exit 1; }
+  save_since "$2" "$3" || { echo 'Could not save the files written since the backup (the lines above say why; most often the disk is full); what was stopped starts again.' >&2; exit 1; }
+  backup_stopped=no
   return
 elif [ "$operation" = update ] && [ -n "$release_image" ]; then
   keep_previous_engine || exit 1

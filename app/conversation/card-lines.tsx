@@ -39,7 +39,7 @@ export function CardLine({slug,card,rise}:{slug:string,card:RunStepCard,rise:str
 }
 
 // Under a reply in which the main Agent gave an Agent an App with a browser sign-in (#1135, spec #1124): the App waits
-// for the Administrator's own sign-in for that Agent, started here with the same sign-in as Settings, Apps and an Agent's
+// for the Administrator to sign that Agent in, started here with the same sign-in as Settings, Apps and an Agent's
 // Connected tools (app/app-sign-in.ts), so the App is connected without leaving the Conversation. /api/company-apps
 // checks the Owner again and logs the connect. Drawn from the step the Engine reported for the call; gtmworks keeps
 // nothing for it, so a reply read again offers it again, and a second sign-in of a connected App only renews it.

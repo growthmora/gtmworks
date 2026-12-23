@@ -86,6 +86,17 @@ export const steps={
   works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
  'an App with a command is saved, and reaches the open Conversations':{routes:['POST /server-restarts'],
   does:async({on})=>({state:await on().apps.prepareCommandServer({key:'notes',command:'npx',args:['notes']})??'saved'}),works:said=>said.state==='saved'},
+ // Nobody signs in here: each Agent that has the App waits for the sign-in, and one that lets it go has none.
+ 'one sign-in of an App is given to several Agents':{routes:['POST /app-sign-ins/join','POST /app-sign-ins/share'],
+  does:async({on})=>{ const app='several', profiles=[main,agent];
+   for(const profile of profiles) { const stopped=await on(profile).apps.prepareServer({key:app,url:'http://127.0.0.1:9/mcp',auth:'oauth',redirectUri:'https://app.example/api/company-apps/callback'}); if(stopped) return {state:stopped}; }
+   return [await on().apps.joinSignIn({app,profiles}),await on().apps.shareSignIn(app)]; },
+  works:said=>Array.isArray(said)&&said.every(one=>one.state==='done'&&!one.shared)},
+ 'an App with a sign-in is turned off, and removed':{routes:['POST /app-sign-ins/leave'],
+  does:async({on})=>{ const {apps}=on(main), key='leaving'; const stopped=await apps.prepareServer({key,url:'http://127.0.0.1:9/mcp',auth:'oauth',redirectUri:'https://app.example/api/company-apps/callback'}); return stopped?{state:stopped}:[await apps.turnOff(key),await apps.disconnect(key)]; },
+  works:said=>Array.isArray(said)&&said.every(one=>one.state==='disconnected')},
+ 'an Agent is deleted':{routes:['POST /app-sign-ins/prune'],
+  does:async({engine,kept})=>{ const name=`ag-${hex()}`; await kept.make(name); return engine.agents.remove(name); },works:said=>said.state==='removed'},
  // The plugin's answer for a sign-in nobody started: the receiver is not there.
  'a sign-in\'s answer is handed on':{routes:['GET /oauth-relay/{server}'],does:({on})=>on().plugin.relaySignIn({server:'notes',answer:{code:'c',state:'s'}}),works:said=>said.state==='missing'},
  'a Team chat is watched':{routes:['WEBSOCKET /team-chat-watch'],
@@ -121,10 +132,11 @@ async function walk() {
   const answer=await fetch(`${management}${path}`,{method,headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!answer.ok) throw new Error(`${method} ${path}: ${answer.status} ${(await answer.text()).slice(0,300)}`);
  };
- for(const profile of [main,agent,unnamed,space]) {
+ const make=async(/** @type {string} */ profile)=>{
   await ask('/api/profiles','POST',{name:profile});
   await ask(`/api/env?profile=${profile}`,'PUT',{key:'API_SERVER_KEY',value:key});
- }
+ };
+ for(const profile of [main,agent,unnamed,space]) await make(profile);
  await ask(`/api/env?profile=${agent}`,'PUT',{key:'OPENROUTER_API_KEY',value:'walk-key'});
  // The first read of a profile's variables takes the Engine seconds, once.
  await fetch(`${management}/api/env?profile=${agent}`,{headers:{Authorization:`Bearer ${key}`}});
@@ -133,6 +145,7 @@ async function walk() {
  if(!engine) throw new Error('the app finds no Engine for the walk\'s Company');
  const on=(profile=agent)=>engine.on(profile);
  const kept={
+  make,
   // Whether the Engine has no such route, as it answers itself.
   lacks:async(/** @type {string} */ path)=>{ const answer=await fetch(`${management}${path}`,{headers:{Authorization:`Bearer ${key}`}}); return answer.status===404&&(await answer.json().catch(()=>null))?.detail==='Not Found'; },
   connection:(/** @type {string} */ profile)=>({address,managementAddress:management,key,profile}),
