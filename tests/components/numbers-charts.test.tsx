@@ -141,16 +141,20 @@ test('the charts are asked for after the figure is read, and a figure that has c
 });
 
 test('an Engine whose every reading is a new one is not asked without end', async () => {
+ // Every figure is over a thousand and every chart's total under it: were the two ever the same, nothing more would be asked,
+ // as at two moments in every thousand seconds, when the sales read from the clock were the charts' own 6 (#4422).
  let when = at; const next = () => ++when; const asked: string[] = [];
- vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return Response.json(!url.includes('/charts?') ? url.includes('/spend?') ? spent(String(1000 + next() % 1000), next()) : sold(next() % 1000, next())
+ vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return Response.json(!url.includes('/charts?') ? url.includes('/spend?') ? spent(String(1000 + next() % 1000), next()) : sold(1000 + next() % 1000, next())
   : url.includes('of=spend') ? { ...ofSpend(), spend: chart([{ ...spend, total: next() % 1000 }], next()) } : ofSales({ leads: chart([leads], next()), sales: chart([sales], next()) })); });
  const waits = vi.spyOn(window, 'setTimeout');
  await figures();
- await expect.poll(() => asked.length).toBe(8);
+ // They go out in rounds, each once the last one's answers are drawn: longer than a poll's one second on a busy machine (#4422).
+ await expect.poll(() => asked.length, { timeout: 5000 }).toBe(8);
+ // The next ones are put off, not dropped, once the last answers are drawn: for what is left of a quarter of a minute since
+ // the App was last asked, which a busy machine's slow round takes its time from.
+ await expect.poll(() => waits.mock.calls.filter(([, wait]) => Number(wait) > 10000 && Number(wait) <= 15000).length, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
  await new Promise(resolve => setTimeout(resolve, 300));
  expect(asked).toHaveLength(8);
- // The next one is put off, not dropped.
- expect(waits.mock.calls.filter(([, wait]) => Number(wait) > 14000 && Number(wait) <= 15000).length).toBeGreaterThan(0);
  waits.mockRestore();
  expect(cells('h-days').map(cell => bars(cell).length)).toEqual([7, 7, 7]);
 });

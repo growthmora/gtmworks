@@ -73,7 +73,10 @@ async function readProjects(company:string,person:string):Promise<Read|null> {
  return answer?.ok?await answer.json().catch(()=>null) as Read|null:null;
 }
 
-export function ProjectsProvider({company,slug,person,children}:{company:string,slug:string,person:string,children:ReactNode}) {
+// `on`: whether the reader's Role has projects at all. Off, it reads nothing and hands down no projects, but stays around
+// the page: a provider drawn for some Roles alone makes React throw the whole page away when an open page follows a
+// changed Role (#4402), with everything its parts remembered (#4468).
+export function ProjectsProvider({company,slug,person,on=true,children}:{company:string,slug:string,person:string,on?:boolean,children:ReactNode}) {
  const [read,setRead]=useState<Read|null>(null);
  const [store]=useState(()=>readStore<Read|null>(null)); const {subscribe,get}=store;
  const [missed]=useState(()=>readStore(false));
@@ -96,11 +99,12 @@ export function ProjectsProvider({company,slug,person,children}:{company:string,
  useEffect(()=>{
   // `listed` is what this read follows: only its change matters.
   void listed;
+  if(!on) return;
   const readNow=()=>{ document.removeEventListener('visibilitychange',shown); void readInOrder(); };
   const shown=()=>{ if(document.visibilityState==='visible') readNow(); };
   if(document.visibilityState==='visible') readNow(); else document.addEventListener('visibilitychange',shown);
   return ()=>{ document.removeEventListener('visibilitychange',shown); };
- },[readInOrder,listed]);
+ },[readInOrder,listed,on]);
  // And again when another Member changed an Agent's projects (#1692): the poll carries a mark of each Agent's projects as
  // the server last read them, and the read carries the mark of what it read. A mark the poll changed that is not the
  // drawn one reads them again, once; a poll whose marks did not change reads nothing, and a person's own act, read at
@@ -115,7 +119,7 @@ export function ProjectsProvider({company,slug,person,children}:{company:string,
  useEffect(()=>()=>clearTimeout(retry.current),[]);
  useEffect(()=>{
   void again;
-  if(!marks||!read||marks===told.current&&!pending.current) return;
+  if(!on||!marks||!read||marks===told.current&&!pending.current) return;
   if(document.visibilityState!=='visible') {
    const shown=()=>{ if(document.visibilityState==='visible') setAgain(count=>count+1); };
    document.addEventListener('visibilitychange',shown);
@@ -132,7 +136,7 @@ export function ProjectsProvider({company,slug,person,children}:{company:string,
    const wait=Math.min(5000*2**failures.current,60000); failures.current+=1;
    retry.current=setTimeout(()=>setAgain(count=>count+1),wait);
   });
- },[marks,read,readInOrder,again]);
+ },[marks,read,readInOrder,again,on]);
  const act=useCallback(async(body:Record<string,unknown>)=>{
   const answer=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})}).catch(()=>null);
   const data=await answer?.json().catch(()=>null) as Record<string,unknown>|null;
@@ -141,7 +145,8 @@ export function ProjectsProvider({company,slug,person,children}:{company:string,
  },[company]);
  const [idea,setIdea]=useState<Placed|null>(null);
  const value=useMemo(()=>({company,slug,refresh,act,openIdea:setIdea,subscribe,get,missed}),[company,slug,refresh,act,subscribe,get,missed]);
- return <ProjectsContext.Provider value={value}>{children}{idea&&<IdeaPanel key={`${idea.agent} ${idea.id}`} project={idea} close={()=>setIdea(null)}/>}</ProjectsContext.Provider>;
+ if(!on&&idea) setIdea(null);
+ return <ProjectsContext.Provider value={on?value:null}>{children}{idea&&<IdeaPanel key={`${idea.agent} ${idea.id}`} project={idea} close={()=>setIdea(null)}/>}</ProjectsContext.Provider>;
 }
 
 /** The project before a Conversation's title, in its head (design: .head-pill__prj). */
