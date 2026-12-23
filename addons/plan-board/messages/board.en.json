@@ -117,6 +117,7 @@
   "attachments": "Attachments",
   "linkInvalid": "Paste a link that starts with http:// or https://.",
   "fileTooLarge": "{0} is larger than 10 MB.",
+  "filesTooLarge": "Not attached, as each is larger than 10 MB: {0}.",
   "notImage": "Choose an image: PNG, JPEG, GIF or WebP.",
   "download": "Download",
   "cover": "Cover",
