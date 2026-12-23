@@ -189,5 +189,6 @@
   "boardWaitsQuietMany": "{0} tasks wait on you",
   "boardWaitsShow": "Show",
   "boardWaitsHide": "Hide",
-  "boardWaitsOpen": "Open"
+  "boardWaitsOpen": "Open",
+  "boardExportUnseen": "This board holds tasks you can’t see, so only an Administrator can export it."
 }

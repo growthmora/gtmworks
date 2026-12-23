@@ -69,6 +69,8 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
  const main=agents.find(agent=>agent.is_default);
  if(!address.agent) {
+  // One time for every tile, so they share one read of the Agents' profiles.
+  const readAt=pageReadAt();
   // Only an Administrator adds an Agent, by asking the main Agent for one (#1012).
   const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`} aria-label={t('settingsAskLead',main.name)}><SettingsIcon name="chat"/><span>{t('settingsAskLead',main.name)}</span></Link>:undefined;
   // An Administrator imports an Agent exported from another Company (#3998); every other Role is offered no control.
@@ -76,14 +78,13 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   // The head says how many Agents there are beside its title (design-reference-layout: agents.js head).
   const heading=<div className="heading m-0 min-w-0 flex items-center gap-1"><h1 className="page-title">{t('teamAgents')}</h1><span className="ag-head__count num">{agents.length}</span></div>;
   return <Page title={t('teamAgents')} heading={heading} actions={listActions}><main className="content ag-page"><div className="ag-in">
-   <p className="ag-intro">{t('agentsPlaceIntro')}</p>
    <AgentsList id="ag-list" empty={<Empty text={t('agentsPlaceNone')}/>} grid={t('teamAgents')}
     agents={agents.map(agent=>{const state=faces.of(agent.id).state; return {id:agent.id,name:agent.name,main:!!agent.is_default,state,stateWords:t(faceStateWords[state]),row:<li>
     <Link className="ag-tile" href={agentPageHref(slug,agent.id)}>
      <AgentFace agent={agent.id} size={40} state={state} dot/>
      <span className="ag-tile__t"><span className="ag-tile__name"><bdi>{agent.name}</bdi>{agent.is_default&&<span className="badge">{t('mainAgent')}</span>}</span>
       <span className="ag-tile__about"><AgentAboutLine agent={agent.id}/></span>
-      <AgentMissingMeta company={company.id} agent={agent.id} asked={pageReadAt()}><span className="ag-tile__state">{t(faceStateWords[state])}</span></AgentMissingMeta></span>
+      <AgentMissingMeta company={company.id} agent={agent.id} asked={readAt}><span className="ag-tile__state">{t(faceStateWords[state])}</span></AgentMissingMeta></span>
     </Link></li>};})}/>
   </div></main></Page>;
  }
@@ -142,7 +143,6 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   // /refine reviews the chat it is sent in: the person's own last chat with this Agent, read with their session.
   const last=canWrite?await lastChatWith(await supabase(),{company,agent:agent.id,person:userId}):null;
   return <>
-   <p className="ag-intro">{t('agentsPlaceLearningIntro',agent.name)}</p>
    <div className="dp-sections"><AgentLearning company={company} agent={agent.id} name={agent.name} chatHref={`/c/${slug}/chat/${agent.id}`} lastChatHref={last?`/c/${slug}/conversations/${last}`:null} writer={canWrite} manager={canManage}>
     <SkillsPart key={agent.id} company={company} agent={agent.id} name={agent.name} slug={slug} learning={canWrite} canManage={canManage} asked={readAt}/>
    </AgentLearning></div>
@@ -153,7 +153,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
  const {parts}=await agentDetailsParts(db,{company,companyName,agent:agent.id,name:agent.name,slug,me:userId,role,tests:tab==='tools',asked:readAt,memoryAsHelp:tab==='memory',appLinks:tab==='tools'});
  if(tab==='activity') return <>{parts.screen}{parts.needs}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{parts.activity??<Empty text={t('agentActivityEmpty')}/>}</section>{parts.conversations}{parts.usage}</>;
  if(tab==='tasks') return parts.tasks??<Empty text={t('agentTasksEmpty')}/>;
- if(tab==='files') return <>{parts.library}<p className="ag-note">{t('agentsPlaceFilesConversations')} <Link className="link-btn" href={`/c/${slug}/library`}>{t('agentsPlaceOpenLibrary')}</Link></p></>;
+ if(tab==='files') return <>{parts.library}<p className="ag-note"><Link className="link-btn" href={`/c/${slug}/library`}>{t('agentsPlaceOpenLibrary')}</Link></p></>;
  if(tab==='memory') return <>{parts.memory}<AgentMemoryWorks company={company} agent={agent.id} name={agent.name} owner={owner} toolKeysHref={owner?`${settingsHref(slug,'tools')}#tk-group-memory`:undefined}/></>;
  if(tab==='routines') return parts.routines;
  if(tab==='tools') return <div id={agentToolsAnchor} tabIndex={-1}>
@@ -163,7 +163,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   <AgentSafety company={company} agent={agent.id} name={agent.name} owner={owner}/>
   <AgentWebhooks company={company} agent={agent.id} owner={owner}/>
   <section className="dp-sec" aria-labelledby="ag-held-h"><h3 className="dp-label" id="ag-held-h"><span>{t('agentsPlaceToolsHeld')}</span></h3>
-   <div className="panel-card"><p className="panel-row__d ag-held-intro">{t('agentsPlaceToolsHeldIntro')}</p><ul className="ag-held">
+   <div className="panel-card"><ul className="ag-held">
     {heldRows.map(id=><li key={id} id={heldAnchor(id)} className="panel-row"><span className="panel-row__icon"><PageIcon name="lock"/></span><span className="panel-row__text"><span className="panel-row__t">{t(`agentsPlaceHeld.${id}`)}</span></span></li>)}
    </ul></div></section>
  </div>;

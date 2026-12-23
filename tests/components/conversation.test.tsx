@@ -9,8 +9,10 @@ import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ConversationTurns } from '@/app/conversation-thread';
 import { useRerun } from '@/app/conversation/rerun';
-import { appsChanged } from '@/app/company-apps-read';
+import { appsChanged, useHeldApps } from '@/app/company-apps-read';
+import { SignInLine } from '@/app/conversation/card-lines';
 import { LooksProvider } from '@/lib/agent-looks-client';
+import { agentRenamed, agentsRead } from '@/app/agent-renames';
 import type { CompanyLooks } from '@/lib/agent-looks';
 import { locale } from '@/lib/i18n.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -29,7 +31,7 @@ const found = (messages: Messages) => Response.json({ state: 'found', messages, 
 const never = () => new Promise<Response>(() => {});
 const conversationOf = (url: string) => new URLSearchParams(url.slice(url.indexOf('?'))).get('conversation') ?? '';
 beforeEach(() => vi.stubGlobal('fetch', async (url: string) => { console.log('FETCH', url, 'HAS', [...sessions.keys()], 'GET', conversationOf(url), JSON.stringify(sessions.get(conversationOf(url)))); return url.includes('&intent=read') ? found(sessions.get(conversationOf(url)) ?? []) : url.includes('&intent=usage') ? Response.json({}) : never(); }));
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); sessions.clear(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); sessions.clear(); agentsRead(['ag-rename']); });
 
 const at = '2026-06-10T09:41:00Z';
 // Lead's Conversation, the frame the tests below start from.
@@ -466,6 +468,27 @@ for (const [taken] of [['Analyst no longer has Notion. Giving it again is a new 
  expect(asked.filter(url => url.includes('action=') || url === '/api/company-apps')).toEqual([]);
 });
 
+// #4487: an App another Agent is signed in to is connected from the reply with no vendor window (#4449); one only the
+// waiting Agent itself has still opens it at the press.
+for (const [who, other, windows] of [['another Agent', 'a-lead', 0], ['only the Agent itself', 'a-analyst', 1]] as const) test(`an App ${who} has on opens ${windows} vendor windows from the reply`, async () => {
+ const company = `co-shared-${windows}`;
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url === '/api/company-apps') return Response.json({ status: 'connected' });
+  if (url.endsWith('&kept=1')) return Response.json({ kept: false });
+  if (url === `/api/company-apps?company=${company}`) return Response.json({ apps: [{ key: 'notion', name: 'Notion', mark: 'N', state: 'checking',
+   agents: ['a-lead', 'a-analyst'].map(id => ({ id, name: id, connection: id, main: id === 'a-lead', own: true, state: id === other ? 'checking' : 'off' })) }] });
+  return never();
+ });
+ const open = vi.fn(() => ({ location: { href: '' }, closed: false, close: vi.fn() }));
+ vi.stubGlobal('open', open);
+ const Read = () => <output>{useHeldApps({ company, person: '' })?.length ?? 'not read'}</output>;
+ const screen = await render(<><ul><SignInLine company={company} rise="" signIn={{ app: 'notion', agent: { id: 'a-analyst', name: 'Analyst' } }}/></ul><Read/></>);
+ await expect.poll(() => screen.container.querySelector('output')?.textContent).toBe('1');
+ await screen.getByRole('button', { name: 'Sign in' }).click();
+ await expect.element(screen.getByText('Notion works for Analyst')).toBeVisible();
+ expect(open).toHaveBeenCalledTimes(windows);
+});
+
 // #2908 (#2737): an Undo pressed while the Conversation is open takes the sign-in away at once: the line reads the Agent's
 // Apps again on every App change this tab makes or hears of, never only when it is first drawn.
 test('an App taken from the Agent while the Conversation is open offers no sign-in from then on', async () => {
@@ -701,4 +724,20 @@ test('the Engine\'s compaction summary is one folded line that opens to its text
  await userEvent.click(fold);
  expect(fold.getAttribute('aria-expanded')).toBe('false');
  await expect.element(screen.getByText(/STILL IN PROGRESS/)).not.toBeInTheDocument();
+});
+
+// #4165: a name saved in this tab reaches a Conversation already open here without a full reload: its head, its sender
+// line and its message box all name the Agent as the sidebar does.
+test('a name saved in this tab reaches an open Conversation, its sender line and its message box at once', async () => {
+ const reply = { id: 2, author: 'agent' as const, author_name: 'Lead', body: 'Here is the plan.', created_at: at };
+ const record = talk([sent, reply], { conversation: { id: 'cv-rename', agent_id: 'ag-rename', agent_name: 'Lead', face: 'ag-rename' } });
+ const screen = await render(<div className="gw">{view(record)}</div>);
+ await expect.element(screen.getByText('Here is the plan.')).toBeVisible();
+ expect(screen.container.querySelector('.turn--agent .sender bdi')?.textContent).toBe('Lead');
+ expect(screen.container.querySelector('.composer__input')?.getAttribute('placeholder')).toBe('Write to Lead…');
+ agentRenamed('ag-rename', 'Docs Desk');
+ await expect.poll(() => screen.container.querySelector('.turn--agent .sender bdi')?.textContent).toBe('Docs Desk');
+ await expect.poll(() => screen.container.querySelector('.composer__input')?.getAttribute('placeholder')).toBe('Write to Docs Desk…');
+ await expect.poll(() => screen.container.querySelector('.chat__sub')?.textContent).toBe('Private · with Docs Desk');
+ await screen.unmount();
 });

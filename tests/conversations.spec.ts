@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { openApps, openMore, showPanel, signIn } from './sign-in';
 import { framesDrawn } from './page-quiet';
+import { boxOf } from './box-of';
 import { idle } from './navigation-measure';
 import { watchPlaceholders, wholePages } from './slow-reads';
 
@@ -269,7 +270,10 @@ test('A Viewer has no composer and the server refuses their message',async({page
   const context=await browser.newContext(); const viewer=await context.newPage();
   try {
    await signIn(viewer,'viewer@example.com','/c/rs-learning/home');
-   await viewer.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
+   // No New chat is offered them (#4185); its address still opens, and says why there is no box.
+   await expect(viewer.locator('.sidebar').getByRole('heading',{name:'Chats',exact:true})).toBeVisible();
+   await expect(viewer.locator('.sidebar').getByRole('link',{name:'New chat',exact:true})).toHaveCount(0);
+   await viewer.goto('/c/rs-learning/chat');
    const chat=viewer.locator('.chat');
    await expect(chat.locator('.ro-line')).toHaveText('Your account is view-only: you read without writing or approving, and you can’t ask for a new agent.');
    await expect(chat.getByLabel('Message',{exact:true})).toHaveCount(0);
@@ -284,7 +288,9 @@ test('A Viewer has no composer and the server refuses their message',async({page
 
 // Omar's Conversation with Ads, six turns long, on its Engine session (#883), whose read the fake Engine holds (#172).
 const omar='20000000-0000-0000-0000-000000000001';
-const where=async(page:Page,selector:string)=>{ const box=(await page.locator(selector).boundingBox())!; return {x:Math.round(box.x),y:Math.round(box.y),width:Math.round(box.width),height:Math.round(box.height)}; };
+// Found and measured in one task of the page's: the page's own placeholder takes the loading one's place in between, and a
+// box asked of the one just replaced is none (#4182, tests/box-of.ts).
+const where=async(page:Page,selector:string)=>{ const box=await boxOf(page,selector); return {x:Math.round(box.x),y:Math.round(box.y),width:Math.round(box.width),height:Math.round(box.height)}; };
 
 test('a Conversation whose messages are slow shows the placeholder in its transcript, under its title and over its composer, then its messages at the newest',async({page})=>{
  const fake=await laneHermes();
@@ -363,19 +369,20 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
     const next=records.slice(index+1).find(later=>later.target===face), value=next?next.oldValue:face.getAttribute('data-moment');
     if(value!=='press'||record.oldValue==='press') continue;
     seen.set(face,(seen.get(face)??0)+1);
-    hops.push(face.closest('.agent-tile')?'tile':face.closest('.empty-chat')?'chat':face.closest('.head-pill')?'pill':'other'); } })
+    hops.push(face.closest('.agent-tile')?'tile':face.closest('.empty-chat')?'chat':face.closest('.head-pill')?'pill':face.closest('#details')?'details':'other'); } })
     .observe(document.body,{subtree:true,attributes:true,attributeFilter:['data-moment'],attributeOldValue:true}); });
   await tile.click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/team\/[0-9a-f-]{36}$/);
-  // The tile's face hops as the press opens the Agent's Team chat (#2080), once; each hop is over after 620ms. The Team chat
-  // head draws the same Agent's face at 18px, the approved prototype's size (#3796), and a face under 24px moves nothing
-  // (ADR 0027), so it is drawn still and takes no hop (#3834). A live copy drawn on the opened page hopping once too is
-  // tests/components/face-life.test.tsx's "a pressed link carries its hop to the page it opens however long that takes".
+  // The tile's face hops as the press opens the Agent's Team chat (#2080), once, and the same Agent's 72px face in the details
+  // panel that page opens beside the chat (#4171) hops once too, as DESIGN.md says of a pressed face; each hop is over after
+  // 620ms. The Team chat head draws the Agent's face at 18px, the approved prototype's size (#3796), and a face under 24px
+  // moves nothing (ADR 0027), so it is drawn still and takes no hop (#3834). A live copy drawn on the opened page hopping once
+  // too is tests/components/face-life.test.tsx's "a pressed link carries its hop to the page it opens however long that takes".
   const hops=()=>page.evaluate(()=>(window as unknown as {hops:string[]}).hops);
   await expect(page.locator('.chat .head-pill .face')).toHaveClass(/\bface--still\b/);
-  await expect.poll(hops).toEqual(['tile']);
+  await expect.poll(hops).toEqual(['tile','details']);
   await expect(page.locator('.face[data-moment]')).toHaveCount(0);
-  expect(await hops()).toEqual(['tile']);
+  expect(await hops()).toEqual(['tile','details']);
   expect(await page.evaluate(()=>(window as unknown as {twice:()=>number}).twice())).toBe(0);
   // The pen on its face then opens a new private Conversation with it, which the rest of the test works in.
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
@@ -389,7 +396,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   await page.getByLabel('Message',{exact:true}).fill(`${text}${held}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
-  const pill=page.locator('#btn-details');
+  const pill=page.locator('.chat .head-pill');
   await expect(pill.locator('.face')).toHaveAttribute('data-state','thinking');
   await pill.hover();
   await expect.poll(()=>pill.locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('matrix(1, 0, 0, 1, 0, -1)');
@@ -399,15 +406,22 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   await expect(page.locator('#details .fw--lg > .dot')).toHaveClass(/\bdot--thinking\b/);
   expect(await face.locator('.f-swirl').evaluate(element=>{ const style=getComputedStyle(element); return [style.animationName,style.animationDuration,style.animationIterationCount].join(' '); })).toBe('gw-face-swirl 3.4s infinite');
   expect(await page.locator('#details .dp-id__state').textContent()).toBeTruthy();
-  // The Turn ends: the face is done for 1600ms, its eyes smiling and a hop, timed in the page as it starts and ends.
-  await page.evaluate(()=>{ const times:number[]=[]; (window as unknown as {done:number[]}).done=times; const face=document.querySelector<HTMLElement>('#details .fw--lg .face')!;
-   new MutationObserver(()=>{ const shown=face.dataset.state==='done'; if(shown!==(times.length%2===1)) times.push(performance.now()); }).observe(face,{attributes:true,attributeFilter:['data-state']}); });
+  // The Turn ends: the face is done for 1600ms, its eyes smiling and a hop. The page writes both down as they happen, as the
+  // hop is over in 620ms and a busy machine asks later than that. That it is never longer is held on a clock of its own
+  // (tests/components/agent-face.test.tsx, "done lasts its 1600ms from the frame that shows it"): here a late frame is the
+  // machine's (#4182).
+  await page.evaluate(()=>{ const done={at:0,over:0,hopped:false}; (window as unknown as {done:typeof done}).done=done; const face=document.querySelector<HTMLElement>('#details .fw--lg .face')!;
+   new MutationObserver(()=>{ const shown=face.dataset.state==='done';
+    if(shown&&!done.at) done.at=performance.now();
+    if(face.dataset.moment==='done') done.hopped=true;
+    if(!shown&&done.at&&!done.over) done.over=performance.now(); }).observe(face,{attributes:true,attributeFilter:['data-state','data-moment']}); });
   await letGo(fake);
-  await expect(face).toHaveAttribute('data-state','done',{timeout:20000});
-  await expect(face).toHaveAttribute('data-moment','done');
+  const done=()=>page.evaluate(()=>(window as unknown as {done:{at:number,over:number,hopped:boolean}}).done);
+  await expect.poll(async()=>(await done()).over,{message:'the face was done, and is over',timeout:20000}).toBeGreaterThan(0);
+  const {at,over,hopped}=await done();
+  expect(hopped,'it hopped').toBe(true);
+  expect(over-at).toBeGreaterThanOrEqual(1550);
   await expect(face).not.toHaveAttribute('data-state','done');
-  const [added,removed]=await page.evaluate(()=>(window as unknown as {done:number[]}).done);
-  expect(removed-added).toBeGreaterThanOrEqual(1550); expect(removed-added).toBeLessThan(1800);
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
  } finally { letAllGo(fake); await detach(agents as Record<string,{id:string,connection:string}>); await fake.close(); }
 });
@@ -428,7 +442,7 @@ test('With reduced motion an Agent at work still shows its state and its end, an
   expect(await tile.locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('none');
   await page.getByLabel('Message',{exact:true}).fill(`Still ${Date.now()}${held}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  const pill=page.locator('#btn-details');
+  const pill=page.locator('.chat .head-pill');
   await expect(pill.locator('.face')).toHaveAttribute('data-state','thinking');
   if(await pill.getAttribute('aria-expanded')!=='true') await pill.click();
   const face=page.locator('#details .fw--lg .face');

@@ -22,14 +22,15 @@ type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:str
 // One of the person's Conversations as the sidebar and All conversations list it (#881): its row joined with its
 // session in the Engine's list. The title is the session's title, else its preview (the opening words of its first
 // message), else the Agent's name for a Conversation whose session the Engine has not made yet; `line` is the preview
-// under a title. `at` is the session's last activity, `archived` its own archived mark. `pinned` and `unread` are the
+// under a title. `at` is the session's last activity, or the time a snooze brought it back; `moved` changes whenever
+// something is written in it, its last activity with its count of messages, so a clock set back hides nothing; `archived` its own archived mark. `pinned` and `unread` are the
 // person's own, from their row (#1479): an archived Conversation is neither. `session` and `profile` stay on the server:
 // they name where a rename or an archive is written.
 // `created` is when the Conversation was started, its row's; `tokens` what its session has used, as the Engine counts it
 // on its own list (#1495; null when it has not been read or counts none). gtmworks stores neither figure. `status` is
 // whether its Agent works on it now (a Turn open on the Engine's socket, #1485), waits on its person (that Turn asks a
 // question or a Permission request), or neither.
-export type PersonConversation={id:string,owner:string,agent:string,agentName:string,title:string,line:string,at:string,created:string,tokens:number|null,
+export type PersonConversation={id:string,owner:string,agent:string,agentName:string,title:string,line:string,at:string,moved:string,created:string,tokens:number|null,
  status:ConversationStatus,settling:boolean,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null,snoozedUntil?:string};
 
 // The last good read of each Agent's sessions, by Company and profile, in the server's memory only: moving between pages
@@ -48,15 +49,17 @@ export type PersonConversation={id:string,owner:string,agent:string,agentName:st
 // since a session that moved between pages while it was read is missing from it.
 // `chat`: the profile's team chat, its Bot Chat (#1028), as the pages read held it: the sidebar marks it from its last
 // activity. Null when the pages read did not hold it.
-type Kept={chat:SessionListed|null,at:number,began:number,tried:number,count:number,beganOrder:number,triedOrder:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,confirmed:Set<string>,wanted:Map<string,number>,reading:Promise<void>|null,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
+// `mark`: the Agent's store as the last read found it, which the next read names; `deep`: one asked for was older than the
+// newest 100.
+type Kept={mark:string,deep:boolean,chat:SessionListed|null,at:number,began:number,tried:number,count:number,beganOrder:number,triedOrder:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,confirmed:Set<string>,wanted:Map<string,number>,reading:Promise<void>|null,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
 const memory=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.sessionLists')]??=new Map<string,Kept>()) as Map<string,Kept>;
 // A list waits for a first read of an Agent this long, and for a read that may hold a Conversation just started (one
 // its last read does not hold) this long, then draws what it has: the read goes on and the next list has it.
 const firstWait=1500, newWait=500;
-// shortcut: an Agent's list is read 100 sessions a page, ten pages at most, and stops once every session asked for is
-// found; a session older than its 1,000 newest is drawn from its row, by its Agent's name. Upgrade if a profile keeps
-// more sessions than that.
-const listPages=10, listPage=100;
+// An Agent's list is read its 100 newest sessions first, and its 1,000 newest when one asked for is older than those; from
+// then on the 1,000 at once (`deep`). shortcut: a session older than its 1,000 newest is drawn from its row, by its Agent's
+// name. Upgrade if a profile keeps more sessions than that.
+const firstSessions=100, mostSessions=1000;
 // shortcut: a read confirms at most 50 unseen sessions on their own; the rest are drawn from their rows until a later read.
 const confirmAtMost=50;
 
@@ -64,17 +67,24 @@ const keyOf=(company:string,profile:string)=>`${company}:${profile}`;
 type Profile=NonNullable<Awaited<ReturnType<typeof companyEngine>>> extends {on:(profile:string)=>infer P}?NonNullable<P>:never;
 
 async function readList(kept:Kept,on:Profile,order:number) {
- const sessions=new Map<string,SessionListed>(); let complete=false, gone=false, chat:SessionListed|null=null; const began=Date.now();
- for(let page=0;page<listPages;page++) {
-  const read=await on.sessions.list({offset:page*listPage,limit:listPage});
-  // A profile the Engine does not know holds no session: its Agent was deleted there.
-  if(read.state==='missing') { complete=true; gone=true; break; }
-  if(read.state!=='found') return;
-  for(const session of read.sessions) if(kept.wanted.has(session.id)) sessions.set(session.id,session);
-  chat??=listedBotChat(read.sessions);
-  if(read.sessions.length<listPage||(page+1)*listPage>=read.total) { complete=true; break; }
-  if([...kept.wanted.keys()].every(id=>sessions.has(id))) break;
+ const began=Date.now();
+ // Nothing written to the Agent's store since the last read, and nothing asked for that it did not settle: it stands as it
+ // is. One still to be confirmed on its own, or a change noted here, is read again whatever the store says.
+ const settled=!kept.noted.size&&[...kept.wanted].every(([id,asked])=>asked<=kept.beganOrder&&(kept.sessions.has(id)||kept.missing.has(id)||!kept.complete));
+ let read=await on.sessions.newest({limit:kept.deep?mostSessions:firstSessions,...(settled&&kept.mark?{mark:kept.mark}:{})});
+ if(read.state==='unchanged') { Object.assign(kept,{at:Date.now(),began,beganOrder:order}); return; }
+ let deep=kept.deep;
+ if(read.state==='found'&&!deep&&read.sessions.length<read.total) {
+  const held=new Set(read.sessions.map((session:SessionListed)=>session.id));
+  if([...kept.wanted.keys()].some(id=>!held.has(id))) { deep=true; read=await on.sessions.newest({limit:mostSessions}); }
  }
+ // A profile the Engine does not know holds no session: its Agent was deleted there.
+ const gone=read.state==='missing';
+ if(!gone&&read.state!=='found') return;
+ const listed:SessionListed[]=read.state==='found'?read.sessions:[];
+ const sessions=new Map(listed.filter(session=>kept.wanted.has(session.id)).map(session=>[session.id,session]));
+ const complete=gone||read.state==='found'&&(listed.length>=read.total||listed.length<(deep?mostSessions:firstSessions));
+ const chat=listedBotChat(listed); const mark=read.state==='found'?read.mark:'';
  // Each session asked for that a whole read did not show is asked for on its own, a few at a time; only a session the
  // Engine answers not found for is missing. One it still holds is drawn from its row until a read shows it.
  // A session confirmed missing stays missing (the Engine does not bring one back), and one confirmed held is not asked
@@ -89,7 +99,7 @@ async function readList(kept:Kept,on:Profile,order:number) {
   for(const [id,answer] of answers) if(answer==='missing') missing.add(id); else if(answer==='found') confirmed.add(id);
  }
  for(const [id,{at,change}] of kept.noted) { if(at<began) kept.noted.delete(id); else { const held=sessions.get(id); if(held) Object.assign(held,change); } }
- Object.assign(kept,{at:Date.now(),began,beganOrder:order,sessions,complete,gone,missing,confirmed,chat});
+ Object.assign(kept,{at:Date.now(),began,beganOrder:order,sessions,complete,gone,missing,confirmed,chat,mark,deep});
 }
 
 // The sessions of one Agent's profile that `wanted` names, from the last good read, read again when it is stale or does
@@ -98,7 +108,7 @@ async function readList(kept:Kept,on:Profile,order:number) {
 async function profileSessions(company:string,profile:string,on:Profile|null,wanted:string[],now:number,young:ReadonlySet<string>=new Set()):Promise<Kept|null> {
  const key=keyOf(company,profile);
  let kept=memory.get(key);
- if(!kept) { kept={chat:null,at:0,began:0,tried:0,count:0,beganOrder:0,triedOrder:0,sessions:new Map(),complete:false,gone:false,missing:new Set(),confirmed:new Set(),wanted:new Map(),reading:null,noted:new Map()}; memory.set(key,kept); }
+ if(!kept) { kept={chat:null,at:0,began:0,tried:0,count:0,beganOrder:0,triedOrder:0,sessions:new Map(),complete:false,gone:false,missing:new Set(),confirmed:new Set(),wanted:new Map(),reading:null,noted:new Map(),mark:'',deep:false}; memory.set(key,kept); }
  const good=kept.at>0;
  // Read again when it is stale, asked for a session for the first time, or holds a session started lately without its
  // first words (lib/session-list-reads.ts, #2731).
@@ -110,6 +120,10 @@ async function profileSessions(company:string,profile:string,on:Profile|null,wan
  if(kept.reading&&wait) await Promise.race([kept.reading,new Promise(done=>setTimeout(done,good?newWait:firstWait))]);
  return kept.at>0?kept:null;
 }
+
+/** When the last good read of an Agent's list began (ms), 0 before any: what a Turn wrote before then is in the store
+ * (lib/session-words.ts). */
+export const listBegan=(company:string,profile:string)=>memory.get(keyOf(company,profile))?.began??0;
 
 /** A session renamed or archived here is drawn so at once (#881), without waiting for the next read. */
 export function noteSession(company:string,profile:string,session:string,change:Partial<Pick<SessionListed,'title'|'archived'|'at'>>) {
@@ -231,7 +245,7 @@ export async function personConversations(db:Database,company:string,t:Translate
   // A Conversation whose own session the last read has not shown yet is drawn from its row: the list is read again
   // shortly, so its archived mark arrives with the read rather than after the list was drawn (#1636).
   const settling=!!row.hermes_session_id&&!session&&!!keptOf(row)?.reading;
-  return {id:row.id,owner:row.person_id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,
+  return {id:row.id,owner:row.person_id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,moved:`${rawAt} ${session?.messages??''}`,
    created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,archived,pinned:!archived&&!!row.pinned_at,
    unread:row.person_id===person&&snooze.unread,session:row.hermes_session_id,profile,...(snooze.snoozed?{snoozedUntil:snooze.snoozedUntil}:{})};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));
@@ -241,8 +255,8 @@ export async function personConversations(db:Database,company:string,t:Translate
 // already make, kept in the same memory, with no read of its own. Every Agent the reader is shown has its profile's list
 // read, those they have no Conversation with too, since the team chat is everyone's. Null when the Agents could not be
 // read or one profile's list has never been read well.
-// shortcut: the Bot Chat is taken from the pages a read already reads (the first 100 sessions by newest activity, more
-// only while a Conversation asked for is older); a Bot Chat older than those is not marked. Upgrade if a profile with
+// shortcut: the Bot Chat is taken from the sessions a read already holds (the 100 of newest activity, the 1,000 once a
+// Conversation asked for is older); a Bot Chat older than those is not marked. Upgrade if a profile with
 // that many newer sessions is seen to hide a team chat's new message.
 export async function teamChatTimes(db:Database,company:string,{now=Date.now()}:{now?:number}={}):Promise<Map<string,{at:string|null,messages:number|null}>|null> {
  const [seen,engine]=await Promise.all([seenAgents(db,company),companyEngine(company).catch(()=>null)]);

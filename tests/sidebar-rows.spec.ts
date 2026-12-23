@@ -4,10 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { openNavigation, signIn } from './sign-in';
 
-// #3906: a Conversation row shows the Engine session list's preview under its title when the person chooses Two lines
-// in the Conversations panel's view menu, and never with One line (the default); the choice is kept on the server and
-// the second line fits both densities (Settings › Your account). The pinned Engine's list carries a preview of the
-// first user message, not the last message's words, so that preview is the line.
+// #3906, #4434: a Conversation row is two lines, its title and then its Agent's face, its name and how it stands, unless the
+// person chooses One line in the Conversations panel's view menu; the choice is kept on the server and both fit both
+// densities (Settings › Your account).
 const company='10000000-0000-0000-0000-000000000001';
 const owner='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -15,7 +14,7 @@ const sidebar=(page:Page)=>page.locator('.sidebar');
 const menuOf=(page:Page)=>page.getByRole('menu',{name:'View options for Conversations'});
 const rowOf=(page:Page,title:string)=>sidebar(page).locator('#sb-recent .thread-row').filter({hasText:title});
 
-test('Two lines shows the Engine preview under the title in both densities, One line does not, and the choice stays on the server',async({page},testInfo)=>{
+test('a row says who it is under its title in both densities, One line does not, and the choice stays on the server',async({page},testInfo)=>{
  test.setTimeout(180000);
  const fake=await laneHermes();
  try {
@@ -47,48 +46,45 @@ test('Two lines shows the Engine preview under the title in both densities, One 
    await testInfo.attach(`sidebar-rows-${name}`,{path,contentType:'image/png'});
   };
   const storedRows=async()=>(await laneRowsAsync<{view:{conversations?:{rows?:string}}}>(`select view from public.sidebar_views where person_id='${owner}' and company_id='${company}'`))[0]?.view?.conversations?.rows;
-  const lineOf=()=>rowOf(page,title).locator('.thread-item__line');
+  const whoOf=()=>rowOf(page,title).locator('.thread-item__who');
 
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   await openNavigation(page);
   const row=rowOf(page,title);
   await expect(row).toBeVisible({timeout:20000});
-  // One line is the default: no second line.
-  await expect(lineOf()).toHaveCount(0);
-  await sidebar(page).getByRole('button',{name:'View options for Conversations'}).click();
-  const menu=menuOf(page);
-  await expect(menu.getByRole('menuitemradio',{name:'One line'})).toHaveAttribute('aria-checked','true');
-  await expect(menu.getByRole('menuitemradio',{name:'Two lines'})).toHaveAttribute('aria-checked','false');
-  await shot('compact-one');
-
-  // Two lines adds the preview under the title, kept on the server, and survives a reload.
-  await sidebar(page).getByRole('button',{name:'View options for Conversations'}).click();
-  const again=menuOf(page);
-  await again.getByRole('menuitemradio',{name:'Two lines'}).click();
-  await expect(again.getByRole('menuitemradio',{name:'Two lines'})).toHaveAttribute('aria-checked','true');
-  await expect.poll(storedRows).toBe('two');
-  await expect(lineOf()).toHaveText(opening);
-  await expect(lineOf()).toHaveAttribute('dir','auto');
-  await expect(row.locator('.thread-item--two')).toHaveCount(1);
+  // Two lines is the default: the Agent's name under the title, 44px in all.
+  await expect(whoOf()).toHaveText('Lead');
+  await expect(row.locator('.thread-item--two')).toHaveCSS('height','44px');
+  const choose=async(name:'One line'|'Two lines',from:'One line'|'Two lines')=>{
+   await sidebar(page).getByRole('button',{name:'View options for Conversations'}).click();
+   await expect(menuOf(page).getByRole('menuitemradio',{name:from})).toHaveAttribute('aria-checked','true');
+   await menuOf(page).getByRole('menuitemradio',{name}).click();
+   await expect(menuOf(page).getByRole('menuitemradio',{name})).toHaveAttribute('aria-checked','true');
+  };
   await shot('compact-two');
+
+  // One line keeps the title and how it stands, is kept on the server, and survives a reload.
+  await choose('One line','Two lines');
+  await expect.poll(storedRows).toBe('one');
+  await expect(whoOf()).toHaveCount(0);
+  await shot('compact-one');
   await page.reload(); await openNavigation(page);
   await expect(rowOf(page,title)).toBeVisible({timeout:20000});
-  await expect(lineOf()).toHaveText(opening,{timeout:20000});
-  expect(await storedRows()).toBe('two');
+  await expect(whoOf()).toHaveCount(0);
+  expect(await storedRows()).toBe('one');
 
-  // Comfortable density (Settings › Your account) still shows the second line; One line takes it away.
+  // Comfortable density (Settings › Your account): Two lines chosen again is 44px there too.
   await page.goto('/c/rs-learning/settings?section=account');
   await page.getByRole('radio',{name:/Comfortable/}).click();
   await expect(page.locator('html')).toHaveAttribute('data-density','comfortable');
   await page.goto('/c/rs-learning/home');
   await openNavigation(page);
-  await expect(lineOf()).toHaveText(opening,{timeout:20000});
-  await shot('comfortable-two');
-  await sidebar(page).getByRole('button',{name:'View options for Conversations'}).click();
-  const comfortable=menuOf(page);
-  await comfortable.getByRole('menuitemradio',{name:'One line'}).click();
-  await expect.poll(storedRows).toBe('one');
-  await expect(lineOf()).toHaveCount(0);
+  await expect(rowOf(page,title)).toBeVisible({timeout:20000});
   await shot('comfortable-one');
+  await choose('Two lines','One line');
+  await expect.poll(storedRows).toBe('two');
+  await expect(whoOf()).toHaveText('Lead');
+  await expect(rowOf(page,title).locator('.thread-item--two')).toHaveCSS('height','44px');
+  await shot('comfortable-two');
  } finally { await fake.close(); }
 });

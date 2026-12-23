@@ -97,14 +97,16 @@ PY' || fail 'a second ChatGPT sign-in adds its own account to the pinned Engine'
 # patches the pool's order, its switch-off and a record of each move. In a throwaway container of the pinned image, after
 # the accounts hook as the Engine runs them, the hook runs twice, and scripts/check-engine-pool-order.py proves on the
 # root that the order and the switch are kept and followed and one usage-limit failure moves the request once, then on
-# an Agent's profile that it borrows the root's accounts in that order, its move recorded in the root's home. It runs
+# an Agent's profile that it borrows the root's accounts in that order, its move recorded in the root's home, and that
+# the first ChatGPT account, which the Engine keeps a second time beside the pool, is not used once it is off. It runs
 # with no network: nothing it does reaches OpenAI.
 docker run --rm -u root --network none -v "$PWD/scripts/engine-codex-accounts.sh:/etc/cont-init.d/07-engine-codex-accounts:ro" \
   -v "$PWD/scripts/engine-pool-order.sh:/hook:ro" -v "$PWD/scripts/check-engine-pool-order.py:/check.py:ro" \
   --entrypoint /bin/sh "$engine_image" -ec '/etc/cont-init.d/07-engine-codex-accounts; /hook; /hook; cd /opt/hermes
 mkdir -p /tmp/pool/profiles/ag-check; export HERMES_HOME=/tmp/pool
 .venv/bin/python /check.py root; HERMES_HOME=/tmp/pool/profiles/ag-check .venv/bin/python /check.py borrowed
-.venv/bin/python /check.py recorded; [ ! -e /tmp/pool/profiles/ag-check/auth.json ]' \
+.venv/bin/python /check.py recorded; [ ! -e /tmp/pool/profiles/ag-check/auth.json ]
+mkdir /tmp/signed-in; HERMES_HOME=/tmp/signed-in .venv/bin/python /check.py signed_in' \
   || fail 'the pinned Engine follows the Owner'"'"'s account order and records each move'
 [[ $(stat -c %a .env.install) == 600 ]] || fail '.env.install permissions (expected 600)'
 # First run opens only through the setup link (issue #50): the first install ends with it, its code is in no
@@ -140,14 +142,20 @@ engine_key=$(first_engine_key)
 # The Engine's key is in the Engine's own file, owner-only, and never in the install's environment file (#385).
 [[ $engine_key =~ ^[a-f0-9]{64}$ && $(stat -c %a .engines/first/.env) == 600 ]] || fail 'the Engine key is in .engines/first/.env'
 if grep -q '^HERMES_API_KEY=' .env.install; then fail '.env.install holds no Engine key'; fi
-# The app and the worker hold only the values they read (#446): neither the database password, pgsodium's root key nor
-# the JWT secret is in their environment, by name or by value, while they still answer.
+# The app and the worker hold only the values they read (#446): neither the database password, pgsodium's root key, the
+# JWT secret nor Auth's signing keys (#4456) is in their environment, by name or by value, while they still answer.
 for service in web worker; do
   environment=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(compose ps -q "$service")") || fail "inspect the $service container"
-  for name in POSTGRES_PASSWORD PGSODIUM_ROOT_KEY SUPABASE_JWT_SECRET; do
+  for name in POSTGRES_PASSWORD PGSODIUM_ROOT_KEY SUPABASE_JWT_SECRET SUPABASE_JWT_SIGNING_KEYS SUPABASE_JWT_VERIFY_KEYS; do
     value=$(sed -n "s/^$name=//p" .env.install)
-    [[ $value =~ ^[a-f0-9]{64}$ ]] || fail ".env.install holds $name"
-    if grep -q "^$name=" <<< "$environment" || grep -qF "$value" <<< "$environment"; then fail "the $service container holds no $name"; fi
+    case "$name" in
+      # The private part of Auth's key is looked for on its own, so a copy of it written any other way is found too.
+      SUPABASE_JWT_SIGNING_KEYS) value=$(install_secrets | sed -n 's/^SUPABASE_JWT_SIGNING_KEY_PRIVATE=//p') || fail ".env.install holds $name"; shape='.';;
+      SUPABASE_JWT_VERIFY_KEYS) shape='^\{"keys":\[.+\]\}$';;
+      *) shape='^[a-f0-9]{64}$';;
+    esac
+    [[ $value =~ $shape ]] || fail ".env.install holds $name"
+    if grep -q "^$name=" <<< "$environment" || grep -qF -- "$value" <<< "$environment"; then fail "the $service container holds no $name"; fi
   done
   grep -q '^SUPABASE_SERVICE_ROLE_KEY=' <<< "$environment" || fail "the $service container holds the service-role key it reads"
 done
@@ -826,9 +834,9 @@ sh scripts/install.sh install-owner --email "$first_owner" > /dev/null || fail '
 }
 
 # The Engine holds none of gtmworks's own keys and passwords (#2): its environment and every file its user can
-# read are scanned for the real values in .env.install, passed on stdin; only names and paths are printed. Every
-# Engine of the install is scanned, the first and each Company's own (#382). The agents and agents-sandbox areas each end
-# with it (#553).
+# read are scanned for the real values in .env.install (install_secrets), passed on stdin; only names and paths are
+# printed. Every Engine of the install is scanned, the first and each Company's own (#382). The agents and
+# agents-sandbox areas each end with it (#553).
 scan_engines() {
 engines_scanned=0
 for folder in .engines/*/; do
@@ -836,7 +844,7 @@ for folder in .engines/*/; do
   name=$(engine_value "$folder" NAME)
   [[ -n $(docker ps -q --filter "name=^${name}$") ]] || fail "the Engine container $name"
   engines_scanned=$((engines_scanned+1))
-  { grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install | docker exec -i -u hermes "$name" /opt/hermes/.venv/bin/python -c "$(cat scripts/check-hermes-keys.py)"; } || fail "the Engine $name holds none of gtmworks's keys and passwords"
+  { install_secrets | docker exec -i -u hermes "$name" /opt/hermes/.venv/bin/python -c "$(cat scripts/check-hermes-keys.py)"; } || fail "the Engine $name holds none of gtmworks's keys and passwords"
   # The sandbox runs the Agents' code, so it is scanned too, with its own Engine's keys added (#393, #394): its API key,
   # a line of the private key it dials the sandbox with (the line that holds its secret half, past the header every
   # OpenSSH key shares), and the model credential the Engine was given. Its exit is scanned the same way: nothing the
@@ -844,8 +852,7 @@ for folder in .engines/*/; do
   engine_ssh_line=$(docker exec -u 0 "$name" sed -n 5p /opt/data/ssh/id_ed25519) || fail "read the private key of $name"
   [[ ${#engine_ssh_line} -ge 40 ]] || fail "a line of the private key of $name"
   for scanned in "$(sandbox_of "$name")" "$(exit_of "$name")"; do
-    { { grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install
-        printf 'ENGINE_KEY=%s\nENGINE_SSH_KEY=%s\nMODEL_KEY=fake-model-key\n' "$(engine_value "$folder" KEY)" "$engine_ssh_line"; } \
+    { { install_secrets && printf 'ENGINE_KEY=%s\nENGINE_SSH_KEY=%s\nMODEL_KEY=fake-model-key\n' "$(engine_value "$folder" KEY)" "$engine_ssh_line"; } \
       | docker exec -i -u pn "$scanned" python3 -c "$(cat scripts/check-hermes-keys.py)"; } \
       || fail "$scanned holds none of gtmworks's keys, not its Engine's key, not its Engine's private key and no model credential"
   done
@@ -903,6 +910,20 @@ grep -q hermesProfileNotShared profile-refusal.log || { cat profile-refusal.log 
 marker="memory-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$first" "$marker" || fail "write a memory in the first company's profile"
 engine_node "$engine_key" - verify "$marker" < scripts/check-install-profiles.mjs || fail "runs on each company profile answer, and a company's memory and knowledge stay in its own runs"
+# An outside system's signed event (#4203, ADR 0078), sent to the public address through the gateway, starts a Run of the
+# Agent whose webhook it names, with four tools; one for a webhook made with Hermes's own command fires a Routine. The
+# Activity log names each webhook, and the events' own words are in no log of the web server, the gateway or the Engine.
+event_marker="event-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+event_secret=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+engine_node "$engine_key" - prepare < scripts/check-install-agent-event.mjs || fail 'the main Agent gets a Routine an event can fire'
+docker exec -u hermes -e HERMES_HOME=/opt/data "$engine_id" /opt/hermes/.venv/bin/hermes -p "$first" webhook subscribe install-check-routine --cron-job install-check-event --prompt 'The event says: {words}' --secret "$event_secret" > /dev/null \
+  || fail "Hermes's own command makes a webhook that fires the Routine"
+engine_node "$engine_key" - prove "$event_marker" "$event_secret" < scripts/check-install-agent-event.mjs || { engine_errors; fail 'a signed event sent to the public address starts one Run of its Agent, with four tools'; }
+[[ $(db -c "select string_agg((details->>'webhook')||coalesce(' '||(details->>'routine'),''),',' order by id) from public.company_log where action='agent_event_run'") == 'install-check,install-check,install-check-routine true' ]] || fail 'the Activity log says once for each event which webhook it came through'
+{ compose logs --no-color web gateway; docker logs "$engine_id"; docker exec "$engine_id" sh -c 'cat /opt/data/logs/*.log /opt/data/profiles/*/logs/*.log 2> /dev/null || true'; } > event-logs.log 2>&1
+grep -q 'route=co-' event-logs.log || fail 'the logs the events passed through are read'
+if grep -q -e "$event_marker" -e "$event_secret" event-logs.log; then rm -f event-logs.log; fail "an event's words and a webhook's secret are in no log"; fi
+rm -f event-logs.log
 # The toolsets this release turned on for every Agent are offered to an Agent's Run on the pinned Engine, with the fake
 # model standing in for the video provider and the xAI key another ticket of #1126 gives (#1120, ADR 0042). The profile
 # gets them first, then the Engine restarts as a Settings change reaches it, so the requirement checks see them from cold.
@@ -2314,6 +2335,9 @@ held_sha=$(engine_learning_step "$engine_before" stage) || fail "stage \"Asks fi
 # no one else and never printed: after the update its access token still reads and its refresh token renews.
 (umask 077; outside_assistant_check http://localhost:3000 -e CHECK_STEP=session > earlier-session.env) \
   || { rm -f earlier-session.env; fail "the Owner signs in on $stable before the update"; }
+# #4456: and the anon and service_role keys as they are before it, which the check after the update uses in place of the
+# file's own: a client outside the install that holds one still gets in.
+grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install >> earlier-session.env || fail "keep the keys of $stable"
 # The update to this release, as a stable install takes it: this release's two files in place of the old ones, then update.
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 gateway_before=$(gateway_starts_count "$engine_before") || fail "the previous Engine's gateway starts are read before the update"
@@ -2409,7 +2433,8 @@ fi
 ENGINE_KEY="$key" compose exec -T -e ENGINE_KEY web node --input-type=module - "$marker" < "$root/scripts/check-install-update.mjs" \
   || fail "the Agent remembers what it was told on $stable and the Company's sign-in still serves"
 # #3065: the update gives Auth the install's own issuer, so an Outside assistant finds sign-in from /mcp alone and reaches
-# consent, and the Owner's session made on $stable still reads and renews.
+# consent. #4456: it gives Auth a signing key of its own, so one that asks for openid connects too, while the anon and
+# service_role keys and the Owner's session made on $stable still pass at Auth, the database's API and Storage.
 outside_assistant_check http://localhost:3000 --env-file earlier-session.env \
   || { rm -f earlier-session.env; fail "an Outside assistant connects to the install updated from $stable, and the session made before the update still serves"; }
 rm -f earlier-session.env
@@ -2682,7 +2707,9 @@ done < engines.txt
 
 # engines-update: an install this release made, with two Companies after `company add`, updates to a release that pins
 # another Engine image: every Company's Engine is recreated from the new template with its own volume, key and network,
-# and a Run on each answers afterwards (#386, ADR 0018). Its own area since the work sandbox image (#389) took the update
+# and a Run on each answers afterwards (#386, ADR 0018). Before that, a release that changes only the pages leaves every
+# Engine, work sandbox and helper the same container with the same start time, and one that changes the plugin makes every
+# Engine again, and one that changes the work sandbox every sandbox (#4490). Its own area since the work sandbox image (#389) took the update
 # area past its 12 minutes; it starts from this release's own files, not from the update area's install.
 engines_update() {
 cd "$root"
@@ -2716,6 +2743,74 @@ while read -r company profile address; do
   docker exec "$container" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$profile" "$code" \
     || fail "write a memory in the Engine of $company"
 done < engines.txt
+# A release that differs only in the pages (#4490): the app is replaced and nothing of the Agents is, by each container's
+# own id and start time, and the worker runs until the app's own replacement makes the new one.
+docker build -q -t localhost:5000/gtmworks:0.0.1-pages - > /dev/null <<'DOCKERFILE' || fail 'build the release that changes only the pages'
+FROM localhost:5000/gtmworks:0.0.0-ci
+RUN echo '<svg xmlns="http://www.w3.org/2000/svg"/>' > /app/public/another-page.svg
+DOCKERFILE
+pages=$(publish 0.0.1-pages) || fail 'push the release that changes only the pages'
+( cd "$root" && node scripts/release-assets.mjs "$pages" release-pages "$sandbox" "$plan_board" ) || fail 'the release files that change only the pages'
+cp "$root/release-pages/docker-compose.install.yml" "$root/release-pages/install.sh" . || fail 'the release files that change only the pages in place'
+agents_containers > agents-before || fail 'read every Engine, work sandbox and helper before the pages update'
+[[ $(grep -c . agents-before) == 8 ]] || fail 'two Companies run an Engine, a work sandbox and two helpers each'
+web_before=$(compose ps -q web)
+update_began=$(date +%s)
+sh install.sh update > pages-update.log 2>&1 || { cat pages-update.log; fail 'update to the release that changes only the pages'; }
+cat pages-update.log
+[[ $(cat .install-release) == "$pages" && $(compose ps -q web) != "$web_before" ]] || fail 'the pages update replaced the app'
+[[ $(docker run --rm --network host "$curl_image" -fsS http://127.0.0.1:3000/another-page.svg) == '<svg '* ]] || fail 'the pages update serves the new page'
+agents_containers > agents-after || fail 'read every Engine, work sandbox and helper after the pages update'
+diff agents-before agents-after || fail 'a pages update leaves every Engine, work sandbox and helper the same container, never started again'
+grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' pages-update.log || fail 'the pages update says the Agents were left running'
+[[ $(worker_first_event "$update_began") == create ]] || fail "a pages update leaves the worker running until the app's own replacement"
+# A release that changes the plugin still makes every Engine again, with the worker stopped first as before; the work
+# sandboxes, whose image is the same, stay.
+docker build -q -t localhost:5000/gtmworks:0.0.1-plugin - > /dev/null <<'DOCKERFILE' || fail 'build the release that changes the plugin'
+FROM localhost:5000/gtmworks:0.0.1-pages
+RUN for lib in /app/lib /app/install/lib; do echo '# another release' >> "$lib/engine/gtmworks-plugin/__init__.py"; done
+DOCKERFILE
+plugin=$(publish 0.0.1-plugin) || fail 'push the release that changes the plugin'
+( cd "$root" && node scripts/release-assets.mjs "$plugin" release-plugin "$sandbox" "$plan_board" ) || fail 'the release files that change the plugin'
+cp "$root/release-plugin/docker-compose.install.yml" "$root/release-plugin/install.sh" . || fail 'the release files that change the plugin in place'
+update_began=$(date +%s)
+sh install.sh update > plugin-update.log 2>&1 || { cat plugin-update.log; fail 'update to the release that changes the plugin'; }
+cat plugin-update.log
+agents_containers > agents-plugin || fail 'read every Engine, work sandbox and helper after the plugin update'
+while read -r name before _; do
+  after=$(grep "^$name " agents-plugin | cut -d' ' -f2)
+  case "$name" in
+    /gtmworks-engine-*) [[ -n $after && $after != "$before" ]] || fail "the plugin update made the Engine $name again";;
+    /gtmworks-sandbox-*) [[ $after == "$before" ]] || fail "the plugin update keeps the work sandbox $name";;
+  esac
+done < agents-before
+grep -Fx 'The Agents were replaced: this update started 2 of 2 Engines and 0 of 2 work sandboxes again, and left the rest running.' plugin-update.log || fail 'the plugin update says every Engine was replaced'
+[[ $(worker_first_event "$update_began") == die ]] || fail 'the plugin update stops the worker before the Engines start'
+main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the plugin update"
+# A release that changes the work sandbox alone makes every sandbox and exit again and leaves every Engine, so the worker
+# runs until the app's own start.
+docker build -q -t localhost:5000/gtmworks-sandbox:0.0.1-sandbox - > /dev/null <<DOCKERFILE || fail 'build the changed work sandbox image'
+FROM $sandbox
+LABEL org.gtmworks.check=0.0.1
+DOCKERFILE
+changed_sandbox=$(publish_sandbox 0.0.1-sandbox) || fail 'push the changed work sandbox image'
+[[ $changed_sandbox != "$sandbox" ]] || fail 'the changed work sandbox image has its own digest'
+( cd "$root" && node scripts/release-assets.mjs "$plugin" release-sandbox "$changed_sandbox" "$plan_board" ) || fail 'the release files that change the work sandbox'
+cp "$root/release-sandbox/docker-compose.install.yml" "$root/release-sandbox/install.sh" . || fail 'the release files that change the work sandbox in place'
+worker_before=$(compose ps -q worker)
+update_began=$(date +%s)
+sh install.sh update > sandbox-only-update.log 2>&1 || { cat sandbox-only-update.log; fail 'update to the release that changes the work sandbox'; }
+cat sandbox-only-update.log
+agents_containers > agents-sandbox || fail 'read every Engine, work sandbox and helper after the work sandbox update'
+while read -r name before _; do
+  after=$(grep "^$name " agents-sandbox | cut -d' ' -f2)
+  case "$name" in
+    /gtmworks-engine-*) grep -Fxq "$(grep "^$name " agents-plugin)" agents-sandbox || fail "the work sandbox update leaves the Engine $name running";;
+    *) [[ -n $after && $after != "$before" ]] || fail "the work sandbox update made $name again";;
+  esac
+done < agents-plugin
+grep -Fx 'The Agents were replaced: this update started 0 of 2 Engines and 2 of 2 work sandboxes again, and left the rest running.' sandbox-only-update.log || fail 'the work sandbox update says every work sandbox was replaced'
+[[ $(compose ps -q worker) == "$worker_before" && -z $(worker_first_event "$update_began") ]] || fail 'the work sandbox update never stops the worker, whose image is the same'
 : > engines-before
 for folder in .engines/*/; do
   name=$(engine_value "$folder" NAME)
@@ -3367,6 +3462,44 @@ probe 'after the broken update was put back'
 # automatic update for an hour from when it failed (ADR 0058); here that hour has passed.
 [[ $(cat .gtmworks-auto-failed) =~ ^[0-9]+$ ]] || fail 'a failed Update now holds the automatic update for an hour'
 echo "$(( $(date +%s) - 3600 ))" > .gtmworks-auto-failed
+# Someone uses gtmworks while an automatic update takes its backup (#4451): nothing is switched, and the backup is kept
+# ($kept_backup). The last use is then two hours ago again, for the next run of the updater.
+hold_after_backup() {
+  : > .gtmworks-updater.log
+  # The line comes before the backup starts; an update that never gets there ends this wait after a minute.
+  ( for _ in $(seq 1 300); do ! grep -q '^Backing up before the update' .gtmworks-updater.log || break; sleep 0.2; done
+    grep -q '^Backing up before the update' .gtmworks-updater.log || exit 1
+    db -c "update public.install_updates set used_at=now()" > /dev/null ) & someone=$!
+  GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { kill "$someone" 2> /dev/null; cat .gtmworks-updater.log; fail 'the updater while someone comes back'; }
+  kept_backup=$(sed -n 's/^The automatic update waits: someone used gtmworks .* The backup it took is kept: //p' .gtmworks-updater.log)
+  [[ $kept_backup == "$dir"/backups/*.tgz && -f $kept_backup ]] || { kill "$someone" 2> /dev/null; cat .gtmworks-updater.log; fail 'the update that waits keeps its backup'; }
+  wait "$someone" || fail 'record the use during the backup'
+  [[ $(cat .install-release) == "$next" ]] || fail 'someone who comes back during the backup holds the update'
+  db -c "update public.install_updates set used_at=now() - interval '2 hours'" > /dev/null || fail 'the last use two hours ago, again'
+}
+# The same broken release, automatically, with a backup an earlier run kept (#4451): what was written since that backup
+# is saved before it is put back, the database and the files.
+gtmworks auto-update on || fail 'automatic updates on for the broken release'
+db -c "update public.install_updates set used_at=now() - interval '2 hours', auto_checked_at=null" > /dev/null || fail 'the last use two hours ago, before the kept backup'
+echo "$(( $(date +%s) - 7200 ))" > .gtmworks-busy-at
+hold_after_backup
+db -c "create table gtmworks_install.written_since as select 'a row written after the backup' as note" > /dev/null || fail 'write a row after the backup'
+docker exec gtmworks-sandbox-first sh -ec 'printf "a file written after the backup" > /work/written-since.md' || fail 'write a file after the backup'
+if GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater; then cat .gtmworks-updater.log; fail 'the automatic update to the broken release must fail'; fi
+cat .gtmworks-updater.log
+grep -Fx "Backup: $kept_backup" .gtmworks-updater.log > /dev/null || fail 'the update to the broken release uses the kept backup'
+grep -F 'broken_release_probe' .gtmworks-updater.log > /dev/null || fail 'the broken release applied its migration again'
+[[ $(cat .install-release) == "$next" && $(cat .gtmworks-version) == v0.0.1 && $(state) == 'failed v0.0.1' ]] || fail 'the updater put v0.0.1 back from the kept backup'
+[[ $(db -c "select to_regclass('gtmworks_install.written_since') is null and to_regclass('gtmworks_install.broken_release_probe') is null") == t ]] || fail 'the data of the kept backup is back'
+if docker exec gtmworks-sandbox-first test -e /work/written-since.md; then fail 'the work folder of the kept backup is back'; fi
+written_since=$(sed -n 's/^The new version did not come up healthy: gtmworks v0\.0\.1 is back, with the data of the backup taken at .* it is saved in \([^ ]*\), the database .*/\1/p' .gtmworks-updater.log)
+[[ $written_since == "$dir"/backups/written-since-backup-* && $(stat -c %a "$written_since") == 700 ]] || fail 'the log says where what was written since the backup is'
+compose exec -T db pg_restore --data-only -f - < "$written_since/database.dump" | grep -Fx 'a row written after the backup' || fail 'the saved database holds the row'
+[[ $(tar -xzOf "$written_since/files.tgz" work/first/written-since.md) == 'a file written after the backup' ]] || fail 'the saved files hold the file'
+[[ $(stat -c %a "$written_since/database.dump" "$written_since/files.tgz" | sort -u) == 600 ]] || fail 'what was saved is the install user'"'"'s alone'
+probe 'after the kept backup was put back'
+rm -rf "$written_since"
+echo "$(( $(date +%s) - 3600 ))" > .gtmworks-auto-failed
 docker build -q -t localhost:5000/gtmworks:0.0.3-ci - > /dev/null <<'DOCKERFILE' || fail 'build the next good release image'
 FROM localhost:5000/gtmworks:0.0.1-ci
 RUN echo 'create table gtmworks_install.auto_update_probe(id integer);' > /app/install/supabase/migrations/99999999999999_auto_update_probe.sql
@@ -3426,9 +3559,14 @@ grep -F 'Signals that disagree: Engine gtmworks-engine-first is idle on its live
 gtmworks status | grep -F 'Why it waits: the Engines have been idle for' || fail 'gtmworks status says why the update waits'
 sleep 6
 stale_count_holds || fail 'the saved count still says an Agent works'
+hold_after_backup
 # The quiet hour (shortened) has passed: the update runs on that run, the next one eligible, with nobody stepping in and
-# the saved count still at 1.
+# the saved count still at 1. It uses the backup the earlier run took, and takes no other.
 GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update'; }
+grep -Fx "Backup: $kept_backup" .gtmworks-updater.log > /dev/null || { cat .gtmworks-updater.log; fail 'the next quiet run uses the kept backup'; }
+if grep '^Backing up before the update' .gtmworks-updater.log; then fail 'the next quiet run takes no second backup'; fi
+grep -E "^To go back to v0\.0\.1, with the data of the backup taken at [0-9-]+ [0-9:]+ [^ ]+: gtmworks restore '$kept_backup' --version v0\.0\.1$" .gtmworks-updater.log || fail 'the line that says how to go back names the moment the backup was taken'
+[[ ! -e backups/database-before-update.dump ]] || fail 'the copy of the database goes once the update is healthy'
 stop_stale_count
 [[ ! -e .gtmworks-auto-due ]] || fail 'the update is no longer due once it runs'
 [[ $(cat .install-release) == "$later" && $(cat .gtmworks-version) == v0.0.3 ]] || fail 'automatic updates install the newest release without a click'
@@ -4136,7 +4274,7 @@ per_with=$(( (disk_with-disk_before)/10 )) || fail 'the disk one profile with Sk
 per_without=$(( (disk_without-disk_with)/10 )) || fail 'the disk one profile without Skills takes'
 echo "capacity: engine memory $memory_before before and $memory_after after 20 agent profiles; $per_with KiB per profile with the bundled Skills, $per_without KiB without"
 # The twenty profiles are scanned as the Agents area scans its own: the Engine holds none of gtmworks's keys (#2, #408).
-{ grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install | docker exec -i -u hermes "$engine_id" /opt/hermes/.venv/bin/python -c "$(cat scripts/check-hermes-keys.py)"; } || fail "the Engine holds none of gtmworks's keys and passwords after the capacity profiles"
+{ install_secrets | docker exec -i -u hermes "$engine_id" /opt/hermes/.venv/bin/python -c "$(cat scripts/check-hermes-keys.py)"; } || fail "the Engine holds none of gtmworks's keys and passwords after the capacity profiles"
 }
 
 # pair-handoff (#3502, spec #3498): the isolated pair handoff proof, a feasibility proof that enables no updater path. It

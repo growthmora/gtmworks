@@ -7,7 +7,8 @@ of it is in progress (#2253, #1108, servers.py); a Card's Business line changed 
 it (#1156, lines.py), a Card's title or description edited by a person with an event naming them
 (#2977, edits.py), and a removed line's own Skill deleted from the Company's shared space (#1160, lines.py); and a
 person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
-Engine's own callback route does not know; and, for one profile, its hub Skills with whether each has an update, and the
+Engine's own callback route does not know; and an App's one sign-in given to, and taken from, the Agents an Administrator
+picked (#4449, app_sign_ins.py), which the Engine keeps per profile; and, for one profile, its hub Skills with whether each has an update, and the
 update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer, and how far its Skill locks got as
 the Engine's own lock record keeps them (#2983, skill_locks.py), which its own Skill routes do not say, and its own
 Skills renamed off a name gtmworks reserves for a shared Skill, each kept on the profile's record until the worker logs it
@@ -24,10 +25,15 @@ chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks li
 person stopped marked as theirs on the bare boundary the Engine closed it with (#3194, stops.py); and a page of a
 Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534,
 session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark, and that row's
-mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558); and, for one
-profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py); and, for the
+mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558), and which of a
+profile's sessions ended with a question to the person, with the Agent's last words (#4434), which the Engine's list never
+says; and, for one profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py), and its
+webhooks made to work on the Engine's one listener (#4203, webhooks.py); and, for one
+profile, its Routines that run only when something is new, with when each last looked, and the run history of one without
+the looks that woke nobody (#4204, look_store.py); and, for the
 root profile's subscription accounts, each entry's email and whether the one provider-wide usage slot belongs to it
-(#4163, subscription_accounts.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
+(#4163, subscription_accounts.py), and, for any profile, what each of its AI accounts can do now (#4438,
+account_states.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
 Engine's own hub routes do, and the subscription accounts route asks Anthropic's own profile route for a Claude token's
 email."""
 from __future__ import annotations
@@ -41,7 +47,7 @@ import pathlib
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request, WebSocket
+from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
@@ -54,6 +60,7 @@ def _beside(name: str):
     return module
 
 
+app_sign_ins = _beside("app_sign_ins")
 connections = _beside("connections")
 marks = _beside("marks")
 servers = _beside("servers")
@@ -74,7 +81,11 @@ stops = _beside("stops")
 session_reads = _beside("session_reads")
 usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
+look_store = _beside("look_store")
+webhooks = _beside("webhooks")
 subscription_accounts = _beside("subscription_accounts")
+account_states = _beside("account_states")
+settings_files = _beside("settings_files")
 
 router = APIRouter()
 
@@ -261,6 +272,13 @@ def line_skill(space: str = Query(min_length=1, max_length=64), slug: str = Quer
 @router.get("/subscription-accounts")
 def subscription_account_list():
     return subscription_accounts.accounts()
+
+
+# What each AI account this profile runs on can do now (#4438): working, out of quota, signed out or its key refused, for
+# the alert that the Agents stopped. Never a label, a token or an error's text (gtmworks-plugin/account_states.py).
+@router.get("/account-states")
+def account_state_list(profile: str = Query(default="default", max_length=64)):
+    return account_states.read(profile)
 
 
 class QuickCommand(BaseModel):
@@ -517,6 +535,26 @@ async def session_messages(profile: str = Query(min_length=1, max_length=64), se
             "pagination": {"limit": limit, "offset": offset, "order": "latest", "returned": len(shown)}}
 
 
+# One message of a session as `session-messages` shows it, by the number gtmworks draws it under or by its row, with how many
+# are newer (#4414, session_reads.py find): what a file a message names is opened from, however long ago it was named.
+@router.get("/session-message")
+async def session_message(profile: str = Query(min_length=1, max_length=64), session: str = Query(min_length=1, max_length=200),
+                          message: Optional[int] = Query(default=None, ge=0), below: int = Query(default=0, ge=0, le=session_reads.MOST_BELOW),
+                          row: Optional[int] = Query(default=None, ge=1), inline_images: bool = True):
+    if not session_reads.PROFILE.match(profile) or not session_reads.SESSION.match(session) or (message is None) == (row is None):
+        raise HTTPException(status_code=422, detail="a profile, a stored session and one message are named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    read = await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: session_reads.find(
+        db, session, message=message, below=below, row=row), read_only=True)
+    if read is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    landed, found = read
+    shown = await asyncio.to_thread(engine_sessions._project_for_display, [each for _, each in found],
+                                    home=engine_sessions._history_profile_home(profile), inline_images=inline_images)
+    return {"session_id": landed, "profile": engine_sessions._serving_profile(profile),
+            "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
+
+
 class SessionMarks(BaseModel):
     profile: str = Field(min_length=1, max_length=64)
     session: str = Field(min_length=1, max_length=200)
@@ -537,6 +575,43 @@ async def session_marks(asked: SessionMarks):
     return {"ok": True, "session_id": landed, "marked": marked}
 
 
+class LastWords(BaseModel):
+    profile: str = Field(min_length=1, max_length=64)
+    sessions: list[str] = Field(min_length=1, max_length=session_reads.MOST_ASKED)
+
+
+# Which of the named sessions ended with a question to the person, and each one's last words (#4434, session_reads.py
+# last_words): one row a session, from the profile's store opened read-only. A POST only for the length of the list.
+@router.post("/session-words")
+async def session_words(asked: LastWords):
+    if not session_reads.PROFILE.match(asked.profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    try:
+        return {"sessions": await asyncio.to_thread(engine_sessions._with_db, asked.profile,
+                                                    lambda db: session_reads.last_words(db, asked.sessions), read_only=True)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+# What each of these rows of a session's messages is now (#4477, session_reads.py rows_now): the message's own uid, and the row
+# that holds it once the Engine wrote the session's rows again. 404 for a session the store does not hold.
+@router.get("/session-rows")
+async def session_rows(profile: str = Query(min_length=1, max_length=64), session: str = Query(min_length=1, max_length=200),
+                       row: list[int] = Query(min_length=1, max_length=session_reads.MOST_ROWS)):
+    if not session_reads.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    try:
+        told = await asyncio.to_thread(engine_sessions._with_db, profile,
+                                       lambda db: session_reads.rows_now(db, session, row), read_only=True)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    if told is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"rows": told}
+
+
 # The profile's latest failed turn (#4041), read from its own store, for Settings › Usage's no-failed-run streak:
 # `{lastFailedAt}` is the epoch second of the Engine's newest failed-turn boundary not marked by a person's stop, or null.
 @router.get("/usage-outcomes")
@@ -545,6 +620,52 @@ async def get_usage_outcomes(profile: str = Query(min_length=1, max_length=64)):
         raise HTTPException(status_code=422, detail="a profile is named")
     from hermes_cli.web_routers import sessions as engine_sessions
     return await asyncio.to_thread(engine_sessions._with_db, profile, usage_outcomes.read, read_only=True)
+
+
+# The profile's Routines that run only when something is new (#4204), as its rows show them: what each looks at, when it
+# last looked, how that ended and how many wake-ups it saved. The looks themselves are the gateway's (routine_looks.py).
+@router.get("/routine-looks")
+def routine_looks(profile: str = Query(min_length=1, max_length=64)):
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    with _config_profile_scope(profile):
+        return {"looks": look_store.listed(_ended_as)}
+
+
+# How a Routine's run ended: by the Engine's own ledger, and by what the looks kept of it once the ledger forgot it.
+def _ended_as(run: str) -> str | None:
+    from cron.executions import get_execution
+    return (get_execution(run) or {}).get("status") or look_store.ended_as(run)
+
+
+# One Routine's run history, as the Engine's own route answers it (GET /api/cron/jobs/<id>/runs), each run with how it
+# ended (`ended_as`) from the Engine's own ledger: the Engine's rows name a stopped run and leave a failed one, and one a
+# restart cut off, looking like any that finished. With `looks`, a Routine that runs only when something is new: without the
+# looks that woke nobody, as the Engine lists one row for every fire and such a Routine would show nothing else.
+@router.get("/routine-runs/{job}")
+def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=20, ge=1, le=100), looks: bool = True):
+    if not look_store.JOB.match(job):
+        raise HTTPException(status_code=422, detail="a Routine is named")
+    from cron.executions import list_executions
+    from hermes_cli.web_routers import cron, sessions as engine_sessions
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    rows = cron._list_cron_job_runs_sync(job, profile, 100 if looks else limit)["runs"]
+    if looks:
+        past = engine_sessions._with_db(profile, lambda db: db.list_cron_job_runs(job, limit=limit), read_only=True)
+        rows = look_store.runs(rows, past, limit)
+    with _config_profile_scope(profile):
+        ended = {run["id"]: run["status"] for run in list_executions(job_id=job, limit=500)}
+        for run in {row.get("cron_execution_id") for row in rows} - ended.keys() - {None}:
+            ended[run] = _ended_as(run)
+    return {"runs": [{**row, "ended_as": ended.get(row.get("cron_execution_id"))} for row in rows], "limit": limit}
+
+
+# The profile's sessions of the last `days`, only the columns Settings › Usage counts by, in one answer.
+@router.get("/usage-sessions")
+async def get_usage_sessions(profile: str = Query(min_length=1, max_length=64), days: int = Query(ge=1, le=365)):
+    if not usage_outcomes.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    return await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: usage_outcomes.sessions(db, days), read_only=True)
 
 
 class Reads(BaseModel):
@@ -558,6 +679,48 @@ class Reads(BaseModel):
 # JSON object a line; any other gets them all at once, as gtmworks's web before the lines did, which an update runs beside
 # this plugin for a moment.
 LINES = "application/x-ndjson"
+
+
+def _store_mark(profile: str):
+    """What says a profile's session store was written: its database's and write-ahead log's times and sizes."""
+    from hermes_cli.web_server_sessions import _session_db_path_for_profile
+    store = pathlib.Path(_session_db_path_for_profile(profile))
+    marks = []
+    for file in (store, store.with_name(store.name + "-wal")):
+        try:
+            at = file.stat()
+            marks.append((at.st_mtime_ns, at.st_size))
+        except FileNotFoundError:
+            marks.append(None)
+    return tuple(marks) if marks[0] else None
+
+
+unchanged = profile_reads.Unchanged(profile_reads.Unchanged.USAGE, lambda profile, _route: _store_mark(profile))
+# A Company of 40 Agents, each with its seven settings reads, and as many again.
+settled = profile_reads.Unchanged(profile_reads.Unchanged.SETTINGS, settings_files.of, most=600)
+
+# What gtmworks reads of a listed session (lib/engine/sessions.mjs sessionOf).
+LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_at", "archived", "message_count", "input_tokens",
+          "output_tokens", "cache_read_tokens", "cache_write_tokens", "parent_session_id", "_branched_from")
+
+
+# The newest sessions of a profile as the Engine's own list answers them (web_routers/sessions.py get_sessions, archived ones
+# included), only the columns gtmworks reads, up to a thousand in one answer; or that nothing was written to the profile's
+# store since the caller's last read, named by the `mark` that read was given. The sidebar reads every Agent's list each 15 s
+# while anyone has a page open and the worker each 5 s, and most Agents did nothing in between: over HTTP each was a list
+# of up to ten pages, about 160 KB each with every column.
+@router.get("/session-list")
+def session_list(profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=100, ge=1, le=1000),
+                 mark: str = Query(default="", max_length=200)):
+    from hermes_cli.web_routers import sessions as engine_sessions
+    # Taken before the read, so a write during it is never missed.
+    held = _store_mark(profile)
+    now = "" if held is None else ".".join("-" if one is None else f"{one[0]}.{one[1]}" for one in held)
+    if now and now == mark:
+        return {"unchanged": True, "mark": now}
+    read = engine_sessions.get_sessions(limit=limit, offset=0, order="recent", archived="include", profile=profile)
+    return {"mark": now, "total": read["total"],
+            "sessions": [{name: row[name] for name in LISTED if name in row} for row in read["sessions"]]}
 
 
 @router.post("/reads")
@@ -604,11 +767,24 @@ async def reads(request: Request, body: Reads):
     if lines:
         async def landing():
             async with client() as through:
-                async for answer in profile_reads.stream(asked, calling(through)):
+                call = calling(through)
+                async for answer in profile_reads.stream(asked, lambda path: unchanged.answer(path, lambda path: settled.answer(path, call)), ready=settled.ready):
                     yield profile_reads.line(answer)
         return StreamingResponse(landing(), media_type=LINES)
     async with client() as through:
         return {"ok": True, "answers": await profile_reads.read(asked, calling(through))}
+
+
+# An Agent's webhooks (#4203, ADR 0078, gtmworks-plugin/webhooks.py): asked after each change made through the Engine's own
+# webhook routes, and to read them. It makes the Engine's listener answer for them and gives them back, without a secret.
+@router.post("/webhooks")
+def webhooks_settle(profile: str = Query(max_length=64)):
+    try:
+        return {"ok": True, "webhooks": webhooks.settle(profile)}
+    except webhooks.Invalid:
+        raise HTTPException(status_code=422, detail="Not an Agent's profile") from None
+    except webhooks.Missing:
+        raise HTTPException(status_code=404, detail="Unknown profile") from None
 
 
 class Restart(BaseModel):
@@ -628,6 +804,53 @@ def oauth_relay(server: str, code: Optional[str] = None, state: Optional[str] = 
     dashboard's process. The port the plugin kept after the tool ran is the way in; the receiver checks the state itself.
     Answers whether a flow was found and what the receiver said, never the flow, its state or the person's code."""
     return connections.relay(server, {"code": code, "state": state, "error": error, "iss": iss})
+
+
+class AppSignIn(BaseModel):
+    app: str = Field(min_length=1, max_length=64)
+    # The Agents' profiles the step is for: those picked, the one a sign-in finished in, or those that lose it.
+    profiles: list[str] = Field(min_length=1, max_length=500)
+
+
+# One sign-in of an App for every Agent an Administrator picked (#4449, ADR 0080, app_sign_ins.py). `join` gives the
+# picked Agents the sign-in there is, `share` gives one that just finished to all of them, `leave` takes it away and
+# `prune` removes those of deleted Agents. An answer names profiles and whether there is a sign-in, never a value. The
+# Agents that have it load the App again at their next turn, as a server that lost its sign-in waits until it is asked to.
+def _app_sign_in(step):
+    try:
+        done = step()
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except TimeoutError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    return {"ok": True, **done}
+
+
+def _loaded_again(app: str, done: dict) -> dict:
+    if done["shared"]:
+        for profile in done["profiles"]:
+            servers.ask_in(app_sign_ins.home_of(profile), [app])
+    return done
+
+
+@router.post("/app-sign-ins/join")
+def app_sign_in_join(body: AppSignIn):
+    return _app_sign_in(lambda: _loaded_again(body.app, app_sign_ins.join(body.app, body.profiles)))
+
+
+@router.post("/app-sign-ins/share")
+def app_sign_in_share(body: AppSignIn):
+    return _app_sign_in(lambda: _loaded_again(body.app, app_sign_ins.share(body.app, body.profiles[0])))
+
+
+@router.post("/app-sign-ins/leave")
+def app_sign_in_leave(body: AppSignIn):
+    return _app_sign_in(lambda: app_sign_ins.leave(body.app, body.profiles))
+
+
+@router.post("/app-sign-ins/prune")
+def app_sign_in_prune():
+    return _app_sign_in(lambda: app_sign_ins.prune() or {})
 
 
 # An Agent's Team chat watched (#2081, ADR 0041 items 4 and 8, team_watch.py): a socket that attaches to the profile's own
@@ -651,6 +874,15 @@ async def _gateway(profile: str):
         yield client
 
 
+async def _close(websocket: WebSocket, code: int = 1000, reason: Optional[str] = None) -> None:
+    """Close an accepted socket. A page that is already gone (WebSocketDisconnect) or a socket already closed (Starlette's
+    RuntimeError) is closed, not a fault: raised, the server writes its whole traceback to the Engine's log (#4502)."""
+    try:
+        await websocket.close(code=code, reason=reason)
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+
+
 @router.websocket("/team-chat-watch")
 async def team_chat_watch(websocket: WebSocket, profile: str = Query(default="", max_length=64), token: str = Query(default="", max_length=512)):
     key = os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN", "")
@@ -665,9 +897,9 @@ async def team_chat_watch(websocket: WebSocket, profile: str = Query(default="",
     try:
         await team_watch.watch(websocket, profile, chat_of=chat_of, connect=_gateway)
     except team_watch.Refused as refused:
-        await websocket.close(code=4004, reason=refused.reason)
+        await _close(websocket, code=4004, reason=refused.reason)
         return
     except Exception:  # noqa: BLE001 - a gateway that cannot be reached or drops ends the watch; gtmworks attaches again
-        await websocket.close(code=1011, reason="gateway")
+        await _close(websocket, code=1011, reason="gateway")
         return
-    await websocket.close()
+    await _close(websocket)

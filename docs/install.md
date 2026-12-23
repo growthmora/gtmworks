@@ -266,7 +266,12 @@ follow the [official Supabase self-hosted stack](https://github.com/supabase/sup
 Secrets are generated on this machine in **`.env.install`**, with owner-only
 permissions (600), ignored by Git and excluded from image builds. Never commit,
 delete or regenerate this file for an existing database; each Engine's key is kept
-apart, in that Engine's own `.engines/<name>/.env` (600). `.env.install.example`
+apart, in that Engine's own `.engines/<name>/.env` (600). An install made before
+Supabase Auth had a signing key of its own gains one there at its next update
+(`SUPABASE_JWT_SIGNING_KEYS`, #4456), and nobody is signed out by it. A release
+from before it, gone back to, refuses a sign-in made since for up to an hour, so a
+person may have to sign in again.
+`.env.install.example`
 documents the keys but deliberately cannot start the app. Public HTTP is rejected;
 HTTP is allowed only for this install's loopback origin. For a public deployment,
 put HTTPS in front and set `APP_ORIGIN` and `SUPABASE_PUBLIC_URL` to that origin.
@@ -280,6 +285,15 @@ gateway. The gateway believes the header only from connections that come from th
 install machine itself; a container on the install network is never believed. Every process on the install machine is trusted to name
 a visitor this way, so do not run untrusted programs on it. With no such header,
 every visitor behind the proxy shares one sign-in allowance.
+
+An outside system can start an Agent's Run by sending a signed event to the address on
+that Agent's page, `https://<your address>/api/agent-events/<Agent>/<webhook>`. A proxy
+that already passes every path to `127.0.0.1:3000` needs no change. Three things to know
+if yours does more than that: it must pass the request's body and its signature headers
+as they came; it must not write an `X-Request-ID` of its own over a sender's, because
+that is how a repeated event is recognised; and a sign-in wall in front of the whole
+address must leave this path open, since a sender has no session. An event may hold 1 MB,
+and a sender may send 60 a minute.
 
 Run the same command again to resume an interrupted install or start it again.
 It preserves secrets and data, and applies only unrecorded migrations, in filename
@@ -363,6 +377,15 @@ An automatic update asks again right before its backup and right before it switc
 versions: a Member who came back or an Agent that began working since it decided holds it.
 Nothing is switched, the release you run keeps serving, the backup it took is kept, and
 it waits for the next quiet hour (or its 04:00 fallback); the updater's log says why.
+That next try uses the kept backup instead of taking another while it is less than 2 hours
+old, the install still has the release, the data and the migrations it was taken on, and the
+file is unchanged. It saves the database as it is then first, and takes a full backup when it
+cannot. If the new version then does not come up, the updater saves what was written since that
+backup before it puts it back: `backups/written-since-backup-<date>/` holds `database.dump` (the
+whole database as it was right before the update, read with `pg_restore`) and `files.tgz` (the files written since, in Storage, the
+Engines and the work folders). The updater's log names the folder; nothing merges it back or
+removes it, so remove it yourself once nobody needs it. When it cannot be saved, nothing is put
+back, and the log gives the restore command and says what it would lose.
 Update now and `gtmworks update` never wait. An update is reported done only once the app
 and every Company's Engine answer.
 
@@ -376,7 +399,8 @@ the existing volumes and `.env.install`, downloads no source,
 and every file in the install folder stays owned by you. Its last line is the
 exact command that goes back to the release you ran before:
 `gtmworks update --version <previous>` when the update applied no migration, or,
-when it did, `gtmworks restore <archive> --version <previous>`. Before it changes
+when it did, `gtmworks restore <archive> --version <previous>`, with the time the backup
+was taken: what people wrote after it is lost. Before it changes
 anything, that command checks the archive as restore does (only a backup's own
 entries, each of them present) and refuses an archive whose database applied a
 migration `<previous>` does not carry, or whose `.env.install` that release's own
@@ -428,6 +452,11 @@ ran (one that does not start, say) leaves the install on the new release, as any
 failure after the migrations does: `gtmworks install` finishes the update. Running
 the install command again on an updated install keeps every sandbox and its work
 folder, and copies no old file again.
+
+An update whose release changes nothing of the Agents (the plugin, the Engine, the work
+sandbox) leaves every Company's Engine and work sandbox running. One that replaces no Engine
+stops the worker only to replace it. The update says which it was: `The Agents were left running`, or `The Agents
+were replaced` with how many Engines and work sandboxes it started again.
 
 When a release pins another work sandbox image, the update pulls it and makes every
 Company's sandbox and exit again from it. Each Company's work folder is a volume of
@@ -552,6 +581,8 @@ of its own. Each such tag
 publishes the image `ghcr.io/growthmora/gtmworks:X.Y.Z` for
 `linux/amd64` and `linux/arm64`, and a GitHub Release with two files:
 `docker-compose.install.yml`, which pins every image by digest, and `install.sh`.
+The work sandbox image is published by its source, `ghcr.io/growthmora/gtmworks-sandbox:source-<git tree of sandbox/>`:
+releases with the same source, `main`'s builds included, pin the same image.
 Published releases are immutable (the repository's immutable releases setting):
 once a release is published its two files can never be replaced. So the workflow
 uploads both files to a draft release, checks the draft holds exactly the files

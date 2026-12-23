@@ -24,7 +24,7 @@ export type AgentMemoryProps={company:string,agent:{id:string,name:string},notes
 // the toast's own clock, which runs from the frame it is drawn in (#561), so Undo never shows after the note is gone.
 // The action's accessible name carries the note's first line, as the reference's does (design-reference: memNoteHTML).
 const short=(text:string)=>text.length>40?`${text.slice(0,40)}…`:text;
-export function AgentMemory({company,agent,notes,main,canReset,canEdit,canForget,knowledgeHref,reread,introAsHelp=false}:AgentMemoryProps&{introAsHelp?:boolean}) {
+export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,knowledgeHref,reread,introAsHelp=false}:AgentMemoryProps&{introAsHelp?:boolean}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw(); const again=()=>{ if(reread) reread(); else redraw.inPlace(); };
  const [asking,setAsking]=useState(false); const [pending,setPending]=useState(false); const [failed,setFailed]=useState(false);
  const [editing,setEditing]=useState<string|null>(null); const [draft,setDraft]=useState(''); const [editError,setEditError]=useState<'empty'|'tooLong'|'stale'|'failed'|null>(null); const [saving,setSaving]=useState(false);
@@ -85,7 +85,9 @@ export function AgentMemory({company,agent,notes,main,canReset,canEdit,canForget
   } catch { setFailed(true); setPending(false); }
  };
  const openEdit=(note:MemoryNote)=>{ setEditError(null); setDraft(note.text); setEditing(note.id); };
- const closeEdit=(note:MemoryNote)=>{ setEditing(null); setEditError(null); focusAfter.current={edit:note.id}; };
+ // A note refused as changed is read again as its editor closes (#4222), so the next try is on what the Agent holds now; never
+ // while the editor is open, whose words would go with the note they were written over.
+ const closeEdit=(note:MemoryNote)=>{ setEditing(null); setEditError(null); focusAfter.current={edit:note.id}; if(editError==='stale') again(); };
  const save=async(note:MemoryNote)=>{
   if(saving) return;
   // The text is saved as the reference saves it, trimmed; an empty note is refused here, before the Engine, with the
@@ -113,7 +115,7 @@ export function AgentMemory({company,agent,notes,main,canReset,canEdit,canForget
  const removeNote=async(target:ForgetTarget,note:MemoryNote,keepalive=false)=>{
   try {
    const response=await fetch('/api/agent-memory',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({company:target.company,agent:target.agent,note:note.id}),cache:'no-store',keepalive});
-   if(!response.ok) { reveal(note.id); setForgetError(true); return; }
+   if(!response.ok) { reveal(note.id); setForgetError(true); if(response.status===409) again(); return; }
    again();
   } catch { reveal(note.id); setForgetError(true); }
  };
@@ -139,7 +141,7 @@ export function AgentMemory({company,agent,notes,main,canReset,canEdit,canForget
   setHidden(ids=>[...ids,note.id]); setForgetError(false); focusAfter.current={forget:next?.id??'search'};
   const stop=afterDrawn(toastTime.action,()=>{ forgetting.current=null; void removeLatest.current(target,note); });
   forgetting.current={note,target,stop};
-  toast(t('memoryForgot',agent.name),{action:{label:t('memoryUndo'),run:()=>undo()}});
+  toast(t('memoryForgot',agent.name),{time:toastTime.action,action:{label:t('memoryUndo'),run:()=>undo()}});
  };
  const undo=()=>{
   const waiting=forgetting.current; if(!waiting) return;
@@ -161,7 +163,6 @@ export function AgentMemory({company,agent,notes,main,canReset,canEdit,canForget
   {!introAsHelp&&<p className="mem-intro">{intro}</p>}
   <p className="mem-know"><ShellIcon name="book"/><span>{t('memoryKnow',agent.name)}</span>
    {knowledgeHref&&<Link className="link-btn" href={knowledgeHref}>{t('memoryOpenKnowledge')}</Link>}</p>
-  {main&&<p className="mem-main">{t('memoryMain',agent.name)}</p>}
   <div className="mem-search"><label className="sr-only" htmlFor="mem-q">{t('memorySearch')}</label>
    <input type="search" id="mem-q" ref={search} autoComplete="off" placeholder={t('memorySearch')} value={query} onChange={event=>setQuery(event.target.value)}
     onKeyDown={event=>{ if(event.key==='Escape'&&query) { event.preventDefault(); event.stopPropagation(); setQuery(''); } }}/></div>

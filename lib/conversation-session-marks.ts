@@ -76,7 +76,7 @@ export async function titleConversation(db:Database,company:string,id:string,tit
  * another tab may have archived it since the lists' last read. Nothing is logged: the person wrote, they did not
  * restore. The rows are read as the reader now; the answer is the Engine's write, which the caller runs after its own
  * answer, so a send's acknowledgement never waits on the Engine. Null when there is nothing to clear. */
-export async function unarchiveOnWrite(db:Database,company:string,id:string,person:string):Promise<(()=>Promise<void>)|null> {
+async function unarchiveOnWrite(db:Database,company:string,id:string,person:string):Promise<(()=>Promise<void>)|null> {
  const rows=await rowsOf(db,company,[id],person);
  const row=rows?.[0];
  if(!row?.agent_id||!row.hermes_session_id) return null;
@@ -86,13 +86,19 @@ export async function unarchiveOnWrite(db:Database,company:string,id:string,pers
  return async()=>{ if(await engine.sessions.mark(session,false)==='marked') noteSession(company,agent.profile,session,{archived:false}); };
 }
 
+/** What every way of writing in a Conversation does once it is answered (#881, #4217): a message, a command or a Skill, and an
+ * Outside assistant's message, each brings an archived one back. One that cannot be brought back now stays archived. */
+export async function bringBack(db:Database,company:string,id:string,person:string):Promise<void> {
+ try { await (await unarchiveOnWrite(db,company,id,person))?.(); } catch { /* It stays in the archive; what was written went. */ }
+}
+
 /** One of the reader's own Conversations (another's is not read here): undefined when it could not be read. */
 async function ownRow(db:Database,company:string,id:string,person:string) {
  const read=await conversationForAct<Found&{agent_name:string}>(db,{company,person,conversation:id,columns:'id,agent_id,agent_name,hermes_session_id'});
  return read.state==='failed'?undefined:read.state==='missing'?null:read.row;
 }
 
-export type ConversationDelete='deleted'|'missing'|'kept'|'busy'|'refused'|'unreachable'|'failed';
+export type ConversationDelete='deleted'|'gone'|'missing'|'kept'|'busy'|'refused'|'unreachable'|'failed';
 /** The title the Activity log names a deleted Conversation by (#1261): the one its pages draw (lib/conversation-list.ts),
  * the session's title, else its preview, else its Agent's name. Never its content beyond that line. */
 async function titleOf(db:Database,company:string,row:Found&{agent_name:string}) {
@@ -103,7 +109,8 @@ async function titleOf(db:Database,company:string,row:Found&{agent_name:string})
  * Engine's own route, then the row goes with what waits on it in "Waiting on you", and one Activity log row names who
  * and its title (delete_conversation). Nothing changes in gtmworks unless the Engine removed the session or holds none
  * (its first Run never started, or its Agent's profile is gone). Answers:
- * - `missing`: not the reader's (or already gone);
+ * - `gone`: the reader has no such Conversation (already deleted, or never theirs);
+ * - `missing`: its Agent is not one the reader sees now;
  * - `kept`: the switched-off record still names it (a Conversation from before #883), so it cannot leave gtmworks, and
  *   the Engine is not asked;
  * - `busy`: a Run is still open in it, and the Engine refuses (docs/engine-probes/session-delete.md), or a first
@@ -113,7 +120,7 @@ async function titleOf(db:Database,company:string,row:Found&{agent_name:string})
 export async function deleteConversation(db:Database,company:string,id:string,person:string):Promise<ConversationDelete> {
  const row=await ownRow(db,company,id,person);
  if(row===undefined) return 'unreachable';
- if(!row) return 'missing';
+ if(!row) return 'gone';
  const deletable=await db.rpc('conversation_deletable',{c:company,chat:id});
  if(deletable.error) return 'unreachable';
  if(deletable.data!==true) return 'kept';
@@ -132,7 +139,7 @@ export async function deleteConversation(db:Database,company:string,id:string,pe
  // A first message from another tab gave it a session meanwhile: its Run is starting, and nothing here changed.
  if(removed.error?.code==='GW002') return 'busy';
  if(removed.error) return 'failed';
- return removed.data===true?'deleted':'missing';
+ return removed.data===true?'deleted':'gone';
 }
 
 /** A Conversation the reader may read (its owner or an Administrator of its Company, lib/conversation-access) as the

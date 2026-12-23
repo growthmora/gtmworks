@@ -82,6 +82,10 @@ test('a session ended by a sign-out everywhere is refused on the next page, its 
  expect(claimsOf(kept.access_token).exp * 1000).toBeGreaterThan(Date.now() + 60000);
  expect(await pageWith(kept)).toMatchObject({ drawn: false, signIn: true });
  expect(await live(kept.access_token)).toEqual({ status: 200, person: null });
+ // Nor does the database's API read a row for it, though the token itself has most of its hour left (#3672).
+ const read = await fetch(`${config.url}/rest/v1/members?select=role&limit=1`, { headers: { apikey: config.anonKey, authorization: `Bearer ${kept.access_token}` } });
+ expect(read.status).toBe(401);
+ expect((await read.json()).message).toBe('sessionEnded');
 });
 
 test('a closed account is refused on the next page, its session still open (#3672)', async () => {

@@ -23,7 +23,7 @@ home = root / agent; home.mkdir()
 path = home / 'state.db'
 conn = sqlite3.connect(str(path))
 conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT, "
-             "active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, display_metadata TEXT)")
+             "active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, display_metadata TEXT, message_uid TEXT)")
 def add(session, role, content, kind=None, meta=None):
     row = conn.execute("INSERT INTO messages (session_id, role, content, display_kind, display_metadata) VALUES (?, ?, ?, ?, ?)", (session, role, content, kind, meta)).lastrowid
     conn.commit()
@@ -43,6 +43,15 @@ first = conn.execute("INSERT INTO messages (session_id, role, content) VALUES ('
 add('s-two', 'assistant', notice, 'failed_turn')
 second = conn.execute("INSERT INTO messages (session_id, role, content) VALUES ('s-two', 'user', 'B')").lastrowid; conn.commit()
 add('s-two', 'assistant', notice, 'failed_turn')
+# #4477: the Engine wrote the session's rows again while the Turn ran, a note of a model switch among them, and the ask names
+# the message's old row; a later Turn's boundary is never taken for it.
+def held(content, uid, active, role='user', kind=None):
+    row = conn.execute("INSERT INTO messages (session_id, role, content, display_kind, message_uid, active) VALUES ('s-again', ?, ?, ?, ?, ?)", (role, content, kind, uid, active)).lastrowid
+    conn.commit()
+    return row
+held('Earlier', 'u-0', 0); again = held('Make it', 'u-1', 0)
+held('Earlier', 'u-0', 1); held('Make it', 'u-1', 1); held('[System: The active model', 'u-2', 1, kind='model_switch')
+held(notice, 'u-3', 1, 'assistant', 'failed_turn'); held('Next', 'u-4', 1); held(notice, 'u-5', 1, 'assistant', 'failed_turn')
 open_turn = conn.execute("INSERT INTO messages (session_id, role, content) VALUES ('s-open', 'user', 'C')").lastrowid; conn.commit()
 conn.close()
 
@@ -62,6 +71,7 @@ out = {}
 for name in ('s-stopped', 's-stopped', 's-failed', 's-replied', 's-newer', 's-missing'):
     out.setdefault(name, []).append(stops.mark(agent, name, asked[name], engine=engine))
 out['first'] = [stops.mark(agent, 's-two', first, engine=engine), stops.mark(agent, 's-two', first, engine=engine)]
+out['again'] = [stops.mark(agent, 's-again', again, engine=engine), stops.mark(agent, 's-again', again, engine=engine)]
 out['open'] = stops.mark(agent, 's-open', open_turn, engine=engine)
 out['no-store'] = stops.mark('ag-' + 'b' * 32, 's-stopped', asked['s-stopped'], engine=engine)
 out['unknown'] = stops.mark('ag-' + 'c' * 32, 's-stopped', asked['s-stopped'], engine=engine)
@@ -72,7 +82,7 @@ for name, args in (('default', ('default', 's-stopped')), ('session', (agent, 'a
     except ValueError:
         out[name] = 'ValueError'
 conn = sqlite3.connect(str(path))
-out['rows'] = conn.execute("SELECT session_id, role, display_metadata FROM messages ORDER BY id").fetchall()
+out['rows'] = conn.execute("SELECT session_id, role, display_metadata FROM messages WHERE active = 1 ORDER BY id").fetchall()
 out['acquired'] = acquired; out['released'] = released
 print(json.dumps(out))
 `;
@@ -90,6 +100,7 @@ test('the plugin marks a bare boundary on the session\'s tail as its person\'s s
   assert.deepEqual([out.default,out.session,out.empty,out.zero,out.text,out.flag],Array(6).fill('ValueError'));
   // Bound to the stopped Turn by the row it answered: its own boundary is marked, never the later Turn's (#3194 review).
   assert.deepEqual(out.first,[true,false]);
+  assert.deepEqual(out.again,[true,false],'found on the row that holds the message now');
   assert.equal(out.open,false,'a Turn that wrote nothing after its message has no boundary to mark');
   // #3225: an ask that names no row marks nothing, though the session's newest row is a bare boundary: a delayed ask could
   // otherwise take a later Turn's boundary for the stopped one.
@@ -101,6 +112,7 @@ test('the plugin marks a bare boundary on the session\'s tail as its person\'s s
    ['s-newer','user',null],['s-newer','assistant',null],['s-newer','user',null],
    ['s-unbound','user',null],['s-unbound','assistant',null],['s-unbound','user',null],['s-unbound','assistant',null],
    ['s-two','user',null],['s-two','assistant','{"interrupted": true}'],['s-two','user',null],['s-two','assistant',null],
+   ['s-again','user',null],['s-again','user',null],['s-again','user',null],['s-again','assistant','{"interrupted": true}'],['s-again','user',null],['s-again','assistant',null],
    ['s-open','user',null],
   ]);
   assert.deepEqual(out.released,out.acquired,'each shared store borrowed is given back');

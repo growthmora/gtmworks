@@ -1,5 +1,5 @@
 'use client';
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -10,7 +10,8 @@ import { referenceText } from '@/lib/reference-text.mjs';
 import { isRedo, isUndo, undoHistory } from '@/lib/composer-undo.mjs';
 import { completedShortcode } from '@/lib/emoji-shortcodes.mjs';
 import { useAgentAbouts } from '@/app/agent-abouts';
-import { shownName, useAgentRenames } from '@/app/agent-renames';
+import { useCallableAgents, useComposerPlace, type CallableAgent } from '@/app/composer-place';
+import { newId } from '@/lib/new-id';
 import { loadEmojiTable, loadedEmojiTable } from '@/lib/emoji-table';
 import { useReportTyping } from '@/lib/live-runs';
 import { useI18n } from '@/lib/i18n-client';
@@ -31,14 +32,13 @@ import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-ente
 import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, keepSending, readDraft, readDraftFiles, type KeptDraft } from '@/lib/unsent-draft';
 import { commandUses, countCommandUse } from '@/lib/command-notes';
 import { useBoxFloat } from '@/app/floating-box';
+import { signInHref } from '@/app/session-lost';
 import { ChatDropLayer, LinkChatPicker, LinkedChatPreview, LinkedChatTile, useChatLinks, type LinkedChat } from '@/app/conversation/linked-chat';
 import { useChatLinkStore } from '@/app/conversation/linked-chat-row';
 import { QuickHelp } from '@/app/conversation/quick-help';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
 const ConnectApps=lazy(()=>import('./plus-menu-apps'));
-// crypto.randomUUID needs a secure context; an install reached over plain http still gets a v4 id.
-export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;};
 
 // The reference's composer (design-reference: composerHTML): one rounded box with the "+" button, the text, the
 // microphone and the send arrow. The microphone dictates (#160, app/composer-mic.tsx) for the Agent named by `voice`; a
@@ -88,8 +88,9 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // into its emoji as its closing colon is typed (lib/emoji-shortcodes.mjs), and an undo gives the shortcode back.
 // `later`: words given back to the person (a steer let go as Stop is on its way, #1837) go in once the box is free; a
 // suggestion pressed while it sends is left, as ever.
-// `read`: the words in the box now, as a queued message taken in to be edited leaves them aside (#1500).
-export type MessageBoxHandle={insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void,read:()=>string};
+// `read`: the words in the box now, as a queued message taken in to be edited leaves them aside (#1500). `took`: the message on
+// its way was taken, told by a page that leaves for its Conversation without ending the send (#4239): nothing of it is kept.
+export type MessageBoxHandle={insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void,read:()=>string,took:()=>void};
 // design-reference: flySend. On every send, a copy of the arrow starts over the button, in the open dialog that holds
 // the composer or the page, and leaves upward; it is gone 420 milliseconds later and never takes the pointer, the keyboard or a screen
 // reader's attention. With reduced motion there is none.
@@ -109,28 +110,6 @@ function useSendFlights() {
  };
  const drawn=shown.map(({id,host,left,top,width,height})=>createPortal(<span key={id} className="gw send-fly" aria-hidden="true" style={{left,top,width,height}}><ShellIcon name="send"/></span>,host,String(id)));
  return {fly,drawn};
-}
-export type CallableAgent={id:string,connection_id:string,name:string,status?:AgentFaceState};
-const CallableAgents=createContext<CallableAgent[]>([]);
-// Hands down the Agents as the layout drew them: a value made anew with each draw or rename would make React draw every part
-// still streaming in under it a second time, beside the server's hidden copy (#4025, #172).
-export function CallableAgentsProvider({agents,children}:{agents:CallableAgent[],children:ReactNode}) {
- return <CallableAgents value={agents}>{children}</CallableAgents>;
-}
-// A name saved at Settings' own address shows in the "+" menu and the "@" list at once (#3173); a read of the layout
-// replaces these Agents when the next draw lands.
-function useCallableAgents():CallableAgent[] {
- const agents=useContext(CallableAgents); const renamed=useAgentRenames();
- return useMemo(()=>agents.map(agent=>({...agent,name:shownName(renamed,agent.id,agent.name)})),[agents,renamed]);
-}
-// Where the composer is: the Company, whether the reader is its Owner, and who they are (whose unsent message the box
-// keeps, #1478).
-export type ComposerPlace={company:string,owner:boolean,person?:string};
-const Place=createContext<ComposerPlace|null>(null);
-// Read by a made Agent's card too (#2517): its Apps are read for the Company, and taken away only by its Owner.
-export const useComposerPlace=()=>useContext(Place);
-export function ComposerPlaceProvider({place,children}:{place:ComposerPlace|null,children:ReactNode}) {
- return <Place value={place}>{children}</Place>;
 }
 // The Commands "/" offers (design-reference: CMDS), the same list the "+" menu names (#159; lib/composer-mentions.mjs
 // commandList): an Administrator's only, read from the composer's place (#1202).
@@ -312,7 +291,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // An empty field, or a sent one, stops it.
  useReportTyping(!text.trim()||!to?[]:[to]);
  const callable=useCallableAgents();
- const place=useContext(Place);
+ const place=useComposerPlace();
  const commands=commandList({administrator:!!place?.owner});
  // The Agent the words call (#3238), read as the send reads them (lib/composer-mentions.mjs: mentionedAgent), so a new
  // chat can name it in its head line and its box before Send. The words a send takes are reported itself, since an early
@@ -530,7 +509,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // The same text draws nothing new, so the caret is put at its end here.
   if(sentence===text) { const box=field.current; box?.focus(); box?.setSelectionRange(sentence.length,sentence.length); return; }
   put(sentence,sentence.length);
- },read:()=>text}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
+ },read:()=>text,took:()=>{ going.current=null; }}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
  useEffect(()=>{
   if(busy||!insertLater.current.length) return;
   const words=insertLater.current.join('\n'); insertLater.current=[];
@@ -1078,6 +1057,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   {/* A message the Engine could not take stays in the box (#877): the line says why it was not sent, and Try again
      sends it again with the same key, so a Run the Engine did start is the one it replays. */}
   {line&&<p role="alert" className="composer-error" data-outcome={notSent.has(line)?'not-sent':undefined}>{t(line,maxFiles)}
+   {line==='signedOut'&&<> <a className="link-btn" href={signInHref()}>{t('signInAgain')}</a></>}
    {notSent.has(line)&&canSend&&<> <button type="button" className="link-btn" disabled={busy} onClick={()=>void submit()}>{t('conversationSendAgain')}</button></>}</p>}
   {leftOut&&<p role="alert" className="composer-error">{leftOut.text}{leftOut.link&&linksOffered&&<> <button type="button" className="composer-error__link" onClick={event=>{ event.stopPropagation(); setPlusOpen(false); setLinkField(true); }}>{t('attachLinkInstead')}</button></>}</p>}
   {dictation.error&&<p role="alert" className="composer-error">{t(dictation.error)}{dictation.help}</p>}
@@ -1153,7 +1133,7 @@ function AttachedImage({file,remove}:{file:File,remove:()=>void}) {
 // menu into the link field (`linkField`), which Esc or Cancel closes, the focus back on "+".
 function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,insert,link,agent}:{open:boolean,setOpen:(open:boolean)=>void,agents:CallableAgent[],commands:Command[],attach:boolean,anyFile?:boolean,pickFile:()=>void,insert:(text:string)=>void,agent?:string,link?:{open:boolean,agent:string,add:(link:string)=>void,set:(open:boolean)=>void}}) {
  const {t}=useI18n();
- const place=useContext(Place);
+ const place=useComposerPlace();
  const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const items=()=>[...menu.current?.querySelectorAll<HTMLButtonElement>('.menu__item')??[]];
  useEffect(()=>{
@@ -1229,9 +1209,13 @@ export async function postMessage(body:object,path='/api/conversations') {
 // `lost` (#2878, #2946): no answer could be read (none came, or its body was not the route's), so the server may have
 // taken the send; a caller that cannot read the session says it may have gone, never that it did or did not. An
 // accepted send whose body cannot be read still has no failure, as before, for the callers that read the session.
-export async function postMessageAnswer(body:object,path='/api/conversations'):Promise<{failure:string|null,answer:Accepted|null,lost?:true}> {
+export async function postMessageAnswer(body:object,path='/api/conversations'):Promise<PostedAnswer> {
+ return await answerOf(()=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
+}
+export type PostedAnswer={failure:string|null,answer:Accepted|null,lost?:true};
+async function answerOf(ask:()=>Promise<Response>):Promise<PostedAnswer> {
  let response:Response;
- try { response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
+ try { response=await ask(); }
  catch { return {failure:'conversationFailed',answer:null,lost:true}; }
  try {
   if(!response.ok) return {failure:((await response.json()).error as string)||'conversationFailed',answer:null};
@@ -1239,18 +1223,27 @@ export async function postMessageAnswer(body:object,path='/api/conversations'):P
  const answer=await response.json().catch(()=>undefined) as Accepted|null|undefined;
  return answer===undefined?{failure:null,answer:null,lost:true}:{failure:null,answer};
 }
+// A private message sent (#4240): one whose answer was lost is asked again under its send key, which the server answers with
+// the Turn it started, never a second one. With no answer at all the message may be in the chat, and the box says so. A
+// browser off its network sends nothing, so there the message did not go.
+const askedTimes=3, firstAskWait=1000;
+export async function sendAnswered(fields:Record<string,unknown>,files:File[]):Promise<PostedAnswer> {
+ const offline=navigator.onLine===false;
+ for(let asked=1;;asked++) {
+  const said=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
+  if(!said.lost||offline) return said;
+  if(asked>=askedTimes) return said.failure?{...said,failure:'conversationMaybeSent'}:said;
+  await new Promise(resolve=>setTimeout(resolve,firstAskWait*2**(asked-1)));
+ }
+}
 
 // A message that carries images goes as a form, the images themselves beside the fields a text-only send posts (#155):
 // the route refuses what the Engine cannot read before anything is stored. Every other field is the same, and so is the
 // answer: one the Engine took names its Run (#880).
-export async function postMessageWithFilesAnswer(fields:Record<string,unknown>,files:File[],path='/api/conversations'):Promise<{failure:string|null,answer:Accepted|null}> {
+export async function postMessageWithFilesAnswer(fields:Record<string,unknown>,files:File[],path='/api/conversations'):Promise<PostedAnswer> {
  const form=new FormData();
  // A list (a message's links, #1494) goes as one field each.
  for(const [key,value] of Object.entries(fields)) if(Array.isArray(value)) for(const each of value) form.append(key,String(each)); else if(value!==undefined) form.append(key,String(value));
  for(const file of files) form.append('files',file);
- try {
-  const response=await fetch(path,{method:'POST',body:form});
-  if(!response.ok) return {failure:((await response.json()).error as string)||'conversationFailed',answer:null};
-  return {failure:null,answer:await response.json().catch(()=>null) as Accepted|null};
- } catch { return {failure:'conversationFailed',answer:null}; }
+ return await answerOf(()=>fetch(path,{method:'POST',body:form}));
 }

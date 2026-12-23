@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { renameConversation } from '@/app/conversation-archive-actions';
+import { refreshOnceReached } from '@/app/refresh-reached';
 import { toast } from '@/app/toast';
 
 // Renaming one of the person's own Conversations (#881) from any place that lists it (the sidebar's row menu and the
@@ -30,8 +31,10 @@ function RenameDialog({company,chat,done}:{company:string,chat:{id:string,title:
   setSaving(true); setSaid('');
   const answer=await renameConversation(company,chat.id,name).catch(()=>null);
   setSaving(false);
-  if(answer?.state==='invalid') { setSaid(t('conversationRenameInvalid')); return; }
-  if(answer?.state!=='done') { toast(t('conversationRenameRefused'),{icon:'x'}); return; }
+  // No answer came (#4217): the name may be written. The dialog keeps it to save again, and the page behind it is read again.
+  if(!answer) { setSaid(t('conversationRenameUnknown')); refreshOnceReached(()=>router.refresh()); return; }
+  if(answer.state==='invalid') { setSaid(t('conversationRenameInvalid')); return; }
+  if(answer.state!=='done') { toast(t('conversationRenameRefused'),{icon:'x'}); return; }
   saved.current=answer.title; router.refresh(); toast(t('conversationRenamedToast'),{icon:'check'});
   box.current?.close();
  };

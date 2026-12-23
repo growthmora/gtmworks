@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
-import { routePermission } from '@/lib/route-permissions.mjs';
+import { permissionFor, requiredFor, routePermissions } from '@/lib/route-permissions.mjs';
 import { agentFaceStates } from '@/lib/agent-face-states';
 import { refreshCompanyRoutines } from '@/lib/routine-runs.mjs';
 import { heldProjectMarks, refreshProjectMarks } from '@/lib/project-marks.mjs';
@@ -18,6 +18,7 @@ const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'
 // Agent has no state and nothing but the state is told; and, since the Shell is drawn once by the Company's layout (#789),
 // the reader's recent chats (null when that read failed), how many things wait on them, and their team chats with
 // something new (#1028; null when that read failed); and a mark of each such Agent's projects, read behind it (#1692).
+// The reader's Role goes with it, so a page drawn for another is drawn again.
 export async function GET(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
@@ -29,14 +30,14 @@ export async function GET(request:NextRequest) {
   const person=request.nextUrl.searchParams.get('person');
   if(person!==null&&person!==user.id) return reply({error:'readerChanged'},409);
   // A membership read that failed is an error, not "not found" (#776, #777).
-  const allowed=await routePermission(db,'app/api/sidebar/route.ts','GET',company,user.id);
+  const {permission:allowed,role}=await permissionFor(db,requiredFor(routePermissions,'app/api/sidebar/route.ts','GET'),company,user.id);
   if(allowed==='failed') return reply({error:'sidebarUnavailable'},503);
   if(allowed==='refused') return reply({error:'sidebarRefused'},404);
   // The Routines each Agent's profile runs now (#1035): read behind this answer, at most once per 15 seconds, so the poll
   // never waits on the Engine. With nobody polling, nothing calls this and the Engine is asked nothing.
   void refreshCompanyRoutines(company);
   const [faces,chats,waiting,team,writer]=await Promise.all([agentFaceStates(db,company),
-   recentChats(db,company,user.id),approvalQueue(db,company,user.id).then(({waiting})=>waiting,()=>undefined),teamChatMarks(db,company).catch(()=>null),
+   recentChats(db,company,user.id),approvalQueue(db,company,user.id).then(({waiting,available})=>available?waiting:undefined,()=>undefined),teamChatMarks(db,company).catch(()=>null),
    // Projects are shown to a reader who writes Conversations (lib/conversation-projects.mjs, the same check): only their
    // poll asks for the projects' marks or is told them (#1692).
    Promise.resolve(db.rpc('conversation_can_write',{c:company})).then(({data})=>data===true,()=>false)]);
@@ -55,7 +56,7 @@ export async function GET(request:NextRequest) {
   const hidden=watch&&isUuid(watch)&&!(watch in faces.states)
    ?await db.rpc('agent_hidden_from',{c:company,agent:watch}).then(({data,error})=>!error&&data===true,()=>false)
    :false;
-  return reply({agents:faces.states,chats,approvals:waiting,team,projects,hidden} satisfies SidebarNow);
+  return reply({agents:faces.states,chats,approvals:waiting,team,projects,hidden,role:role??undefined} satisfies SidebarNow);
  } catch(error) {
   // A read that failed answers an error (#776): the sidebar keeps the Conversations it shows.
   if(error instanceof ReadFailed) return reply({error:'sidebarUnavailable'},503);

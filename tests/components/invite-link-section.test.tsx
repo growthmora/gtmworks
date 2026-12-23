@@ -28,23 +28,23 @@ test('the form takes a name, a Role without Administrator and the Agents, and sh
  expect([...role.options].map(option => option.value)).toEqual(['manager', 'contributor', 'viewer']);
  expect(role.value).toBe('contributor');
  // Nothing is made without a name.
- await screen.getByRole('button', { name: 'Make the link' }).click();
- await expect.element(screen.getByText('Write the person’s name, so you know whose link it is.')).toBeVisible();
+ await screen.getByRole('button', { name: 'Make link' }).click();
+ await expect.element(screen.getByText('Write the person’s name.')).toBeVisible();
  expect(make).not.toHaveBeenCalled();
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
  await userEvent.selectOptions(role, 'viewer');
  await screen.getByRole('switch', { name: 'SEO' }).click();
  await expect.element(screen.getByRole('switch', { name: 'SEO' })).toHaveAttribute('aria-checked', 'true');
  await expect.element(screen.getByRole('switch', { name: 'Meta Ads' })).toHaveAttribute('aria-checked', 'false');
- await expect.element(screen.getByText('The main agent is shown to everyone.')).toBeVisible();
- await screen.getByRole('button', { name: 'Make the link' }).click();
+ expect(document.body.textContent).not.toContain('main agent is shown');
+ await screen.getByRole('button', { name: 'Make link' }).click();
  expect(make).toHaveBeenCalledWith('Nour Salah', 'viewer', ['a-3']);
  // The link in full, read-only, and the copy button with the focus on it.
  await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
  await expect.poll(() => document.activeElement?.id).toBe('lnk-copy');
- await screen.getByRole('button', { name: 'Copy the link' }).click();
+ await screen.getByRole('button', { name: 'Copy link' }).click();
  expect(copied).toEqual([link]);
- await expect.element(screen.getByText('Link copied. Send it to Nour Salah any way you like.')).toBeVisible();
+ await expect.element(screen.getByText('Link copied. Send it to Nour Salah.')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Copied' })).toBeVisible();
  // Closing it keeps nothing: the link is gone from the page.
  await screen.getByRole('button', { name: 'Done' }).click();
@@ -57,7 +57,7 @@ test('a refused make shows why and keeps the form', async () => {
  const screen = await show();
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'نور');
- await screen.getByRole('button', { name: 'Make the link' }).click();
+ await screen.getByRole('button', { name: 'Make link' }).click();
  await expect.element(screen.getByText('Couldn’t make the link. Try again.')).toBeVisible();
  expect(document.getElementById('lnk-link')).toBeNull();
  await expect.element(screen.getByText('Agents they’ll see')).toBeVisible();
@@ -89,7 +89,7 @@ test(`on a phone the Invite link form's controls reach 44px, and its small contr
  expect(cancel.reach, 'Cancel reaches 44px').toBeGreaterThanOrEqual(44);
  expect(cancel.seen, 'Cancel keeps at least 22px').toBeGreaterThanOrEqual(22);
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
- await screen.getByRole('button', { name: 'Make the link' }).click();
+ await screen.getByRole('button', { name: 'Make link' }).click();
  await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
  for (const control of [document.getElementById('lnk-link')!, document.getElementById('lnk-copy')!, document.querySelector('.inv-sec .dp-label .link-btn')!]) {
   const area = tapArea(control);
@@ -100,7 +100,7 @@ test(`on a phone the Invite link form's controls reach 44px, and its small contr
 
 // #3993: the inviter picks the Agents before making the link, at a phone's 390 and a computer's 1440.
 // #3999: the form offers no email or note field.
-for (const width of [390, 1440]) test(`the Agents choice comes before Make the link at ${width}px, with no email or note field`, async () => {
+for (const width of [390, 1440]) test(`the Agents choice comes before Make link at ${width}px, with no email or note field`, async () => {
  await page.viewport(width, 900);
  const screen = await show();
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
@@ -108,8 +108,8 @@ for (const width of [390, 1440]) test(`the Agents choice comes before Make the l
  expect(document.getElementById('lnk-note')).toBeNull();
  expect(document.querySelector('.inv-sec form input[type="email"], .inv-sec form textarea')).toBeNull();
  const agents = document.querySelector('.inv-agents')!;
- const submit = screen.getByRole('button', { name: 'Make the link' }).element();
- await expect.element(screen.getByRole('button', { name: 'Make the link' })).toBeVisible();
+ const submit = screen.getByRole('button', { name: 'Make link' }).element();
+ await expect.element(screen.getByRole('button', { name: 'Make link' })).toBeVisible();
  expect(agents.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  expect(agents.getBoundingClientRect().bottom).toBeLessThanOrEqual(submit.getBoundingClientRect().top + 1);
 });
@@ -124,12 +124,12 @@ test('a phone that supports the Web Share API offers Share beside Copy, and Copy
  const screen = await show();
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
- await screen.getByRole('button', { name: 'Make the link' }).click();
+ await screen.getByRole('button', { name: 'Make link' }).click();
  await expect.element(screen.getByRole('button', { name: 'Share' })).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'Copy the link' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Copy link' })).toBeVisible();
  await screen.getByRole('button', { name: 'Share' }).click();
  expect(share).toHaveBeenCalledWith({ title: 'Invite link for Nour Salah', url: link });
- await screen.getByRole('button', { name: 'Copy the link' }).click();
+ await screen.getByRole('button', { name: 'Copy link' }).click();
  expect(copied).toEqual([link]);
  for (const id of ['lnk-share', 'lnk-copy']) {
   const area = tapArea(document.getElementById(id)!);
@@ -144,10 +144,10 @@ test('without the Web Share API no Share button is drawn and Copy stays', async 
  const screen = await show();
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
- await screen.getByRole('button', { name: 'Make the link' }).click();
- await expect.element(screen.getByRole('button', { name: 'Copy the link' })).toBeVisible();
+ await screen.getByRole('button', { name: 'Make link' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Copy link' })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Share' })).not.toBeInTheDocument();
- await screen.getByRole('button', { name: 'Copy the link' }).click();
+ await screen.getByRole('button', { name: 'Copy link' }).click();
  expect(copied).toEqual([link]);
 });
 
@@ -160,7 +160,7 @@ test('a made link stays shown when its section is drawn anew in the same place, 
  const screen = await render(drawn('before'));
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
- await screen.getByRole('button', { name: 'Make the link' }).click();
+ await screen.getByRole('button', { name: 'Make link' }).click();
  await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
  const before = document.getElementById('lnk-link');
  // The page's redraw: a new section where the old one was.
@@ -172,7 +172,7 @@ test('a made link stays shown when its section is drawn anew in the same place, 
  // Made again and left: a section drawn afterwards starts closed.
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
- await screen.getByRole('button', { name: 'Make the link' }).click();
+ await screen.getByRole('button', { name: 'Make link' }).click();
  await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
  // Another Company's section drawn in its place takes none of it.
  await screen.rerender(drawn('other', 'co-2'));
@@ -181,7 +181,7 @@ test('a made link stays shown when its section is drawn anew in the same place, 
  await screen.rerender(drawn('back'));
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
- await screen.getByRole('button', { name: 'Make the link' }).click();
+ await screen.getByRole('button', { name: 'Make link' }).click();
  await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
  screen.unmount();
  // The drop waits one task: the next one finds nothing carried.
@@ -198,7 +198,7 @@ test('a section drawn anew keeps the focus on Copy', async () => {
  const screen = await render(drawn('one'));
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
- await screen.getByRole('button', { name: 'Make the link' }).click();
+ await screen.getByRole('button', { name: 'Make link' }).click();
  await expect.poll(() => document.activeElement?.id).toBe('lnk-copy');
  const before = document.getElementById('lnk-copy');
  await screen.rerender(drawn('two'));
@@ -216,7 +216,7 @@ test('a second section drawn beside one still showing a made link shows none', a
  const screen = await render(both(false));
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
- await screen.getByRole('button', { name: 'Make the link' }).click();
+ await screen.getByRole('button', { name: 'Make link' }).click();
  await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
  await screen.rerender(both(true));
  await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);

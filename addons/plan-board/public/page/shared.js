@@ -94,6 +94,24 @@ export const cutShort = answer => Boolean(answer?.[cutMark]);
 export const madeOf = answer => answer?.[cutMark]?.made ?? null;
 /** The Add-on's API, under the gate's address (the page's base). */
 /**
+ * gtmworks's own page around this one (plan-frame.tsx), or null: a write is asked through it (#4226), so one on its way
+ * as the person goes to another page of gtmworks's is still saved, where one asked by this page ends with it.
+ */
+export const frame = (() => { try { const at = window.parent; return at && at !== window && at.location.origin === location.origin ? at : null; } catch { return null; } })();
+/**
+ * A call of the API as `fetch` takes it: its address and what is sent. It says an open page asks, so the gate tells it a
+ * session that ended or could not be checked as that, not as the missing page (lib/plan-board-gate.mjs `openPage`). The
+ * board's own read says nothing: it is the one the page's head asks for beside its scripts, and must match it (#4313).
+ */
+export function requestOf(method, path, body, own, headers) {
+  const file = body instanceof Blob;
+  const asks = method === 'GET' && /^boards\/[^/?]+$/.test(path) ? {} : { 'X-Plan-Board-Open': '1' };
+  return [new URL(`api/${path}`, document.baseURI).href, {
+    method, headers: method === 'GET' ? asks : { ...asks, ...(body ? { 'Content-Type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}), ...(own ? { 'X-Plan-Board-Page': pageId } : {}), ...headers },
+    body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
+  }];
+}
+/**
  * One call of the Add-on's API. A write of the board's queue (`own`) names this page, so its change comes back on the
  * socket marked as the page's own and counted as one on its way; any other write's change comes back as anyone's would.
  * A file goes as its own bytes, its type as the request's: an image put in a description (#1373), or a file attached,
@@ -104,18 +122,17 @@ export const madeOf = answer => answer?.[cutMark]?.made ?? null;
  * made, and no write waits behind it.
  */
 export async function api(method, path, body, own = false, headers = {}) {
-  const file = body instanceof Blob;
   // A write sent and not yet answered (#3074): a page drawn by another Add-on waits for it before it reloads (upgraded.js).
   const writes = method !== 'GET';
   // The board's queue, one write after another (ADR 0064): one the API never answers must not hold the rest for ever.
   const stop = writes && own ? new AbortController() : null;
   const timer = stop && setTimeout(() => stop.abort(), writeLimit);
-  if (writes) writesOut++;
+  if (writes) { writesOut++; toldOfWrites(); }
   try {
-    const answer = await fetch(new URL(`api/${path}`, document.baseURI), {
-      method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}), ...(own ? { 'X-Plan-Board-Page': pageId } : {}), ...headers },
-      body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'same-origin', signal: stop?.signal,
-    });
+    const [url, init] = requestOf(method, path, body, own, headers);
+    const asked = (writes && frame ? frame : globalThis).fetch(url, { ...init, signal: stop?.signal });
+    if (stop) sent = asked;
+    const answer = await asked;
     const read = await answer.json().catch(error => {
       // Headers answered and the body cut short, by the limit or by the network (#3613, a 201 whose JSON never ended): a
       // write of the board's queue so answered is lost all the same, as it may have been saved, and its queue reads the
@@ -132,11 +149,17 @@ export async function api(method, path, body, own = false, headers = {}) {
     // A write the limit let go may still have been saved, so its caller reads the board again, as after a refusal.
     if (stop?.signal.aborted && !error?.lost) throw lost(error);
     throw error;
-  } finally { clearTimeout(timer); if (writes) writesOut--; }
+  } finally { clearTimeout(timer); if (writes) { writesOut--; toldOfWrites(); } }
 }
 let writesOut = 0;
+/** The queue's write sent last, answered or not: what is handed over as the page is left waits for it (leaving.js). */
+let sent = null;
+export const lastSent = () => sent;
 /** Whether a write the page sent is not answered yet. */
 export const writing = () => writesOut > 0;
+let toldOfWrites = () => {};
+/** Work run each time a write is sent or answered (leaving.js). @param {() => void} work */
+export const onWrites = work => { toldOfWrites = work; };
 /** An element with its attributes and children; text is always set as text. */
 export function el(tag, attributes = {}, ...children) {
   const made = document.createElement(tag);
@@ -239,7 +262,9 @@ const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descr
   promptMissing: 'promptMissing', planMissing: 'planMissing', tooManyLists: 'tooManyLists', tooManyCards: 'tooManyCards',
   // Voting's settings and Report abuse (#2449, #2450).
   voteRefused: 'voteRefused', reportReasonInvalid: 'reportReasonInvalid',
-  nothingToUndo: 'nothingToUndo', nothingToRedo: 'nothingToRedo', nothingToRepeat: 'nothingToRepeat' };
+  nothingToUndo: 'nothingToUndo', nothingToRedo: 'nothingToRedo', nothingToRepeat: 'nothingToRepeat',
+  // The session ended while the page was open: nothing of it goes, and it is saved once they sign in again.
+  signedOut: 'signedOutHere' };
 /**
  * What a person who may not change the board does next, from one place (#3702, design-reference-layout GW.editRefusal,
  * CRITIQUE Fix 7 and 10): a closed board is reopened by an Admin; a Company Viewer reads; a Member of the Company whom

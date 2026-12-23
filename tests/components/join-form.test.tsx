@@ -6,6 +6,8 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
 
+vi.mock('next/navigation',()=>({useRouter:()=>({push:()=>{}}),usePathname:()=>'/join'}));
+
 // #950, #952: the link's page offers making an account and, for a Person who has one, signing in. A failed signed-in join
 // comes back in sign-in mode, so its error sits under the sign-in form and never under the new-account one.
 const secret='a'.repeat(64);
@@ -70,9 +72,39 @@ test('a refused link names no inviter, Role or Agents', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 410, json: async () => ({}) })));
  window.location.hash=`#code=${secret}`;
  const screen=await show();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('This invite link can’t be used any more. Ask your Administrator for a new one.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('This link no longer works. Ask your Administrator for a new one.');
  // The page is no dead end for someone who already has an account (#4086).
  await expect.element(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/sign-in');
  await expect.element(screen.getByText(/invited you/)).not.toBeInTheDocument();
  await expect.element(screen.getByText(/Agents you’ll see/)).not.toBeInTheDocument();
+});
+
+// A dropped connection says nothing of the link: its holder was told that it could not be used any more, and asked their
+// Administrator for another while it was still open.
+for(const [why,answer] of [['the connection dropped',()=>Promise.reject(new TypeError('Failed to fetch'))],['the server could not answer',async()=>({ok:false,status:500})]] as const)
+ test(`a link that could not be checked because ${why} is never called used, and is asked again`, async () => {
+  vi.stubGlobal('fetch',vi.fn(answer));
+  window.location.hash=`#code=${secret}`;
+  const screen=await show();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent('Couldn’t check this link. Check your connection and try again.');
+  open();
+  await screen.getByRole('button',{name:'Try again'}).click();
+  await expect.element(screen.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
+ });
+
+test('a refused link is still called used, with the way back to sign in', async () => {
+ vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:410})));
+ window.location.hash=`#code=${secret}`;
+ const screen=await show();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('This link no longer works. Ask your Administrator for a new one.');
+ await expect.element(screen.getByRole('link',{name:'Back to sign in'})).toBeVisible();
+});
+
+test('one already a Member has their Company to open, and a way out for another Person whose link it is', async () => {
+ open({member:true});
+ window.location.hash=`#code=${secret}`;
+ const screen=await show();
+ await expect.element(screen.getByRole('status')).toHaveTextContent('You’re already a Member of this Company. Your Role and Agents stay as they are.');
+ await expect.element(screen.getByRole('link',{name:'Home'})).toHaveAttribute('href','/');
+ await expect.element(screen.getByRole('button',{name:'Log out'})).toBeVisible();
 });

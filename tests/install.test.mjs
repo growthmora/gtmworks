@@ -10,6 +10,7 @@ import { checkSettings } from '../lib/settings.mjs';
 import { supabaseSettings } from '../lib/supabase-settings.mjs';
 import { createServerClient, createBrowserClient } from '@supabase/ssr';
 import { installJob } from './install-job.mjs';
+import { archiveReadArm, archiveReadHere } from './archive-read.mjs';
 // The helper image the installer runs, pinned by its digest (#3186): the stand-ins below match the run by it.
 const alpineImage=readFileSync('scripts/install.sh','utf8').match(/^alpine_image=(\S+)$/m)[1];
 // A source checkout names its owner in lib/repository.json (#1217), which the installer reads for a source update.
@@ -771,6 +772,21 @@ test('the install job updates two Companies to a release pinning another Engine 
  assert.ok(lines.findIndex(line=>line.includes(': > engines-before'))<update,run);
 });
 
+// #4490: before that release, the area updates to one that differs only in the pages and reads every Engine, sandbox and
+// helper by id and start time, then to one that changes the plugin.
+test('the install job proves a pages-only update leaves every Engine, work sandbox and helper running, and a changed plugin or sandbox does not', () => {
+ const run=installJob().steps.find(step=>step.env?.INSTALL_REF).run;
+ const start=run.indexOf('\nengines_update() {'),area=run.slice(start,run.indexOf('\n}\n\n# one-line:',start));
+ const at=text=>{ const index=area.indexOf(text); assert.ok(index>0,text); return index; };
+ const order=["second_company install.sh || fail 'company add before the update'",'agents_containers > agents-before',"fail 'update to the release that changes only the pages'",
+  'diff agents-before agents-after ||',"fail 'update to the release that changes the plugin'","fail 'update to the release that changes the work sandbox'",': > engines-before',"sh install.sh update || fail 'update every Company Engine'"].map(at);
+ assert.deepEqual(order,[...order].sort((a,b)=>a-b));
+ assert.ok(run.includes("docker inspect -f '{{.Name}} {{.Id}} {{.State.StartedAt}}' \"$name\" \"gtmworks-sandbox-$slug\" \"gtmworks-exit-$slug\" \"gtmworks-screen-driver-$slug\""));
+ // Both releases pin the one work sandbox image, as two releases with the same source do; the third changes it alone.
+ for(const release of ['"$pages" release-pages','"$plugin" release-plugin']) at(`node scripts/release-assets.mjs ${release} "$sandbox" "$plan_board"`);
+ at('node scripts/release-assets.mjs "$plugin" release-sandbox "$changed_sandbox" "$plan_board"');
+});
+
 // The update check runs in the installed web container after the update (#385): it reads the Company's sign-in through
 // the product's own reader and runs a Conversation on the adopted Engine. It prints only the proof's named fields.
 test('the update check reads the sign-in and the Agent memory through the product, and prints no key', () => {
@@ -1187,6 +1203,7 @@ import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync,
 import { spawnSync } from 'node:child_process';
 const args=process.argv.slice(2),cwd=process.cwd(),root=cwd+'/volumes';
 appendFileSync(cwd+'/commands',JSON.stringify(args)+'\\n');
+${archiveReadHere}
 if(args.includes('{{.State.Health.Status}}')) { console.log('healthy'); process.exit(0); }
 // The containers a backup holds (#3079): docker pause and unpause, kept in ./paused, one a line.
 const paused=()=>existsSync(cwd+'/paused')?readFileSync(cwd+'/paused','utf8').split('\\n').filter(Boolean):[];
@@ -1275,7 +1292,7 @@ if(args[0]==='compose') {
   if(process.env.FAIL_EXTRACTION==='1') process.exit(9);
  }
  // The compressing helper reads the staging volume alone.
- if(command[0]==='sh'&&String(command[2]).includes('tar -czf')) assert.ok(args.includes('gtmworks-install-backup:/staging:ro'),'the archive is compressed from the staging volume');
+ if(command[0]==='sh'&&String(command[2]).includes('tar -czf')&&!variables.SINCE) assert.ok(args.includes('gtmworks-install-backup:/staging:ro'),'the archive is compressed from the staging volume');
  mkdirSync(root+'/tmp',{recursive:true});
  const mapped=command.map(arg=>arg==='/' ? root : arg
   .replaceAll('/tmp/',root+'/tmp/')
@@ -1289,6 +1306,11 @@ if(args[0]==='compose') {
   .replaceAll('-C / ','-C '+root+' ')
   .replaceAll('cd /\\n','cd '+root+'\\n'));
  // BusyBox's sh sets pipefail; the host's sh may be dash, which does not, so the helpers run in bash here.
+ // What the updater saves before it puts a kept backup back (#4451): SAVE_FULL is a disk that fills while it writes.
+ if(variables.SINCE) {
+  assert.equal(readFileSync(cwd+'/stopped','utf8'),'yes','every writer is stopped before the files are read');
+  if(process.env.SAVE_FULL==='1') { console.log('half an archive'); process.exit(1); }
+ }
  const child=spawnSync(mapped[0]==='sh'?'bash':mapped[0],mapped.slice(1),{stdio:'inherit',env:{...process.env,...variables}});
  process.exit(child.status ?? 1);
 }
@@ -1391,6 +1413,48 @@ exit $status
  assert.equal(read('var/lib/postgresql/data/saved'),'row written at the boundary');
  assert.ok(!entries.includes('work/first/co-first/gone.md'),'a file removed before the hold is not archived');
  assert.ok(!entries.includes('var/lib/postgresql/data/postmaster.pid'),'the database\'s postmaster.pid is not archived');
+ // What was written since that backup is saved before the updater puts it back (#4451): what a person and the Agents
+ // wrote in Storage, an Engine's volume and a work folder, each whole, with every file of a database one of whose files
+ // changed, and without what a backup leaves out or what nobody touched.
+ const volume=path=>join(directory,'volumes',path);
+ for(const [file,text] of [['notes.db','the database'],['notes.db-shm','index'],['still.db','untouched']]) writeFileSync(join(volume(firstVolume),'agents',file),text);
+ spawnSync('sleep',['1.1']);
+ const since=String(Math.floor(Date.now()/1000));
+ writeFileSync(join(volume(paths[2]),'upload'),'uploaded since');
+ writeFileSync(join(volume(firstVolume),'agents/notes.db-wal'),'written since');
+ writeFileSync(join(volume(firstVolume),'cache/uv/later'),'rebuilt by the Engine');
+ writeFileSync(join(volume('gtmworks-folder-first'),'co-first/brief.md'),'changed since the backup');
+ writeFileSync(join(volume('gtmworks-folder-first'),'co-first/a name with spaces.md'),'new since the backup');
+ writeFileSync(join(volume('gtmworks-folder-first'),'co-first/.cache/later.bin'),'cache');
+ writeFileSync(join(volume(paths[0]),'later'),'the database is saved by its own dump');
+ // A disk that fills keeps no half archive, and what was stopped starts again.
+ const full=spawnSync('sh',['scripts/install.sh','save-since',since,'backups/files.tgz'],{cwd:directory,env:{...env,SAVE_FULL:'1',GTMWORKS_ENGINE_WAIT:'1'},encoding:'utf8'});
+ assert.equal(full.status,1,full.stdout+full.stderr);
+ assert.match(full.stderr,/Could not save the files written since the backup/);
+ assert.equal(existsSync(join(directory,'backups/files.tgz')),false);
+ writeFileSync(join(directory,'commands'),'');
+ const save=run('save-since',since,'backups/files.tgz');
+ assert.equal(save.status,0,save.stderr);
+ assert.equal(statSync(join(directory,'backups/files.tgz')).mode & 0o777,0o600);
+ const savedFiles=spawnSync('tar',['-tzf',join(directory,'backups/files.tgz')],{encoding:'utf8'}).stdout.trimEnd().split('\n').sort();
+ assert.deepEqual(savedFiles.filter(name=>!/\/brief(-again)?\.md$/.test(name)),['engines/first/agents/notes.db','engines/first/agents/notes.db-shm','engines/first/agents/notes.db-wal','var/lib/storage/upload','work/first/co-first/a name with spaces.md']);
+ mkdirSync(join(directory,'saved'));
+ assert.equal(spawnSync('tar',['-xzf',join(directory,'backups/files.tgz'),'-C',join(directory,'saved')]).status,0);
+ assert.equal(readFileSync(join(directory,'saved/work/first/co-first/brief.md'),'utf8'),'changed since the backup');
+ // Everything stays stopped for the restore that follows, so nothing is written between the two.
+ const saving=readFileSync(join(directory,'commands'),'utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
+ assert.ok(saving.some(command=>command[0]==='stop'&&command.includes('gtmworks-engine-first')&&command.includes('gtmworks-sandbox-first')));
+ assert.ok(!saving.some(command=>command.includes('start')||command.includes('up')),JSON.stringify(saving));
+ // An archive that is there already is never written over, and a moment that is none is refused, before anything stops.
+ writeFileSync(join(directory,'commands'),'');
+ for(const args of [[since,'backups/files.tgz'],['yesterday','backups/other.tgz'],[since]]) assert.match(run('save-since',...args).stderr,/Usage: .*save-since/);
+ assert.ok(!readFileSync(join(directory,'commands'),'utf8').includes('"stop"'));
+ // Nothing written since leaves no archive.
+ const none=run('save-since',String(Number(since)+3600),'backups/none.tgz');
+ assert.equal(none.status,0,none.stderr);
+ assert.match(none.stdout,/^No file was written since the backup\.$/m);
+ assert.equal(existsSync(join(directory,'backups/none.tgz')),false);
+ rmSync(join(directory,'backups/files.tgz')); rmSync(join(volume(paths[0]),'later')); rmSync(join(volume(paths[2]),'upload'));
  rmSync(join(directory,'volumes/var/lib/postgresql/data/postmaster.pid'));
  for(const path of paths) {
   rmSync(join(directory,'volumes',path,'saved'));
@@ -1464,17 +1528,15 @@ test('restore refuses an archive it cannot fully restore before it changes anyth
  writeFileSync(join(directory,'backup.tgz'),'backup');
  // The archive's own entries; every case is checked before the installer stops, clears or extracts anything.
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
-printf '%s\\n' "$*" >> "$COMMANDS"
+printf '%s\\n' "$*" | head -n 1 >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
- *'tar -tzf'*) printf '%s\\n' "$ARCHIVE_ENTRIES";;
- *'tar -tvzf'*) printf '%s\\n' "\${ARCHIVE_LISTING:-drwxr-xr-x root/root 0 var/lib/storage/}";;
- *'tar -xOzf'*'.engines/'*) printf 'ENGINE_KEY=%s\\n' "\${ARCHIVE_ENGINE_KEY:-${'a'.repeat(64)}}";;
- *'tar -xOzf'*'engines.list'*) printf '%s\\n' "\${ARCHIVE_MANIFEST:-}";;
+${archiveReadArm({entries:`printf '%s\\n' "$ARCHIVE_ENTRIES"`,listing:`printf '%s\\n' "\${ARCHIVE_LISTING:-drwxr-xr-x root/root 0 var/lib/storage/}"`,
+ manifest:`printf '%s\\n' "\${ARCHIVE_MANIFEST:-}"`,engine:`printf 'ENGINE_KEY=%s\\n' "\${ARCHIVE_ENGINE_KEY:-${'a'.repeat(64)}}"`})}
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  *'exec -T db psql'*) echo t;;
@@ -1488,11 +1550,10 @@ esac
    commands:readFileSync(commands,'utf8'),file:readFileSync(join(directory,'.env.install'),'utf8')};
  };
  const base='var/lib/postgresql/data/\netc/postgresql-custom/\nvar/lib/storage/\n.env.install';
- const read=['run --rm -v '+join(directory,'.install-lock')+':/backup:ro '+alpineImage+' tar -tzf /backup/backup.tgz',
-  'run --rm -v '+join(directory,'.install-lock')+':/backup:ro '+alpineImage+' tar -tvzf /backup/backup.tgz'];
+ const read=['run --rm -i -v '+join(directory,'.install-lock/checked')+':/checked '+alpineImage+' sh -ec'];
  // Nothing changed: the archive was read and refused, and no volume, container or setting was touched.
- const refusedBefore=(refused,label,extra=[])=>{
-  assert.deepEqual(refused.commands.trimEnd().split('\n'),['ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=hermes',...read,...extra],label);
+ const refusedBefore=(refused,label)=>{
+  assert.deepEqual(refused.commands.trimEnd().split('\n'),['ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=hermes',...read],label);
   assert.equal(refused.file,'original-private-key',label);
  };
  for(const [label,entries] of [
@@ -1524,7 +1585,7 @@ esac
   const refused=run(`${entries}\nengines.list`,{manifest});
   assert.equal(refused.status,1,`${label}: ${refused.stderr}`);
   assert.match(refused.stderr,/The backup does not hold an Engine for every Company\./,label);
-  refusedBefore(refused,label,['run --rm -v '+join(directory,'.install-lock')+':/backup:ro '+alpineImage+' tar -xOzf /backup/backup.tgz engines.list']);
+  refusedBefore(refused,label);
  }
  // A symbolic or hard link member is refused with the unsafe-path check before anything stops or changes (#378, C15).
  for(const [label,listing] of [
@@ -1587,6 +1648,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 const args=process.argv.slice(2),cwd=process.cwd(),root=cwd+'/volumes';
 appendFileSync(cwd+'/commands',JSON.stringify(args)+'\\n');
+${archiveReadHere}
 if(args.includes('{{.State.Health.Status}}')) { console.log('healthy'); process.exit(0); }
 if(args.some(arg=>String(arg).includes('/data/ssh/id_ed25519'))) { console.log('client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost'); process.exit(0); }
 // Nothing Docker is restarting: the backup holds what runs (#3079).
@@ -1657,6 +1719,7 @@ test('an archive made before Hermes data was included restores, says what it lac
  import { spawnSync } from 'node:child_process';
  const args=process.argv.slice(2),cwd=process.cwd(),root=cwd+'/volumes';
  appendFileSync(cwd+'/commands',JSON.stringify(args)+'\\n');
+${archiveReadHere}
 if(args.includes('{{.State.Health.Status}}')) { console.log('healthy'); process.exit(0); }
 if(args.some(arg=>String(arg).includes('/data/ssh/id_ed25519'))) { console.log('client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost'); process.exit(0); }
  // Nothing Docker is restarting: the backup holds what runs (#3079).
@@ -1730,7 +1793,7 @@ case "$*" in
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
- *'tar -tzf'*) printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install;;
+${archiveReadArm({entries:"printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install"})}
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  *'exec -T db psql'*) echo f;;
@@ -2359,7 +2422,7 @@ case "$*" in
   file=; previous=; all="$*"
   for argument do [ "$previous" = --env-file ] && file=$argument; previous=$argument; done
   if [ -z "$file" ]; then exec node "$INSTALL_ENV" \${all##*install-env.mjs }; fi
-  exec env -i PATH="$PATH" sh -c 'set -a; case "$1" in /*) . "$1";; *) . "./$1";; esac; set +a; shift; exec node "$@"' sh "$file" "$INSTALL_ENV" \${all##*install-env.mjs };;
+  exec env -i PATH="$PATH" node --env-file="$file" "$INSTALL_ENV" \${all##*install-env.mjs };;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  *'exec -T db psql'*) cat > /dev/null;;
@@ -2411,6 +2474,7 @@ test('an update the updater runs reports each Engine it started of all of them, 
 engine_names() { printf 'first\\nsecond-company\\nthird\\n'; }
 first_engine_up() { :; }
 engine_start() { [ "$1" != "\${FAILS:-}" ]; }
+no_engine_changes() { return 1; }
 engine_project() { printf 'gtmworks-engine-%s' "$1"; }
 engine_network_of() { echo "net-$1"; }
 join_engine_network() { :; }
@@ -2904,10 +2968,8 @@ case "$*" in
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
-  *'tar -tzf'*) printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install .engines/first/.env;;
-  *'tar -tvzf'*) printf 'drwxr-xr-x root/root 0 var/lib/storage/\\n';;
-  *'tar -xOzf'*'.env.install'*) printf 'KEYS=kept\\n';;
-  *'tar -xOzf'*'.engines/'*) printf 'ENGINE_KEY=%s\\n' "${'a1'.repeat(32)}";;
+${archiveReadArm({entries:"printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install .engines/first/.env",
+ env:'echo KEYS=kept',engine:`echo ENGINE_KEY=${'a1'.repeat(32)}`})}
   *'ps -aq --filter name=^gtmworks-engine-'*) [ -z "\${PS_FAILS:-}" ] || exit 1; echo engine-id;;
   *'inspect -f {{.State.Running}}'*) [ -z "\${INSPECT_FAILS:-}" ] || exit 1
    # STILL_KILLING reads true that many times, then false: a container Docker is still killing when its stop returns.
@@ -2974,7 +3036,7 @@ case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
-  *'tar -tzf'*) keep=; for argument do [ "$previous" = -tzf ] && keep=$argument; previous=$argument; done; [ -z "\${LIST_FAIL:-}" ] || exit 7; printf '%s\\n' "$ARCHIVE_ENTRIES";;
+${archiveReadArm({entries:`[ -z "\${LIST_FAIL:-}" ] || exit 7; printf '%s\\n' "$ARCHIVE_ENTRIES"`})}
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  *'exec -T db psql'*) echo t;;
@@ -3001,7 +3063,80 @@ echo 'cp: cannot copy' >&2; exit 8
  assert.equal(uncopied.status,1,uncopied.stdout);
  assert.match(uncopied.stderr,/^Could not read the backup\.$/m);
  assert.equal(uncopied.file,'original-private-key');
- assert.doesNotMatch(uncopied.commands,/tar -tzf|stop|--volumes-from/);
+ assert.doesNotMatch(uncopied.commands,/:\/checked |stop|--volumes-from/);
+});
+
+// A gzip archive has no index, so each question asked of it apart reads it from start to end: with three Engines the
+// check read a 5 GB archive six times and copied it once (#4340). It asks everything in one pass, however many Engines
+// the archive holds, and what that pass takes out is each Engine's own file. The tools are the host's own on a real archive.
+test('the backup check reads the whole archive once, however many Engines it holds', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-check-once-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder));
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ // The one helper is run for real, and any other run of the helper image is counted too: a line each.
+ writeFileSync(join(directory,'bin/docker'),`#!/usr/bin/env node
+import { appendFileSync } from 'node:fs';
+const args=process.argv.slice(2);
+if(args.includes('${alpineImage}')) appendFileSync('reads','read\\n');
+${archiveReadHere}
+`,{mode:0o755});
+ const pack=(name,engines,change=()=>{})=>{
+  const tree=join(directory,name);
+  for(const folder of ['var/lib/postgresql/data','etc/postgresql-custom','var/lib/storage']) mkdirSync(join(tree,folder),{recursive:true});
+  writeFileSync(join(tree,'.env.install'),'KEYS=kept\n');
+  writeFileSync(join(tree,'engines.list'),engines.join('\n')+'\n');
+  for(const engine of engines) {
+   for(const folder of ['engines','work','.engines']) mkdirSync(join(tree,folder,engine),{recursive:true});
+   writeFileSync(join(tree,'.engines',engine,'.env'),`ENGINE_KEY=${'a1'.repeat(32)}\nSANDBOX_DISK=10g\n`);
+  }
+  change(tree);
+  const archive=join(directory,`${name}.tgz`);
+  const made=spawnSync('tar',['-czf',archive,'-C',tree,'.env.install','engines.list','.engines','engines','work','var/lib/postgresql/data','etc/postgresql-custom','var/lib/storage'],{encoding:'utf8'});
+  assert.equal(made.status,0,made.stderr);
+  return archive;
+ };
+ const run=archive=>{
+  writeFileSync(join(directory,'reads'),'');
+  const result=spawnSync('sh',['scripts/install.sh','check-restore',archive],{cwd:directory,env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`},encoding:'utf8'});
+  return {...result,reads:readFileSync(join(directory,'reads'),'utf8').split('\n').filter(Boolean).length};
+ };
+ const three=['first','second','third'];
+ for(const [name,engines] of [['three',three],['one',['first']]]) {
+  const whole=run(pack(name,engines));
+  assert.equal(whole.status,0,whole.stderr);
+  assert.equal(whole.stdout,'The backup can be restored.\n');
+  assert.equal(whole.reads,1,`an archive of ${engines.length} Engines is read once`);
+ }
+ // Each Engine is judged by its own file, which one pass over them all must not mix.
+ const badKey=run(pack('bad-key',three,tree=>writeFileSync(join(tree,'.engines/second/.env'),'ENGINE_KEY=short\n')));
+ assert.equal(badKey.status,1);
+ assert.equal(badKey.stderr,"The backup's Engine second has no usable key.\n");
+ const badLimits=run(pack('bad-limits',three,tree=>writeFileSync(join(tree,'.engines/third/.env'),`ENGINE_KEY=${'a1'.repeat(32)}\nSANDBOX_DISK=all of it\n`)));
+ assert.equal(badLimits.status,1);
+ assert.match(badLimits.stderr,/^The backup's Engine third names sandbox limits that are not usable\.$/m);
+ // A key that is a link is refused as every link is, and what it points at is never read.
+ writeFileSync(join(directory,'outside'),`ENGINE_KEY=${'b2'.repeat(32)}\n`);
+ const linked=run(pack('linked',three,tree=>{ rmSync(join(tree,'.engines/second/.env')); symlinkSync(join(directory,'outside'),join(tree,'.engines/second/.env')); }));
+ assert.equal(linked.status,1);
+ assert.match(linked.stderr,/^Unsafe backup path\. The first refused entry: l.* \.engines\/second\/\.env -> /m);
+ // An archive whose members cannot all be unpacked is still refused in the listing's own words: here the settings are a
+ // link and a folder at once.
+ const twice=pack('twice',three,tree=>{ mkdirSync(join(tree,'settings')); writeFileSync(join(tree,'settings/x'),'x'); });
+ const unpacked=join(directory,'twice');
+ rmSync(join(unpacked,'.env.install')); symlinkSync(join(directory,'outside'),join(unpacked,'.env.install'));
+ const remade=spawnSync('tar',['-czf',twice,'-C',unpacked,'.env.install','--transform=s#^settings#.env.install#','settings','engines.list','.engines','engines','work','var/lib/postgresql/data','etc/postgresql-custom','var/lib/storage'],{encoding:'utf8'});
+ assert.equal(remade.status,0,remade.stderr);
+ const both=run(twice);
+ assert.equal(both.status,1);
+ assert.match(both.stderr,/^Unsafe backup path\. The first refused entry: l.* \.env\.install -> /m);
+ // An archive cut short is unreadable, never a small one.
+ const cut=join(directory,'cut.tgz'),complete=readFileSync(join(directory,'three.tgz'));
+ writeFileSync(cut,complete.subarray(0,complete.length-20));
+ const unread=run(cut);
+ assert.equal(unread.status,1);
+ assert.match(unread.stderr,/^Could not read the backup\.$/m);
+ assert.equal(existsSync(join(directory,'.install-lock')),false);
 });
 
 // The Engines a backup names come from the install's own records, so a read that fails must stop the backup before it
@@ -3081,11 +3216,8 @@ case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
-  *'tar -tzf'*) printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install engines/first/ engines/first/data .engines/first/.env engines.list;;
- *'tar -tvzf'*) printf 'drwxr-xr-x root/root 0 var/lib/storage/\\n';;
- *'tar -xOzf'*'.env.install'*) printf '%s\\n' "$ARCHIVE_ENV";;
- *'tar -xOzf'*'engines.list'*) printf '%s\\n' first;;
- *'tar -xOzf'*'.engines/'*) printf 'ENGINE_KEY=%s\\n' "${'a1'.repeat(32)}";;
+${archiveReadArm({entries:"printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install engines/first/ engines/first/data .engines/first/.env engines.list",
+ env:`printf '%s\\n' "$ARCHIVE_ENV"`,manifest:'echo first',engine:`echo ENGINE_KEY=${'a1'.repeat(32)}`})}
  *'select e.address from public.company_engines'*) printf '%s\\n' \${RESTORED_ENGINES:-http://gtmworks-engine-first:8642};;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
@@ -3257,10 +3389,7 @@ case "$*" in
   *'select name from gtmworks_install.schema_migrations'*) printf '%s\\n' \${APPLIED:-};;
   *'from public.company_engines'*) echo http://gtmworks-engine-first:8642;;
   *'tar -czf'*) echo archive;;
-  *'tar -tzf /backup/backup.tgz'*) cat "$ENTRIES";;
-  *'tar -tvzf /backup/backup.tgz'*) sed 's/^/-rw-r--r-- 0\\/0 0 2026-12-03 00:00 /' "$ENTRIES";;
-  *'tar -xOzf /backup/backup.tgz engines.list'*) echo first;;
-  *'tar -xOzf /backup/backup.tgz .engines/first/.env'*) echo 'ENGINE_KEY=${key}';;
+${archiveReadArm({entries:'cat "$ENTRIES"',manifest:'echo first',engine:`echo ENGINE_KEY=${key}`})}
   *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
   *'moved main agents'*) echo 0;; *'moved main companies'*) ;;
   *'count(*) from public.companies'*) echo 1;;
@@ -3286,7 +3415,7 @@ esac
  assert.match(updated.stdout,new RegExp(`^Backup: ${directory}/backups/${archives()[0].replaceAll('.','\\.')}\\nThe backup passed its check\\.$`,'m'));
  // A copy while it serves, the writers held still for the second copy, the archive compressed once they run again.
  const order=['volume create gtmworks-install-backup','BACKUP_PASS=live','pause db-container','pause storage-container','pause engine-container',
-  'pause sandbox-container','BACKUP_PASS=held','unpause db-container','unpause sandbox-container','tar -czf','tar -tzf /backup/backup.tgz','--single-transaction'];
+  'pause sandbox-container','BACKUP_PASS=held','unpause db-container','unpause sandbox-container','tar -czf',':/checked ','--single-transaction'];
  const at=order.map(step=>updated.ran.indexOf(step.startsWith('pause ')||step.startsWith('unpause ')?`\n${step}\n`:step));
  assert.ok(at.every((index,i)=>index>=0&&(i===0||index>at[i-1])),`${order.join(' < ')}\n${updated.ran}`);
  // Nothing is stopped, started, brought up or recreated before the migrations, and nothing is left held.

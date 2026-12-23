@@ -25,10 +25,24 @@ own `patch_session_model_config`, on the store the Engine's registry shares with
 as stops.py writes): the dashboard's maintenance write is refused while the gateway runs. Only a child whose row says a sub-agent made it and that carries no `_delegate_from`, on
 the walk from the Conversation's session, is touched; the Engine's resume then lands where `tip` does.
 
-This module needs no web framework: `tip`, `page` and `unmarked` are given the Engine's store and SQL, so they are tested
+The side panel (#4434) asks a third thing of the same walk: whether each of its Conversations ended with a question to its
+person, and the Agent's last words. The Engine's session list gives a session's first message and never its last, so
+`last_words` reads one row a session, the newest message of the Agent's, by the Engine's own index on (session_id, id).
+
+A message keeps its `message_uid` for its life, and its row number only until the Engine writes the session's rows again
+(#4477): a compaction or a repair in the middle of a Turn (hermes_state_messages.py `replace_messages`) leaves the old row
+inactive and writes the message on a new one, with the same uid. The Engine's socket names a message by its row alone, so
+`rows_now` says, of rows gtmworks was told, each one's uid and the row that holds that message now.
+
+A file a message names is opened by the message's number (#4414), however long ago it was written: `find` answers the message
+that has it, and how many are newer, in one answer, where the pages of `page` were walked over HTTP and only the newest
+1,000 messages were.
+
+This module needs no web framework: `tip`, `page`, `find`, `last_words`, `rows_now` and `unmarked` are given the Engine's store and SQL, so they are tested
 alone."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 
@@ -118,6 +132,145 @@ def page(db, session_id: str, *, offset: int, limit: int, include_compacted: boo
         landed = tip(conn, session_id, chain_step, child_step, chain_cap)
     return landed, db.get_messages(landed, limit=limit, offset=offset, latest=True,
                                    include_compacted=include_compacted, include_ancestors=True)
+
+
+# How far under the number asked a message's own may be: a message to several Agents is drawn as one line for each, numbered
+# from its own number up (lib/team-chat.ts agentLines).
+MOST_BELOW = 49
+
+
+def number(message_id, message_uid) -> int:
+    """The number gtmworks draws a stored message under, and names its files by (lib/team-chat.ts, lib/conversation-messages.ts
+    `idOf`): the first ten hex digits of the SHA-1 of its uid, or of its row when it has none."""
+    return int(hashlib.sha1(str(message_id if message_uid is None else message_uid).encode()).hexdigest()[:10], 16)
+
+
+def find(db, session_id: str, *, message=None, below: int = 0, row=None, sql=None):
+    """The session the read lands on (`page`), and each message a page shows that has this number (`message`, or up to `below`
+    under it) or is this row (`row`), newest first, with how many messages are newer than it. Rows of one message that a page
+    shows apart (a tool's answer the Engine pruned, beside its original) share a number. None when the store holds no session of
+    exactly this id."""
+    if not isinstance(session_id, str) or not SESSION.match(session_id):
+        raise ValueError("a stored session is named")
+    if (message is None) == (row is None):
+        raise ValueError("a message is named by its number or by its row")
+    if not 0 <= below <= MOST_BELOW:
+        raise ValueError(f"at most {MOST_BELOW} under the number")
+    if db.get_session(session_id) is None:
+        return None
+
+    def named(message_id, message_uid):
+        return message_id == row if message is None else 0 <= message - number(message_id, message_uid) <= below
+
+    chain_step, child_step, chain_cap = sql or engine_sql()
+    with db._read_ctx() as conn:
+        landed = tip(conn, session_id, chain_step, child_step, chain_cap)
+    # The rows alone say whether there is one, before any message is read.
+    sessions = db._resume_lineage_ids(landed)
+    with db._read_ctx() as conn:
+        matching = sum(1 for each in conn.execute(
+            f"SELECT id, message_uid FROM messages WHERE session_id IN ({','.join('?' * len(sessions))}) "
+            "AND (active = 1 OR compacted = 1)", sessions) if named(each[0], each[1]))
+    found = []
+    offset = 0
+    # The Engine reads a compressed session's lineage whole for any page of it, so it is asked for once.
+    size = MOST if len(sessions) == 1 else None
+    while matching:
+        read = db.get_messages(landed, limit=size, offset=offset, latest=True, include_compacted=True, include_ancestors=True)
+        found += [(offset + at, each) for at, each in enumerate(reversed(read)) if named(each["id"], each.get("message_uid"))]
+        offset += len(read)
+        if size is None or len(read) < size or len(found) >= matching:
+            break
+    return landed, found
+
+
+# How many sessions one ask names (a side panel lists far fewer), and how much of the last message is told.
+MOST_ASKED = 200
+EXCERPT = 400
+# What may stand after a question mark that ends a message: space, a closing quote or bracket, bold or italics.
+AFTER_QUESTION = "\"'”’»)*_"
+# The newest message of the Agent's in a session, and whether the person wrote after it. What the Engine writes as the
+# person's (a changed model, a finished process, a nudge, a compaction's summary) is no answer. The `+` keeps SQLite on the
+# index of (session_id, id), whose order this is: by the one of (session_id, active, timestamp) it would read and sort the
+# whole session.
+LAST = """SELECT m.content, m.display_kind, EXISTS(
+  SELECT 1 FROM messages AS later WHERE later.session_id = m.session_id AND later.id > m.id AND +later.active = 1
+    AND later.role = 'user' AND COALESCE(later.display_kind, '') IN ('', 'steer', 'skill_invocation')
+    AND COALESCE(later.content, '') NOT LIKE '[CONTEXT COMPACTION%'
+) FROM messages AS m WHERE m.session_id = ? AND +m.active = 1 AND m.role = 'assistant' AND COALESCE(m.content, '') != ''
+  AND COALESCE(m.display_kind, '') != 'hidden' ORDER BY m.id DESC LIMIT 1"""
+
+
+def _text(content) -> str:
+    """A message's own words: its text parts when it is made of parts."""
+    if isinstance(content, list):
+        return "".join(part["text"] for part in content if isinstance(part, dict) and isinstance(part.get("text"), str))
+    return content if isinstance(content, str) else ""
+
+
+# A file the Agent hands with its message is a line of its own (ADR 0028), drawn as the file and not as its words.
+HANDED = re.compile(r"^[ \t]*MEDIA:.*$", re.MULTILINE)
+
+
+def _asks(text: str) -> bool:
+    text = HANDED.sub("", text)
+    end = len(text)
+    while end and (text[end - 1].isspace() or text[end - 1] in AFTER_QUESTION):
+        end -= 1
+    return end > 0 and text[end - 1] in "?؟"
+
+
+def last_words(db, sessions, *, sql=None) -> dict:
+    """Of each session named, whether its Agent's newest message ends with a question its person has not answered (`asks`),
+    and the opening of that message (`words`), read where the session's next Turn would be written. A session the store does
+    not hold is left out. A failed Turn's boundary asks nothing: its line is the Engine's own."""
+    if not isinstance(sessions, list) or len(sessions) > MOST_ASKED:
+        raise ValueError(f"at most {MOST_ASKED} sessions are named")
+    if not all(isinstance(one, str) and SESSION.match(one) for one in sessions):
+        raise ValueError("stored sessions are named")
+    chain_step, child_step, chain_cap = sql or engine_sql()
+    told = {}
+    with db._read_ctx() as conn:
+        for session_id in dict.fromkeys(sessions):
+            if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone() is None:
+                continue
+            row = conn.execute(LAST, (tip(conn, session_id, chain_step, child_step, chain_cap),)).fetchone()
+            text = "" if row is None or row[1] == "failed_turn" else _text(db._decode_content(row[0]))
+            told[session_id] = {"asks": _asks(text) and not row[2], "words": text.strip()[:EXCERPT]}
+    return told
+
+
+# How many rows one ask names: a Conversation's Turns that are still followed are a few.
+MOST_ROWS = 50
+UID = "SELECT message_uid FROM messages WHERE id = ?"
+# The one active row of a message in a session, by the Engine's own index on (session_id, message_uid).
+NOW = "SELECT id FROM messages WHERE session_id = ? AND message_uid = ? AND active = 1 ORDER BY id DESC LIMIT 1"
+
+
+def rows_now(db, session_id: str, rows, *, sql=None):
+    """Of each row named, the `uid` of the message written on it and the `row` that holds that message now where the
+    session's next Turn would be written: another number once the Engine wrote the session's rows again, null once a cut took
+    the message. A row the store does not hold, or one with no uid, is left out. None when the store holds no session of
+    exactly this id."""
+    if not isinstance(session_id, str) or not SESSION.match(session_id):
+        raise ValueError("a stored session is named")
+    if not isinstance(rows, list) or not 0 < len(rows) <= MOST_ROWS:
+        raise ValueError(f"1 to {MOST_ROWS} rows are named")
+    if any(isinstance(row, bool) or not isinstance(row, int) or row <= 0 for row in rows):
+        raise ValueError("a row is a positive whole number")
+    chain_step, child_step, chain_cap = sql or engine_sql()
+    with db._read_ctx() as conn:
+        if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone() is None:
+            return None
+        landed = tip(conn, session_id, chain_step, child_step, chain_cap)
+        told = {}
+        for row in dict.fromkeys(rows):
+            held = conn.execute(UID, (row,)).fetchone()
+            if held is None or not held[0]:
+                continue
+            now = conn.execute(NOW, (landed, held[0])).fetchone()
+            told[str(row)] = {"uid": held[0], "row": None if now is None else now[0]}
+    return told
 
 
 # The sub-agent children of one session, with their model_config, read whole so the mark is looked for in Python: the

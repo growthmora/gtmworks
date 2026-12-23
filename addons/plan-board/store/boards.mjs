@@ -42,6 +42,21 @@ export async function boardMade(db,by,name,visibility,more={}) {
  return row;
 }
 
+/**
+ * The people a board already names, who are not its members, as its read tells a Guest (#4452): on its cards, its
+ * checklists' items or its votes, or named by a card's description or a rule, while they read the board. They are part of the
+ * board, so a Guest reads their names there; nobody else of the Company is named to them. Its comments and its activity
+ * name their own people. @param {import('./frame.mjs').Connection} db @param {Asker} by @param {string} board
+ * @param {string[]} voters those the cards' read shows the Guest (rows.mjs votersRead) @returns {Promise<Array<{id:string,name:string,photo?:true}>>}
+ */
+const namedOn=async(db,by,board,voters)=>(await db.query(`select p.person_id as id,p.name,p.photo is not null as photo from plan_board.people p where p.company_id=$1 and ${readsBoard}
+  and not exists(select 1 from plan_board.members o where o.board_id=$2 and o.person_id=p.person_id)
+  and (p.person_id=any($3::uuid[]) or exists(select 1 from plan_board.card_members x where x.board_id=$2 and x.person_id=p.person_id)
+   or exists(select 1 from plan_board.checklist_items x where x.board_id=$2 and x.person_id=p.person_id)
+   or exists(select 1 from plan_board.cards x where x.board_id=$2 and strpos(lower(x.description),'](mention:'||p.person_id||')')>0)
+   or exists(select 1 from plan_board.rules x where x.board_id=$2 and strpos(x.trigger::text||x.actions::text,p.person_id::text)>0))
+  order by p.name,p.person_id`,[by.company,board,voters])).map(({photo,...one})=>photo?{...one,photo:true}:one);
+
 /** @param {StoreFrame} frame */
 export const boardsStore=({inCompany,watchers})=>({
   /**
@@ -179,8 +194,11 @@ export const boardsStore=({inCompany,watchers})=>({
    // The Plan cards the asker watches (#1376), and the board's members, whom a comment mentions.
    const watched=new Set(by.person?(await db.query('select card_id from plan_board.card_watchers where board_id=$1 and person_id=$2',[board.id,by.person])).map(row=>row.card_id):[]);
    const members=(await db.query('select person_id from plan_board.members where board_id=$1 order by added_at,person_id',[board.id])).map(row=>row.person_id);
+   // Whether the asker has AI acts on it they have not decided (acts.mjs `actsOn`): their page reads those next and
+   // is not settled until it has drawn (#4483).
    const [mine]=await db.query(`select exists(select 1 from plan_board.board_stars where board_id=$1 and person_id=$2::uuid) as starred,
     exists(select 1 from plan_board.board_watchers where board_id=$1 and person_id=$2::uuid) as watching,
+    exists(select 1 from plan_board.agent_acts where board_id=$1 and person_id=$2::uuid and decided_at is null) as acts,
     (select p.name from plan_board.people p where p.person_id=$3 and p.company_id=$4) as "madeByName"`,[board.id,by.person||null,access.madeBy,by.company]);
    // The view the person last left the board in (#1387).
    const view=await viewOf(db,by,board.id);
@@ -188,16 +206,20 @@ export const boardsStore=({inCompany,watchers})=>({
    // Its labels in the order they were made, and the people a card's members are picked from: those who read the board
    // (#1372), and the Agents that are its members (#3421), each marked as one with its face's colour; a person with a photo
    // is marked so (#3420), and the page draws it from gtmworks's photo route. A visitor is shown only the names of the people already on its cards.
+   // A Guest picks from the board's own members alone (#4452): an open board is read by the whole Company, whose people are
+   // not theirs to know. Those the board already names (`named`) come beside them, to be drawn and never offered.
    const labels=await db.query(`select ${labelColumns} from plan_board.labels where board_id=$1 order by created_at,id`,[board.id]);
    const people=by.role==='visitor'
     ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
       join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id and ${memberReads('c')}) order by p.name,p.person_id`,[by.company,board.id])
     :await db.query(`select p.person_id as id,p.name,p.photo is not null as photo,null as agent,null as colour from plan_board.people p where p.company_id=$1 and ${readsBoard}
+      ${by.role===guest?'and exists(select 1 from plan_board.members o where o.board_id=$2 and o.person_id=p.person_id)':''}
       union all select g.agent_id,g.name,false,true,g.colour from plan_board.members m join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$1 where m.board_id=$2
       order by 2,1`,[by.company,board.id]).then(rows=>rows.map(({agent,colour,photo,...one})=>agent?{...one,agent:true,colour}:photo?{...one,photo:true}:one));
+   const named=by.role===guest?await namedOn(db,by,board.id,[...cards,...archivedCards].flatMap(card=>card.voters)):null;
    return {...board,visibility,features,fields,background,template:access.template,templateCategory:access.templateCategory,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
-    you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},members:by.role==='visitor'?[]:members,
-    lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,lastChange:last};
+    you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access),...mine.acts&&{acts:true}},members:by.role==='visitor'?[]:members,
+    lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,...named&&{named},lastChange:last};
   },{snapshot:true}),
   /**
    * The id of a board's newest activity entry, 0 for none, as `contents` reads its `lastChange`: what a board's socket

@@ -1,7 +1,8 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { openSearchBox } from '@/app/command-search';
 import { ShellBell } from '@/app/shell-bell';
+import { writesAre } from '@/app/session-lost';
 import '@/app/shell.css';
 import './plan-frame.css';
 
@@ -28,8 +29,24 @@ const cardAt=(path:string)=>/^\/c\//.test(path);
 /** Whether the page inside draws an open card: a card gone since its link was made draws none at its address, and a card closed
  * by the board itself (deleted elsewhere) leaves the address as it was. A Table cell's editor is no card. */
 const showsCard=(at:Window)=>Boolean(at.document.querySelector('.card-backdrop:not([hidden]) > .card-back:not(.cell-host)'));
-export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloBell}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean},soloBell?:{slug:string,plan:string}}) {
+// What the page inside had changed and not saved yet as it was left (#4226, the Add-on's leaving.js): its writes that
+// waited their turn, sent here in their order once the one on its way is answered. The person goes on using gtmworks
+// meanwhile; closing the tab before they are saved asks first.
+let saving=0;
+const stay=(event:BeforeUnloadEvent)=>event.preventDefault();
+async function saveRest(event:Event) {
+ const {after,writes}=(event as CustomEvent<{after:Promise<Response>|null,writes:{url:string,init:RequestInit}[]}>).detail;
+ if(!saving++) window.addEventListener('beforeunload',stay);
+ try {
+  await after?.catch(()=>{});
+  for(const {url,init} of writes) { const answer=await fetch(url,init).catch(()=>null); await answer?.body?.cancel().catch(()=>{}); }
+ } finally { if(!--saving) window.removeEventListener('beforeunload',stay); }
+}
+export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloBell}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean},soloBell?:{slug:string,plan:string,person:string}}) {
  const inside=useRef<HTMLIFrameElement>(null);
+ // A Guest's page has no Shell to say whom it was drawn for (app/sidebar-live.tsx), and the board's writes go through this page.
+ const guest=soloBell?.person;
+ useLayoutEffect(()=>guest?writesAre(guest):undefined,[guest]);
  // Whether the page inside draws the Work page's one head row, with the Work page's tabs in it (#3702, #3704): every page
  // of a person's does, so on a computer gtmworks's own head row is not drawn above it (app/shell/frame.css). Until it has
  // loaded the frame takes that it will.
@@ -97,6 +114,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   window.addEventListener('planboard:settings',pass);
   // The page inside asks for gtmworks's search box (#3702): ⌘K, or `/` on a board, whose own top bar is not drawn here.
   window.addEventListener('planboard:search',openSearchBox);
+  // Kept once this frame is gone: the page inside hands over what it has not saved as it goes, which may be after.
+  window.addEventListener('planboard:left',saveRest);
   // A mark in gtmworks's bell (or Inbox) updates the board's card-front counts too (#4131).
   const notes=(()=>{ try { inside.current?.contentWindow?.dispatchEvent(new Event('inbox:read')); } catch { /* not ready */ } });
   window.addEventListener('inbox:read',notes);

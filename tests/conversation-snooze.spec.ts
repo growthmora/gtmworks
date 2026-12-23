@@ -76,18 +76,19 @@ test('a person snoozes a Conversation from the row menu, sees it under Snoozed a
   };
   await expect.poll(() => keptUntil(seeded['Launch plan'].id)).toBe(laterToday);
 
-  // It leaves the panel's groups for the Snoozed fold at the end, where Unsnooze is.
-  await expect(rowOf(page, 'Launch plan').locator('xpath=ancestor::details[contains(@class,"thread-group--snoozed")]')).toHaveCount(1);
-  await expect(sidebar(page).locator('#sb-recent .thread-group--snoozed summary')).toHaveText('Snoozed · 1');
-  await expect(sidebar(page).locator('#sb-recent .thread-group:not(.thread-group--snoozed)')).toContainText(['Budget notes']);
-  await expect(sidebar(page).locator('#sb-recent .thread-group:not(.thread-group--snoozed)')).not.toContainText(['Launch plan']);
-  await sidebar(page).locator('#sb-recent .thread-group--snoozed summary').click();
+  // It leaves the panel's groups for the Snoozed group at the end, folded, where Unsnooze is.
+  const snoozedHead = sidebar(page).getByRole('button', { name: 'Snoozed 1', exact: true });
+  await expect(snoozedHead).toHaveAttribute('aria-expanded', 'false');
+  await expect(sidebar(page).locator('#sb-recent .thread-group:not([data-group="snoozed"])')).toContainText(['Budget notes']);
+  await expect(sidebar(page).locator('#sb-recent .thread-group:not([data-group="snoozed"])')).not.toContainText(['Launch plan']);
+  await snoozedHead.click();
+  await expect(rowOf(page, 'Launch plan').locator('xpath=ancestor::div[@data-group="snoozed"]')).toHaveCount(1);
   const snoozedRow = rowOf(page, 'Launch plan');
   await expect(snoozedRow).toBeVisible();
   await snoozedRow.hover();
   await snoozedRow.getByRole('button', { name: 'Unsnooze', exact: true }).click();
   await expect.poll(() => keptUntil(seeded['Launch plan'].id)).toBeNull();
-  await expect(sidebar(page).locator('#sb-recent .thread-group--snoozed')).toHaveCount(0);
+  await expect(sidebar(page).locator('#sb-recent .thread-group[data-group="snoozed"]')).toHaveCount(0);
   await expect(rowOf(page, 'Launch plan')).toHaveCount(1);
 
   // The right-click menu offers the same snooze; a picked date and time two minutes ahead is set on the row.
@@ -97,15 +98,15 @@ test('a person snoozes a Conversation from the row menu, sees it under Snoozed a
   await pickedDialog.getByRole('button', { name: 'Snooze', exact: true }).click();
   await expect(pickedDialog).toHaveCount(0);
   await expect.poll(() => keptUntil(seeded['Budget notes'].id)).toBe(picked.toISOString());
-  await expect(sidebar(page).locator('#sb-recent .thread-group--snoozed summary')).toHaveText('Snoozed · 1');
-  await expect(rowOf(page, 'Budget notes').locator('xpath=ancestor::details[contains(@class,"thread-group--snoozed")]')).toHaveCount(1);
+  await expect(snoozedHead).toHaveAttribute('aria-expanded', 'true');
+  await expect(rowOf(page, 'Budget notes').locator('xpath=ancestor::div[@data-group="snoozed"]')).toHaveCount(1);
 
   // The test moves the server's clock past the picked time and reloads: it comes back at the top, unread.
   await moveServerClockOn(4 * 60000);
   await page.reload();
   await openNavigation(page);
-  await expect(sidebar(page).locator('#sb-recent .thread-group--snoozed')).toHaveCount(0, { timeout: 20000 });
-  const groups = sidebar(page).locator('#sb-recent .thread-group:not(.thread-group--snoozed)');
+  await expect(sidebar(page).locator('#sb-recent .thread-group[data-group="snoozed"]')).toHaveCount(0, { timeout: 20000 });
+  const groups = sidebar(page).locator('#sb-recent .thread-group:not([data-group="snoozed"])');
   await expect(groups.first().locator('.thread-row').first()).toContainText('Budget notes');
   await expect(groups.first().locator('.thread-row').first().locator('a.thread-item')).toHaveClass(/is-unread/);
  } finally {

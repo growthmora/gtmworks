@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { routeAllowed } from '@/lib/route-permissions.mjs';
+import { routePermission } from '@/lib/route-permissions.mjs';
 import { stopTeamChat } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
@@ -14,7 +14,7 @@ const refuse=(error:string,status:number)=>reply({error},status);
 export async function POST(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return refuse('teamChatNotFound',401);
+  if(!user) return refuse('signedOut',401);
   // A page of another site cannot stop a Member's Turn in their name (as every write route here).
   if(crossSiteWrite(request.headers)) return refuse('teamChatNotAllowed',403);
   let body: unknown; try { body=await request.json(); } catch { return refuse('teamChatStopFailed',400); }
@@ -22,7 +22,10 @@ export async function POST(request:NextRequest) {
   const {company: asked,agent: of}=body as Record<string,unknown>;
   if(!isUuid(asked)||!isUuid(of)) return refuse('teamChatStopFailed',400);
   const company=asked, agent=of;
-  if(!await routeAllowed(db,'app/api/team-chat-stop/route.ts','POST',company,user.id)) return refuse('teamChatNotAllowed',403);
+  // Signed out, refused and could not be checked are three answers (#4225): a Role that could not be read refuses nobody.
+  const allowed=await routePermission(db,'app/api/team-chat-stop/route.ts','POST',company,user.id);
+  if(allowed==='failed') return refuse('teamChatStopFailed',503);
+  if(allowed!=='allowed') return refuse('teamChatNotAllowed',403);
   const stopped=await stopTeamChat(db,{company,agent,person:user.id});
   if(stopped.state==='notFound') return refuse('teamChatNotFound',404);
   if(stopped.state==='notAllowed') return refuse('teamChatNotAllowed',403);

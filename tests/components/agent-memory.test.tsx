@@ -54,11 +54,10 @@ test('an Agent with no notes shows the empty state, naming the Agent', async () 
  expect(screen.container.querySelectorAll('.mem-note')).toHaveLength(0);
 });
 
-test('the main Agent says its memory still holds what the company’s agents remembered before each got a profile (#121)', async () => {
- const screen = await drawn({ main: true });
- await expect.element(screen.getByText('This is the main agent. Its memory also holds what the company’s agents remembered before each agent got its own profile.')).toBeVisible();
+test('the main Agent carries no extra memory line (#121, #4089)', async () => {
+ const main = await drawn({ main: true });
  const other = await drawn({ main: false });
- expect(other.container.textContent).not.toContain('This is the main agent.');
+ for (const view of [main, other]) expect(view.container.textContent).not.toContain('This is the main agent.');
 });
 
 test('only the Owner is offered Reset memory, and it asks first: Cancel sends nothing', async () => {
@@ -343,8 +342,8 @@ test('Escape in a filled search empties it as Clear search does and stops there,
 
 test('the intro names the Agent, and offers the edit line only to the Owner, who may both edit and forget a note', async () => {
  const reader = await drawn({ notes: three });
- await expect.element(reader.getByText(/Notes it comes back to on every job/)).toBeVisible();
- expect(reader.container.textContent).toContain('Ads is one agent for the whole company with one memory, so what anyone teaches it, it remembers for everyone.');
+ await expect.element(reader.getByText(/Notes it keeps for every job/)).toBeVisible();
+ expect(reader.container.textContent).toContain('One Agent serves the whole Company, so its memory is shared.');
  expect(reader.container.textContent).not.toContain('You can edit or delete anything.');
  // A Manager edits a note but cannot delete one: the line promises both, so it is not drawn for them.
  const manager = await drawn({ notes: three, canEdit: true });
@@ -389,4 +388,23 @@ test('the Memory tab shows its skeleton, then the notes; a failed read is its ow
   await expect.poll(() => failed.container.querySelector('.panel-empty')?.textContent).toBeTruthy();
   expect(failed.container.querySelector('.sk')).toBeNull();
  } finally { failing.mockRestore(); }
+});
+
+// #4222: a note the Agent changed since the page was read keeps its old id here, so every try on it is refused until the notes
+// are read again.
+test('a note refused as changed is read again once its editor closes, never under the words being typed; forgotten, at once', async () => {
+ const reread = vi.fn();
+ vi.stubGlobal('fetch', responder({ error: 'agentMemoryStale' }, 409));
+ const screen = await drawn({ canEdit: true, canForget: true, reread });
+ await screen.getByRole('button', { name: /^Edit: Prefers short/ }).click();
+ await screen.getByRole('textbox', { name: 'Edit note' }).fill('Prefers very short subject lines.');
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.element(screen.getByText('This note changed since you opened it. Close the editor and try again.')).toBeVisible();
+ expect(reread).not.toHaveBeenCalled();
+ await expect.element(screen.getByRole('textbox', { name: 'Edit note' })).toHaveValue('Prefers very short subject lines.');
+ await screen.getByRole('button', { name: 'Cancel' }).click();
+ expect(reread).toHaveBeenCalledTimes(1);
+ await screen.getByRole('button', { name: /^Forget this: Omar works/ }).click();
+ window.dispatchEvent(new Event('pagehide'));
+ await expect.poll(() => reread.mock.calls.length).toBe(2);
 });

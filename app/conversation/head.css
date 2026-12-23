@@ -24,8 +24,10 @@
 .gw .chat__start { position: relative; flex: none; }
 .gw .chat__start .more-menu { position: relative; }
 .gw .chat__start .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; width: max-content; max-width: calc(100vw - 32px); }
-/* The head's end (HeadPill's corner): a Project's folder and idea, the wake word's ear, the chat's menu. */
+/* The head's end (HeadPill's corner): a Project's folder and idea, the wake word's ear, the chat's menu and the button
+   that opens its details. Its panel icon is mirrored to the side the details sit on. */
 .gw .chat__end { margin-inline-start: auto; flex: none; display: flex; align-items: center; gap: 4px; }
+.gw .dp-toggle .gw-icon { transform: scaleX(-1); }
 /* Icon-only buttons are a fixed circle; the Team chat's pen says "Private" beside its icon, so its words set its width. */
 .gw .chat__top .circle-btn:not(.head-pen) { width: 32px; height: 32px; }
 .gw .chat__top .circle-btn { background: transparent; box-shadow: none; }
@@ -33,6 +35,8 @@
 @media (max-width: 767px) {
   .gw .chat__top .circle-btn:not(.head-pen) { width: 44px; height: 44px; }
   .gw .chat__top .head-pen { height: 44px; }
+  /* The title that opens the details is pressed, so it takes a finger's height as the buttons beside it do (#4171). */
+  .gw .chat__top button.head-pill { height: 44px; }
   .gw .chat__sub { display: none; }
 }
 /* The chat's Card on the board, in the bar's end corner (#144; design-reference: .chat__corner, .corner-pill) */

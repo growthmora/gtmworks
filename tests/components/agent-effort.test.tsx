@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { AgentEffort } from '@/app/settings-agent-effort';
 import { AgentSaveBar } from '@/app/settings-agent-form';
@@ -39,20 +39,13 @@ test('the control lists the Engine\'s eight levels and no other, the reference\'
  for(const [index,label] of [en.settingsEffortNone,en.settingsEffortMinimal,en.settingsEffortLow,en.settingsEffortMedium,en.settingsEffortHigh,en.settingsEffortXhigh,en.settingsEffortMax,en.settingsEffortUltra].entries())
   await expect.element(radios.nth(index)).toHaveTextContent(label);
  await expect.element(screen.getByRole('radio',{name:en.settingsEffortMedium})).toHaveAttribute('aria-checked','true');
- await expect.poll(()=>document.getElementById('set-effort-hint')?.textContent).toBe(en.settingsEffortMediumHint);
 });
 
-test('the line follows the chosen level for the four the reference words; the other four have none',async()=>{
+test('the choice carries no explanation line under it',async()=>{
  const screen=await effortPage();
- const hint=()=>document.getElementById('set-effort-hint')?.textContent??'';
- for(const [label,line] of [[en.settingsEffortLow,en.settingsEffortLowHint],[en.settingsEffortHigh,en.settingsEffortHighHint],[en.settingsEffortMax,en.settingsEffortMaxHint],[en.settingsEffortMedium,en.settingsEffortMediumHint]]) {
+ for(const label of [en.settingsEffortNone,en.settingsEffortMinimal,en.settingsEffortLow,en.settingsEffortMedium,en.settingsEffortHigh,en.settingsEffortXhigh,en.settingsEffortMax,en.settingsEffortUltra]) {
   await screen.getByRole('radio',{name:label}).click();
-  await expect.poll(hint).toBe(line);
-  await expect.element(screen.getByRole('radio',{name:label})).toHaveAttribute('aria-checked','true');
- }
- for(const label of [en.settingsEffortNone,en.settingsEffortMinimal,en.settingsEffortXhigh,en.settingsEffortUltra]) {
-  await screen.getByRole('radio',{name:label}).click();
-  await expect.poll(hint).toBe('');
+  expect(document.getElementById('set-effort-hint')).toBeNull();
   await expect.element(screen.getByRole('radio',{name:label})).toHaveAttribute('aria-checked','true');
  }
 });
@@ -63,7 +56,7 @@ test('the arrow keys move the choice: right is forward, left is back',async()=>{
  await userEvent.keyboard('{ArrowRight}');
  await expect.element(screen.getByRole('radio',{name:en.settingsEffortHigh})).toHaveAttribute('aria-checked','true');
  await expect.element(screen.getByRole('radio',{name:en.settingsEffortHigh})).toHaveFocus();
- await expect.poll(()=>document.getElementById('set-effort-hint')?.textContent).toBe(en.settingsEffortHighHint);
+ expect(document.getElementById('set-effort-hint')).toBeNull();
  await userEvent.keyboard('{ArrowLeft}');
  await expect.element(screen.getByRole('radio',{name:en.settingsEffortMedium})).toHaveAttribute('aria-checked','true');
  await userEvent.keyboard('{ArrowRight}');
@@ -95,5 +88,18 @@ test('the chosen level joins the page draft and is saved with the bar in one req
  expect(sent[0].url).toBe('/api/agent-page');
  expect(sent[0].body.changes).toEqual({effort:'high'});
  await expect.poll(()=>document.getElementById('dp-savebar')?.hidden).toBe(true);
- await expect.poll(()=>document.getElementById('set-effort-hint')?.textContent).toBe(en.settingsEffortHighHint);
+ expect(document.getElementById('set-effort-hint')).toBeNull();
+});
+
+// #4182: eight levels in one row were 37px wide each on a phone, their words broken over two lines.
+test('on a phone each level is a finger\'s 44px each way, its words on one line and none over another',async()=>{
+ await page.viewport(390,844);
+ try {
+  await render(<div className="gw"><div className="ag-page"><AgentEffort agent={`ag-effort-${++count}`} effort="medium" editable/></div></div>);
+  await expect.poll(()=>document.querySelectorAll('[role=radio]').length).toBe(8);
+  const boxes=[...document.querySelectorAll('[role=radio]')].map(level=>level.getBoundingClientRect());
+  for(const {width,height} of boxes) { expect(width).toBeGreaterThanOrEqual(44); expect(Math.round(height)).toBe(44); }
+  expect(new Set(boxes.map(({top})=>Math.round(top))).size,'two rows').toBe(2);
+  for(const [at,one] of boxes.entries()) for(const other of boxes.slice(at+1)) expect(one.right<=other.left||one.bottom<=other.top,'one beside or above the next').toBe(true);
+ } finally { await page.viewport(1280,720); }
 });

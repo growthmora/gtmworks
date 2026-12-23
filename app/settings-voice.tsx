@@ -72,7 +72,7 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  const saveWords=()=>{ if(vocabulary===null) return; void change({prompt:vocabulary}); setVocabulary(null); };
  const row=(id:string,title:string,hint:string,control:ReactNode,tip?:string)=><li className="panel-row" id={`vc-${id}-row`}>
   <span className="panel-row__text"><span className="panel-row__t"><span id={`vc-${id}-t`}>{title}</span>{tip&&<InfoTip about={title} id={`vc-${id}-tip`}>{tip}</InfoTip>}</span>
-   <span className="panel-row__d" id={`vc-${id}-d`}>{hint}</span></span>{control}</li>;
+   {(id==='live'||id==='engine')&&<span className="panel-row__d" id={`vc-${id}-d`}>{hint}</span>}</span>{control}</li>;
  const shown=(value:string)=><span className="panel-row__meta"><bdi>{value}</bdi></span>;
  const busy=saved.saving||undefined;
  let body;
@@ -81,26 +81,26 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  else if(!keys.length) body=<div className="panel-card"><p className="panel-empty" id="vc-none"><span>{t('settingsVoiceNoProvider')}</span> {owner&&<a className="link-btn" href={settingsHref(slug,'models')}>{t('settingsVoiceAddKey')}</a>}</p></div>;
  else body=<ul className="panel-card vc-card" aria-busy={busy}>
   {row('provider',t('settingsVoiceProvider'),t('settingsVoiceProviderD'),owner
-   ?<select className="set-input vsel" id="vc-provider" value={current.provider??''} aria-labelledby="vc-provider-t" aria-describedby="vc-provider-d" onChange={event=>choose(event.target.value as Provider)}>
+   ?<select className="set-input vsel" id="vc-provider" value={current.provider??''} aria-labelledby="vc-provider-t" onChange={event=>choose(event.target.value as Provider)}>
      {!current.provider&&<option value="">—</option>}
      {keys.map(id=><option key={id} value={id}>{providerNames[id]}</option>)}</select>
    :shown(current.provider?providerNames[current.provider]:'—'))}
   {current.provider&&current.models&&current.models.length>0&&row('model',t('settingsVoiceModel'),t('settingsVoiceModelD'),owner
-   ?<select className="set-input vsel" id="vc-model" dir="ltr" value={current.model??''} aria-labelledby="vc-model-t" aria-describedby="vc-model-d" onChange={event=>change({model:event.target.value})}>
+   ?<select className="set-input vsel" id="vc-model" dir="ltr" value={current.model??''} aria-labelledby="vc-model-t" onChange={event=>change({model:event.target.value})}>
      {current.models.map(model=><option key={model} value={model}>{model}</option>)}</select>
    :<span className="panel-row__meta"><bdi dir="ltr">{current.model}</bdi></span>)}
   {current.provider&&current.language!==null&&row('language',t('settingsVoiceLanguage'),t('settingsVoiceLanguageD'),owner
-   ?<select className="set-input vsel" id="vc-language" value={current.language} aria-labelledby="vc-language-t" aria-describedby="vc-language-d" onChange={event=>change({language:event.target.value})}>
+   ?<select className="set-input vsel" id="vc-language" value={current.language} aria-labelledby="vc-language-t" onChange={event=>change({language:event.target.value})}>
      {(current.languages??[]).map(value=><option key={value||'automatic'} value={value}>{languageLabel(value)}</option>)}
      {!(current.languages??[]).includes(current.language)&&<option value={current.language}>{languageLabel(current.language)}</option>}</select>
    :shown(languageLabel(current.language)))}
   {current.provider&&row('vocabulary',t('settingsVoiceVocabulary'),t('settingsVoiceVocabularyD'),owner
-   ?<span className="vc-words"><input className="set-input vc-input" id="vc-vocabulary" dir="auto" value={words} aria-labelledby="vc-vocabulary-t" aria-describedby="vc-vocabulary-d"
+   ?<span className="vc-words"><input className="set-input vc-input" id="vc-vocabulary" dir="auto" value={words} aria-labelledby="vc-vocabulary-t"
       onChange={event=>setVocabulary(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') saveWords(); }}/>
      {vocabulary!==null&&vocabulary!==current.prompt&&<button type="button" className="btn btn--primary btn--sm" id="vc-vocabulary-save" onClick={saveWords}>{t('settingsSave')}</button>}</span>
    :shown(current.prompt||'—'),t('settingsVoiceVocabularyTip'))}
   {current.provider&&row('trim',t('settingsVoiceTrim'),t('settingsVoiceTrimD'),owner
-   ?<button type="button" className="switch" role="switch" id="vc-trim" aria-checked={current.trimSilence!==false} aria-labelledby="vc-trim-t" aria-describedby="vc-trim-d" onClick={()=>change({trimSilence:current.trimSilence===false})}/>
+   ?<button type="button" className="switch" role="switch" id="vc-trim" aria-checked={current.trimSilence!==false} aria-labelledby="vc-trim-t" onClick={()=>change({trimSilence:current.trimSilence===false})}/>
    :shown(t(current.trimSilence===false?'settingsVoiceTrimOff':'settingsVoiceTrimOn')))}
  </ul>;
  // Live voice conversations with GPT-Live (#1496): the Administrator's switch, off until turned on, as it is billed by the
@@ -111,7 +111,7 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  const live=read.data&&<section className="dp-sec" aria-labelledby="vc-live-l"><Label id="vc-live-l">{t('settingsLiveVoice')}</Label>
   <ul className="panel-card" aria-busy={busy}>
    {row('live',t('settingsLiveVoiceSwitch'),t('settingsLiveVoiceSwitchD'),owner
-    ?<button type="button" className="switch" role="switch" id="vc-live" aria-checked={liveOn} aria-labelledby="vc-live-t" aria-describedby="vc-live-d" aria-disabled={!liveOk&&!liveOn||undefined}
+    ?<button type="button" className="switch" role="switch" id="vc-live" aria-checked={liveOn} aria-labelledby="vc-live-t" aria-disabled={!liveOk&&!liveOn||undefined}
       onClick={()=>{ if(!liveOk&&!liveOn) return; void change({live:!liveOn}); }}/>
     :shown(t(liveOn?'settingsVoiceTrimOn':'settingsVoiceTrimOff')))}
    {!liveOk&&!liveOn&&<li className="panel-row" id="vc-live-need"><span className="panel-row__text"><span className="panel-row__d">{t('settingsLiveVoiceNeeds')}</span></span></li>}

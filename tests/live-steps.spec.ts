@@ -1,15 +1,14 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { opensBeneath } from './opened-step';
 
 // #646: while Lead works on a reply, the line under the transcript names the step it is on now and the turn's steps list
 // fills in. The Conversation is Lead's Engine session (#883), and since #1511 its message is a Turn on the Engine's chat
 // socket: the fake model plays the message's own lines (tests/fake-hermes-socket.mjs), holding on `DELAY` until the test
 // lets it go, on a call that asks the Engine's approval until it is allowed, and on `HOLD` before its reply. A reload
 // mid-Turn draws the steps so far at once, and the reply that lands carries the list in their place, once.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -21,8 +20,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -37,8 +36,10 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  fake.settings.chat.tools.set('read_file',{run:()=>({success:false,error:'not found'})});
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
  const words=`Plan the Meta campaign ${Date.now()}`;
+ // Long enough to fill the reading width of the panel the running Step opens in (#4474).
+ const filter='courses.filter(course => course.city === home && course.price < budget).sort((one, other) => one.price - other.price).slice(0, 20)';
  // A path is never shown: read_file's preview is the work folder's path.
- const text=[words,'DELAY 60','CALL web_search {"query":"accounting courses Cairo","context":"accounting courses Cairo"}',
+ const text=[words,'DELAY 60',`CALL web_search {"query":"accounting courses Cairo","context":"accounting courses Cairo","code":"${filter}"}`,
   'CALL read_file {"path":"campaigns.csv","context":"/opt/data/work/campaigns.csv"}','HOLD'].join('\n');
  await page.getByLabel('Message',{exact:true}).fill(text);
  await page.getByRole('button',{name:'Send',exact:true}).click();
@@ -57,6 +58,11 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  // The call made now, while the Turn waits on its approval.
  await expect(now).toContainText('web_search',{timeout:20000});
  await expect.poll(()=>chat.pending.size,{timeout:20000}).toBe(1);
+ // The Step running now opens beneath its name, as a finished one does (#4474).
+ const steps=page.locator('li[data-live] .steps__toggle');
+ await steps.click();
+ await opensBeneath(page,page.locator('li[data-live] .step--run'));
+ await steps.click();
  for(const pending of [...chat.pending.values()]) pending.settle({choice:'once'},'resolved');
  // Both calls ended, the second failed, and the Turn holds before its reply.
  const live=page.locator('li[data-live]');

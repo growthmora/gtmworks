@@ -1,0 +1,8 @@
+{
+ "issue": 4308,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Scrolling back through a long chat stays quick",
+  "body": "A chat draws only the page it adds when you scroll back, so a long Conversation no longer slows with every older page."
+ }
+}

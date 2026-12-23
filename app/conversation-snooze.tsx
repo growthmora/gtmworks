@@ -7,7 +7,7 @@ import './conversation-snooze.css';
 
 // A Conversation's snooze dialog (#3909; design-reference-conversation/7-conversations-list.html's row menu): Later
 // today (in 3 hours), Tomorrow at 9:00, Next week's first day at 9:00, or a date and time picked. It leaves the list's
-// groups for the Snoozed fold, and its own row menu and the fold offer Unsnooze. The time is kept on the Conversation's
+// groups for the Snoozed group, where its row and its menu offer Unsnooze. The time is kept on the Conversation's
 // own row (public.conversations.snoozed_until, app/api/conversation-snooze).
 export function ConversationSnoozeDialog({ chat, close, snooze }: { chat: { id: string; title: string }; close: () => void; snooze: (until: string) => Promise<boolean> }) {
  const { t } = useI18n();

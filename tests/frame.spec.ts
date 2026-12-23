@@ -111,7 +111,7 @@ test('an old Card\'s address leads to the board, and a settings page\'s trail le
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
 });
 
-test('Viewer has the same navigation, New chat included, without new card on every company section',async({page})=>{
+test('Viewer has the same navigation, without New chat or new card, on every company section',async({page})=>{
  test.setTimeout(180000);
  await signIn(page,'viewer@example.com','/c/rs-learning/home');
  // Every section is the same frame for a Viewer as for the other Roles. The usage address is no section of its own
@@ -120,10 +120,11 @@ test('Viewer has the same navigation, New chat included, without new card on eve
   await page.goto(`/c/rs-learning/${path}`);
   expect(await navLabels(page),path).toEqual(labels);
   // The Work page opens with its side panel folded (#3701); Inbox shows its own panel, with its views (#3706); Settings
-  // are a page of the frame with no context panel (#3812); every other page shows the Chats panel, with New chat.
+  // are a page of the frame with no context panel (#3812); every other page shows the Chats panel, with no New chat: a Viewer cannot write in one (#4185).
   if(path==='approvals') await expect(page.locator('.sidebar').getByRole('link',{name:/^Waiting on you/})).toBeVisible();
   else if(path==='settings') await expect(page.locator('#sidebar')).toBeHidden();
-  else if(!path.startsWith('work/')) await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
+  else if(!path.startsWith('work/')) await expect(page.locator('.sidebar').getByRole('heading',{name:'Chats',exact:true})).toBeVisible();
+  await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toHaveCount(0);
   await expect(page.locator('.sidebar').getByText("New task",{exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:"+ New task",exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Message',{exact:true})).toHaveCount(0);
@@ -301,13 +302,13 @@ test('the panel title and Lead\'s dock sit where the approved layout puts them, 
   await signIn(page,'omar@example.com','/c/rs-learning/approvals');
   await expect(page.locator('.astrip button.aface').first()).toBeVisible();
   expect(await box('.astrip')).toEqual({x:1392,y:40,width:48,height:860});
-  expect(await box('.frame-head')).toEqual({x:312,y:40,width:1080,height:44});
+  expect(await box('.frame-head')).toEqual({x:364,y:40,width:1028,height:44});
   expect(await page.locator('.ctx-title').first().evaluate(el=>getComputedStyle(el).fontSize)).toBe('13px');
   await page.locator('.top-lead').click();
   await expect(page.locator('.lead-dock')).toBeVisible();
   // Measured once its slide in has ended.
   await expect.poll(()=>box('.lead-dock')).toEqual({x:1032,y:84,width:360,height:816});
-  expect(await box('.frame-head'),'the head keeps its width under the open dock').toEqual({x:312,y:40,width:1080,height:44});
+  expect(await box('.frame-head'),'the head keeps its width under the open dock').toEqual({x:364,y:40,width:1028,height:44});
   await page.locator('.lead-dock').getByRole('button',{name:/^Close /}).click();
   await page.setViewportSize({width:390,height:844});
   await expect(page.locator('.astrip')).toBeHidden();

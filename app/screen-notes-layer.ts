@@ -18,11 +18,11 @@ type Note = {
  approvedAt: string | null; readyAt: string | null; liveAt: string | null; sentBackAt: string | null; sentBackCount: number; closedAt: string | null;
 };
 type Rect = { left: number; top: number; width: number; height: number };
-type Picked = { kind: 'element' | 'area' | 'page'; name: string; role: string | null; markup: string | null; box: Rect | null; element: Element | null; frame: HTMLIFrameElement | null };
+type Picked = { kind: 'element' | 'area' | 'page'; name: string; role: string | null; markup: string | null; box: Rect | null; element: Element | null; view: View | null };
 type Draft = {
- kind: Picked['kind']; name: string; role: string | null; markup: string | null; rect: Rect | null; element: Element | null;
+ kind: Picked['kind']; name: string; role: string | null; markup: string | null; rect: Rect | null; element: Element | null; view: View | null;
  path: string; text: string; capture: { dataUrl?: string; failed?: boolean } | null; capturePromise: Promise<{ dataUrl?: string; failed?: boolean }> | null;
- recording: boolean; transcribing: boolean; spoken: boolean; saveAfterRecord: boolean; error: string; voiceError: string | null;
+ recording: boolean; transcribing: boolean; saveAfterRecord: boolean; error: string; voiceError: string | null;
  media: MediaRecorder | null; stream: MediaStream | null; chunks: Blob[]; started: number; clock: ReturnType<typeof setInterval> | null;
  unavailable: boolean; micChecked: boolean; savedEdited: boolean;
 };
@@ -81,9 +81,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
  };
  const sessionKey = 'gw-screen-notes-session';
- const voiceKey = 'gw-screen-notes-voice';
  let sessionId: string | null = sessionStorage.getItem(sessionKey);
- let preferVoice = sessionStorage.getItem(voiceKey) === '1';
  let mode = false, on = false, listOpen = false, draft: Draft | null = null, drag: Drag | null = null;
  let notes: Note[] = [];
  let pickedHot: { element: Element; view: View } | null = null;
@@ -104,7 +102,6 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
  const saveSession = () => { if (sessionId) sessionStorage.setItem(sessionKey, sessionId); else sessionStorage.removeItem(sessionKey); };
  const ensureSession = () => { if (!sessionId) { sessionId = uuid(); saveSession(); } return sessionId; };
- const saveVoice = () => sessionStorage.setItem(voiceKey, preferVoice ? '1' : '0');
  const emitState = () => {
   stateReader = () => ({ mode, picking: on });
   window.dispatchEvent(new CustomEvent('gw:screen-notes-state', { detail: { mode, picking: on } }));
@@ -165,8 +162,10 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   const inView = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-layer');
   const isShield = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-shield');
   const block = (event: Event) => {
-   if (shellMenu(event)) return false;
-   if (!on || draft || listOpen) return false;
+   // A press beside the open box is kept from the page too, the menu button's among them: it would lose the note being
+   // written. So is one beside a phone's list, a sheet over the page (#4399); on a computer the list leaves the page free.
+   if (shellMenu(event) && !draft) return false;
+   if (!on && !(listOpen && window.innerWidth < 768)) return false;
    if (!view.frame && inView(event) && !isShield(event)) return false;
    event.preventDefault?.();
    event.stopPropagation();
@@ -188,8 +187,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    for (const element of stack) {
     if (element === root || root.contains(element)) continue;
     if (element === doc.documentElement || element === doc.body) continue;
-    const target2 = element.closest('button,a,input,textarea,select,label,iframe,svg,img,h1,h2,h3,h4,h5,h6,[role="button"],[role="link"],[role="menuitem"]') ?? element;
-    return { element: target2, view };
+    return { element: partOf(element), view };
    }
    return doc.body && doc.body !== root ? { element: doc.body, view } : null;
   };
@@ -212,23 +210,20 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   };
   const down = (event: Event) => {
    swallowClick = false;
-   if (!block(event)) return;
+   if (!block(event) || draft || listOpen) return;
    const pointer = event as PointerEvent;
    const at = pointOf(pointer);
    drag = { x: at.x, y: at.y, moved: false, rect: null };
   };
   const up = (event: Event) => {
-   if (!on || draft || listOpen) return;
-   if (shellMenu(event)) return;
-   if (!view.frame && inView(event) && !isShield(event)) return;
-   event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+   if (!block(event) || draft || listOpen) return;
    const pointer = event as PointerEvent;
    const current = drag;
    drag = null;
    if (current?.moved && current.rect) {
     swallowClick = true;
     const rect = current.rect.width < 4 || current.rect.height < 4 ? { ...current.rect, width: Math.max(4, current.rect.width), height: Math.max(4, current.rect.height) } : current.rect;
-    openDraft({ kind: 'area', name: say('screenNotesArea'), role: null, markup: null, box: rect, element: null, frame: null });
+    openDraft({ kind: 'area', name: say('screenNotesArea'), role: null, markup: null, box: rect, element: null, view: null });
     return;
    }
    const found = elementAt(event, pointer.clientX, pointer.clientY);
@@ -240,8 +235,6 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
     event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
     return;
    }
-   if (!on || draft || listOpen) return;
-   if (!view.frame && inView(event) && !isShield(event)) return;
    block(event);
   };
   const keys = (event: KeyboardEvent) => onKey(event, view);
@@ -352,12 +345,15 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const markupOf = (element: Element): string => {
   try { const html = element.outerHTML; return html.length > 600 ? `${html.slice(0, 600)}…` : html; } catch { return ''; }
  };
+ // What a pick on `element` points at. A drawing hidden from a screen reader has no name: the button, link or heading it
+ // sits in is picked, and the drawing itself only where there is none.
+ const partOf = (element: Element): Element => element.closest('button,a,input,textarea,select,label,iframe,svg:not([aria-hidden="true"]),img,h1,h2,h3,h4,h5,h6,[role="button"],[role="link"],[role="menuitem"]') ?? element.closest('svg') ?? element;
  const pickElement = (element: Element, view: View) => {
-  const info = { name: nameOf(element), role: roleOf(element), markup: markupOf(element), box: rectInTop(view, element), element, frame: view.frame };
+  const info = { name: nameOf(element), role: roleOf(element), markup: markupOf(element), box: rectInTop(view, element), element, view };
   pickedHot = null; selectedForKeyboard = null;
   openDraft({ kind: 'element', ...info });
  };
- const pickPage = () => openDraft({ kind: 'page', name: say('screenNotesWholePage'), role: 'page', markup: null, box: { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }, element: document.body, frame: null });
+ const pickPage = () => openDraft({ kind: 'page', name: say('screenNotesWholePage'), role: 'page', markup: null, box: { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }, element: document.body, view: null });
  const candidates = (): { element: Element; view: View }[] => {
   const all: { element: Element; view: View }[] = [];
   for (const view of views.values()) {
@@ -366,7 +362,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    for (const element of doc.querySelectorAll(selector)) {
     if (element === root || root.contains(element)) continue;
     const rect = element.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) continue;
+    // A phone's closed drawer keeps its size and is not seen.
+    if (rect.width < 1 || rect.height < 1 || !element.checkVisibility({ visibilityProperty: true })) continue;
     const at = offsetOf(view);
     if (rect.bottom + at.y < 0 || rect.top + at.y > window.innerHeight * 3) continue;
     all.push({ element, view });
@@ -413,24 +410,35 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   }
   return out.toDataURL('image/jpeg', 0.25);
  };
+ // The picked part as its page shows it now. A page that drew the part again since the pick took the picked one away: what
+ // stands at the middle of the picked box under the same name is the part then, and nothing is when no such part does (#4484).
+ const shownPart = ({ element, view, rect, name }: Draft): Element | null => {
+  if (!element || element.isConnected || !view || !rect) return element;
+  const at = offsetOf(view);
+  const stack = docOf(view)?.elementsFromPoint(rect.left + rect.width / 2 - at.x, rect.top + rect.height / 2 - at.y) ?? [];
+  return stack.filter(one => !root.contains(one)).map(partOf).find(one => one.tagName === element.tagName && nameOf(one) === name) ?? null;
+ };
  const captureDraft = async (target: Draft): Promise<{ dataUrl?: string; failed?: boolean }> => {
   try {
    await loadSnap();
    const { snapdom } = await import('@zumer/snapdom');
-   const element = target.element ?? document.body;
+   const part = shownPart(target);
+   const element = part ?? document.body;
    const options: Record<string, unknown> = {
     fast: false, compress: true, format: 'png', exclude: (node: Element) => node.classList?.contains('sn-layer') || node.closest?.('.sn-layer') !== null,
     plugins: [{ name: 'screen-notes-mask', afterClone: (context: { clone?: Element | null }) => maskClone(context.clone) }],
    };
    let shot;
    try {
-    const clip = target.kind === 'page' ? 'viewport' : target.kind === 'area' && target.rect ? { x: target.rect.left + window.scrollX, y: target.rect.top + window.scrollY, width: target.rect.width, height: target.rect.height } : null;
+    const clip = target.kind === 'page' ? 'viewport' : !part && target.rect ? { x: target.rect.left + window.scrollX, y: target.rect.top + window.scrollY, width: target.rect.width, height: target.rect.height } : null;
     shot = await snapdom(element, { ...options, ...(clip ? { clip } : {}) });
    } catch {
-    if (target.element && target.kind !== 'page') shot = await snapdom(document.body, { ...options, clip: 'viewport' });
+    if (part && target.kind !== 'page') shot = await snapdom(document.body, { ...options, clip: 'viewport' });
     else throw new Error('capture failed');
    }
    const canvas = await shot.toCanvas();
+   // SnapDOM draws a part of no size as one pixel, and says nothing.
+   if (Math.max(canvas.width, canvas.height) <= Math.ceil(window.devicePixelRatio)) throw new Error('empty picture');
    target.capture = { dataUrl: shrinkCanvas(canvas) };
   } catch { target.capture = { failed: true }; }
   return target.capture;
@@ -459,14 +467,14 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   target.unavailable = true;
   if (target === draft) renderBox();
  };
+ // Says why the microphone is off, and never opens it: a recording starts only when the person presses it (#4475).
  const checkMic = async (target: Draft) => {
   if (target.micChecked) return;
   target.micChecked = true;
   if (!config.agent || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { await micOff(target); return; }
   try {
    const response = await fetch(`/api/dictation?${new URLSearchParams({ company: config.company, agent: config.agent })}`, { cache: 'no-store' });
-   if (!response.ok) { await micOff(target); return; }
-   if (preferVoice && target === draft && !target.recording) void startRecording(target);
+   if (!response.ok) await micOff(target);
   } catch { await micOff(target); }
  };
  const stopRecorder = (target: Draft, keep: boolean) => new Promise<void>(resolve => {
@@ -477,8 +485,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    const blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
    clearRecording(target); target.recording = false; target.media = null;
    if (!keep) { target.saveAfterRecord = false; if (target === draft) renderBox(); resolve(); return; }
-   if (!chunks.length) { target.voiceError = 'no_words'; target.spoken = true; void settleSave(target); resolve(); return; }
-   target.transcribing = true; target.spoken = true;
+   if (!chunks.length) { target.voiceError = 'no_words'; void settleSave(target); resolve(); return; }
+   target.transcribing = true;
    if (target === draft) renderBox();
    void transcribe(target, blob).finally(() => {
     target.transcribing = false;
@@ -516,7 +524,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    try { made = new MediaRecorder(stream, { mimeType: 'audio/webm' }); } catch { made = new MediaRecorder(stream); }
    target.media = made; target.chunks = [];
    made.ondataavailable = event => { if (event.data?.size) target.chunks.push(event.data); };
-   made.start(); target.recording = true; target.started = Date.now(); target.spoken = true;
+   made.start(); target.recording = true; target.started = Date.now();
    if (target === draft) renderBox();
    target.clock = setInterval(() => { const clock = box.querySelector('[data-sn-clock]'); if (clock) { const seconds = Math.floor((Date.now() - target.started) / 1000); clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; } }, 250);
   } catch { target.unavailable = false; target.error = 'screenNotesError'; if (target === draft) renderBox(); }
@@ -533,8 +541,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   listOpen = false; list.hidden = true;
   if (draft) clearRecording(draft);
   const path = currentPath();
-  const target: Draft = { kind: picked.kind, name: picked.name, role: picked.role, markup: picked.markup, rect: picked.box, element: picked.element,
-   path, text: '', capture: null, capturePromise: null, recording: false, transcribing: false, spoken: false, saveAfterRecord: false,
+  const target: Draft = { kind: picked.kind, name: picked.name, role: picked.role, markup: picked.markup, rect: picked.box, element: picked.element, view: picked.view,
+   path, text: '', capture: null, capturePromise: null, recording: false, transcribing: false, saveAfterRecord: false,
    error: '', voiceError: null, media: null, stream: null, chunks: [], started: 0, clock: null, unavailable: false, micChecked: false, savedEdited: false };
   draft = target; on = true;
   renderBox();
@@ -563,7 +571,6 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   };
   try {
    const answer = await api<{ note?: Note }>('/api/screen-notes', 'POST', payload);
-   preferVoice = target.spoken; saveVoice();
    if (answer.note) notes = [answer.note, ...notes.filter(note => note.id !== answer.note!.id)];
    closeDraft(); on = true; mode = true;
    emitState(); emitOverlay(true); renderChrome(); renderList();

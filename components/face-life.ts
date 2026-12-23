@@ -1,5 +1,6 @@
 import { temperaments, type Temperament, type TemperamentNumbers } from '@/lib/agent-look';
 import { opensHere } from '@/lib/opens-here';
+import { onPageOpening, pageBeingOpened } from '@/lib/page-opening';
 
 // The life of every Agent face of 24px or more (components/agent-face), one module for the whole page
 // (design-reference-orb/agent-orb-v2.html: mount, the scheduler, lookFrame, play, MOM, birth, stillFrames). It is set up
@@ -7,7 +8,9 @@ import { opensHere } from '@/lib/opens-here';
 // them and makes them glance as their temperament does, the eyes and the highlight lean toward the pointer (never for a
 // touch), and a pressed face hops, as does the same Agent's face drawn again on the page the press opened (#529).
 // Nothing runs in a hidden tab, for a face off screen, or with reduced motion, where a moment shows as still frames and
-// the expressions still change. Its moments are Web Animations of transform and opacity, each under 1.2s.
+// the expressions still change. While a page a person pressed for is on its way (lib/page-opening) the faces hold still but
+// for their moments, the pressed one's hop among them, and go on from where they were as it lands (#4417): on a page of
+// thirty faces their blinks, leans and breath took a third of the time a chat took to open on a slow computer. Its moments are Web Animations of transform and opacity, each under 1.2s.
 // Its state lives in the module, not in a component, so it outlives the frame a press was made in.
 // `limited`: the open chat's Run waits out the Engine's retry of a provider's usage limit (#3194, lib/live-runs).
 export type FaceState='idle'|'listening'|'thinking'|'working'|'limited'|'done'|'waiting'|'stuck'|'asleep';
@@ -218,8 +221,11 @@ function stopGlance(face:Face,back=false) {
  rest(rig.look);
  if(element&&from!=='none') element.animate([{transform:from},{transform:'none'}],{duration:rig.eyeMs,easing:easeOf(element)});
 }
+// Whether another page than the one shown is on its way, as the frame reads it (app/frame.tsx): a press on a link to the
+// page shown opens none, and holds nothing.
+const pageOpens=()=>{ const to=pageBeingOpened(); return to!==null&&to!==location.pathname; };
 function tick() {
- if(reduced()||document.hidden) return;
+ if(reduced()||document.hidden||pageOpens()) return;
  const now=performance.now();
  for(const face of visible) {
   if(!face.isConnected) { visible.delete(face); continue; }
@@ -242,6 +248,7 @@ function tick() {
 let pointer:{x:number,y:number}|null=null, looking=0;
 function lookFrame() {
  looking=0;
+ if(pageOpens()) return;
  const faces=[...visible];
  if(!pointer||reduced()) { for(const face of faces) { face._lx=face._ly=undefined; leanersOf(face).forEach(part=>{ part.style.removeProperty('--lx'); part.style.removeProperty('--ly'); }); } return; }
  const at=pointer, boxes=faces.map(face=>face.getBoundingClientRect());
@@ -315,6 +322,7 @@ function setUp() {
   if(entry.isIntersecting) visible.add(face); else visible.delete(face);
  }),{rootMargin:'80px'});
  window.setInterval(tick,200);
+ onPageOpening(()=>{ document.documentElement.toggleAttribute('data-opening',pageOpens()); if(!pageOpens()) queueLook(); });
  window.addEventListener('pointermove',event=>{ if(reduced()||event.pointerType==='touch') return; pointer={x:event.clientX,y:event.clientY}; queueLook(); },{passive:true});
  document.documentElement.addEventListener('pointerleave',()=>{ pointer=null; queueLook(); });
  window.addEventListener('blur',()=>{ pointer=null; queueLook(); });

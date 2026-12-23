@@ -14,27 +14,34 @@ import { useI18n } from '@/lib/i18n-client';
 import { readRoutineSentence } from '@/lib/routine-sentence.mjs';
 import { cronOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
 import type { Routine } from '@/lib/engine.mjs';
+import { browserZone } from '@/lib/time-zone.mjs';
 import { toast } from '@/app/toast';
 import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
 import { sayHref } from '@/lib/said-command.mjs';
-import { RoutineRow, SchedulePicker, browserZone, send, warnUnlogged, revealRoutine, routineNames, useFlash } from '@/app/settings-routines';
+import { RoutineRow, SchedulePicker, send, warnUnlogged, revealRoutine, routineNames, useFlash } from '@/app/settings-routines';
 import { DetailsChat, onShowRoutines, takeShowRoutines } from '@/app/details-routines';
 
 type Sentence=NonNullable<ReturnType<typeof readRoutineSentence>>;
 
 export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:string,agent:string,name:string,canManage:boolean,canWrite:boolean}) {
  const {t}=useI18n(); const {suggest}=use(DetailsChat); const {slug}=useParams<{slug:string}>();
- // Until the read lands the section is its heading alone; a failed read says the list can't be read.
- const [routines,setRoutines]=useState<Routine[]|null|undefined>();
+ // Until the read lands the section is its heading alone; a failed read says the list can't be read, with Try again, over the
+ // list it was to read again (#4222). A 404 is an Agent whose Routines cannot be read here at all, one on a profile it
+ // shares or one no longer shown to the reader: the line stands with no Try again, which could never work (#4296).
+ const [routines,setRoutines]=useState<Routine[]|null|undefined>(); const [unread,setUnread]=useState<'failed'|'missing'|null>(null);
  const [reads,setReads]=useState(0);
  const [now,setNow]=useState(()=>new Date().toISOString());
  useEffect(()=>{
   let live=true;
   void fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
    // The body is read whatever the answer, so a refusal's request ends too and the page goes idle.
-   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.routines)?body.routines as Routine[]:null; }).catch(()=>null)
-   .then(found=>{ if(live) { setRoutines(found); setNow(new Date().toISOString()); } });
+   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.routines)?body.routines as Routine[]:response.status===404?'missing':'failed'; }).catch(()=>'failed' as const)
+   .then(read=>{
+    if(!live) return;
+    if(typeof read==='string') { setUnread(read); setRoutines(was=>was??null); } else { setUnread(null); setRoutines(read); }
+    setNow(new Date().toISOString());
+   });
   return ()=>{ live=false; };
  },[company,agent,reads]);
  const readAgain=useCallback(()=>setReads(count=>count+1),[]);
@@ -60,7 +67,8 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
   setFailed(null);
   const {error,unlogged,routine}=await send(company,agent,'create',{name:read.name??t('agentRoutineNewName'),prompt:read.prompt,schedule,timezone:read.zone??browserZone()});
   creating.current=false;
-  if(error) { setFailed(error); return; }
+  // One the Engine made though its answer was lost shows in the list, rather than inviting a second one.
+  if(error) { setFailed(error); readAgain(); return; }
   if(routine) setFlash(routine.id);
   toast(t('agentRoutineIsOn',sentence));
   warnUnlogged(t,unlogged);
@@ -111,8 +119,8 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
  return <section ref={section} className="dp-sec" id="dp-routines" aria-labelledby="dp-rt-h">
   <h3 className="dp-label" id="dp-rt-h"><span>{t('agentRoutines')}{count>0&&<> <span className="muted num">{count}</span></>}</span>
    {canManage&&routines&&<button ref={addButton} type="button" className="link-btn" aria-expanded={adding} onClick={open}>{t('agentRoutineAdd')}</button>}</h3>
-  {routines===null?<div className="panel-card"><p className="panel-empty">{t('agentRoutineUnread')}</p></div>
-   :routines&&<>
+  {unread&&<div className="panel-card"><p className="panel-empty" role="alert">{t('agentRoutineUnread')}{unread==='failed'&&<> <button type="button" className="link-btn" onClick={readAgain}>{t('tryAgain')}</button></>}</p></div>}
+  {routines&&<>
     {(count>0||form)&&<ul className="panel-card">{routines.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent} agentName={name} routine={routine} canManage={canManage} now={now} onChanged={readAgain} idPrefix="dp-rt" flash={flash===routine.id} names={routineNames(routines)}/>)}{form}</ul>}
     {!count&&<div className="panel-card"><div className="rt-empty">
      <p className="panel-empty"><bdi>{t('agentRoutinesNone',name)}</bdi></p>
@@ -124,14 +132,11 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
       the Agent's chat with the command in its box, for the person to finish and send. */}
   {(canManage||canWrite)&&slug&&<div className="panel-card rt-chats" aria-labelledby="dp-rt-chat-h">
    <h4 className="rt-chats__h" id="dp-rt-chat-h">{t('routineInChat')}</h4>
-   <p className="set-hint">{t('routineInChatHint')}</p>
    <p className="rt-chats__row">
-    {canManage&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'loop')} aria-describedby="dp-rt-loop-d">{t('routineLoop')}</Link>}
-    {canManage&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'heartbeat')} aria-describedby="dp-rt-hb-d">{t('routineHeartbeat')}</Link>}
+    {canManage&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'loop')}>{t('routineLoop')}</Link>}
+    {canManage&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'heartbeat')}>{t('routineHeartbeat')}</Link>}
     {canWrite&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'suggestions')}>{t('routineSuggestions')}</Link>}
    </p>
-   {canManage&&<p className="set-hint" id="dp-rt-loop-d">{t('routineLoopHint')}</p>}
-   {canManage&&<p className="set-hint" id="dp-rt-hb-d">{t('routineHeartbeatHint')}</p>}
   </div>}
  </section>;
 }

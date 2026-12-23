@@ -53,7 +53,8 @@ export function drawPopover(card, list) {
   if (held.popover === 'cardAutomation') return drawCardAutomation(card, list, shell);
 
   if (held.popover === 'members') {
-    const people = held.board.people.filter(person => matches(person.name));
+    // Someone on the card whom a Guest may not choose (#4452) is listed too, to be taken off it.
+    const people = [...held.board.people, ...(held.board.named ?? []).filter(person => card.members.includes(person.id))].filter(person => matches(person.name));
     return shell(t('members'), searchBox(t('searchMembers')),
       el('h4', { text: t('boardMembers') }),
       people.length ? el('ul', { class: 'picks' }, people.map(person => el('li', {}, el('button', { type: 'button', 'data-focus': `person-${person.id}`, 'aria-pressed': String(card.members.includes(person.id)),

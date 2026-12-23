@@ -12,6 +12,7 @@
   "waitingAgentKeyWayOut": "Connect one in Providers and it starts on its own.",
   "waitingAgentKeyBadge": "Not started yet",
   "waitingOnYou": "Waiting on you",
+  "waitingUnread": "What waits on you couldn’t be read in full. Reload the page to try again.",
   "waitingRefreshFailed": "Couldn’t refresh what waits on you. Showing what it last read.",
   "inboxMentions": "Mentions",
   "inboxBoardUpdates": "Board updates",

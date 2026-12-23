@@ -23,10 +23,12 @@ suite runs when its own files change, as the list below the table says.
 
 A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks and the component tests), `node` (the
 node tests, in shards, #4182), `database` when the database changed, the repeated `specs` stage when a browser spec changed, `area-specs` (the
-browser specs of the app areas it changes, once, #3536; a shared-shell change runs the cross-screen set, #3941) when it
-changes an app area with browser specs or a shared-shell or shared-component file, and `flaky-repeat`
-when the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. No
-browser shard, image, chat's open time, cloud walk or install area runs on a pull request's head, whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
+browser specs of the app areas it changes, once, #3536; a shared-shell change runs the cross-screen set, #3941; a change that can alter what a screen draws runs the layout walk, #4272) when it
+changes an app area with browser specs, a shared-shell or shared-component file or a file that draws, and `flaky-repeat`
+when the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. A
+pull request that changes sign-in, sessions or Roles runs the whole suite before it merges, every shard and install area
+(`wholeSuite` in `scripts/ci-areas.mjs`, below). No
+browser shard, image, chat's open time or install area runs on any other pull request's head (the cloud walk does when the change can break it), whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
 or the install path included: the merge queue tests the pull request on the newest `main`, so a head's own full run is
 thrown away whenever `main` moves, and its result decides no merge. Until gtmworks has its first outside user (#2800, decision 0175,
 [ADR 0055](adr/0055-the-merge-queue-runs-a-fast-gate-and-the-whole-suite-runs-after-the-merge.md)), the merge queue and a
@@ -44,20 +46,21 @@ running full run holds such an edit.
 | Check | What it proves | Pull request | Merge queue | Push to `main` | Nightly | Release |
 |---|---|---|---|---|---|---|
 | `changes` | which suites a change needs | yes | yes | yes | | |
-| `node` | the node tests (`tests/**/*.test.mjs`), in shards (#4182) | yes | yes | yes | `Time zones` and `Clock ahead`, as below | |
+| `node` | the node tests (`tests/**/*.test.mjs`), in shards (#4182); on a pull request also the node and component tests it adds or changes, up to ten times over ("Changed tests are repeated" below) | yes | yes | yes | `Time zones` and `Clock ahead`, as below | |
 | `fast` | lint, types, unused code, the catalogues, OpenAPI, the Engine probes' syntax, the screens as components | yes; the component step when screens, `lib/`, the dependencies or their tests change | yes | yes | `Time zones`: the node and component tests in two zones; `Clock ahead`: the same with the clock 3 days ahead | |
 | `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
-| `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | never | yes | yes | in `Full suite after merge` | |
-| `image` | the app image builds, once for the run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | with the whole suite | yes | yes | in `Full suite after merge` | |
+| `image` | the app image builds, once for the run | when it changes sign-in, sessions or Roles, or is past the specs budget | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `sandbox-image` | the work sandbox image builds, once for the run, beside the app image, for the install areas alone (#4182) | when it changes sign-in, sessions or Roles | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `smoke` | the fast gate's browser smoke set, `tests/smoke.json`: sign-in, a Conversation the Agent replies in, the day's main flow (#2800) | never | yes | yes | | |
 | `boot` | the app image builds, and the app and its worker start from it and answer their health check (`scripts/ci-image.sh`, #2800) | never | yes | yes | | |
-| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | when it changes sign-in, sessions or Roles, or is past the specs budget | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
-| `area-specs` | the browser specs of the app areas a pull request changes, each once (#3536): each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` maps to that area's specs (`scripts/area-specs.mjs`, the one map, with the stage's time budget beside it), an Add-on's folder maps to its area (`addons/plan-board/` → `plan-board*`), a shared component to the area whose specs cover it (`components/paperclip/KanbanBoard.tsx` → `kanban*`), and a shared-shell file (`app/shell/**`, `app/shell.tsx`, `app/frame.tsx`, `app/layout.tsx`, `app/tokens.css`, `lib/design-tokens.mjs`) selects the cross-screen set (`layout-walk`, `role-check`, `app`, `design-components`, `member-load`, `member-page-reads` and the smoke set, #3941), the text contrast spec runs beside the areas whose screens it measures (Settings and its Routines, Chat, Agents, Numbers, the board and the shared shell, #3958), an area whose folder the change deletes included, leaving out the specs the `specs` stage repeats, read from that stage's own list (`scripts/pr-specs.sh`, #3557); past the budget the first shard that fits runs and the job names the specs it left to `Full suite after merge` | when a changed file is in an app area with browser specs, or a shared component or shell file | never | never | | |
+| `area-specs` | the browser specs of the app areas a pull request changes, each once (#3536), split over as many runners as their measured time asks for (#4182): each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` maps to that area's specs (`scripts/area-specs.mjs`, the one map, with the stage's time budget beside it), an Add-on's folder maps to its area (`addons/plan-board/` → `plan-board*`), a shared component to the area whose specs cover it (`components/paperclip/KanbanBoard.tsx` → `kanban*`), and a shared-shell file (`app/shell/**`, `app/shell.tsx`, `app/frame.tsx`, `app/layout.tsx`, `app/tokens.css`, `lib/design-tokens.mjs`) selects the cross-screen set (`layout-walk`, `role-check`, `app`, `design-components`, `member-load`, `member-page-reads` and the smoke set, #3941), the text contrast spec runs beside the areas whose screens it measures (Settings and its Routines, Chat, Agents, Numbers, the board and the shared shell, #3958), the layout walk runs beside any change to a `.tsx` or `.css` file under `app/`, `components/` or `lib/`, to the interface's words (`lib/messages/`) or to an Add-on's `public/`, `messages/` or page modules (`*pages.mjs`) (#4272), every spec whose name starts with the first word of a changed file's runs too, whatever its area (`app/conversation/shelf.tsx` → `conversation-*`, `conversation-shelf` first, #4182), an area whose folder the change deletes included, leaving out the specs the `specs` stage repeats, read from that stage's own list (`scripts/pr-specs.sh`, #3557); past the budget the layout walk and the role check are taken first when they are selected, then the specs that share the most words with a changed file's name, from the shortest, each one that still fits the stage's planned time (#4272, #4182), and the job names the specs it left, only those with no room, to `Full suite after merge` | when a changed file is in an app area with browser specs, a shared component or shell file, or a file that draws a screen | never | never | | |
 | `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545) | when the body closes a `flaky` issue, on every event of the pull request, an edit included | never | never | | |
-| `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
-| `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
-| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | when it changes sign-in, sessions or Roles, or is past the specs budget | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `cloud-verify` | the main journey, walked on the dev server a cloud session uses | when a file under `app/`, `components/`, `lib/` or `addons/`, or one of the walk's own scripts (`scripts/cloud-*`), changes (`cloudWalk`, `scripts/ci-areas.mjs`) | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when it changes sign-in, sessions or Roles | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `flaky-record` | a browser test that passed only on its retry is written to the flaky test ledger, and its issue opens or reopens when it is due (#2902); judged by nothing | never | after the smoke set | after the smoke set and `chat-open`, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | in `Full suite after merge` | in `Full suite after merge` | |
@@ -88,7 +91,14 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   either, a mechanical change to every fixture for one (#2317), cannot repeat in any time limit: it is asked for no repeat and for the
   browser suite once instead, as the whole suite runs it (the image, the shards, the chat's open time and the cloud walk),
   so its own `check` gets a real verdict from every spec on its head, and `ci.sh specs` skips with one line if it is ever
-  started over the budget. It asks for the install proof never, and for the browser suite on no other change, so a change to the CI
+  started over the budget. A pull request that changes sign-in, sessions or Roles is asked for the whole suite, the browser
+  suite and every install area, beside its repeated specs (`wholeSuite`, ADR 0055 as amended): every screen stands on them,
+  so no choice of specs finds what such a change breaks. The files are listed there; a migration is told by its SQL (a
+  function that says who a person is or what they may do, a rule on the Members' table or the auth service's, what the API
+  checks before each request), and `lib/route-permissions.mjs` is left out, as nearly every change to it adds a new route's
+  row. It is about 8 in 100 pull requests (44 of the 560 of 2026-12-13 to 23), and their `check` takes about 25 minutes
+  in place of 12. A test that is red on `main` too is red there as well, so its fix goes first. No other change asks for the install
+  proof or the browser suite, so a change to the CI
   definition itself (`ci.yml`, `ci.sh`, anything under `scripts/`), the `Dockerfile`, the install's own path or the proxy
   suite's files runs the light stage too, and an empty, malformed or unreadable change list asks for the light stage's
   suites alone. A push to `main` runs the fast gate (`smoke` and `boot` in place of the shards and the install proof,
@@ -136,7 +146,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   browser tab, so each test starts with its session and local storage empty (`tests/components/fresh-storage.ts`, #1001). `./ci.sh fast`
   starts them all at once (`scripts/ci-fast.mjs`), prints each one's output whole when it ends and lists each one's
   result; `check` lists them again, so a red lint shows beside the green rest. `./ci.sh static` is the same without
-  the component tests and `./ci.sh components` is the component tests alone. The job restores `node_modules` by the
+  the component tests, `./ci.sh components` is the component tests alone, and `./ci.sh tree` is what reads the checkout
+  alone, for before a push (`docs/agents/checks.md`, #4182). The job restores `node_modules` by the
   lock file's hash and Chromium by Playwright's version, each saved straight after a fresh install, so the bundler's
   own cache (`node_modules/.vite`) is never restored and the component tests always start it cold.
   Each step also writes its output as it runs to `ci-ledger/<job>/<step>.log`; a red step's output is printed last, after the step list. A cache
@@ -172,15 +183,16 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `fast` already ran (`next.config.mjs`); a release image and a local build keep both. It uploads the image as the
   `gtmworks-image` artifact, kept for a day and stored uncompressed. `integration`, the install proof and the
   measurement job wait for it and load that image from the artifact: no shard and no install area builds an image of its
-  own, and `check` is red when the build failed or was cancelled. A pull request asks for neither, so it builds no
+  own, and `check` is red when the build failed or was cancelled. A pull request that asks for neither builds no
   image (#2494).
 - `integration` is the whole-app browser suite: the production-shaped proxy suite, then the functional journeys and
   first run, on the image the `image` job built, loaded from its artifact (a shard builds nothing, #403). A pull
-  request runs none of it (#2494): the shards belong to `Full suite after merge` (#2800) and a manual run with `-f full=true` (or
+  request runs none of it (#2494) unless it changes sign-in, sessions or Roles or is past the specs budget (above): the shards belong to `Full suite after merge` (#2800) and a manual run with `-f full=true` (or
   `-f e2e=true`), and a session that wants a browser verdict on its own change before it queues runs `./ci.sh integration
   --light` here, or dispatches the full run. A browser spec a pull request adds or changes still repeats in `specs`.
   It runs as shards at the same time, as many as the workflow's matrix names (#335), each running the
-  spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653), on a GitHub-hosted runner with
+  spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653) and a file in parallel mode in pieces, by
+  the line its tests are declared at (#4182), on a GitHub-hosted runner with
   stacks of its own; the proxy suite runs in shard 1 only, and each shard uploads its screenshots, report and server
   logs under its own number. Its dependencies and its browser come from the caches the `fast` job keeps, restored by
   the same keys (the
@@ -214,7 +226,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   lane whose Auth names another issuer than the lane's address (a stack `cloud:up` or `npm run dev` built, #3814). CI
   builds a fresh database for each run and skips it.
   Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order,
-  unless the file is in parallel mode (`test.describe.configure({mode:'parallel'})`, `conversations.spec.ts` and
+  unless the file is in parallel mode (`test.describe.configure({mode:'parallel'})`, `conversations.spec.ts`, `layout-walk.spec.ts` and
   `role-check.spec.ts`): each of its tests then takes a worker and that worker's lane, and each lane that takes the file
   up runs its `beforeAll` on its own stack. The role check (#3929) runs its four Roles at both widths and the Plan
   board, card and pages-around checks that way: each test is independent, its oracle tests put back the rows they plant,
@@ -223,11 +235,20 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts` and `settings-engine-fanout.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
   their own jobs with the machine to themselves (`chat-open`, #421, and `budgets`), and a failure in one group skips none
   of the next.
+- **Changed tests are repeated** (#4182): the first `node` shard of a pull request also repeats the node and component test files
+  it adds or changes, up to ten rounds with no retry and none begun after two minutes (`./ci.sh again <base sha>`,
+  `scripts/repeat-tests.mjs`). Repeated alone on a quiet runner, the tests that had broken the merge queue passed every time, so
+  a round of component tests is ten copies of each file side by side in one browser (fewer when many files changed, one of a file that pastes for real, as
+  the browser has one clipboard), and node
+  tests run at a low priority beside a busy process on every core. The first red round fails the job with its failing tests
+  named: a wait on the machine's clock, or a box measured while it still moves, is fixed there and not by the next session
+  whose pull request meets it (#4362).
 - `specs` repeats the browser specs a pull request adds or changes (#2342), ten times each with no retry: a test that
   fails one run in three would still pass a pull request's one run often enough to reach the merge queue, where every
   pull request behind it paid. `./ci.sh specs <base>` takes the spec files the pull
   request adds or changes (`git diff --name-only` against its base), starts the lanes the workflow sets, builds the app,
-  and runs `npx playwright test <those files> --repeat-each=10 --retries=0`; Playwright's own report names the spec, the
+  and runs `npx playwright test <those files> --repeat-each=10 --retries=0`, the ten shared between two or five runners
+  when they are planned past ten minutes (#4182); Playwright's own report names the spec, the
   line and how many repeats failed. Only those files repeat, never the specs that import a changed helper (#2432): that
   selection is often the whole suite, whose ten repeats cannot fit the job's hour, and the whole suite runs after the merge. A pull request that changes only a helper has no spec to
   repeat, so the stage is skipped, and so is it for a pull request over the budget of spec files (#2317), which runs the
@@ -269,9 +290,10 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   It proves the product's main journey works end to end as a person walks it, on the dev server a cloud session uses,
   which no browser spec walks whole. Its screenshots are kept with the run as `cloud-verify-screenshots`, passed or
   failed, and the stack's logs as `cloud-verify-logs` when it fails. It runs with the full browser suite's own area (the
-  cloud scripts are in it), in `Full suite after merge` (#2800), and on a manual run with `-f e2e=true` or `-f full=true`
+  cloud scripts are in it), on a pull request that changes the app's screens, their code or the walk itself (#4300 merged with
+  the walk skipped and broke it on `main`), in `Full suite after merge` (#2800), and on a manual run with `-f e2e=true` or `-f full=true`
   (#2494), and `check` is
-  red when its job failed or was cancelled or was skipped while the full browser suite was asked for. A cloud session runs it
+  red when its job failed or was cancelled or was skipped while it was asked for. A cloud session runs it
   itself only when its change touches a screen or step the journey walks (#1702).
 - `budgets` is the measured navigation budgets (project `measured`, `tests/navigation.spec.ts`, #224), on `main` and
   on a manual run only, with a machine no other job shares: `./ci.sh budgets` starts one lane's stack, builds the app
@@ -302,8 +324,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   and restored, #553, and a Conversation read through a backup slowed in its copy and compression, with no gateway
   error and the hold, readiness and longest wait in the job's summary, #3079),
   `install-proxy` (the public address behind a proxy, and an Agent working a Card on the Engine's own Kanban board, moved there by #911), `install-rollback` (a failed update rolled back, #389),
-  `install-update` (an update from the last release before the Engines, whose one Engine runs in the old `hermes` container, refused before it changes anything: for two Companies, an Agent on an old profile, and, since #1296, the drop whose backup cannot hold that release's Engine; it names v0.3.0 to pass through first. It stays its own area because only it installs that release, and this release has no code that moves its Engine, #1349), `install-previous-archive` (the previous release's own archive restored, #389), `install-release-update` (the latest published release, read from the releases list on every run, installed from its own two files and updated to this one, #483; and v0.3.0, the release the update area's refusal names, updated the same way whatever the latest is, its update backing the install up and checking the archive before the old board's drop, #1296, one update while v0.3.0 is the latest; the update from v0.3.0 also proves a Good morning job sent to the main Agent's team chat, #1030, and the updated Engine's dashboard in gtmworks's theme, #872, and a second update from v0.3.0 the main mark moved off the Company's own Agent: refused while no Agent is on the Company's own profile, then put back and logged once, #1096, a second install because the first update's Good morning switch reads the main Agent before this cutover puts the mark back; all three moved from the update area by #1349), `install-sandbox-update` (an install the release before the work sandbox made, with two Companies, updated to this one after an update whose second Company's sandbox does not start, #397, #479), `install-sandbox-update-failed` (that install's two updates that fail before they begin anything, split from it by #1446), `install-staged-update` (the staged removal of Agent levels' cutover, ADR 0023, and a table dropped only after a checked backup, #1295), `install-staged-update-failed` (its updates that fail after the first step, split from it by #1446), `install-sandbox-rollback` (a failed update of an install with two sandbox-enabled Companies rolled back, each Engine reaching its own sandbox over SSH again, #504, and the install recording the release that keeps serving, so backup runs with that release's files, #583), `install-sizes` (the measured sizes: idle memory, one short render at the default sandbox limits, and a render stopped at a low limit while the other Company's sandbox answers, #400), `install-engines-update` (a release that pins another Engine
-  image, #389) and
+  `install-update` (an update from the last release before the Engines, whose one Engine runs in the old `hermes` container, refused before it changes anything: for two Companies, an Agent on an old profile, and, since #1296, the drop whose backup cannot hold that release's Engine; it names v0.3.0 to pass through first. It stays its own area because only it installs that release, and this release has no code that moves its Engine, #1349), `install-previous-archive` (the previous release's own archive restored, #389), `install-release-update` (the latest published release, read from the releases list on every run, installed from its own two files and updated to this one, #483; and v0.3.0, the release the update area's refusal names, updated the same way whatever the latest is, its update backing the install up and checking the archive before the old board's drop, #1296, one update while v0.3.0 is the latest; the update from v0.3.0 also proves a Good morning job sent to the main Agent's team chat, #1030, and the updated Engine's dashboard in gtmworks's theme, #872, and a second update from v0.3.0 the main mark moved off the Company's own Agent: refused while no Agent is on the Company's own profile, then put back and logged once, #1096, a second install because the first update's Good morning switch reads the main Agent before this cutover puts the mark back; all three moved from the update area by #1349), `install-sandbox-update` (an install the release before the work sandbox made, with two Companies, updated to this one after an update whose second Company's sandbox does not start, #397, #479), `install-sandbox-update-failed` (that install's two updates that fail before they begin anything, split from it by #1446), `install-staged-update` (the staged removal of Agent levels' cutover, ADR 0023, and a table dropped only after a checked backup, #1295), `install-staged-update-failed` (its updates that fail after the first step, split from it by #1446), `install-sandbox-rollback` (a failed update of an install with two sandbox-enabled Companies rolled back, each Engine reaching its own sandbox over SSH again, #504, and the install recording the release that keeps serving, so backup runs with that release's files, #583), `install-sizes` (the measured sizes: idle memory, one short render at the default sandbox limits, and a render stopped at a low limit while the other Company's sandbox answers, #400), `install-engines-update` (a release that changes only
+  the pages, which leaves every Engine and work sandbox running, one that changes only the plugin and one only the work
+  sandbox, #4490, then one that pins another Engine image, #389) and
   `install-one-line` (the one-line install). Each entry is one command of the repo, `bash scripts/ci-install-check.sh
   <area>`; here `./ci.sh install first-install`, `./ci.sh install companies`, `./ci.sh install agents`, `./ci.sh install agents-sandbox`,
   `./ci.sh install backup`, `./ci.sh install backup-engines`, `./ci.sh install proxy`, `./ci.sh install rollback`, `./ci.sh install update`, `./ci.sh install previous-archive`, `./ci.sh install release-update`, `./ci.sh install sandbox-update`, `./ci.sh install sandbox-update-failed`, `./ci.sh install staged-update`, `./ci.sh install staged-update-failed`, `./ci.sh install sandbox-rollback`, `./ci.sh install sizes`, `./ci.sh install engines-update` and `./ci.sh install one-line` each run one
@@ -576,7 +599,7 @@ pass alone, such as two migrations with one version (#1071), no longer both merg
 - A release is proven only by a green push run on `main` for its exact commit, never by a group's run
   (`tests/release.test.mjs`). The push that moves `main` to a group's head runs for that head only, so a commit inside
   a group of several, or of a group that merges with the group behind it, may have no push run to prove it (#1324).
-- A pull request's own run is the light stage only (#2494), and the queue's group runs the fast gate, which decides the
+- A pull request's own run is the light stage only (#2494), or the whole suite when it changes sign-in, sessions or Roles, and the queue's group runs the fast gate, which decides the
   merge. A fault only the whole suite catches is found after the merge, by `Full suite after merge`, which opens its
   `priority:p0` ticket and blocks nothing; a group the fast gate turns red is removed, and the groups behind it rebuild.
 

@@ -5,7 +5,8 @@
 // Step the Agent is on ends, the steer waits faded at the end of the Turn, marked "Steering · lands after this step".
 // Where each part of the Conversation lives: docs/conversation-code.md.
 import { ShellIcon } from '@/components/shell-icon';
-import { Bubble } from '@/app/reply-markdown';
+import { Bubble, Words } from '@/app/reply-markdown';
+import { ownDirection } from '@/lib/bidi';
 import type { LiveRun } from '@/app/run-activity';
 import type { ShownSteer } from '@/app/conversation/engine-run';
 import { useConversationText } from '@/app/conversation/text';
@@ -18,11 +19,10 @@ export function SteerTag({waiting=false}:{waiting?:boolean}) {
 
 // A steer of the open Turn, drawn as the person's own message.
 export function SteerIn({steer}:{steer:ShownSteer}) {
- const {c}=useConversationText();
  const waiting=steer.state==='waiting';
  return <li className={`turn turn--user msg steer-in${waiting?' is-pending':''}`} data-author="person" data-kind="steer" data-steer={steer.state}>
   <SteerTag waiting={waiting}/>
-  <Bubble className="bubble bubble--user" c={c}>{steer.text}</Bubble>
+  <Bubble className="bubble bubble--user" dir={ownDirection(steer.text)}><Words text={steer.text}/></Bubble>
  </li>;
 }
 

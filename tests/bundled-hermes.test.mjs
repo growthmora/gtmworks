@@ -10,9 +10,10 @@ import { hermesVersion } from '../lib/engine/version.mjs';
 import { isHermesAddressAllowed } from '../lib/engine/transport.mjs';
 import { selfHosted } from '../lib/company-engine.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
+import { eventToolsets, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { engineRecord } from './engine-records.mjs';
 import { installJob } from './install-job.mjs';
+import { archiveReadArm } from './archive-read.mjs';
 // A source checkout names its owner in lib/repository.json (#1217), which the installer reads for a source update.
 const copyRepository=directory=>{ mkdirSync(join(directory,'lib'),{recursive:true}); copyFileSync('lib/repository.json',join(directory,'lib/repository.json')); };
 
@@ -130,7 +131,8 @@ test('an Engine publishes no host port, joins its install network and its work n
  // container (#871) are pinned too, so a write from the Owner's Hermes dashboard turns none of them on. The board (kanban)
  // and Hermes's connections tool are not among them: every Agent gets them (spec #831, #1133).
  assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false},
-  platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets]},
+  platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets],webhook:[...eventToolsets]},
+  known_plugin_toolsets:{webhook:['gtmworks']},
   approvals:{unattended_mode:'approve',single_query_mode:'approve'},
   bot_desktop:{auto_start:true},
   // #1483: every Agent learns by itself, both write approvals held off for every profile.
@@ -138,9 +140,10 @@ test('an Engine publishes no host port, joins its install network and its work n
   memory:{write_approval:false},
   // #1492: every Agent hears of a person's reaction at the start of its next Turn (docs/engine-probes/message-reactions.md).
   display:{message_reactions:true},
+  platforms:{webhook:{enabled:true,extra:{host:'${API_SERVER_HOST}',port:8644}}},
   agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
-  // #4198: the one App the plugin itself may call, for the Numbers page's ad spend.
-  plugins:{enabled:['gtmworks'],disabled:[],entries:{gtmworks:{mcp_allowlist:['meta-ads']}}}});
+  // #4198, #4199, #4204: the Apps the plugin itself may call, for the Numbers page's ad spend, leads and sales and a Routine's look.
+  plugins:{enabled:['gtmworks'],disabled:[],entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo']}}}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the
  // cont-init hook that adds that key to the pinned Engine runs before anything starts and fails the start if the pinned
@@ -344,8 +347,7 @@ case "$*" in
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'tar -xzf /install/.install-lock/source.tgz'*) cp "$NEW_INSTALLER" scripts/install.sh;;
  # A backup is checked as a restore checks it (#3079): the archive holds what an install before its Engine had.
- *'tar -tzf /backup/backup.tgz'*) printf '%s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/;;
- *'tar -tvzf /backup/backup.tgz'*) printf -- '-rw-r--r-- 0/0 0 2026-12-12 00:00 %s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/;;
+${archiveReadArm({entries:"printf '%s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/"})}
  *alpine:3.21*) exit 0;;
  *'ps -q web'*) echo web-id;;
  *'ps -q worker'*|*'ps -q --status running worker') echo worker-id;;
@@ -355,7 +357,7 @@ case "$*" in
   file=; previous=; all="$*"
   for argument do [ "$previous" = --env-file ] && file=$argument; previous=$argument; done
   if [ -n "$file" ]; then
-   exec env -i PATH="$PATH" sh -c 'set -a; case "$1" in /*) . "$1";; *) . "./$1";; esac; set +a; shift; exec node "$@"' sh "$file" "$INSTALL_ENV" \${all##*install-env.mjs }
+   exec env -i PATH="$PATH" node --env-file="$file" "$INSTALL_ENV" \${all##*install-env.mjs }
   fi
   exec node "$INSTALL_ENV" \${all##*install-env.mjs };;
  *'exec -T db psql'*)
@@ -475,6 +477,10 @@ test('update recreates the auth service with its password settings and waits unt
  const install=installDirectory(t,'scripts/install.sh',generateInstallEnv());
  const update=install.run();
  assert.equal(update.status,0,update.stderr);
+ // The database's API and Storage hold the install's keys before Auth signs with them (#4456).
+ const commands=install.commands();
+ const verifiers=commands.search(/up -d --no-deps --wait --wait-timeout 300 rest storage\n/);
+ assert.ok(verifiers>0&&verifiers<commands.search(/up -d --no-deps --wait --wait-timeout 300 auth web worker\n/),commands);
  // compose up recreates a service whose settings changed; --wait needs auth's healthcheck to pass before success.
  assert.match(install.commands(),/up -d --no-deps --wait --wait-timeout 300 auth web worker\n/);
  assert.ok(compose.services.auth.healthcheck?.test,'auth has a healthcheck for --wait');
@@ -556,14 +562,15 @@ test('the Engine management listener is on for web and worker with the Engine ke
  assert.equal(isHermesAddressAllowed('http://gtmworks-engine-first:9119'),true);
  // The public gateway proxies to the app, auth, rest and storage only.
  const gateway=readFileSync('scripts/install-nginx.conf','utf8');
- // The app takes four: its pages, the WebSockets it carries itself, the Screen's live stream and the board's live
+ // The app takes five: its pages, the WebSockets it carries itself, the Screen's live stream and the board's live
  // changes (ADR 0060, #840), and a Company's Hermes dashboard it gates (#869). Auth takes two: its API and the OAuth
  // authorization server's metadata an Outside assistant's client reads from the install's address (#2134, ADR 0051).
- // The app's fourth is the Conversation's live read, held open for an hour (#2512).
- assert.deepEqual([...gateway.matchAll(/set \$\w+ ([\w-]+):\d+;/g)].map(match=>match[1]),['auth','auth','rest','storage','web','web','web','web']);
+ // The app's fourth is the Conversation's live read, held open for an hour (#2512), and its fifth an outside system's
+ // event for an Agent's webhook, held to 1 MB (#4203); the webhook listener itself is never named here.
+ assert.deepEqual([...gateway.matchAll(/set \$\w+ ([\w-]+):\d+;/g)].map(match=>match[1]),['auth','auth','rest','storage','web','web','web','web','web']);
  // The wake word's listener (#1506) is the third socket there (#3789).
  assert.match(gateway,/location ~ \^\/api\/\(display\/ws\|board\/events\|wake\/ws\)\$ \{\s+set \$web web:3000;/);
- assert.doesNotMatch(gateway,/gtmworks-engine-first|9119|8642/);
+ assert.doesNotMatch(gateway,/gtmworks-engine-first|9119|8642|8644/);
  // The install job proves it on the real release: an Agent made through the contract, refused from outside.
  const install=installJob().steps.map(step=>step.run||'').join('\n');
  assert.match(install,/check-install-agent\.mjs/);

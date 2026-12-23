@@ -37,7 +37,6 @@ export function AddMemberSection({people,agents,add}:{people:Person[],agents:Lin
   <button type="button" className="btn btn--secondary inv-open" id="addm-toggle" onClick={()=>go(fresh(people),'addm-person')}><SettingsIcon name="plus"/><span>{t('addMemberFromCompany')}</span></button></section>;
  const chosen=people.find(person=>person.person_id===state.person)||people[0];
  const roles=inviteRoles(t);
- const role=roles.find(item=>item.key===state.role)||roles[0];
  const toggle=(agent:string)=>setState({...state,agents:state.agents.includes(agent)?state.agents.filter(item=>item!==agent):[...state.agents,agent]});
  return <section className="inv-sec" aria-labelledby="addm-h"><h3 className="dp-label" id="addm-h"><span>{t('addMemberFromCompany')}</span><button type="button" className="link-btn" onClick={()=>go({step:'closed'},'addm-toggle')}>{t('cancel')}</button></h3>
   <form className="inv" noValidate onSubmit={event=>{event.preventDefault(); void submit();}}>
@@ -45,15 +44,14 @@ export function AddMemberSection({people,agents,add}:{people:Person[],agents:Lin
     <div className="set-field"><label className="set-label" htmlFor="addm-person">{t('addMemberPerson')}</label>
      <select className="set-input" id="addm-person" dir="auto" value={state.person} onChange={event=>setState({...state,person:event.target.value,error:''})}>{people.map(person=><option key={person.person_id} value={person.person_id}>{person.name} · {person.company}</option>)}</select></div>
     <div className="set-field"><label className="set-label" htmlFor="addm-role">{t('settingsRole')}</label>
-     <select className="set-input" id="addm-role" aria-describedby="addm-role-d" value={state.role} onChange={event=>setState({...state,role:event.target.value})}>{roles.map(item=><option key={item.key} value={item.key}>{item.name}</option>)}</select></div>
+     <select className="set-input" id="addm-role" value={state.role} onChange={event=>setState({...state,role:event.target.value})}>{roles.map(item=><option key={item.key} value={item.key}>{item.name}</option>)}</select></div>
     <button type="submit" className="btn btn--primary inv-go" disabled={state.pending}>{t('addMemberGo')}</button>
    </div>
-   <p className="set-hint" id="addm-role-d">{role.name}: {role.description}</p>
    {state.error&&<span className="set-err" role="alert">{t(state.error)}</span>}
    {agents.length>0&&<fieldset className="inv-agents"><legend className="set-label">{t('inviteLinkAgents')}</legend>
     <ul className="panel-card">{agents.map(agent=>{ const on=state.agents.includes(agent.id); return <li className="panel-row" key={agent.id}><AgentFace agent={agent.id} size={24}/>
      <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span></span>
      <button type="button" className="switch" role="switch" aria-checked={on} aria-label={`${chosen?.name||''} · ${agent.name}`} onClick={()=>toggle(agent.id)}/></li>; })}</ul>
-    <p className="set-hint">{t('inviteLinkMainAgent')}</p></fieldset>}
+    </fieldset>}
   </form></section>;
 }

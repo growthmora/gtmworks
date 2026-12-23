@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, type ComponentProps, type ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
-import { cdp } from 'vitest/browser';
+import { cdp, page as browser } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import { ConversationTurns } from '@/app/conversation-thread';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
@@ -72,6 +72,25 @@ test.each([
  expect(document.querySelectorAll('.steps').length).toBe(1);
  await expect.element(screen.getByRole('button', { name: two, exact: true })).toHaveAttribute('aria-expanded', 'true');
  expect(document.querySelector('[data-author="agent"]')?.classList.contains('msg-in')).toBe(false);
+});
+
+// #4442: the live Turn's sender line names the Agent just above, so the live line keeps the name for a screen reader alone, with
+// no room or gap of its own.
+for (const [width, height] of [[390, 844], [1440, 900]] as const) for (const name of ['Ads', 'إعلانات']) test(`while a Turn runs the Agent's name is in sight once, and the live line still says it to a screen reader (${name}, ${width} × ${height})`, async () => {
+ await browser.viewport(width, height);
+ const record = { ...working, conversation: { ...working.conversation, agent_name: name } };
+ const screen = await render(chat(record, run([found], null)));
+ await expect.poll(() => step()?.textContent).toBe('Writing the reply…');
+ const names = [...document.querySelectorAll('.chat bdi')].filter(item => item.textContent === name);
+ const inSight = names.filter(item => { const box = item.getBoundingClientRect(); return box.width > 1 && box.height > 1; });
+ expect(inSight.map(item => item.parentElement?.className), 'only the sender line of the live Turn shows it').toEqual(['sender']);
+ // A screen reader reads the line whole: the name is in its accessible text, not hidden from it.
+ expect(screen.getByRole('status').filter({ hasText: 'Writing the reply…' }).element().textContent).toBe(`${name}Writing the reply…`);
+ expect(names.filter(item => line()!.contains(item)).map(item => [item.closest('[aria-hidden="true"]'), getComputedStyle(item).display, getComputedStyle(item).visibility])).toEqual([[null, 'block', 'visible']]);
+ // The step stands right after the small face, by the line's one gap.
+ const face = line()!.querySelector('[aria-hidden="true"]:not(.dot)')!.getBoundingClientRect();
+ expect(step()!.getBoundingClientRect().left - face.right).toBeCloseTo(parseFloat(getComputedStyle(line()!).columnGap), 0);
+ await browser.viewport(1440, 900);
 });
 
 // #1329: the step now reads Hermes's own label of its call when it gave one; a call with none reads its raw line.

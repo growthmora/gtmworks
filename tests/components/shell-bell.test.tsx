@@ -11,7 +11,8 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/c/acme/home', useRouter
 
 // The top bar's bell (#3706): the person's own Plan board notifications, through the Add-on's routes behind the gate,
 // grouped by card, with "Mark card read" on a card's group and Mark all as read. The Add-on answers only the person's
-// own, so the bell has nothing of anyone else's to count or clear; a Company without the Plan board has no bell.
+// own, so the bell has nothing of anyone else's to count or clear; a Company without the Plan board has no bell, but for an
+// Administrator's alerts (#4438).
 const board = { id: 'b1', name: 'Content Calendar' };
 const cash = { id: 'c1', name: 'Cash flow vs. profit in 60 seconds' }, email = { id: 'c2', name: 'December course launch email' };
 const mona = { name: 'Mona' };
@@ -139,4 +140,111 @@ test('a new notification heard from the Plan board reaches the bell at once, and
  await panel.getByRole('button', { name: 'Close' }).click();
  await expect.element(panel).not.toBeInTheDocument();
  await expect.element(screen.getByRole('button', { name: 'Notifications, 4 unread' })).toBeVisible();
+});
+
+// #4438: an Administrator's alerts, from gtmworks's own route, in the same bell.
+const stoppedAlert = { id: 'a1', kind: 'ai_account', subject: 'openai-codex', reason: 'signed_out', names: ['ChatGPT', 'ChatGPT 2'], raised_at: at, read: false };
+let alerts = [stoppedAlert];
+const three = [cash, email, email].map((card, index) => ({ id: index + 1, kind: 'addedToCard', at, read: false, board, card, actor: mona, about: {} }));
+function administrator(withPlan: boolean) {
+ addon(); const plan = globalThis.fetch;
+ vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+  const { pathname, searchParams } = new URL(url, location.origin);
+  if (pathname !== '/api/company-alerts') return plan(url, init);
+  const body = init.body ? JSON.parse(String(init.body)) : undefined;
+  asked.push({ method: init.method ?? 'GET', path: pathname, body: body ?? searchParams.get('company') });
+  if (body?.handled) alerts = alerts.filter(alert => alert.id !== body.alert);
+  else if (body) alerts = alerts.map(alert => body.alert === null || body.alert === alert.id ? { ...alert, read: body.read } : alert);
+  return json({ alerts });
+ }));
+ return render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell={withPlan ? 'plan' : undefined} alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
+}
+
+test('in a Company without the Plan board an Administrator has the bell, which holds the alert until its fault is over (#4438)', async () => {
+ await page.viewport(1440, 900); alerts = [stoppedAlert];
+ const screen = await administrator(false);
+ const bell = screen.getByRole('button', { name: 'Notifications, 1 unread' });
+ await expect.element(bell, { timeout: 5000 }).toBeVisible();
+ await bell.click();
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ const alert = panel.getByRole('link', { name: /Signed out: ChatGPT, ChatGPT 2/ });
+ await expect.element(alert).toHaveAttribute('href', '/c/acme/settings?section=models#md-providers');
+ await expect.element(alert.getByText('No other account can take over, so Agents have stopped. Sign in again in Settings › Providers.')).toBeVisible();
+ // Nothing of the Plan board's: no filter, no Preferences, and none of its routes asked.
+ await expect.element(panel.getByRole('switch')).not.toBeInTheDocument();
+ await expect.element(panel.getByRole('button', { name: 'Mentions' })).not.toBeInTheDocument();
+ await expect.element(panel.getByRole('link', { name: 'Preferences' })).not.toBeInTheDocument();
+ expect(asked.every(one => one.path === '/api/company-alerts')).toBe(true);
+ // Read, it leaves the count and stays in the panel.
+ await panel.getByRole('button', { name: 'Mark read' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+ expect(asked.at(-1)).toEqual({ method: 'POST', path: '/api/company-alerts', body: { company: 'company-1', alert: 'a1', read: true } });
+ await expect.element(alert).toBeVisible();
+ await panel.getByRole('button', { name: 'Mark unread' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeVisible();
+ await panel.getByRole('button', { name: 'Mark all as read' }).click();
+ await expect.element(alert).toBeVisible();
+ // The fault over: the next read has no alert.
+ alerts = []; await panel.getByRole('button', { name: 'Close' }).click();
+ await screen.getByRole('button', { name: 'Notifications', exact: true }).click();
+ await expect.element(alert).not.toBeInTheDocument();
+ await expect.element(panel.getByText('No notifications.')).toBeVisible();
+});
+
+test('an App, a Routine and a request from outside each open where they are put right, and a request alone can be marked handled (#4440)', async () => {
+ await page.viewport(1440, 900);
+ alerts = [
+  { ...stoppedAlert, id: 'p1', kind: 'app', subject: 'notion', reason: 'disconnected', names: ['Notion'] },
+  { ...stoppedAlert, id: 'r1', kind: 'routine', subject: 'agent-1/0a1b2c', reason: 'failed', names: ['Weekly report', 'Lead'] },
+  { ...stoppedAlert, id: 'q1', kind: 'request', subject: `agent-1/new-leads/${'1'.repeat(32)}`, reason: 'failed', names: ['new-leads', 'Lead'] },
+ ];
+ const screen = await administrator(false);
+ await screen.getByRole('button', { name: 'Notifications, 3 unread' }).click({ timeout: 5000 });
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ await expect.element(panel.getByRole('link', { name: /Disconnected: Notion/ })).toHaveAttribute('href', '/c/acme/settings?section=apps&app=notion');
+ await expect.element(panel.getByRole('link', { name: /Routine failed: Weekly report \(Lead\)/ })).toHaveAttribute('href', '/c/acme/settings?section=routines&agent=agent-1&routine=0a1b2c');
+ const request = panel.getByRole('link', { name: /Request from outside failed: new-leads \(Lead\)/ });
+ await expect.element(request).toHaveAttribute('href', '/c/acme/agents/agent-1/tools#ag-wh-new-leads');
+ expect(panel.getByRole('button', { name: /^Mark handled/ }).elements()).toHaveLength(1);
+ await panel.getByRole('button', { name: 'Mark handled: new-leads' }).click();
+ expect(asked.at(-1)).toEqual({ method: 'POST', path: '/api/company-alerts', body: { company: 'company-1', alert: 'q1', handled: true } });
+ await expect.element(request).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeVisible();
+ // The button left with its alert, and the panel keeps the focus.
+ await expect.poll(() => panel.element().contains(document.activeElement)).toBe(true);
+});
+
+test('with the Plan board on there is one bell: the alert stands above the notifications, whatever the filter (#4438)', async () => {
+ await page.viewport(1440, 900); alerts = [stoppedAlert]; notes = three;
+ const screen = await administrator(true);
+ const bell = screen.getByRole('button', { name: 'Notifications, 4 unread' });
+ await expect.element(bell, { timeout: 5000 }).toBeVisible();
+ expect(screen.container.querySelectorAll('.bell-btn').length).toBe(1);
+ await bell.click();
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ await expect.element(panel.getByText('Mona added you to Cash flow vs. profit in 60 seconds')).toBeVisible();
+ const alert = panel.getByRole('link', { name: /Signed out: ChatGPT/ });
+ await panel.getByRole('button', { name: 'Mentions' }).click();
+ await panel.getByRole('switch', { name: 'Only unread' }).click();
+ await expect.element(alert).toBeVisible();
+ await panel.getByRole('button', { name: 'Mark all as read' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+ await expect.element(alert).toBeVisible();
+});
+
+test('a reader who is no Administrator asks for no alert (#4438)', async () => {
+ await page.viewport(1440, 900); notes = three; addon();
+ const screen = await show();
+ await expect.element(screen.getByRole('button', { name: 'Notifications, 3 unread' }), { timeout: 5000 }).toBeVisible();
+ expect(asked.some(one => one.path === '/api/company-alerts')).toBe(false);
+});
+
+test('an Administrator whose Plan board does not answer is told so, never that there is nothing (#4438)', async () => {
+ await page.viewport(1440, 900); alerts = [];
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => url.startsWith('/api/company-alerts') ? json({ alerts }) : new Response('{}', { status: 502 })));
+ const screen = await render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan" alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
+ await screen.getByRole('button', { name: 'Notifications', exact: true }).click();
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ await expect.element(panel.getByRole('alert')).toHaveTextContent('Your notifications couldn’t be read. Try again.');
+ await expect.element(panel.getByText('No notifications.')).not.toBeInTheDocument();
 });

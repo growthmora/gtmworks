@@ -14,17 +14,15 @@ import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
 import { counted } from '@/lib/i18n.mjs';
 import { useSettingsRedraw } from './settings-redraw';
+import { browserZone } from '@/lib/time-zone.mjs';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
 import { focusBack, whileSaving } from './while-saving';
+import { LookFact } from './routine-look';
 import { RoutineFacts, RoutineOptionsForm } from './routine-options';
 import { BlueprintPicker } from './routine-blueprints';
 
 type T=ReturnType<typeof useI18n>['t'];
-// The zone the person's clock is in: a Routine made or rescheduled here runs at that wall time (the Engine reads a job's
-// time in the zone it names). It is read in the browser only, so the server's first draw names none.
-export const browserZone=()=>{ try { return Intl.DateTimeFormat().resolvedOptions().timeZone||null; } catch { return null; } };
-
 // The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
 // details: both lists mark a new row, and the CSS in app/shell/details.css draws it, animation or not.
 const flashFor=1500;
@@ -153,12 +151,13 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
 // A create answers the Routine the Engine made (`routine`), so the Agent's details can mark the new row.
 export async function send(company:string,agent:string,action:RoutineAction,fields:Record<string,unknown>={}):Promise<{error:string|null,unlogged:boolean,routine?:Routine|null}> {
  const response=await fetch('/api/agent-routines',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,action,...fields})}).catch(()=>null);
- if(!response) return {error:'routineFailed',unlogged:false};
+ // No answer came (#4222): it may be done, and a Routine made twice runs, and is paid for, twice.
+ if(!response) return {error:'routineLost',unlogged:false};
  const body=await response.json().catch(()=>null) as {error?:string,logged?:boolean,routine?:Routine|null}|null;
  if(response.ok) return {error:null,unlogged:body?.logged===false,routine:body?.routine??null};
  // A model or a Skill the Agent may not use, and a change the Engine answered without, say so in their own words (#1258).
  // A toolset or a channel the Agent cannot use, and a change the Engine refused (#3707), likewise.
- const said=['routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineToolsetUnknown','routineTargetUnknown','routineRefused'];
+ const said=['routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineTextChanged','routineToolsetUnknown','routineTargetUnknown','routineRefused','routineLookNoApp','routineLookOwnScript','routineLookWatchesPage','routineLookBadValue','routineLookUnread'];
  return {error:body?.error&&said.includes(body.error)?body.error:'routineFailed',unlogged:false,routine:body?.routine??null};
 }
 // An Agent's Routines by their id, for the ones a Routine follows (#3707).
@@ -179,7 +178,8 @@ function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:
  const from=result.at?t('routineLastResultFrom',whenOf(t,locale,result.at,timezone,new Date(now))):null;
  return <span className="rt-result" id={id} data-outcome={result.outcome}>
   {from&&<span className="rt-result__at">{from}</span>}
-  {result.outcome==='text'&&result.text?<span className="rt-result__text" dir="auto">{result.text}</span>:<span className="rt-result__text">{t(said[result.outcome as keyof typeof said])}</span>}
+  {result.outcome==='failed'&&result.text&&<span className="rt-result__text">{t('routineLastResultCut')}</span>}
+  {(result.outcome==='text'||result.outcome==='failed')&&result.text?<span className="rt-result__text" dir="auto">{result.text}</span>:<span className="rt-result__text">{t(said[result.outcome as keyof typeof said])}</span>}
   {result.session&&<Link className="link-btn rt-result__open" href={`/c/${slug}/routines/${agent}/runs/${encodeURIComponent(result.session)}?routine=${encodeURIComponent(routine)}`}>{t('routineOpenRun')}</Link>}
  </span>;
 }
@@ -291,7 +291,9 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
    if(onChanged) onChanged(); else redraw.inPlace();
   });
  };
- const next=!routine.on?t('routinePausedNext'):routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
+ // One that made its last run is over (the Engine's `completed`), and the Engine turns none of those on again.
+ const done=routine.state==='completed';
+ const next=done?t('routineDoneNext'):!routine.on?t('routinePausedNext'):routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
  const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <span className="panel-row__text"><span className="panel-row__t" id={id}><bdi>{title}</bdi></span>
@@ -301,6 +303,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
     {routine.model&&<span className="rt-uses__model">{t('routineUsesModel')} <bdi dir="ltr">{modelText(routine.model)}</bdi></span>}
     {routine.skills.length>0&&<span className="rt-uses__skills">{t('routineUsesSkills')} <bdi dir="ltr">{routine.skills.join(', ')}</bdi></span>}</span>}
    <RoutineFacts t={t} routine={routine} names={names}/>
+   <LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>
    <span className="rt-meta"><span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}
@@ -324,8 +327,8 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
     onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
   </span>
-  {canManage?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} {...whileSaving(pending)} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
-   :<span className="panel-row__meta">{routine.on?t('routineOn'):t('routineOff')}</span>}
+  {canManage&&!done?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} {...whileSaving(pending)} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
+   :<span className="panel-row__meta">{done?t('routineDone'):routine.on?t('routineOn'):t('routineOff')}</span>}
  </li>;
 }
 
@@ -395,6 +398,7 @@ function NewRoutine({t,company,agents,agent,onClose,onAdded}:{t:T,company:string
    <span className="rt-skill__text"><bdi>{t('routineAddToTeamChat',chatName)}</bdi></span></label></div>}
   onSubmit={form=>startTransition(async()=>{
    setFailed(null);
+   // A Routine runs at the wall time of the person who made it: the Engine reads a job's time in the zone it names.
    const {error,unlogged,routine}=await send(company,who,'create',{prompt:what.trim(),schedule:cronOf(form),timezone:browserZone(),toTeamChat:deliver});
    // A failed add still refreshes the list, so a Routine the Engine did make shows rather than inviting a second one.
    if(error) { setFailed(error); redraw.inPlace(); return; }
@@ -437,6 +441,8 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const opened=useRef({name:routine.name,prompt:routine.prompt,model:modelText(routine.model),skills:routine.skills});
  const [empty,setEmpty]=useState(false);
  const [failed,setFailed]=useState<string[]>([]);
+ // The text another person saved while this one was being written: nothing was written over it, and the next Save is over it.
+ const [theirs,setTheirs]=useState<string|null>(null);
  const [choices,setChoices]=useState<Choices>({state:'loading'});
  useEffect(()=>{
   let live=true;
@@ -469,9 +475,9 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
   const finalSkills=found?skills:routine.skills;
   if(text.trim()!==base.prompt&&!text.trim()&&!finalSkills.length) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
   startTransition(async()=>{
-   setFailed([]);
+   setFailed([]); setTheirs(null);
    // Only the part the person changed is sent: a name saved alone leaves the text another person wrote meanwhile.
-   const textChange:[RoutineAction,Record<string,unknown>][]=textChanged?[['edit',{...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim()}:{})}]]:[];
+   const textChange:[RoutineAction,Record<string,unknown>][]=textChanged?[['edit',{...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim(),was:base.prompt}:{})}]]:[];
    const skillsChange:[RoutineAction,Record<string,unknown>][]=skillsChanged?[['skills',{skills}]]:[];
    const modelChange:[RoutineAction,Record<string,unknown>][]=found&&model!==base.model?[['model',{model:model||null}]]:[];
    // In the order the Engine accepts each step: text given before Skills are taken away, Skills given before the text is.
@@ -479,6 +485,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
    const errors:string[]=[]; let done=0; let unlogged=false;
    for(const [action,fields] of changes) {
     const answer=await send(company,agent,action,{routine:routine.id,...fields});
+    if(answer.error==='routineTextChanged'&&answer.routine) { const {prompt}=answer.routine; opened.current={...opened.current,prompt}; setTheirs(prompt); }
     if(answer.error) { errors.push(answer.error); continue; }
     done++; unlogged||=answer.unlogged;
     if(action==='edit') opened.current={...opened.current,...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim()}:{})};
@@ -509,15 +516,15 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
      <option value="">{agentModel}</option>
      {models.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}
     </select></div>
-   <fieldset className="rt-field rt-skills" aria-describedby={`${idPrefix}-skills-d`}>
+   <fieldset className="rt-field rt-skills">
     <legend className="rt-field__l">{t('routineSkills')}</legend>
-    <span className="set-hint" id={`${idPrefix}-skills-d`}>{t('routineSkillsHint')}</span>
     {skillNames.length?skillNames.map(skill=><label key={skill} className="rt-skill"><input type="checkbox" checked={skills.includes(skill)} onChange={event=>toggle(skill,event.target.checked)}/>
      <span className="rt-skill__text"><bdi dir="ltr" className="rt-skill__name">{skill}</bdi>{describe(skill)&&<span className="rt-skill__d"><bdi>{describe(skill)}</bdi></span>}</span></label>)
      :<span className="set-hint">{t('routineSkillsNone')}</span>}
    </fieldset>
   </>}
   {failed.map(error=><span key={error} className="set-err" role="alert">{t(error)}</span>)}
+  {theirs!==null&&<span className="rt-result__text" dir="auto">{theirs}</span>}
   <div className="panel-form__row panel-form__row--end">
    <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) onClose(); }}>{t('routineCancel')}</button>
    <button type="submit" className="btn btn--primary btn--sm" {...whileSaving(pending)}>{t('routineSave')}</button></div>

@@ -16,11 +16,12 @@ import '@/app/settings.css';
 // saved with the focus on About, and every way out of the page keeps it while the draft differs, flashes the bar and puts
 // the focus on Save.
 const push = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh, replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
 
 beforeEach(async () => { await page.viewport(1440, 900); });
-afterEach(() => { push.mockReset(); vi.restoreAllMocks(); });
+afterEach(() => { push.mockReset(); refresh.mockReset(); vi.restoreAllMocks(); });
 
 // The Agent page as the server draws it: the back link, the tabs, About in its draft, the bar after the panel, the toasts
 // the page raises and the guard that holds every way out while the draft differs. Each test takes a new Agent, so the
@@ -82,7 +83,7 @@ test('Save sends About and shows what the Engine kept, then says the Agent uses 
  await field.fill('  Plans and runs the Meta ads.  ');
  await screen.getByRole('button', { name: 'Save', exact: true }).click();
  const sent = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
- expect(sent).toEqual({ company: '10000000-0000-0000-0000-000000000001', agent: sent.agent, changes: { about: '  Plans and runs the Meta ads.  ' } });
+ expect(sent).toEqual({ company: '10000000-0000-0000-0000-000000000001', agent: sent.agent, changes: { about: '  Plans and runs the Meta ads.  ' }, was: { about: 'Runs the Meta ads.' } });
  await expect.element(field).toHaveValue('Plans and runs the Meta ads.');
  await expect.poll(() => bar().hidden).toBe(true);
  await expect.poll(() => document.querySelector('.toast')?.textContent).toContain('Saved. Lead will use the new settings from the next message');
@@ -213,4 +214,81 @@ test('a Contributor reads On and Off for each skill and is offered no switch', a
  await expect.element(screen.getByText('On')).toBeVisible();
  await expect.element(screen.getByText('Off')).toBeVisible();
  await expect.element(screen.getByRole('heading', { name: 'Skills 1/2' })).toBeVisible();
+});
+
+// #4220: Save sends every changed field in one request, which the server writes one after another.
+test('a Save that kept some of the fields shows those as saved, and Cancel goes back to them, never to what the Engine no longer holds', async () => {
+ const screen = await agentPage('Runs the Meta ads.', skillsOf([{ name: 'recap' }]));
+ const about = screen.getByRole('textbox', { name: 'What Lead does' });
+ await about.fill('Runs every ad.');
+ await screen.getByRole('switch', { name: 'recap' }).click();
+ vi.spyOn(window, 'fetch').mockImplementation(async input => String(input) === '/api/agent-page' ? Response.json({ error: 'agentPageFailed', saved: { about: 'Runs every ad.' } }, { status: 502 }) : Response.json({}));
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.poll(() => bar().textContent).toContain('Some of your changes were saved.');
+ expect(changedValues(`ag-${count}`)).toEqual({ 'skill:recap': 'off' });
+ await screen.getByRole('button', { name: 'Cancel' }).click();
+ await expect.element(about).toHaveValue('Runs every ad.');
+ await expect.element(screen.getByRole('switch', { name: 'recap' })).toHaveAttribute('aria-checked', 'true');
+ expect(bar().hidden).toBe(true);
+});
+
+test('a Save over an About someone else changed keeps both texts on the page, and the next Save goes over it knowingly (#4292)', async () => {
+ const screen = await agentPage('Runs the Meta ads.');
+ const about = screen.getByRole('textbox', { name: 'What Lead does' });
+ await about.fill('Runs every ad.');
+ const sent: { was?: unknown }[] = [];
+ vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
+  if (String(input) !== '/api/agent-page') return Response.json({});
+  sent.push(JSON.parse(String(init?.body)) as { was?: unknown });
+  return sent.length === 1 ? Response.json({ error: 'agentPageChanged', now: { about: 'Runs Google too.' } }, { status: 409 }) : Response.json({ saved: { about: 'Runs every ad.' } });
+ });
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.poll(() => bar().textContent).toContain('Someone changed this while you were editing.');
+ await expect.element(about).toHaveValue('Runs every ad.');
+ expect(document.querySelector('#set-desc-now')?.textContent).toContain('Runs Google too.');
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.poll(() => bar().hidden).toBe(true);
+ expect(document.querySelector('#set-desc-now')).toBeNull();
+ expect(sent.map(each => each.was)).toEqual([{ about: 'Runs the Meta ads.' }, { about: 'Runs Google too.' }]);
+});
+
+test('Cancel waits while Save is on its way, so the page never shows values the Engine has just replaced', async () => {
+ const screen = await agentPage();
+ const about = screen.getByRole('textbox', { name: 'What Lead does' });
+ await about.fill('Runs every ad.');
+ let answer = (_: Response) => { void _; };
+ vi.spyOn(window, 'fetch').mockImplementation(input => String(input) === '/api/agent-page' ? new Promise(resolve => { answer = resolve; }) : Promise.resolve(Response.json({})));
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ const cancel = screen.getByRole('button', { name: 'Cancel' });
+ await expect.element(cancel).toHaveAttribute('aria-disabled', 'true');
+ (cancel.element() as HTMLButtonElement).click();
+ await expect.element(about).toHaveValue('Runs every ad.');
+ answer(Response.json({ saved: { about: 'Runs every ad.' } }));
+ await expect.poll(() => bar().hidden).toBe(true);
+ await expect.element(about).toHaveValue('Runs every ad.');
+});
+
+test('a Save whose answer was lost says it may be saved and reads the page again', async () => {
+ const screen = await agentPage();
+ await screen.getByRole('textbox', { name: 'What Lead does' }).fill('Runs every ad.');
+ vi.spyOn(window, 'fetch').mockImplementation(async input => { if (String(input) === '/api/agent-page') throw new TypeError('Failed to fetch'); return Response.json({}); });
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.poll(() => bar().textContent).toContain('your changes may be saved already');
+ await expect.poll(() => refresh.mock.calls.length).toBe(1);
+ // The page read again holds what the Engine kept: nothing is left unsaved.
+ seedDraft(`ag-${count}`, { about: 'Runs every ad.' });
+ await expect.poll(() => bar().hidden).toBe(true);
+});
+
+// What the browser does as the tab closes or reloads: a page that holds the event back is asked about first.
+const leaving = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+test('a tab closed or reloaded over unsaved changes is asked about first, and one with nothing unsaved is not (#4332)', async () => {
+ const screen = await agentPage('Runs the Meta ads.');
+ expect(leaving()).toBe(false);
+ await screen.getByRole('textbox', { name: 'What Lead does' }).fill('Runs every ad.');
+ await expect.poll(() => bar().hidden).toBe(false);
+ expect(leaving()).toBe(true);
+ await screen.getByRole('button', { name: 'Cancel' }).click();
+ await expect.poll(() => bar().hidden).toBe(true);
+ expect(leaving()).toBe(false);
 });

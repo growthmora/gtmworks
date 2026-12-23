@@ -2,7 +2,11 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { SpendTile } from '@/app/c/[slug]/numbers/spend';
+import { browserZone } from '@/lib/time-zone.mjs';
+import { useAppRead } from '@/app/c/[slug]/numbers/app-read';
+import type { Period } from '@/lib/numbers.mjs';
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
+import { motionEnded } from '../settled';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -29,7 +33,9 @@ const stub = (spends: unknown[], accounts: unknown = { state: 'read', partial: f
  });
  return asked;
 };
-const tile = (owner = true, period: '7' | '30' = '7') => <div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner"><div className="kpis"><SpendTile company="c1" period={period} owner={owner}/></div></div></div></main></div>;
+// The tile over its own route, as figures.tsx draws it.
+const Spend = ({ period, owner }: { period: Period, owner: boolean }) => <SpendTile company="c1" period={period} owner={owner} spend={useAppRead<AdSpend>('/api/numbers/spend', 'c1', period)}/>;
+const tile = (owner = true, period: '7' | '30' = '7') => <div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner"><div className="kpis"><Spend period={period} owner={owner}/></div></div></div></main></div>;
 const text = () => document.querySelector('.kpi[data-figure="spend"]')!.textContent!;
 
 test('the spend shows with its app, its days, when it was read and the period before it, and a fresh reading can be asked for', async () => {
@@ -41,7 +47,9 @@ test('the spend shows with its app, its days, when it was read and the period be
  expect(document.querySelector('.kpi__when')!.textContent).toMatch(/Today · /);
  await screen.getByRole('button', { name: 'Read again' }).click();
  await expect.poll(() => document.querySelector('.kpi__final')?.textContent).toBe('1,300');
- expect(asked).toEqual([['/api/numbers/spend?company=c1&period=7'], ['/api/numbers/spend?company=c1&period=7&fresh=1']]);
+ // Each ask names the browser's time zone, whose days are the Company's while its main Agent has none set (#4341).
+ const tz = `&tz=${encodeURIComponent(browserZone()!)}`;
+ expect(asked).toEqual([[`/api/numbers/spend?company=c1&period=7${tz}`], [`/api/numbers/spend?company=c1&period=7&fresh=1${tz}`]]);
 });
 
 test('with no account picked an Administrator is asked to choose them, a Manager is told who does, and no spend shows', async () => {
@@ -105,6 +113,8 @@ for (const width of [390, 1440]) test(`an Administrator picks the accounts that 
  await expect.element(box).not.toBeChecked();
  await expect.element(dialog.getByRole('checkbox', { name: /Old/ })).toBeDisabled();
  await expect.element(dialog.getByText('Can’t be read: The account is closed.')).toBeVisible();
+ // Measured at rest: while the dialog rises into place a box reads a hair under its size (#4362).
+ await motionEnded(dialog.element(), 'the ad accounts dialog');
  const row = document.querySelector('.ad-row')!.getBoundingClientRect(), frame = document.querySelector('dialog')!.getBoundingClientRect();
  expect(row.height).toBeGreaterThanOrEqual(44);
  expect(row.right).toBeLessThanOrEqual(frame.right);
@@ -114,7 +124,7 @@ for (const width of [390, 1440]) test(`an Administrator picks the accounts that 
  await dialog.getByRole('button', { name: 'Save' }).click();
  await expect.poll(() => document.querySelector('.kpi__final')?.textContent).toBe('1,235');
  await expect.poll(() => document.querySelector('dialog')).toBeNull();
- expect(asked.find(([, body]) => body)).toEqual(['/api/numbers/accounts', { company: 'c1', accounts: ['1'] }]);
+ expect(asked.find(([, body]) => body)).toEqual(['/api/numbers/accounts', { company: 'c1', accounts: ['1'], was: [] }]);
  // They can be changed later from the tile.
  await expect.element(screen.getByRole('button', { name: 'Ad accounts' })).toBeVisible();
  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
@@ -138,7 +148,7 @@ test('an account picked before that no sign-in lists stays ticked until it is ta
  await expect.element(old).toBeEnabled();
  await expect.element(screen.getByText(/One Agent’s Meta Ads sign-in could not be read/)).toBeVisible();
  await screen.getByRole('button', { name: 'Save' }).click();
- await expect.poll(() => asked.find(([, body]) => body)?.[1]).toEqual({ company: 'c1', accounts: ['1', '3'] });
+ await expect.poll(() => asked.find(([, body]) => body)?.[1]).toEqual({ company: 'c1', accounts: ['1', '3'], was: ['1', '3'] });
 });
 
 test('a choice saved while the dialog was being closed still reads the spend again', async () => {

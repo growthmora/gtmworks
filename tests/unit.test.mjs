@@ -378,6 +378,14 @@ test('a page render is told apart as an open, a prefetch or a refresh from the r
  assert.equal(renderKind(new Headers({rsc:'1'}),path),'open');
 });
 
+test('a message sent writes one line of its steps to the Engine, with ids and whole milliseconds only (#4379)',async()=>{
+ const {messageSentLine}=await import('../lib/diagnostics.mjs');
+ const company='0B7E3A52-1c4d-4f6a-9b8e-2d5c7f1a3e90'; const now=new Date('2026-12-23T10:00:00Z');
+ assert.deepEqual(JSON.parse(messageSentLine({company,conversation:'not an id',state:'started',steps:{open:98.4,done:143.7,body:5},message:'secret words'},{now})),
+  {event:'message_sent',at:'2026-12-23T10:00:00.000Z',company:company.toLowerCase(),conversation:null,state:'started',ms:{open:98,done:144}});
+ assert.deepEqual(JSON.parse(messageSentLine({company,conversation:company,state:'<b>',steps:{done:7}},{now})).state,'refused');
+});
+
 test('what a person waited for is one line each, with ids and whole milliseconds only (#762)',async()=>{
  const {waitLine,waitResponse,senderLimiter}=await import('../lib/diagnostics.mjs');
  const company='0B7E3A52-1c4d-4f6a-9b8e-2d5c7f1a3e90'; const conversation='1b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90';

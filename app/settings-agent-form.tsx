@@ -10,9 +10,10 @@ import { agentRenamed } from './agent-renames';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
 import { SetCount } from './settings-count';
-import { changedValues, commitDraft, draftStamp, focusFirstField, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftFailure, setDraftValue, useBarFlash, useDraftDirty, useDraftFailure, useDraftState, useDraftValue } from './settings-draft';
+import { changedMeanwhile, changedValues, commitDraft, openedOn, useDraftNow, draftStamp, focusFirstField, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftFailure, setDraftValue, useBarFlash, useDraftDirty, useDraftFailure, useDraftState, useDraftValue } from './settings-draft';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
+import { refreshOnceReached } from './refresh-reached';
 import { whileSaving } from './while-saving';
 
 // An Agent's page in Settings (#161, #176, #180; design-reference: settingsHTML's About, How it works and Skills, and
@@ -22,7 +23,7 @@ import { whileSaving } from './while-saving';
 // About is the description of the Agent's own Engine profile, with the reference's placeholder and hint.
 export function AgentAbout({agent,name,description}:{agent:string,name:string,description:string}) {
  const {t}=useI18n();
- const about=useDraftValue(agent,'about',description);
+ const about=useDraftValue(agent,'about',description); const now=useDraftNow(agent,'about');
  const field=useRef<HTMLTextAreaElement>(null);
  // The draft starts from what the server read, once for this Agent; a read that changed while nothing is unsaved wins.
  useEffect(()=>{ seedDraft(agent,{about:description}); },[agent,description]);
@@ -31,6 +32,7 @@ export function AgentAbout({agent,name,description}:{agent:string,name:string,de
   <label className="sr-only" htmlFor="set-desc">{t('settingsAboutFor',name)}</label>
   <textarea className="set-input set-textarea" id="set-desc" rows={3} dir="auto" value={about} placeholder={t('settingsAboutPh')} aria-describedby="set-desc-hint"
    onChange={event=>setDraftValue(agent,'about',event.target.value)} ref={field}/>
+  {now!==undefined&&<div id="set-desc-now"><p className="set-hint">{t('settingsNowText')}</p><p className="ro-text ro-text--lines" dir="auto">{now||t('settingsNowEmpty')}</p></div>}
  </div></div>;
 }
 
@@ -107,7 +109,7 @@ export function AgentSkills({agent,name,slug,learning,skills,editable}:{agent:st
 // no text that would push the file past that size; there is no placeholder (the reference's name demo Agents).
 export function AgentInstructions({agent,name,instructions,sectionChars,limit}:{agent:string,name:string,instructions:string,sectionChars:number,limit:number}) {
  const {t}=useI18n();
- const text=useDraftValue(agent,'instructions',instructions);
+ const text=useDraftValue(agent,'instructions',instructions); const now=useDraftNow(agent,'instructions');
  // The draft starts from what the server read, once for this Agent; a read that changed while nothing is unsaved wins.
  useEffect(()=>{ seedDraft(agent,{instructions}); },[agent,instructions]);
  const allowed=Math.max(0,limit-sectionChars);
@@ -116,6 +118,7 @@ export function AgentInstructions({agent,name,instructions,sectionChars,limit}:{
   <textarea className="set-input set-textarea set-textarea--tall" id="set-instr" rows={6} dir="auto" value={text} maxLength={allowed}
    aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue(agent,'instructions',event.target.value.slice(0,allowed))}/>
   <div className="set-hint-row set-hint-row--end"><SetCount id="set-instr-count" count={text.length+sectionChars} limit={limit}/></div>
+  {now!==undefined&&<div id="set-instr-now"><p className="set-hint">{t('settingsNowText')}</p><p className="ro-text ro-text--lines" dir="auto">{now||t('settingsNowEmpty')}</p></div>}
  </div></div>;
 }
 
@@ -159,7 +162,15 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   if(!flash) return;
   element.classList.remove('is-flash'); reflow(element); element.classList.add('is-flash');
  },[flash,dirty]);
- const discard=()=>{ setFailed(null); restoreDraft(); toast(t('settingsBackSaved'),{icon:'x'}); };
+ // The browser's own ways out ask too (#4332): a closed tab, a reload, the address bar. Only while something is unsaved, so a page with
+ // nothing to lose holds no departure back (#4303).
+ useEffect(()=>{
+  if(!dirty) return;
+  const leaving=(event:BeforeUnloadEvent)=>event.preventDefault();
+  window.addEventListener('beforeunload',leaving); return ()=>window.removeEventListener('beforeunload',leaving);
+ },[dirty]);
+ // While a save is on its way there is nothing to go back to yet (#4220): the Engine may hold the new values already.
+ const discard=()=>{ if(saving) return; setFailed(null); restoreDraft(); toast(t('settingsBackSaved'),{icon:'x'}); };
  const write=async()=>{
   // The request belongs to this Agent's draft as it is now: a response that arrives after another Agent was opened, a
   // newer read or Cancel is dropped, and the values it carried are the snapshot a later edit is compared with.
@@ -170,29 +181,21 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   // Only what was changed goes, so a draft older than someone else's save sends back nothing it did not change.
   if(Object.keys(changed).some(key=>key.startsWith('archive.'))) changes.archive={...('archive.on' in changed?{on:archiveOn==='on'}:{}),...('archive.days' in changed?{days:Number(archiveDays)}:{})};
   if(saving||!Object.keys(changes).length) return;
+  const texts=['about','instructions'].filter(key=>key in changes);
   setSaving(true); setFailed(null);
   try {
-   const response=await fetch('/api/agent-page',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,changes})});
+   const response=await fetch('/api/agent-page',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,changes,...(texts.length?{was:openedOn(agent,texts)}:{})})});
    const answer=await response.json().catch(()=>null);
    if(!isCurrentDraft(stamp)) return;
    const kept=answer?.saved&&typeof answer.saved==='object'?answer.saved as Record<string,unknown>:null;
-   if(!response.ok||!kept) {
-    // A name written before another field was refused is saved: it is committed and drawn everywhere, the rest stays on
-    // the bar with its own line (#2024 review).
-    if(!response.ok&&typeof kept?.name==='string'&&'name' in changes) {
-     commitDraft({name:kept.name},{name:changed.name},stamp);
-     setFailed('settingsNameSavedRestFailed');
-     renamed(kept.name);
-     return;
-    }
-    setFailed(typeof answer?.error==='string'&&nameRefusals.has(answer.error)?answer.error:'settingsSaveFailed'); return;
-   }
+   // What the Engine keeps of each field sent, and the draft value it answers; a field with no such answer was not written.
    const patch:Record<string,string>={};
    const sent:Record<string,string>={};
+   const unwritten:string[]=[];
    for(const key of Object.keys(changes)) {
     if(key==='voice') {
-     const keptVoice=kept.voice as {speed?:unknown,voice?:unknown}|null|undefined;
-     if(!keptVoice||typeof keptVoice.speed!=='number') { setFailed('settingsSaveFailed'); return; }
+     const keptVoice=kept?.voice as {speed?:unknown,voice?:unknown}|null|undefined;
+     if(!keptVoice||typeof keptVoice.speed!=='number') { unwritten.push(key); continue; }
      patch['voice.speed']=String(keptVoice.speed);
      sent['voice.speed']=speed;
      if(typeof keptVoice.voice==='string') {
@@ -200,30 +203,48 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
       if(voice) sent['voice.voice']=voice;
      }
     } else if(key==='archive') {
-     const keptArchive=kept.archive as {on?:unknown,days?:unknown}|null|undefined;
-     if(typeof keptArchive?.on!=='boolean'||typeof keptArchive.days!=='number') { setFailed('settingsSaveFailed'); return; }
+     const keptArchive=kept?.archive as {on?:unknown,days?:unknown}|null|undefined;
+     if(typeof keptArchive?.on!=='boolean'||typeof keptArchive.days!=='number') { unwritten.push(key); continue; }
      patch['archive.on']=keptArchive.on?'on':'off'; patch['archive.days']=String(keptArchive.days);
      sent['archive.on']=archiveOn; sent['archive.days']=archiveDays;
     } else {
-     if(typeof kept[key]!=='string') { setFailed('settingsSaveFailed'); return; }
+     if(typeof kept?.[key]!=='string') { unwritten.push(key); continue; }
      patch[key]=kept[key] as string;
      sent[key]=changed[key];
     }
    }
-   commitDraft(patch,sent,stamp);
+   if(Object.keys(patch).length) commitDraft(patch,sent,stamp);
+   // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
+   if('about' in patch) invalidateAgentAbouts();
+   // Someone else saved a text this page also changed (#4292): nothing was written over it, and the page shows both.
+   if(answer?.error==='agentPageChanged'&&answer.now&&typeof answer.now==='object') {
+    changedMeanwhile(Object.fromEntries(Object.entries(answer.now as Record<string,unknown>).filter((entry):entry is [string,string]=>typeof entry[1]==='string')),stamp);
+    setFailed('settingsChangedMeanwhile');
+    if(typeof patch.name==='string') renamed(patch.name);
+    return;
+   }
+   // Written before another field was refused (#4220): what was is saved, and the rest stays on the bar with its own line.
+   if(!response.ok||!kept||unwritten.length) {
+    const some=Object.keys(patch).length>0;
+    setFailed(some?Object.keys(patch).join()==='name'?'settingsNameSavedRestFailed':'settingsSomeSaved':typeof answer?.error==='string'&&nameRefusals.has(answer.error)?answer.error:'settingsSaveFailed');
+    if(typeof patch.name==='string') renamed(patch.name);
+    return;
+   }
    // Save keeps the focus while it is sent (whileSaving, #3518); saved with nothing left to save, the bar goes, and a focus
    // it held goes to the first field.
    if(!Object.keys(changedValues(agent)).length&&bar.current?.contains(document.activeElement)) focusFirstField();
    toast(t(answer.openKept===true?'settingsSavedOpenKept':'settingsSaved',typeof kept.name==='string'?kept.name:name));
-   // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
-   if('about' in changes) invalidateAgentAbouts();
    // A new name is drawn on the page's heading and the sidebar at once, and on every other screen once it is read.
    if('name' in changes&&typeof kept.name==='string') renamed(kept.name);
-  } catch { if(isCurrentDraft(stamp)) setFailed('settingsSaveFailed'); } finally { setSaving(false); }
+  } catch {
+   // No answer came: some of it may be saved. The page is read again once the server is reached, and what was kept is saved.
+   if(isCurrentDraft(stamp)) setFailed('settingsSaveUnknown');
+   refreshOnceReached(redraw.inPlace);
+  } finally { setSaving(false); }
  };
  return <div className="dp-savebar sov-savebar" id="dp-savebar" role="region" aria-label={t('settingsSaveLabel')} hidden={!dirty} ref={bar}>
   <span className="dp-savebar__t">{t('settingsSaveBar')}{failed&&<span className="set-err" role="alert" id="set-save-err">{t(failed)}</span>}</span>
-  <button type="button" className="btn btn--secondary btn--sm" id="set-cancel" onClick={discard}>{t('settingsCancel')}</button>
+  <button type="button" className="btn btn--secondary btn--sm" id="set-cancel" onClick={discard} {...whileSaving(saving)}>{t('settingsCancel')}</button>
   <button type="button" className="btn btn--primary btn--sm" id="set-save" onClick={write} {...whileSaving(saving)} ref={save}>{t('settingsSave')}</button>
  </div>;
 }

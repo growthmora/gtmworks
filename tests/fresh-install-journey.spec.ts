@@ -54,7 +54,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await page.getByLabel('Email').fill(owner.email);
  await page.getByLabel('Password',{exact:true}).fill(owner.password);
  await page.getByLabel('Confirm password').fill(owner.password);
- await page.getByLabel('First company name').fill(owner.company);
+ await page.getByLabel('Company name').fill(owner.company);
  await page.getByRole('button',{name:'Create and sign in'}).click();
  await expect(page).toHaveURL(/\/c\/journey-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  const slug=new URL(page.url()).pathname.split('/')[2];
@@ -71,7 +71,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/(?:chat|team/[0-9a-f-]{36})$`));
  const question=page.getByRole('dialog',{name:'Will you work alone or with a team?'});
  await question.getByRole('radio',{name:'Alone'}).check();
- await question.getByRole('button',{name:'Open the workspace'}).click();
+ await question.getByRole('button',{name:'Continue'}).click();
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}$`));
  const conversation=new URL(page.url()).pathname;
  seen();
@@ -102,7 +102,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await page.locator('.shell-rail [data-place="chats"]').click();
  const agents=page.locator('.sidebar section[aria-labelledby="lbl-agents"]');
  await expect(agents.getByRole('heading',{name:'Agents'})).toBeVisible();
- const leadTile=agents.locator('.agent-tile:not(.agent-tile--new)');
+ const leadTile=agents.locator('.agent-tile');
  await expect(leadTile).toHaveCount(1);
  await expect(leadTile).toHaveAccessibleName(/^Team chat with Lead · Main · /);
  await expect(leadTile.locator('.agent-tile__main')).toHaveText('Main');

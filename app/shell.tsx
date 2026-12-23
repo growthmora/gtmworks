@@ -2,7 +2,7 @@ import './tokens.css';
 import './shell.css';
 import { i18n } from '@/lib/i18n.mjs';
 import { signedInUser, supabase } from '@/lib/supabase';
-import { panelCookies } from '@/lib/panel-cookies';
+import { keptPanelWidth, panelCookies } from '@/lib/panel-cookies';
 import { SidebarPerson, SettingsGear } from './sidebar-foot';
 import Link from '@/lib/link';
 import { recentChats } from '@/lib/sidebar-chats';
@@ -17,7 +17,7 @@ import { agentFaceStates, type AgentFaceState } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { headers } from 'next/headers';
 import { ShellIcon } from '@/components/shell-icon';
-import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/conversation-composer';
+import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/composer-place';
 import Switcher from '@/app/c/[slug]/[[...section]]/switcher';
 import RecentChats from './recent-chats';
 import SidebarProjects from './sidebar-projects';
@@ -92,7 +92,7 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
 // a number: a Promise handed to a client component is drawn as its fallback while the page hydrates, and the server's
 // pill already holds the count (#2392).
 const waitingCount=cache(async(id:string|undefined,person:string)=>
- id?approvalQueue(await supabase(),id,person).then(({waiting})=>waiting,()=>undefined):0);
+ id?approvalQueue(await supabase(),id,person).then(({waiting,available})=>available?waiting:undefined,()=>undefined):0);
 // The items the person decided (#3997), shown as Inbox's Done count in its panel.
 const doneCount=cache(async(id:string|undefined,person:string)=>
  id?doneQueue(await supabase(),id,person).then(({items})=>items.length,()=>undefined):0);
@@ -120,7 +120,7 @@ type Company = {id:string,slug:string,name:string,work_mode?:string|null};
 // the signed-in person, for whom an Agent Lead made at their request is marked new until they open it (#13).
 // `role` is the Role's name as shown, `memberRole` the Role itself (lib/member-roles.mjs), for the search box.
 // `canWrite` is what the reader's Role lets them do (lib/company-reader): who can write a chat gets "N" for a
-// new one (app/new-chat-key); only the Owner gets the "New agent" tile (#1012). `installOwner` is whether they are also
+// new one (app/new-chat-key); only the Owner gets "New agent", the + of the Agents' head (#1012, #4436). `installOwner` is whether they are also
 // the install owner (#915, #917): Update ready, Update now and Backup are theirs alone.
 export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,canWrite=false,people=[],children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,canWrite?:boolean,people?:readonly {id:string,name:string,photo:string|null}[],children:ReactNode,memberRole?:string}) { const {t}=i18n();
  const slug=company?.slug;
@@ -137,7 +137,8 @@ export default async function Shell({company,companies,personId,personName,role,
  // sections in the reader's own order (#3426). The rail, the top bar and the phone's tab bar hold what the sidebar's top,
  // entries and foot held (inventory FEATURES §1); on a phone the drawer adds the rail's places and the person.
  const chatsPanel=<>
-  {slug&&<div className="ctx-head"><h2 className="ctx-title">{t('chats')}</h2><div className="sb-icons"><Link className="circle-btn" href={`/c/${slug}/chat`} aria-label={t('newChat')} title={t('newChat')}><ShellIcon name="compose"/></Link></div></div>}
+  {slug&&<div className="ctx-head"><h2 className="ctx-title">{t('chats')}</h2>{/* A Viewer cannot write in a chat, so none is offered them (#4185). */}
+   {writer&&<div className="sb-icons"><Link className="circle-btn" href={`/c/${slug}/chat`} aria-label={t('newChat')} title={t('newChat')}><ShellIcon name="compose"/></Link></div>}</div>}
   {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('chats')}>{slug&&<>
    {/* The sections below come in the reader's own order, each shown or hidden as they chose (#3426, app/sidebar-view). */}
@@ -147,7 +148,7 @@ export default async function Shell({company,companies,personId,personName,role,
     addons:<div className="sb-nav sb-addons">{addonCatalogue.map(addon=><SidebarAddon key={addon.key} company={id||''} addon={addon.key} on={addonsOn.includes(addon.key)} drawn={addonsReadAt}><div className="sb-row">
      <SidebarEntry className="sb-item" href={`/c/${slug}/${addon.path}`} entry={addon.path}><ShellIcon name={addon.icon}/><span className="od-fill">{t(addon.name)}</span></SidebarEntry>
     </div></SidebarAddon>)}</div>,
-    agents:<SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} writer={writer} team={team??{}}/>,
+    agents:<SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} writer={writer} team={team??{}} chats={chats} person={personId}/>,
     // Projects (#1497): the Engine's own projects of the Agents this person writes to; drawn only where the Company's
     // Conversations run on the Engine's socket.
     projects:writer?<SidebarProjects slug={slug} chats={chats} person={personId}/>:null,
@@ -169,20 +170,19 @@ export default async function Shell({company,companies,personId,personName,role,
  const work=addonsOn.includes('plan-board')&&planBoardRuns()?catalogueAddon('plan-board')?.path??'plan':'work/kanban';
  const rail=company&&slug?<ShellRail slug={slug} company={company.id} companies={companies} lead={lead} role={memberRole} count={approvalCount} person={{id:personId,name:personName,role}} installOwner={installOwner} update={update} work={work}/>:null;
  const tabbar=company&&slug?<ShellTabBar slug={slug} company={company.id} lead={lead} role={memberRole} count={approvalCount} work={work}/>:null;
- const top=company&&slug?<ShellTop slug={slug} lead={leadAgent?.name} viewer={viewer} face={leadFace} bell={work==='work/kanban'?undefined:work}/>:null;
+ const top=company&&slug?<ShellTop slug={slug} lead={leadAgent?.name} viewer={viewer} face={leadFace} bell={work==='work/kanban'?undefined:work} alertsOf={owner?company.id:undefined}/>:null;
  const dock=company&&slug&&leadAgent?<LeadDock slug={slug} lead={leadAgent.id} name={leadAgent.name} viewer={viewer} face={<AgentFace agent={leadAgent.id} size={24}/>}/>:null;
  // On a phone the drawer opens with the Company and the rail's places, and ends with the person and Settings (#3418).
  const drawerTop=company&&slug?<div className="drawer-top"><div className="ws"><Switcher companies={companies} slug={company.slug}/></div></div>:null;
  const drawerFoot=slug?<>{company&&<OnlyAt narrow><div className="drawer-update"><UpdateReady person={personId} installOwner={installOwner}/></div></OnlyAt>}
-  <ScreenNotesMenuButton/>
-  <div className="sb-foot sidebar-bottom drawer-foot"><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><SettingsGear slug={slug}/></div></>:null;
- const kept=await cookies().then(jar=>({rest:jar.get(panelCookies.rest)?.value!=='0',work:jar.get(panelCookies.work)?.value==='1'}),()=>({rest:true,work:false}));
+  <div className="sb-foot sidebar-bottom drawer-foot"><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><ScreenNotesMenuButton/><SettingsGear slug={slug}/></div></>:null;
+ const kept=await cookies().then(jar=>({rest:jar.get(panelCookies.rest)?.value!=='0',work:jar.get(panelCookies.work)?.value==='1',width:keptPanelWidth(jar.get(panelCookies.width)?.value)}),()=>({rest:true,work:false,width:null}));
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
  // inert workspace.
  const asking=!!company?.id&&owner&&workMode===null;
  const mark=<svg className="ws__mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--gw-accent)"/><path d="M21.5 11.5a7 7 0 1 0 1 7.5h-6.5" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/></svg>;
  const main=agents.find(agent=>agent.is_default);
- const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} person={personId} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
+ const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} person={personId} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames():undefined} plan={addonsOn.includes('plan-board')} conversations={searchBoxConversations} messages={searchBoxMessages} people={searchBoxPeople}/>:null;
@@ -190,10 +190,11 @@ export default async function Shell({company,companies,personId,personName,role,
  const strip=slug&&agents.length?<AgentStrip slug={slug} owner={owner} writer={writer} team={team??{}} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))}/>:null;
  const notes=company&&slug?<ScreenNotesMount slug={slug} company={company.id} person={personId} admin={owner} agent={leadAgent?.id??null} version={process.env.GTMWORKS_VERSION||'source'}/>:null;
  const framedPage=<><Frame agentStrip={strip} rail={rail} top={top} tabbar={tabbar} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes}{children}</Frame>{search}</>;
- const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null,slug,bell:work==='work/kanban'?undefined:work};
+ const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null,slug,bell:work==='work/kanban'?undefined:work,alertsOf:owner?company?.id:undefined};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')} admin={owner}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;
- const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug} person={personId}>{viewed}</ProjectsProvider>:viewed;
+ // Around a Viewer's page too, switched off, so a page drawn again for a changed Role keeps its place in the tree (#4468).
+ const frame=company?.id?<ProjectsProvider company={company.id} slug={company.slug} person={personId} on={writer} chats={chats}>{viewed}</ProjectsProvider>:viewed;
  // The apps sheet sits around the whole frame, so the sidebar and every composer's "+" open it (#202).
  const labels=company?.id?<ConversationLabelsProvider company={company.id} person={personId}>{frame}</ConversationLabelsProvider>:frame;
  const framed=company?.id?<AppsSheetProvider company={company.id} slug={company.slug} person={personId} owner={owner}>{labels}</AppsSheetProvider>:frame;
@@ -207,5 +208,5 @@ export default async function Shell({company,companies,personId,personName,role,
  // not by the layout around <Shell/>: Shell is async, so Next sends its tree as a row of its own, and a host element whose
  // direct child is that row is thrown away by React when the row has not reached the browser as the page hydrates (a
  // load that is slow): React draws the element again, finds the page's own HTML inside it and fails with #418 (#2392).
- return <div className="contents" data-workspace><ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={company?.id?{company:company.id,reader:personId,read:readAgentSeers,save:setAgentVisible}:null}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} states={states}>{shown}</SidebarLive>:shown}</AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace></div>;
+ return <div className="contents" data-workspace><ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={company?.id?{company:company.id,reader:personId,read:readAgentSeers,save:setAgentVisible}:null}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} role={memberRole} states={states}>{shown}</SidebarLive>:shown}</AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace></div>;
 }

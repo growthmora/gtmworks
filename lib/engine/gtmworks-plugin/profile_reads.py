@@ -8,9 +8,9 @@ network between (the dashboard's application called in process), so every answer
 would have been, status and body. A part reads the Engine's answers exactly as it read the single ones.
 
 Only the read routes in ALLOWED are answered, each as a plain GET with at most the query parameters named there (but for
-the one reveal below): nothing that writes, no route of the plugin's own, and the routes' own answers hold only previews of
-a secret. The one reveal a batch carries is a profile's key and address for a provider that lists its own models
-(REVEALED, #2499): the Models page reads the list a key is served from the provider (lib/served-models.mjs), and asking
+the one reveal below): nothing that writes, no route of the plugin's own but those that read a profile's usage
+(usage_outcomes.py), its subscription accounts and its accounts' states (account_states.py), and the routes' own answers hold only previews of a secret. The one
+reveal a batch carries is a profile's key and address for a provider that lists its own models (REVEALED, #2499): the Models page reads the list a key is served from the provider (lib/served-models.mjs), and asking
 the Engine for each profile's key and address one call at a time grew with the number of profiles. It is named as
 `/api/env/reveal?profile=<name>&key=<variable>` and answered as the Engine's own reveal route (POST /api/env/reveal)
 answers, status and body, from the profile's .env read by the Engine's own `load_env` under the Engine's own profile
@@ -44,6 +44,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 import weakref
 from collections import deque
 from typing import AsyncIterator, Awaitable, Callable
@@ -70,6 +71,10 @@ SAME = 2
 LEFT = {"/api/model/options": 12}
 LEFT_OTHER = 2
 HELD = 60.0
+# The toolset pickers' own reads: about 30 ms of this process each, where a profile's settings take 4 to 9, and each is
+# shown by one row of a screen. They start only while no batch waits for any other route, so asked beside the parts a person
+# waits for first, they come after them.
+LAST = frozenset(f"/api/tools/toolsets/{name}/config" for name in ("image_gen", "video_gen", "web"))
 
 _PROFILE = r"profile=[a-z0-9][a-z0-9_-]{0,63}"
 # The variables a batch may reveal: the key and the address of each provider that lists its own models
@@ -82,8 +87,8 @@ ALLOWED = re.compile(
     rf"config(?:/schema)?(?:\?{_PROFILE}(?:&include_defaults=false)?)?"
     r"|config/defaults"
     rf"|env(?:\?{_PROFILE})?"
-    rf"|model/options(?:\?{_PROFILE})?"
-    rf"|tools/toolsets/image_gen/config(?:\?{_PROFILE})?"
+    rf"|model/(?:options|moa)(?:\?{_PROFILE})?"
+    rf"|tools/toolsets/(?:image_gen|video_gen|web)/config(?:\?{_PROFILE})?"
     rf"|providers/oauth(?:\?{_PROFILE})?"
     rf"|credentials/pool(?:\?{_PROFILE})?"
     rf"|mcp/catalog(?:\?{_PROFILE})?"
@@ -92,7 +97,9 @@ ALLOWED = re.compile(
     rf"|learning/graph(?:\?{_PROFILE})?"
     rf"|cron/jobs(?:\?{_PROFILE})?"
     r"|profiles"
-    rf"|plugins/gtmworks/subscription-accounts\?{_PROFILE}"
+    rf"|analytics/usage\?{_PROFILE}&days=(?:7|30|90)"
+    rf"|plugins/gtmworks/usage-(?:sessions\?{_PROFILE}&days=(?:7|30|90)|outcomes\?{_PROFILE})"
+    rf"|plugins/gtmworks/(?:subscription-accounts|account-states)\?{_PROFILE}"
     rf"|env/reveal\?{_PROFILE}&key=(?:{'|'.join(REVEALED)})"
     r")$"
 )
@@ -163,16 +170,23 @@ class _Turns:
         late = self._of("late", route.kind)
         return not late or late + self._of("open", route.kind) < SAME
 
+    def _next(self) -> "tuple[object, int] | None":
+        """The next batch in turn with a route it may start, and which: one of the LAST kinds only when no batch has another."""
+        for last in (False, True):
+            for batch in self.rotation:
+                for at, (route, _) in enumerate(self.waiting[batch]):
+                    if (route.kind in LAST) == last and self._may_start(route):
+                        return batch, at
+        return None
+
     def _fill(self) -> None:
         """Gives each free place to the next batch in turn that has a route it may start."""
         while len(self.routes["open"]) < self.limit:
-            for batch in self.rotation:
-                queue = self.waiting[batch]
-                at = next((at for at, (route, _) in enumerate(queue) if self._may_start(route)), None)
-                if at is not None:
-                    break
-            else:
+            found = self._next()
+            if found is None:
                 return
+            batch, at = found
+            queue = self.waiting[batch]
             route, place = queue.pop(at)
             self.rotation.remove(batch)
             if queue:
@@ -229,16 +243,20 @@ def check(paths) -> list[str]:
     return list(seen)
 
 
-async def stream(paths, call: Call, *, limit: int = LIMIT, seconds: float = SECONDS,
-                 patience: float = PATIENCE) -> AsyncIterator[dict]:
+async def stream(paths, call: Call, *, limit: int = LIMIT, seconds: float = SECONDS, patience: float = PATIENCE,
+                 ready: "Callable[[str], tuple[int, object] | None] | None" = None) -> AsyncIterator[dict]:
     """Every path answered as {path, status, body}, each as soon as it is, in the order they land. A route that fails or runs
-    out of time is a 502 or a 504 for its own path alone. A caller that stops listening ends the routes still waiting."""
+    out of time is a 502 or a 504 for its own path alone. A caller that stops listening ends the routes still waiting. A path
+    `ready` has the answer of is given at once and holds no place: only work takes a turn."""
     asked = check(paths)
     turns = _gate(limit)
     batch = object()
     loop = asyncio.get_running_loop()
 
     async def one(path: str) -> dict:
+        given = ready(path) if ready else None
+        if given:
+            return {"path": path, "status": given[0], "body": given[1]}
         if turns.held(path):
             return {"path": path, "status": 504, "body": None}
         route = _Route(path)
@@ -299,6 +317,71 @@ def line(answer: dict) -> str:
     elif "\n" in body or "\r" in body:
         body = json.dumps(json.loads(body))
     return f'{{"path":{json.dumps(answer["path"])},"status":{int(answer["status"])},"body":{body}}}\n'
+
+
+class Unchanged:
+    """The answers of some routes, held while nothing they are made from was written since. `stamp` gives a profile's own mark
+    for a route, its files' times and sizes, read before it, so a write during one is never missed; it answers None when there is
+    none, and nothing is then held. An answer is held MINUTES at most, and only a good one is; the `most` last ones are.
+
+    USAGE: the Engine counts a period's tools and Skills by reading every message of it again (a profile of 900 sessions took
+    300 ms of the dashboard's one process), and most Agents of a Company are idle between two looks at Usage. Its mark is the
+    profile's store; a period's start moves on, which MINUTES follows.
+
+    SETTINGS: a profile's settings, its table of variables and what each of its tools can use, 6 to 47 ms each of that same
+    process and worked out from its few settings files alone (settings_files.py), which change when a person or an Agent
+    changes a setting: a Settings page asked over a hundred of them again at every open (#4510). A model list, a sign-in's
+    state and a key's mark are not here: they change with the clock and with what a provider answers, not with a file."""
+
+    USAGE = ("/api/analytics/usage", "/api/plugins/gtmworks/usage-sessions", "/api/plugins/gtmworks/usage-outcomes")
+    SETTINGS = ("/api/config", "/api/env", "/api/model/moa", "/api/tools/toolsets/image_gen/config",
+                "/api/tools/toolsets/video_gen/config", "/api/tools/toolsets/web/config")
+    MINUTES = 10
+
+    def __init__(self, kinds: tuple, stamp: Callable[[str, str], object], now: Callable[[], float] = time.monotonic, most: int = 120) -> None:
+        self.kinds = kinds
+        self.stamp = stamp
+        self.now = now
+        self.most = most
+        self.held: "dict[str, tuple[object, float, tuple[int, object]]]" = {}
+
+    def _profile(self, path: str) -> "str | None":
+        asked = urlsplit(path)
+        return parse_qs(asked.query).get("profile", [None])[0] if asked.path in self.kinds else None
+
+    def _given(self, path: str, mark: object) -> "tuple[int, object] | None":
+        had = self.held.pop(path, None)
+        if had and mark is not None and had[0] == mark and self.now() - had[1] < self.MINUTES * 60:
+            self.held[path] = had
+            return had[2]
+        return None
+
+    def ready(self, path: str) -> "tuple[int, object] | None":
+        """The answer held for this path, or None: for a mark cheap enough to take on the event loop."""
+        profile = self._profile(path)
+        try:
+            return self._given(path, self.stamp(profile, urlsplit(path).path)) if profile and path in self.held else None
+        except Exception:  # noqa: BLE001 - a profile the Engine does not hold: the route itself says so
+            return None
+
+    async def answer(self, path: str, call: Call) -> tuple[int, object]:
+        profile = self._profile(path)
+        if not profile:
+            return await call(path)
+        try:
+            mark = await asyncio.to_thread(self.stamp, profile, urlsplit(path).path)
+        except Exception:  # noqa: BLE001 - a profile the Engine does not hold: the route itself says so
+            mark = None
+        given = self._given(path, mark)
+        if given:
+            return given
+        counted_at = self.now()
+        status, body = await call(path)
+        if mark is not None and status == 200:
+            self.held[path] = (mark, counted_at, (status, body))
+            while len(self.held) > self.most:
+                del self.held[next(iter(self.held))]
+        return status, body
 
 
 async def reveal(path: str, env_of: EnvOf) -> tuple[int, object]:

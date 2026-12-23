@@ -15,8 +15,8 @@ import type { MadeAgent, MadeApp } from '@/lib/conversations';
 import { toast } from '@/app/toast';
 import { removeAgentApp } from '@/app/agent-app-remove';
 import { useAgentToolsRead, toolStateWords, toolStatesWaiting } from '@/app/agent-tools-read';
-import { useComposerPlace } from '@/app/conversation-composer';
-import { appsChanged, useHeldApps } from '@/app/company-apps-read';
+import { useComposerPlace } from '@/app/composer-place';
+import { appsChanged, useAppsFollowed, useHeldApps } from '@/app/company-apps-read';
 import { useAppsReader } from '@/app/apps-sheet-open';
 import { useCardText } from '@/app/agent-card-text';
 
@@ -39,7 +39,7 @@ function AppsRow({agent}:{agent:MadeAgent}) {
  const [taken,setTaken]=useState<ReadonlySet<string>>(()=>new Set()); const [failed,setFailed]=useState<string|null>(null);
  const [pending,setPending]=useState(false);
  // A sign-in finished in the Conversation or an App changed on the Apps screen (appsChanged) is read again here.
- const held=useHeldApps(reader); const seen=useRef(held);
+ useAppsFollowed(reader); const held=useHeldApps(reader); const seen=useRef(held);
  useEffect(()=>{ if(seen.current!==held) { seen.current=held; if(place) reload(); } },[held,place,reload]);
  const owner=place?.owner===true;
  // One removal at a time: every Undo waits for the one pressed. A refusal that is not certain (the Engine may have removed

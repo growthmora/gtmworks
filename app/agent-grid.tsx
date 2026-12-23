@@ -5,10 +5,10 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 // draws next (or the same page drawn again) knows what the grid held before it, and a page load starts it empty.
 const shown=new Map<string,Set<string>>();
 
-// The sidebar's Agents grid (app/shell.tsx). A tile that was not in it before during this visit, as when Lead has just
+// The sidebar's list of Agents (app/sidebar-chats.tsx), names or one line of `faces`. A tile that was not in it before during this visit, as when Lead has just
 // made its Agent, flashes once (#134; design-reference: makeAgentFrom and the made card's end, is-flash removed after
 // 1500ms). Nothing flashes when the page loads, nor in a Company the visit had not shown yet.
-export default function AgentGrid({company,agents,id,children}:{company:string,agents:string[],id?:string,children:ReactNode}) {
+export default function AgentGrid({company,agents,id,faces=false,children}:{company:string,agents:string[],id?:string,faces?:boolean,children:ReactNode}) {
  const grid=useRef<HTMLUListElement>(null);
  const listed=agents.join(' ');
  useLayoutEffect(()=>{
@@ -26,5 +26,5 @@ export default function AgentGrid({company,agents,id,children}:{company:string,a
    window.setTimeout(()=>tile.classList.remove('is-flash'),1500);
   }
  },[company,listed]);
- return <ul className="agent-grid" id={id} ref={grid}>{children}</ul>;
+ return <ul className={`agent-grid${faces?' is-faces':''}`} id={id} ref={grid}>{children}</ul>;
 }

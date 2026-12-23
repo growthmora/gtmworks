@@ -10,7 +10,7 @@ lanes=${GTMWORKS_TEST_LANES:-1}
 # releases (#3710).
 install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]'
 usage() {
-  echo "usage: ./ci.sh check | fast | static | components | node | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
+  echo "usage: ./ci.sh check | tree | fast | static | components | node | again <base> | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
 }
 install_chromium() {
   # The navigation budgets' browser and its system packages, as they have always installed them (#224); the browser
@@ -96,6 +96,16 @@ case "${1:-check}" in
    components | node) chosen=(--only "$1");;
   esac
   node scripts/ci-fast.mjs "$dir" ${chosen[@]+"${chosen[@]}"}
+  ;;
+ tree)
+  # Before a push: the rules the repository holds its own files to, alone (treeSteps in scripts/ci-fast.mjs, #4182).
+  node scripts/ci-fast.mjs "$(ledger_dir tree)" --tree
+  ;;
+ again)
+  # The node and component tests a pull request adds or changes, up to ten times over (scripts/repeat-tests.mjs, #4182).
+  # The logs stay apart from the job's own, which the node shard before this wrote.
+  rm -rf ci-ledger/again
+  node scripts/repeat-tests.mjs run "${2:-}" ci-ledger/again
   ;;
  database)
   # Migrations replayed and verified, row-level security and grants, on lane 0's stack.
@@ -212,9 +222,11 @@ case "${1:-check}" in
   # from the others, after them, with the machine to itself as `chat-open` and `budgets` give it (#3598): every lane but
   # lane 0 is stopped first and the run has one lane. Run beside the other lanes' stacks, its first opens read 1.2 to 1.5
   # seconds on a cold, shared machine against a one-second budget, where `chat-open` reads 0.4 on the same commit.
+  # SPECS_RUNNERS, the runners CI shares the ten repeats between (1, 2 or 5, #4182), leaves this one its share of them.
   shift
   base=${1:-}
   [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
+  repeats=$((10 / ${SPECS_RUNNERS:-1}))
   # The spec files this pull request adds or changes, from the one list the `area-specs` plan also leaves out (#3557). The
   # list's own status is read: a base the checkout lacks fails the stage, not a silent empty list.
   changed_file=$(mktemp)
@@ -265,7 +277,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   LANE=0 bash scripts/web.sh build
   status=0
   if (( ${#functional[@]} > 0 )); then
-    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${functional[@]}" --repeat-each=10 --retries=0 || status=$?
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${functional[@]}" --repeat-each=$repeats --retries=0 || status=$?
   fi
   if (( ${#measured[@]} > 0 )); then
     # A lane that does not stop leaves its stack beside the measured repeats, so their times are no verdict: the stage
@@ -284,23 +296,33 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
       [[ ! -d playwright-report/html ]] || mv playwright-report/html playwright-report/html-functional
       [[ ! -f playwright-report/server.log ]] || mv playwright-report/server.log playwright-report/server-functional.log
     fi
-    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=1 npx playwright test "${measured[@]}" --project=alone --project=measured --no-deps --repeat-each=10 --retries=0 || status=$?
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=1 npx playwright test "${measured[@]}" --project=alone --project=measured --no-deps --repeat-each=$repeats --retries=0 || status=$?
   fi
   exit "$status"
   ;;
  area-specs)
   # The browser specs of the app areas a pull request changes, each run once (#3536): the workflow's `changes` job lists
   # them (scripts/area-specs.mjs, which holds the map and the time budget) and passes them here as arguments. They run as the
-  # shards run them, with the suite's own retry and the measured and alone projects left to their jobs.
+  # shards run them, with the suite's own retry and the measured and alone projects left to their jobs. A first argument
+  # --shard=<i>/<n> runs one runner's part of them, as scripts/browser-shards.mjs splits them (#4182).
   shift
+  shard=
+  if [[ ${1:-} == --shard=* ]]; then shard=${1#--shard=}; shift; fi
   (( $# > 0 )) || { echo 'the area-specs stage takes the spec files to run' >&2; exit 2; }
   for spec in "$@"; do [[ $spec =~ ^tests/[A-Za-z0-9._-]+\.spec\.ts$ && -f $spec ]] || { echo "the area-specs stage takes spec files in tests/: $spec" >&2; exit 2; }; done
+  if [[ -n $shard ]]; then
+    list=$(GTMWORKS_TEST_LANES=$lanes node scripts/browser-shards.mjs "$shard" "$@")
+    [[ -n $list ]] || { echo "area specs shard $shard has no spec files" >&2; exit 1; }
+    mapfile -t part <<< "$list"
+    set -- "${part[@]}"
+    echo "area specs shard $shard: $*"
+  fi
   # Playwright takes a positional argument as a regex over the test's path: escape each, so the file selects itself alone.
   filters=()
   for spec in "$@"; do filters+=("$(printf '%s' "$spec" | sed 's/[.[\*^$()+?{}|]/\\&/g')"); done
   # The files Playwright lists for those filters must be exactly the ones given, as in `specs`: a spec the filter missed, or
-  # another it caught, would otherwise pass unrun or run unasked.
-  expected=$(printf '%s\n' "${@##*/}" | sort)
+  # another it caught, would otherwise pass unrun or run unasked. A piece of a file, `<file>:<line>`, lists its file.
+  expected=$(printf '%s\n' "${@##*/}" | sed 's/:[0-9]*$//' | sort -u)
   listed=$(GTMWORKS_HOSTED_ELSEWHERE=true npx playwright test "${filters[@]}" --list --reporter=json | node -e '
 let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
   [[ $listed == "$expected" ]] || { echo "the area-specs stage selected other files than it was given: $listed" >&2; exit 1; }

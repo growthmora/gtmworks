@@ -1,10 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { conversationArguments, conversationCommands, runConversationCommand } from '@/lib/conversation-commands.mjs';
+import { bringBack } from '@/lib/conversation-session-marks';
 import { isUuid } from '@/lib/uuid.mjs';
 import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
 import { imageMarkerRefusal, imageMarkerWords } from '@/lib/attachments.mjs';
@@ -25,7 +26,7 @@ const refusals:Record<string,[string,number]>={P0002:['conversationNotFound',404
 export async function GET(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return reply({error:'conversationNotAllowed'},401);
+  if(!user) return reply({error:'signedOut'},401);
   const params=request.nextUrl.searchParams;
   const company=params.get('company'); const conversation=params.get('conversation'); const agent=params.get('agent');
   if(!isUuid(company)||!isUuid(conversation)||agent!==null&&!isUuid(agent)) return reply({error:'conversationFailed'},400);
@@ -41,7 +42,7 @@ export async function GET(request:NextRequest) {
 export async function POST(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return reply({error:'conversationNotAllowed'},401);
+  if(!user) return reply({error:'signedOut'},401);
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'conversationNotAllowed'},403);
   // The words escaped at worst and 5,000 characters for the other fields (lib/message-length.mjs, #1585).
   const raw=await request.text(); if(raw.length>messageJsonChars+5000) return reply({error:'conversationTooLong'},400);
@@ -71,7 +72,8 @@ export async function POST(request:NextRequest) {
    const [error,status]=ran.code?refusals[ran.code]??['conversationFailed',500]:[ran.error??'conversationFailed',ran.status??500];
    return reply({error},status);
   }
-  if(ran.state==='started') return reply({...ran,engine:true});
+  // A command that starts a Turn writes in the Conversation as a message does: an archived one comes back (#4217).
+  if(ran.state==='started') { const {company,conversation}=body as {company:string,conversation:string}; after(()=>bringBack(db,company,conversation,user.id)); return reply({...ran,engine:true}); }
   return reply(ran);
  } catch { return reply({error:'conversationFailed'},400); }
 }

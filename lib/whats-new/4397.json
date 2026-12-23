@@ -1,0 +1,5 @@
+{
+ "issue": 4397,
+ "date": "2026-12-23",
+ "en": { "title": "A Team chat says why a message was not answered", "body": "When an Agent cannot start on your message, because a sign-in ended or no model is connected, the chat says so under the message within seconds and keeps your words, in place of “Writing the reply…” for minutes." }
+}

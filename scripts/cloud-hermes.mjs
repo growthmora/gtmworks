@@ -7,7 +7,7 @@ import { fakeHermes } from '../tests/fake-hermes.mjs';
 import { hermesHostOf } from '../tests/lane.mjs';
 
 const host=hermesHostOf(0);
-const fake=await fakeHermes({host,port:8642,managementPort:9119});
+const fake=await fakeHermes({host,port:8642,managementPort:9119,webhookPort:8644});
 // gtmworks's plugin is loaded for every profile, as an install's Engine loads it (#1056): an Agent mentioned on a Plan
 // card reads its card and comments through it (#1384).
 fake.settings.bundledPlugin=true;
@@ -17,18 +17,60 @@ fake.settings.kanban.comment(card,'Omar Abdo','Cover 29 Oct to 4 Nov, please.');
 fake.settings.kanban.run(card,{});
 // Every Company's Meta Ads app sees two ad accounts, none picked yet (#4198), so Numbers asks for them and then shows a
 // spend: the plugin's own answers (lib/engine/gtmworks-plugin/ad_spend.py), kept here by the Company's profile.
-const picked=new Map();
+const picked=new Map(),rules=new Map();
 const accounts=[{id:'100000000000001',name:'RS Learning',business:'RS',currency:'EGP',usable:true,reason:null},{id:'100000000000002',name:'Another business',business:'',currency:'USD',usable:true,reason:null}];
 const day=back=>new Date(Date.now()-back*86400000).toISOString().slice(0,10);
+// When the Apps were read: the plugin keeps a reading for a while.
+const readAt=Date.now()/1000;
+// A total cut into its days, one of them with nothing, and into its channels (#4201), to the last unit.
+const split=(total,shares)=>{ const all=shares.reduce((sum,one)=>sum+one,0); const cut=shares.map(one=>Math.floor(total*one/all)); cut[0]+=total-cut.reduce((sum,one)=>sum+one,0); return cut; };
+const daily=(total,days)=>split(total,Array.from({length:days},(_,at)=>at%7===3?0:3+at*5%7));
+const byChannel=(total,names)=>split(total,names.map((_,at)=>names.length-at)).map((value,at)=>({name:names[at],value}));
+const drawn=(total,days,names)=>({state:'read',at:readAt,series:[{unit:null,total,days:daily(total,days),channels:byChannel(total,names)}]});
 fake.settings.adAnswers={
  '/gtmworks/ad-accounts':({company})=>({state:'read',partial:false,accounts,picked:picked.get(company)??[]}),
  '/gtmworks/ad-accounts/pick':body=>{ picked.set(body.company,body.accounts); return {state:'saved'}; },
  '/gtmworks/ad-spend':({company,days})=>{
   const own=accounts.filter(one=>picked.get(company)?.includes(one.id));
-  const spent=(from,to,value)=>({since:day(from),until:day(to),state:'read',at:Date.now()/1000,spend:own.map(({currency})=>({currency,value}))});
+  const spent=(from,to,value)=>({since:day(from),until:day(to),state:'read',at:readAt,spend:own.map(({currency})=>({currency,value}))});
   return own.length?{state:'read',app:'meta-ads',current:spent(days,1,'12345.67'),previous:spent(2*days,days+1,'9800.5')}:{state:'pick'};
  },
+ '/gtmworks/ad-spend/charts':({company,days})=>{
+  const own=accounts.filter(one=>picked.get(company)?.includes(one.id)); const money=cents=>(cents/100).toFixed(2);
+  return own.length?{state:'read',app:'meta-ads',since:day(days),until:day(1),spend:{state:'read',at:readAt,zones:['America/Los_Angeles'],series:own.map(({currency})=>({unit:currency,total:'12345.67',days:daily(1234567,days).map(money),
+   channels:byChannel(1234567,['facebook','instagram','audience_network']).map(one=>({...one,value:money(one.value)}))}))}}:{state:'pick'};
+ },
+ // Its campaigns and one campaign's ads (#4200), which come to the spend above and to the sales below.
+ '/gtmworks/ad-campaigns':({company,days})=>{
+  const own=accounts.filter(one=>picked.get(company)?.includes(one.id));
+  const rows=[['حملة الشتاء – خصم 20%','6200.5'],['Summer course','4100'],['Old offer','2000.17'],['Never ran','0']];
+  return own.length?{state:'read',app:'meta-ads',since:day(days),until:day(1),at:Date.now()/1000,other:own.map(({currency})=>({currency,value:'45'})),
+   rows:rows.map(([campaign,value])=>({campaign,spend:own.map(({currency})=>({currency,value}))}))}:{state:'pick'};
+ },
+ '/gtmworks/ad-campaigns/ads':({days,campaign})=>({state:'read',app:'meta-ads',since:day(days),until:day(1),at:Date.now()/1000,other:[],
+  ads:campaign==='Summer course'?[{id:'1',name:'Video 1',currency:'EGP',value:'3000'},{id:'2',name:'فيديو 2 – شهادة عميل',currency:'EGP',value:'1100'},{id:'3',name:'Static',currency:'EGP',value:'0'}]:[]}),
+ // Its Odoo app (#4199, sales.py): a rule is taken as it is written, but for a filter on a field named "wrong".
+ '/gtmworks/sales':({company,days})=>{
+  const period=(from,to,leads,sales,value)=>({since:day(from),until:day(to),leads:{state:'read',at:readAt,count:leads},sales:{state:'read',at:readAt,count:sales,revenue:[{currency:'EGP',value}]}});
+  return {state:'read',app:'odoo',rule:rules.get(company)??{sales:null,leads:null},current:period(days,1,412,57,'171000'),previous:period(2*days,days+1,390,49,'147500')};
+ },
+ '/gtmworks/sales/charts':({days})=>({state:'read',app:'odoo',since:day(days),until:day(1),leads:drawn(412,days,['Facebook',null,'صفحة الحجز','Instagram','Google','Referral','Newsletter','WhatsApp']),
+  sales:drawn(57,days,[null,'Facebook','صفحة الحجز','Instagram'])}),
+ '/gtmworks/sales/campaigns':({days})=>{
+  const at=Date.now()/1000,egp=value=>[{currency:'EGP',value}];
+  return {state:'read',app:'odoo',since:day(days),until:day(1),known:{state:'read',at,names:['حملة الشتاء – خصم 20%','Summer course','Referral week','Never ran']},
+   sales:{state:'read',at,rows:[{campaign:'حملة الشتاء – خصم 20%',count:31,revenue:egp('93000')},{campaign:'Referral week',count:4,revenue:egp('12000')},{campaign:null,count:22,revenue:egp('66000')}]},
+   leads:{state:'read',at,rows:[{campaign:'حملة الشتاء – خصم 20%',count:210},{campaign:'Summer course',count:88},{campaign:null,count:114}]}};
+ },
+ '/gtmworks/sales/rule':({company,sales,leads})=>{
+  if(sales?.filter.includes('wrong')) return {state:'refused',part:'sales',why:'odoo',said:"Invalid field 'sale.order.wrong' in request"};
+  rules.set(company,{sales,leads}); return {state:'saved',days:30,sales:57,leads:412};
+ },
 };
+// Every Agent's Odoo app holds three kinds of record, so a Routine may run only when something is new in one (#4204).
+fake.settings.lookKinds=[{id:'res.partner',name:'Contact'},{id:'crm.lead',name:'Lead'},{id:'sale.order',name:'Sales Order'}];
+fake.settings.lookFields=[{id:'name',name:'Reference',type:'char',compares:['contains','is','not'],options:[]},
+ {id:'state',name:'Status',type:'selection',compares:['is','not'],options:[{id:'draft',name:'Quotation'},{id:'sale',name:'Sales Order'}]},{id:'amount_total',name:'Total',type:'monetary',compares:['is','more','less'],options:[]}];
 console.log(`fake Hermes listening on http://${host}:8642 (management ${host}:9119), key ${fake.settings.key}`);
 const stop=async()=>{ await fake.close(); process.exit(0); };
 process.on('SIGTERM',stop);

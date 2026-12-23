@@ -1,0 +1,5 @@
+{
+ "issue": 4386,
+ "date": "2026-12-23",
+ "en": { "title": "Missed times are not counted as runs", "body": "After the server was off, a routine’s week on Numbers and its last result count only the runs that happened." }
+}

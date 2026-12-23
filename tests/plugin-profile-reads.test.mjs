@@ -27,22 +27,24 @@ profile = 'ag-' + 'a' * 32
 out = {}
 good = [
     '/api/profiles', '/api/config/defaults', '/api/providers/oauth', '/api/credentials/pool', '/api/credentials/pool?profile=default',
-    '/api/plugins/gtmworks/subscription-accounts?profile=default',
+    '/api/plugins/gtmworks/subscription-accounts?profile=default', f'/api/plugins/gtmworks/account-states?profile={profile}',
     f'/api/config?profile={profile}', f'/api/config?profile={profile}&include_defaults=false', f'/api/config/schema?profile={profile}',
-    f'/api/env?profile={profile}', f'/api/model/options?profile={profile}', f'/api/tools/toolsets/image_gen/config?profile={profile}',
+    f'/api/env?profile={profile}', f'/api/model/options?profile={profile}', f'/api/model/moa?profile={profile}', f'/api/tools/toolsets/image_gen/config?profile={profile}',
     f'/api/providers/oauth?profile={profile}', f'/api/mcp/catalog?profile={profile}',
     f'/api/skills?profile={profile}', f'/api/skills/content?profile={profile}&name=social-post-copy', f'/api/learning/graph?profile={profile}', f'/api/cron/jobs?profile={profile}',
+    f'/api/analytics/usage?profile={profile}&days=30', f'/api/plugins/gtmworks/usage-sessions?profile={profile}&days=7', f'/api/plugins/gtmworks/usage-outcomes?profile={profile}',
 ] + [f'/api/env/reveal?profile={profile}&key={name}' for name in reads.REVEALED]
 out['good'] = reads.check(good) == good
 out['revealed'] = list(reads.REVEALED)
 bad = [
     '/api/env?profile=x;rm', '/api/env?profile=', '/api/env?profile=A', '/api/plugins/gtmworks/owner-sessions', '/api/env/reveal?profile=x',
     '/api/plugins/gtmworks/subscription-accounts', '/api/plugins/gtmworks/subscription-accounts?profile=', '/api/plugins/gtmworks/subscription-accounts?x=1',
+    '/api/plugins/gtmworks/account-states', '/api/plugins/gtmworks/account-states?profile=x&x=1',
     '/api/config/defaults?profile=x', '/api/profiles?x=1', '//api/env', 'api/env', '/api/env?profile=x&include_defaults=false',
     '/api/env/reveal?profile=x&key=API_SERVER_KEY', '/api/env/reveal?profile=x&key=OPENROUTER_API_KEY', '/api/env/reveal?profile=x&key=',
     '/api/env/reveal?key=OPENCODE_GO_API_KEY', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY&x=1', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY_2',
     '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY;rm', '/api/env/reveal', '/api/env/reveal?profile=x', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY\n',
-    '/api/mcp/servers?profile=x', '/api/skills/content?profile=x', '/api/skills/content?profile=x&name=../etc', '/api/skills/content?profile=x&name=a&x=1', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', 7, None,
+    '/api/mcp/servers?profile=x', '/api/skills/content?profile=x', '/api/skills/content?profile=x&name=../etc', '/api/skills/content?profile=x&name=a&x=1', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', '/api/analytics/usage?profile=x', '/api/analytics/usage?profile=x&days=365', '/api/plugins/gtmworks/usage-sessions?profile=x', 7, None,
 ]
 out['bad'] = []
 for path in bad:
@@ -99,6 +101,17 @@ async def behind():
     await first
 asyncio.run(behind())
 out['all_answered'] = len(finished) == len(big) + len(small)
+# #4443: a toolset picker's read starts only while no batch waits for another route, whichever was asked first.
+finished.clear()
+pickers = [f'/api/tools/toolsets/image_gen/config?profile=ag-{i:032x}' for i in range(6)]
+async def pickers_last():
+    first = asyncio.ensure_future(reads.read(pickers, timed))
+    await asyncio.sleep(0.005)
+    await reads.read(big[:10] + small, timed)
+    out['pickers_before'] = len([path for path in finished if path in pickers])
+    await first
+    out['pickers_all'] = len([path for path in finished if path in pickers])
+asyncio.run(pickers_last())
 mixed = ['/api/env?profile=fails', '/api/env?profile=slow', '/api/env?profile=missing', '/api/env?profile=fine']
 answers = asyncio.run(reads.read(mixed, call, seconds=0.2))
 out['mixed'] = [(one['status'], one['body']) for one in answers]
@@ -150,6 +163,86 @@ async def thread_runs_on():
     after = await reads.read(one, unstoppable, seconds=0.05, patience=0.01)
     out['after_left'] = [after[0]['status'], len(asked)]
 asyncio.run(thread_runs_on())
+
+# A usage answer is counted once while the profile's store is not written, for MINUTES at most; any other route is always asked.
+async def same():
+    marks = {'a': 1, 'b': 1}
+    clock = {'at': 0.0}
+    counted = []
+    async def count(path):
+        counted.append(path)
+        return (200 if 'b&' not in path else 500, len(counted))
+    memo = reads.Unchanged(reads.Unchanged.USAGE, lambda name, _: marks.get(name), lambda: clock['at'])
+    a, b = '/api/analytics/usage?profile=a&days=7', '/api/analytics/usage?profile=b&days=7'
+    seen = [await memo.answer(a, count), await memo.answer(a, count)]
+    marks['a'] = 2
+    seen.append(await memo.answer(a, count))
+    clock['at'] = memo.MINUTES * 60.0
+    seen.append(await memo.answer(a, count))
+    out['same'] = [value for _, value in seen]
+    out['same_failed'] = [(await memo.answer(b, count))[1] != (await memo.answer(b, count))[1], (await memo.answer('/api/env?profile=a', count))[1] != (await memo.answer('/api/env?profile=a', count))[1]]
+    gone = '/api/analytics/usage?profile=gone&days=7'
+    out['same_gone'] = (await memo.answer(gone, count))[1] != (await memo.answer(gone, count))[1]
+asyncio.run(same())
+
+# #4510: a profile's settings, variables and tools are worked out once while its files are not written: over real files, marked by
+# settings_files.py. A held answer is given with no place taken; a model list and a sign-in, which change with no file, are never held.
+def settled():
+    import os, tempfile
+    spec = importlib.util.spec_from_file_location('settings_files', pathlib.Path(sys.argv[1]) / 'settings_files.py')
+    files = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(files)
+    root = pathlib.Path(tempfile.mkdtemp())
+    homes = {name: root / name for name in ('a', 'b', 'root', 'managed')}
+    written = [0]
+    def write(home, name, text='x'):
+        # As the Engine writes one, in another file put in its place; each a minute after the last, and none of them new.
+        homes[home].mkdir(exist_ok=True)
+        part = homes[home] / (name + '.part')
+        part.write_text(text)
+        written[0] += 60
+        os.utime(part, (1_000_000 + written[0],) * 2)
+        os.replace(part, homes[home] / name)
+    for home in homes:
+        write(home, 'config.yaml')
+    stamp = lambda profile, route: files.mark(files.files(route, homes[profile], homes['root'], homes['managed']))
+    memo = reads.Unchanged(reads.Unchanged.SETTINGS, stamp, lambda: 0.0)
+    asked = []
+    async def engine(path):
+        asked.append(path)
+        return (200, len(asked))
+    kinds = ['config', 'config&include_defaults=false', 'env', 'model/moa', 'tools/toolsets/image_gen/config', 'model/options', 'providers/oauth', 'credentials/pool']
+    paths = [f"/api/{kind.split('&')[0]}?profile={name}{'&' + kind.split('&')[1] if '&' in kind else ''}" for name in ('a', 'b') for kind in kinds]
+    def again():
+        asked.clear()
+        asyncio.run(reads.read(paths, lambda path: memo.answer(path, engine), ready=memo.ready))
+        return sorted(path.replace('/api/', '').replace('?profile=', ' ').replace('tools/toolsets/', '') for path in asked)
+    always = sorted(f'{kind} {name}' for name in ('a', 'b') for kind in ('model/options', 'providers/oauth', 'credentials/pool'))
+    seen = {'first': len(again()) == len(paths), 'unwritten': again() == always}
+    changed = lambda: [path for path in again() if path not in always]
+    write('a', 'config.yaml'); seen['settings'] = changed()
+    write('b', '.env', 'KEY=1'); seen['variables'] = changed()
+    # The same size a moment later, as a key replaced by another.
+    write('b', '.env', 'KEY=2'); seen['same size'] = changed() == seen['variables']
+    write('a', 'auth.json'); seen['accounts'] = changed()
+    write('root', 'auth.json'); seen['root accounts'] = changed()
+    write('managed', 'config.yaml'); seen['managed'] = len(changed())
+    os.utime(homes['a'] / 'config.yaml'); seen['just written'] = [len(changed()), len(changed())]
+    # A held answer waits for no place: both are taken by a list that does not answer.
+    async def beside():
+        never = asyncio.Event()
+        async def stuck(path):
+            await never.wait()
+        lists = [asyncio.ensure_future(reads.read([f'/api/model/options?profile=s{i}'], stuck, patience=30)) for i in range(2)]
+        await asyncio.sleep(0.01)
+        given = await asyncio.wait_for(reads.read(['/api/env?profile=b'], stuck, ready=memo.ready), 1)
+        never.set()
+        for one in lists:
+            one.cancel()
+        return given[0]['status']
+    seen['no place'] = asyncio.run(beside())
+    return seen
+out['settled'] = settled()
 
 # The answers come as they land, a JSON line each, the Engine's own JSON text passed on as it is.
 async def landing():
@@ -203,6 +296,8 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
  assert.ok(out.shared>1&&out.shared<=out.limit_allowed,`two batches asked together share the limit of ${out.limit_allowed} (${out.shared} at once)`);
  assert.ok(out.small_after<=6,`a batch of two asked behind one of forty is answered after ${out.small_after} of the forty, not after all of them (#3266)`);
  assert.equal(out.all_answered,true,'every route of both is answered');
+ // The two that held the places as the others were asked, and no more.
+ assert.deepEqual([out.pickers_before,out.pickers_all],[2,6],'the toolset pickers\' reads come after every other route, and all come (#4443)');
  assert.deepEqual(out.mixed,[[502,null],[504,null],[404,{detail:'x'}],[200,{path:'/api/env?profile=fine'}]],'a route that raises is a 502, one that runs out of time a 504, a refusal its own status, and the others are answered');
  assert.deepEqual(out.beside,[20,true],'twenty env tables asked behind eleven model lists that do not answer are all answered while the lists wait');
  assert.equal(out.lists_begun,2,'and no third list is begun while one of them is late');
@@ -212,6 +307,12 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
  assert.deepEqual(out.landing,['/api/env?profile=sooner','/api/env?profile=later'],'each answer is given as it lands');
  assert.deepEqual(out.lines,['{"path":"/api/env","status":200,"body":{"a": 1}}\n','{"path":"/api/env","status":200,"body":null}\n',
   '{"path":"/api/env","status":200,"body":{"a": "x\\ny"}}\n','{"path":"/api/env","status":200,"body":{"a": 1}}\n'],'one line each, whatever the body holds');
+ assert.deepEqual(out.same,[1,1,2,3],'a period is counted once while the store is not written, again after a write and after ten minutes');
+ assert.deepEqual([...out.same_failed,out.same_gone],[true,true,true],'a failed count, another route and a profile with no store are asked every time');
+ const ofA=['config a','config a&include_defaults=false','env a','image_gen/config a','model/moa a'];
+ assert.deepEqual(out.settled,{first:true,unwritten:true,settings:ofA,variables:ofA.map(route=>route.replace(' a',' b')),'same size':true,
+  accounts:['image_gen/config a'],'root accounts':['image_gen/config a','image_gen/config b'],managed:10,'just written':[5,5],'no place':200},
+  'what a profile\'s settings files say is worked out again once one of them is written, for that profile alone, and never while one was only just written (#4510)');
  assert.equal(out.revealed_all,true,'every key and address of 19 profiles is answered, the value or the route\'s own 404, none refused as too many (#2478)');
  assert.equal(out.revealed_reads,38,'each from the profile\'s own .env');
  assert.equal(out.reveal_other,'refused','a variable that is no provider\'s key or address is never revealed');

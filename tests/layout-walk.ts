@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { motionEnded } from './settled';
 
 // The layout walk (#3701), the rules of the layout design's NOTES.md, Rounds 6, 8 and 10 (design-reference-layout): each
@@ -8,7 +8,9 @@ import { motionEnded } from './settled';
 //   (a menu over the page is one layer over another, not an overlap);
 // - out: a control or a line of the shell cut by the visible edge of a clipping ancestor or of the window. Only an
 //   ancestor whose own CSS makes it scroll on that axis excuses it (a person scrolls to it);
-// - ellipsis: a control's own words cut with "…" when neither its name nor its title holds the full words;
+// - ellipsis: a control's own words cut with "…" when neither its name nor its title holds the full words; a
+//   Conversation's row shows its whole title and its Agent's whole name in its card, or in its sheet on a phone (#4435,
+//   tests/sidebar-acts.spec.ts);
 // - small: on a phone, a control of the shell a finger reaches by less than 44 × 44px, its invisible ::before band included;
 // - sideways: the page itself scrolls sideways, or the app's page scrolls at all: only its parts do, and a label placed
 //   outside them once let a finger push the whole app up over an empty screen, or a part on past its own end (#4138);
@@ -128,7 +130,7 @@ export function measureLayout({phone,parts,beyond,only}:{phone:boolean,parts:str
  for(const node of document.querySelectorAll('*')){
   if(!inShell(node)||!shown(node)||getComputedStyle(node).textOverflow!=='ellipsis'||node.scrollWidth<=node.clientWidth+1) continue;
   const control=node.closest('a[href],button,[role="button"],[role="menuitem"],[role="tab"],[role="option"],[role="link"]');
-  if(!control) continue;
+  if(!control||node.matches('.thread-row > a.thread-item > .thread-item__txt > .od-truncate, .thread-row > a.thread-item .thread-item__who')) continue;
   const words=(node.textContent||'').replace(/\s+/g,' ').trim();
   const held=[control.getAttribute('aria-label'),control.getAttribute('title'),node.getAttribute('title')].some(full=>full&&full.includes(words));
   if(!held) ellipsis.push(name(control));
@@ -187,8 +189,13 @@ export function consoleErrors(page:Page) {
  return errors;
 }
 
-// A state is measured once its motion has settled: every animation and transition that ends has ended (a busy mark loops).
+// A state is measured once nothing it shows is still being read, and its motion has settled: every animation and transition
+// that ends has ended (a busy mark loops). A part that is read after the page is drawn holds `aria-busy` until its answer is
+// in, and its controls come with the answer: measured before, a fault among them was met only when the machine was slow
+// enough for the answer to land first (#4182).
 export async function settled(page:Page) {
+ await expect.poll(()=>page.evaluate(()=>[...document.querySelectorAll('[aria-busy="true"]')].filter(node=>node.checkVisibility()).map(node=>`${node.tagName.toLowerCase()}${node.id?`#${node.id}`:''} ${node.className} "${(node.getAttribute('aria-label')||node.textContent||'').replace(/\s+/g,' ').trim().slice(0,60)}"`)),
+  {message:`what ${new URL(page.url()).pathname} is still reading`,timeout:20000}).toEqual([]);
  await motionEnded(page.locator('html'),'the page',{subtree:true,timeout:5000});
 }
 

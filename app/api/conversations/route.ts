@@ -4,12 +4,12 @@ import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
-import { routeAllowed } from '@/lib/route-permissions.mjs';
+import { routePermission } from '@/lib/route-permissions.mjs';
 import { attachedLink, bodyLengthRefused, imageMarkerRefusal, imageMarkerWords, maxLinkedChats, maxLinks, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '@/lib/attachments.mjs';
 import { assistantMarkRefusal, assistantMarkWords } from '@/lib/outside-assistant.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
-import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
+import { bringBack } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
 import { takenSend } from '@/lib/conversation-start.mjs';
 import { answerConversationTurn, armConversationRetry, permitConversationTurn, steerConversationTurn, stopConversationTurn } from '@/lib/conversation-steer';
@@ -100,7 +100,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
   const done=await taken;
   if(done.state==='started') {
    // Writing in an archived Conversation brings it back (#881): its session's archived mark is cleared after the answer.
-   after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation,person))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
+   after(()=>bringBack(db,company,conversation,person));
    return reply({conversation,...(done.run?{run:done.run}:{}),...(done.row!==undefined?{row:done.row}:{}),engine:true,...(done.queued?{queued:true}:{}),again:true});
   }
  }
@@ -116,7 +116,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(engine.state==='nothing') return reply({state:'nothing'});
  if(engine.state==='started') {
   // Writing in an archived Conversation brings it back (#881): its session's archived mark is cleared after the answer.
-  after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation,person))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
+  after(()=>bringBack(db,company,conversation,person));
   return reply({conversation,...(engine.run?{run:engine.run}:{}),...(engine.row!==undefined?{row:engine.row}:{}),engine:true,...(engine.queued?{queued:true}:{}),...(engine.again?{again:true}:{})});
  }
  return engine.code?(engine.code==='22023'?refuse('conversationFailed',400):refuseFor(engine.code)):refuse(engine.error??'conversationFailed',engine.status??500);
@@ -145,7 +145,7 @@ async function steer(db:Database,body:Record<string,unknown>,person:string) {
  if(messageTooLong(text)) return tooLong();
  if(imageMarkerWords(text)) return refuse(imageMarkerRefusal,400);
  if(assistantMarkWords(text)) return refuse(assistantMarkRefusal,400);
- return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text,person}));
+ return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text,person,...(isUuid(body.sendKey)?{key:body.sendKey}:{})}));
 }
 
 // An answer to the question the Agent's Turn waits on (#138, #1484): it names the Turn and the question the Engine gave
@@ -242,7 +242,7 @@ async function rerun(db:Database,person:string,body:Record<string,unknown>) {
  const done=await rerunConversation(db,service(),{company,person,conversation,row,message:edit?body.message as string:undefined,sendKey:body.sendKey});
  if(done.state==='nothing') return reply({state:'nothing'});
  if(done.state==='started') {
-  after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation,person))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
+  after(()=>bringBack(db,company,conversation,person));
   return reply({conversation,...(done.run?{run:done.run}:{}),...(done.row!==undefined?{row:done.row}:{}),engine:true});
  }
  return done.code?(done.code==='22023'?refuse('conversationFailed',400):refuseFor(done.code)):refuse(done.error??'conversationFailed',done.status??500);
@@ -262,7 +262,7 @@ const writes={stop,arm,steer,answer,permit,react};
 async function respond(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return refuse('conversationNotFound',401);
+  if(!user) return refuse('signedOut',401);
   const writing=request.method==='POST';
   // A message with images goes as a form (#155): the same fields a text-only send posts in JSON, and the images as
   // `files`. Any other write is the JSON it always was; nothing of either is logged.
@@ -293,11 +293,15 @@ async function respond(request:NextRequest) {
    body=JSON.parse(raw);
   }
   if(!isUuid(body.company)) return refuse('conversationFailed',400);
-  const {data:company}=await db.from('companies').select('id,name').eq('id',body.company).maybeSingle();
+  const {data:company,error:unread}=await db.from('companies').select('id,name').eq('id',body.company).maybeSingle();
+  if(unread) return refuse('conversationUnchecked',503);
   if(!company) return refuse('conversationNotFound',404);
   // The route's permission (lib/route-permissions.mjs), with the role read now: a Viewer's send is refused here, and
   // the database refuses it again (conversation_can_write) before the engine is called.
-  if(!await routeAllowed(db,'app/api/conversations/route.ts',request.method,body.company,user.id)) return refuse('conversationNotAllowed',403);
+  // Signed out, refused and could not be checked are three answers (#4225): a Role that could not be read refuses nobody.
+  const allowed=await routePermission(db,'app/api/conversations/route.ts',request.method,body.company,user.id);
+  if(allowed==='failed') return refuse('conversationUnchecked',503);
+  if(allowed!=='allowed') return refuse('conversationNotAllowed',403);
   if(writing&&body.intent==='branch') return await branch(db,user.id,body);
   if(writing&&(body.intent==='regenerate'||body.intent==='edit')) return await rerun(db,user.id,body);
   if(writing) return await (typeof body.intent==='string'&&Object.hasOwn(writes,body.intent)?writes[body.intent as keyof typeof writes](db,body,user.id):send(db,user.id,body,chosen,company.name));

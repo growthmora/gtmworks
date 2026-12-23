@@ -4,7 +4,8 @@
 # a hang, at least 30 minutes and well clear of its slowest green run, never a limit near its own time (#1558, #1635).
 # A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks, the node tests and the component
 # tests), `database` when the database changed, the repeated specs stage when a browser spec changed, and the area specs
-# stage, once, when an app area with browser specs changed (#3536). The merge queue
+# stage, once, when an app area with browser specs changed (#3536); one that changes sign-in, sessions or Roles runs the
+# whole suite (`wholeSuite` in scripts/ci-areas.mjs). The merge queue
 # and a push to main run the fast gate (#2800, decision 0175, ADR 0055): the light stage with the database, the app's boot
 # proof and the browser smoke set (tests/smoke.json), so a group finishes in minutes and a flake elsewhere ejects no good
 # work. The whole suite (every browser shard, the chat's open time, the cloud walk, the image and every install area) runs
@@ -101,12 +102,15 @@ jobs:
       database: ${{ steps.classify.outputs.database }}
       integration: ${{ steps.classify.outputs.integration }}
       specs: ${{ steps.classify.outputs.specs }}
+      specs-shards: ${{ steps.classify.outputs.specs-shards }}
       install: ${{ steps.classify.outputs.install }}
       install-areas: ${{ steps.classify.outputs.install-areas }}
       smoke: ${{ steps.classify.outputs.smoke }}
       boot: ${{ steps.classify.outputs.boot }}
+      cloud-walk: ${{ steps.classify.outputs.cloud-walk }}
       edit-only: ${{ steps.classify.outputs.edit-only }}
       area-specs-run: ${{ steps.classify.outputs.area-specs-run }}
+      area-specs-shards: ${{ steps.classify.outputs.area-specs-shards }}
       area-specs: ${{ steps.classify.outputs.area-specs }}
       area-specs-left: ${{ steps.classify.outputs.area-specs-left }}
       flaky-repeat: ${{ steps.flaky.outputs.flaky-repeat }}
@@ -168,13 +172,18 @@ jobs:
           # an unknown history asks for neither. The queue and main run the fast gate (#2800, decision 0175): an unknown
           # history asks them for the smoke set and the boot proof, and never the shards or the install proof, which run after
           # the merge in `Full suite after merge`. A pull request that changes more browser spec files than the repeat's
-          # budget is the one exception (#2317): the first job's script asks it for the browser suite once, in its shards,
-          # and for no repeat.
+          # budget is one exception (#2317): the first job's script asks it for the browser suite once, in its shards,
+          # and for no repeat. One that changes sign-in, sessions or Roles is the other (ADR 0055, as amended): it is asked
+          # for the browser suite and the install proof, so the whole suite passes before it merges.
           areas=$'components=true\ndatabase=true\nintegration=false\nspecs=false\ninstall=false\nsmoke=true\nboot=true'
           if [[ "$EVENT_NAME" == pull_request ]]; then
             areas=$'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false\nsmoke=false\nboot=false'
           fi
           main=
+          # A pull request that can break the cloud walk runs it (scripts/ci-areas.mjs `cloudWalk`): one whose files are not
+          # known does, and the queue and main leave it to the whole suite.
+          walk=false
+          if [[ "$EVENT_NAME" == pull_request ]]; then walk=true; fi
           # A title or body edited alone (#2407) changes no file: no suite runs, and `check` reads the text again. A new
           # base branch moves the diff, so an edit that retargets the pull request classifies as a push does.
           if [[ "$EVENT_NAME" == pull_request && "$EVENT_ACTION" == edited && -z "$BASE_FROM" ]]; then
@@ -216,27 +225,34 @@ jobs:
             if git diff --no-ext-diff --no-renames --name-only -z "$range" -- > "$RUNNER_TEMP/changed-files"; then
               # An answer the script cannot give keeps the event's own default above.
               if answer=$(node scripts/ci-areas.mjs $main < "$RUNNER_TEMP/changed-files"); then areas=$answer; fi
+              if [[ "$EVENT_NAME" == pull_request ]]; then walk=$(node scripts/ci-areas.mjs --cloud-walk < "$RUNNER_TEMP/changed-files") || walk=true; fi
               # #3536/#3941: a pull request runs the browser specs of the app areas, Add-ons, shared components and shared
               # shell it changes, once (scripts/area-specs.mjs), unless it already runs the whole browser suite (over the
-              # specs budget, #2317). The queue and main never do (#2800).
+              # specs budget, #2317, or a change to sign-in, sessions or Roles, `wholeSuite`). The queue and main never do (#2800).
               # It leaves out the specs the `specs` stage repeats, from that stage's own list (#3557); a list it cannot read
               # leaves out none, so a spec runs here once more rather than in neither stage. The list is left out only when
               # that stage repeats exactly it (#3563): `specs=true` here, and within the repeat's budget of files and measured
               # minutes (#3745), past which `ci.sh specs` repeats none. `specs` is the three-dot diff's answer and the list the merge commit's, so
               # either can hold a spec the other does not.
-              if [[ "$EVENT_NAME" == pull_request && $(sed -n 's/^integration=//p' <<< "$areas") != true ]]; then
+              if [[ "$EVENT_NAME" == pull_request ]]; then
                 bash scripts/pr-specs.sh "$BASE_SHA" > "$RUNNER_TEMP/repeated-specs" || : > "$RUNNER_TEMP/repeated-specs"
                 over=$(node scripts/ci-areas.mjs --over-spec-budget < "$RUNNER_TEMP/repeated-specs") || over=true
                 if [[ $(sed -n 's/^specs=//p' <<< "$areas") != true || $over != false ]]; then
                   : > "$RUNNER_TEMP/repeated-specs"
                 fi
-                node scripts/area-specs.mjs plan "$RUNNER_TEMP/repeated-specs" < "$RUNNER_TEMP/changed-files"
+                if [[ $(sed -n 's/^integration=//p' <<< "$areas") != true ]]; then
+                  node scripts/area-specs.mjs plan "$RUNNER_TEMP/repeated-specs" < "$RUNNER_TEMP/changed-files"
+                fi
+                # The runners that share the repeats (#4182), by their measured minutes; one when it cannot say.
+                runners=$(node scripts/ci-areas.mjs --spec-runners < "$RUNNER_TEMP/repeated-specs") || runners='[1]'
+                echo "specs-shards=$runners" >> "$GITHUB_OUTPUT"
               fi
             fi
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
+          echo "cloud-walk=$walk" | tee -a "$GITHUB_OUTPUT"
           echo 'edit-only=false' >> "$GITHUB_OUTPUT"
-          # The install job's matrix (#2368): every area, or none. Only the whole suite and a manual run ask for any (#2494, #2800).
+          # The install job's matrix (#2368): every area, or none. Only the whole suite, a pull request that changes sign-in, sessions or Roles, and a manual run ask for any (#2494, #2800).
           all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater)
           install=$(sed -n 's/^install=//p' <<< "$areas")
           case $install in
@@ -416,6 +432,35 @@ jobs:
           # queue group, where that part of the guard is skipped.
           GTMWORKS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: ./ci.sh node
+      # The node and component tests a pull request adds or changes, repeated with no retry under the load CI puts on them
+      # (#4182), as the `specs` stage repeats its browser specs: a test that fails one run in ten passed the one run here,
+      # then threw other pull requests out of the merge queue (#4362). The first shard does it, the shortest of the three;
+      # neither kind begins a round after two minutes (scripts/repeat-tests.mjs).
+      - name: the changed tests
+        id: changed
+        if: ${{ github.event_name == 'pull_request' && matrix.shard == 1 }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/repeat-tests.mjs list "$BASE_SHA"
+      - name: browser version
+        id: browser-version
+        if: ${{ steps.changed.outcome == 'success' && steps.changed.outputs.components != '0' }}
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        if: ${{ steps.browser-version.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outcome == 'success' && steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      - name: repeat the changed tests
+        if: ${{ steps.changed.outcome == 'success' && (steps.changed.outputs.node != '0' || steps.changed.outputs.components != '0') }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: ./ci.sh again "$BASE_SHA"
       # The failing tests by name, for `Full suite after merge`'s tickets, as the `fast` job keeps its own (#3633).
       - name: keep the failing tests' reports
         if: ${{ failure() && steps.tests.outcome == 'failure' }}
@@ -676,6 +721,8 @@ jobs:
       # pinned by digest to the bytes Docker Hub serves for the tag the action pulled by default.
       - uses: docker/setup-buildx-action@v3
         with:
+          # Its removal at the end took 35 s, which every job that waits for this one waited too (#4182); the runner goes anyway.
+          cleanup: false
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
           buildkitd-config-inline: |
             [registry."docker.io"]
@@ -807,15 +854,11 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # 3.4 min measured on run 44726291691 with a warm work-sandbox layer cache (#392), and 6.5 min on run 44735657345
-    # when that cache was cold and the whole sandbox image was exported to it (#393); 9.9 min on run 45664486098, where
-    # spec #710 changed sandbox/ and the work sandbox image was built again (#755).
     permissions:
       contents: read
-    # Each archive's sha256 (#3305): every job that loads one checks it after its download (.github/actions/download-archive).
+    # The archive's sha256 (#3305): every job that loads it checks it after its download (.github/actions/download-archive).
     outputs:
       image-sha256: ${{ steps.digests.outputs.image }}
-      sandbox-sha256: ${{ steps.digests.outputs.sandbox }}
     steps:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
@@ -832,6 +875,8 @@ jobs:
       # pinned by digest to the bytes Docker Hub serves for the tag the action pulled by default.
       - uses: docker/setup-buildx-action@v3
         with:
+          # Its removal at the end took 35 s, which every job that waits for this one waited too (#4182); the runner goes anyway.
+          cleanup: false
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
           buildkitd-config-inline: |
             [registry."docker.io"]
@@ -856,8 +901,45 @@ jobs:
           retention-days: 1
           # Docker's archive is compressed already.
           compression-level: 0
-      # The work sandbox image every Company's sandbox runs (#392, ADR 0059), built in the same job with its own layer cache:
-      # every install area and the measurement load it, so no area builds it again. The browser suite does not use it.
+      # The archive's sha256, which every job that loads it checks after its download (#3305).
+      - name: the archive's digest
+        id: digests
+        run: echo "image=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-image.tar")" >> "$GITHUB_OUTPUT"
+
+  # The work sandbox image every Company's sandbox runs (#392, ADR 0059), with its own layer cache: every install area and the
+  # measurement load it, so no area builds it again. A job of its own beside `image` (#4182): the browser suite does not use
+  # it, and its shards waited 3.5 minutes of every whole run for it while the two were one job.
+  sandbox-image:
+    needs: [changes]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      sandbox-sha256: ${{ steps.digests.outputs.sandbox }}
+    steps:
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+      # Docker Hub's images through Google's mirror of it (#2817): the builder's own image, then every base it reads.
+      # A base falls back to Docker Hub when the mirror cannot answer; the builder's image comes from the mirror alone,
+      # pinned by digest to the bytes Docker Hub serves for the tag the action pulled by default.
+      - uses: docker/setup-buildx-action@v3
+        with:
+          # Its removal at the end took 35 s, which every job that waits for this one waited too (#4182); the runner goes anyway.
+          cleanup: false
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       # Its build context is sandbox/ alone, so the image is kept in the Actions cache under those files' hash (#608): the
       # job restores it from there and builds it only when those files change. The cache only saves the build: the image
       # reaches the install areas as an artifact of this run (#2485), because an Actions cache entry can be evicted at any
@@ -865,17 +947,15 @@ jobs:
       # which failed every install area. A cache that misses costs this job a build and no area a failure.
       - name: the work sandbox image key
         id: sandbox
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
         run: echo "key=install-sandbox-image-${{ hashFiles('sandbox/**') }}" >> "$GITHUB_OUTPUT"
       - name: restore the work sandbox image
         id: sandbox-cache
-        if: ${{ steps.sandbox.outputs.key != '' }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/gtmworks-sandbox-image.tar
           key: ${{ steps.sandbox.outputs.key }}
       - name: build the work sandbox image
-        if: ${{ steps.sandbox.outputs.key != '' && steps.sandbox-cache.outputs.cache-hit != 'true' }}
+        if: ${{ steps.sandbox-cache.outputs.cache-hit != 'true' }}
         uses: docker/build-push-action@v6
         with:
           context: sandbox
@@ -886,13 +966,12 @@ jobs:
           cache-to: type=gha,mode=max,scope=sandbox
       # A failed save only warns, and the next run builds the image again: nothing reads this entry in this run.
       - name: keep the work sandbox image
-        if: ${{ steps.sandbox.outputs.key != '' && steps.sandbox-cache.outputs.cache-hit != 'true' }}
+        if: ${{ steps.sandbox-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/gtmworks-sandbox-image.tar
           key: ${{ steps.sandbox.outputs.key }}
       - name: upload the work sandbox image
-        if: ${{ steps.sandbox.outputs.key != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: gtmworks-sandbox-image
@@ -901,26 +980,20 @@ jobs:
           retention-days: 1
           # Docker's archive is compressed already.
           compression-level: 0
-      # The sha256 of each archive this job uploaded, which every job that loads one checks after its download (#3305).
-      - name: the archives' digests
+      # The archive's sha256, which every job that loads it checks after its download (#3305).
+      - name: the archive's digest
         id: digests
-        run: |
-          echo "image=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-image.tar")" >> "$GITHUB_OUTPUT"
-          if [[ -f $RUNNER_TEMP/gtmworks-sandbox-image.tar ]]; then
-            echo "sandbox=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-sandbox-image.tar")" >> "$GITHUB_OUTPUT"
-          fi
+        run: echo "sandbox=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-sandbox-image.tar")" >> "$GITHUB_OUTPUT"
       # The release builds the work sandbox for linux/amd64 and linux/arm64; this builds only its browser stage for both
       # (#572: arm64's Chromium is in another folder, and only the release found it missing). It downloads no package
       # under emulation, and its own layer cache makes it nearly free while the base and the step do not change.
       - name: emulate arm64 for the work sandbox's browser stage
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
         with:
           platforms: arm64
           # The emulator's image through the mirror too (#2817), from the mirror alone like the builder's, pinned by digest.
           image: mirror.gcr.io/tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
       - name: the work sandbox's browser is found on every platform the release builds
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
         uses: docker/build-push-action@v6
         with:
           context: sandbox
@@ -935,8 +1008,8 @@ jobs:
   # spec files split by measured time (scripts/browser-shards.mjs, #653), not Playwright's count-based --shard. The
   # proxy suite runs in shard 1 only (ci.sh). The browser comes from the cache the fast job keeps: a shard never
   # downloads a browser or a system package during a run. The image is the one the image job built (#403): a shard
-  # loads it, and no shard builds it. A pull request runs none of it (#2494): the shards are the
-  # merge queue's, main's and a manual run with `full=true`.
+  # loads it, and no shard builds it. A pull request runs none of it (#2494), but for one that changes sign-in, sessions or
+  # Roles or is past the specs budget (scripts/ci-areas.mjs): the shards are the whole suite's.
   integration:
     needs: [changes, image]
     # A manual run whose `repeat` the planner rejected (the `changes` job failed) starts no shard: with no answer from it the
@@ -1124,10 +1197,15 @@ jobs:
     runs-on: ubuntu-latest
     # A pull request that changes ten Plan board specs repeats 960 tests: 55.5 minutes of tests on run 48607156510, which the
     # hour of a three-minute setup just held, and the next run on a slower runner was cancelled at the hour (run 48621945363,
-    # #2355). Ninety minutes leaves such a pull request room; a pull request with fewer specs is no slower for it.
+    # #2355). Ninety minutes leaves such a pull request room; a pull request with fewer specs is no slower for it. Past ten
+    # planned minutes the ten repeats are shared between two or five runners (#4182, scripts/ci-areas.mjs specRunners).
     timeout-minutes: 90
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.specs-shards || '[1]') }}
     steps:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
@@ -1201,6 +1279,7 @@ jobs:
       - name: specs
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SPECS_RUNNERS: ${{ strategy.job-total }}
           # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
@@ -1210,7 +1289,7 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-playwright-report
         with:
-          name: playwright-report-specs
+          name: playwright-report-specs-${{ matrix.shard }}
           path: playwright-report/html/
           retention-days: 30
       # The functional repeats' own report, when measured repeats ran after them (`ci.sh specs`, #3598).
@@ -1218,7 +1297,7 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-playwright-report
         with:
-          name: playwright-report-specs-functional
+          name: playwright-report-specs-functional-${{ matrix.shard }}
           path: playwright-report/html-functional/
           retention-days: 30
       # And lane 0's server log of those repeats, kept whatever the job's result, beside their report.
@@ -1226,7 +1305,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lane-server-log-specs-functional
+          name: lane-server-log-specs-functional-${{ matrix.shard }}
           path: playwright-report/server-functional.log
           if-no-files-found: ignore
           retention-days: 14
@@ -1236,7 +1315,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: lane-server-logs-specs
+          name: lane-server-logs-specs-${{ matrix.shard }}
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14
@@ -1244,19 +1323,25 @@ jobs:
   # The browser specs of the app areas, Add-ons, shared components and shared shell a pull request changes, each run once
   # (#3536, #3941): `changes` maps each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/`, `lib/<area>*` and
   # `addons/<name>/` to that area's specs, a shared component to the area whose specs cover it, and a shared-shell file to
-  # the cross-screen set (scripts/area-specs.mjs, the one map, with the stage's time budget beside it) and passes the list
-  # here. A fault in a spec the change breaks is caught on the pull request, never as a `Full suite after merge` p0. It
+  # the cross-screen set, and adds the layout walk to a change that can alter what a screen draws (#4272)
+  # (scripts/area-specs.mjs, the one map, with the stage's time budget beside it), and passes the list here. A fault in a
+  # spec the change breaks is caught on the pull request, never as a `Full suite after merge` p0. It
   # runs on a pull request only: the merge queue stays the fast gate (#2800, ADR 0055). It starts no image: the app is
-  # built from the checkout, as `specs` builds it.
+  # built from the checkout, as `specs` builds it. The specs are split over the runners the plan asks for (#4182), as the
+  # whole suite's are over its shards, so a pull request waits for the longest part and not for the sum.
   area-specs:
     needs: [changes]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}
     runs-on: ubuntu-latest
-    # The specs it runs are planned to 20 minutes of tests on four lanes (scripts/area-specs.mjs, beside the map), after a
-    # setup of about 8 (the images, four lanes, the build): 45 leaves half again for a slow runner.
+    # A ceiling for a hang: a runner is planned about five minutes of tests (scripts/area-specs.mjs, beside the map) after a
+    # setup of about four.
     timeout-minutes: 45
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.area-specs-shards || '[1]') }}
     steps:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
@@ -1327,19 +1412,20 @@ jobs:
           # The `changes` job's list (scripts/area-specs.mjs), passed through the environment, never into the script's text.
           AREA_SPECS: ${{ needs.changes.outputs.area-specs }}
           AREA_SPECS_LEFT: ${{ needs.changes.outputs.area-specs-left }}
+          AREA_SPECS_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: |
           if [[ -n $AREA_SPECS_LEFT ]]; then echo "::notice::Past the stage's budget, left to Full suite after merge: $AREA_SPECS_LEFT"; fi
           read -ra specs <<< "$AREA_SPECS"
-          ./ci.sh area-specs "${specs[@]}"
+          ./ci.sh area-specs "--shard=$AREA_SPECS_SHARD" "${specs[@]}"
       # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright report
         if: always()
         uses: ./.github/actions/upload-playwright-report
         with:
-          name: playwright-report-area-specs
+          name: playwright-report-area-specs-${{ matrix.shard }}
           path: playwright-report/html/
           retention-days: 30
       # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
@@ -1348,7 +1434,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: lane-server-logs-area-specs
+          name: lane-server-logs-area-specs-${{ matrix.shard }}
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14
@@ -1605,12 +1691,12 @@ jobs:
 
   # The walk a cloud session runs before a push (`npm run cloud:verify`, docs/agents/cloud-verify.md) as a stage of its own
   # (#1221, vault decision 0100), so main cannot fail it unseen: `./ci.sh cloud-verify` brings the cloud stack up with its fake
-  # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It is switched by the full browser suite's
-  # own answer, as `chat-open` is (#2364), and `check` is red when it was asked for and is not green. Its screenshots are
+  # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It runs whenever the full browser suite
+  # does, as `chat-open` does (#2364), and on a pull request that can break it (scripts/ci-areas.mjs `cloudWalk`), and `check` is red when it was asked for and is not green. Its screenshots are
   # kept with the run, passed or failed.
   cloud-verify:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true')) }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || ((needs.changes.outputs.integration == 'true' || needs.changes.outputs.cloud-walk == 'true') && needs.changes.outputs.repeat != 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 3.4 min measured on run 46774449606, its first (warm dependency, browser and image caches).
@@ -1725,8 +1811,8 @@ jobs:
   # in scripts/ci-install-check.sh.
   install:
     name: install-${{ matrix.area }}
-    needs: [changes, image]
-    if: ${{ !cancelled() && needs.image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}
+    needs: [changes, image, sandbox-image]
+    if: ${{ !cancelled() && needs.image.result == 'success' && needs.sandbox-image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -1787,7 +1873,7 @@ jobs:
       - uses: ./.github/actions/install-machine
         with:
           image-sha256: ${{ needs.image.outputs.image-sha256 }}
-          sandbox-sha256: ${{ needs.image.outputs.sandbox-sha256 }}
+          sandbox-sha256: ${{ needs.sandbox-image.outputs.sandbox-sha256 }}
       # On a miss the fixed release's image is built in a step of its own, before the proof, and a run on main keeps it at
       # once (#1446): every pull request and queue group reads main's entry, and a proof that fails or is cut off at the
       # job's limit can no longer lose the build, as the cache's post step it once waited for never ran then.
@@ -1830,8 +1916,8 @@ jobs:
   # install proof (#408, Omar, 2026-11-19), on a fresh isolated Docker machine of its own and with the run's one image.
   # `check` does not wait for it.
   install-measure:
-    needs: [changes, image]
-    if: ${{ !cancelled() && needs.image.result == 'success' && (((github.event_name == 'push' || github.event_name == 'schedule') && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false')) || (github.event_name == 'workflow_dispatch' && needs.changes.outputs.repeat != 'true')) }}
+    needs: [changes, image, sandbox-image]
+    if: ${{ !cancelled() && needs.image.result == 'success' && needs.sandbox-image.result == 'success' && (((github.event_name == 'push' || github.event_name == 'schedule') && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false')) || (github.event_name == 'workflow_dispatch' && needs.changes.outputs.repeat != 'true')) }}
     runs-on: ubuntu-latest
     # The measurement installs the stack and makes twenty more Agent profiles.
     timeout-minutes: 90
@@ -1852,7 +1938,7 @@ jobs:
       - uses: ./.github/actions/install-machine
         with:
           image-sha256: ${{ needs.image.outputs.image-sha256 }}
-          sandbox-sha256: ${{ needs.image.outputs.sandbox-sha256 }}
+          sandbox-sha256: ${{ needs.sandbox-image.outputs.sandbox-sha256 }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -1989,7 +2075,7 @@ jobs:
         run: node scripts/pr-edit-code-result.mjs
 
   check:
-    needs: [changes, fast, node, image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
+    needs: [changes, fast, node, image, sandbox-image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -2106,6 +2192,8 @@ jobs:
           COMPONENTS_RUN: ${{ needs.changes.outputs.components }}
           IMAGE_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
           IMAGE_RESULT: ${{ needs.image.result }}
+          SANDBOX_IMAGE_RUN: ${{ needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
+          SANDBOX_IMAGE_RESULT: ${{ needs.sandbox-image.result }}
           DATABASE_RUN: ${{ needs.changes.outputs.database }}
           DATABASE_RESULT: ${{ needs.database.result }}
           SMOKE_RUN: ${{ needs.changes.outputs.smoke }}
@@ -2122,7 +2210,7 @@ jobs:
           FLAKY_REPEAT_RESULT: ${{ needs.flaky-repeat.result }}
           CHAT_OPEN_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}
-          CLOUD_VERIFY_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
+          CLOUD_VERIFY_RUN: ${{ ((needs.changes.outputs.integration == 'true' || needs.changes.outputs.cloud-walk == 'true') && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
           CLOUD_VERIFY_RESULT: ${{ needs.cloud-verify.result }}
           INSTALL_RUN: ${{ needs.changes.outputs.install }}
           INSTALL_RESULT: ${{ needs.install.result }}

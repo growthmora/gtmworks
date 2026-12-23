@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import { ConversationTurns } from '@/app/conversation-thread';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
@@ -10,9 +10,9 @@ import '@/app/globals.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1440, 900); });
+afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1440, 900); document.documentElement.dir = 'ltr'; document.documentElement.lang = 'en'; });
 
-// #1474: a reply is drawn as Markdown, and a long message folds, in a private Conversation and in the Team chat: both
+// #4169: a reply is drawn as Markdown, whole whatever its length, in a private Conversation and in the Team chat: both
 // draw their messages with ConversationTurns, the Team chat naming each sender (`names`).
 const at = '2026-06-10T09:41:00Z';
 type Messages = ConversationRecord['messages'];
@@ -203,60 +203,161 @@ test('a person\'s own message is shown as they wrote it', async () => {
  expect(screen.container.querySelector('.turn--user :is(h2,h3,ul,strong)')).toBeNull();
 });
 
-test('a reply over the fold\'s length shows folded with Expand message, and expands; a short one does not fold', async () => {
+// #4169: a long reply and a long message of the person's own are drawn whole, never cut, faded or with a fold button,
+// in a Conversation and the Team chat, at a computer's width and a phone's in both directions.
+test('a 30-line reply and a 30-line message of the person\'s own are drawn whole at full height, with no Expand or Collapse message button, everywhere', async () => {
  const long = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of the plan.`).join('\n');
- const screen = await render(transcript(talk([{ ...sent, body: long }, reply(long, { id: 3 }), reply('Short.', { id: 4 })])));
- const expand = screen.getByRole('button', { name: 'Expand message' });
- await expect.element(expand.first()).toHaveAttribute('aria-expanded', 'false');
- expect(screen.getByRole('button', { name: 'Expand message' }).all()).toHaveLength(2);
- const bubble = screen.container.querySelector<HTMLElement>('.turn--agent .bubble.is-folded')!;
- expect(bubble.clientHeight).toBeLessThan(bubble.scrollHeight);
- await screen.getByRole('button', { name: 'Expand message' }).last().click();
- const collapse = screen.getByRole('button', { name: 'Collapse message' });
- await expect.element(collapse).toHaveAttribute('aria-expanded', 'true');
- expect(bubble.classList.contains('is-folded')).toBe(false);
- expect(bubble.clientHeight).toBe(bubble.scrollHeight);
- await collapse.click();
- await expect.element(screen.getByRole('button', { name: 'Expand message' }).last()).toBeVisible();
+ for (const team of [false, true]) for (const dir of ['ltr', 'rtl'] as const) for (const width of [1440, 390]) {
+  await page.viewport(width, 844);
+  document.documentElement.dir = dir;
+  const screen = await render(transcript(talk([{ ...sent, body: long }, reply(long, { id: 3 })]), { team }));
+  const bubbles = screen.container.querySelectorAll<HTMLElement>('.turn--user .bubble, .turn--agent .bubble');
+  expect(bubbles.length, `${team ? 'Team chat' : 'Conversation'} draws the person's message and the reply`).toBe(2);
+  for (const bubble of bubbles) expect(bubble.clientHeight, `whole at ${width}px, ${dir}`).toBe(bubble.scrollHeight);
+  expect(screen.getByRole('button', { name: /^(Expand|Collapse) message$/ }).all(), 'no fold button').toHaveLength(0);
+  expect(screen.container.textContent).not.toMatch(/Expand message|Collapse message/);
+  document.body.replaceChildren();
+ }
+ document.documentElement.dir = 'ltr';
 });
 
-// Codex on #1573: a link or Copy under the fold is reached by Tab; the folded reply opens to show it, and one in sight
-// leaves it folded.
-test('Tab onto a link under the fold opens the reply; a link in sight leaves it folded', async () => {
- const lines = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of the plan.`);
- const body = ['[First](https://example.com/first)', ...lines, '[Last](https://example.com/last)'].join('\n\n');
- const screen = await render(transcript(talk([sent, reply(body)])));
- await expect.element(screen.getByRole('button', { name: 'Expand message' })).toBeVisible();
- const bubble = screen.container.querySelector<HTMLElement>('.turn--agent .bubble')!;
- screen.getByRole('link', { name: 'First' }).element().focus();
- expect(bubble.classList.contains('is-folded'), 'a link in sight').toBe(true);
- await userEvent.keyboard('{Tab}');
- await expect.element(screen.getByRole('link', { name: 'Last' })).toHaveFocus();
- await expect.element(screen.getByRole('button', { name: 'Collapse message' })).toHaveAttribute('aria-expanded', 'true');
- expect(bubble.classList.contains('is-folded')).toBe(false);
-});
-
-// Codex on #1573: a long reply the person watched being written, with no tool step, stays open once it lands.
-test('a long reply that streamed with no step stays open when it lands, and one read later folds', async () => {
+test('a long reply is drawn whole while it is written, when it lands and after a reload', async () => {
  const long = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of the plan.`).join('\n');
+ const whole = async (screen: Awaited<ReturnType<typeof render>>) => {
+  const bubble = screen.container.querySelector<HTMLElement>('.turn--agent .bubble')!;
+  expect(bubble.clientHeight, 'whole').toBe(bubble.scrollHeight);
+  expect(screen.container.textContent).not.toMatch(/Expand message|Collapse message/);
+ };
  const screen = await render(transcript(talk([sent], { pending: true }), { live: { view: null, reply: long, working: true } }));
  await expect.element(screen.getByText(/Line 30 of the plan\./)).toBeVisible();
+ await whole(screen);
  await screen.rerender(transcript(talk([sent, reply(long)])));
- await expect.element(screen.getByRole('button', { name: 'Collapse message' })).toHaveAttribute('aria-expanded', 'true');
+ await whole(screen);
  document.body.replaceChildren();
- const later = await render(transcript(talk([sent, reply(long)])));
- await expect.element(later.getByRole('button', { name: 'Expand message' })).toBeVisible();
+ const reloaded = await render(transcript(talk([sent, reply(long)])));
+ await whole(reloaded);
 });
 
-// CodeRabbit on #1573: the next reply landing does not fold the one before it under its person.
-test('a reply kept open when it landed stays open when the next one lands', async () => {
- const long = (word: string) => Array.from({ length: 30 }, (_, line) => `${word} ${line + 1}.`).join('\n');
- const first = reply(long('First')), second = { ...reply(long('Second')), id: 4 }, again = { ...sent, id: 3, body: 'And the next?' };
- const screen = await render(transcript(talk([sent], { pending: true }), { live: { view: null, reply: first.body, working: true } }));
- await screen.rerender(transcript(talk([sent, first])));
- await expect.element(screen.getByRole('button', { name: 'Collapse message' })).toBeVisible();
- await screen.rerender(transcript(talk([sent, first, again], { pending: true }), { live: { view: null, reply: second.body, working: true } }));
- await screen.rerender(transcript(talk([sent, first, again, second])));
- await expect.poll(() => screen.getByRole('button', { name: 'Collapse message' }).all().length).toBe(2);
- expect(screen.getByRole('button', { name: 'Expand message' }).all()).toHaveLength(0);
+
+// #4165: a reply's direction is its main language by word count, not its first letter, in each part of the Markdown, as a
+// Card's own words are (#1042): an Arabic paragraph that opens with a Latin name reads right to left, the other script's
+// runs and inline code are isolated, and code blocks stay left to right. The same rule covers Team chat, a reply being
+// written, a person's own bubble and the server's first HTML.
+const arabicLead = '«Docs Desk» بيرد على أسئلة العملاء من المعرفة الموجودة في الشركة، ويراجع كل إجابة قبل أن يرسلها.';
+const arabicId = 'المعرّف في الكود `ag-8823e92ef312f4867aa523e5d9fd5108` يربط المحادثة بالوكيل، والرقم `4165` يخص التذكرة.';
+const arabicThird = 'بعد كل تحديث تُقرأ الرسائل من المحرك، ثم تُعرض في المحادثة بالترتيب الصحيح.';
+const arabicReply = [arabicLead, arabicId, arabicThird].join('\n\n');
+const englishLead = 'مهمّة Plan the launch week and write the emails for the new course.';
+const firstWordAt = (element: HTMLElement, side: 'left' | 'right') => {
+ const box = element.getBoundingClientRect();
+ const first = element.querySelector<HTMLElement>('bdi');
+ if (first) { const rect = first.getBoundingClientRect(); return side === 'right' ? box.right - rect.right : rect.left - box.left; }
+ const range = document.createRange();
+ range.selectNodeContents(element);
+ return side === 'right' ? box.right - range.getBoundingClientRect().right : range.getBoundingClientRect().left - box.left;
+};
+const replyDirectionOf = async (screen: Awaited<ReturnType<typeof render>>, body: string) => {
+ const bubble = screen.container.querySelector<HTMLElement>('.turn--agent .bubble--agent')!;
+ return { bubble, paragraphs: [...bubble.querySelectorAll<HTMLElement>('p')], body };
+};
+
+test('an Arabic reply of three paragraphs reads right to left in each paragraph, even when one opens with a Latin name or holds an id in inline code', async () => {
+ const screen = await render(transcript(talk([sent, reply(arabicReply)])));
+ const { bubble, paragraphs } = await replyDirectionOf(screen, arabicReply);
+ expect(paragraphs).toHaveLength(3);
+ expect(getComputedStyle(bubble).direction).toBe('rtl');
+ for (const paragraph of paragraphs) {
+  expect(paragraph.getAttribute('dir')).toBe('rtl');
+  expect(getComputedStyle(paragraph).direction).toBe('rtl');
+ }
+ expect(firstWordAt(paragraphs[0], 'right'), 'the first words stand at the right edge').toBeLessThan(20);
+ const name = paragraphs[0].querySelector<HTMLElement>('bdi')!;
+ expect(name.textContent).toBe('Docs Desk');
+ expect(name.getAttribute('dir')).toBe('ltr');
+ expect(getComputedStyle(name).direction).toBe('ltr');
+ const codes = [...paragraphs[1].querySelectorAll<HTMLElement>('code')];
+ expect(codes.map(code => [code.textContent, code.getAttribute('dir'), getComputedStyle(code).direction])).toEqual([
+  ['ag-8823e92ef312f4867aa523e5d9fd5108', 'ltr', 'ltr'], ['4165', 'ltr', 'ltr']]);
+ expect(bubble.textContent).toContain(arabicLead);
+ expect(bubble.textContent).toContain(arabicId.replace(/`/g, ''));
+ expect(bubble.textContent).toContain(arabicThird);
+});
+
+test('an English reply opening with an Arabic word stays left to right, and a reply of both languages gives each paragraph its own direction', async () => {
+ const english = await render(transcript(talk([sent, reply(englishLead)])));
+ const one = await replyDirectionOf(english, englishLead);
+ expect(getComputedStyle(one.bubble).direction).toBe('ltr');
+ expect(one.paragraphs[0].getAttribute('dir')).toBe('ltr');
+ expect(getComputedStyle(one.paragraphs[0]).direction).toBe('ltr');
+ expect(firstWordAt(one.paragraphs[0], 'left'), 'its first words stand at the left edge').toBeLessThan(20);
+ expect(one.paragraphs[0].querySelector('bdi')?.textContent).toBe('مهمّة');
+ expect(one.paragraphs[0].querySelector('bdi')?.getAttribute('dir')).toBe('rtl');
+ document.body.replaceChildren();
+ const mixed = await render(transcript(talk([sent, reply([arabicLead, 'Plan the launch week and write the emails.'].join('\n\n'))])));
+ const two = await replyDirectionOf(mixed, '');
+ expect(two.paragraphs.map(paragraph => [paragraph.getAttribute('dir'), getComputedStyle(paragraph).direction])).toEqual([['rtl', 'rtl'], ['ltr', 'ltr']]);
+});
+
+test('a list and a table in Arabic read right to left, their markers and columns on that side, and each item and cell keeps its own language', async () => {
+ const body = [
+  '- اكتب الخطة كاملة قبل يوم الإطلاق وشاركها مع الفريق',
+  '- Write the plan',
+  '',
+  '| القناة | ملاحظة | العدد |',
+  '| --- | --- | ---: |',
+  '| إنستجرام | Instagram | 52,300 |',
+  '| لينكدإن | LinkedIn | 14,900 |',
+ ].join('\n');
+ const screen = await render(transcript(talk([sent, reply(body)])));
+ const list = screen.container.querySelector<HTMLElement>('.turn--agent ul')!;
+ const items = [...list.querySelectorAll<HTMLElement>('li')];
+ expect(getComputedStyle(list).direction).toBe('rtl');
+ expect(parseFloat(getComputedStyle(list).paddingRight)).toBeGreaterThan(parseFloat(getComputedStyle(list).paddingLeft));
+ expect(items.map(item => [item.getAttribute('dir'), getComputedStyle(item).direction])).toEqual([['rtl', 'rtl'], ['ltr', 'ltr']]);
+ const table = screen.container.querySelector<HTMLElement>('.turn--agent table')!;
+ expect(table.getAttribute('dir')).toBe('rtl');
+ expect(getComputedStyle(table).direction).toBe('rtl');
+ const heads = [...table.querySelectorAll<HTMLElement>('th')];
+ expect(heads.map(cell => [cell.getAttribute('dir'), getComputedStyle(cell).direction])).toEqual([['rtl', 'rtl'], ['rtl', 'rtl'], ['rtl', 'rtl']]);
+ expect(heads[0].getBoundingClientRect().right, 'the first column stands at the right').toBeGreaterThan(heads[2].getBoundingClientRect().right);
+ const cells = [...table.querySelectorAll<HTMLElement>('tbody td')];
+ expect(cells.map(cell => [cell.getAttribute('dir'), getComputedStyle(cell).direction])).toEqual([['rtl', 'rtl'], ['ltr', 'ltr'], ['rtl', 'rtl'], ['rtl', 'rtl'], ['ltr', 'ltr'], ['rtl', 'rtl']]);
+});
+
+test('a Latin name, inline code and punctuation stay in place in an Arabic sentence, and a code block stays left to right', async () => {
+ const sentence = 'راجع «Docs Desk» في `ag-8823e92ef312f4867aa523e5d9fd5108`، ثم أرسل الرد.';
+ const body = [sentence, '', '```', 'npm run build -- --mode production', '```'].join('\n');
+ const screen = await render(transcript(talk([sent, reply(body)])));
+ const paragraph = screen.container.querySelector<HTMLElement>('.turn--agent .bubble--agent p')!;
+ expect(getComputedStyle(paragraph).direction).toBe('rtl');
+ expect(paragraph.textContent).toBe(sentence.replace(/`/g, ''));
+ expect([...paragraph.querySelectorAll('bdi')].map(one => [one.textContent, one.getAttribute('dir')])).toEqual([['Docs Desk', 'ltr']]);
+ const code = paragraph.querySelector<HTMLElement>('code')!;
+ expect([code.textContent, code.getAttribute('dir'), getComputedStyle(code).direction]).toEqual(['ag-8823e92ef312f4867aa523e5d9fd5108', 'ltr', 'ltr']);
+ const pre = screen.container.querySelector<HTMLElement>('.turn--agent pre')!;
+ expect([pre.getAttribute('dir'), getComputedStyle(pre).direction, getComputedStyle(pre).textAlign]).toEqual(['ltr', 'ltr', 'left']);
+});
+
+test('the same direction rule covers Team chat, a reply being written, a person\'s own bubble, the server\'s first HTML, a phone and either page direction', async () => {
+ const team = await render(transcript(talk([{ ...sent, author_name: 'Salma' }, reply(arabicReply)]), { team: true }));
+ expect(getComputedStyle((await replyDirectionOf(team, arabicReply)).paragraphs[0]).direction).toBe('rtl');
+ document.body.replaceChildren();
+ const writing = await render(transcript(talk([sent], { pending: true }), { live: { view: null, reply: arabicReply, working: true } }));
+ expect(getComputedStyle((await replyDirectionOf(writing, arabicReply)).paragraphs[0]).direction).toBe('rtl');
+ document.body.replaceChildren();
+ const own = await render(transcript(talk([{ ...sent, body: '«Docs Desk» راجع الطلب ده' }])));
+ const bubble = own.container.querySelector<HTMLElement>('.bubble--user')!;
+ expect(bubble.getAttribute('dir')).toBe('rtl');
+ expect(getComputedStyle(bubble).direction).toBe('rtl');
+ expect(bubble.querySelector('bdi')?.textContent).toBe('Docs Desk');
+ document.body.replaceChildren();
+ // At a phone's width and with the page itself either left to right or right to left, each part keeps its own direction.
+ await page.viewport(390, 844);
+ for (const dir of ['ltr', 'rtl'] as const) {
+  document.documentElement.dir = dir;
+  const screen = await render(transcript(talk([sent, reply([arabicLead, 'Plan the launch week and write the emails.'].join('\n\n'))])));
+  const { paragraphs } = await replyDirectionOf(screen, '');
+  expect(paragraphs.map(paragraph => getComputedStyle(paragraph).direction)).toEqual(['rtl', 'ltr']);
+  document.body.replaceChildren();
+ }
 });

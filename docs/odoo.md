@@ -81,3 +81,46 @@ Paste the API key beside `ODOO_API_KEY`. Pick the Agents who get it and press **
 The server builds its own HTTPS connection to Odoo, and the sandbox image makes that connection go through the Company's
 exit: it tunnels Python's own `http.client` HTTPS connections through `HTTPS_PROXY` (the `sitecustomize` the image ships),
 so the card names no proxy anywhere.
+
+## 5. See leads and sales on Numbers
+
+**Numbers** shows the Company's leads, sales and revenue from Odoo for the last 7 or 30 whole days, today left out, and for
+as many days before. With the Meta Ads app connected too ([connect-meta-ads.md](connect-meta-ads.md)), it also shows what
+one sale and one lead cost, when the spend and the orders are in one currency. Odoo does the counting and the adding, so
+no order is missed however many there are. Days are the Company's main Agent's own, from the time zone in its
+settings: a new Company starts with the one of the browser that made it, and while none is set the days are those of the
+browser the page is read in. An ad account counts its spend by days in its own. Revenue is the orders' totals, tax
+included. The user of step 3 needs read access to **CRM** for the leads; with no CRM app in Odoo the
+leads say **Could not be read** and the sales still show.
+
+A Company starts with every confirmed order, on its order date, and every lead, a lost one included, on the day it came
+in. An Administrator changes that with **What counts as a sale** or **What counts as a lead**: an Odoo filter, and the
+field whose date an order counts on. Odoo counts by the rule before it is saved, so a rule it refuses is not saved and its
+reason is shown, and a rule it takes shows at once how many sales and leads it gives for the last 30 days.
+
+### Leads and sales by campaign
+
+**Campaigns** on the same page joins the two apps by the campaign's name, letter for letter: the name on Odoo's lead or order
+(its **Campaign** field) and the campaign's name in Meta Ads. Forms and links carry it there as `utm_campaign`, so set that to
+the campaign's name. A name only one app has keeps its own row, which says **Not in Odoo** or **Not in Meta Ads**, and leads and sales with no
+campaign, such as referrals and returning customers, are in **No campaign**. Odoo does not know which ad brought a sale, so
+sales stop at the campaign.
+
+### Filters to copy
+
+A filter is written as Odoo writes it (in Odoo's developer mode, the **Code editor** line of a custom filter). A dotted
+name reaches a related record. Several conditions side by side all have to hold. These run as they are on Odoo 19:
+
+| What counts | Filter | Date field |
+| --- | --- | --- |
+| Orders invoiced and paid in full, on the day of their first payment | `[["invoice_status", "=", "invoiced"], ["invoice_ids.move_type", "=", "out_invoice"], ["invoice_ids.payment_state", "in", ["paid", "in_payment"]], ["invoice_ids", "not any", [["state", "=", "posted"], ["payment_state", "not in", ["paid", "in_payment"]]]]]` | `invoice_ids.matched_payment_ids.date` |
+| Confirmed orders of one legal company | `[["state", "=", "sale"], ["company_id.name", "=", "My Company"]]` | `date_order` |
+| Leads of one legal company | `[["company_id.name", "=", "My Company"]]` | |
+| Leads that are not archived or lost | `[["active", "=", true]]` | |
+
+When the date is on a record an order may have several of, such as its payments, the filter's conditions on that record
+and the date hold on the same one, and the order counts once, on the first such date. That needs Odoo 17 or later, and each `|` in the filter to be about
+that record alone or not about it at all.
+
+The page only reads: it calls the server's `aggregate_records` and `get_fields` and nothing else. When two Agents have
+their own Odoo sign-ins, the figures come through the one the rule was saved with.

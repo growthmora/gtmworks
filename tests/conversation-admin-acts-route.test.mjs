@@ -15,6 +15,7 @@ const root=process.cwd();
 const engineStub=`
 export const agentEngine=async()=>globalThis.__act.agentEngine();
 export const companyEngine=async()=>null;
+export const inReadScope=work=>work();
 export const sendOpening=(_c,fn)=>Promise.resolve().then(fn);
 export const turnSettled=async()=>null;
 export const openTurn=(c)=>globalThis.__act.openTurns.get(c)??null;
@@ -23,6 +24,7 @@ export const heldSession=()=>null;
 export const armRetry=()=>({turn:'run-retry',at:Date.now()+1000});
 export const askedTurn=({conversation,turn,request})=>globalThis.__act.askedTurn?.({conversation,turn,request})??null;
 export const cancelScheduledRetry=()=>{};
+export const steeredBefore=()=>false;
 export const answerTurn=async()=>'answered';
 export const chooseTurn=async()=>'answered';
 export const followTurns=async function*(){};
@@ -43,7 +45,7 @@ const stubs=new Map(Object.entries({
   export const routePermission=async(_db,file,method,company,person)=>(await globalThis.__act.routeAllowed(file,method,company,person))?'allowed':'denied';
   export const actionAllowed=async()=>globalThis.__act.actionAllowed?.()??true;`,
  'lib/app-origin.mjs':`export const crossSiteWrite=()=>false;`,
- 'lib/diagnostics.mjs':`export const withActionLog=(_name,fn)=>fn; export const logActionFailure=()=>{};`,
+ 'lib/diagnostics.mjs':`export const withActionLog=(_name,fn)=>fn; export const logActionFailure=()=>{}; export const messageSentLine=()=>'';`,
  'lib/provider-models.mjs':`
   export const modelOffered=()=>false;
   export const readModelAccess=async()=>({entries:[]});
@@ -350,6 +352,35 @@ test('steer, stop, answering a question and deciding a Permission request are th
  }
 });
 
+test('a restore that undoes an archive pins again the ones that were pinned and no other, and says when it could not (#4435)',async()=>{
+ act=fresh(member);
+ const pins=()=>act.calls.filter(call=>call.name==='pin_conversations').map(call=>[call.args.chats,call.args.pinned]);
+ assert.deepEqual(await actions.archiveConversations(company,'archive',[conversation],[conversation]),{state:'done',done:[conversation]});
+ assert.deepEqual(pins(),[[[conversation],false]],'an archive pins nothing');
+ act=fresh(member);
+ assert.deepEqual(await actions.archiveConversations(company,'restore',[conversation],[conversation]),{state:'done',done:[conversation]});
+ assert.deepEqual(pins(),[[[conversation],true]]);
+ act=fresh(member);
+ // One the restore did not bring back is not pinned either.
+ await actions.archiveConversations(company,'restore',[conversation],[branch]);
+ assert.deepEqual(pins(),[[[conversation],false]]);
+ act=fresh(member); const {rpc}=act.db;
+ act.db.rpc=async(name,args)=>name==='pin_conversations'?{data:null,error:{code:'XX000'}}:rpc(name,args);
+ assert.deepEqual(await actions.archiveConversations(company,'restore',[conversation],[conversation]),{state:'done',done:[conversation],unpinned:true});
+});
+
+test('an archive answers which of the reader\'s own Conversations were pinned, read before it unpins them, for its Undo (#4324)',async()=>{
+ const row=()=>act.db.from('conversations').single().then(({data})=>data);
+ act=fresh(member); (await row()).pinned_at='2026-12-20T10:00:00Z';
+ const {rpc}=act.db;
+ act.db.rpc=async(name,args)=>{ if(name==='pin_conversations'&&!args.pinned) (await row()).pinned_at=null; return rpc(name,args); };
+ assert.deepEqual(await actions.archiveConversations(company,'archive',[conversation]),{state:'done',done:[conversation],pinned:[conversation]});
+ assert.deepEqual(await actions.archiveConversations(company,'archive',[conversation]),{state:'done',done:[conversation]},'one not pinned is named by none');
+ // Another person's pin is theirs: an Administrator who archives their Conversation is told nothing of it.
+ act=fresh(admin); (await row()).pinned_at='2026-12-20T10:00:00Z';
+ assert.deepEqual(await actions.archiveConversations(company,'archive',[conversation]),{state:'done',done:[conversation]});
+});
+
 test('regenerate and edit, branch, commands, rename, archive, restore and delete are the owner\'s and an Administrator\'s, and refused to the others',async()=>{
  const page={state:'found',messages:[{id:5,row:5,author:'person',author_id:member,body:'Hello',created_at:'2026-12-21T00:00:00Z'}],nextOffset:1,hasMore:false};
  for(const actor of actors) {
@@ -391,7 +422,9 @@ test('regenerate and edit, branch, commands, rename, archive, restore and delete
    assert.equal((await actions.renameConversation(company,conversation,'A new name')).state,'refused',`${actor.name} is refused rename`);
    assert.equal((await actions.archiveConversations(company,'archive',[conversation])).state,'refused',`${actor.name} is refused archive`);
    assert.equal((await actions.archiveConversations(company,'restore',[conversation])).state,'refused',`${actor.name} is refused restore`);
-   assert.equal((await actions.deleteConversation(company,conversation)).state,'refused',`${actor.name} is refused delete`);
+   // They have no such Conversation (#4217): the answer a deleted one gives, and nothing of it is asked for or deleted.
+   assert.equal((await actions.deleteConversation(company,conversation)).state,'gone',`${actor.name} is refused delete`);
+   assert.equal(act.calls.some(call=>['conversation_deletable','delete_conversation'].includes(call.name)),false,`${actor.name} deletes nothing`);
   }
  }
 });

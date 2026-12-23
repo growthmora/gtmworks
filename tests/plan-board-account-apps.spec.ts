@@ -89,7 +89,7 @@ test('Settings\' AI choices: the Agent the @ list offers first and the card\'s A
   await reviewer.page.goto(`${frame}/c/${theirCard}`);
   await expect(open(reviewer.page,'Their post').getByRole('region',{name:en.actsHeading})).toBeVisible();
 
-  // Turning "Use AI features" off takes the acts off the Manager's card, for them alone.
+  // Turning AI acts on cards off takes the acts off the Manager's card, for them alone.
   const acts=(await aiSettings(manager.page)).getByRole('switch',{name:accountWords.accountAiActs});
   await expect(acts).toHaveAttribute('aria-checked','true');
   await acts.click();

@@ -49,11 +49,13 @@ test('A person archives their Conversation from its head while its Agent replies
   const title=`Plan the launch ${Date.now()}`;
   // The Engine's list of sessions answers late, as on a loaded runner (#1228): the chat opens before any read holds its
   // new session, so the page draws it by its Agent's name until the sidebar's poll reads the session's title.
-  sessionList=holdManaged(fake,(method,path)=>method==='GET'&&/^\/api\/sessions(\?|$)/.test(path));
+  // The lists read it through gtmworks's plugin since #4302 (readNewestSessions, lib/engine/sessions.mjs).
+  sessionList=holdManaged(fake,(method,path)=>method==='GET'&&/^\/api\/plugins\/gtmworks\/session-list(\?|$)/.test(path));
   await page.getByLabel('Message',{exact:true}).fill(title);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
   await expect(page.locator('.chat .head-pill__title')).toHaveText('Nour');
+  const lists=sessionList; await expect.poll(()=>lists.held(),{message:'the lists\' read of the sessions is the one held'}).toBeGreaterThan(0);
   sessionList.release();
   const conversation=page.url().split('/').pop()!;
   // Its first reply is on the Engine's session (the fake Engine's own words for a message with no `REPLY` line); the next
@@ -129,6 +131,15 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(recent).toHaveCount(1);
   await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Welcome back.'})).toBeVisible({timeout:20000});
   await expect.poll(()=>fake.settings.archivedSessions.has(`${nour.profile}:${session}`),{timeout:30000}).toBe(false);
+
+  // A command that starts a Turn writes in it as a message does (#4217): archived again, /plan brings it back too, as the
+  // page says it did.
+  await page.getByRole('button',{name:'More: this conversation'}).click();
+  await page.getByRole('menuitem',{name:/^Archive/}).click();
+  await expect.poll(()=>fake.settings.archivedSessions.has(`${nour.profile}:${session}`),{timeout:20000}).toBe(true);
+  await page.getByLabel('Message',{exact:true}).fill('/plan the next launch');
+  await page.getByLabel('Message',{exact:true}).press('Enter');
+  await expect.poll(()=>fake.settings.archivedSessions.has(`${nour.profile}:${session}`),{timeout:30000}).toBe(false);
  } finally {
   sessionList?.release();
   for(const chat of [...fake.settings.chat.live.values()] as {live:string}[]) fake.settings.chat.release(chat.live);
@@ -156,7 +167,7 @@ test('A person archives several Conversations from All conversations and one fro
  // once every list read it began has its answer: the test before this one left its Conversation on a profile this test's
  // Engine does not know, which drops out of the counts only once that profile's own read is answered, however late a
  // disorderly Engine lets it go (#3814).
- const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/sessions\?(?=.*[?&]limit=100(&|$))/.test(String(request.path)));
+ const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/plugins\/gtmworks\/session-list\?(?=.*[?&]limit=100(&|$))/.test(String(request.path)));
  const readsBefore=listReads().length;
  await moveServerClockOn(16000); await page.reload();
  await expect.poll(()=>{ const since=listReads().slice(readsBefore); return since.length>0&&since.every(read=>read.answered); },{message:'every list read begun past the window is answered'}).toBe(true);

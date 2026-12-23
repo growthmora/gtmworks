@@ -54,20 +54,21 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
   await expect.poll(()=>liveChats().filter(chat=>chat.running).length,{timeout:20000}).toBe(working.findIndex(one=>one.conversation===conversation)+1);
  }
  await expect.poll(()=>liveChats().filter(chat=>chat.running).length,{timeout:20000}).toBe(2);
- await page.goto('/c/rs-learning/home');
+ // Off the Conversation first, so every request seen below is Home's own.
+ await page.goto('about:blank');
  // The sidebar's first poll answers 5 seconds after the page opened (app/sidebar-live.tsx): until then its recent chats,
- // counts and project marks are the Shell's own, and its answer draws each of them from the poll once and starts the
- // projects' read again (app/projects.tsx, whose read follows the poll's list of chats). That is opening work, done once;
- // a later poll that changes nothing draws nothing. Each request is seen in the order the page made it, so a projects read
- // asked after the first poll's answer is the one that answer started (#3860: it fell inside the faces' window, and on a
- // slow runner made its one long task).
+ // counts and project marks are the Shell's own, and its answer draws each of them from the poll once. That and the page's
+ // one read of the projects (app/projects.tsx) are opening work, done once; a later poll that changes nothing draws
+ // nothing, and none that tells the chats the page was drawn with reads the projects again (#3860: that second read fell
+ // inside the faces' window, and on a slow runner made its one long task; #4510).
  const pathOf=(url:string)=>new URL(url).pathname;
- let firstPollAnswered=false; let projectsReadAfterPoll:Promise<unknown>|undefined;
+ let firstPollAnswered=false; const projectsReads:Promise<unknown>[]=[];
  page.on('response',response=>{ if(pathOf(response.url())==='/api/sidebar') firstPollAnswered=true; });
- page.on('request',request=>{
-  if(firstPollAnswered&&!projectsReadAfterPoll&&request.method()==='GET'&&pathOf(request.url())==='/api/projects') projectsReadAfterPoll=request.response();
- });
+ page.on('request',request=>{ if(request.method()==='GET'&&pathOf(request.url())==='/api/projects') projectsReads.push(request.response()); });
+ await page.goto('/c/rs-learning/home');
  const faces=page.locator('.sidebar .agent-tile .face--live');
+ // Six of sixteen show until the rest is asked for (#4436).
+ await page.getByRole('button',{name:'10 more',exact:true}).click();
  await expect(faces).toHaveCount(16);
  await expect(page.locator('.sidebar .agent-tile .face[data-state="working"]')).toHaveCount(2);
  // Every one is on screen, so every one moves.
@@ -78,11 +79,11 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  const session=await page.context().newCDPSession(page);
  await session.send('Emulation.setCPUThrottlingRate',{rate:4});
  // The page settles first: what it does once, as it opens, is not the faces' cost. Its sidebar's first poll is answered and
- // drawn, the projects' read that answer started has landed, and the page has had an idle moment: its opening work is done.
+ // drawn, its projects' read has landed, and the page has had an idle moment: its opening work is done.
  // (A load state such as `networkidle` is reached once, at the page's load, so it would answer at once here: #810.)
- await expect.poll(()=>projectsReadAfterPoll!==undefined,{timeout:20000,message:'the projects\' read the sidebar\'s first poll starts'}).toBe(true);
+ await expect.poll(()=>firstPollAnswered&&projectsReads.length>0,{timeout:20000,message:'the sidebar\'s first poll and the page\'s projects read'}).toBe(true);
  await settled(page.locator('#sb-recent'),'the sidebar\'s recent chats');
- await projectsReadAfterPoll;
+ await Promise.all(projectsReads);
  await page.evaluate(()=>new Promise(idle=>requestIdleCallback(()=>idle(0))));
  // Frames drawn and long tasks over one window.
  // Each window starts from a heap just collected: a major collection is a long task, and the first window would
@@ -127,5 +128,6 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  console.log(`Face frames (CPU slowed 4x, ${seconds}s a window):\n${numbers}`);
  expect(fps(pairs.map(pair=>pair.moving)),`frames a second over every window with the faces\n${numbers}`).toBeGreaterThanOrEqual(50);
  expect(added(),`pairs where the faces added a long task\n${numbers}`).toBeLessThan(most);
+ expect(projectsReads,'one read of the projects for the page, whatever its polls tell').toHaveLength(1);
  // The next file starts from the seed again (tests/fresh-seed.ts), so nothing is taken away here.
 });

@@ -52,7 +52,7 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   that opens none) and `source`: `engine` (the part was read from the Engine) or `kept` (the web process's last good
   read of it answered at once, with no Engine call; `profiles` is what that read opened). The web process keeps each
   part's last good read in memory per Company, reader, Role and the Agents the reader sees, until a write to the
-  Company's Engine drops it; the page draws a section's parts with it, read on the server before the page's first bytes
+  Company's Engine drops it (one of what Settings shows: a message, a Task, a file or speech drops nothing, #4248); the page draws a section's parts with it, read on the server before the page's first bytes
   leave (its `ms` is the time that took), and the browser reads the Engine again behind it, so one visit to a part
   read before writes a `kept` line and an `engine` line. A part drawn where the page has none to give asks the route for
   it first (`GET /api/settings-parts?…&kept=1`), which writes the same `kept` line. Never a body or a key. The target on the production install is
@@ -77,6 +77,9 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   too, so `dropped` is in the line alone, never in the answer's header). The answer carries the rest in its `Server-Timing`
   header (`auth`, `engine` with those counts, `read`), which a browser's resource timings show beside the time the part
   waited in the browser's own queue before it was asked.
+  `usage` reads every Company the reader manages, so it is kept under what they see of all of them (#4237), and a page never
+  draws with it: the part asks the route for the `kept` one first. `usage` and `agentUsage` ask three routes for each Agent in the
+  plugin's one call, which counts an Agent's period again only when its store was written since.
   The Company's apps list (`GET /api/company-apps`, #2498) writes the same line with `part` `apps`: the web process keeps its
   last good read in memory per Company, Engine, reader, Role, the Agents the reader sees and the reader's language, until a write to
   the Company's Engine drops it; the browser's first ask for a list it holds nothing of (`GET /api/company-apps?…&kept=1`)
@@ -98,7 +101,7 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   be traced to its call.
 - `"event":"engine_state"`: a listener of a Company's Engine changed its health (#772, #781), written by the one
   transport (`lib/engine/transport.mjs`) for every caller, the web and the worker: one line per change of state, never
-  one per call. Fields: `engine` (its host and port), `listener` (`api` or `management`), `state` (`slow`: a call timed
+  one per call. Fields: `engine` (its host and port), `listener` (`api`, `management` or `webhook`), `state` (`slow`: a call timed
   out; `down`: nothing could connect; `up`: it answers again) and `cause` (`timedOut`, `refused`, `nameNotFound`,
   `noNetwork` or `failed`; null when `up`). A slow listener is asked one call at a time, after a wait of 250 ms that
   doubles with each timeout in a row up to 8 s (the Run lifecycle's calls, a Run's start, record, events, answer, permission and stop, go at their turn without it); a down one is asked one call at a time with no wait. A slow Engine reads
@@ -119,6 +122,10 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
 - `"event":"message_drawn"`: from a person pressing Send in a Conversation until their own message was drawn, measured
   by their browser and reported to `POST /api/waits` (#762). Fields: `company`, `conversation`, `ms`. At most 120 lines
   a minute from the browser's reports; never a message's text.
+- `"event":"message_sent"`: a person's message on its way to the Engine (#4379), one line per send, written by the server.
+  Fields: `company`, `conversation`, `state` (`started`, or `refused`), `ms.open` (from the send until its Agent's session was
+  checked, open and marked) and `ms.done` (until the Engine took the words). The Agent's own work begins after it. The target
+  is `ms.done` under 1 second at p95, whatever a provider's model list does. Never a message's text.
 - `"event":"reply_drawn"`: from the moment a Conversation's live read (#876) said a Run ended until its reply was
   painted, measured on the person's browser's own clock and reported to `POST /api/waits` (#1066). Fields: `company`,
   `conversation`, `ms`. One line per reply whose Run that page saw working and followed to its end: a Run its person

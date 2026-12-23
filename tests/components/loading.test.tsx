@@ -167,12 +167,14 @@ test('a message sent before the messages arrive is posted at once, and once the 
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
 });
 
-test('a message sent while the chat loads whose answer is lost after it loaded comes back in the box, and sending it again is the same send', async () => {
+test('a message sent while the chat loads whose answers are lost after it loaded comes back in the box, and sending it again is the same send', async () => {
  const keys: string[] = [];
  let lose!: () => void;
  const { arrive } = held({ post: async init => {
   keys.push(JSON.parse(String(init.body)).sendKey);
-  if (keys.length === 1) await new Promise<void>(resolve => { lose = resolve; }).then(() => { throw new TypeError('Failed to fetch'); });
+  if (keys.length === 1) await new Promise<void>(resolve => { lose = resolve; });
+  // The page asks three times by itself before it gives the words back (#4240).
+  if (keys.length <= 3) throw new TypeError('Failed to fetch');
   return Response.json({});
  } });
  const screen = await opened(frame());
@@ -184,9 +186,10 @@ test('a message sent while the chat loads whose answer is lost after it loaded c
  lose();
  const field = screen.getByRole('textbox', { name: 'Message' });
  await expect.element(field).toHaveValue('And the budget');
+ expect(keys).toHaveLength(3);
  await screen.getByRole('button', { name: 'Send' }).click();
- await expect.poll(() => keys.length).toBe(2);
- expect(keys[1]).toBe(keys[0]);
+ await expect.poll(() => keys.length).toBe(4);
+ expect(new Set(keys).size, 'one send, however often it is asked').toBe(1);
 });
 
 test('text typed into the server-drawn composer before the page is ready stays in the box once the chat is loaded', async () => {
@@ -209,13 +212,15 @@ const numbers = () => render(<><div className="gw">
  <main className="numbers-page"><div className="dash"><NumbersPlaceholder/></div></main>
 </div></>);
 
-for (const [label] of [['Loading the numbers']] as const) test(`the Numbers placeholder is a busy region that reads "${label}" and skips its grey blocks, with four 118px tiles in a row, then the Agents’ work of 150, then panels of 340 and 220, and 280 and 280`, async () => {
+for (const [label] of [['Loading the numbers']] as const) test(`the Numbers placeholder is a busy region that reads "${label}" and skips its grey blocks, with four 118px tiles in a row and two under them, then the charts of 340 and 280, then the Agents’ work of 150, then panels of 280 and 220`, async () => {
  await page.viewport(1440, 900);
  await numbers();
  const { region: inner, blocks: [tiles, ...rows] } = busyRegion(label);
  expect(inner.classList.contains('dash__inner')).toBe(true);
- expect([...tiles.children].map(tile => [Math.round(box(tile).height), Math.round(box(tile).top), getComputedStyle(tile).borderRadius])).toEqual(Array(4).fill([118, Math.round(box(tiles).top), '16px']));
- expect(rows.map(row => [...row.children].map(panel => Math.round(box(panel).height)))).toEqual([[150], [340, 220], [280, 280]]);
+ const top = Math.round(box(tiles).top), gap = parseFloat(getComputedStyle(tiles).rowGap);
+ expect([...tiles.children].map(tile => [Math.round(box(tile).height), Math.round(box(tile).top), getComputedStyle(tile).borderRadius])).toEqual([...Array(4).fill([118, top, '16px']), ...Array(2).fill([118, top + 118 + gap, '16px'])]);
+ expect(Math.round(box(tiles.children[5]).right)).toBe(Math.round(box(tiles.children[3]).right));
+ expect(rows.map(row => [...row.children].map(panel => Math.round(box(panel).height)))).toEqual([[340], [280], [150], [280, 220]]);
 });
 
 test('after a period change the focus stays on the period chosen; a switch drawn without one leaves the focus where it is', async () => {

@@ -1,8 +1,9 @@
-import { uuid } from '../contract.mjs';
+import { mentionsIn } from '../comments.mjs';
+import { guest, uuid } from '../contract.mjs';
 import { withdrawMovedActs } from './acts.mjs';
 import { isZone, nextDue, reminders, repeatFrom, repeats, startAlongside } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
-import { agentOn, askedElsewhere, idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, readsBoard } from './access.mjs';
+import { agentOn, askedElsewhere, idOf, lockedBoard, lockedCard, lockedList, mayChoose, notFound, personReads, readsBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { labelsThere, notErasing } from './copies.mjs';
 import { neighbours, origin, positionOf, spreadAfter, step } from './positions.mjs';
@@ -65,6 +66,9 @@ export async function changeDates(db,by,card,dates,seen) {
  const from=!repeat?null:kept&&sameDate(due,card.due_at)?card.repeat_from??null:repeatFrom(/** @type {Date} */(due),repeat,/** @type {string} */(zone),kept?card.repeat_from:null);
  const complete=sameDate(due,card.due_at)&&card.complete;
  await db.query('update plan_board.cards set start_at=$2,due_at=$3,repeat=$4,repeat_zone=$5,reminder=$6,complete=$7,repeat_from=$8 where id=$1',[card.id,start,due,repeat,zone,reminder,complete,from]);
+ // A reminder set nearer to the due date than one that came already is still to come (#4192): the one that came is let go,
+ // as each due date is reminded of once (store/reminders.mjs). One set further away changes nothing: its time has passed.
+ if(due&&reminder!==null&&reminder!==card.reminder) await db.query('delete from plan_board.reminders where card_id=$1 and due_at=$2 and reminder>$3',[card.id,due,reminder]);
  for(const [kind,field,before,after] of changed) {
   // What undo needs to put back (#1391): the zone a repeat was set in, and a card's being done that a new due date
   // took away; and the zone a repeat is set in, which repeat (R) gives another card.
@@ -94,10 +98,10 @@ export async function changeDates(db,by,card,dates,seen) {
  * A card in an archived list is out of the board, and is not changed. In the transaction given: a bulk act (#1378)
  * changes each card of its selection in one.
  * `onBoard`, the board the page showed the card on: a card on another board now is refused 409 cardMoved (#1674), a move
- * to another board too (#3074).
- * @param {Connection} db @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown,name?:unknown,dates?:unknown,complete?:unknown,due?:unknown,description?:unknown,onBoard?:unknown}} body
+ * to another board too (#3074). `back`, an undo's, puts back what the card held.
+ * @param {Connection} db @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown,name?:unknown,dates?:unknown,complete?:unknown,due?:unknown,description?:unknown,onBoard?:unknown}} body @param {{back?:boolean}} [how]
  */
-export async function changeOne(db,by,cardId,body) {
+export async function changeOne(db,by,cardId,body,{back=false}={}) {
  const asked=['position','name','dates','complete','description','archived','template'].filter(field=>body[/** @type {'name'} */(field)]!==undefined);
  if(body.opened!==undefined&&body.description===undefined) throw new Refused(400,'oneChange');
  const [field]=asked;
@@ -132,7 +136,10 @@ export async function changeOne(db,by,cardId,body) {
   if(typeof body.archived!=='boolean') throw new Refused(400,'archivedInvalid');
   if(body.archived!==Boolean(card.archived_at)) {
    await db.query(`update plan_board.cards set archived_at=${body.archived?'now()':'null'} where id=$1`,[card.id]);
-   await recordActivity(db,by,{...about,kind:body.archived?'card.archived':'card.restored',before:{archived:!body.archived},after:{archived:body.archived}});
+   const change=await recordActivity(db,by,{...about,kind:body.archived?'card.archived':'card.restored',before:{archived:!body.archived},after:{archived:body.archived}});
+   // Back at the place it left, where another card may stand since: one added at the list's end after its last was archived (#4263).
+   const spreadOut=body.archived?null:await spreadAfter(db,change,'cards',card.list);
+   if(spreadOut) return {...await cardRead(db,card.id),spreadOut};
   }
   return cardRead(db,card.id);
  }
@@ -165,6 +172,11 @@ export async function changeOne(db,by,cardId,body) {
    throw new Refused(409,'descriptionChanged',{description:card.description});
   // A Plan card or a board it mentions (#2455) is one the writer reads, kept without its title.
   const description=await linksChecked(db,by,descriptionOf(body.description),card.description);
+  // A Guest newly mentions one of the board's members alone, the people their @ list offers (#4452).
+  if(by.role===guest&&!back) {
+   const was=mentionsIn(card.description);
+   for(const person of mentionsIn(description)) if(!was.includes(person)&&!await mayChoose(db,by,card.board,person)) throw new Refused(400,'mentionInvalid');
+  }
   if(description!==card.description) {
    await db.query('update plan_board.cards set description=$2 where id=$1',[card.id,description]);
    await recordActivity(db,by,{...about,kind:'card.described',before:{description:card.description},after:{description}});
@@ -209,6 +221,7 @@ export async function changeOne(db,by,cardId,body) {
   const unassigned=await db.query(`update plan_board.checklist_items i set person_id=null from plan_board.checklists k,plan_board.checklist_items was
    where was.id=i.id and k.id=i.checklist_id and k.card_id=$1 and i.person_id is not null
    and not exists(select 1 from plan_board.people p where p.person_id=i.person_id and p.company_id=$3 and ${readsBoard})
+   and not ${agentOn('$2::uuid','i.person_id','$3::uuid')}
    returning i.id as item,was.person_id as person`,[card.id,board,by.company]);
   // Its acts withdrawn before it moves: a Run that ended first keeps its offer, one that ends after offers nothing.
   if(board!==card.board) await withdrawMovedActs(db,{card:card.id});
@@ -270,7 +283,7 @@ export async function addOne(db,by,listId,body,{emailed=false,onBoard}={}) {
  */
 export async function assignedBack(db,by,cardId,{members=[],items=[]}) {
  const card=await lockedCard(db,by,cardId);
- for(const person of members) if(await personReads(db,by.company,card.board,person)) await memberOn(db,by,card.id,{person});
+ for(const person of members) if(await personReads(db,by.company,card.board,person)) await memberOn(db,by,card.id,{person},{back:true});
  for(const {item,person} of items) {
   if(!await personReads(db,by.company,card.board,person)) continue;
   const [put]=await db.query(`update plan_board.checklist_items i set person_id=$2 from plan_board.checklists k
@@ -281,16 +294,17 @@ export async function assignedBack(db,by,cardId,{members=[],items=[]}) {
 
 /**
  * A person made a member of a Plan card (#1372), in the transaction given (undo and repeat, #1391): one of the people of
- * the Company the board is in. Already a member, nothing is written.
- * @param {Connection} db @param {Asker} by @param {string} cardId @param {{person?:unknown}} body
+ * the Company the board is in, and by a Guest one of the board's members (#4452, mayChoose). Already a member, nothing is
+ * written. `back` puts back someone an act took off the card (its undo), whoever undoes it: they were on it.
+ * @param {Connection} db @param {Asker} by @param {string} cardId @param {{person?:unknown}} body @param {{back?:boolean}} [how]
  */
-export async function memberOn(db,by,cardId,body) {
+export async function memberOn(db,by,cardId,body,{back=false}={}) {
  const card=await lockedCard(db,by,cardId);
  if(card.mirror_of) throw new Refused(400,'mirrorCard');
  if(typeof body.person!=='string'||!uuid.test(body.person)) throw new Refused(400,'personInvalid');
  const person=body.person.toLowerCase();
  // One who reads the board (#1370): a private board's cards are for its own people.
- if(!await personReads(db,by.company,card.board,person)) throw new Refused(400,'personInvalid');
+ if(!await (back?personReads(db,by.company,card.board,person):mayChoose(db,by,card.board,person))) throw new Refused(400,'personInvalid');
  const added=await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)
   on conflict do nothing returning person_id`,[by.company,card.board,card.id,person,by.person]);
  if(added.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.member_added',after:{person}});

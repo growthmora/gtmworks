@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { answerAppSignIns } from './fake-hermes-app-sign-ins.mjs';
+import { answerWebhooks, webhookListener } from './fake-hermes-webhooks.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { servedEnvs } from '../lib/served-models.mjs';
 import { WebSocketServer } from 'ws';
@@ -24,6 +26,9 @@ export const noProviderError='⚠️ Provider authentication failed: Hermes is n
 // (gateway/run_turn_runner.py _resolution_failure_reply, locales/en.yaml gateway.errors.no_credentials): the cause's own
 // words ride on the run.failed event's error alone, which is where gtmworks reads no_provider_configured (#1101).
 export const noProviderCopy='⚠️ I couldn\'t connect to the AI model service, so this message wasn\'t processed. Use /login to sign in again, or /model to pick a different model. If it keeps failing, run `hermes doctor` on the host.';
+// #4397: the same end when every account the Agent could use lost its sign-in (hermes_cli/runtime_provider.py
+// _NO_ANTHROPIC_CREDENTIALS_MSG): the record holds the plain line above, and only the event names the cause.
+export const noCredentialsError='⚠️ Provider authentication failed: No Anthropic credentials found. Run \'hermes auth add anthropic\' to sign in, or set ANTHROPIC_TOKEN / ANTHROPIC_API_KEY.';
 // #457: the pinned release's lines for a Run whose model call cannot succeed on a retry, in the Run record's output
 // (agent/turn_failure_copy.py, agent/turn_recovery.py). A failed Run carries no error code, only that English text.
 export const creditExhaustedError='Billing or credits exhausted: HTTP 400: Your credit balance is too low to access the Anthropic API. Add credits in the Anthropic Console, then retry.';
@@ -65,23 +70,31 @@ if(!(pluginRouteLimit>0)) throw new Error('profile_reads.py: LIMIT is no longer 
 // The plugin's one gate of each fake Engine (#3216): while `batchedCost` is set, each route of every batch holds one of
 // pluginRouteLimit places for its answer and that many milliseconds more, as the Engine's own route work holds the plugin's
 // places in its one Python process (a profile's model options took about 70 ms there, #2478). The batches asked together
-// then wait on each other as they do on an Engine: the routes run in the order they were asked, at most LIMIT at once.
-/** @type {WeakMap<object,{open:number,waiting:(()=>void)[]}>} */
+// then wait on each other as they do on an Engine: the routes run in the order they were asked, at most LIMIT at once, the
+// toolset pickers' own reads (profile_reads.py LAST, #4443) only while no other waits.
+/** @type {WeakMap<object,{open:number,waiting:(()=>void)[],last:(()=>void)[]}>} */
 const pluginGates=new WeakMap();
 // The id the fake Engine gives a stored row that has none of its own (#3301), the same on every read of it.
 const rowUids=new WeakMap(); let rowUidCount=0;
 const uidOf=(/** @type {object} */ message)=>{ if(!rowUids.has(message)) rowUids.set(message,`fake-row-${++rowUidCount}`); return rowUids.get(message); };
-/** @template T @param {object} settings @param {()=>Promise<T>} work @returns {Promise<T>} */
-const pluginTurn=async(settings,work)=>{
- let gate=pluginGates.get(settings); if(!gate) { gate={open:0,waiting:[]}; pluginGates.set(settings,gate); }
+/** @template T @param {object} settings @param {string} path @param {()=>Promise<T>} work @returns {Promise<T>} */
+const pluginTurn=async(settings,path,work)=>{
+ let gate=pluginGates.get(settings); if(!gate) { gate={open:0,waiting:[],last:[]}; pluginGates.set(settings,gate); }
  const held=gate;
- if(held.open>=pluginRouteLimit) await new Promise(resolve=>held.waiting.push(()=>resolve(undefined)));
+ if(held.open>=pluginRouteLimit) await new Promise(resolve=>held[/^\/api\/tools\/toolsets\/[a-z_]+\/config/.test(path)?'last':'waiting'].push(()=>resolve(undefined)));
  else held.open++;
  try { return await work(); }
- finally { const next=held.waiting.shift(); if(next) next(); else held.open--; }
+ finally { const next=held.waiting.shift()??held.last.shift(); if(next) next(); else held.open--; }
 };
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
-const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/subscription-accounts(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/(?:options|moa)|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|analytics/usage\\?${batchableProfile}&days=(?:7|30|90)|plugins/gtmworks/usage-(?:sessions\\?${batchableProfile}&days=(?:7|30|90)|outcomes\\?${batchableProfile})|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/(?:subscription-accounts|account-states)(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+// The credential pool a profile reads: the root's, its own entries in place of the root's, and its ANTHROPIC_API_KEY last.
+const poolOf=(/** @type {any} */ settings,/** @type {string} */ named)=>{
+ const pool={...settings.defaultPool,...(named!=='default'?settings.profilePools.get(named):null)};
+ const env=(named==='default'?settings.defaultEnv:settings.profiles.get(named)?.env)||{};
+ if(env.ANTHROPIC_API_KEY) pool.anthropic=[...pool.anthropic||[],{id:'envkey',label:'ANTHROPIC_API_KEY',auth_type:'api_key',source:'env:ANTHROPIC_API_KEY',priority:(pool.anthropic||[]).length,access_token:env.ANTHROPIC_API_KEY}];
+ return pool;
+};
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
 // The ChatGPT token's profile claim, built from parts so the provider-host guard (#266) reads no real host in tests.
 const codexProfileClaim='https://'+['api','openai','com'].join('.')+'/profile';
@@ -719,7 +732,7 @@ function dashboardAnswer(settings,request,response) {
 // `host` is the loopback address both listeners take: a spec that needs the management listener on its fixed port 9119
 // (the driver's default beside the Hermes address) takes an address of its own, so lanes never share that port. `port`
 // fixes the gateway's (tests/lane.mjs laneHermes: the address the app under test is given).
-export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) {
+export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='127.0.0.1'}={}) {
  // The lane server's clock, which an earlier spec may have moved on: the socket's resets and deadlines keep its time (#3153).
  await readLaneClock();
  // The disorderly mode (#2756, tests/fake-hermes-disorder.mjs): off unless FAKE_ENGINE_DISORDER holds a seed.
@@ -751,7 +764,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const heldStarts=[];
  const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),batchedCost:0,batchedLines:true,managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
-  cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
+  cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean,args?:object,result?:string}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
   // `writingHold` keeps a Run working after its reply's first word until `releaseWriting(run)`, so a page can come back
   // while the reply is surely still being written (#1284).
@@ -809,7 +822,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Either way the plugin's own route keeps each profile's Owner sessions in `ownerSessions` and answers 404 Plugin not
   // found on a profile where the plugin is not loaded, as the dashboard does. The fake starts with it on, as every install
   // has it (#2939): only a test of the older per-profile place, or of an Engine with no plugin, turns it off.
-  // #4198: what gtmworks's plugin answers for the ad spend and the ad accounts (gtmworks-plugin/ad_spend.py), by route.
+  // #4204: the looks gtmworks's plugin keeps by job, what the App has to choose from, and what was asked. A cron session a
+  // test marks `asleep` is a look that woke nobody: the Engine lists it, the plugin's own run history does not.
+  looks:/** @type {Map<string,any>} */(new Map()),lookAsked:/** @type {{act:string,body:any}[]} */([]),lookFault:/** @type {any} */(null),
+  lookKinds:/** @type {{id:string,name:string}[]|null} */(null),lookFields:/** @type {any[]} */([]),
+  // #4198, #4199: what gtmworks's plugin answers for the ad spend, the ad accounts and the sales (gtmworks-plugin/ad_spend.py,
+  // sales.py), by route.
+  // #4440: what stands failed in each profile's work, as the plugin tells it: `apps` and `requests` as a test gives them, and
+  // its failed Routines from its own jobs, each for the `causes` a test names, else no account's. `workFaultsGone`: no route.
+  workFaults:/** @type {Map<string,{served?:boolean,apps?:any[]|null,requests?:any[]|null,routines?:null,causes?:Record<string,any>}>} */(new Map()),workFaultsGone:false,workAsked:/** @type {any[]} */([]),
   adAnswers:/** @type {Record<string,(body:any)=>any>} */({}),adAsked:/** @type {{path:string,body:any}[]} */([]),
   bundledPlugin:true,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
@@ -884,6 +905,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // install's `gtmworks sign-in claude`) puts a Claude subscription with no ~/.anthropic_oauth.json, so the Engine's own
   // sign-in status does not see it (#438).
   defaultPool:/** @type {Record<string,{id:string,label:string,auth_type:'oauth'|'api_key',source:string,priority:number,access_token:string,last_status?:string|null,place?:number,off?:boolean}[]>} */({}),
+  // #4438: the providers whose first sign-in was refused for good, which the Engine takes out of the pool at once.
+  lostSignIns:/** @type {Set<string>} */(new Set()),
   // A profile's own pool entries, by profile then provider: where a profile holds entries of a provider, its pool lists
   // those instead of the root's (read_credential_pool), as the shared space's keys are its own (#2965).
   profilePools:/** @type {Map<string,Record<string,{id:string,label:string,auth_type:'oauth'|'api_key',source:string,priority:number,access_token:string,last_status?:string|null}[]>>} */(new Map()),
@@ -964,7 +987,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // What an Owner changed on the dashboard's other pages (#871): each messaging platform's switch and keys, the plugins
   // installed, whether webhooks are on and each webhook, and the main model.
   platforms:/** @type {Map<string,{enabled:boolean,env:Record<string,string>}>} */(new Map()),plugins:/** @type {Set<string>} */(new Set()),
-  webhooksOn:false,webhooks:/** @type {Map<string,{name:string,description?:string,events?:string[],prompt:string,deliver:string,url?:string,secret_set?:boolean,enabled?:boolean}>} */(new Map()),
+  webhooksOn:true,webhooks:/** @type {Map<string,any>} */(new Map()),webhookCopies:/** @type {Map<string,any>} */(new Map()),
+  // Each request the webhook listener got, each event that started a Run, and an answer to give every request instead.
+  webhookRequests:/** @type {any[]} */([]),events:/** @type {any[]} */([]),webhookAnswer:/** @type {[number,any]|null} */(null),
   // #3707 closing slice: the Engine's logs, host stats, diagnostic actions, configured hooks and delegation routing.
   logFiles:/** @type {Map<string,string[]>} */(new Map([
    ['agent',['2026-12-22 10:00:00 INFO agent started','2026-12-22 10:01:00 ERROR a sample error']],
@@ -1009,7 +1034,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   catalog:['klaviyo','canva','notion','airtable','webflow','wordpress-com','amplitude','mixpanel','attio','close','calendly','figma','gamma','intercom'],
   catalogAuth:/** @type {Record<string,'oauth'|'none'>} */({}),catalogEnv:/** @type {Record<string,{name:string,prompt:string,required:boolean}[]>} */({}),
   serverTokens:/** @type {Map<string,string>} */(new Map()),
-  appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),approveApps:true,
+  appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),appSharers:/** @type {Map<string,Set<string>>} */(new Map()),appSignInFail:/** @type {Set<string>} */(new Set()),approveApps:true,
   // #1363: `appTestPause` holds every server test, as the Engine's probe takes time: that many ms, or until a promise it
   // is settles. The Engine probes on one event loop and one probe ending cancels another under way, so a test begun while
   // another is held fails with it (500), and `appTestsAtOnce` is the most tests it held at once.
@@ -1223,6 +1248,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   pluginReadStrays:false,
   pluginMessageReads:0,
   pluginRouteGone:false,
+  // What the plugin was asked each session ended with (#4434), and whether that read fails.
+  sessionWordAsks:/** @type {{profile:string,sessions:string[]}[]} */([]),pluginWordsFail:false,
   backlogLimit:1000,runSeconds:41,sessionDelay:0,memoryDelay:0,memoryInFlight:0,memoryAtOnce:0,
   // The folders the dashboard's file routes read (#194), by the Engine's own absolute path: each entry is the folder's
   // path to the entries `/api/files?path=` reports (a name, whether it is a folder, its size, its mtime, and `resolves`:
@@ -1290,7 +1317,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   turnStops:/** @type {{profile:string,session:string,after?:number|null}[]} */([]),
   // #3233: while set, a promise the plugin's turn-stops route waits on before it marks (a slow mark).
   turnStopHold:/** @type {Promise<unknown>|null} */(null),
-  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number,estimated_cost?:unknown,actual_cost?:unknown,cost_status?:string,source?:string,cwd?:string}>} */(new Map()),
+  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number,estimated_cost?:unknown,actual_cost?:unknown,cost_status?:string,source?:string,cwd?:string,byRun?:boolean}>} */(new Map()),
   // A ChatGPT sign-in on the root, as the pinned Engine with scripts/engine-codex-accounts.sh saves it (#618): the first
   // account is the singleton and its `device_code` pool row; another account is a `manual:device_code` row of its own
   // and the first stays as it was. `account` names the ChatGPT account the person signed in with; the same one again
@@ -1305,7 +1332,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const same=rows.find(row=>row.account===account);
    if(same) { same.access_token=token; if(same.source==='device_code') settings.defaultCredentials['openai-codex']=token; return; }
    const first=!rows.length;
-   if(first) settings.defaultCredentials['openai-codex']=token;
+   if(first) { settings.defaultCredentials['openai-codex']=token; settings.lostSignIns.delete('openai-codex'); }
    rows.push({id:randomUUID().replaceAll('-','').slice(0,6),label:`${account}@example.com`,auth_type:'oauth',source:first?'device_code':'manual:device_code',priority:rows.length,access_token:token,account});
   }};
  const profileOf=name=>name==='default'?{config:settings.defaultConfig,credentials:settings.defaultCredentials}:settings.profiles.get(name);
@@ -1650,6 +1677,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   run.output=made.success?'I answered on the card.':null;
   return made.success?null:'failed';
  };
+ // The failures found at model resolution, before the turn begins: the record names none of them, the event does.
+ const failsBeforeTurn=()=>[noProviderError,noCredentialsError].includes(settings.failure??'');
  const playTurn=async run=>{
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const found=settings.sessions.get(run.sessionId)??{profile:run.profile,messages:[]};
@@ -1657,7 +1686,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const at=()=>Date.now()/1000;
   // A Run that fails at model resolution ends before its turn begins: the pinned release stores no user row at all
   // (gateway/run_turn_runner.py returns before _prepare_turn_message), and only the run.failed event names the cause.
-  if(settings.ending==='failed'&&settings.failure===noProviderError) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',{error:noProviderError}); return; }
+  if(settings.ending==='failed'&&failsBeforeTurn()) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',{error:settings.failure}); return; }
   run.turnStarted=true;
   // The person's message as the Engine stores a Run's input (#876): its words and its images as the Engine keeps them
   // (#1316, settings.storedInput), marked as the API's arrival, with the Run that submitted it
@@ -1731,7 +1760,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
-  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { watched?.failed(settings.watchFailure); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
+  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { watched?.failed(settings.watchFailure); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&failsBeforeTurn()?{error:settings.failure}:{}); return; }
   // A viewer's `session.interrupt` ends the turn as the Engine does (the probe's question 2): the Run reads cancelled and the
   // session keeps the Engine's own line. (The Run's own stop never reaches here for a Bot Chat: it only ends the Run.)
   if(run.stopped) { closeStopped(found,{waiting,stepped,written}); watched?.cut(); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
@@ -1847,11 +1876,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   return null;
  };
  const nextRun=()=>new Date(Date.now()+864e5).toISOString();
- const cronJob=({name,prompt,schedule,timezone=null,paused=false,origin=null,deliver='local'})=>{
+ const cronJob=({name,prompt,schedule,timezone=null,paused=false,origin=null,deliver='local',catchUp=null})=>{
   const parsed=parseCron(schedule); if(!parsed) throw new Error(`Invalid schedule '${schedule}'`);
   return {id:randomUUID().replaceAll('-','').slice(0,12),name:name||prompt.slice(0,50),prompt,skills:[],skill:null,model:null,provider:null,schedule:parsed,schedule_display:parsed.display,
    repeat:{times:parsed.kind==='once'?1:null,completed:0},enabled:!paused,state:paused?'paused':'scheduled',paused_at:null,paused_reason:null,created_at:new Date().toISOString(),
-   next_run_at:paused?null:parsed.kind==='once'?parsed.run_at:nextRun(),last_run_at:null,last_status:null,last_error:null,deliver,origin,...(timezone?{timezone}:{})};
+   next_run_at:paused?null:parsed.kind==='once'?parsed.run_at:nextRun(),last_run_at:null,last_status:null,last_error:null,deliver,origin,...(timezone?{timezone}:{}),...(catchUp===null?{}:{catch_up:catchUp})};
  };
  // Three of the pinned release's built-in blueprints (cron/blueprint_catalog.py CATALOG), with their slots as its form
  // schema gives them, and fill_blueprint's rules: an unknown slot, a missing value, a strict option not offered and a
@@ -1912,6 +1941,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    ...(failed?{display_metadata:{notification_category:'diagnostic'}}:{})});
   if(!failed) found.messages.push({role:'assistant',content:settings.reply(content,[],[],[]),finish_reason:'stop',timestamp:at+0.001});
  };
+ // A job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
+ // `active` is a run still going: no end, listed as active (#699) and held by its scheduler; `quiet` is one that wrote
+ // nothing for five minutes, which the Engine lists as active no more.
+ const cronRuns=(owner,id)=>[...settings.sessions].filter(([session,found])=>found.profile===owner&&session.startsWith(`cron_${id}_`))
+  .map(([session,found])=>({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true&&found.quiet!==true,scheduler_owned:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
+  .sort((a,b)=>b.started_at-a.started_at);
  // The profile that holds a job: the hint when it does, else whichever profile does (web_routers/cron.py _job_owner_profile).
  const cronOwner=(id,hint)=>hint&&settings.cron.get(hint)?.some(job=>job.id===id)?hint:[...settings.cron].find(([,jobs])=>jobs.some(job=>job.id===id))?.[0]??null;
  // A job stored with a profile of its own (a test of an answer that mixed profiles) keeps it.
@@ -1982,11 +2017,43 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const status=key&&request.headers.authorization===`Bearer ${key}`?settings.status:401;
    if(managed&&status===401) return send(response,401,{error:{message:request.headers.authorization,code:'gateway_auth_failed'}});
    if(status!==200) return send(response,status,{error:{message:request.headers.authorization}});
-   // #4198: gtmworks's plugin's routes on the gateway's own listener. An install with no Meta Ads app has no spend; a test
+   // #4204: what gtmworks's plugin answers for a Routine that runs only when something is new (gtmworks-plugin/
+   // routine_looks.py): the App's kinds and fields a test gives it (`lookKinds`, null for an Agent without the App), and
+   // the choice, which puts the plugin's own file on the job. `lookFault` answers in its place.
+   if(request.method==='POST'&&request.url.startsWith('/gtmworks/routine-looks/')) {
+    const act=request.url.split('/').at(-1); const body=JSON.parse(raw||'{}'); settings.lookAsked.push({act,body});
+    if(settings.lookFault) return send(response,settings.lookFault.status??200,settings.lookFault.body??settings.lookFault);
+    if(act==='off'||act==='on') {
+     const job=cronStore(body.profile).find(each=>each.id===body.job); if(!job) return send(response,200,{state:'missing'});
+     if(act==='off') { job.script=null; settings.looks.delete(job.id); return send(response,200,{state:'off'}); }
+     if(job.script&&job.script!==`gtmworks-look-${job.id}.py`) return send(response,200,{state:'own_script'});
+     if(!settings.lookKinds) return send(response,200,{state:'no_app'});
+     const kind=settings.lookKinds.find(each=>each.id===body.look.kind); const {filter}=body.look;
+     const field=filter&&settings.lookFields.find(each=>each.id===filter.field);
+     if(!kind||(filter&&!field?.compares.includes(filter.compare))) return send(response,422,{detail:'look'});
+     job.script=`gtmworks-look-${job.id}.py`;
+     settings.looks.set(job.id,{job:job.id,source:body.source,kind:kind.id,name:kind.name,filter,where:filter&&field?{field:field.name,compare:filter.compare,value:field.options.find(each=>each.id===filter.value)?.name??filter.value}:null,looked_at:null,outcome:null,saved:0,ran_at:null});
+     return send(response,200,{state:'on'});
+    }
+    if(!settings.lookKinds) return send(response,200,{state:'no_app'});
+    return send(response,200,act==='kinds'?{state:'read',kinds:settings.lookKinds}:{state:'read',fields:settings.lookFields});
+   }
+   // #4198, #4199: gtmworks's plugin's routes on the gateway's own listener. An install with neither App has no figure; a test
    // gives `adAnswers` a function of the body for the route it needs answered.
-   if(request.method==='POST'&&request.url.startsWith('/gtmworks/ad-')) {
+   if(request.method==='POST'&&/^\/gtmworks\/(ad-|sales)/.test(request.url)) {
     const body=JSON.parse(raw||'{}'); settings.adAsked.push({path:request.url,body});
     return send(response,200,settings.adAnswers[request.url]?.(body)??{state:'no_app'});
+   }
+   if(request.method==='POST'&&request.url==='/gtmworks/work-faults'&&!settings.workFaultsGone) {
+    const asked=JSON.parse(raw||'{}').profiles; settings.workAsked.push(asked);
+    return send(response,200,{profiles:Object.fromEntries(Object.keys(asked).map(name=>{
+     const held=settings.workFaults.get(name)??{}; const provider=profileOf(name)?.provider;
+     if(!profileOf(name)) return [name,null];
+     const well=job=>!job.last_status||['ok','delivery_queued'].includes(job.last_status), quiet=job=>well(job)&&/^gtmworks-look-/.test(job.script??'');
+     const failed=cronStore(name).filter(job=>!well(job)||quiet(job));
+     return [name,{served:held.served!==false,apps:held.apps===undefined?[]:held.apps,requests:held.requests===undefined?[]:held.requests,
+      routines:held.routines===null?null:held.served===false?[]:failed.map(job=>({id:job.id,stopped:job.last_status==='cancelled',quiet:quiet(job),cause:'other',at:Date.parse(job.last_run_at)/1000||null,providers:provider?[provider]:[],...held.causes?.[job.id]}))}];
+    }))});
    }
    const toolsetsPath=request.url.match(/^\/p\/([^/]+)\/v1\/toolsets$/);
    if(toolsetsPath&&!profileOf(decodeURIComponent(toolsetsPath[1]))&&settings.unknownProfiles.includes(decodeURIComponent(toolsetsPath[1]))) return send(response,404,{error:'Unknown or unconfigured profile'});
@@ -2135,7 +2202,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       pending_controls:question?[{kind:'clarify',prompt_id:question.prompt_id,execution_generation:1,question:`${question.question}\nReply "skip" to skip this question.`,choices:question.choices.map((choice,index)=>index===0&&question.choices.length>=2?`${choice} (Recommended)`:choice),multi_select:question.multi_select}]:approval?[approvalControl(approval)]:[],
       // The pair that answered a finished Run (api_server_runs.py _served_runtime), as on a Run with no session.
       ...(run.liveDone&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),
-      ...(run.liveDone?{output:run.output??settings.reply(inputText(run.input),[],[])}:{}),...(run.liveFailed&&run.outOfAccounts?{output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText}:run.liveFailed&&settings.failure?{output:settings.failure===noProviderError?noProviderCopy:settings.failure}:{})});
+      ...(run.liveDone?{output:run.output??settings.reply(inputText(run.input),[],[])}:{}),...(run.liveFailed&&run.outOfAccounts?{output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText}:run.liveFailed&&settings.failure?{output:failsBeforeTurn()?noProviderCopy:settings.failure}:{})});
     }
     if(run.stopped||run.cancelled) { endEvents(run.id,'run.cancelled'); return send(response,200,{object:'hermes.run',run_id:run.id,status:'cancelled',session_id:run.session,pending_controls:[],...times}); }
     // As measured on the pinned release: the skip hint is appended to the question, and the first of two or more
@@ -2154,8 +2221,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const done=run.reads++>=settings.pendingReads;
     if(done&&run.outOfAccounts) { endEvents(run.id,'run.failed'); return send(response,200,{object:'hermes.run',run_id:run.id,status:'failed',session_id:run.session,...times,
      output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText,pending_controls:[]}); }
-    if(done) endEvents(run.id,settings.ending==='completed'?'run.completed':'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{});
-    return send(response,200,{object:'hermes.run',run_id:run.id,status:done?settings.ending:'running',session_id:run.session,...times,...(done&&settings.ending==='completed'&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),...(done&&settings.ending==='completed'?{output:settings.reply(inputText(run.input),(run.asked||[]).map(asked=>asked.answer??null),(run.approvals||[]).map(asking=>asking.choice??null))}:{}),...(done&&settings.ending==='failed'&&settings.failure?{output:settings.failure===noProviderError?noProviderCopy:settings.failure}:{}),...(done&&settings.usage?{usage:settings.usage}:{}),pending_controls:[]});
+    if(done) endEvents(run.id,settings.ending==='completed'?'run.completed':'run.failed',settings.ending==='failed'&&failsBeforeTurn()?{error:settings.failure}:{});
+    return send(response,200,{object:'hermes.run',run_id:run.id,status:done?settings.ending:'running',session_id:run.session,...times,...(done&&settings.ending==='completed'&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),...(done&&settings.ending==='completed'?{output:settings.reply(inputText(run.input),(run.asked||[]).map(asked=>asked.answer??null),(run.approvals||[]).map(asking=>asking.choice??null))}:{}),...(done&&settings.ending==='failed'&&settings.failure?{output:failsBeforeTurn()?noProviderCopy:settings.failure}:{}),...(done&&settings.usage?{usage:settings.usage}:{}),pending_controls:[]});
    }
    // The run's own routes (api_server_runs.py): stop, the answer to the question it waits for, which takes exactly
    // request_id, execution_generation and answer, and the choice for the request it waits on, which takes exactly
@@ -2369,7 +2436,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      } catch(error) { return {path,status:(/** @type {any} */(error))?.name==='TimeoutError'?504:502,body:null}; }
     };
     const cost=settings.batchedCost;
-    const turned=(/** @type {string} */ path)=>cost>0?pluginTurn(settings,async()=>{ const answer=await answerOne(path); await new Promise(done=>setTimeout(done,cost)); return answer; }):answerOne(path);
+    const turned=(/** @type {string} */ path)=>cost>0?pluginTurn(settings,path,async()=>{ const answer=await answerOne(path); await new Promise(done=>setTimeout(done,cost)); return answer; }):answerOne(path);
     // Each answer as it lands, a JSON line each, to a caller that accepts lines; all at once, in the order asked, to any other
     // (dashboard/plugin_api.py reads).
     const lines='application/x-ndjson';
@@ -2452,8 +2519,36 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     }
     return send(response,200,{accounts});
    }
+   // #4438: what each account of a profile's own pool can do now (gtmworks-plugin/account_states.py): the pool's entries as
+   // the pool route below gives them, with the plugin's reading of each mark. `errorCode`, `resetAt` and `cooled` on an entry
+   // stand for `last_error_code`, `last_error_reset_at` (in seconds: once past, the mark stays and the account works, #4488)
+   // and `model_cooldowns`; `lostSignIns` names a provider whose refused sign-in the Engine took out.
+   if(url.pathname==='/api/plugins/gtmworks/account-states') {
+    const named=url.searchParams.get('profile')||'';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(named!=='default'&&!settings.profiles.has(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+    if(settings.pluginRouteGone) return send(response,404,{detail:'Not Found'});
+    if(settings.poolFail||settings.poolFailAt.has(named)) return send(response,500,{detail:'Internal Server Error'});
+    return send(response,200,{accounts:[...Object.entries(poolOf(settings,named)).flatMap(([provider,entries])=>entries.map((/** @type {any} */ entry)=>({provider,account:entry.id,
+     kind:entry.auth_type==='api_key'?'key':'subscription',cooled:entry.cooled??Object.keys(settings.profileCooldowns.get(named)?.[provider]??{}),
+     state:!['dead','exhausted'].includes(entry.last_status??'')?'working':entry.last_status==='dead'||entry.errorCode===401?entry.auth_type==='api_key'?'key_refused':'signed_out':entry.resetAt<=Date.now()/1000?'working':'quota'}))),
+     ...[...settings.lostSignIns].map(provider=>({provider,account:null,kind:'subscription',state:'signed_out',cooled:[]}))]});
+   }
    // #3707 closing slice: an Agent profile's alias quick commands, kept in its config.yaml quick_commands and mirrored
   // into the socket catalogue as "User commands" (gtmworks-plugin/quick_commands.py). Only aliases are listed or written.
+  // #4204: the profile's looks, and one Routine's run history without the looks that woke nobody.
+  if(url.pathname==='/api/plugins/gtmworks/routine-looks'&&request.method==='GET') {
+   const jobs=new Set(cronStore(url.searchParams.get('profile')).map(job=>job.id));
+   return send(response,200,{looks:[...settings.looks.values()].filter(look=>jobs.has(look.job))});
+  }
+  if(url.pathname.startsWith('/api/plugins/gtmworks/routine-runs/')&&request.method==='GET') {
+   const id=url.pathname.split('/').at(-1); const owner=url.searchParams.get('profile'); const limit=Number(url.searchParams.get('limit')??20);
+   if(!cronStore(owner).some(job=>job.id===id)) return send(response,404,{detail:'Job not found'});
+   if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
+   const looks=url.searchParams.get('looks')!=='false';
+   // Each run with how it ended in the Engine's own ledger (`endedAs`), null for one going or forgotten there.
+   return send(response,200,{runs:cronRuns(owner,id).filter(run=>!looks||!settings.sessions.get(run.id)?.asleep).slice(0,limit).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null})),limit});
+  }
   if(url.pathname==='/api/plugins/gtmworks/quick-commands') {
    const named=url.searchParams.get('profile')||'default';
    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
@@ -2493,6 +2588,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.serverRestarts.set(named,[...(settings.serverRestarts.get(named)??[]),{server:body.server,entry:entry?JSON.parse(JSON.stringify(entry)):null}]);
     return send(response,200,{ok:true,server:body.server,asked:Date.now()/1000});
    }
+   if(url.pathname.startsWith('/api/plugins/gtmworks/app-sign-ins/')&&!pluginLoaded(settings,'default')) return send(response,404,{detail:'Plugin not found'});
+   if(answerAppSignIns(settings,{url,method:request.method,body,send:(status,answer)=>send(response,status,answer)})) return;
    // #1133: the plugin's relay route, as the plugin serves it (lib/engine/gtmworks-plugin/dashboard/plugin_api.py): the
    // person's answer goes to the flow waiting in the gateway's loopback receiver, which checks the state itself and saves
    // the App's token. Only `found` and the receiver's status leave it.
@@ -2658,8 +2755,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // The stopped Turn's closing row: the last before the next person's message after `after`; none without one.
     let closing;
     // Rows after `after` by their place: the Engine's ids rise with it, and a row the fake's Run path writes carries none.
-    const from=after===null?-1:rows.findIndex(row=>row.id===after);
-    if(from>=0) for(const row of rows.slice(from+1)) { if(row.role==='user') break; closing=row; }
+    // Its message may be on another row by now (#4477), and a note of the Engine's is no person's message.
+    const uid=found?.dropped?.find(row=>row.id===after)?.message_uid;
+    const from=after===null?-1:rows.findIndex(row=>row.id===after||uid&&row.message_uid===uid);
+    if(from>=0) for(const row of rows.slice(from+1)) { if(row.role==='user') { if(['model_switch','personality_switch','auto_continue'].includes(row.display_kind)) continue; break; } closing=row; }
     const bare=closing?.role==='assistant'&&closing.display_kind==='failed_turn'&&!closing.display_metadata;
     if(bare) closing.display_metadata={interrupted:true};
     return send(response,200,{ok:true,marked:bare});
@@ -2999,12 +3098,20 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // total. Each row is the session's id, its title, a preview of its first message (the first 63 characters, as the
    // Engine's _sql_preview_raw cuts it), its last activity and start in seconds, its message count and archived mark. A
    // profile the Engine does not know is 404.
-   if(url.pathname==='/api/sessions'&&request.method==='GET') {
+   // gtmworks's plugin's read of a period's sessions for Usage (gtmworks-plugin/usage_outcomes.py sessions) is this same list,
+   // archived ones included, cut to the period and to the columns Usage counts by.
+   const forUsage=url.pathname==='/api/plugins/gtmworks/usage-sessions';
+   if(forUsage&&(settings.pluginRouteGone||!pluginLoaded(settings,url.searchParams.get('profile')||'default'))) return send(response,404,{detail:'Plugin not found'});
+   // And its read of the newest sessions for the sidebar and the worker (dashboard/plugin_api.py session_list): this same list
+   // in one answer, or `unchanged` while it reads as it did when `mark` was given.
+   const forLists=url.pathname==='/api/plugins/gtmworks/session-list';
+   if(forLists&&(settings.pluginRouteGone||!pluginLoaded(settings,url.searchParams.get('profile')||'default'))) return send(response,404,{detail:'Plugin not found'});
+   if((url.pathname==='/api/sessions'||forUsage||forLists)&&request.method==='GET') {
     if(settings.sessionListStatus) return send(response,settings.sessionListStatus,{detail:'Session store is busy (disk I/O or lock). Retry; the list was not cleared.'});
     const profile=url.searchParams.get('profile')||'default';
     if(profile!=='default'&&!settings.profiles.has(profile)&&![...settings.sessions.values()].some(session=>session.profile===profile)&&!settings.runs.some(run=>run.profile===profile&&!settings.unknownProfiles.includes(profile))) return send(response,404,{detail:`Profile '${profile}' not found`});
-    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=url.searchParams.get('archived')??'exclude';
-    if(!Number.isInteger(limit)||limit<0||limit>100) return send(response,422,{detail:'limit'});
+    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=forUsage||forLists?'include':url.searchParams.get('archived')??'exclude';
+    if(!Number.isInteger(limit)||limit<0||limit>(forLists?1000:100)) return send(response,422,{detail:'limit'});
     if(!['exclude','only','include'].includes(archived)) return send(response,400,{detail:'archived must be one of: exclude, only, include'});
     // A Run on a session makes it, as the Engine stores a Run's turns in its session: one this fake holds no messages
     // for is listed from its Runs, the first one's input as its first words and their starts as its activity.
@@ -3032,8 +3139,17 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       // The Engine's own branch mark, lifted out of model_config for a list row (#1694): present only on a branch.
       ...(session.branched_from?{_branched_from:session.branched_from}:{})};
     }).filter(row=>(archived==='include'||(archived==='only')===row.archived)&&!settings.listSkips.has(row.id));
-    if(url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
+    if(forUsage) {
+     const since=Date.now()/1000-Number(url.searchParams.get('days'))*86400;
+     return send(response,200,{whole:true,sessions:rows.filter(row=>row.started_at>=since).map(row=>Object.fromEntries(['source','created_source','title','model','input_tokens','output_tokens','cache_read_tokens','cache_write_tokens','cost_status','started_at'].map(name=>[name,/** @type {any} */(row)[name]??null])))});
+    }
+    if(forLists||url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
+    if(forLists) {
+     const mark=createHash('sha256').update(JSON.stringify([...held].map(([id,session])=>[id,session.messages.length]).concat(/** @type {any} */(rows)))).digest('hex').slice(0,32);
+     if(url.searchParams.get('mark')===mark) return send(response,200,{unchanged:true,mark});
+     return send(response,200,{mark,total:rows.length,sessions:rows.slice(0,limit)});
+    }
     return send(response,200,{sessions:rows.slice(offset,offset+limit),total:rows.length,limit,offset,storage:{}});
    }
    // Whole sessions imported from another export (#3921; hermes_cli/web_routers/sessions.py import_sessions_endpoint,
@@ -3100,8 +3216,47 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     for(const [id,row] of settings.sessions) if(row.source==='subagent'&&!row.delegate_from&&walked.includes(row.parent_session_id)) { row.delegate_from=row.parent_session_id; marked.push(id); }
     return send(response,200,{ok:true,session_id:walkTip(settings,asked,{subagents:false}),marked});
    }
+   // gtmworks's plugin says what each named session ended with (#4434, gtmworks-plugin/session_reads.py last_words): whether
+   // the Agent's newest message, where the next Turn would be written, asks something nobody answered, and its opening
+   // words. Each ask is kept (`sessionWordAsks`). `pluginWordsFail`: the store cannot be read.
+   if(url.pathname==='/api/plugins/gtmworks/session-words'&&request.method==='POST') {
+    const owner=typeof body?.profile==='string'?body.profile:''; const asked=Array.isArray(body?.sessions)?body.sessions:[];
+    settings.sessionWordAsks.push({profile:owner,sessions:asked});
+    if(settings.pluginRouteGone||!pluginLoaded(settings,owner)) return send(response,404,{detail:'Plugin not found'});
+    if(settings.pluginWordsFail) return send(response,503,{detail:'Session store is busy (disk I/O or lock).'});
+    const told={};
+    for(const id of asked) {
+     const named=settings.sessions.get(id); if(!named||named.profile!==owner) continue;
+     const rows=settings.sessions.get(walkTip(settings,id,{subagents:false}))?.messages??[];
+     const words=(/** @type {any} */ message)=>Array.isArray(message.content)?message.content.map((/** @type {any} */ part)=>part?.text??'').join(''):String(message.content??'');
+     const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
+     const last=at<0||rows[at].display_kind==='failed_turn'?'':words(rows[at]);
+     const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&!words(row).startsWith('[CONTEXT COMPACTION'));
+     told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400)};
+    }
+    return send(response,200,{sessions:told});
+   }
+   // gtmworks's plugin says what each of these rows' messages is now (#4477, gtmworks-plugin/session_reads.py rows_now): its uid,
+   // and the row that holds it once the Engine wrote the session's rows again (`dropped`), null once a cut took it. Each ask is
+   // kept (`sessionRowAsks`). `pluginRowsGone`: a dashboard whose plugin serves no such route.
+   if(url.pathname==='/api/plugins/gtmworks/session-rows'&&request.method==='GET') {
+    const owner=url.searchParams.get('profile')||'default'; const asked=url.searchParams.get('session')??''; const rows=url.searchParams.getAll('row').map(Number);
+    (settings.sessionRowAsks??=[]).push(rows);
+    if(settings.pluginRouteGone||settings.pluginRowsGone||!pluginLoaded(settings,owner)) return send(response,404,{detail:'Not Found'});
+    const named=settings.sessions.get(asked);
+    if(!named||named.profile!==owner) return send(response,404,{detail:'Session not found'});
+    const found=settings.sessions.get(walkTip(settings,asked,{subagents:false}))??named;
+    return send(response,200,{rows:Object.fromEntries(rows.flatMap(row=>{
+     const uid=[...found.messages,...found.dropped??[]].find(message=>message.id===row)?.message_uid;
+     return uid?[[row,{uid,row:found.messages.findLast(message=>message.message_uid===uid)?.id??null}]]:[];
+    }))});
+   }
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
-   const pluginMessages=url.pathname==='/api/plugins/gtmworks/session-messages';
+   // One message by its number or its row, of the same rows (#4414, gtmworks-plugin/session_reads.py find). `pluginFindGone`: a
+   // plugin from before it.
+   const pluginFind=url.pathname==='/api/plugins/gtmworks/session-message';
+   if(pluginFind&&settings.pluginFindGone) return send(response,404,{detail:'Not Found'});
+   const pluginMessages=pluginFind||url.pathname==='/api/plugins/gtmworks/session-messages';
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;
     // A dashboard whose profile has no gtmworks plugin loaded (or an earlier one) serves no such route (#3534 review).
@@ -3112,10 +3267,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // The read lands where a resume would (#3400): the session's deepest child holding messages; the plugin's never in a
     // sub-agent's (#3534).
     const id=resumeTip(asked,{subagents:!pluginMessages||!!settings.pluginReadStrays}); const found=settings.sessions.get(id)??named;
-    const limit=Math.min(Number(url.searchParams.get('limit')??500),500); const offset=Number(url.searchParams.get('offset')??0);
+    const limit=pluginFind?Infinity:Math.min(Number(url.searchParams.get('limit')??500),500); const offset=Number(url.searchParams.get('offset')??0);
     if(settings.messagesFail(offset,limit)) return send(response,500,{detail:'Internal Server Error'});
     let messages=found.messages;
-    if(url.searchParams.get('include_compacted')!=='true') {
+    if(!pluginFind&&url.searchParams.get('include_compacted')!=='true') {
      const summary=messages.findIndex(message=>message.role==='user'&&String(message.content).startsWith('[CONTEXT COMPACTION'));
      messages=summary>=0?messages.slice(summary):messages.filter(message=>!message.compacted);
     }
@@ -3141,6 +3296,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      }));
      return Object.keys(labels).length?{...message,tool_call_labels:labels}:message;
     });
+    if(pluginFind) {
+     const asked=(/** @type {string} */ name)=>url.searchParams.has(name)?Number(url.searchParams.get(name)):null;
+     const row=asked('row'); const number=asked('message'); const below=asked('below')??0;
+     if((row===null)===(number===null)||below>49) return send(response,422,{detail:'a profile, a stored session and one message are named'});
+     const named=(/** @type {any} */ message)=>row!==null?message.id===row:[number-Number.parseInt(createHash('sha1').update(String(message.message_uid??message.id)).digest('hex').slice(0,10),16)].every(under=>under>=0&&under<=below);
+     return send(response,200,{session_id:id,profile:found.profile,found:page.map((message,at)=>({offset:page.length-1-at,message})).filter(each=>named(each.message)).reverse()});
+    }
     return send(response,200,{session_id:id,profile:found.profile,messages:page,pagination:{limit,offset,order:latest?'latest':'oldest',returned:page.length}});
    }
    // The Engine's own logs, system stats, hooks, diagnostic actions and delegation routing (#3707 closing slice), as the
@@ -3919,36 +4081,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.plugins.add(body.identifier);
     return send(response,200,{ok:true,name:body.identifier});
    }
-   if(url.pathname==='/api/webhooks/enable'&&request.method==='POST') { settings.webhooksOn=true; return send(response,200,{ok:true,platform:'webhook',enabled:true,needs_restart:false}); }
-   if(url.pathname==='/api/webhooks'&&request.method==='GET') {
-    const base='https://engine.example';
-    const subscriptions=[...settings.webhooks.values()].map(hook=>({description:hook.description??'',events:hook.events??[],deliver:hook.deliver,deliver_only:false,prompt:hook.prompt,script:'',skills:[],created_at:null,url:hook.url??`${base}/webhooks/${hook.name}`,secret_set:hook.secret_set===true,enabled:hook.enabled!==false,...hook}));
-    return send(response,200,{enabled:settings.webhooksOn,base_url:base,subscriptions,webhooks:subscriptions});
-   }
-   if(url.pathname==='/api/webhooks'&&request.method==='POST') {
-    if(!settings.webhooksOn) return send(response,400,{detail:'Webhook platform is not enabled. Enable it from the Webhooks page first.'});
-    const name=String(body?.name??'').trim().toLowerCase().replaceAll(' ','-');
-    if(!/^[a-z0-9][a-z0-9_-]*$/.test(name)) return send(response,400,{detail:'Invalid name. Use lowercase alphanumeric with hyphens/underscores.'});
-    const secret=`whsec_${randomUUID().replaceAll('-','').slice(0,20)}`; const base='https://engine.example';
-    const route={name,description:body?.description??`Dashboard-created subscription: ${name}`,events:Array.isArray(body?.events)?body.events:[],prompt:body?.prompt??'',deliver:body?.deliver??'log',url:`${base}/webhooks/${name}`,secret_set:true,enabled:true};
-    settings.webhooks.set(name,route);
-    return send(response,200,{ok:true,name,secret,...route});
-   }
-   // One webhook's switch and its deletion (#3707 closing slice), as the Engine's own webhook routes answer.
-   const hookEnabled=url.pathname.match(/^\/api\/webhooks\/([^/]+)\/enabled$/);
-   if(hookEnabled&&request.method==='PUT') {
-    const found=settings.webhooks.get(decodeURIComponent(hookEnabled[1]));
-    if(!found) return send(response,404,{detail:`No subscription named '${hookEnabled[1]}'`});
-    found.enabled=body?.enabled!==false;
-    return send(response,200,{ok:true,name:found.name,enabled:found.enabled});
-   }
-   const hookDelete=url.pathname.match(/^\/api\/webhooks\/([^/]+)$/);
-   if(hookDelete&&request.method==='DELETE') {
-    const key=decodeURIComponent(hookDelete[1]);
-    if(!settings.webhooks.has(key)) return send(response,404,{detail:`No subscription named '${key}'`});
-    settings.webhooks.delete(key);
-    return send(response,200,{ok:true});
-   }
+   // Webhooks (#3707, #4203): tests/fake-hermes-webhooks.mjs.
+   if(answerWebhooks(settings,{url,method:request.method,body,loaded:name=>pluginLoaded(settings,name),send:(status,answer)=>send(response,status,answer)})) return;
    if(url.pathname==='/api/model/set'&&request.method==='POST') {
     if(body?.scope!=='main') return send(response,400,{detail:"scope must be 'main' or 'auxiliary'"});
     settings.mainModel={provider:body.provider,model:body.model};
@@ -3985,9 +4119,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.poolNamedFail&&url.searchParams.has('profile')) return send(response,500,{detail:'Internal Server Error'});
     // One profile's pool failing alone (#2997): the shared space's, which holds the Company's keys, while the root's answers.
     if(settings.poolFailAt.has(scoped)) return send(response,500,{detail:'Internal Server Error'});
-    const pool={...settings.defaultPool,...(scoped!=='default'?settings.profilePools.get(scoped):null)};
-    const env=(scoped==='default'?settings.defaultEnv:settings.profiles.get(scoped)?.env)||{};
-    if(env.ANTHROPIC_API_KEY) pool.anthropic=[...pool.anthropic||[],{id:'envkey',label:'ANTHROPIC_API_KEY',auth_type:'api_key',source:'env:ANTHROPIC_API_KEY',priority:(pool.anthropic||[]).length,access_token:env.ANTHROPIC_API_KEY}];
+    const pool=poolOf(settings,scoped);
     return send(response,200,{providers:Object.entries(pool).filter(([,entries])=>entries.length).map(([provider,entries])=>({provider,
      entries:entries.map((entry,at)=>({index:at+1,id:entry.id,label:entry.label,auth_type:entry.auth_type,source:entry.source,priority:entry.priority,last_status:entry.last_status??null,request_count:0,token_preview:`...${entry.access_token.slice(-4)}`,has_refresh:entry.auth_type==='oauth'}))}))});
    }
@@ -4050,7 +4182,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      // A Claude status read from a key is refused before anything is cleared (oauth.py 659-672, 775-785); otherwise the
      // sign-in file and the provider's whole pool section in the scoped store go (clear_provider_auth).
      if(provider==='anthropic'&&anthropicStatus().source==='env_var') return send(response,400,{detail:'Anthropic Account cannot be disconnected automatically. Remove the API key from Settings → Keys instead.'});
-     if(scoped==='default'&&settings.defaultPool[provider]?.length) { delete settings.defaultPool[provider]; delete home.credentials[provider]; return send(response,200,{ok:true,provider}); }
+     // The provider's kept state goes too, and with it the word that its first sign-in was refused (`lostSignIns`).
+     if(scoped==='default'&&(settings.defaultPool[provider]?.length||settings.lostSignIns.has(provider))) { settings.lostSignIns.delete(provider); delete settings.defaultPool[provider]; delete home.credentials[provider]; return send(response,200,{ok:true,provider}); }
      if(!home.credentials[provider]) return send(response,409,{detail:`No stored credentials were removed for ${provider==='anthropic'?'Anthropic Account':'ChatGPT or Codex Subscription'}.`});
      delete home.credentials[provider]; return send(response,200,{ok:true,provider});
     }
@@ -4067,7 +4200,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
     if(typeof body?.schedule!=='string') return send(response,422,{detail:'schedule'});
     if(!String(body.prompt||'').trim()) return send(response,400,{detail:'A prompt, skill or script is required.'});
-    let job; try { job=cronJob({name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,paused:body.paused===true,deliver:settings.cronDropDeliver?'local':typeof body.deliver==='string'&&body.deliver.trim()?body.deliver.trim():'local'}); } catch(failure) { return send(response,400,{detail:failure.message}); }
+    let job; try { job=cronJob({name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,paused:body.paused===true,catchUp:body.catch_up??null,deliver:settings.cronDropDeliver?'local':typeof body.deliver==='string'&&body.deliver.trim()?body.deliver.trim():'local'}); } catch(failure) { return send(response,400,{detail:failure.message}); }
     cronStore(named).push(job);
     // A create whose answer is lost after the job was made (loseCronCreates of them): the connection closes unanswered.
     if(settings.loseCronCreates>0) { settings.loseCronCreates--; request.socket.destroy(); return; }
@@ -4104,14 +4237,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!owner) return send(response,404,{detail:'Job not found'});
     const jobs=cronStore(owner); const job=jobs.find(found=>found.id===decodeURIComponent(cronPath[1]));
     if(!cronPath[2]&&request.method==='GET') return send(response,200,annotated(job,owner));
-    // The job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
-    // `active` is a run still going: no end, listed as active (#699).
     if(cronPath[2]==='runs'&&request.method==='GET') {
      // A run history answered 200 in a shape it never has (`cronRunsMalformed`, #1356).
      if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
      const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit')??20),100));
-     const runs=[...settings.sessions].filter(([id,found])=>found.profile===owner&&id.startsWith(`cron_${job.id}_`)).map(([id,found])=>({id,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true,title:found.runTitle??job.name,profile:owner}))
-      .sort((a,b)=>b.started_at-a.started_at).slice(0,Math.min(limit,settings.cronRunsAtMost));
+     const runs=cronRuns(owner,job.id).slice(0,Math.min(limit,settings.cronRunsAtMost));
      return send(response,200,{runs,limit});
     }
     if(!cronPath[2]&&request.method==='DELETE') { jobs.splice(jobs.indexOf(job),1); return send(response,200,{ok:true}); }
@@ -4178,14 +4308,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const end=()=>{
       if(ended) return;
       ended=true; settings.cronHeld.delete(end); clearTimeout(timer);
-      Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01)});
+      Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01),endedAs:settings.cronOutcome==='ok'?'completed':'failed'});
       // The one tool it used before it answered (#1825): a run opens with its Steps, as a chat reply's does.
       const call=`call_${Math.round(started*1000)}`;
       session.messages.push(
        {role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'web_search',arguments:'{"query":"weekly leads"}'}}],finish_reason:'tool_calls',timestamp:started+1},
        {role:'tool',tool_call_id:call,content:'{"success":true,"results":[]}',timestamp:started+1.5});
       if(settings.cronOutcome==='ok') session.messages.push({role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+2});
-      Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(started*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
+      Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(session.ended_at*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
       toBotChat(job,owner);
       // The run goes on whether or not the caller still waits for its answer (run_in_threadpool).
       if(lose) request.socket.destroy(); else if(!response.destroyed) send(response,200,annotated(job,owner));
@@ -4431,7 +4561,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(typeof pause==='number') setTimeout(ended,pause); else Promise.resolve(pause).then(ended,ended);
    return;
    }
-   if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/(sessions\/[^/]+\/messages|plugins\/gtmworks\/session-messages)(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
+   if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/(sessions\/[^/]+\/messages|plugins\/gtmworks\/session-messages?)(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
    // `memoryDelay` holds a memory read that long (#769), Infinity for ever; `memoryAtOnce` is the most memory reads it held at once.
    if(settings.memoryDelay>0&&request.method==='GET'&&/^\/api\/learning\/(graph|node)(\?|$)/.test(request.url||'')) {
    settings.memoryInFlight++; settings.memoryAtOnce=Math.max(settings.memoryAtOnce,settings.memoryInFlight);
@@ -4723,6 +4853,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  }
  await new Promise(resolve=>server.listen(port,host,resolve));
  await new Promise(resolve=>management.listen(managementPort,host,resolve));
+ const events=createServer(webhookListener(settings));
+ await new Promise(resolve=>events.listen(webhookPort,host,resolve));
  const shut=listener=>new Promise(resolve=>{listener.close(resolve);listener.closeAllConnections();});
  // The Engine's own sweep of stale sessions (#1470), as one tick of its housekeeping runs it for every served profile
  // (gateway/run.py _housekeeping_state_db_maintenance, hermes_state_maintenance.py archive_stale_sessions): on a profile
@@ -4740,10 +4872,17 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    }
    }
  };
- const ports={api:server.address().port,management:management.address().port};
- // An Engine that is not running (#387, #3006): `stop` closes both listeners, so every call is a refused connection, as
+ const ports={api:server.address().port,management:management.address().port,webhook:events.address().port};
+ // An Engine that is not running (#387, #3006): `stop` closes its listeners, so every call is a refused connection, as
  // to a stopped container; `start` listens again on the same ports, the Engine started again with what it held.
- const stop=async()=>{ for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); };
- const start=async()=>{ await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); };
- return {settings,sweepStaleSessions,stop,start,address:`http://${host}:${ports.api}`,managementAddress:`http://${host}:${ports.management}`,close:async()=>{ try { await payOwed(); } finally { await stop(); } }};
+ const stop=async()=>{ for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management),shut(events)]); };
+ // The scan it starts with (#4375, cron/missed_runs.py retire_expired_oneshot): a one-time job more than two minutes past
+ // its moment by then (`now`) is taken away, never run, unless it was asked to catch up; that one runs, and stays listed as done.
+ const missedOnce=now=>{ for(const [name,jobs] of settings.cron) settings.cron.set(name,jobs.filter(job=>{
+  if(job.schedule.kind!=='once'||!job.enabled||!job.next_run_at||now-Date.parse(job.next_run_at)<=120000) return true;
+  if(job.catch_up===true) Object.assign(job,{enabled:false,state:'completed',last_run_at:new Date(now).toISOString(),last_status:'ok',next_run_at:null,repeat:{...job.repeat,completed:1}});
+  return job.catch_up===true;
+ })); };
+ const start=async(now=Date.now())=>{ missedOnce(now); await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); await new Promise(resolve=>events.listen(ports.webhook,host,resolve)); };
+ return {settings,sweepStaleSessions,stop,start,address:`http://${host}:${ports.api}`,managementAddress:`http://${host}:${ports.management}`,webhookAddress:`http://${host}:${ports.webhook}`,close:async()=>{ try { await payOwed(); } finally { await stop(); } }};
 }

@@ -111,6 +111,8 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
     if(typeof setting!=='string'||setting.length>120||setting.length<1||!settingValue(value)) return reply({error:'settingInvalid'},400);
    }
   }
+  // `was` (#4246): the lists as the page read them, for a list in `settings` one Administrator changes while another does.
+  if(body.was!==undefined&&(body.settings===undefined||!body.was||typeof body.was!=='object'||Array.isArray(body.was)||!Object.entries(body.was).every(([setting,list])=>Array.isArray(list)&&settingValue(list)&&Array.isArray(body.settings[setting])))) return reply({error:'settingInvalid'},400);
   if(body.settings===undefined&&(typeof body.setting!=='string'||body.setting.length>120||body.setting.length<1)) return reply({error:'settingInvalid'},400);
   // Every setting takes a string, number, boolean or a list of text. A model is written through the Engine's profile
   // route, never PUT /api/config (lib/engine-settings.mjs).
@@ -134,7 +136,7 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
    if(applied.state!=='applied') return outcomeReply({state:applied.state==='unknown'?'invalid':applied.state});
    return outcomeReply({state:'written',value:applied.value,agents:applied.agents});
   }
-  const result=body.settings!==undefined?await changeCompanySettings(db,{company:body.company,agent:body.agent,settings:body.settings,timing})
+  const result=body.settings!==undefined?await changeCompanySettings(db,{company:body.company,agent:body.agent,settings:body.settings,...(body.was?{was:body.was}:{}),timing})
    :await changeCompanySetting(db,{company:body.company,agent:body.agent,setting:body.setting,value:body.value,timing});
   return outcomeReply(result);
  } catch { return reply({error:'settingFailed'},500); }

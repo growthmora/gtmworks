@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { ComposerPlaceProvider } from '@/app/conversation-composer';
+import { ComposerPlaceProvider } from '@/app/composer-place';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
@@ -36,10 +36,10 @@ test('a Viewer\'s Team chat has no pen', async () => {
  expect(document.querySelector('a[href="/c/rs-learning/chat/ag-1"][aria-label^="New private"]')).toBeNull();
 });
 
-test.each([true, false])('the Team chat draws no work summary when nothing is shared or running (writer = %s)', async writer => {
+test.each([true, false])('the Team chat draws no live line and no Stop when nothing runs (writer = %s)', async writer => {
  const screen = await chat(writer);
  await expect.element(screen.getByText('Everyone who works with Mona reads this chat.')).toBeVisible();
- expect(screen.container.querySelector('.team-work')).toBeNull();
+ expect(screen.container.querySelector('.activity, .composer__send.is-stop')).toBeNull();
 });
 
 test('a Member can attach a file without being offered Administrator commands', async () => {

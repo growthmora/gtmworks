@@ -33,12 +33,7 @@ export type LiveRun=Omit<LiveView,'now'>&{now:(NonNullable<LiveView['now']>&OnCl
 // next Run (a queued turn, or the next Agent a message called) that is not read yet; a Run still streaming is never
 // taken for over, whatever else the place draws meanwhile. Whether the live list is open is kept here, per Run, so a
 // read again of the same Run draws it as it was. Kept as state from the render before, as React keeps it.
-// A reply the person watched being written (`reply`, its words so far), steps or none, stays open once it lands, so it does
-// not fold away under them (#1474): `kept` names it.
-export function useLanding<Id>({working,live,newest,reply}:{working:boolean,live:LiveRun|null,newest:Id|null,reply?:string}) {
- const [writing,setWriting]=useState(false); const [kept,setKept]=useState<Id|null>(null);
- if(working&&!!reply&&!writing) setWriting(true);
- if(!working&&writing) { setWriting(false); setKept(newest); }
+export function useLanding<Id>({working,live,newest}:{working:boolean,live:LiveRun|null,newest:Id|null}) {
  const [shown,setShown]=useState<string|null>(null); const [landed,setLanded]=useState<{id:Id|null,open:boolean}>({id:null,open:false});
  const [openRun,setOpenRun]=useState<string|null>(null);
  const [ended,setEnded]=useState<{run:string,newest:Id|null}|null>(null);
@@ -48,16 +43,18 @@ export function useLanding<Id>({working,live,newest,reply}:{working:boolean,live
  if((!working||over)&&shown!==null) { setShown(null); setLanded({id:newest,open:openRun===shown}); }
  const run=live?.run??null;
  return {view:over?null:live,open:run!==null&&openRun===run,toggled:(open:boolean)=>setOpenRun(open?run:null),
-  landed:(id:Id)=>landed.id!==null&&id===landed.id,kept:(id:Id)=>kept!==null&&id===kept,opened:(id:Id)=>landed.id!==null&&id===landed.id&&landed.open};
+  landed:(id:Id)=>landed.id!==null&&id===landed.id,opened:(id:Id)=>landed.id!==null&&id===landed.id&&landed.open};
 }
 
 // The line under the transcript while an Agent works: the live line, "Thinking" while no Run's view is drawn yet (#756).
 // One element across them, so the first view read does not rise in over "Thinking". A turn that waits behind another
 // person's Run says whom the Agent works for (`working`), after the line.
 const beforeTheRun:LiveRun={run:'',steps:[],now:null};
+// `senderAbove` (#4442): the live Turn's sender line stands just above and shows the name, so the line keeps it for a screen
+// reader alone.
 // `thinking` (#1487): the model reasons now, after a Step too, so the line says "Thinking" rather than "Writing the reply".
-export function WorkingLine({view,writing,thinking,wait,working,agent,face,c,cb}:{view:LiveRun|null,writing?:boolean,thinking?:boolean,wait?:string,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
- return <ActivityLine view={view??beforeTheRun} writing={writing} thinking={thinking} wait={wait} working={working} agent={agent} face={face} c={c} cb={cb}/>;
+export function WorkingLine({view,senderAbove,writing,thinking,wait,working,agent,face,c,cb}:{view:LiveRun|null,senderAbove?:boolean,writing?:boolean,thinking?:boolean,wait?:string,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+ return <ActivityLine view={view??beforeTheRun} senderAbove={senderAbove} writing={writing} thinking={thinking} wait={wait} working={working} agent={agent} face={face} c={c} cb={cb}/>;
 }
 
 // The live line (design-reference: .activity): the working dot, the Agent's face and name, then its step now as the steps
@@ -66,7 +63,7 @@ export function WorkingLine({view,writing,thinking,wait,working,agent,face,c,cb}
 // "Thinking" before the first. Each new step rises in and breathes (`is-swap`); the first does not rise.
 // After them, how long the Turn has run (#1549), counted each second until it ends; read by sight only, so the live region
 // is not told a new number each second.
-function ActivityLine({view,writing,thinking=false,wait='',working,agent,face,c,cb}:{view:LiveRun,writing?:boolean,thinking?:boolean,wait?:string,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+function ActivityLine({view,senderAbove=false,writing,thinking=false,wait='',working,agent,face,c,cb}:{view:LiveRun,senderAbove?:boolean,writing?:boolean,thinking?:boolean,wait?:string,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
  const now=view.now;
  // Hermes's own label of the call where it gave one (#1329), its raw line otherwise; opening it is the steps list's.
  const said=now?(now.label?[<bdi key="tool">{now.label}</bdi>]:rawLine(now,c,cb)):[c((view.steps.length||writing)&&!thinking?'activityWriting':'activityThinking')];
@@ -74,7 +71,7 @@ function ActivityLine({view,writing,thinking=false,wait='',working,agent,face,c,
  const [first]=useState(key);
  return <p className="activity convo-status" role="status" aria-live="polite" data-live>
   <span className="dot dot--working" aria-hidden="true"/><span aria-hidden="true"><AgentFace agent={face} size={16}/></span>
-  <bdi className="activity__who">{agent}</bdi>
+  <bdi className={`activity__who${senderAbove?' sr-only':''}`}>{agent}</bdi>
   {/* The Engine's own words while a provider makes the Turn wait (#2520), in place of the step: they say what it waits on. */}
   {wait?<bdi key="wait" className="activity__t activity__wait" dir="auto" data-wait>{wait}</bdi>:<span key={key} className={`activity__t shimmer${key!==first?' is-swap':''}`}>{said}…</span>}
   <RunningTime since={view.since} until={view.until} className="activity__time" label={time=>c('activityRanFor',time)} quiet/>
@@ -104,7 +101,7 @@ export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,thought,thinki
   {thought&&<ThinkingBlock thought={thought} live={thinking} c={c}/>}
   {(!!view?.steps.length||!!running)&&<StepsList steps={{list:running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}
    opening={details?{live:step=>step.call?details.get(step.call):undefined,since:running?.since,until:view?.until}:undefined}/>}
-  {/* Drawn as Markdown as it is written (#1474), never folded while it is. */}
+  {/* Drawn as Markdown as it is written (#1474), whole (#4169). */}
   {!!written&&<AgentBubble text={written} c={c} writing before={before}/>}
   {children}
  </li>;

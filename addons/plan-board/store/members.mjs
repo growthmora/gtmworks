@@ -20,7 +20,8 @@ const adderBoard=async(db,by,id,{lock=true}={})=>{
 };
 /**
  * A person of the Company, by their id or by their email typed whole, with their Role in the Company ('guest' for a Guest
- * of it, #1371); refused when the Company has nobody so, whom an Admin invites as a Guest instead (inviteGuest).
+ * of it, #1371); refused when the Company has nobody so, whom an Admin invites as a Guest instead (inviteGuest). A Guest
+ * names one by email alone, as nobody of the Company is offered to them (`invitable`, #4452).
  * @param {Connection} db @param {Asker} by @param {{person?:unknown,email?:unknown}} body @returns {Promise<{id:string,name:string,companyRole:string}>}
  */
 async function personOf(db,by,body) {
@@ -32,7 +33,7 @@ async function personOf(db,by,body) {
   if(!agent) throw new Refused(404,'noSuchAgent');
   return agent;
  }
- const [found]=typeof body.person==='string'&&uuid.test(body.person)
+ const [found]=typeof body.person==='string'&&uuid.test(body.person)&&by.role!==guest
   ?await db.query('select person_id as id,name,role as "companyRole" from plan_board.people where person_id=$1 and company_id=$2',[body.person.toLowerCase(),by.company])
   :typeof body.email==='string'&&body.email.trim()
    ?await db.query('select person_id as id,name,role as "companyRole" from plan_board.people where email=lower($1) and company_id=$2',[body.email.trim(),by.company])
@@ -70,19 +71,20 @@ export const membersStore=({inCompany})=>({
   members:(by,boardId)=>inCompany(by,async db=>{
    const access=await readBoard(db,by,boardId);
    // An Agent on the board (#3421) is listed beside its people, with its own name and its face's colour.
-   // A person with a photo is marked so (#3420).
+   // A person with a photo is marked so (#3420). One removed from the Company since is no one's to list or change: their
+   // place on the board is kept beside it, and is theirs again if they come back.
    const members=(await db.query(`select m.person_id as id,coalesce(p.name,g.name,'') as name,m.role,${memberStanding} as "companyRole",
     case when g.agent_id is null then null else g.colour end as colour,p.photo is not null as photo from plan_board.members m
     left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 left join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$2
-    where m.board_id=$1
+    where m.board_id=$1 and (p.person_id is not null or g.agent_id is not null)
     order by m.added_at,m.person_id`,[access.id,by.company]))
     .map(({colour,photo,...row})=>({...row,role:actingRole(row.companyRole,row.role),...row.companyRole===agentRole?{agent:true,colour}:photo?{photo:true}:{}}));
    const [asked]=by.person?await db.query('select 1 from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]):[];
    const answer={visibility:access.visibility,members,you:{id:by.person||null,role:access.role,member:access.member,asked:Boolean(asked),mayAdd:mayAdd(access)}};
    if(access.role!=='admin') return answer;
    const [link]=await db.query('select token,role from plan_board.invite_links where board_id=$1',[access.id]);
-   const requests=await db.query(`select r.person_id as id,coalesce(p.name,'') as name,p.role as "companyRole",r.asked_at as "askedAt" from plan_board.join_requests r
-    left join plan_board.people p on p.person_id=r.person_id and p.company_id=$2 where r.board_id=$1 order by r.asked_at,r.person_id`,[access.id,by.company]);
+   const requests=await db.query(`select r.person_id as id,p.name,p.role as "companyRole",r.asked_at as "askedAt" from plan_board.join_requests r
+    join plan_board.people p on p.person_id=r.person_id and p.company_id=$2 where r.board_id=$1 order by r.asked_at,r.person_id`,[access.id,by.company]);
    return {...answer,link:link??null,requests};
   }),
 
@@ -112,12 +114,14 @@ export const membersStore=({inCompany})=>({
   /**
    * People of the Company a board Admin may invite: not on the board yet, whose name holds what was typed, or whose
    * email is what was typed, whole. Each comes with their Role in the Company, so a Viewer is offered Observer alone.
-   * Nobody's email is answered back. @param {Asker} by @param {string} boardId @param {string} typed
+   * Nobody's email is answered back. A Guest whom the board lets add members is offered nobody: the Company's people are
+   * not theirs to know (#4452), and they add someone by an email they already have, typed whole.
+   * @param {Asker} by @param {string} boardId @param {string} typed
    */
   invitable:(by,boardId,typed)=>inCompany(by,async db=>{
    const access=await adderBoard(db,by,boardId);
    const said=typed.replace(/\s+/g,' ').trim();
-   if(!said) return [];
+   if(!said||by.role===guest) return [];
    const people=await db.query(`select p.person_id as id,p.name,p.role as "companyRole" from plan_board.people p where p.company_id=$2
     and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=p.person_id)
     and (strpos(lower(p.name),lower($3))>0 or p.email=lower($3)) order by p.name,p.person_id limit 10`,[access.id,by.company,said]);

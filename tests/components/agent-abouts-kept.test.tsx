@@ -1,17 +1,19 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { AgentAboutsProvider, useAgentAbout } from '@/app/agent-abouts';
+import { AgentAboutsProvider, invalidateAgentAbouts, useAgentAbout } from '@/app/agent-abouts';
 
 // #4074: every change of tab on an Agent's page took its About off the page until the Engine answered again, and what
 // stands under it jumped.
 const address = vi.hoisted(() => ({ path: '/c/rs/agents/a-1' }));
 vi.mock('next/navigation', () => ({ usePathname: () => address.path, useSearchParams: () => new URLSearchParams() }));
 const Line = () => <p>{useAgentAbout('a-1') ?? 'no about'}</p>;
-const drawn = (company = 'co-1') => <AgentAboutsProvider company={company}><Line/></AgentAboutsProvider>;
+const drawn = (company = 'co-1', person = 'p-1') => <AgentAboutsProvider company={company} person={person}><Line/></AgentAboutsProvider>;
+// A minute after the last read, when the next page opened reads them again.
+const later = () => { const now = Date.now() + 61_000; vi.spyOn(Date, 'now').mockReturnValue(now); };
 let answers: ((body: unknown, status?: number) => void)[] = [];
 const waitFor = (count: number) => vi.waitFor(() => expect(answers).toHaveLength(count));
 const found = (about: string) => ({ data: { state: 'found', abouts: { 'a-1': about } } });
-afterEach(() => { vi.unstubAllGlobals(); answers = []; address.path = '/c/rs/agents/a-1'; });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); answers = []; address.path = '/c/rs/agents/a-1'; });
 const engine = () => vi.stubGlobal('fetch', () => new Promise<Response>(resolve => { answers.push((body, status = 200) => resolve(new Response(JSON.stringify(body), { status }))); }));
 
 test('another tab keeps the About on screen until its own read answers, and then shows that answer', async () => {
@@ -19,7 +21,7 @@ test('another tab keeps the About on screen until its own read answers, and then
  const screen = await render(drawn());
  await waitFor(1); answers[0](found('Writes the emails'));
  await expect.element(screen.getByText('Writes the emails')).toBeVisible();
- address.path = '/c/rs/agents/a-1/log'; await screen.rerender(drawn());
+ later(); address.path = '/c/rs/agents/a-1/log'; await screen.rerender(drawn());
  await waitFor(2);
  await expect.element(screen.getByText('Writes the emails')).toBeVisible();
  answers[1](found('Writes the landing pages'));
@@ -35,7 +37,34 @@ test('a read that fails leaves no About, and another Company never shows the las
  await expect.element(screen.getByText('no about')).toBeVisible();
  await waitFor(2); answers[1](found('Another team\'s'));
  await expect.element(screen.getByText('Another team\'s')).toBeVisible();
- address.path = '/c/rs/agents/a-1/tools'; await screen.rerender(drawn('co-2'));
+ later(); address.path = '/c/rs/agents/a-1/tools'; await screen.rerender(drawn('co-2'));
  await waitFor(3); answers[2]({}, 500);
+ await expect.element(screen.getByText('no about')).toBeVisible();
+});
+
+test('a page opened within a minute of the read asks the Engine nothing, and a save asks at once', async () => {
+ engine();
+ const screen = await render(drawn());
+ await waitFor(1);
+ // Pressed on before the first read answers: the page opened next waits for that read.
+ address.path = '/c/rs/numbers'; await screen.rerender(drawn());
+ answers[0](found('Writes the emails'));
+ await expect.element(screen.getByText('Writes the emails')).toBeVisible();
+ for (const path of ['/c/rs/inbox', '/c/rs/agents']) { address.path = path; await screen.rerender(drawn()); }
+ expect(answers).toHaveLength(1);
+ invalidateAgentAbouts();
+ await waitFor(2); answers[1](found('Writes the newsletter'));
+ await expect.element(screen.getByText('Writes the newsletter')).toBeVisible();
+});
+
+test('another person signed in on the tab never sees the Abouts read for the one before, and an answer still on its way for them draws nothing', async () => {
+ engine();
+ const screen = await render(drawn());
+ await waitFor(1);
+ await screen.rerender(drawn('co-1', 'p-2'));
+ await waitFor(2); answers[0](found('Only the Owner sees this Agent')); answers[1]({ data: { state: 'found', abouts: {} } });
+ await new Promise(done => setTimeout(done, 50));
+ await expect.element(screen.getByText('no about')).toBeVisible();
+ await screen.rerender(drawn('co-1', 'p-1'));
  await expect.element(screen.getByText('no about')).toBeVisible();
 });

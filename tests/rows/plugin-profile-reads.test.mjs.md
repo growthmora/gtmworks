@@ -14,6 +14,8 @@ promise, a revealed key never lands for another read, which asks it of the Engin
 promise, an app's connection test, started and ended while a batch is in flight, drops neither the batch's answers nor the landed ones; batches asked together take turns, so one of two routes asked behind one of forty is answered after a few of its routes; a read counts its own Engine calls, names the slowest by its route alone with its time, and counts a batch a write dropped (#3266).
 promise, a route that waits gives its place back: twenty routes asked behind eleven model lists that do not answer are all answered while the lists wait, no third list begun; a route past its time is a 504 though its thread runs on, and its path is not asked again until it has ended; each answer is given as it lands, to every read that waits for it, so a stalled route holds only the reads that need it (#4215).
 promise, a call a write overtook is asked again in one more call, its answers from after the write (#4215).
+promise, a usage answer is counted once while the profile's store is not written, for ten minutes at most; a failed one, another route and a profile with no store are asked every time (#4237).
+promise: A toolset picker's read (image, video and web backends) starts only while no batch waits for another route, whichever was asked first, and all of them are answered (#4443).
 runtime: 9 s
 also guarded by: scripts/check-install-main-agent.mjs (each answer equals the route's own, on the pinned Engine)
 decision: new
@@ -22,3 +24,5 @@ decision, extended (#2478, the production reading)
 decision, extended (#3216)
 decision, extended (#3266)
 decision, extended (#4215)
+decision, extended (#4237)
+decision, extended (#4443)

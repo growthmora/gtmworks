@@ -42,9 +42,9 @@ test('alone: the sidebar has no channels and keeps the log; settings has no memb
  await page.goto('/c/rs-consultations/settings?section=members');
  await page.getByRole('button',{name:'Make an invite link'}).click();
  await expect(page.locator('#lnk-role')).toHaveValue('contributor');
- await expect(page.locator('#lnk-role-d')).toHaveText('Contributor: Writes with the agents you choose for them.');
+ await expect(page.locator('#lnk-role-d')).toHaveCount(0);
  await page.locator('#lnk-role').selectOption('viewer');
- await expect(page.locator('#lnk-role-d')).toHaveText('Viewer: Reads only, without writing or approving.');
+ await expect(page.locator('#lnk-role')).toHaveValue('viewer');
  await expect(page.getByRole('heading',{name:'Members and the agents they work with'})).toHaveCount(0);
  await expect(page.getByRole('switch')).toHaveCount(0);
 
@@ -63,8 +63,8 @@ test('the first Person who joins with an Invite link makes the Company a team an
  await signIn(page,'omar@example.com','/c/rs-consultations/settings?section=members');
  await page.getByRole('button',{name:'Make an invite link'}).click();
  await page.locator('#lnk-label').fill(label);
- await page.getByRole('button',{name:'Make the link'}).click();
- const field=page.getByLabel(`Invite link for ${label}`);
+ await page.getByRole('button',{name:'Make link'}).click();
+ const field=page.getByRole('textbox',{name:`Invite link for ${label}`});
  await expect(field).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
  const link=await field.inputValue();
  await page.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();

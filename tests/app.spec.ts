@@ -191,9 +191,9 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
  await expect(settings.getByRole('button',{name:"Make an invite link"})).toBeVisible();
  await settings.getByRole('button',{name:'Remove · عمر'}).click();
  await settings.getByRole('group',{name:'Remove عمر'}).getByRole('button',{name:'Remove عمر'}).click();
- await expect(row('عمر').getByRole('alert')).toHaveText('The last Administrator cannot be removed or have their role changed.');
+ await expect(row('عمر').getByRole('alert')).toHaveText('The last Administrator can’t be removed or given another Role.');
  await row('عمر').getByRole('combobox',{name:'Member role · عمر'}).selectOption('manager'); await settings.getByRole('button',{name:'Save · عمر'}).click();
- await expect(row('عمر').getByRole('alert')).toHaveText('The last Administrator cannot be removed or have their role changed.');
+ await expect(row('عمر').getByRole('alert')).toHaveText('The last Administrator can’t be removed or given another Role.');
  const role=settings.getByRole('combobox',{name:'Member role · مشاهد',exact:true});
  expect(await role.locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value))).toEqual(['owner','manager','contributor','viewer']);
  await expect(settings.getByRole('combobox',{name:/Agent role/})).toHaveCount(0);
@@ -208,7 +208,7 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
  await expect(row('مشاهد').locator('.ta-role')).toHaveText('Viewer');
  // A removal names the Member before it happens; the Member leaves the table and the log says so.
  await settings.getByRole('button',{name:'Remove · ليلى'}).click();
- await expect(settings.getByRole('group',{name:'Remove ليلى'})).toContainText('Remove ليلى from the team? They stop seeing this Company and its Agents at once.');
+ await expect(settings.getByRole('group',{name:'Remove ليلى'})).toContainText('Remove ليلى? They lose access to this Company at once. The Activity log keeps their name.');
  await settings.getByRole('group',{name:'Remove ليلى'}).getByRole('button',{name:'Remove ليلى'}).click();
  await expect(row('ليلى')).toHaveCount(0);
  await expect(log.getByRole('listitem').first()).toContainText('عمر: Removed a member · ليلى');
@@ -260,8 +260,8 @@ test('Invite link signs the new member into the company',async({page,context})=>
  await page.getByLabel("Person’s name").fill('Invited Person');
  // #931: the form sets the Role and the Agents, and no Grant.
  for(const gone of grantWords) await expect(page.getByRole('main',{name:'Settings'}).getByText(gone)).toHaveCount(0);
- await page.getByRole('button',{name:"Make the link"}).click();
- const link=await page.getByLabel('Invite link for Invited Person').inputValue();
+ await page.getByRole('button',{name:"Make link"}).click();
+ const link=await page.getByRole('textbox',{name:'Invite link for Invited Person'}).inputValue();
  expect(link).toMatch(/\/join#code=[a-f0-9]{64}$/);
  await context.clearCookies(); await page.goto(link);
  // A new Person chooses a password on the link's page before the Company opens (#41, #950).

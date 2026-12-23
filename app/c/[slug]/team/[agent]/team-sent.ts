@@ -1,0 +1,55 @@
+import type { ConversationMessage } from '@/lib/conversations';
+import type { NotAnswered } from '@/lib/model-causes';
+
+// The messages this page sent to a Team chat, until the Engine's session holds them (#1027). A Run that fails before its
+// model call never stores the message it carried (#4397), so that one stays the page's own, marked as not answered with
+// the Run's cause. As a private Conversation's sends are (lib/sending.ts), what the Engine accepted is kept in this tab's
+// sessionStorage, for its person alone, and goes once the session holds it: a reload shows the words the Engine dropped.
+
+/** `known`: the messages on the page as it was sent, so an older one in the same words is never taken for it, and it keeps
+ * its place after them. `run`: the Run that carries it, once the send is answered. `end`: that Run ended, the message never stored. */
+export type SentMessage={message:ConversationMessage,known:number[],run?:string,end?:NotAnswered};
+
+/** A message marked as not answered: with the cause, and whether its reader is who can fix it, or with neither. */
+export const notAnswered=(message:ConversationMessage,{cause,resets}:NotAnswered,owner:boolean):ConversationMessage=>({...message,unanswered:cause?{cause,owner,...(resets?{resets}:{})}:true});
+
+// A stored message that begins another Turn than the one before it.
+const beginsTurn=(message:ConversationMessage)=>message.author==='person'||message.kind==='routine'||message.kind==='routineFailed';
+/** The stored messages with this page's own among them, in the order sent: one never stored after those it was sent under and
+ * the reply to the last of them, so a newer message of another Member's stays below it, and one still on its way last. */
+export function withSent(stored:ConversationMessage[],sent:readonly SentMessage[],owner:boolean):ConversationMessage[] {
+ if(!sent.length) return stored;
+ const messages=[...stored];
+ for(const {message,known,end} of sent) {
+  if(!end) { messages.push(message); continue; }
+  let at=messages.findLastIndex(each=>known.includes(each.id))+1;
+  while(at>0&&at<messages.length&&!beginsTurn(messages[at])) at++;
+  messages.splice(at,0,notAnswered({...message,kind:undefined},end,owner));
+ }
+ return messages;
+}
+
+/** Where one person's sends to one Team chat are kept in this tab. */
+export const sentPlace=(person:string,company:string,agent:string)=>`gw-team-sending:${person}:${company}:${agent}`;
+export function readSent(place:string):SentMessage[] {
+ try {
+  const held=JSON.parse(sessionStorage.getItem(place)??'[]') as SentMessage[];
+  return Array.isArray(held)?held.filter(each=>Number.isSafeInteger(each?.message?.id)&&typeof each.message.body==='string'&&typeof each.run==='string'&&Array.isArray(each.known)):[];
+ } catch { return []; }
+}
+export function keepSent(place:string,sent:readonly SentMessage[]) {
+ // One still being sent is the message box's to keep (#4176).
+ const accepted=sent.filter(each=>each.run);
+ try { if(accepted.length) sessionStorage.setItem(place,JSON.stringify(accepted)); else sessionStorage.removeItem(place); } catch { /* The list stays in memory. */ }
+}
+
+// The Run of the reader's latest send, once the session holds its message (#4414): the page opened again names it, so a Run that
+// ended with no reply is read from the Engine and never guessed open from the message's age. Kept until the reader's next send,
+// or until it is read as answered.
+const runPlace=(place:string)=>`${place}:run`;
+export function readRun(place:string):string|null {
+ try { return sessionStorage.getItem(runPlace(place)); } catch { return null; }
+}
+export function keepRun(place:string,run:string|null) {
+ try { if(run) sessionStorage.setItem(runPlace(place),run); else sessionStorage.removeItem(runPlace(place)); } catch { /* The next page guesses, as without it. */ }
+}

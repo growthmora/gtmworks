@@ -33,7 +33,7 @@ async function fillFirstRun(page:Page,values:typeof input) {
  await page.getByLabel('Email',{exact:true}).fill(values.email);
  await page.getByLabel('Password',{exact:true}).fill(values.password);
  await page.getByLabel('Confirm password',{exact:true}).fill(values.confirm);
- await page.getByLabel('First company name',{exact:true}).fill(values.company);
+ await page.getByLabel('Company name',{exact:true}).fill(values.company);
 }
 
 test('empty install creates its first person as the Owner of its first company with a password and opens Home signed in, with no email',async({page,baseURL})=>{
@@ -42,7 +42,7 @@ test('empty install creates its first person as the Owner of its first company w
  await expect(page).toHaveURL('/first-run');
  // Without the setup link's code the page says where the link comes from and shows no form. Next's route announcer is
  // an alert too, outside the page's main landmark.
- await expect(page.getByRole('main').getByRole('alert')).toHaveText('Setup opens only from the link the installer printed on your server. Run the installer again there to see it.');
+ await expect(page.getByRole('main').getByRole('alert')).toHaveText('Open the setup link the installer printed on your server. To see it again, run the installer there.');
  await expect(page.getByLabel('Your name')).toHaveCount(0);
  // The code is in the link's fragment (issue #50): no request the browser makes carries it except the submit body.
  const requests:{url:string,body:string|null}[]=[];
@@ -59,6 +59,8 @@ test('empty install creates its first person as the Owner of its first company w
  await expect(page.locator('.shell-rail').getByRole('button',{name:'Choose company'})).toHaveAttribute('title',input.company);
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});
  expect(localQuery(`select p.language,m.role,m.grant_publishing,m.grant_money_figures,m.grant_customer_data,c.name company from public.people p join public.members m on m.person_id=p.id and m.removed_at is null join public.companies c on c.id=m.company_id`,baseURL)).toEqual([{language:'en',role:'owner',grant_publishing:false,grant_money_figures:false,grant_customer_data:false,company:input.company}]);
+ // The new Company's days are this browser's: its zone waits for the worker, which this suite runs without an Engine (#4341).
+ expect(localQuery('select first_zone from public.companies',baseURL)).toEqual([{first_zone:await page.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone)}]);
  expect((await page.request.get('/first-run')).status()).toBe(404);
  // Two requests carry it, both in a submit body: the page's check that the code is right, then the submission.
  const carrying=requests.filter(request=>request.url.includes(code) || request.body?.includes(code));
@@ -74,7 +76,7 @@ test('empty install creates its first person as the Owner of its first company w
 });
 
 test('the page shows the form only for the setup link with the right code',async({page,baseURL})=>{
- const needsLink='Setup opens only from the link the installer printed on your server. Run the installer again there to see it.';
+ const needsLink='Open the setup link the installer printed on your server. To see it again, run the installer there.';
  const requests:{url:string,body:string|null}[]=[];
  page.on('request',request=>requests.push({url:request.url(),body:request.postData()}));
  const wrong=['0'.repeat(64),code.slice(0,-1),`${code.slice(0,-1)}${code.endsWith('0')?'1':'0'}`,'not-a-code'];
@@ -111,14 +113,14 @@ test('a submission with no setup code or a wrong one is refused and creates no a
  for(const form of <Record<string,string>[]>[noCode,{...input,code:'0'.repeat(64)},{...input,code:code.slice(0,-1)},{check:'1'},{code:'0'.repeat(64),check:'1'},{code:code.slice(0,-1),check:'1'}]) {
   const refused=await request.post('/first-run/submit',{form,maxRedirects:0});
   expect(refused.status()).toBe(403);
-  expect(await refused.text()).toBe('Setup opens only from the link the installer printed on your server. Run the installer again there to see it.');
+  expect(await refused.text()).toBe('Open the setup link the installer printed on your server. To see it again, run the installer there.');
  }
  expect(localQuery('select (select count(*)::int from auth.users) accounts, (select count(*)::int from public.companies) companies',baseURL)[0]).toEqual({accounts:0,companies:0});
  expect(counts(baseURL!)).toEqual({accounts:0,people:0,companies:0,owners:0});
 });
 
 test('a password shorter than 10 characters is refused with a clear message, and creates nothing',async({page,baseURL})=>{
- const message='Use at least 10 characters for your password.';
+ const message='Use at least 10 characters.';
  await page.goto(`/first-run#code=${code}`);
  await fillFirstRun(page,{...input,password:'short-pw1',confirm:'short-pw1'});
  await page.getByRole('button',{name:'Create and sign in'}).click();
@@ -126,7 +128,7 @@ test('a password shorter than 10 characters is refused with a clear message, and
  await expect(page.getByRole('alert').filter({hasText:message})).toHaveText(message);
  await fillFirstRun(page,{...input,confirm:'another-password'});
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page.getByRole('alert').filter({hasText:'The two passwords do not match.'})).toBeVisible();
+ await expect(page.getByRole('alert').filter({hasText:'The passwords don’t match.'})).toBeVisible();
  expect(counts(baseURL!)).toEqual({accounts:0,people:0,companies:0,owners:0});
 });
 
@@ -216,27 +218,27 @@ for(const mode of ['alone','team'] as const) test(`first run asks only alone or 
  expect(workspace(baseURL!)).toEqual([{work_mode:null,agents:null,conversations:0}]);
  expect(workerAddsLead(baseURL!)).toEqual([{attached:true}]);
  await page.reload();
- const open=dialog.getByRole('button',{name:'Open the workspace'});
- await expect(open).toBeDisabled();
+ const go=dialog.getByRole('button',{name:'Continue'});
+ await expect(go).toBeDisabled();
  await dialog.getByRole('radio',{name:choiceNames[mode==='alone'?0:1]}).check();
  // A team answers a second step first: who is on it. Alone opens the workspace at once (#186).
+ await go.click();
  if(mode==='team') {
-  await dialog.getByRole('button',{name:'Continue'}).click();
   await expect(dialog.getByRole('heading',{name:'Who’s on your team?'})).toBeVisible();
   await expect(dialog.locator('#fr-label-0')).toBeFocused();
+  await dialog.getByRole('button',{name:'Skip'}).click();
  }
- await open.click();
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}(\\?first=${mode})?$`));
  // The workspace says it is ready, on the page first run lands on (#169), and the one-time flag leaves the address.
- const ready={alone:'Your workspace is ready: just you and Lead. Tell it what you need an agent for and it makes it',
-  team:'The workspace is open · start with Lead and ask it for your first agent'} as const;
+ const ready={alone:'All set. Ask Lead for your first Agent.',
+  team:'All set. Ask Lead for your first Agent.'} as const;
  await expect(page.locator('.toast')).toHaveText(ready[mode]);
  await expect.poll(()=>new URL(page.url()).search).not.toContain('first=');
  expect(workspace(baseURL!)).toEqual([{work_mode:mode,agents:'Lead:true',conversations:1}]);
  await expect(page.getByRole('dialog')).toHaveCount(0);
  // One Agent in the list, one chat in the recents, and Lead's first line, which invites asking for an Agent.
- await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveCount(1);
- await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveAccessibleName(/^Team chat with Lead · /);
+ await expect(page.locator('.agent-grid .agent-tile')).toHaveCount(1);
+ await expect(page.locator('.agent-grid .agent-tile')).toHaveAccessibleName(/^Team chat with Lead · /);
  await expect(page.locator('#sb-recent .thread-item')).toHaveCount(1);
  await expect(page.locator('#sb-recent .thread-item')).toHaveAttribute('aria-current','true');
  await expect(page.locator('[data-lead-line]')).toHaveText(leadLine);
@@ -267,7 +269,7 @@ async function newOwner(page:Page) {
 const links=(baseURL:string)=>localQuery(`select label,role from public.company_links order by label`,baseURL);
 const linkLog=(baseURL:string)=>localQuery(`select details->>'label' label, details->>'role' role from public.company_log where action='invite_link_made' order by id`,baseURL);
 
-test('"Open the workspace" with two named rows makes two Invite links with their Roles, shows each once to copy, and two log rows, saves team, and lands in the Owner\'s Conversation with Lead; no email is sent (#186, #953)',async({page,baseURL})=>{
+test('"Make invite links" with two named rows makes two Invite links with their Roles, shows each once to copy, and two log rows, saves team, and lands in the Owner\'s Conversation with Lead; no email is sent (#186, #953)',async({page,baseURL})=>{
  const labelOne='Nour Salah', labelTwo='Karim Adel';
  const slug=await newOwner(page);
  await expect(page.getByRole('dialog',{name:question})).toBeVisible();
@@ -279,26 +281,26 @@ test('"Open the workspace" with two named rows makes two Invite links with their
 
  await dialog.getByRole('radio',{name:'With a team'}).check();
  await dialog.getByRole('button',{name:'Continue'}).click();
- await dialog.getByRole('button',{name:'Add a member'}).click();
+ await dialog.getByRole('button',{name:'Add member'}).click();
  await dialog.locator('#fr-label-0').fill(labelOne);
  await dialog.locator('#fr-role-0').selectOption('manager');
  await dialog.locator('#fr-label-1').fill(labelTwo);
  await dialog.locator('#fr-role-1').selectOption('viewer');
- await dialog.getByRole('button',{name:'Open the workspace'}).click();
+ await dialog.getByRole('button',{name:'Make invite links'}).click();
 
  // The links are shown once, in full, before the workspace opens.
  await expect(page.getByRole('dialog',{name:'Your invite links'})).toBeVisible();
- const [first,second]=await dialog.locator('.fr-row input[type=text]').evaluateAll(fields=>fields.map(field=>(field as HTMLInputElement).value));
+ const [first,second]=await dialog.locator('.fr-link input').evaluateAll(fields=>fields.map(field=>(field as HTMLInputElement).value));
  expect(first).toMatch(/\/join#code=[a-f0-9]{64}$/);
  expect(second).toMatch(/\/join#code=[a-f0-9]{64}$/);
- await expect(dialog.getByLabel(`Invite link for ${labelOne}`)).toBeVisible();
+ await expect(dialog.getByRole('textbox',{name:`Invite link for ${labelOne}`})).toBeVisible();
  const secrets=[first,second].map(link=>link.split('#code=')[1]);
  expect(localQuery(`select count(*)::int n from public.company_links where used_at is null and cancelled_at is null`,baseURL)[0]).toEqual({n:2});
  for(const secret of secrets) expect(localQuery(`select count(*)::int n from public.company_links l where l::text like '%${secret}%'`,baseURL)[0]).toEqual({n:0});
- await dialog.getByRole('button',{name:'Open the workspace'}).click();
+ await dialog.getByRole('button',{name:'Done'}).click();
 
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}`));
- await expect(page.locator('.toast')).toHaveText('Made two invite links · start with Lead and ask it for your first agent');
+ await expect(page.locator('.toast')).toHaveText('Two invite links made. Ask Lead for your first Agent.');
  await expect.poll(()=>new URL(page.url()).search).not.toContain('first=');
  expect(workspace(baseURL!)).toEqual([{work_mode:'team',agents:'Lead:true',conversations:1}]);
  // Ordered by label, as the query reads them: Karim before Nour.
@@ -334,7 +336,7 @@ test('"Back" and Escape return to the question with the team chosen and nothing 
  await dialog.getByRole('button',{name:'Continue'}).click();
  await dialog.getByRole('button',{name:'Skip'}).click();
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}`));
- await expect(page.locator('.toast')).toHaveText('The workspace is open · start with Lead and ask it for your first agent');
+ await expect(page.locator('.toast')).toHaveText('All set. Ask Lead for your first Agent.');
  expect(workspace(baseURL!)).toEqual([{work_mode:'team',agents:'Lead:true',conversations:1}]);
  expect(links(baseURL!)).toEqual([]);
  expect(linkLog(baseURL!)).toEqual([]);
@@ -370,8 +372,8 @@ for(const motion of ['no-preference','reduce'] as const) test(`the saved answer 
  await recordLeave(page);
  await dialog.getByRole('radio',{name:'Alone'}).check();
  const requests=await pageRequests(page);
- await dialog.getByRole('button',{name:'Open the workspace'}).click();
- await expect(dialog.getByRole('alert')).toHaveText('Your answer wasn’t saved. Try again.');
+ await dialog.getByRole('button',{name:'Continue'}).click();
+ await expect(dialog.getByRole('alert')).toHaveText('Answer not saved. Try again.');
  // A leave would begin as the answer's failure is drawn: once every request the press began has ended and two frames
  // were drawn, none began.
  await requests.quiet('the failed answer');
@@ -382,7 +384,7 @@ for(const motion of ['no-preference','reduce'] as const) test(`the saved answer 
  const landing=new URL(page.url()).pathname;
 
  localQuery(`update public.companies set work_mode=null where slug='${slug}' returning id`,baseURL);
- await dialog.getByRole('button',{name:'Open the workspace'}).click();
+ await dialog.getByRole('button',{name:'Continue'}).click();
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}`));
  await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();
  await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -2,6 +2,8 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { supabaseConfig } from './lib/supabase-config';
 import { personAction } from './lib/person-use.mjs';
+import { tokenClaims } from './lib/session-token.mjs';
+import { drawnForHeader, drawnForAnother } from './lib/drawn-for.mjs';
 
 export async function proxy(request: NextRequest) {
   // An Outside assistant's client reads the protected resource metadata at RFC 9728's well-known path (#2134, ADR 0051).
@@ -34,6 +36,10 @@ export async function proxy(request: NextRequest) {
   // second check here was a round to the auth server in series before each of them, the longest wait of a Member's page
   // under load. Nothing here trusts the session: the mark below is the database's, which checks its token.
   const { data: { session } } = await client.auth.getSession();
+  // A page left open for one person, on a browser where another has signed in since, writes nothing in the other's name
+  // (app/session-lost.ts): a write says whom its page was drawn for, whichever route or server action it is for.
+  if (drawnForAnother({ method: request.method, drawnFor: request.headers.get(drawnForHeader), signedIn: tokenClaims(session?.access_token)?.sub }))
+    return NextResponse.json({ error: 'sessionOther' }, { status: 409, headers: { 'Cache-Control': 'no-store' } });
   // A signed-in person's own action marks the install used, so an automatic update waits for a quiet hour (#2889, ADR
   // 0020); the database moves the time at most once a minute. A tab left open that only polls is not use. A mark that
   // fails is not the person's problem: the request goes on.
@@ -45,5 +51,5 @@ export const config = {
   // The manifest, like the mark, is fetched with no cookies, so it skips the session refresh (#453). /api/session reads the
   // session itself, asked again and again just after sign-in (#2438), so it is read there once, not here as well; so does
   // /api/install-use, which marks the install used itself (#2889).
-  matcher: ['/((?!api/health|api/config|api/session|api/install-use|api/client-errors|api/waits|api/plan-board-email|api/plan-board/agent|api/plan-board/member|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  matcher: ['/((?!api/health|api/config|api/session|api/install-use|api/client-errors|api/waits|api/plan-board-email|api/agent-events|api/plan-board/agent|api/plan-board/member|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 };

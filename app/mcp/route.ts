@@ -3,18 +3,18 @@ import { NextRequest } from 'next/server';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
-import { personOf } from '@/lib/cookie-session.mjs';
 import { permitted, routePermission } from '@/lib/route-permissions.mjs';
 import { clientIdOf, outsideAssistantName, publicOrigin, assistantMarkName } from '@/lib/outside-assistant.mjs';
 import { conversationMessagesPage } from '@/lib/conversation-messages';
 import { personConversations } from '@/lib/conversation-list';
 import { sendToEngine, type EngineSend } from '@/lib/conversation-send';
+import { bringBack } from '@/lib/conversation-session-marks';
 import { recordTeamChatWriter, sendTeamChat, teamChatPage } from '@/lib/team-chat';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { readAgentAbouts } from '@/lib/agent-about.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { i18n } from '@/lib/i18n.mjs';
-import { agentNotPicked, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
+import { agentNotPicked, assistantPerson, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
 import { registerTurnTools, withFileAddresses } from '@/lib/outside-assistant-turn-tools';
 import { registerCardTools } from '@/lib/outside-assistant-cards';
 import { registerNoteTools } from '@/lib/outside-assistant-notes';
@@ -39,7 +39,9 @@ export const DELETE = handle;
 async function handle(request: NextRequest) {
  const token = bearer(request);
  if (!token) return challenge(request);
- const signer = await personOf(token);
+ const signer = await assistantPerson(token);
+ // The server's own trouble, never the token's: the client asks again and its person need not sign in again.
+ if (signer === 'unread') return Response.json({ error: 'temporarily_unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
  if (!signer) return challenge(request, true);
  const clientId = clientIdOf(token);
  if (!clientId) return challenge(request, true);
@@ -115,6 +117,8 @@ async function handle(request: NextRequest) {
   if (!via) return failure(assistantUnread);
   const assistant = assistantMarkName(via);
   const sent = await sendToEngine(signer.db, service(), { company: found.company_id, person: signer.person, conversation, agent: picked, message, sendKey: randomUUID(), via: assistant });
+  // Writing in an archived Conversation brings it back (#4217), as the person's own message does.
+  if (sent.state === 'started') void bringBack(signer.db, found.company_id, conversation, signer.person);
   return sent.state === 'started' ? text({ conversation, ...(sent.run ? { run: sent.run } : {}), queued: sent.queued }) : refused(sent);
  });
  server.registerTool('list_conversations', {
@@ -154,7 +158,7 @@ async function handle(request: NextRequest) {
   return failure('The agent engine could not be read. Try again.');
  });
  server.registerTool('read_team_chat', {
-  description: 'Read one page of an Agent\'s Team chat, the chat every Member who may see that Agent reads: newest page first, the last 50 messages when it opens, then the 50 before each offset. A message a Member wrote through an Outside assistant carries `via`, its name. `writing` is true while the Agent is still writing a reply.',
+  description: 'Read one page of an Agent\'s Team chat, the chat every Member who may see that Agent reads: newest page first, the last 50 messages when it opens, then the 50 before each offset. A message a Member wrote through an Outside assistant carries `via`, its name. An Agent\'s message names the files it handed over in `files`, which open on the Team chat\'s page in gtmworks, and in `missed` those it could not attach. `writing` is true while the Agent is still writing a reply.',
   inputSchema: {
    company: z.string().min(1).describe('The Company slug from list_companies.'),
    agent: z.string().min(1).describe('The Agent id from list_agents.'),
@@ -190,6 +194,8 @@ async function handle(request: NextRequest) {
   const sent = await sendTeamChat(signer.db, { company: place.id, agent: picked, person: signer.person, message, sendKey: randomUUID(), via: assistantMarkName(via) });
   if (sent.state === 'notFound') return failure(agentNotPicked);
   if (sent.state === 'notAllowed') return failure(viewerReason);
+  // Its answer lost, the message may be in the chat (#4214): sent again as told, it would be there twice.
+  if (sent.state === 'unresolved') return failure('The message may have been sent already: the agent engine did not answer. Read the team chat before you send it again.');
   if (sent.state !== 'started') return failure('The message could not be sent. The agent engine may be unreachable; try again.');
   // The Member's name over the message is written once the Engine answers its delivery id, after this answer (the browser's
   // route does it in `after`; this server process outlives the request, and the person's client holds its own token). A row

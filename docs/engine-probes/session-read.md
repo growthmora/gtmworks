@@ -38,6 +38,30 @@ The bold cells are the Engine's read going wrong: into the sub-agent's rows (#34
 #3447), or, worse because nothing tells, to an older session of the lineage when the newest child is an empty sub-agent's
 (the sibling and hop cases; a read across two pages then joins two sessions' rows). The plugin's column is the fix.
 
+**Which row holds a message now (#4477).** The socket names a person's message by its row number alone
+(`prompt.submit`'s `user_row_id`), and the Engine can write a session's rows again in the middle of a Turn:
+`replace_messages` with `archive_dropped` (`hermes_state_messages.py`) leaves the old rows, `active = 0`, and inserts each
+message again under a new number with the same `message_uid` and time. So `GET
+/api/plugins/gtmworks/session-rows?profile=&session=&row=` answers, for each row asked, its `message_uid` and the active row
+of the session that has it (null when a cut took the message). Read in code on the pinned Engine, not measured: the column,
+its index and `replace_messages`; the plugin's own test runs the read on a store of that shape
+(`tests/plugin-session-reads.test.mjs`).
+
+**Which Conversations ended with a question (#4434).** The side panel asks the same walk for one row a session: the
+newest message of the Agent's where the next Turn would be written, whether it ends with a question mark, and whether the
+person wrote after it (`POST /api/plugins/gtmworks/session-words`, `session_reads.py` `last_words`). Measured on 2026-12-23
+on the same image: twenty sessions, one of 1,501 messages, take a median of 10.0 ms and at most 16.2 ms over HTTP in 50
+reads. SQLite reads it by the Engine's index on `(session_id, id)`, with no scan and no sort. The read writes nothing: the
+store's mark, which the session list gives, is the same after it.
+
+**One message, however long ago it was written (#4414).** A file a message names is opened from the message, which gtmworks
+names by a number (the start of its uid's SHA-1) or, for a reaction, by its row. The plugin answers the messages a page
+shows that have it, each with how many are newer (`GET /api/plugins/gtmworks/session-message?profile=&session=&message=&below=`,
+or `&row=`; `session_reads.py` `find`), read through the Engine's own `get_messages`, so what a page shows once is found once,
+in its place. Measured on 2026-12-23 on the same image against the pages the plugin serves: a session of 10,000 messages, one
+compressed after 3,000 whose tail its child holds too, and the nested, sibling and squeezed cases, each message picked across
+the whole session. The oldest of 10,000 takes a median of 205 ms over HTTP, and one before the compression 70 ms.
+
 What the probe does not see: every session here starts at its own second, so a change to how the Engine orders two
 children that start at the same time (its tie-break) would pass unseen while the plugin keeps the old order; and the
 sibling and hop cases stand for every layout of an empty sub-agent's row, not each one. The `alone` control is read
@@ -48,7 +72,9 @@ compression chain's step, holding one `ORDER BY`, before which the condition is 
 holds another number), `_CHAIN_CAP`, `hermes_state_common._sql_json_extract`, `_legacy_reset_child_sql` and
 `_RESET_END_REASONS_SQL` (the child step of `resolve_resume_session_id`, written out in the plugin as the Engine writes
 it), `SessionDB.get_session`, `_read_ctx` and `get_messages(..., latest=True, include_compacted=, include_ancestors=True)`,
-and the route module's `_with_db`, `_project_for_display`, `_history_profile_home` and `_serving_profile`.
+for the question, the `messages` columns `role`, `content`, `active`, `display_kind` and the index
+`idx_messages_session_id`, and `SessionDB._decode_content`; for one message, `SessionDB._resume_lineage_ids` and the
+`messages` columns `message_uid`, `active` and `compacted`; and the route module's `_with_db`, `_project_for_display`, `_history_profile_home` and `_serving_profile`.
 
 Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). On a rootless Docker run it as
 `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/session-read/run.sh`.
@@ -84,4 +110,30 @@ Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). 
 7.3 squeezed: the plugin's two pages are the Engine's first read, row for row, in order: true (100 rows; a sub-agent's row among them: false)
 8 alone: the plugin's first page and the Engine's, every field of every row, equal: true
 9 a session the store does not hold, on the plugin's route: 404 {"detail":"Session not found"}
+10 english: it ended with a question nobody answered: true
+10 arabic: it ended with a question nobody answered: true
+10 bold: it ended with a question nobody answered: true
+10 bracket: it ended with a question nobody answered: true
+10 parts: it ended with a question nobody answered: true
+10 said: it ended with a question nobody answered: false
+10 answered: it ended with a question nobody answered: false
+10 noted: it ended with a question nobody answered: true
+10 silent: it ended with a question nobody answered: false
+10 long: it ended with a question nobody answered: true
+10 carried: it ended with a question nobody answered: true
+10 helped: it ended with a question nobody answered: false
+11 a session the store does not hold is told of: false
+12 the store is as it was before the read, by the mark the session list gives it: true
+13 how SQLite reads the last words: SEARCH m USING INDEX idx_messages_session_id (session_id=?); CORRELATED SCALAR SUBQUERY 1; SEARCH later USING INDEX idx_messages_session_id (session_id=? AND id>?)
+time the read of 20 sessions over HTTP, one of 1,501 messages, 50 times: median 10.0 ms, slowest 16.2 ms
+14 find-long: 10000 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
+14 find-carried: 3003 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
+14 nested: 98 messages; each of 8, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
+14 sibling: 98 messages; each of 8, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
+14 squeezed: 121 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
+15 a number no message has: []
+15 a session the store does not hold: 404 {"detail":"Session not found"}
+15 no message named, and one named twice: 422, 422
+time the oldest of 10,000, found over HTTP, 15 times: median 205 ms, slowest 278 ms
+time one before a compression of 3,000, found over HTTP, 15 times: median 70 ms, slowest 104 ms
 ```

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(36);
 -- #124. RS Learning (1): Lead on the Company's own profile through its bundled Connection, the Writer on its own Agent
 -- profile, and the Company's shared space. R&S Consultations (2), where the Manager (2) is no member, has the same.
 -- The Contributor (5) of RS Learning is made a removed Owner. Only an active Owner records a key change, once, by the
@@ -61,6 +61,13 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004'
 select throws_ok($$select public.record_provider_key_change('10000000-0000-0000-0000-000000000001','openrouter',true)$$,'42501','keyNotAllowed','a Viewer cannot set a key');
 select throws_ok($$select public.record_provider_key_change('10000000-0000-0000-0000-000000000001','openrouter',false)$$,'42501','keyNotAllowed','a Viewer cannot remove a key');
 select is((select count(*)::int from public.company_key_profiles('10000000-0000-0000-0000-000000000001')),3,'a Viewer still reads which profiles are the Company''s');
+select is((select jsonb_agg(jsonb_build_array(kind,agent,name)) from public.company_key_profiles('10000000-0000-0000-0000-000000000001')),
+ jsonb_build_array(jsonb_build_array('space',null,null),jsonb_build_array('company','e1260000-0000-0000-0000-000000000011','Lead'),jsonb_build_array('agent',null,null)),
+ 'and is named only an Agent they see: the main one, never one hidden from them');
+reset role;
+insert into public.member_agent_access(company_id,person_id,agent_id) values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','e1260000-0000-0000-0000-000000000021');
+set local role authenticated;
+select is((select name from public.company_key_profiles('10000000-0000-0000-0000-000000000001') where kind='agent'),'Writer','one shown to them since is named');
 select is((select count(*)::int from public.company_key_unfinished_profiles('10000000-0000-0000-0000-000000000001')),0,'only the Owner reads what a change missed');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 select throws_ok($$select public.record_provider_key_change('10000000-0000-0000-0000-000000000001','openrouter',true)$$,'42501','keyNotAllowed','a removed Owner cannot set a key');

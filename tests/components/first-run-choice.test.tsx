@@ -19,7 +19,7 @@ const finish = vi.fn<(state: FirstRunState, form: FormData) => Promise<FirstRunS
 afterEach(() => { vi.useRealTimers(); finish.mockReset(); finish.mockResolvedValue({}); push.mockReset(); vi.unstubAllGlobals(); agentsRead(['f0000000-0000-0000-0000-000000000090']); });
 
 const show = () => render(<>
- <FirstRunChoice slug="acme-abcd1234" company="10000000-0000-0000-0000-000000000090" companyName="Acme" personName="Omar"
+ <FirstRunChoice slug="acme-abcd1234" company="10000000-0000-0000-0000-000000000090" personName="Omar"
   lead={{ id: 'f0000000-0000-0000-0000-000000000090', name: 'Lead' }} brand={<>gtm<span>works</span></>} mark={<span/>} finish={finish}/>
 </>);
 const fields = () => [...document.querySelectorAll<HTMLInputElement>('.fr-row input[type=text]')];
@@ -34,26 +34,27 @@ const showStepTwo = async (screen: Awaited<ReturnType<typeof show>>) => {
 // #3173: a name saved for the main Agent at Settings' own address shows in the first-run choice at once.
 test('a name saved in this tab shows in the first-run choice at once', async () => {
  const screen = await show();
- expect(screen.container.textContent).toContain('you start with Lead alone');
+ expect(screen.container.textContent).toContain('You start with Lead,');
  agentRenamed('f0000000-0000-0000-0000-000000000090', 'Chief');
- await expect.poll(() => screen.container.textContent).toContain('you start with Chief alone');
- await expect.poll(() => screen.container.textContent).toContain('Just you and Chief');
+ await expect.poll(() => screen.container.textContent).toContain('You start with Chief,');
  expect(screen.container.textContent).not.toContain('Lead');
 });
 
-test('"With a team" turns the button into Continue, which opens step two with the focus in the first name field; Back and Escape return to the question with the team chosen and nothing made', async () => {
+test('"With a team" and Continue open step two with the focus in the first name field; Back and Escape return to the question with the team chosen and nothing made', async () => {
  const screen = await show();
- expect(screen.getByRole('button', { name: 'Open the workspace' }).element()).toBeDisabled();
+ expect(screen.getByRole('button', { name: 'Continue' }).element()).toBeDisabled();
  await screen.getByRole('radio', { name: 'With a team' }).click();
  const go = screen.getByRole('button', { name: 'Continue' });
  expect(go.element()).toBeEnabled();
  await go.click();
  expect(screen.getByRole('dialog', { name: 'Who’s on your team?' }).element()).toBeVisible();
- expect(document.querySelector('.fr__eyebrow')?.textContent).toBe('With a team · Step 2 of 2');
  expect(fields()).toHaveLength(1);
  await expect.poll(() => document.activeElement).toBe(fields()[0]);
  expect(roles()[0].value).toBe('contributor');
- expect(document.querySelector('.fr-roles')?.textContent).toContain('ManagerChooses the agents for each member');
+ expect(screen.getByText('Managers choose each Member’s Agents, write and approve. Contributors write with the Agents chosen for them. Viewers only read.').element()).toBeVisible();
+ // No name, no link to make: Skip is the way on.
+ expect(screen.getByRole('button', { name: 'Make invite links' }).element()).toBeDisabled();
+ expect(screen.getByRole('button', { name: 'Skip' }).element()).toBeEnabled();
  expect(finish).not.toHaveBeenCalled();
 
  await screen.getByRole('button', { name: 'Back' }).click();
@@ -72,8 +73,8 @@ test('"With a team" turns the button into Continue, which opens step two with th
 test('picking "Alone" opens the workspace as one step, sending alone and no row', async () => {
  const screen = await show();
  await screen.getByRole('radio', { name: 'Alone' }).click();
- expect(screen.getByRole('button', { name: 'Open the workspace' }).element()).toBeEnabled();
- await screen.getByRole('button', { name: 'Open the workspace' }).click();
+ expect(screen.getByRole('button', { name: 'Continue' }).element()).toBeEnabled();
+ await screen.getByRole('button', { name: 'Continue' }).click();
  await expect.poll(() => finish.mock.calls.length).toBe(1);
  const form = finish.mock.calls[0][1];
  expect(form.get('choice')).toBe('alone');
@@ -85,7 +86,7 @@ test('picking "Alone" opens the workspace as one step, sending alone and no row'
 // button disabled, and picking it again changed nothing (scripts/cloud-verify.mjs).
 test('"Alone" picked on the server-drawn question before the page hydrates is kept, and opens the workspace', async () => {
  const question = <>
-  <FirstRunChoice slug="acme-abcd1234" company="10000000-0000-0000-0000-000000000090" companyName="Acme" personName="Omar"
+  <FirstRunChoice slug="acme-abcd1234" company="10000000-0000-0000-0000-000000000090" personName="Omar"
    lead={{ id: 'f0000000-0000-0000-0000-000000000090', name: 'Lead' }} brand={<>gtm<span>works</span></>} mark={<span/>} finish={finish}/>
  </>;
  const host = document.body.appendChild(document.createElement('div'));
@@ -102,11 +103,11 @@ test('"Alone" picked on the server-drawn question before the page hydrates is ke
  } finally { act(() => root.unmount()); host.remove(); }
 });
 
-test('"Add a member" adds a focused row that starts as Contributor; a row can be removed only while there is more than one', async () => {
+test('"Add member" adds a focused row that starts as Contributor; a row can be removed only while there is more than one', async () => {
  const screen = await show();
  await showStepTwo(screen);
  expect(removeButtons()).toHaveLength(0);
- await screen.getByRole('button', { name: 'Add a member' }).click();
+ await screen.getByRole('button', { name: 'Add member' }).click();
  expect(fields()).toHaveLength(2);
  expect(roles().map(select => select.value)).toEqual(['contributor', 'contributor']);
  await expect.poll(() => document.activeElement).toBe(fields()[1]);
@@ -119,13 +120,13 @@ test('"Add a member" adds a focused row that starts as Contributor; a row can be
 test('only rows with a name are sent, trimmed, with their Roles; an empty row is ignored', async () => {
  const screen = await show();
  await showStepTwo(screen);
- await screen.getByRole('button', { name: 'Add a member' }).click();
- await screen.getByRole('button', { name: 'Add a member' }).click();
+ await screen.getByRole('button', { name: 'Add member' }).click();
+ await screen.getByRole('button', { name: 'Add member' }).click();
  await userEvent.type(fields()[0], '  Nour Salah ');
  await userEvent.selectOptions(roles()[0], 'manager');
  await userEvent.type(fields()[2], 'Karim Adel');
  await userEvent.selectOptions(roles()[2], 'viewer');
- await screen.getByRole('button', { name: 'Open the workspace' }).click();
+ await screen.getByRole('button', { name: 'Make invite links' }).click();
  await expect.poll(() => finish.mock.calls.length).toBe(1);
  expect(JSON.parse(String(finish.mock.calls[0][1].get('rows')))).toEqual([
   { id: 0, label: 'Nour Salah', role: 'manager' },
@@ -134,8 +135,8 @@ test('only rows with a name are sent, trimmed, with their Roles; an empty row is
 });
 
 // #953: the links are made by the action and shown once, each in full with a copy button; the question stays until the
-// Owner has copied them and presses "Open the workspace".
-test('the made Invite links are shown once to copy, and the question leaves only when the Owner opens the workspace', async () => {
+// Owner has copied them and presses "Done".
+test('the made Invite links are shown once to copy, and the question leaves only when the Owner presses Done', async () => {
  const copied: string[] = [];
  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (text: string) => { copied.push(text); } } });
  const links = [{ label: 'Nour Salah', link: `http://127.0.0.1:3000/join#code=${'a'.repeat(64)}` }, { label: 'Karim Adel', link: `http://127.0.0.1:3000/join#code=${'b'.repeat(64)}` }];
@@ -143,18 +144,18 @@ test('the made Invite links are shown once to copy, and the question leaves only
  const screen = await show();
  await showStepTwo(screen);
  await userEvent.type(fields()[0], 'Nour Salah');
- await screen.getByRole('button', { name: 'Open the workspace' }).click();
+ await screen.getByRole('button', { name: 'Make invite links' }).click();
  await expect.element(screen.getByRole('dialog', { name: 'Your invite links' })).toBeVisible();
- const linkFields = [...document.querySelectorAll<HTMLInputElement>('.fr-row input[type=text]')];
+ const linkFields = [...document.querySelectorAll<HTMLInputElement>('.fr-link input')];
  expect(linkFields.map(field => field.value)).toEqual(links.map(link => link.link));
  expect(linkFields.every(field => field.readOnly)).toBe(true);
  await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toBeVisible();
- await screen.getByRole('button', { name: 'Copy the link' }).first().click();
+ await screen.getByRole('button', { name: 'Copy link' }).first().click();
  expect(copied).toEqual([links[0].link]);
  await expect.element(screen.getByRole('button', { name: 'Copied' })).toBeVisible();
  // Nothing has navigated: the links are the point of the step.
  fakeClock();
- (screen.getByRole('button', { name: 'Open the workspace' }).element() as HTMLButtonElement).click();
+ (screen.getByRole('button', { name: 'Done' }).element() as HTMLButtonElement).click();
  await untilDrawn(() => !!document.querySelector('.fr')?.classList.contains('is-closing'), 'the leave');
  expect(push).not.toHaveBeenCalled();
  await vi.advanceTimersByTimeAsync(190);
@@ -184,7 +185,7 @@ test('a saved answer leaves with the exit, then opens the Conversation the serve
  await screen.getByRole('radio', { name: 'Alone' }).click();
  // The leave is timed on a fake clock (#501), and pressed in the page so no driver round trip runs inside it.
  fakeClock();
- (screen.getByRole('button', { name: 'Open the workspace' }).element() as HTMLButtonElement).click();
+ (screen.getByRole('button', { name: 'Continue' }).element() as HTMLButtonElement).click();
  await untilDrawn(() => !!document.querySelector('.fr')?.classList.contains('is-closing'), 'the leave');
  await vi.advanceTimersByTimeAsync(189);
  expect(document.querySelector<HTMLElement>('.fr-root')?.hidden).toBe(false);
@@ -199,7 +200,7 @@ test('a save that fails keeps the question with its error and never leaves', asy
  finish.mockResolvedValue({ error: 'firstRunFailed' });
  const screen = await show();
  await screen.getByRole('radio', { name: 'Alone' }).click();
- await screen.getByRole('button', { name: 'Open the workspace' }).click();
+ await screen.getByRole('button', { name: 'Continue' }).click();
  await expect.element(screen.getByRole('alert')).toBeVisible();
  await new Promise(resolve => setTimeout(resolve, 250));
  expect(document.querySelector('.fr.is-closing')).toBeNull();
@@ -211,14 +212,14 @@ test('a save that fails keeps the question with its error and never leaves', asy
 // only then gives the workspace back.
 test('an answer whose save draws the layout again without the question still opens the Conversation, then frees the workspace', async () => {
  finish.mockResolvedValue({ opened: '/c/acme-abcd1234/conversations/c1' });
- const question = <FirstRunChoice slug="acme-abcd1234" company="10000000-0000-0000-0000-000000000090" companyName="Acme" personName="Omar"
+ const question = <FirstRunChoice slug="acme-abcd1234" company="10000000-0000-0000-0000-000000000090" personName="Omar"
   lead={{ id: 'f0000000-0000-0000-0000-000000000090', name: 'Lead' }} brand={<>gtm<span>works</span></>} mark={<span/>} finish={finish}/>;
  const gate = (asked: boolean) => <><FirstRunGate question={asked ? question : null}><main data-testid="workspace">Workspace</main></FirstRunGate></>;
  const screen = await render(gate(true));
  const workspace = () => document.querySelector('[data-testid="workspace"]')!.parentElement!;
  expect(workspace().inert).toBe(true);
  await screen.getByRole('radio', { name: 'Alone' }).click();
- await screen.getByRole('button', { name: 'Open the workspace' }).click();
+ await screen.getByRole('button', { name: 'Continue' }).click();
  await expect.poll(() => finish.mock.calls.length).toBe(1);
  // The layout is drawn again as the answer is saved: the Shell no longer asks.
  await screen.rerender(gate(false));
@@ -235,11 +236,11 @@ test('a save that fails after the links were made keeps them on screen, and the 
  const screen = await show();
  await showStepTwo(screen);
  await userEvent.type(fields()[0], 'Nour Salah');
- await screen.getByRole('button', { name: 'Open the workspace' }).click();
+ await screen.getByRole('button', { name: 'Make invite links' }).click();
  await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(links[0].link);
- await expect.element(screen.getByRole('alert')).toHaveTextContent('Your answer wasn’t saved. Try again.');
- await expect.element(screen.getByRole('button', { name: 'Copy the link' })).toBeVisible();
- await screen.getByRole('button', { name: 'Open the workspace' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Answer not saved. Try again.');
+ await expect.element(screen.getByRole('button', { name: 'Copy link' })).toBeVisible();
+ await screen.getByRole('button', { name: 'Done' }).click();
  await expect.poll(() => finish.mock.calls.length).toBe(2);
  const form = finish.mock.calls[1][1];
  expect(form.get('choice')).toBe('save');

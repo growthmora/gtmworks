@@ -56,7 +56,10 @@ mark. The plugin (`lib/engine/gtmworks-plugin/stops.py`) sets `display_metadata`
 Turn's own closing row (the last row before the next person's message after the row of the message the Turn answered,
 which gtmworks was told at its send; the session's newest row when it was not), only when it is a bare `failed_turn`
 boundary, in the store's own write transaction
-(`SessionDB._execute_write`, as `set_message_reaction` writes a reaction into the same column). `lib/stopped-turn.ts`
+(`SessionDB._execute_write`, as `set_message_reaction` writes a reaction into the same column). The Engine may have
+written the session's rows again since the send, each message on a new row with the same `message_uid`
+(`session-read.md`): the plugin reads the message's row by its uid first, and passes over the Engine's own `user` notes
+(#4477). `lib/stopped-turn.ts`
 then reads a marked boundary as a stop, and a bare one as a Turn that did not finish, with Try again. A read of the
 Conversation's session waits, at most 3 s, for a mark still on its way (`lib/engine/turns/read.mjs` `stopMarked`), so the
 read that follows the Turn's end draws it stopped. A mark the plugin could not write leaves the bare row, drawn as did

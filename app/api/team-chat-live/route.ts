@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { agentEngine } from '@/lib/engine/handle.mjs';
-import { routeAllowed, routePermission } from '@/lib/route-permissions.mjs';
+import { routePermission } from '@/lib/route-permissions.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { sessionEnded } from '@/lib/cookie-session.mjs';
 import { withBeat, type LiveBeat } from '@/lib/live-beat.mjs';
 import { teamChatLines, whileAllowed } from '@/lib/team-chat-live.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
@@ -24,11 +25,14 @@ const line=(value:object)=>encoder.encode(`${JSON.stringify(value)}\n`);
 export async function GET(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return refuse('teamChatNotFound',401);
+  if(!user) return refuse('signedOut',401);
   const params=request.nextUrl.searchParams;
   const company=params.get('company'); const agent=params.get('agent');
   if(!isUuid(company)||!isUuid(agent)) return refuse('teamChatFailed',400);
-  if(!await routeAllowed(db,'app/api/team-chat-live/route.ts','GET',company,user.id)) return refuse('teamChatNotAllowed',403);
+  // Signed out, refused and could not be checked are three answers (#4225): a Role that could not be read refuses nobody.
+  const allowed=await routePermission(db,'app/api/team-chat-live/route.ts','GET',company,user.id);
+  if(allowed==='failed') return refuse('teamChatUnread',503);
+  if(allowed!=='allowed') return refuse('teamChatNotAllowed',403);
   // Only an Agent the reader is shown, of their own Company: its profile is the one the watch attaches to.
   const target=await agentEngine(db,{company,agent});
   if(target.state==='missing'||target.state==='profileMissing'||target.state==='invalid') return refuse('teamChatNotFound',404);
@@ -49,6 +53,8 @@ export async function GET(request:NextRequest) {
    // The reader's access is read again while the stream stays open, with the checks that admitted it: a Member removed from
    // the Company, or an Agent no longer shown to them, is let go with their reader on the watch (#2691).
    const allowed=async()=>{
+    // One signed out since, in another tab or on every device, reads no more though the token is still taken.
+    if(await sessionEnded(db,user.id)) return false;
     // Only a refusal ends the reader: a read that failed (the database did not answer) keeps it until the next check.
     if(await routePermission(db,'app/api/team-chat-live/route.ts','GET',company,user.id)==='refused') return false;
     const again=await agentEngine(db,{company,agent});

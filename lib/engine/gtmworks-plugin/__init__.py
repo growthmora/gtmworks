@@ -35,7 +35,9 @@ reads it through the same route and writes the Activity log entry with the Admin
 Hermes's own ``connections`` tool (#1133) is on for every Agent, and is gtmworks's in two ways: a ``pre_tool_call`` hook
 refuses whatever reaches the Nous portal, whoever asks (#1361), and the sign-in of an App on the Apps screen in a
 session no Administrator asked in, with the Apps screen's own words; a ``post_tool_call`` hook keeps the port of each
-sign-in it left waiting, so the person's way back finishes it (connections.py).
+sign-in it left waiting, so the person's way back finishes it (connections.py). An App signed in once for several Agents
+(#4449) is one sign-in their profiles link to: a picked Agent whose profile has files of its own again, after a sign-in
+here or one nobody finished, has its links back before its next turn calls a tool (app_sign_ins.py).
 
 A ZIP a person attached to a private Conversation's message (#3534) is read by ``gtmworks_read_zip`` on every profile:
 its plain text, in the Engine where it was staged, for that Turn's session only (zips.py); the work sandbox cannot see
@@ -57,6 +59,10 @@ A Routine's run is given the Skills every session auto-loads, the Company knowle
 Engine leaves out of a Routine's run with no workdir: a section of the prompt renders the Engine's own auto-loaded blocks
 in a ``cron`` session only (#1884, auto_load.py).
 
+A Routine may run only when something is new in an App (#4204): the look is made with no model by gtmworks's own code
+behind Hermes's ``script`` gate (routine_looks.py), and Hermes's scheduling tool is refused a script or a command an Agent
+supplies.
+
 A time zone written for an Agent reaches it with no Engine restart (#1245): the Engine's cached zone is cleared where
 the rule's section is rendered for a new session's system prompt, just before the line that names the zone, and at the
 start of each turn, so the clock a turn's tools read is the one the config holds.
@@ -64,9 +70,11 @@ start of each turn, so the clock a turn's tools read is the one the config holds
 An App added to, removed from or changed for an Agent reaches its open Conversations on their next turn once no other
 turn of the profile is in progress (#2253): the plugin reloads the profile's MCP servers then, an added one connected, a
 changed one restarted with its new definition and a removed one gone, and refreshes its cached sessions, so the
-Conversation's next turn has the App (servers.py). A turn that overlaps another keeps the definition it started with
-until the profile is idle again, as no server another Run is calling is stopped. gtmworks asks for it through the plugin's
-route after every app write, and a server saved again under its own name with a new key (#1108) is one of those changes.
+Conversation's next turn has the App (servers.py). The Team chat, whose servers the Engine keeps from when the chat was
+made, takes its profile's servers of now at the start of each of its turns (#4450). A turn that overlaps another keeps
+the definition it started with until the profile is idle again, as no server another Run is calling is stopped. gtmworks
+asks for it through the plugin's route after every app write, and a server saved again under its own name with a new key
+(#1108) is one of those changes.
 
 What it leans on: the session comes from the documented ``session_id`` the dispatcher passes a handler; making a profile
 comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md; the profile's model is
@@ -85,7 +93,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routines, saves, servers, teamchat, zips
+from . import acts, ad_spend, app_sign_ins, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routine_looks, routines, sales, saves, servers, teamchat, webhooks, work_faults, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1128,6 +1136,10 @@ def remove_agent(args: dict, **kwargs) -> str:
         profiles.delete_profile(found.name, yes=True)
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not remove the Agent ({type(exc).__name__}).")
+    try:
+        app_sign_ins.prune()
+    except Exception:  # noqa: BLE001 - the Agent is gone; the next change of an App's Agents prunes again
+        app_sign_ins.logger.warning("gtmworks: a sign-in with no Agent left was not removed", exc_info=True)
     removals.done(session)
     # The record gtmworks removes the Agent's row and its Conversations from, and writes the Activity log with.
     unlogged = {}
@@ -1184,6 +1196,10 @@ def _turn(kwargs) -> tuple:
 
 
 def _turn_started(**kwargs) -> None:
+    try:
+        app_sign_ins.settle(_home())
+    except Exception:  # noqa: BLE001 - files not linked again are tried at the next turn's start; the Agent has its own
+        app_sign_ins.logger.warning("gtmworks: an App's sign-in was not shared again", exc_info=True)
     servers.turn_started(_home(), _turn(kwargs))
 
 
@@ -1197,7 +1213,14 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     screen starts only where an Administrator asked for it (#1133): in a session marked as an Owner's, the way the make
     tool is allowed (marks.read). Anywhere else — a Team chat, a Routine or a board worker, where no one person can finish
     the sign-in, and a Member who is not an Administrator — it is refused with the words the Apps screen uses, so the
-    Agent says why plainly."""
+    Agent says why plainly. Hermes's scheduling tool is refused a script, a command or a folder of the Engine's, whoever
+    asks (#4204, routine_looks.refusal)."""
+    if tool_name == routine_looks.SCHEDULER:
+        try:
+            refused = routine_looks.refusal(args)
+        except Exception:  # noqa: BLE001 - a call that cannot be read is refused: the Engine goes on after a hook's fault
+            refused = routine_looks.NO_SCRIPT
+        return {"action": "block", "message": refused} if refused else None
     if tool_name != HANDLED_TOOL:
         return None
     try:
@@ -1281,8 +1304,16 @@ def register(ctx) -> None:
     # Any Agent's images may fall back to Gemini when OpenAI is out, under the Company's monthly cap (#3697,
     # image_fallback.py): the image backend `codex-gemini`, which a profile's `image_gen.provider` may name.
     image_fallback.register(ctx)
+    # An outside system's event is told to its Run whole and in its own letters (#4203, webhooks.py).
+    ctx.register_hook("pre_gateway_dispatch", lambda event=None, **_kwargs: webhooks.whole(event))
     # What the Company's ad accounts spent, read from its Meta Ads app with no model for the Numbers page (#4198).
     ad_spend.register(ctx)
+    # Its leads, sales and revenue, read the same way from its Odoo app (#4199).
+    sales.register(ctx)
+    # A Routine that runs only when something is new in an App (#4204): the look made with no model, before Hermes's gate.
+    routine_looks.register(ctx)
+    # What stands failed in the Agents' work, for the Administrators' alerts (#4440): Apps, Routines, outside requests.
+    work_faults.register(ctx)
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
         section(TEAM_SECTION, lambda _info: TEAM_RULE, TEAM_RULE)

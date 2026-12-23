@@ -294,7 +294,9 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  // /retry runs the last message again, as Regenerate does: the Engine holds no second copy of it.
  const asked=await sentToEngine(conversation);
  await run(page,'/retry');
- await expect.poll(()=>running(conversation),{timeout:20000}).toBe(true);
+ // With no Turn begun, what the page answered instead says why (#4413).
+ const answered=async()=>`no Turn; under /retry: ${JSON.stringify(await noteOf(page,'/retry').allTextContents())}, in the box: ${JSON.stringify(await box(page).inputValue())}, said: ${JSON.stringify(await page.locator('.toast, .composer-error, [data-outcome]').allTextContents())}`;
+ await expect.poll(async()=>await running(conversation)?'a Turn':await answered(),{timeout:20000}).toBe('a Turn');
  expect(await sentToEngine(conversation)).toEqual(asked);
  await release(conversation);
  await expect(replies(page).filter({hasText:'Headline written.'})).toHaveCount(1,{timeout:20000});
@@ -365,18 +367,21 @@ test('after /undo, scrolling back while the cut is still being read skips no row
 
 test('after /undo whose read failed, a scroll back reads the newest page again, then the page before it (#1930)',async({page})=>{
  test.setTimeout(150000);
- // The cut's own read fails: the page before the cut stays drawn, and the cut stays owed.
- let failNewest=false; const reads:string[]=[];
+ // The cut's own read fails: the page before the cut stays drawn, and the cut stays owed. So does every read of the newest
+ // page until that was looked at: the page asks again by itself a few seconds later, and on a busy machine that read
+ // would land first.
+ let failNewest=false; let failed=0; const reads:string[]=[];
  const {drawn,scrollBack}=await scrolledBack(page,async offset=>{
   reads.push(offset);
-  if(offset==='0'&&failNewest) { failNewest=false; return 'fail'; }
+  if(offset==='0'&&failNewest) { failed++; return 'fail'; }
   return 'go';
  });
  failNewest=true; reads.length=0;
  await run(page,'/undo');
  await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
- await expect.poll(()=>failNewest,{timeout:20000}).toBe(false);
+ await expect.poll(()=>failed,{timeout:20000}).toBeGreaterThan(0);
  await expect(drawn.getByText('Message 101',{exact:true})).toBeVisible();
+ failNewest=false;
  // A scroll with nothing being read reads the newest page itself, and then the older page from that page's cursor.
  await scrollBack();
  await contiguous(drawn);

@@ -5,6 +5,7 @@ import { postMessageAnswer } from '@/app/conversation-composer';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { ConversationMessage } from '@/lib/conversations';
 import { leadingReferences } from '@/lib/reference-text.mjs';
+import { sameMessage } from '@/lib/conversation-same-message.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { useI18n } from '@/lib/i18n-client';
 
@@ -16,18 +17,19 @@ import { useI18n } from '@/lib/i18n-client';
 // the Conversation, and the editor's line says so.
 type Text=(key:string,...values:unknown[])=>string;
 
-/** What a press runs again: the person's message on the Engine's row `row`, with new words for an edit. */
-export type Rerunning={row:number,body?:string};
+/** What a press runs again: the person's message on the Engine's row `row`, known by its `uid` if the Engine writes it on
+ * another row while the press is on its way (#4477), with new words for an edit. */
+export type Rerunning={row:number,uid?:string,body?:string};
 /** The Conversation's acts on a message, as ConversationTurns offers them. */
 export type Rerun={regenerate:(asked:ConversationMessage)=>void,edit:(asked:ConversationMessage,words:string)=>Promise<boolean>};
 /** Typed /retry (#1509): Regenerate on the person's last message, as its button runs it; true once the Engine took it. */
-type Retry=(asked:ConversationMessage)=>Promise<boolean>;
+export type Retry=(asked:ConversationMessage)=>Promise<boolean>;
 
 // The record drawn while a rerun is on its way: the messages after the one run again are gone from the Conversation, and
 // an edited one shows its new words, until a read of the session holds the new row.
 export function drawnRerun(record:ConversationRecord,rerunning:Rerunning|null):ConversationRecord {
  if(!rerunning) return record;
- const at=record.messages.findIndex(message=>message.author==='person'&&message.row===rerunning.row);
+ const at=record.messages.findIndex(message=>message.author==='person'&&sameMessage(message,rerunning));
  if(at<0) return record;
  const kept=record.messages.slice(0,at+1);
  if(rerunning.body!==undefined) kept[at]={...kept[at],body:rerunning.body};
@@ -44,16 +46,17 @@ export function drawnRerun(record:ConversationRecord,rerunning:Rerunning|null):C
 export function useRerun({company,conversation,messages,follow,refresh,failed,cut}:{company:string,conversation:string,messages:ConversationMessage[]|undefined,follow:(turn?:string)=>void,refresh:()=>void,failed:(error:string)=>void,cut:()=>void}) {
  const [pressed,setRerunning]=useState<Rerunning|null>(null);
  const keys=useRef(new Map<string,string>());
- // Once a read of the session no longer holds that row the cut drawn here is the session's own: the Engine wrote the
- // message on a new row, and no read holds the old one again.
- const rerunning=pressed&&messages&&!messages.some(message=>message.author==='person'&&message.row===pressed.row)?null:pressed;
+ // Once a read of the session no longer holds that message the cut drawn here is the session's own: the Engine wrote the
+ // words as a new message, and no read holds the old one again.
+ const rerunning=pressed&&messages&&!messages.some(message=>message.author==='person'&&sameMessage(message,pressed))?null:pressed;
  const run=async(asked:ConversationMessage,words?:string)=>{
   if(asked.row===undefined||rerunning) return false;
-  const id=`${asked.row}:${words??''}`;
+  const named={row:asked.row,...(asked.uid?{uid:asked.uid}:{})};
+  const id=`${asked.uid??asked.row}:${words??''}`;
   const sendKey=keys.current.get(id)??crypto.randomUUID(); keys.current.set(id,sendKey);
   // The cut is drawn at once; an edit's words only once the Engine took them: a message is drawn by its words
   // (turns.tsx), so new words drawn while the editor is open would draw it again with the old ones.
-  setRerunning({row:asked.row});
+  setRerunning(named);
   const {failure,answer}=await postMessageAnswer({company,conversation,intent:words===undefined?'regenerate':'edit',row:asked.row,sendKey,...(words!==undefined?{message:words}:{})});
   if(failure||(answer as {state?:string}|null)?.state==='nothing') {
    setRerunning(null);
@@ -64,7 +67,7 @@ export function useRerun({company,conversation,messages,follow,refresh,failed,cu
   keys.current.delete(id);
   if(words!==undefined) {
    const references=asked.body.slice(0,asked.body.length-leadingReferences(asked.body).words.length).trim();
-   setRerunning({row:asked.row,body:references?`${references} ${words.trim()}`:words});
+   setRerunning({...named,body:references?`${references} ${words.trim()}`:words});
   }
   // The Turn the Engine started is followed by its name (#1511), so one that fails at once is told by its own end.
   // The cut starts a new generation of reads (#1914), as /undo's does: a read asked before it is dropped, and the cut's

@@ -6,7 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import type { RunStepCard, RunStepRoutine, RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
 import { appByKey } from '@/lib/app-catalogue.mjs';
-import { appsChanged, useAppsChanges } from '@/app/company-apps-read';
+import { appsChanged, onForAnother, useAppsChanges, useCompanyApps } from '@/app/company-apps-read';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { showRoutines } from '@/app/details-routines';
 import { formOf, scheduleLabel } from '@/lib/routine-schedule.mjs';
@@ -39,7 +39,7 @@ export function CardLine({slug,card,rise}:{slug:string,card:RunStepCard,rise:str
 }
 
 // Under a reply in which the main Agent gave an Agent an App with a browser sign-in (#1135, spec #1124): the App waits
-// for the Administrator's own sign-in for that Agent, started here with the same sign-in as Settings, Apps and an Agent's
+// for the Administrator to sign that Agent in, started here with the same sign-in as Settings, Apps and an Agent's
 // Connected tools (app/app-sign-in.ts), so the App is connected without leaving the Conversation. /api/company-apps
 // checks the Owner again and logs the connect. Drawn from the step the Engine reported for the call; gtmworks keeps
 // nothing for it, so a reply read again offers it again, and a second sign-in of a connected App only renews it.
@@ -48,6 +48,8 @@ export function CardLine({slug,card,rise}:{slug:string,card:RunStepCard,rise:str
 // says so, and that giving it again is a new connection of the person's own, made on the App's page.
 export function SignInLine({company,signIn,rise}:{company:string,signIn:RunStepSignIn,rise:string}) {
  const {t}=useI18n(); const {cb,c}=useConversationText(); const openSheet=useAppsSheet(); const reader=useAppsReader(company); const changed=useAppsChanges();
+ // Whether another Agent has the App on decides if a press opens a window first (app/app-sign-in.ts); no App is tested for it.
+ const apps=useCompanyApps(reader,{tests:false});
  const [state,setState]=useState<'waiting'|'connecting'|'connected'|'taken'>('waiting'); const [error,setError]=useState('');
  const name=appByKey(signIn.app)?.name??signIn.app;
  useEffect(()=>{
@@ -71,7 +73,7 @@ export function SignInLine({company,signIn,rise}:{company:string,signIn:RunStepS
  const signInNow=async()=>{
   if(state!=='waiting') return;
   setError(''); setState('connecting');
-  const result=await signInToApp({company,agent:signIn.agent.id,app:signIn.app,openApp:key=>openSheet?.(null,key,signIn.agent.id)});
+  const result=await signInToApp({company,agent:signIn.agent.id,app:signIn.app,shared:onForAnother(apps,signIn.app,signIn.agent.id),openApp:key=>openSheet?.(null,key,signIn.agent.id)});
   if('state' in result&&result.state==='connected') { setState('connected'); void appsChanged(reader); return; }
   setState('waiting');
   if('error' in result) setError(result.error);

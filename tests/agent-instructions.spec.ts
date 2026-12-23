@@ -75,3 +75,34 @@ test('a Manager reads the same words with no field, and the server refuses their
  expect(refused.status()).toBe(403);
  expect(fake.settings.profiles.get(profile)?.soul).toBe(saved);
 });
+
+// #4292: two people on the page at once.
+test('instructions someone else saved meanwhile are shown under the person\'s own, and nothing is written over until they save again',async({page})=>{
+ fake.settings.profiles.get(profile)!.soul='You are Lead.\n';
+ await agentPage('omar@example.com',page);
+ const field=page.locator('#set-instr'), bar=page.locator('#dp-savebar'), save=page.getByRole('button',{name:'Save',exact:true});
+ await expect(field).toHaveValue('You are Lead.');
+ await expect(async()=>{ await field.fill('You are Lead. Mine.'); await expect(bar).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ fake.settings.profiles.get(profile)!.soul='You are Lead. Theirs.\n';
+ await save.click();
+ await expect(page.locator('#set-instr-now')).toContainText('You are Lead. Theirs.');
+ await expect(field).toHaveValue('You are Lead. Mine.');
+ expect(fake.settings.profiles.get(profile)?.soul).toContain('Theirs.');
+ await save.click();
+ await expect(bar).toBeHidden();
+ await expect(page.locator('#set-instr-now')).toHaveCount(0);
+ expect(fake.settings.profiles.get(profile)?.soul).toContain('You are Lead. Mine.');
+});
+
+// #4332: the browser's own way out.
+test('a reload over unsaved instructions is asked about first, and staying keeps them',async({page})=>{
+ fake.settings.profiles.get(profile)!.soul='You are Lead.\n';
+ await agentPage('omar@example.com',page);
+ const field=page.locator('#set-instr'), bar=page.locator('#dp-savebar');
+ await expect(field).toHaveValue('You are Lead.');
+ await expect(async()=>{ await field.fill('You are Lead. A long new text.'); await expect(bar).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ const asked=page.waitForEvent('dialog'); page.once('dialog',dialog=>void dialog.dismiss());
+ await page.evaluate(()=>{ setTimeout(()=>location.reload()); });
+ expect((await asked).type()).toBe('beforeunload');
+ await expect(field).toHaveValue('You are Lead. A long new text.');
+});

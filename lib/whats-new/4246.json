@@ -1,0 +1,8 @@
+{
+ "issue": 4246,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Two administrators can edit an agent's safety lists",
+  "body": "Adding a command an agent must never run, or a site it never opens, dropped the lines another administrator had added since you opened the page. Both people's lines are now kept."
+ }
+}

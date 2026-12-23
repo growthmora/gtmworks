@@ -244,6 +244,13 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([passwordCancelled.act, passwordCancelled.obj], [['logActPasswordLinkCancelled'], 'Nour']);
  assert.deepEqual(i18n().t('logActPasswordLinkCancelled'), 'ended an earlier password link for');
  assert.deepEqual([i18n().t('logActPasswordLinkMade'), i18n().t('logActPasswordLinkUsed')], ['made a password link for', 'set a new password with a password link']);
+ // A Member's Outside assistant an Administrator ended (#2140) names both; one who left by themselves removed nobody.
+ const assistantEnded = describeEntry({ subject: 'member', action: 'assistant_ended', person_id: lead, details: { person_name: 'Nour', assistant: 'Claude', private: 'owners', teller: lead } });
+ assert.deepEqual([assistantEnded.act, assistantEnded.obj, assistantEnded.to], [['logActAssistantEnded'], 'Nour', { text: 'Claude' }]);
+ const left = describeEntry({ subject: 'member', action: 'member_removed', actor_id: lead, person_id: lead, details: { person_name: 'Nour' } });
+ const removedByAnother = describeEntry({ subject: 'member', action: 'member_removed', actor_id: seo, person_id: lead, details: { person_name: 'Nour' } });
+ assert.deepEqual([left.act, left.obj, removedByAnother.act, removedByAnother.obj], [['logActMemberLeft'], undefined, ['logActMemberRemoved'], 'Nour']);
+ assert.deepEqual(['logActAssistantEnded', 'logActMemberLeft'].map(name => i18n().t(name)), ['ended an outside assistant of', 'left the company']);
  const long = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'title', old: 'x'.repeat(200), new: 'y' } });
  assert.equal(long.from.text.length, 80);
  // Every act and value key has words.
@@ -848,6 +855,16 @@ test('a Skill renamed off a reserved name says whose it was, why, and its two na
  assert.deepEqual([spaceRow.act, spaceRow.from, spaceRow.to], [['logActReservedSharedSkillRenamed'], { text: 'task-drafts' }, { text: 'task-drafts-own' }]);
  for (const words of ['logActReservedSkillRenamed', 'logActReservedSharedSkillRenamed']) assert.ok(i18n().t(words, 'Faye').trim() && i18n().t(words, 'Faye') !== words, `${words}`);
  assert.match(i18n('en').t('logActReservedSkillRenamed', 'Faye'), /^renamed a skill of Faye so the company’s shared skill can be used by every agent:$/);
+});
+
+// #4203: an outside system's event that started a Run names the Agent and the webhook it came through.
+test('an event that started a Run says whose Run and through which webhook', () => {
+ const line = describeEntry({ subject: 'agent', action: 'agent_event_run', actor_kind: 'system', actor_id: null, agent_id: 'a-1', details: { webhook: 'new-lead', agent_name: 'Lead' } });
+ assert.deepEqual([line.act, line.obj], [['logActAgentEventRun', { text: 'Lead' }], 'new-lead']);
+ const routine = describeEntry({ subject: 'agent', action: 'agent_event_run', actor_kind: 'system', actor_id: null, agent_id: 'a-1', details: { webhook: 'payment', agent_name: 'Lead', routine: true } });
+ assert.deepEqual([routine.act, routine.obj], [['logActAgentEventRoutine', { text: 'Lead' }], 'payment']);
+ assert.equal(i18n('en').t('logActAgentEventRoutine', 'Lead'), 'passed an outside event to a routine of Lead, through the webhook');
+ assert.equal(i18n('en').t('logActAgentEventRun', 'Lead'), 'started a run of Lead for an outside event, through the webhook');
 });
 
 // #3370: the period is read from the address as calendar days in the reader's zone, and the kind is the acts it holds.

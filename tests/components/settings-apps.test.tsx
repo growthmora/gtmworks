@@ -382,10 +382,10 @@ test('an unchecked app whose install has no OAuth client still offers its retry,
   await expect.element(screen.getByRole('button', { name: 'Reconnect', exact: true })).not.toBeInTheDocument();
 });
 
-test('who gets access: none picked is said and nothing is sent; each picked Agent after the first signs in at its own click', async () => {
+test('who gets access: none picked is said and nothing is sent; one sign-in connects every picked Agent', async () => {
   const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));
-  const sent = answers([200, { url: 'https://auth.gamma.example/a' }], [200, { status: 'connected' }], [200, { url: 'https://auth.gamma.example/b' }], [200, { status: 'connected' }]);
+  const sent = answers([200, { url: 'https://auth.gamma.example/a' }], [200, { status: 'connected', agents: [lead, writer] }]);
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('gamma')} text={text} failed={false}/>);
   const lead_ = screen.getByRole('checkbox', { name: 'Lead' }), writer_ = screen.getByRole('checkbox', { name: 'Writer' });
   await expect.element(lead_).toHaveAttribute('aria-checked', 'true');
@@ -401,12 +401,31 @@ test('who gets access: none picked is said and nothing is sent; each picked Agen
   await writer_.click();
   await expect.element(screen.getByText('Pick at least one agent.')).not.toBeVisible();
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect.element(screen.getByRole('button', { name: 'Connect for Writer' }), { timeout: 8000 }).toBeVisible();
-  expect(redrawn()).toBe(0);
-  await screen.getByRole('button', { name: 'Connect for Writer' }).click();
   await expect.poll(() => redrawn(), { timeout: 8000 }).toBe(1);
-  expect(sent.map(body => [body.agent, body.action])).toEqual([[lead, 'connect'], [lead, 'poll'], [writer, 'connect'], [writer, 'poll']]);
+  expect(sent.map(body => [body.agent, body.action, body.agents])).toEqual([[lead, 'connect', [lead, writer]], [lead, 'poll', undefined]]);
+  expect(window.open).toHaveBeenCalledTimes(1);
   expect(toast.mock.calls).toEqual([['Gamma connected · Lead, Writer']]);
+});
+
+// #4449: an App another Agent is signed in to is given to one more with no vendor window; one is opened only when the
+// vendor no longer takes that sign-in, and a browser that blocks it then opens it first at the next press.
+test('an Agent turned on while another is connected opens no window, and one that is needed after all is opened then', async () => {
+  const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
+  const open = vi.fn<() => typeof opened | null>(() => null);
+  vi.stubGlobal('open', open);
+  const sent = answers([200, { status: 'connected', agents: [writer] }], [200, { url: 'https://auth.klaviyo.example/a' }], [200, { status: 'cancelled' }], [200, { url: 'https://auth.klaviyo.example/b' }], [200, { status: 'connected', agents: [lead, writer] }]);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('klaviyo')} text={text} failed={false}/>);
+  await screen.getByRole('switch', { name: 'Writer' }).click();
+  await expect.poll(() => toast.mock.calls).toEqual([['Writer can use Klaviyo']]);
+  expect(open).not.toHaveBeenCalled();
+  await screen.getByRole('switch', { name: 'Writer' }).click();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(text.popupBlocked);
+  await expect.poll(() => sent.map(body => body.action)).toEqual(['connect', 'connect', 'cancel']);
+  open.mockImplementation(() => opened);
+  await screen.getByRole('switch', { name: 'Writer' }).click();
+  await expect.poll(() => opened.location.href).toBe('https://auth.klaviyo.example/b');
+  await expect.poll(() => toast.mock.calls.length, { timeout: 8000 }).toBe(2);
+  expect(toast.mock.calls[1]).toEqual(['Klaviyo connected · Lead, Writer']);
 });
 
 test('no page of an app names the engine or shows a path', async () => {
@@ -919,35 +938,29 @@ test('a made server off for every Agent still offers Remove', async () => {
 
 // #458: an OAuth add keeps its Agent first until that Agent's sign-in is connected. A failed sign-in leaves it first so
 // the next Add retries it, and the form finishes only when every picked Agent connected.
-test('the own-tool OAuth queue retries a failed Agent first and finishes after every picked Agent', async () => {
-  const polls: Record<string, number> = {};
-  const adds: string[] = [];
+test('the own tool signs in once for every picked Agent, and says a sign-in that did not finish', async () => {
+  let polls = 0;
+  const adds: unknown[] = [];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     if (url === '/api/company-servers') {
-      const body = JSON.parse(String(init?.body)); adds.push(body.agent);
-      return Promise.resolve(new Response(JSON.stringify({ key: 'my-oauth', url: `https://auth.example/${body.agent}` }), { status: 200 }));
+      adds.push(JSON.parse(String(init?.body)).agents);
+      return Promise.resolve(new Response(JSON.stringify({ key: 'my-oauth', url: 'https://auth.example/a' }), { status: 200 }));
     }
-    if (url === '/api/company-apps') {
-      const body = JSON.parse(String(init?.body));
-      polls[body.agent] = (polls[body.agent] ?? 0) + 1;
-      const status = body.agent === lead && polls[body.agent] === 1 ? 'failed' : 'connected';
-      return Promise.resolve(new Response(JSON.stringify({ status }), { status: 200 }));
-    }
+    if (url === '/api/company-apps') return Promise.resolve(new Response(JSON.stringify({ status: ++polls === 1 ? 'failed' : 'connected' }), { status: 200 }));
     reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
-  vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
+  const open = vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() }));
+  vi.stubGlobal('open', open);
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: /Name/ }).fill('My OAuth');
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://oauth.example/mcp');
   await screen.getByRole('checkbox', { name: 'Writer' }).click();
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.element(screen.getByRole('alert')).toHaveTextContent(text.signInFailed);
-  await expect.element(screen.getByRole('button', { name: 'Add for Lead' })).toBeVisible();
-  await screen.getByRole('button', { name: 'Add for Lead' }).click();
-  await expect.element(screen.getByRole('button', { name: 'Add for Writer' })).toBeVisible();
-  await screen.getByRole('button', { name: 'Add for Writer' }).click();
+  await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => asked(), { timeout: 8000 }).toEqual(moved('/c/rs-learning/settings?section=apps&app=my-oauth'));
-  expect(adds).toEqual([lead, lead, writer]);
+  expect(adds).toEqual([[lead, writer], [lead, writer]]);
+  expect(open).toHaveBeenCalledTimes(2);
 });
 
 // #914: Meta refuses dynamic client registration, so Meta Ads connects only with the install's own Meta app.
@@ -1115,6 +1128,8 @@ test('an Add for several Agents goes on past a failing one and says what happene
   // #2696: the outcome is focused, so it is where the person looks.
   await expect.poll(() => document.activeElement?.id).toBe('own-results');
   expect(screen.getByRole('alert').elements()).toHaveLength(0);
+  // The page is drawn again once the Apps are read, after the outcome shows (#4361): the App opens after that.
+  await expect.poll(redrawn).toBe(1);
   await screen.getByRole('button', { name: 'Open my-crm' }).click();
   expect(asked()).toEqual([here(), ...moved('/c/rs-learning/settings?section=apps&app=my-crm')]);
 });
@@ -1133,7 +1148,8 @@ test('an Add whose Activity line was not written says added with its line missin
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered' + 'Its line in the Activity log wasn’t written. Press Write the line to write it for Lead. Write the line');
-  expect(redrawn(), 'the Apps are read again').toBe(1);
+  // The page is drawn again once the Apps are read, after the outcome shows (#4361).
+  await expect.poll(redrawn, { message: 'the Apps are read again' }).toBe(1);
   expect(asked(), 'the App\'s page does not open over the outcome').toEqual([here()]);
   expect(toast).not.toHaveBeenCalled();
   await screen.getByRole('button', { name: 'Add' }).click();

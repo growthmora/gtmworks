@@ -205,7 +205,7 @@ async function journey(page) {
  await page.getByLabel('Email').fill(owner.email);
  await page.getByLabel('Password',{exact:true}).fill(owner.password);
  await page.getByLabel('Confirm password').fill(owner.password);
- await page.getByLabel('First company name').fill(owner.company);
+ await page.getByLabel('Company name').fill(owner.company);
  await screenshot(page,'first-run-filled');
  await page.getByRole('button',{name:'Create and sign in'}).click();
  await expect(page).toHaveURL(/\/c\/cloud-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/,{timeout:60000});
@@ -226,7 +226,7 @@ async function journey(page) {
  await signIn(page,owner.email,owner.password);
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/team/[0-9a-f-]{36}$`));
  const question=page.getByRole('dialog',{name:'Will you work alone or with a team?'});
- const open=question.getByRole('button',{name:'Open the workspace'});
+ const open=question.getByRole('button',{name:'Continue'});
  await hydrated(question.getByRole('radio',{name:'Alone'}),null,open);
  await screenshot(page,'signed-in-question');
  await open.click();
@@ -252,7 +252,8 @@ async function journey(page) {
  await page.locator('.shell-rail').getByRole('link',{name:'Numbers',exact:true}).click();
  await expect(page).toHaveURL(`${origin}/c/${slug}/numbers`);
  await expect(page.getByRole('heading',{level:1,name:'Numbers'})).toBeVisible();
- await expect(page.getByText('Leads per day',{exact:true})).toBeVisible();
+ // Its charts are drawn from the fake Engine's answers (#4201): the leads by day, from the Company's Odoo app.
+ await expect(page.getByRole('region',{name:'By day',exact:true}).getByRole('img',{name:/^Leads by day, /})).toBeVisible({timeout:30000});
  await screenshot(page,'numbers');
  step('opened Numbers from the rail');
  // 5. The Kanban board, on the seed put back: the Company's Engine's own Kanban board (#2154). The fake Engine cloud:up

@@ -42,7 +42,8 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{
   {run.prompt?<p className="plan-run-text" dir="auto">{run.prompt}</p>:<p className="plan-run-note">{t('routineRunPromptUnavailable')}</p>}
   {run.outcome==='running'&&<p className="plan-run-note" role="status">{t('routineRunning')}</p>}
   {!!run.steps?.list.length&&<StepsList steps={run.steps} c={c} cb={cb}/>}
-  {run.outcome==='text'&&run.text?<p className="plan-run-text" dir="auto">{run.text}</p>:theEnd&&<p className="plan-run-note">{theEnd}</p>}
+  {run.outcome==='failed'&&run.text&&<p className="plan-run-note">{t('routineRunOutcomeFailed')}</p>}
+  {run.text?<p className="plan-run-text" dir="auto">{run.text}</p>:theEnd&&<p className="plan-run-note">{theEnd}</p>}
   {earlier!==undefined&&<section className="plan-run-earlier" aria-labelledby="run-earlier-h">
    <h2 className="plan-run-who" id="run-earlier-h">{t('routineEarlierRuns')}</h2>
    {earlier===null?<p className="plan-run-note" role="alert">{t('routineEarlierRunsUnread')}</p>

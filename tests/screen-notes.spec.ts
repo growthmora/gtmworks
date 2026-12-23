@@ -1,6 +1,14 @@
-import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { signIn, openMore } from './sign-in';
+import { boxOf } from './box-of';
+import { pageRequests } from './page-quiet';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
+import { createClient } from '@supabase/supabase-js';
+import { lane, workdirOf } from './lane.mjs';
+import { keepScreenNotePictures } from '../lib/screen-note-pictures.mjs';
 import type { Page } from '@playwright/test';
 
 // #4104 (spec #4103, ADR 0077): Screen notes, whole in the browser. A Member leaves many notes in a row on any screen,
@@ -79,7 +87,8 @@ test('twenty notes over three screens stay one session across reloads, are edite
  await layerShown(page);
  await start(page);
  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 13');
- for (let at = 1; at <= 7; at++) await pick(page, '.kpis .kpi', `Numbers note ${at}`);
+ // A part every Role is drawn: the four figures are an Administrator's and a Manager's alone (#4198).
+ for (let at = 1; at <= 7; at++) await pick(page, 'main :is(h2, h3):has-text("What the agents did this week")', `Numbers note ${at}`);
  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 20');
  // Numbered marks show this session's notes on the screen they were left on.
  await expect(page.locator('.sn-pin')).toHaveCount(7);
@@ -224,7 +233,7 @@ test('the button and shortcut work over the page, the Plan board, Lead\'s dock a
  const planFrame = page.frameLocator('iframe');
  await expect(planFrame.locator('.board-head')).toBeVisible();
  await start(page);
- const head = (await planFrame.locator('.board-head').boundingBox())!;
+ const head = await boxOf(page, '.board-head', 'iframe');
  await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
  await expect(page.locator('.sn-hot')).toBeVisible();
  await page.mouse.click(head.x + head.width / 2, head.y + head.height / 2);
@@ -246,7 +255,7 @@ test('the button and shortcut work over the page, the Plan board, Lead\'s dock a
  await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Paused');
  await page.keyboard.press('Control+Period');
  await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Pick a spot');
- const composer = (await dock.locator('.composer').boundingBox())!;
+ const composer = await boxOf(page, '.composer', 'iframe.dock-frame');
  await page.mouse.click(composer.x + composer.width / 2, composer.y + composer.height / 2);
  await expect(page.locator('.sn-box')).toBeVisible();
  await expect(page.locator('.sn-box .sn-what')).not.toBeEmpty();
@@ -273,53 +282,103 @@ test('the button and shortcut work over the page, the Plan board, Lead\'s dock a
  await expect(page.locator('.sn-bar')).toBeVisible();
 });
 
-test('a typed note keeps the microphone off, a spoken one turns it on, Stop edits the words, Save while recording saves, and the failures are said on the note', async ({ page }) => {
+test('a new note never opens the microphone by itself, pressing it records, Stop edits the words, Save while recording saves, and the failures are said on the note', async ({ page }) => {
  test.setTimeout(180000);
+ await page.setViewportSize({ width: 1440, height: 900 });
+ // Every time a page of this tab opens the microphone, counted from the page's start.
+ await page.addInitScript(() => {
+  const counted = window as unknown as { micOpened: number };
+  counted.micOpened = 0;
+  const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = constraints => { counted.micOpened++; return open(constraints); };
+ });
+ const micOpened = () => page.evaluate(() => (window as unknown as { micOpened: number }).micOpened);
+ const panel = 'main .home-recent .panel';
+ /** Picks `part`: the box opens ready to type, and the microphone is still shut once the layer has read that it could be used. */
+ const newNote = async (part = panel) => {
+  const before = await micOpened();
+  const read = page.waitForResponse(answer => answer.request().method() === 'GET' && answer.frame() === page.mainFrame() && new URL(answer.url()).pathname === '/api/dictation');
+  await page.locator(part).first().click({ position: { x: 12, y: 12 } });
+  await expect(page.locator('.sn-box textarea')).toBeFocused();
+  // The same read again from the page: by its answer the layer has had its own and acted on it.
+  const answer = await read;
+  expect(answer.ok()).toBe(true);
+  await page.evaluate(url => fetch(url).then(again => again.text()), answer.url());
+  await expect(page.locator('.sn-box .sn-rec')).toHaveCount(0);
+  await expect(page.locator('.sn-box textarea')).toBeFocused();
+  expect(await micOpened(), 'the microphone opened by itself').toBe(before);
+ };
+ /** Presses the microphone, and returns once a second of sound is in the recording. */
+ const record = async () => {
+  await page.locator('.sn-box [data-sn="rec"]').click();
+  await expect(page.locator('.sn-box .sn-rec')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.sn-box [data-sn-clock]')).toContainText('0:01', { timeout: 10000 });
+ };
+ const saveByEnter = async () => {
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.sn-box')).toBeHidden({ timeout: 15000 });
+ };
  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
  await layerShown(page);
+ // A tab from before #4475 still holds that its last note was spoken: nothing reads it.
+ await page.evaluate(() => sessionStorage.setItem('gw-screen-notes-voice', '1'));
+ await page.reload();
+ await layerShown(page);
  await start(page);
- // A typed note: the next box has its textarea, no microphone open.
- await pick(page, 'main .home-recent .panel', 'First typed note');
- await page.locator('main .home-recent .panel').first().click({ position: { x: 12, y: 12 } });
- await expect(page.locator('.sn-box')).toBeVisible();
- await expect(page.locator('.sn-box .sn-rec')).toHaveCount(0);
- await expect(page.locator('.sn-box textarea')).toBeVisible();
- // Record and Stop: the words are shown to edit, then Enter saves them.
- await page.locator('.sn-box [data-sn="rec"]').click();
- await expect(page.locator('.sn-box .sn-rec')).toBeVisible();
- await expect(page.locator('.sn-box [data-sn-clock]')).toContainText('0:0');
- await expect(page.locator('.sn-box [data-sn-clock]')).toContainText('0:01', { timeout: 10000 });
+ await newNote();
+ await page.locator('.sn-box textarea').fill('First typed note');
+ await saveByEnter();
+ // After a typed note. Record and Stop: the words are shown to edit, then Enter saves them.
+ await newNote();
+ await record();
  await page.locator('.sn-box [data-sn="recstop"]').click();
  await expect(page.locator('.sn-box textarea')).toHaveValue('Spoken note words', { timeout: 10000 });
  await page.locator('.sn-box textarea').fill('Spoken note words, edited');
- await page.keyboard.press('Enter');
- await expect(page.locator('.sn-box')).toBeHidden();
- // A spoken note: the next box opens the microphone by itself; Save while recording saves at once with the words following.
- await page.locator('main .home-recent .panel').first().click({ position: { x: 12, y: 12 } });
- await expect(page.locator('.sn-box .sn-rec')).toBeVisible({ timeout: 10000 });
- await page.keyboard.press('Enter');
+ await saveByEnter();
+ // After a spoken note. Enter or Save while recording saves at once with the words following.
+ await newNote();
+ await record();
+ await saveByEnter();
+ await newNote();
+ await record();
+ await page.locator('.sn-box [data-sn="save"]').click();
  await expect(page.locator('.sn-box')).toBeHidden({ timeout: 15000 });
  const saved = await savedCount(page);
  expect(saved.some(note => note.words === 'Spoken note words, edited')).toBe(true);
- const spoken = saved.filter(note => note.words === 'Spoken note words');
- expect(spoken.length).toBeGreaterThanOrEqual(1);
- // A recording that gives no words says so on its note.
+ expect(saved.filter(note => note.words === 'Spoken note words').length).toBeGreaterThanOrEqual(2);
+ // After a spoken note and a reload, and on another page of the same tab.
+ await page.reload();
+ await layerShown(page);
+ await start(page);
+ await newNote();
+ await page.locator('.sn-box [data-sn="cancel"]').click();
+ await page.goto('/c/rs-learning/log');
+ await layerShown(page);
+ await start(page);
+ await newNote('.lgp-body .lg-row');
+ await page.locator('.sn-box [data-sn="cancel"]').click();
+ await page.goto('/c/rs-learning/home');
+ await layerShown(page);
+ await start(page);
+ // A recording that gives no words, and one the Engine fails on, say so on their notes.
+ const saidOnNote = async (line: string) => {
+  await newNote();
+  await record();
+  await saveByEnter();
+  await page.locator('.sn-bar [data-sn="list"]').click();
+  await expect(page.locator('.sn-list .sn-item').first()).toContainText(line);
+  await page.locator('.sn-bar [data-sn="list"]').click();
+  await page.keyboard.press('Control+Period');
+ };
  fake.settings.transcriptionTranscript = '';
- try {
-  await page.locator('main .home-recent .panel').first().click({ position: { x: 12, y: 12 } });
-  await expect(page.locator('.sn-box .sn-rec')).toBeVisible({ timeout: 10000 });
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.sn-box')).toBeHidden({ timeout: 15000 });
-  await page.locator('.sn-bar [data-sn="list"]').click();
-  await expect(page.locator('.sn-list')).toContainText('The recording gave no words');
-  await page.locator('.sn-bar [data-sn="list"]').click();
- } finally { fake.settings.transcriptionTranscript = 'Spoken note words'; }
+ try { await saidOnNote('The recording gave no words'); } finally { fake.settings.transcriptionTranscript = 'Spoken note words'; }
+ fake.settings.transcriptionStatus = 500;
+ try { await saidOnNote('The recording could not be turned into words'); } finally { fake.settings.transcriptionStatus = 200; }
  // With no speech-to-text the microphone says why it is off, and who can set it.
  fake.settings.transcriptionStatus = 400;
  try {
-  await page.keyboard.press('Control+Period');
-  await page.locator('main .home-recent .panel').first().click({ position: { x: 12, y: 12 } });
-  await expect(page.locator('.sn-box .sn-rec')).toBeVisible({ timeout: 10000 });
+  await newNote();
+  await record();
   await page.locator('.sn-box [data-sn="recstop"]').click();
   await expect(page.locator('.sn-box .sn-mic-off')).toContainText('Speech-to-text is off for this Company', { timeout: 10000 });
   await expect(page.locator('.sn-box .sn-mic-off a')).toHaveText('Set it in Settings › Providers');
@@ -422,6 +481,31 @@ test('the list shows each note with its picture, states, link, answer and reason
  } finally { await member.close(); }
 });
 
+// #4275: the worker's pass runs as service_role against the real database and the private bucket: a closed note's
+// picture past its thirty days is let go, its row cleared, and its path removed from storage.
+test('the worker lets go of a closed note\'s picture past its thirty days as service_role', async () => {
+ test.setTimeout(120000);
+ const env = (await promisify(execFile)('npx', ['--no-install', 'supabase', 'status', '-o', 'env', ...(lane ? ['--workdir', workdirOf(lane)] : [])], { encoding: 'utf8', timeout: 30000 })).stdout;
+ const value = (name: string) => env.match(new RegExp(`^${name}="(.*)"$`, 'm'))![1];
+ const service = createClient(value('API_URL'), value('SERVICE_ROLE_KEY'), { auth: { persistSession: false, autoRefreshToken: false } });
+ const id = randomUUID();
+ const path = `${company}/${contributor}/${randomUUID().replaceAll('-', '')}.png`;
+ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+ expect((await service.storage.from('screen-notes').upload(path, png, { contentType: 'image/png', upsert: true })).error).toBeNull();
+ // Closed 29 days before now, and the pass's clock two days ahead: past its thirty days for this pass alone, never
+ // for the lane's worker running the same pass beside this test on the real clock.
+ const closedAt = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000).toISOString();
+ await laneRunAsync(`insert into public.screen_notes(id,company_id,person_id,session_id,words,picked_kind,picked_name,page_path,viewport,version,state,reason,closed_at,picture)
+  values ('${id}','${company}','${contributor}','${randomUUID()}','Old picture note.','page','Whole page','/','{"width":1280}'::jsonb,'test','closed','Dropped by an Administrator','${closedAt}','${path}')`);
+ const later = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+ expect(await keepScreenNotePictures(service, { now: () => later })).toBeGreaterThanOrEqual(1);
+ const [row] = await laneRowsAsync<{ picture: string | null; picture_deleted_at: string | null }>(`select picture, picture_deleted_at from public.screen_notes where id='${id}'`);
+ expect(row.picture).toBeNull();
+ expect(row.picture_deleted_at).not.toBeNull();
+ expect(await laneRowsAsync(`select name from storage.objects where bucket_id='screen-notes' and name='${path}'`)).toEqual([]);
+ expect(await laneRowsAsync(`select path from public.screen_note_picture_drops where path='${path}'`)).toEqual([]);
+});
+
 test.describe('on a phone', () => {
  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
  test('Leave a note is in the side menu, a tap picks with the box at the bottom, and the layer joins the one overlay owner', async ({ page }) => {
@@ -430,7 +514,7 @@ test.describe('on a phone', () => {
   await layerShown(page);
   await page.locator('.mobile-menu').click();
   await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
-  await page.locator('.sn-menu-row').click();
+  await page.locator('#drawer-notes').click();
   await expect(page.locator('.sn-bar')).toBeVisible();
   await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
   await expect(page.locator('.lead-dock')).toHaveCount(0);
@@ -440,6 +524,7 @@ test.describe('on a phone', () => {
   const box = (await page.locator('.sn-box').boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual(844);
   expect(box.y).toBeGreaterThan(400);
+  await expect(page.locator('.sn-box textarea')).toBeFocused();
   await page.locator('.sn-box textarea').fill('A note left on a phone');
   await page.locator('.sn-box [data-sn="save"]').click();
   await expect(page.locator('.sn-box')).toBeHidden();
@@ -447,8 +532,169 @@ test.describe('on a phone', () => {
   await page.locator('.mobile-menu').click();
   await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
   await expect(page.locator('.sn-bar')).toBeHidden();
-  await page.locator('.sn-menu-row').click();
+  await page.locator('#drawer-notes').click();
   await expect(page.locator('.sn-bar')).toBeVisible();
   await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
+ });
+ // #4399: the page under the notes is what the person points at, so it is never inert, and a finger reaches it as a mouse
+ // does on a computer. A real touch at the middle of the part, not a mouse press: the browser's own touch events are what
+ // the layer has to keep from the page.
+ type Saved = { words: string; picture: string | null; pictureFailed: boolean; picked: { kind: string; name: string; role: string | null; markup: string | null; box: { left: number; top: number; width: number; height: number } } };
+ /** A part of the page, or of the page in `frame`, by its selector: the board draws its cards again whenever it likes, so
+  * where a part is is found and measured in one task of the page's (#4422). */
+ type Part = { selector: string; frame?: string };
+ const middle = async (page: Page, { selector, frame }: Part) => {
+  await expect((frame ? page.frameLocator(frame) : page).locator(selector)).toBeVisible();
+  const box = await boxOf(page, selector, frame);
+  return { box, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+ };
+ /** One finger on the middle of `part`, its note saved, and the note with the part's place as the finger found it. */
+ const tapNote = async (page: Page, part: Part, name: string, words: string) => {
+  const at = await middle(page, part);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(page.locator('.sn-box .sn-what')).toHaveText(name);
+  await page.locator('.sn-box textarea').fill(words);
+  await page.locator('.sn-box [data-sn="save"]').tap();
+  await expect(page.locator('.sn-box')).toBeHidden({ timeout: 20000 });
+  const note = (await savedCount(page) as unknown as Saved[]).find(one => one.words === words)!;
+  expect(note.picked).toMatchObject({ kind: 'element', name });
+  for (const [side, value] of [['left', at.box.x], ['top', at.box.y], ['width', at.box.width], ['height', at.box.height]] as const) expect(Math.abs(note.picked.box[side] - value), `${name}: ${side}`).toBeLessThan(2);
+  return { note, at };
+ };
+ /** The same, with a picture in the part's shape, and what the note holds of the part. */
+ const noteOn = async (page: Page, part: Part, name: string, words: string) => {
+  const { note, at } = await tapNote(page, part, name, words);
+  // The picture is the part's own: its shape, not the whole screen's.
+  expect(note.picture).not.toBeNull();
+  const shape = await page.evaluate(async src => { const image = new Image(); image.src = src; await image.decode(); return image.naturalWidth / image.naturalHeight; }, note.picture!);
+  expect(Math.abs(shape / (at.box.width / at.box.height) - 1), `${name}: the picture's shape`).toBeLessThan(0.1);
+  return note.picked;
+ };
+ test('a tap picks the part under the finger, in the page, its top bar and the tab bar, and presses nothing', async ({ page }) => {
+  test.setTimeout(180000);
+  // A chat with nothing said: what it draws comes with the page, where Home's figures arrive later and move its parts.
+  await signIn(page, 'omar@example.com', `/c/rs-learning/chat/${lead}`);
+  await layerShown(page);
+  await expect(page.locator('.try-one__btn')).toBeVisible();
+  await start(page);
+  // The keyboard passes over the closed drawer: it starts at the first part that is seen.
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.sn-hot span')).toContainText('Open menu');
+  const heading = await noteOn(page, { selector: '.main-h' }, 'LeadMain', 'The heading');
+  expect(heading.role).toBe('heading');
+  expect(heading.markup).toMatch(/^<h2/);
+  const here = page.url();
+  const composer = page.locator('.composer__input');
+  await expect(composer).toHaveValue('');
+  const suggestion = { selector: '.try-one__btn' };
+  const name = (await page.locator(suggestion.selector).innerText()).trim().replace(/\s+/g, ' ');
+  const button = await noteOn(page, suggestion, name, 'A button in the page');
+  expect(button.role).toBe('button');
+  expect(button.markup).toMatch(/^<button/);
+  // An icon alone: the button is picked, not its drawing.
+  const searchButton = { selector: '.m-top button[aria-label="Search"]' };
+  const search = await noteOn(page, searchButton, 'Search', 'A button in the top bar');
+  expect(search.role).toBe('button');
+  const more = await noteOn(page, { selector: '#tab-more' }, 'More sections', 'A button in the tab bar');
+  expect(more.role).toBe('button');
+  // Nothing pressed did what it does: no words in the box, no search, no menu, no other page.
+  await expect(composer).toHaveValue('');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(page.locator('.shell-tabbar [role="menu"]')).toHaveCount(0);
+  expect(page.url()).toBe(here);
+  // Nor does a tap beside the open box: the note being written stays, with its words.
+  const link = await middle(page, searchButton);
+  await page.touchscreen.tap(link.x, link.y);
+  await page.locator('.sn-box textarea').fill('Half a note');
+  await page.touchscreen.tap(link.x, link.y);
+  await expect(page.locator('.sn-box textarea')).toHaveValue('Half a note');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  const menu = await middle(page, { selector: '.mobile-menu' });
+  await page.touchscreen.tap(menu.x, menu.y);
+  await expect(page.locator('.sn-box textarea')).toHaveValue('Half a note');
+  await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
+  await page.locator('.sn-box [data-sn="cancel"]').tap();
+  // Nor one beside the list, a sheet over the page.
+  await page.locator('.sn-bar [data-sn="list"]').tap();
+  await expect(page.locator('.sn-list .sn-item').first()).toBeVisible();
+  await page.touchscreen.tap(link.x, link.y);
+  await expect(page.locator('.sn-list .sn-item').first()).toBeVisible();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await page.locator('.sn-list [data-sn="closelist"]').tap();
+  // Paused, the page is used as before, and the notes go on to the next page, where Back closes them and stays.
+  await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Paused');
+  await page.locator('.shell-tabbar').getByRole('link', { name: 'Inbox' }).tap();
+  await expect(page).not.toHaveURL(here);
+  await expect(page.locator('.page-title, .m-title').first()).toContainText('Inbox');
+  const there = page.url();
+  await expect(page.locator('.sn-bar')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.sn-bar')).toBeHidden();
+  expect(page.url()).toBe(there);
+  await page.goBack();
+  await expect(page).toHaveURL(here);
+ });
+ /** A phone's Plan board of one card, open and drawn for good, with the notes started. */
+ const boardOfOneCard = async (page: Page, idTail: string, cardName: string) => {
+  const board = `70000000-0000-4000-8000-00000000${idTail}`, list = `71000000-0000-4000-8000-00000000${idTail}`;
+  await laneRunAsync(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values ('${board}','${company}','Phone notes board ${idTail}','20000000-0000-0000-0000-000000000001',1);
+   insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values ('${list}','${company}','${board}','Ideas',1,'20000000-0000-0000-0000-000000000001');
+   insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values (gen_random_uuid(),'${company}','${board}','${list}','${cardName}',1,1,'20000000-0000-0000-0000-000000000001');`);
+  // An Administrator's board draws its cards a second time once their acts on it are read, after it says it has settled:
+  // the card is picked once that is drawn, never one about to leave the page (#4422, #4484).
+  const ofActs = (url: URL) => url.pathname.endsWith(`/api/boards/${board}/acts`);
+  const acts = await pageRequests(page, ofActs);
+  const asked = page.waitForRequest(request => ofActs(new URL(request.url())));
+  await signIn(page, 'omar@example.com', `/c/rs-learning/plan/b/${board}`);
+  await layerShown(page);
+  // The board's one card.
+  const card = { selector: '.card .card-name', frame: 'iframe[name="gw-plan"]' };
+  const inner = page.frameLocator(card.frame);
+  await asked;
+  await acts.quiet('the person\'s acts on the board');
+  await expect(inner.locator(card.selector)).toHaveText(cardName);
+  await start(page);
+  return { board, card, inner };
+ };
+ test('a tap inside the Plan board picks the card under the finger and does not open it', async ({ page }) => {
+  test.setTimeout(120000);
+  const { board, card, inner } = await boardOfOneCard(page, '4399', 'Point at this card');
+  const picked = await noteOn(page, card, 'Point at this card', 'A card on a phone');
+  expect(picked.role).toBe('part');
+  expect(picked.markup).toMatch(/^<span[^>]*class="card-name"/);
+  await expect(inner.locator('.card-window')).toBeHidden();
+  expect(page.url()).toContain(`/plan/b/${board}`);
+ });
+ // #4484: the board draws its cards again whenever a change arrives, also between the pick and its picture.
+ test('a card drawn again as the note\'s box opens is still the note\'s picture, its place is when the card has gone, and one with no size is a failed picture', async ({ page }) => {
+  test.setTimeout(120000);
+  const { card, inner } = await boardOfOneCard(page, '4484', 'Drawn again');
+  /** Does `what` to the board's cards once, as soon as the note's box opens and before its picture is taken. */
+  const asBoxOpens = (what: 'copy' | 'remove' | 'hide') => page.evaluate(({ what, frame }) => {
+   const box = document.querySelector('.sn-box')!;
+   const seen = new MutationObserver(() => {
+    if (box.hasAttribute('hidden')) return;
+    seen.disconnect();
+    for (const one of document.querySelector<HTMLIFrameElement>(frame)!.contentDocument!.querySelectorAll<HTMLElement>('.card')) {
+     if (what === 'copy') one.replaceWith(one.cloneNode(true)); else if (what === 'remove') one.remove(); else one.style.display = 'none';
+    }
+    document.documentElement.dataset.cardsDid = what;
+   });
+   seen.observe(box, { attributes: true, attributeFilter: ['hidden'] });
+  }, { what, frame: card.frame });
+  const did = (what: string) => expect(page.locator('html')).toHaveAttribute('data-cards-did', what);
+  await asBoxOpens('copy');
+  await noteOn(page, card, 'Drawn again', 'A card drawn again');
+  await did('copy');
+  // Still in the page with no size: said as a picture that failed, never kept as one empty pixel.
+  await asBoxOpens('hide');
+  const { note } = await tapNote(page, card, 'Drawn again', 'A card with no size');
+  await did('hide');
+  expect(note).toMatchObject({ picture: null, pictureFailed: true });
+  await inner.locator('.card').evaluate(one => { (one as HTMLElement).style.display = ''; });
+  // Gone, with nothing of its name in its place: the picked box of the page, as an area is.
+  await asBoxOpens('remove');
+  await noteOn(page, card, 'Drawn again', 'A card gone');
+  await did('remove');
  });
 });

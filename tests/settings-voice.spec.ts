@@ -107,13 +107,11 @@ for(const [language,widths] of [['en',[1280,1920]]] as const)
     await page.setViewportSize({width,height:900});
     for(const id of ids){
      const title=await box(`#vc-${id}-t`);
-     const hint=await box(`#vc-${id}-d`);
      const words=await box(`#vc-${id}-row .panel-row__text`);
      const control=await box(`#vc-${id}`);
      // The title is an inline span as wide as its own text, so the words' column is what must keep its width.
      expect(words.width).toBeGreaterThan(120);
      expect(title.height).toBeLessThanOrEqual(2*24);
-     expect(hint.height).toBeLessThanOrEqual(3*20);
      // Beside the words (at the row's end, right of them), not under them.
      expect(control.y).toBeLessThan(title.y+title.height);
      expect(control.x).toBeGreaterThanOrEqual(words.x+words.width-1);

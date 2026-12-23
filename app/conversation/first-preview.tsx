@@ -6,6 +6,8 @@ import { OpenedWithPage, type EngineRead } from '@/app/conversation/engine-page'
 import { PersonFace } from '@/app/person-face';
 import { StepsList } from '@/app/run-steps';
 import { useConversationText } from '@/app/conversation/text';
+import { lineDirection } from '@/lib/card-description.mjs';
+import { isolate, ownDirection } from '@/lib/bidi';
 
 // A private Conversation's first messages and their steps, read on the server as its page is drawn (#3028, #4152), are in the page's first HTML:
 // a person opening it reads them before the page's code has loaded. Until the page has hydrated, they are drawn here as a
@@ -32,10 +34,13 @@ function FirstMessages({read}:{read:EngineRead}) {
  const showNames=new Set(messages.filter(message=>message.author==='person'&&(message.author_id||message.author_name)).map(message=>message.author_id??`name:${message.author_name}`)).size>1;
  // `transcript--first` keeps this server preview at its last message from its first frame (#3891).
  return <div className="transcript transcript--first" aria-busy="true"><div className="transcript__col">
-  <ol className="turns" aria-label={t('conversationMessages')}>{messages.map(message=>message.author==='person'
-   ?<li key={message.id} className="turn turn--user msg" data-author="person">{showNames&&<div className="sender"><PersonFace person={message.author_id} name={message.author_name||t('teamChatMember')} photo={message.author_photo} size={28}/><bdi className="sender--user">{message.author_name||t('teamChatMember')}</bdi></div>}<div className="bubble-row"><div className="bubble bubble--user" dir="auto">{message.body}</div></div></li>
+  <ol className="turns" aria-label={t('conversationMessages')}>{messages.map(message=>{
+   const dir=ownDirection(message.body);
+   return message.author==='person'
+   ?<li key={message.id} className="turn turn--user msg" data-author="person">{showNames&&<div className="sender"><PersonFace person={message.author_id} name={message.author_name||t('teamChatMember')} photo={message.author_photo} size={28}/><bdi className="sender--user">{message.author_name||t('teamChatMember')}</bdi></div>}<div className="bubble-row"><div className="bubble bubble--user" dir={dir}>{dir==='auto'?message.body:isolate(message.body,dir==='rtl')}</div></div></li>
    :<li key={message.id} className="turn turn--agent msg" data-author="agent"><div className="sender"><bdi>{message.author_name}</bdi></div>
     {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb}/>}
-    {!!message.body.trim()&&<div className="bubble bubble--agent md" dir="auto">{message.body.split(/\n{2,}/).map((part,at)=><p key={at}>{part}</p>)}</div>}</li>)}</ol>
+    {!!message.body.trim()&&<div className="bubble bubble--agent md" dir={dir}>{message.body.split(/\n{2,}/).map((part,at)=>{ const own=lineDirection(part)||dir; return <p key={at} dir={own}>{own==='auto'?part:isolate(part,own==='rtl')}</p>; })}</div>}</li>;
+  })}</ol>
  </div></div>;
 }

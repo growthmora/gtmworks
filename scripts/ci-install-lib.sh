@@ -87,6 +87,16 @@ db() { compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -At
 # The stack's superuser over the container's own socket: for an Add-on's tables, which `postgres` does not reach (#1367).
 admin_db() { compose exec -T db psql -X -h /var/run/postgresql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"; }
 migrations() { db -c 'select name from gtmworks_install.schema_migrations order by name'; }
+# The install's secrets no Engine, sandbox or exit may hold, as the NAME=value lines the keys scan reads on stdin (#4472).
+# SUPABASE_JWT_SIGNING_KEYS is a JSON list, so its private part has a line of its own: a copy of that part written any
+# other way is found too. A list without it is refused, so no scan passes for want of it.
+install_secrets() {
+  local private
+  private=$(sed -n 's/^SUPABASE_JWT_SIGNING_KEYS=.*"d":"\([^"]*\)".*/\1/p' .env.install)
+  [[ $private =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo '.env.install holds no private part of SUPABASE_JWT_SIGNING_KEYS to scan for' >&2; return 1; }
+  grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_JWT_SIGNING_KEYS|SUPABASE_JWT_VERIFY_KEYS|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install || return 1
+  printf 'SUPABASE_JWT_SIGNING_KEY_PRIVATE=%s\n' "$private"
+}
 # Each install service's own address on the install network, so the Engine-network probe checks addresses as well
 # as names, which do not resolve there (#378, S5).
 install_service_ips() {
@@ -199,7 +209,7 @@ lifecycle() { engine_node "$(first_engine_key)" - "$1" < scripts/check-install.m
 # origin $1, as its first run's Owner in Proxy Company; the arguments after it go to `docker run` (the HTTPS proxy's host
 # and CA, a session kept from before an update, CHECK_STEP). Nothing it prints holds a token, a code or a client id.
 outside_assistant_check() {
-  docker run --rm -i --network host --env-file <(grep -E '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.install) "${@:2}" \
+  docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) "${@:2}" \
     -e APP_ORIGIN="$1" -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password -e COMPANY='Proxy Company' \
     "$node_image" node --input-type=module - < "$root/scripts/check-install-outside-assistant.mjs"
 }
@@ -548,6 +558,21 @@ probe() {
     echo "http://127.0.0.1:3000$path $status"
     [[ $status == 200 ]] || fail "$path returned HTTP $status $1 (expected 200)"
   done
+}
+# Every Engine, work sandbox and helper of the install, a line each: its name, its container's id and when it last started
+# (#4490). Two reads that are the same say none was made or started again between them.
+agents_containers() {
+  local folder name slug
+  for folder in .engines/*/; do
+    name=$(engine_value "$folder" NAME); slug=${name#gtmworks-engine-}
+    docker inspect -f '{{.Name}} {{.Id}} {{.State.StartedAt}}' "$name" "gtmworks-sandbox-$slug" "gtmworks-exit-$slug" "gtmworks-screen-driver-$slug" || return 1
+  done
+}
+# What first happened to the install's worker since the time given (#4490): `create` when the app's own start made the new
+# one while the old still ran, `die` when it was stopped before that, nothing when it was left alone.
+worker_first_event() {
+  docker events --since "$1" --until "$(date +%s)" --filter type=container --filter label=com.docker.compose.project=gtmworks-install \
+    --filter label=com.docker.compose.service=worker --filter event=create --filter event=die --format '{{.Action}}' | head -n 1
 }
 # One Engine's Company's exit (#394), derived from the Engine's container name as its sandbox is.
 exit_of() { printf '%s' "$1" | sed 's/^gtmworks-engine-/gtmworks-exit-/'; }

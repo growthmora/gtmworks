@@ -3,15 +3,19 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { isEngineReadBatch } from './fake-hermes.mjs';
 import { companyEngine, inReadScope, readStats } from '../lib/engine/handle.mjs';
-import { measuredRead } from '../lib/settings-part-kept.mjs';
+import { dropEngine, forgetKept, measuredRead } from '../lib/settings-part-kept.mjs';
 import { listenerHealth } from '../lib/engine/transport.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { readCompanyKeysOut, readCompanySignIns } from '../lib/company-sign-in.mjs';
 import { readCompanyKeys } from '../lib/provider-keys.mjs';
-import { readProviderModels } from '../lib/provider-models.mjs';
+import { readModelAccess, readProviderModels } from '../lib/provider-models.mjs';
 import { readCompanyModels } from '../lib/engine-settings.mjs';
 import { readCompanySpeech } from '../lib/company-speech.mjs';
-import { readCompanyApps } from '../lib/company-apps.mjs';
+import { readAgentUsage, readCompaniesUsage, readCompanyApps } from '../lib/company-apps.mjs';
+import { readCompanyWebSearch } from '../lib/web-search.mjs';
+import { readCompanyMoa } from '../lib/moa-preset.mjs';
+import { readCompanyVideo } from '../lib/video-provider.mjs';
+import { readToolKeys } from '../lib/tool-keys.mjs';
 import { readCompanyLearning } from '../lib/company-learning.mjs';
 import { readCompanyRoutines } from '../lib/agent-routines.mjs';
 
@@ -38,13 +42,15 @@ const seed=fake=>{
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
  fake.settings.defaultCredentials['openai-codex']='root-codex-token';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
+ // Work of the period on two of them, one session older than it.
+ for(const [at,days] of [[1,2],[2,3],[2,60]]) fake.settings.sessions.set(`s-${at}-${days}`,{profile:people[at].profile,source:'cron',model:'claude-opus-4-6',started_at:Math.floor(Date.now()/1000)-days*86400,input_tokens:100*days,output_tokens:10,messages:[]});
 };
 // The person's own session, as the database answers an Owner who sees every Agent.
 function database() {
  const rows=[{agent:'a1',name:'Lead',profile:main},...people];
  const db={
   rpc:async(name)=>{
-   if(name==='is_company_owner') return {data:true,error:null};
+   if(name==='is_company_owner'||name==='can_manage_company') return {data:true,error:null};
    if(name==='company_engine_target') return {data:[{profile:main,profiles:[main,...people.map(row=>row.profile)]}],error:null};
    if(name==='company_key_profiles') return {data:[{profile:space,kind:'space',agent:null,name:null},{profile:main,kind:'company',agent:'a1',name:'Lead'},
     ...people.map(row=>({profile:row.profile,kind:'agent',agent:row.agent,name:row.name}))],error:null};
@@ -72,6 +78,8 @@ const parts={
  apps:db=>readCompanyApps(db,{company,test:false}),
  learning:db=>readCompanyLearning(db,{company}),
  routines:db=>readCompanyRoutines(db,{company}),
+ // Usage asked the Engine three to twenty-two times a profile, 72 calls for 11 of them.
+ usage:db=>readCompaniesUsage(db,{companies:[company],days:30}),
 };
 // The management calls the Engine took apart from the batch's own, and the batches.
 const engineCalls=fake=>fake.settings.managed.filter(call=>!isEngineReadBatch(call));
@@ -95,12 +103,36 @@ for(const [name,read] of Object.entries(parts)) {
    assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
    assert.equal(fake.settings.batches.length,1,`${fake.settings.batches.length} batch calls`);
    if(fansOut) assert.ok(fake.settings.batchedReads.length>=AGENTS-1,'the Engine answered each profile\'s routes inside the one call');
-   // #3433: the quota asks every Agent's model list, marked or not, inside that same one call.
-   if(['signIns','keysOut'].includes(name)) assert.deepEqual(fake.settings.batches[0].filter(path=>path.startsWith('/api/model/options')).sort(),
-    [main,...people.map(row=>row.profile)].map(profile=>`/api/model/options?profile=${profile}`).sort(),'every Agent\'s list, the space\'s none');
+   // #3433: the quota asks what every Agent's accounts can do now, inside that same one call, and no Agent's whole model
+   // list, which is 40 to 70 ms of the Engine's one process each: none of them is out here.
+   if(['signIns','keysOut'].includes(name)) {
+    assert.deepEqual(fake.settings.batches[0].filter(path=>path.includes('/account-states')).sort(),
+     [main,...people.map(row=>row.profile),...name==='signIns'?['default']:[]].map(profile=>`/api/plugins/gtmworks/account-states?profile=${profile}`).sort(),'every Agent\'s accounts, and for the sign-ins the root\'s (#4488)');
+    assert.deepEqual(fake.settings.batches[0].filter(path=>path.startsWith('/api/model/options')),[],'no Agent\'s list');
+   }
   } finally { await fake.close(); }
  });
 }
+
+// #4510: the reset of a key that is out, and of a model that is cooled, is on the Agent's own model list: those Agents' lists alone
+// are asked, in one more call however many they are.
+test(`the quota of ${AGENTS} Agents asks the model lists of the ones the Engine holds back, and no other`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const db=database(); const reset=new Date(Date.now()+3600e3).toISOString(); const [out,cooled]=[people[2],people[5]];
+  const key=last_status=>({openrouter:[{id:'key1',label:'key1',auth_type:'api_key',source:'env:OPENROUTER_API_KEY',priority:0,access_token:'sk-test-0123456789',last_status}]});
+  fake.settings.profilePools.set(out.profile,key('exhausted')); fake.settings.profileLimits.set(out.profile,{openrouter:reset});
+  fake.settings.profilePools.set(cooled.profile,key(null)); fake.settings.profileCooldowns.set(cooled.profile,{openrouter:{'fake-model':reset}});
+  const alone=await parts.keysOut(db);
+  fake.settings.managed.length=0; fake.settings.batches.length=0;
+  const read=await inReadScope(()=>parts.keysOut(db));
+  assert.deepEqual(read,alone);
+  assert.deepEqual([read.agentsOut[out.agent],read.agentsOut[cooled.agent]],[{openrouter:reset},{'openrouter/fake-model':reset}]);
+  assert.deepEqual([fake.settings.batches.length,fake.settings.batches[1].filter(path=>path.startsWith('/api/model/options')).sort(),engineCalls(fake)],
+   [2,[out,cooled].map(row=>`/api/model/options?profile=${row.profile}`).sort(),[]]);
+ } finally { await fake.close(); }
+});
 
 // #2478, the production reading after the one call: the Providers part asked every profile's model list, and each is the
 // dashboard's own work in one Python process (about 70 ms alone, 3.3 s for 19 eight at a time), though it reads only the
@@ -146,8 +178,11 @@ test(`the Apps part of a Company of ${AGENTS} Agents asks for one catalogue, and
   servers.forEach((held,at)=>{ fake.settings.profiles.get(people[at].profile).config.mcp_servers=held; });
   const target=await companyEngine(company);
   for(const row of people.slice(0,servers.length)) {
+   forgetKept();
    const own=await target.on(row.profile).apps.read({test:false});
    assert.equal(own.state,'found');
+   assert.deepEqual(await target.on(row.profile).apps.read({test:false}),own,`${row.name}: the same from the catalogue kept`);
+   forgetKept();
    assert.deepEqual(await target.on(row.profile).apps.read({test:false,catalogOf:main}),own,`${row.name}: the same apps and states as its own catalogue gives`);
   }
   // A settings body that is no JSON is a failed read, never every App off; the profile's own catalogue read kept the
@@ -165,18 +200,69 @@ test(`the Apps part of a Company of ${AGENTS} Agents asks for one catalogue, and
   assert.deepEqual(asOwn,await target.on(referring).apps.read({test:false}),'and its apps are as that catalogue says them');
   delete fake.settings.profiles.get(referring).config.mcp_servers;
   const db=database();
-  fake.settings.managed.length=0; fake.settings.batches.length=0;
-  await inReadScope(()=>parts.apps(db));
+  forgetKept(); fake.settings.managed.length=0; fake.settings.batches.length=0;
+  const listed=await inReadScope(()=>parts.apps(db));
   assert.equal(fake.settings.batches.length,1);
   assert.deepEqual(fake.settings.batches[0].filter(path=>path.startsWith('/api/mcp/catalog')),[`/api/mcp/catalog?profile=${main}`],'one catalogue, the Company\'s own profile\'s');
+  // Asked again it names none: the catalogue is the Engine image's own list, kept in the web process (#4354). The settings
+  // that say what each profile has on are read each time.
+  const catalogues=()=>[...fake.settings.batches.flat(),...fake.settings.managed.map(one=>String(one.path))].filter(path=>path.startsWith('/api/mcp/catalog'));
+  const again=async()=>{ fake.settings.managed.length=0; fake.settings.batches.length=0; return inReadScope(()=>parts.apps(db)); };
+  assert.deepEqual(await again(),listed,'the same list');
+  assert.deepEqual(catalogues(),[],'no catalogue is read again');
+  fake.settings.profiles.get(people[0].profile).config.mcp_servers={klaviyo:{url:'https://mcp.klaviyo.example/mcp'}};
+  assert.notDeepEqual(await again(),listed,'an App turned on is seen, from the profile\'s own settings');
+  assert.deepEqual(catalogues(),[]);
+  // A write to the Engine drops it, as every kept read.
+  dropEngine(target.address);
+  await again();
+  assert.equal(catalogues().length,1,'read once more after a write');
+ } finally { await fake.close(); }
+});
+
+// A save, a Routine's form and a message read what the Providers offer outside any Settings part (#4403): the read makes its
+// own scope then, so it is one call there too, not three for each Agent.
+test(`which models a Company of ${AGENTS} Agents is offered is one call to the Engine whoever asks, and one more for the lists a key and a subscription share`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake); const db=database();
+  const asked=async(read=()=>readModelAccess(db,{company}))=>{ fake.settings.managed.length=0; fake.settings.batches.length=0;
+   const access=await read(); assert.ok(access?.entries.length,'the Company is offered something');
+   return {access,alone:engineCalls(fake),lists:fake.settings.batches.map(paths=>paths.filter(path=>path.startsWith('/api/model/options')))}; };
+  // The seed's Anthropic key and sign-in share a provider: what each serves is read from the shared space's list.
+  const shared=await asked();
+  assert.deepEqual([shared.alone,shared.lists],[[],[[],[`/api/model/options?profile=${space}`]]]);
+  assert.deepEqual((await asked(()=>inReadScope(()=>readModelAccess(db,{company})))).access,shared.access,'the same inside a part\'s own scope');
+  delete fake.settings.profiles.get(space).env.ANTHROPIC_API_KEY;
+  const apart=await asked();
+  assert.deepEqual([apart.alone,apart.lists],[[],[[]]],'with none shared, no list is read');
+ } finally { await fake.close(); }
+});
+
+// Settings › Tools (#4405): its three reads are routes of their own, outside the Settings parts, and each asked the Engine
+// once for each Agent.
+test(`the keys, the web search and the video backend of Settings › Tools are one call each for ${AGENTS} Agents`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake); const db=database();
+  fake.settings.profiles.get(people[2].profile).env.FIRECRAWL_API_KEY='test-only-exa';
+  const once=async read=>{ fake.settings.managed.length=0; fake.settings.batches.length=0; const found=await inReadScope(read); assert.deepEqual([engineCalls(fake),fake.settings.batches.length],[[],1]); return found; };
+  const web=await once(()=>readCompanyWebSearch(db,{company}));
+  const video=await once(()=>readCompanyVideo(db,{company}));
+  for(const read of [web,video]) { assert.equal(read.state,'found'); assert.equal(read.agents.length,AGENTS); }
+  // The Mixture of Agents of Settings › Models, asked one call for each Agent until #4510.
+  assert.equal((await once(()=>readCompanyMoa(db,{company}))).agents.length,AGENTS);
+  const keys=await once(()=>readToolKeys(db,service,{company}));
+  assert.deepEqual(keys.keys.find(key=>key.name==='FIRECRAWL_API_KEY').leftover.map(row=>row.name),[people[2].name],'each Agent\'s own keys are told apart');
+  assert.deepEqual(keys.unknown,[]);
  } finally { await fake.close(); }
 });
 
 // #3274 (measured in #3268, reversing #3227's second call): the profiles' own sign-ins were asked in a second call once the
 // root lacked a provider, so a Company with Claude alone on the root waited a whole round trip more on every cold visit of
-// Settings › Providers. The root's three routes and every profile's own are one call, wherever the sign-ins are held; the
+// Settings › Providers. The root's four routes and every profile's own are one call, wherever the sign-ins are held; the
 // profiles' answers are used only when the root lacks a provider, and both reads read what the calls one by one do.
-test(`the sign-ins of a Company of ${AGENTS} Agents are one call holding the root's three routes and every profile's own, wherever the sign-ins are held`,async()=>{
+test(`the sign-ins of a Company of ${AGENTS} Agents are one call holding the root's four routes and every profile's own, wherever the sign-ins are held`,async()=>{
  const fake=await engineServing(company);
  try {
   seed(fake);
@@ -188,8 +274,8 @@ test(`the sign-ins of a Company of ${AGENTS} Agents are one call holding the roo
   clear();
   assert.deepEqual(await inReadScope(read),onRoot,'the same answer');
   assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
-  const signInRoutes=['/api/providers/oauth','/api/credentials/pool','/api/credentials/pool?profile=default',...[main,...people.map(row=>row.profile)].map(profile=>`/api/providers/oauth?profile=${profile}`)];
-  assert.deepEqual(fake.settings.batches,[signInRoutes],'the root\'s three routes and every profile\'s own, in one call');
+  const signInRoutes=['/api/providers/oauth','/api/credentials/pool','/api/credentials/pool?profile=default','/api/plugins/gtmworks/account-states?profile=default',...[main,...people.map(row=>row.profile)].map(profile=>`/api/providers/oauth?profile=${profile}`)];
+  assert.deepEqual(fake.settings.batches,[signInRoutes],'the root\'s four routes and every profile\'s own, in one call');
   // ChatGPT left by an older version on two Agents' own profiles, which the root does not hold.
   delete fake.settings.defaultCredentials['openai-codex'];
   for(const row of people.slice(0,2)) fake.settings.profiles.get(row.profile).credentials['openai-codex']='agent-codex-token';
@@ -290,13 +376,13 @@ test(`the Models screen's first read for ${AGENTS} Agents asks one settings desc
   const count=Object.fromEntries([...new Set(asked.map(kind))].map(route=>[route,asked.filter(path=>kind(path)===route).length]));
   assert.deepEqual(count,{
    '/api/profiles':1,'/api/config/defaults':1,'/api/config':1+AGENTS+AGENTS,'/api/config/schema':1,
-   '/api/tools/toolsets/image_gen/config':AGENTS,'/api/model/options':1,'/api/env/reveal':2,
+   '/api/tools/toolsets/image_gen/config':AGENTS,'/api/model/options':1,'/api/env/reveal':2,'/api/plugins/gtmworks/account-states':1,
    '/api/providers/oauth':1+AGENTS,'/api/credentials/pool':2,'/api/env':1,
    '/api/plugins/gtmworks/subscription-accounts':1,
   },'one description, the shared space\'s list, each profile\'s config, saved settings and image backend, and the sign-ins of the root and each profile (#3274)');
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/model/options'),[`/api/model/options?profile=${space}`]);
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/config/schema'),[`/api/config/schema?profile=${main}`]);
-  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+AGENTS+2+1+1,`${asked.length} routes`);
+  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+1+AGENTS+2+1+1,`${asked.length} routes`);
   // One Agent's picker: its own list beside the space's, in its one call.
   fake.settings.batches.length=0;
   await inReadScope(()=>readCompanyModels(db,{company,agent:people[0].agent,owner:true}));
@@ -304,11 +390,24 @@ test(`the Models screen's first read for ${AGENTS} Agents asks one settings desc
  } finally { await fake.close(); }
 });
 
+test('one Agent\'s own usage is one call of its three routes',async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const db=database(); const ask={company,agent:people[1].agent,days:30};
+  const alone=await readAgentUsage(db,ask);
+  assert.equal(alone.usage.byKind.routines,210,'its Routine\'s session of the period, by kind');
+  fake.settings.managed.length=0; fake.settings.batches.length=0;
+  assert.deepEqual(await inReadScope(()=>readAgentUsage(db,ask)),alone);
+  assert.deepEqual([fake.settings.batches.map(batch=>batch.length),engineCalls(fake)],[[3],[]]);
+ } finally { await fake.close(); }
+});
+
 // #2521: one route of the batch that never answers is the plugin's 504 for that route alone, inside the web side's deadline:
 // the other 19 answers are kept and used, and the listener is not marked slow by the batch call. Nor by a second ask of the
 // stalled route: that ordinary call waited 5 s more on the same stall, and its timeout made every chat and part of the
 // listener wait its turn one at a time. The Agent reads as not answered, the read is no good one, and the browser asks again.
-for(const [part,route] of [['routines','/api/cron/jobs'],['keysOut','/api/model/options']]) {
+for(const [part,route] of [['routines','/api/cron/jobs'],['keysOut','/api/plugins/gtmworks/account-states']]) {
  test(`one stalled route of the ${part} of ${AGENTS} Agents is lost to that Agent alone: one call, no second ask, no slow listener`,async()=>{
   const fake=await engineServing(company);
   try {

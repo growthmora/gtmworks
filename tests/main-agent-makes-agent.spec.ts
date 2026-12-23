@@ -63,7 +63,7 @@ const send=async(page:Page,text:string)=>{
 // The person's ask with the fake model's call of the plugin's make tool for the Agent it names (#1511).
 const ads={name:'Ads',speciality:'Runs the ads.',instructions:'You run the ads.'};
 const make=(words:string,agent:{name:string,speciality:string,instructions:string})=>`${words}\nCALL gtmworks_make_agent ${JSON.stringify(agent)}`;
-const tile=(page:Page,name:string)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)').filter({hasText:name});
+const tile=(page:Page,name:string)=>page.locator('.sidebar .agent-tile').filter({hasText:name});
 let made='', conversation='';
 
 test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents list with its Look, with no reload, and answers its first message',async({page})=>{
@@ -260,7 +260,8 @@ test('the card names the Apps the new Agent starts with and Undo takes one from 
  await expect(card.getByRole('button',{name:'Take Notion away from Reach'})).toHaveCount(0);
  expect(Object.keys(fake.settings.profiles.get(reached)?.config?.mcp_servers??{})).toEqual(['canva']);
  expect(Object.keys(fake.settings.profiles.get(profile)?.config?.mcp_servers??{}).sort(),'the main Agent keeps both').toEqual(['canva','notion']);
- expect(await appLines()).toEqual([`(${omar},app_connected,canva)`,`(${omar},app_connected,notion)`,`(${omar},app_disconnected,notion)`]);
+ // The card says so as the App is taken; its line is written after.
+ await expect.poll(()=>appLines()).toEqual([`(${omar},app_connected,canva)`,`(${omar},app_connected,notion)`,`(${omar},app_disconnected,notion)`]);
  // Drawn again, the card still reads it taken away, and Canva still offers its Undo.
  await page.reload();
  await expect(page.getByRole('group',{name:'Agent made: Reach'}).locator('.ac-apps__list li').nth(1)).toContainText('Taken away',{timeout:30000});
@@ -270,7 +271,7 @@ test('the card names the Apps the new Agent starts with and Undo takes one from 
  await page.getByRole('group',{name:'Agent made: Reach'}).getByRole('button',{name:'Take Canva away from Reach'}).click();
  await expect(page.getByRole('group',{name:'Agent made: Reach'}).locator('.ac-apps__state')).toHaveText(['Taken away','Taken away']);
  expect(Object.keys(fake.settings.profiles.get(reached)?.config?.mcp_servers??{})).toEqual([]);
- expect((await appLines()).slice(-1)).toEqual([`(${omar},app_disconnected,canva)`]);
+ await expect.poll(async()=>(await appLines()).slice(-1)).toEqual([`(${omar},app_disconnected,canva)`]);
  // The App's page: Reach is off under Notion's "Who uses it", the Agent's own row there.
  await page.goto('/c/rs-learning/settings?section=apps&app=notion');
  await expect(page.locator(`#app-ag-${idOf(reached)}`),'Reach is no longer one who uses Notion').toHaveAttribute('aria-checked','false',{timeout:30000});

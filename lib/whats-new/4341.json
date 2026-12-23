@@ -1,0 +1,5 @@
+{
+ "issue": 4341,
+ "date": "2026-12-23",
+ "en": { "title": "Numbers counts your own days", "body": "Leads and sales are counted from your own midnight when the main agent has no time zone set, and a new company's main agent starts with yours. A time zone set on the main agent still wins, and an ad account keeps its own." }
+}

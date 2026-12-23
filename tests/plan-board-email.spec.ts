@@ -426,8 +426,7 @@ test(`a Member chooses their email notifications in Settings and reads their boa
   await expect(section).toBeVisible();
   const frequency=section.getByRole('combobox',{name:accountWords.accountEmailFrequency});
   await expect(frequency).toHaveValue('periodically');
-  await expect(section.getByText(accountWords.accountEmailFrequencyHint)).toBeVisible();
-  await expect(section.getByRole('group',{name:accountWords.accountEmailEvents})).toBeVisible();
+   await expect(section.getByRole('group',{name:accountWords.accountEmailEvents})).toBeVisible();
   const eventWords:Record<string,string>={mentions:accountWords.accountEmailMentions,comments:accountWords.accountEmailComments,
    dueDates:accountWords.accountEmailDueDates,removedFromCard:accountWords.accountEmailRemovedFromCard,attachments:accountWords.accountEmailAttachments,
    cardsCreated:accountWords.accountEmailCardsCreated,cardsMoved:accountWords.accountEmailCardsMoved,cardsArchived:accountWords.accountEmailCardsArchived};

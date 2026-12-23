@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -170,4 +171,223 @@ test('a sub-agent\'s row that lost its mark is given it back, and the Engine\'s 
  assert.deepEqual(out.configs,{'c-sub':{model:'kept',_delegate_from:'c'},'n-sub':{_delegate_from:'n-k'},'x-far':null},'the mark names the parent, the rest of the config kept; a row off the walk is not touched');
  assert.deepEqual(out.writes.map(([sid])=>sid),['c-sub','n-sub'],'only the Engine\'s own write is used, once a row');
  assert.equal(out.named,'ValueError');
+});
+
+// #4434: the side panel is told which of its Conversations ended with a question to the person. The plugin reads each
+// session's newest message of the Agent's, where its next Turn would be written, and says whether it ends with a question
+// mark and nobody has answered it; one row a session, by the Engine's own index on (session_id, id).
+const words=String.raw`
+import contextlib, importlib.util, json, pathlib, sqlite3, sys
+
+spec = importlib.util.spec_from_file_location('session_reads', pathlib.Path(sys.argv[1]) / 'session_reads.py')
+reads = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reads)
+conn = sqlite3.connect(':memory:')
+conn.row_factory = sqlite3.Row
+conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, model_config TEXT, started_at REAL, end_reason TEXT)")
+conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, message_uid TEXT)")
+# The indexes of the pinned release a planner could choose from (hermes_state_common.py).
+conn.execute("CREATE INDEX idx_sessions_parent ON sessions(parent_session_id)")
+conn.execute("CREATE INDEX idx_messages_session ON messages(session_id, timestamp)")
+conn.execute("CREATE INDEX idx_messages_session_id ON messages(session_id, id)")
+conn.execute("CREATE INDEX idx_messages_session_active ON messages(session_id, active, timestamp)")
+conn.execute("CREATE INDEX idx_messages_session_uid ON messages(session_id, message_uid) WHERE message_uid IS NOT NULL")
+clock = [0]
+def session(sid, *rows, source='tui', parent=None, end=None):
+    clock[0] += 1
+    conn.execute("INSERT INTO sessions VALUES (?, ?, ?, NULL, ?, ?)", (sid, source, parent, clock[0], end))
+    for role, content, *more in rows:
+        kind, active = (more + [None, 1][len(more):])[:2]
+        conn.execute("INSERT INTO messages (session_id, role, content, timestamp, active, display_kind) VALUES (?, ?, ?, ?, ?, ?)", (sid, role, content, clock[0], active, kind))
+mark = "json_extract(COALESCE(child.model_config, '{}'), '$._delegate_from') IS NULL"
+chain = reads._without_subagents(
+    "SELECT child.id FROM sessions parent JOIN sessions child ON child.parent_session_id = parent.id WHERE parent.id = ? "
+    f"AND parent.end_reason = 'compression' AND {mark} AND COALESCE(child.source, '') != 'tool' ORDER BY child.started_at DESC LIMIT 1")
+child = reads._without_subagents(
+    f"SELECT id FROM sessions AS child WHERE child.parent_session_id = ? AND {mark} AND COALESCE(child.source, '') != 'tool' "
+    "ORDER BY child.started_at DESC, child.id DESC LIMIT 1")
+ran = []
+class Store:
+    @contextlib.contextmanager
+    def _read_ctx(self):
+        yield conn
+    @staticmethod
+    def _decode_content(content):
+        return json.loads(content[6:]) if isinstance(content, str) and content.startswith('\x00json:') else content
+db = Store()
+ask = ('user', 'Plan it')
+session('english', ask, ('assistant', 'Two are ready. Which one first?'))
+session('arabic', ask, ('assistant', 'أبدأ بأنهي واحد؟'))
+session('bold', ask, ('assistant', '**Which one first?**\n'))
+session('bracket', ask, ('assistant', 'It is ready (shall I send it?)'))
+session('handed', ask, ('assistant', 'Shall I send it?\n\nMEDIA:/work/report.pdf'))
+session('said', ask, ('assistant', 'Which one? The second is my pick.'))
+session('answered', ask, ('assistant', 'Which one first?'), ('user', 'The second'))
+session('skill', ask, ('assistant', 'Which one first?'), ('user', '/plan', 'skill_invocation'))
+session('noted', ask, ('assistant', 'Which one first?'), ('user', 'model changed', 'model_switch'), ('user', 'a nudge', 'hidden'))
+session('squeezed', ask, ('assistant', 'Which one first?'), ('user', '[CONTEXT COMPACTION] what was said'))
+session('worked', ask, ('assistant', 'Shall I look?'), ('tool', '{}'), ('assistant', ''), ('tool', 'done?'), ('assistant', 'Looked. All is well.'))
+session('rewound', ask, ('assistant', 'All is well.'), ('assistant', 'Which one first?', None, 0))
+session('failed', ask, ('assistant', 'Your request was not processed. Try again?', 'failed_turn'))
+session('parts', ask, ('assistant', '\x00json:' + json.dumps([{'type': 'text', 'text': 'Here is the picture. '}, {'type': 'image_url'}, {'type': 'text', 'text': 'Is it right?'}])))
+session('carried', ask, ('assistant', 'Working on it.'), end='compression')
+session('carried-on', ('user', '[CONTEXT COMPACTION] what was said'), ('assistant', 'Which one first?'), parent='carried')
+session('helped', ask, ('assistant', 'It is done.'))
+session('helped-sub', ask, ('assistant', 'Which file?'), source='subagent', parent='helped')
+session('silent', ask)
+session('long', *[('user' if n % 2 == 0 else 'assistant', f'Line {n}.') for n in range(1500)], ('assistant', 'Shall I go on?' + ' ' * 2))
+session('wordy', ask, ('assistant', 'word ' * 2000 + 'ready?'))
+names = [r[0] for r in conn.execute("SELECT id FROM sessions WHERE id NOT IN ('carried-on', 'helped-sub')")]
+out = {'read': reads.last_words(db, names + ['nobody'], sql=(chain, child, 1000))}
+conn.set_trace_callback(ran.append)
+reads.last_words(db, ['long'], sql=(chain, child, 1000))
+conn.set_trace_callback(None)
+steps = [0]
+def tick():
+    steps[0] += 1
+conn.set_progress_handler(tick, 1)
+reads.last_words(db, ['long'], sql=(chain, child, 1000))
+long_steps, steps[0] = steps[0], 0
+reads.last_words(db, ['english'], sql=(chain, child, 1000))
+out['steps'] = [long_steps, steps[0]]
+conn.set_progress_handler(None, 0)
+out['plan'] = [row['detail'] for sql in ran if 'messages' in sql for row in conn.execute('EXPLAIN QUERY PLAN ' + sql)]
+out['writes'] = [sql for sql in ran if not sql.lstrip().upper().startswith('SELECT')]
+# #4477: the Engine wrote the session's rows again in the middle of a Turn: the old rows inactive, new ones with the same uids.
+def written(sid, uid, active=1):
+    return conn.execute("INSERT INTO messages (session_id, role, content, timestamp, active, message_uid) VALUES (?, 'user', 'Yes', 1, ?, ?)", (sid, active, uid)).lastrowid
+session('rewritten')
+was = [written('rewritten', 'u-1', 0), written('rewritten', 'u-2', 0), written('rewritten', 'u-cut', 0)]
+bare = written('rewritten', None)
+now = [written('rewritten', 'u-1'), written('rewritten', 'u-2')]
+session('other'); foreign = written('other', 'u-3')
+rows = lambda sid, asked: reads.rows_now(db, sid, asked, sql=(chain, child, 1000))
+out['ids'] = {'was': was, 'now': now, 'bare': bare, 'foreign': foreign}
+conn.set_trace_callback(ran.clear() or ran.append)
+out['rows'] = rows('rewritten', [*was, *now, bare, foreign, 10 ** 9])
+conn.set_trace_callback(None)
+out['rows_plan'] = [row['detail'] for sql in ran if 'messages' in sql for row in conn.execute('EXPLAIN QUERY PLAN ' + sql)]
+out['rows_nobody'] = rows('nobody', [1])
+for name, sid, asked in (('rows_none', 'rewritten', []), ('rows_flag', 'rewritten', [True]), ('rows_zero', 'rewritten', [0]), ('rows_many', 'rewritten', list(range(1, 60))), ('rows_session', 'a b', [1])):
+    try:
+        rows(sid, asked); out[name] = 'accepted'
+    except ValueError:
+        out[name] = 'ValueError'
+for name, asked in (('named', ['a b']), ('many', ['english'] * 201), ('text', 'english')):
+    try:
+        reads.last_words(db, asked, sql=(chain, child, 1000)); out[name] = 'accepted'
+    except ValueError:
+        out[name] = 'ValueError'
+print(json.dumps(out))
+`;
+
+test('the plugin says which sessions ended with a question nobody answered, and the Agent\'s last words, one row a session by the index',()=>{
+ const run=spawnSync('python3',['-c',words,plugin],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr);
+ const out=JSON.parse(run.stdout);
+ const asks=Object.fromEntries(Object.entries(out.read).map(([name,read])=>[name,read.asks]));
+ assert.deepEqual(asks,{
+  english:true,arabic:true,bold:true,bracket:true,handed:true,said:false,answered:false,skill:false,
+  // A note the Engine writes as the person's (a model changed, a nudge, a compaction's summary) is no answer.
+  noted:true,squeezed:true,
+  worked:false,rewound:false,failed:false,parts:true,
+  // Read where the next Turn is written: past a compression, never in a sub-agent's session.
+  carried:true,helped:false,
+  silent:false,long:true,wordy:true});
+ assert.equal('nobody' in out.read,false,'a session the store does not hold is left out');
+ assert.equal(out.read.said.words,'Which one? The second is my pick.');
+ assert.equal(out.read.answered.words,'Which one first?','the last words stay once answered');
+ assert.equal(out.read.parts.words,'Here is the picture. Is it right?');
+ assert.equal(out.read.failed.words,'','a failed Turn\'s own line is the Engine\'s, not the Agent\'s');
+ assert.equal(out.read.silent.words,'');
+ assert.equal(out.read.wordy.words.length,400,'an excerpt, never the whole message');
+ assert.deepEqual(out.writes,[],'read-only');
+ assert.ok(out.plan.length&&out.plan.every((/** @type {string} */ step)=>!/^SCAN|TEMP B-TREE/.test(step)),`by the index, with no scan and no sort: ${out.plan.join('; ')}`);
+ assert.ok(out.steps[0]<out.steps[1]*1.5,`a session of 1,501 messages costs what one of two does: ${out.steps}`);
+ for(const name of ['named','many','text']) assert.equal(out[name],'ValueError',name);
+ // #4477: each row's own uid, and the row that holds that message now: one the Engine wrote again on another row, null for one
+ // a cut took or another session's; a row with no uid, or not in the store, is left out.
+ const {was,now,foreign}=out.ids;
+ assert.deepEqual(out.rows,{[was[0]]:{uid:'u-1',row:now[0]},[was[1]]:{uid:'u-2',row:now[1]},[was[2]]:{uid:'u-cut',row:null},
+  [now[0]]:{uid:'u-1',row:now[0]},[now[1]]:{uid:'u-2',row:now[1]},[foreign]:{uid:'u-3',row:null}});
+ assert.equal(out.rows_nobody,null);
+ assert.ok(out.rows_plan.length&&out.rows_plan.every((/** @type {string} */ step)=>!/^SCAN|TEMP B-TREE/.test(step)),`by the index: ${out.rows_plan.join('; ')}`);
+ for(const name of ['rows_none','rows_flag','rows_zero','rows_many','rows_session']) assert.equal(out[name],'ValueError',name);
+});
+
+// #4414: a file a message names is opened by the message's number, however long ago it was written. The plugin answers the
+// messages a page shows that have it, or the one of a row, with how many are newer, as a walk of the pages would find them.
+const finding=String.raw`
+import contextlib, importlib.util, json, pathlib, sqlite3, sys
+
+spec = importlib.util.spec_from_file_location('session_reads', pathlib.Path(sys.argv[1]) / 'session_reads.py')
+reads = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reads)
+conn = sqlite3.connect(':memory:')
+conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, end_reason TEXT)")
+conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, content TEXT, message_uid TEXT, active INTEGER DEFAULT 1, compacted INTEGER DEFAULT 0)")
+def session(sid, rows, source='tui', parent=None, end=None):
+    conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (sid, source, parent, end))
+    conn.executemany("INSERT INTO messages (session_id, content, message_uid, active, compacted) VALUES (?, ?, ?, ?, ?)", [(sid, *(list(row) + [1, 0][len(row) - 2:])) for row in rows])
+chain = reads._without_subagents("SELECT child.id FROM sessions parent JOIN sessions child ON child.parent_session_id = parent.id WHERE parent.id = ? AND parent.end_reason = 'compression' ORDER BY child.id DESC LIMIT 1")
+child = reads._without_subagents("SELECT id FROM sessions AS child WHERE child.parent_session_id = ? ORDER BY child.id DESC LIMIT 1")
+asked = []
+class Store:
+    def get_session(self, sid):
+        return conn.execute("SELECT * FROM sessions WHERE id = ?", (sid,)).fetchone()
+    @contextlib.contextmanager
+    def _read_ctx(self):
+        yield conn
+    def _resume_lineage_ids(self, sid):
+        parent = conn.execute("SELECT parent.id FROM sessions AS child JOIN sessions AS parent ON parent.id = child.parent_session_id AND parent.end_reason = 'compression' WHERE child.id = ?", (sid,)).fetchone()
+        return [parent[0], sid] if parent else [sid]
+    def get_messages(self, sid, limit, offset, latest, include_compacted, include_ancestors):
+        asked.append([limit, offset]); assert latest and include_compacted and include_ancestors
+        ids = self._resume_lineage_ids(sid)
+        rows = conn.execute(f"SELECT id, content, message_uid FROM messages WHERE session_id IN ({','.join('?' * len(ids))}) AND (active = 1 OR compacted = 1) ORDER BY id DESC LIMIT ? OFFSET ?", (*ids, -1 if limit is None else limit, offset)).fetchall()
+        return [{'id': row[0], 'content': row[1], 'message_uid': row[2]} for row in reversed(rows)]
+db = Store()
+session('long', [('old', 'uid-old'), ('no uid', None), ('undone', 'uid-undone', 0, 0), ('original', 'uid-tool', 0, 1)] + [(f'newer {n}', f'uid-{n}') for n in range(1100)] + [('pruned', 'uid-tool')])
+session('squeezed', [('first', 'uid-first')], end='compression'); session('squeezed-on', [('after', 'uid-after')], parent='squeezed')
+session('helped', [('own', 'uid-own')]); session('helped-sub', [('its', 'uid-its')], source='subagent', parent='helped')
+def ask(sid, **named):
+    asked.clear()
+    told = reads.find(db, sid, sql=(chain, child, 1000), **named)
+    return None if told is None else [told[0], [[offset, each['content']] for offset, each in told[1]], len(asked)]
+n = lambda uid, row=0: reads.number(row, uid)
+out = {
+  'number': n('uid-old'), 'old': ask('long', message=n('uid-old')), 'row numbered': ask('long', message=n(None, 2)), 'undone': ask('long', message=n('uid-undone')),
+  'copies': ask('long', message=n('uid-tool')), 'newest': ask('long', message=n('uid-1099')), 'nobody': ask('long', message=5),
+  'above': ask('long', message=n('uid-old') + 49, below=49), 'far above': ask('long', message=n('uid-old') + 49, below=48), 'under': ask('long', message=n('uid-old') - 1, below=49),
+  'row': ask('long', row=1), 'no row': ask('long', row=99999), 'row elsewhere': ask('helped', row=1),
+  'squeezed': ask('squeezed', message=n('uid-first')), 'helped': ask('helped', message=n('uid-its')), 'missing': ask('nobody', row=1)}
+for name, named in (('neither', {}), ('both', {'message': 1, 'row': 1}), ('below', {'message': 1, 'below': 50}), ('minus', {'message': 1, 'below': -1})):
+    try:
+        ask('long', **named); out[name] = 'accepted'
+    except ValueError:
+        out[name] = 'ValueError'
+try:
+    ask('a b', row=1); out['named'] = 'accepted'
+except ValueError:
+    out['named'] = 'ValueError'
+print(json.dumps(out))
+`;
+
+test('the plugin finds the message of a number or a row however long ago it was written, with how many are newer',()=>{
+ const run=spawnSync('python3',['-c',finding,plugin],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr);
+ const out=JSON.parse(run.stdout);
+ assert.equal(out.number,Number.parseInt(createHash('sha1').update('uid-old').digest('hex').slice(0,10),16),'the number the page draws it under');
+ assert.deepEqual(out.old,['long',[[1103,'old']],3]);
+ assert.deepEqual(out['row numbered'].slice(0,2),['long',[[1102,'no uid']]],'a row with no uid is numbered by its row');
+ assert.deepEqual(out.undone,['long',[],0],'a message taken back is on no page');
+ assert.deepEqual(out.copies.slice(0,2),['long',[[0,'pruned'],[1101,'original']]],'rows of one message a page shows apart, newest first');
+ assert.deepEqual(out.newest,['long',[[1,'newer 1099']],1],'one page is read for a new one');
+ assert.deepEqual(out.nobody,['long',[],0],'no message is read for a number none has');
+ assert.deepEqual([out.above[1],out['far above'][1],out.under[1]],[[[1103,'old']],[],[]]);
+ assert.deepEqual([out.row[1],out['no row'][1],out['row elsewhere'][1]],[[[1103,'old']],[],[]]);
+ assert.deepEqual(out.squeezed,['squeezed-on',[[1,'first']],1],'past a compression, whose lineage is read once');
+ assert.deepEqual(out.helped,['helped',[],0],'never in a sub-agent\'s session');
+ assert.equal(out.missing,null);
+ for(const name of ['neither','both','below','minus','named']) assert.equal(out[name],'ValueError',name);
 });

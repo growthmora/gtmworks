@@ -1,0 +1,5 @@
+{
+ "issue": 4210,
+ "date": "2026-12-23",
+ "en": { "title": "The Kanban board shows what a Task has now", "body": "A Task’s window follows an Agent or a line someone else chose after you, and a Task you moved no longer jumps back for a moment." }
+}

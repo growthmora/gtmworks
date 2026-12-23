@@ -86,6 +86,45 @@ test('an account out of usage says when it is back and names the Agents on it no
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-agents')?.textContent).toBe('Lead');
 });
 
+// #4360: an account whose provider ended its sign-in is signed out, with no time it is back.
+test('an account whose sign-in ended says so, and offers Sign in again', async () => {
+  await providers({ signIns: signIns('connected', 'notConnected'), accounts: [{ provider: 'openai-codex', account: '86c091', exhausted: false, dead: true }] });
+  expect(rows()[0]).toBe('ChatGPT Signed out · sign in again');
+  expect(document.querySelector('#pv-d-sub-openai-codex-86c091-back')).toBeNull();
+  await expect.element(page.getByRole('button', { name: 'Sign in to ChatGPT again' })).toBeVisible();
+  // #4488: its Status says the same as its row, never Connected.
+  expect(document.querySelector('#sub-openai-codex-86c091-state')?.textContent).toBe(en.providersSignedOut);
+});
+
+// #4488: the ChatGPT sign-in the Engine took out of its pool, refused for good, stays in the list as signed out: named and
+// switched as the one account the Administrator named or switched that the pool lacks, as the bell names it.
+test('a sign-in the Engine dropped stays in the list as signed out, with Sign in again and Remove', async () => {
+  const dropped: CompanySignIns['signIns'] = { ...signIns('notConnected', 'notConnected')!, 'openai-codex': { state: 'notConnected', flow: 'device_code', dead: true } };
+  const agents: AnsweringAgent[] = [{ id: 'a-1', name: 'Lead', model: 'openai-codex/gpt-5.5', fallback: { model: null } }];
+  const fetched = vi.fn(async (...sent: [string, RequestInit]) => { void sent; return Response.json({ status: 'disconnected' }); });
+  vi.stubGlobal('fetch', fetched);
+  const props = { signIns: dropped, keys: keys({ keys: [] }), agents };
+  const screen = await providers(props);
+  expect(rows()).toEqual([`ChatGPT ${en.providersSignedOut}`, en.providersAdd]);
+  expect(document.querySelector('#pv-row-sub-openai-codex .pv-dot')?.classList.contains('pv-dot--out')).toBe(true);
+  expect(document.querySelector('#sub-openai-codex-state')?.textContent).toBe(en.providersSignedOut);
+  await expect.element(screen.getByRole('button', { name: 'Sign in to ChatGPT again' })).toBeVisible();
+  await screen.getByRole('button', { name: en.providersRemoveLabel.replace('{0}', 'ChatGPT') }).click();
+  await screen.getByRole('dialog', { name: 'Remove ChatGPT?' }).getByRole('button', { name: en.providersRemove }).click();
+  await vi.waitFor(() => expect(fetched).toHaveBeenCalled());
+  expect(JSON.parse(String(fetched.mock.calls[0][1].body))).toEqual({ company, provider: 'openai-codex', intent: 'disconnect' });
+  await screen.rerender(tree({ ...props, names: { 'openai-codex:86c091': 'Ops seat', 'openai-codex:key': 'A key' } }));
+  expect(rows()[0]).toBe(`Ops seat ${en.providersSignedOut}`);
+  await screen.rerender(tree({ ...props, order: { 'openai-codex:86c091': { place: null, enabled: false } } }));
+  expect(rows()[0]).toBe(`ChatGPT ${en.providersOff}`);
+});
+
+// #4488: a marked account the Engine gave no state for is not known, never out.
+test('an account whose state the Engine did not say is not sure', async () => {
+  await providers({ signIns: signIns('connected', 'notConnected'), accounts: [{ provider: 'openai-codex', account: '86c091', exhausted: null }] });
+  expect(rows()[0]).toBe(`ChatGPT ${en.providersUnsure}`);
+});
+
 // #4159: the Usage row says when the usage was last read and offers Refresh for a Manager too; it only reads, so the
 // button is there with no Provider change control, and says it is working while the read is under way.
 test('the Usage row says when it was last read and offers Refresh to a Manager, working while it asks', async () => {
@@ -136,10 +175,10 @@ test('a sign-in a stopped Disconnect left in an Agent\'s own profile reads partl
   expect(document.querySelector('#sub-openai-codex-state')?.textContent).toBe(en.signInSomeAgentsOnly);
   expect(buttons('pv-d-sub-openai-codex')).toEqual(['Connect ChatGPT', 'Remove ChatGPT']);
   // Its Advanced says what a subscription is, and that one account serves one Company.
-  expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${en.signInWhat} ${en.signInHint} ${en.signInOneAccount}`);
+  expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${en.signInWhat} ${en.signInOneAccount}`);
   document.body.innerHTML = '';
   await providers({ signIns: signIns('connected', 'notConnected') });
-  expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${en.signInWhat} ${en.signInHint} ${en.signInOneAccount}`);
+  expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${en.signInWhat} ${en.signInOneAccount}`);
 });
 
 test('a held key\'s row says it is a key; the Owner changes it, the value typed is sent once and never drawn, and Remove asks first', async () => {
@@ -399,13 +438,13 @@ test('each account lists its own models, closed until opened, with no switch bes
   await expect.poll(() => models.open).toBe(true);
   expect(modelRows('pv-d-sub-anthropic')).toEqual(['claude-opus-4-6', 'claude-sonnet-4-6']);
   expect(document.querySelectorAll('#pv-d-sub-anthropic-models [role="switch"], #pv-d-sub-anthropic-models button').length).toBe(0);
-  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).toContain(en.providersModelsHint);
+  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).not.toContain(en.providersModelsHint);
   expect(modelRows('pv-d-key-anthropic')).toEqual(['claude-opus-4-6']);
   await screen.unmount();
   await providers({ owner: false, signIns: signIns('notConnected', 'connected'), models: claudeModels });
   expect(modelRows('pv-d-sub-anthropic')).toEqual(['claude-opus-4-6', 'claude-sonnet-4-6']);
   expect(document.querySelectorAll('#pv-d-sub-anthropic-models [role="switch"]').length).toBe(0);
-  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).toContain(en.providersModelsHint);
+  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).not.toContain(en.providersModelsHint);
   expect(sent).not.toHaveBeenCalled();
 });
 
@@ -421,9 +460,9 @@ test('an account whose models could not be read says so, and one listing none sa
 test('an OpenCode Go key whose list OpenCode gave says its models come from OpenCode itself,; another key, or a list it did not give, does not', async () => {
   const held = keys({ keys: [{ provider: 'opencode-go', label: 'OpenCode Go', set: true }, { provider: 'anthropic', label: 'Anthropic', set: true }] });
   const models: ProviderModelsData = { 'key-opencode-go': [{ model: 'glm-5.3', served: true }], 'key-anthropic': [{ model: 'claude-opus-4-6' }] };
-  { const words = en;
+  {
     const screen = await providers({ signIns: signIns('notConnected', 'notConnected'), keys: held, models });
-    expect(document.querySelector('#pv-d-key-opencode-go-models-served')?.textContent).toBe(words.providersModelsServed.replace('{0}', 'OpenCode Go'));
+    expect(document.querySelector('#pv-d-key-opencode-go-models-served')).toBeNull();
     expect(document.querySelector('#pv-d-key-anthropic-models-served')).toBeNull();
     await screen.unmount();
   }

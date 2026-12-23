@@ -122,6 +122,8 @@ export function sessionsOf(ctx) {
   // The sessions session.branch made, by the idempotency key that asked for each.
   branches:/** @type {Map<string,any>} */(new Map()),
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
+  // The Engine writes a stored session's rows again, each message on a new row under its own uid (#4477). Set below.
+  rewriteRows:/** @type {(stored:string)=>void} */(()=>{}),
   // The Engine stops waiting on every request the live session has open now, as each one's timeout does, so a test ends
   // the wait once it read the card open instead of racing a short timeout (#1947). False when none was open.
   expire:(/** @type {string} */ live)=>{ const open=[...(state.live.get(live)?.pending.values()??[])]; for(const each of open) each.timedOut(); return open.length>0; },
@@ -236,8 +238,16 @@ export function sessionsOf(ctx) {
   ...(message.display_kind?{display_kind:message.display_kind}:{}),...(message.display_metadata?{display_metadata:message.display_metadata}:{})});
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
  // The stored row carries its number as the Engine's session messages do (`id`), and the socket's history (`row_id`).
- const push=(chat,row)=>{ if(chat.gone) return 0; const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
-  const liveChat=(stored,profile)=>{
+ const push=(chat,row)=>{ if(chat.gone) return 0; const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,message_uid:hex(32),timestamp:at()}); return rowId; };
+ // The Engine writes a session's rows again in the middle of a Turn (#4477, hermes_state_messages.py replace_messages with
+ // `archive_dropped`): the old rows are kept, not active, and each message is on a new row with its own uid and time.
+ state.rewriteRows=stored=>{
+  const found=settings.sessions.get(stored);
+  found.dropped=[...found.dropped??[],...found.messages.map(({id,message_uid})=>({id,message_uid}))];
+  found.messages=found.messages.map(row=>{ const rowId=++state.rows; return {...row,id:rowId,row_id:rowId}; });
+ };
+
+ const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
    steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[],fast:false,reasoning:'',showReasoning:false};
   state.live.set(chat.live,chat);
@@ -327,7 +337,11 @@ export function sessionCalls(ctx) {
    let chat=[...state.live.values()].find(each=>each.stored===stored);
    let continued=null;
    if(!chat) {
-    chat=liveChat(stored,profile); chat.titled=found.messages.length>0; if(!state.made.has(stored)) push(chat,{role:'session_meta',content:''});
+    chat=liveChat(stored,profile); chat.titled=found.messages.length>0;
+    // Only a session a Run made gets the Engine's own row on its first resume, dated now, and every list then draws its
+    // Conversation as active now, so unread. One a test put here is a Conversation's, which the socket made (#1511), unless
+    // the test says a Run did (`byRun`): opening it, or a list that counts it, leaves it as it was (#4182).
+    if(!state.made.has(stored)&&(found.byRun===true||settings.runs.some(run=>run.session===stored))) push(chat,{role:'session_meta',content:''});
     // A cold resume of a session whose turn a restart cut runs that turn again, after the answer, with the Engine's
     // note as its message (display_kind auto_continue); a person's prompt sent first takes its place.
     const marker=found.marker; delete found.marker;

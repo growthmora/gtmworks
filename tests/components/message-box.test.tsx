@@ -6,7 +6,8 @@ import { render } from 'vitest-browser-react';
 import { cdp, page, userEvent } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
-import { CallableAgentsProvider, ComposerPlaceProvider, MessageBox, postMessage, type CallableAgent, type MessageBoxHandle } from '@/app/conversation-composer';
+import { MessageBox, postMessage, type MessageBoxHandle } from '@/app/conversation-composer';
+import { CallableAgentsProvider, ComposerPlaceProvider, type CallableAgent } from '@/app/composer-place';
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import { askComposerFocus } from '@/lib/composer-focus';
 import { agentRenamed, agentsRead } from '@/app/agent-renames';
@@ -1424,4 +1425,15 @@ test('taking a chip off with its cross or Backspace is one undo step: the undo g
  await userEvent.keyboard('{Control>}z{/Control}');
  await expect.element(chip).toBeVisible();
  await expect.element(message).toHaveValue('hi');
+});
+
+// A message the server refused because the session ended (#4225): said as what it is, with the way back to this page.
+test('a message sent signed out stays in the box, says so and offers Sign in back to this page', async () => {
+ const send = vi.fn<Send>(async () => 'signedOut');
+ const screen = await box({ send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'hello');
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await expect.element(screen.getByText(/You are signed out, so this was not done\. What you wrote is kept\./)).toBeVisible();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('hello');
+ await expect.element(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', `/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
 });

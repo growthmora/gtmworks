@@ -65,6 +65,9 @@ const open=async(page:Page,conversation:string)=>{
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
 };
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
+// The thread's own Try again: the Agent's details beside it draw one too when a part of theirs could not be read (#4222),
+// as Ads' Routines cannot once the main Agent shares its profile (`leadOf`) (#4285).
+const tryAgain=(page:Page)=>page.locator('.transcript').getByRole('button',{name:'Try again'});
 const working='CALL skills_list {}\nCALL web_search {"query":"courses"}\nREPLY The plan is ready.';
 
 test('a message is a Turn on the socket: its Steps and its reply show live, then stay after a reload, and no Run is started',async({page})=>{
@@ -284,7 +287,7 @@ test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its wo
  await send(page,'DELAY 30\nREPLY answered');
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
  await page.getByRole('button',{name:'Stop Ads'}).click();
- const again=page.getByRole('button',{name:'Try again'});
+ const again=tryAgain(page);
  await expect(again).toBeVisible({timeout:20000});
  const stored=(await storedOf(conversation));
  await expect.poll(()=>liveOf(stored).running).toBe(false);
@@ -299,8 +302,9 @@ test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its wo
 });
 
 // #4183: the Engine takes a message before its Agent is ready, and a Turn that ends in that time sends no start.
-test('Stop pressed before the Agent has started stops the Turn at once, nothing of it runs, and its words can be tried again',async({page})=>{
+test('Stop pressed before the Agent has started stops the Turn at once, nothing of it runs, and its words can be tried again',async({page,clientErrors})=>{
  test.setTimeout(120000);
+ clientErrors.expect({source:'server-action',message:'Failed to fetch'}); // the open chat marking itself read, when the reload cuts it off
  const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -311,7 +315,7 @@ test('Stop pressed before the Agent has started stops the Turn at once, nothing 
  await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0);
  start();
  await page.reload();
- await expect(page.getByRole('button',{name:'Try again'})).toBeVisible({timeout:20000});
+ await expect(tryAgain(page)).toBeVisible({timeout:20000});
  await expect(page.locator('.msg[data-author=agent]')).toHaveCount(0);
  expect(liveOf(await storedOf(conversation)).running).toBe(false);
 });

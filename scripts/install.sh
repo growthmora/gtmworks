@@ -995,9 +995,82 @@ join_started_engine_networks() {
     join_engine_network "$(engine_network_of "$name")" || return 1
   done
 }
+# Whether an update leaves one Company's Agents as they are (#4490): its Engine, its work sandbox and the sandbox's two
+# helpers are what this release would make, by the service definitions Compose hashed into them (the plugin's revision,
+# the images and the limits are in them), by the images' own bytes and by the rest of the template, and each is in the
+# state a finished start leaves it in. Compose is asked for the hashes only: its `up` runs the screen's one-off helper
+# again though nothing changed. Whatever cannot be read, and any run but an update, is a change: the start then goes as
+# it always did. With `engine` as the second argument, the Engine alone is asked about. It leaves sandbox_key, which every
+# start reads again, as the key the sandbox was made with.
+template_lines() { sed -e '/^ *#/d' -e '/^ *$/d' "$1"; }
+engine_unchanged() {
+  [ "${operation:-}" = update ] || return 1
+  # A network or a volume of the template is in no service's hash.
+  eu_kept=.install-lock/previous-engine/engine-template.yml
+  [ -f "$eu_kept" ] && [ "$(template_lines "$eu_kept")" = "$(template_lines "$engine_template")" ] || return 1
+  # The key the sandbox was made with is in its definition; that it is still its Engine's is asked last, over ssh.
+  sandbox_key=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(sandbox_container "$1")" 2> /dev/null | sed -n 's/^SSH_AUTHORIZED_KEY=//p')
+  [ -n "$sandbox_key" ] || return 1
+  eu_hashes=$(engine "$1" config --hash '*' 2> /dev/null) && [ -n "$eu_hashes" ] || return 1
+  while read -r eu_service eu_hash; do
+    [ -z "${2:-}" ] || [ "$eu_service" = "$2" ] || continue
+    eu_state='running 0 healthy'
+    case "$eu_service" in
+      engine) eu_container=$(engine_project "$1");;
+      sandbox) eu_container=$(sandbox_container "$1");;
+      exit) eu_container=$(exit_container "$1");;
+      screen-driver) eu_container=$(screen_driver_container "$1") eu_state='exited 0 none';;
+      *) return 1;;
+    esac
+    eu_image=$(docker inspect -f '{{.Config.Image}}' "$eu_container" 2> /dev/null) && eu_image=$(image_id_of "$eu_image") && [ -n "$eu_image" ] || return 1
+    [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}} {{.Image}} {{.State.Status}} {{.State.ExitCode}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$eu_container" 2> /dev/null)" \
+      = "$eu_hash $eu_image $eu_state" ] || return 1
+  done <<EOF
+$eu_hashes
+EOF
+  [ -n "${2:-}" ] || sandbox_reachable "$1"
+}
+# Whether it replaces no Company's Engine, the first one included, whatever it does to their work sandboxes.
+no_engine_changes() {
+  engine_unchanged first engine || return 1
+  for name in $(engine_names); do
+    [ "$name" = first ] || engine_unchanged "$name" engine || return 1
+  done
+}
+# What the update did to the Agents, in its own words (#4490): read from the containers before the Engines' start and
+# after it, never from what the update meant to do. A work sandbox counts with its exit. A container that cannot be read
+# once the Engines run leaves the update saying so, never that the Agents were left running.
+agents_state() {
+  for name in $(engine_names); do
+    as_engine=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(engine_project "$name")" 2> /dev/null) || as_engine=unread
+    as_sandbox=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(sandbox_container "$name")" "$(exit_container "$name")" 2> /dev/null) || as_sandbox=unread
+    printf '%s engine %s\n%s sandbox %s\n' "$name" "$as_engine" "$name" "$(printf '%s' "$as_sandbox" | tr '\n' ' ')"
+  done
+}
+say_agents() {
+  sa_after=$(agents_state)
+  if printf '%s\n' "$sa_after" | grep -Eq ' (engine|sandbox) unread$'; then
+    echo 'Whether the Agents were left running or replaced could not be read from their containers.'
+    return 0
+  fi
+  sa_total=0 sa_engines=0 sa_sandboxes=0
+  for name in $(engine_names); do
+    sa_total=$((sa_total+1))
+    for sa_part in engine sandbox; do
+      [ "$(printf '%s\n' "$1" | grep "^$name $sa_part ")" != "$(printf '%s\n' "$sa_after" | grep "^$name $sa_part ")" ] || continue
+      if [ "$sa_part" = engine ]; then sa_engines=$((sa_engines+1)); else sa_sandboxes=$((sa_sandboxes+1)); fi
+    done
+  done
+  if [ "$sa_engines$sa_sandboxes" = 00 ]; then
+    echo 'The Agents were left running: this update replaced no Engine and no work sandbox.'
+  else
+    echo "The Agents were replaced: this update started $sa_engines of $sa_total Engines and $sa_sandboxes of $sa_total work sandboxes again, and left the rest running."
+  fi
+}
 # An Engine counts as started only once its container reports healthy. Compose's --wait is not trusted alone: some Compose
 # releases end it at the timeout with success while the Engine is still starting.
 engine_start() {
+  if engine_unchanged "$1"; then return 0; fi
   wait=${GTMWORKS_ENGINE_WAIT:-300}
   # The Engine's own key pair and its sandbox's host key are made or read before anything starts, so the sandbox it
   # starts with accepts exactly this Engine and its known_hosts already trusts the host key it will meet.
@@ -1138,7 +1211,8 @@ report_stage() {
 }
 # Every Engine the install has, the first one included: an update starts each from its own folder after the release's
 # template replaced the one on disk, so a release that pins another Engine image recreates every Company's Engine with
-# its data volume, its key and its network, and no Company is left on an old Engine (#386). One Engine that does not start
+# its data volume, its key and its network, and no Company is left on an old Engine (#386). A Company whose Agents the
+# update does not change keeps its Engine and work sandbox running (engine_unchanged, #4490). One Engine that does not start
 # does not hide the others (#378, C8): every Engine is tried, the app and the worker join the network of each that
 # started, and the run fails if any did not.
 engines_up() {
@@ -1149,8 +1223,8 @@ engines_up() {
   report_stage start 0 "$engines_total" engines
   # A previous release's worker can still write the per-profile plugin copy this update removes before an Engine starts
   # (#1056): it is stopped for the Engines' start, and the app start below brings this release's worker back. A failed run
-  # starts it again in the exit handler.
-  if [ -n "$(compose ps -q worker 2> /dev/null)" ]; then
+  # starts it again in the exit handler. An update that replaces no Engine leaves it running until then (#4490).
+  if ! no_engine_changes && [ -n "$(compose ps -q worker 2> /dev/null)" ]; then
     worker_stopped=yes
     compose stop worker || return 1
   fi
@@ -2058,7 +2132,8 @@ volumes() {
       fi
       continue
     fi
-    work_disk_up "$name" || [ $? -eq 4 ] || return 1
+    # What it says goes beside the helper's output, never into it: save_since writes its archive there.
+    work_disk_up "$name" >&2 || [ $? -eq 4 ] || return 1
     set -- -v "$(work_volume "$name"):/work/$name:$mode" "$@"
   done
   docker run --rm --volumes-from "$(compose ps -aq db)" --volumes-from "$(compose ps -aq storage)" \
@@ -2266,14 +2341,17 @@ backup_hold() {
 # last change (ctime, which no program can set back) falls in or after the second before the live copy began, so a
 # change made while the live copy read is never missed. What was removed meanwhile is not in the held copy's list, so the
 # archive leaves it out. A copy of a held install must read every file it lists; the live one reads what it can.
+#
+# backup_left_out sets a helper's arguments to what is left out whole, as find reads it: the three folders at the root of
+# each Engine volume, and each cache in a work folder. save_since leaves out the same.
+backup_left_out='
+      set -- \( -type d \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
+        -o \( -path "work/*" -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) \)'
 backup_copy() {
   volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
     -v "$PWD/.install-lock/engines.list:/engines.list:ro" -v "$backup_staging:/staging" -e "BACKUP_PASS=$1" \
     -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_PREPARE:-}" "$alpine_image" sh -ec '
-      cd /
-      # What is left out whole: the three folders at the root of each Engine volume, and each cache in a work folder.
-      set -- \( -type d \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
-        -o \( -path "work/*" -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) \)
+      cd /'"$backup_left_out"'
       # tar is given every entry by its own path, one a line: tar reads a pattern to leave out (`-X`) against the end of
       # every path. A name with a line break cannot be one line, so the backup stops and names it rather than lose it.
       roots="var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work"
@@ -2384,6 +2462,32 @@ backup_compress() {
     tar -czf - --no-recursion -T /staging/entries
   ' > .install-lock/backup.tgz || { echo 'The backup could not compress the archive (is the disk full?), so nothing was archived.' >&2; return 1; }
 }
+# The files written since the second $1, archived into $2 (#4451): in Storage, every Engine's volume and every work folder,
+# without what a backup leaves out. The updater runs it before it puts back a backup an earlier try took, whose restore
+# replaces them all. What writes them is stopped by then, so an Engine's SQLite file goes with its `-wal`: where one of a
+# database's files changed, all of them are taken. A file counts as written by its last change (ctime, which no program
+# can set back). No file written since leaves no archive.
+save_since() {
+  volumes ro -e "SINCE=$1" "$alpine_image" sh -ec '
+    cd /'"$backup_left_out"'
+    roots="var/lib/storage engines work"
+    find $roots \( "$@" \) -prune -o -name "*
+*" -print > /tmp/broken
+    if [ -s /tmp/broken ]; then
+      echo "A file name holds a line break, so what was written cannot be saved: rename it first. $(head -c 300 /tmp/broken)" >&2
+      exit 1
+    fi
+    find $roots \( "$@" \) -prune -o -type f -exec stat -c "%Z %n" {} + > /tmp/files
+    awk -v since="$SINCE" "{ name = \$0; sub(/^[0-9]+ /, \"\", name); database = name; sub(/-(wal|shm|journal)\$/, \"\", database) }
+      NR == FNR { if (\$1 >= since) written[database] = 1; next }
+      database in written { print name }" /tmp/files /tmp/files > /tmp/written
+    [ ! -s /tmp/written ] || tar -czf - --no-recursion -T /tmp/written
+  ' > .install-lock/written.tgz || return 1
+  if [ ! -s .install-lock/written.tgz ]; then echo 'No file was written since the backup.'; return 0; fi
+  # Read back whole before anything it holds is replaced.
+  docker run --rm -i "$alpine_image" tar -tzf - < .install-lock/written.tgz > /dev/null || return 1
+  mv .install-lock/written.tgz "$2"
+}
 # A cutover whose first line is `-- drops tables` drops tables for good: ADR 0036 item 6 drops one only after a full
 # backup that was checked (#1295). So a run that would apply such a cutover the database has not applied yet backs up the
 # whole install before its first migration, as `backup` does and where it puts one (backups/), checks the archive as a
@@ -2425,7 +2529,8 @@ backup_before_drop() {
     echo "The backup $archive.failed-check did not pass its check (above), so this update stopped before any migration: nothing was dropped, and the release you run keeps serving. That archive cannot be restored; remove it, then run the update again." >&2
     return 1
   fi
-  rm -f .install-lock/backup.tgz
+  # What the check took out holds the install's keys: it does not wait for the rest of the update.
+  rm -rf "$checked"
   echo "Backup: $archive"
   echo 'The backup passed its check.'
 }
@@ -2503,48 +2608,47 @@ stop_listed() {
 # it, each of them present, and every Company's Engine with its data and a usable key (#378, T4). It sets engines_layout,
 # hermes_data and engine_keys for the restore that follows. get.sh runs it as `check-restore`, so a restore --version asks
 # the same questions of the target release's own installer.
+# The archive is read once (#4340), however many Engines it holds: a gzip archive has no index, so every question asked of
+# it apart would read all of it again. read_backup leaves what the check and the restore need in $checked.
+checked=.install-lock/checked
 check_backup() {
-  # The archive is copied and listed under `.install-lock`, and this function runs left of `||`, where errexit is off: a
-  # copy or a listing that fails is reported and refused here, never read as an empty or a half archive (#378, C12).
-  cp "$1" .install-lock/backup.tgz || { echo 'Could not read the backup.' >&2; return 1; }
-  docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-    tar -tzf /backup/backup.tgz > .install-lock/entries || { echo 'Could not read the backup.' >&2; return 1; }
-  # `tar -tzf` names entries and no member type. A symbolic or hard link member could make a restore write outside the
-  # volumes it replaces, so the archive is listed with its modes and any link member is refused (#378, C15).
-  docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-    tar -tvzf /backup/backup.tgz > .install-lock/listing || { echo 'Could not read the backup.' >&2; return 1; }
+  # This function runs left of `||`, where errexit is off: a read that fails is reported and refused here, never read as
+  # an empty or a half archive (#378, C12).
+  read_backup "$1" || { echo 'Could not read the backup.' >&2; return 1; }
+  # `entries` names entries and no member type. A symbolic or hard link member could make a restore write outside the
+  # volumes it replaces, so `listing` holds each entry's mode too, and any link member is refused (#378, C15).
   # BusyBox (Alpine 3.21) lists a symbolic link as `l... name -> target` and a hard link as a regular `-...` member with
   # ` -> target`; GNU tar marks a hard link `h` or `link to`. Any of these is refused, and the first is named, so a
   # refusal reads without opening the archive (#1803).
-  if refused=$(grep -Em1 '^(l|h)| -> | link to ' .install-lock/listing); then
+  if refused=$(grep -Em1 '^(l|h)| -> | link to ' "$checked/listing"); then
     echo "Unsafe backup path. The first refused entry: $refused" >&2; return 1
   fi
   while IFS= read -r entry; do
     case "$entry" in /*|*../*|../*|*/..) echo "Unsafe backup path. The first refused entry: $entry" >&2; return 1;; esac
     case "$entry" in .env.install|engines.list|var/lib/postgresql/data/*|etc/postgresql-custom/*|var/lib/storage/*|opt/data|opt/data/*|engines|engines/*|.engines|.engines/*|work|work/*) ;; *) echo 'Unrecognised backup.' >&2; return 1;; esac
-  done < .install-lock/entries
+  done < "$checked/entries"
   for entry in var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install; do
-    grep -Fx "$entry" .install-lock/entries >/dev/null || { echo 'Incomplete backup.' >&2; return 1; }
+    grep -Fx "$entry" "$checked/entries" >/dev/null || { echo 'Incomplete backup.' >&2; return 1; }
   done
+  [ -f "$checked/env.install" ] || { echo 'Could not read the backup.' >&2; return 1; }
   # A backup of this release names in engines.list every Engine its Companies name (#378, C4): each must be in the archive
   # with its data and its key, or a Company would come back without its own Engine. An archive without that list was made
   # by a release before it, and keeps the rules below.
   # Only this release writes the per-Engine layout, and it always writes engines.list with it: such an archive without its
   # list has lost part of itself and is refused. The one-Engine layout of earlier releases has no list.
-  if grep -q '^engines/' .install-lock/entries && ! grep -Fxq 'engines.list' .install-lock/entries; then
+  if grep -q '^engines/' "$checked/entries" && ! grep -Fxq 'engines.list' "$checked/entries"; then
     echo 'Incomplete backup.' >&2; return 1
   fi
-  if grep -Fxq 'engines.list' .install-lock/entries; then
-    docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-      tar -xOzf /backup/backup.tgz engines.list > .install-lock/engines.list || { echo 'Could not read the backup.' >&2; return 1; }
+  if grep -Fxq 'engines.list' "$checked/entries"; then
+    [ -f "$checked/engines.list" ] || { echo 'Could not read the backup.' >&2; return 1; }
     while IFS= read -r name; do
       [ -n "$name" ] || continue
       printf '%s\n' "$name" | grep -Eq '^[a-z0-9-]+$' \
         || { echo "The backup names an Engine folder that is not usable: $name" >&2; return 1; }
-      grep -Fxq "engines/$name/" .install-lock/entries \
-        && grep -Fxq ".engines/$name/.env" .install-lock/entries \
+      grep -Fxq "engines/$name/" "$checked/entries" \
+        && grep -Fxq ".engines/$name/.env" "$checked/entries" \
         || { echo 'The backup does not hold an Engine for every Company.' >&2; return 1; }
-    done < .install-lock/engines.list
+    done < "$checked/engines.list"
   fi
   # Every Company runs on its own Engine (ADR 0018), so an archive made by this release holds one data folder per Engine
   # under engines/, named as its folder under .engines/ (where its key is). An archive made before that holds the first
@@ -2552,16 +2656,16 @@ check_backup() {
   # Engine without its data, data without its key, or both layouts at once cannot be fully restored: say so here, before
   # anything stops or changes.
   engines_layout=no
-  if grep -Eq '^engines/' .install-lock/entries; then engines_layout=yes; fi
-  engine_data=$(sed -n 's#^engines/\([^/][^/]*\)/.*#\1#p' .install-lock/entries | sort -u)
-  engine_key_folders=$(sed -n 's#^\.engines/\([^/][^/]*\)/\.env$#\1#p' .install-lock/entries | sort -u)
+  if grep -Eq '^engines/' "$checked/entries"; then engines_layout=yes; fi
+  engine_data=$(sed -n 's#^engines/\([^/][^/]*\)/.*#\1#p' "$checked/entries" | sort -u)
+  engine_key_folders=$(sed -n 's#^\.engines/\([^/][^/]*\)/\.env$#\1#p' "$checked/entries" | sort -u)
   # An archive from before #349 holds no Engine data: the install restores as it did, and says what the backup left out.
   hermes_data=no
-  if grep -Eq '^opt/data/?$' .install-lock/entries; then hermes_data=yes; fi
+  if grep -Eq '^opt/data/?$' "$checked/entries"; then hermes_data=yes; fi
   # An archive from before #385 holds no .engines/: its key is in .env.install, and this installer moves it into the
   # Engine's own file below, as an update does.
   engine_keys=no
-  if grep -Eq '^\.engines/first/\.env$' .install-lock/entries; then engine_keys=yes; fi
+  if grep -Eq '^\.engines/first/\.env$' "$checked/entries"; then engine_keys=yes; fi
   if [ "$engines_layout" = yes ]; then
     if [ "$hermes_data" = yes ]; then echo 'Unrecognised backup.' >&2; return 1; fi
     test "$engine_data" = "$engine_key_folders" || { echo 'The backup does not hold an Engine for every Company.' >&2; return 1; }
@@ -2578,10 +2682,10 @@ check_backup() {
   # folders. One that holds work folders for some Engines and not others, or one without its Engine, or work folders in
   # the one-Engine layout, cannot be fully restored.
   work_folders=no
-  if grep -Eq '^work/' .install-lock/entries; then
+  if grep -Eq '^work/' "$checked/entries"; then
     work_folders=yes
     test "$engines_layout" = yes || { echo 'Unrecognised backup.' >&2; return 1; }
-    work_names=$(sed -n 's#^work/\([^/][^/]*\)/.*#\1#p' .install-lock/entries | sort -u)
+    work_names=$(sed -n 's#^work/\([^/][^/]*\)/.*#\1#p' "$checked/entries" | sort -u)
     test "$work_names" = "$engine_data" || { echo "The backup does not hold a work folder for every Company's Engine." >&2; return 1; }
   fi
   # An archive is not trusted with an Engine folder's name or its whole file (#378, X2): each Engine folder is named like
@@ -2592,8 +2696,7 @@ check_backup() {
   for name in $engine_key_folders; do
     printf '%s\n' "$name" | grep -Eq '^[a-z0-9-]+$' \
       || { echo "The backup names an Engine folder that is not usable: $name" >&2; return 1; }
-    engine_file=$(docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-      tar -xOzf /backup/backup.tgz ".engines/$name/.env") || return 1
+    engine_file=$(cat "$checked/engine.$name" 2> /dev/null) || { echo 'Could not read the backup.' >&2; return 1; }
     printf '%s\n' "$engine_file" | sed -n 's/^ENGINE_KEY=//p' | grep -Eqx '[a-f0-9]{64}' \
       || { echo "The backup's Engine $name has no usable key." >&2; return 1; }
     check_limits "$(printf '%s\n' "$engine_file" | sed -n 's/^SANDBOX_MEMORY=//p')" "$(printf '%s\n' "$engine_file" | sed -n 's/^SANDBOX_CPUS=//p')" \
@@ -2601,6 +2704,45 @@ check_backup() {
       || { echo "The backup's Engine $name names sandbox limits that are not usable." >&2; return 1; }
   done
   return 0
+}
+
+# One pass over the archive $1, in one helper that decompresses it once and hands the same bytes to three readers. It
+# leaves in $checked: `entries`, every entry's name; `listing`, every entry with its mode and member type; and the small
+# files the check and a restore read, `engines.list`, `env.install` and one `engine.<folder>` for each Engine's .env.
+#
+# The archive is not trusted, and nothing is known to be safe until the listing is whole. So only those files are
+# unpacked, into an empty folder of the helper's own that goes with it, and only a regular file at one of those exact
+# paths is copied out, under a name written here: a link in the archive can neither place a file on this machine nor bring one of its files back. The
+# archive comes in on standard input, as get.sh hands it over, so it needs no second copy on the disk.
+read_backup() {
+  rm -rf "$checked" && mkdir "$checked" || return 1
+  docker run --rm -i -v "$PWD/$checked:/checked" "$alpine_image" sh -ec '
+    mkdir /tmp/members
+    mkfifo /tmp/listed /tmp/unpacked
+    # Each reader takes the stream to its end even where its tar gave up, so none holds the others up.
+    { tar -tvf - > /checked/listing || : > /tmp/unread; cat > /dev/null; } < /tmp/listed &
+    {
+      # tar fails for a name the archive does not hold, which an older archive may not. Any other failure takes nothing
+      # out, and the check above, which reads the listing first, says why the archive is refused.
+      tar -xf - -C /tmp/members .env.install engines.list ".engines/*/.env" 2> /tmp/failed \
+        || grep -Eqix "tar: ([.]env[.]install|engines[.]list|[.]engines/[*]/[.]env): not found in archive" /tmp/failed \
+        || { cat /tmp/failed >&2; : > /tmp/untaken; }
+      cat > /dev/null
+    } < /tmp/unpacked &
+    { gzip -dc || : > /tmp/unread; } | tee /tmp/listed /tmp/unpacked | { tar -tf - > /checked/entries || : > /tmp/unread; cat > /dev/null; }
+    wait
+    [ ! -e /tmp/unread ]
+    [ ! -e /tmp/untaken ] || exit 0
+    take() { if [ -f "$1" ] && [ ! -L "$1" ]; then cat "$1" > "/checked/$2"; fi; }
+    take /tmp/members/.env.install env.install
+    take /tmp/members/engines.list engines.list
+    for file in /tmp/members/.engines/*/.env; do
+      name=${file%/.env}
+      name=${name##*/}
+      case "$name" in *[!a-z0-9-]*) continue;; esac
+      take "$file" "engine.$name"
+    done
+  ' < "$1"
 }
 
 operation=${1:-install}
@@ -2654,9 +2796,11 @@ if [ "$operation" = backup ]; then
 elif [ "$operation" = restore ]; then
   test -f .env.install && test -f "${2:-}" || { echo 'Usage: sh scripts/install.sh restore <archive> (into an empty install)' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
-  check_backup "$2" || exit 1
-  docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-    tar -xOzf /backup/backup.tgz .env.install > .env.install.tmp
+  # The restore checks and unpacks one copy of its own, so what goes back is what passed the check whatever happens to
+  # the archive meanwhile.
+  cp "$2" .install-lock/backup.tgz || { echo 'Could not read the backup.' >&2; exit 1; }
+  check_backup .install-lock/backup.tgz || exit 1
+  cat "$checked/env.install" > .env.install.tmp
   complete_env "$PWD/.env.install.tmp"
   docker run --rm --env-file .env.install.tmp -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
   resume=yes
@@ -2675,13 +2819,10 @@ elif [ "$operation" = restore ]; then
   # Engine's data goes back into the volume its own folder names.
   rm -rf .engines
   if [ "$engine_keys" = yes ]; then
-   # Only each Engine's key comes from the archive (checked above), read out of it as the archive's .env.install is, never
-   # extracted: its own file is written here with this release's standard names, so a restored Engine always gets its own
-   # container, volume and network (#378, X2). Reading as the container's root also works under rootless Docker, where
-   # the invoking user's own files are root's inside a container.
+   # Only each Engine's key and limits come from the archive, as the check above read them: its own file is written here
+   # with this release's standard names, so a restored Engine always gets its own container, volume and network (#378, X2).
    for name in $engine_key_folders; do
-     engine_file=$(docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-       tar -xOzf /backup/backup.tgz ".engines/$name/.env") || exit 1
+     engine_file=$(cat "$checked/engine.$name") || exit 1
      key=$(printf '%s\n' "$engine_file" | sed -n 's/^ENGINE_KEY=//p')
      if [ "$name" = first ]; then
        write_engine_env first "$key" "$engine_volume" "$(engine_project first)"
@@ -2780,6 +2921,20 @@ elif [ "$operation" = check-restore ]; then
   test -f "${2:-}" || { echo 'Usage: sh scripts/install.sh check-restore <archive>' >&2; exit 1; }
   check_backup "$2" || exit 1
   echo 'The backup can be restored.'
+  return
+elif [ "$operation" = save-since ]; then
+  # The updater's step before it puts back a backup an earlier try took (#4451, scripts/get.sh). Everything stops first and
+  # stays stopped for the restore that follows; when the files cannot be saved, what was stopped starts again as it was.
+  case "${2:-}" in ''|*[!0-9]*) false;; *) test -n "${3:-}" && test ! -e "$3";; esac \
+    || { echo 'Usage: sh scripts/install.sh save-since <seconds> <new archive>' >&2; exit 1; }
+  test -f .env.install || { echo 'Install first.' >&2; exit 1; }
+  stop_listed > .install-lock/backup-stopped || { echo 'Could not list what runs, so nothing was saved.' >&2; exit 1; }
+  backup_stopped=yes
+  engine_stop
+  engines_stopped 'Nothing was saved, and what was stopped starts again.' || exit 1
+  compose stop || { echo 'The services did not all stop, so nothing was saved; what was stopped starts again.' >&2; exit 1; }
+  save_since "$2" "$3" || { echo 'Could not save the files written since the backup (the lines above say why; most often the disk is full); what was stopped starts again.' >&2; exit 1; }
+  backup_stopped=no
   return
 elif [ "$operation" = update ] && [ -n "$release_image" ]; then
   keep_previous_engine || exit 1
@@ -2979,13 +3134,15 @@ if [ -z "$release_image" ]; then
   fi
 fi
 # Every Engine is made from the template before the app and the worker start, recreated when the release pins a new
-# image, and left running otherwise. An update whose Engines or sandboxes do not all start puts the previous release's
-# Engines back and stops before its app or worker is replaced (ADR 0023), and the exit handler removes this release's
-# Engine files after its rollback.
+# image, and left running otherwise, with its work sandbox (#4490). An update whose Engines or sandboxes do not all start
+# puts the previous release's Engines back and stops before its app or worker is replaced (ADR 0023), and the exit handler
+# removes this release's Engine files after its rollback.
 if [ -n "$engine_files" ]; then engine_files=rollback; fi
 # The release's plugin revision reaches every Engine's file before its start, so a plugin-only release recreates the Engine
 # and Hermes loads it (#1056).
 write_plugin_revisions || exit 1
+agents_before=
+if [ "$operation" = update ]; then agents_before=$(agents_state); fi
 if ! engines_up; then
   if [ "$operation" = update ]; then
     if restore_previous_engine; then
@@ -3003,9 +3160,13 @@ if ! engines_up; then
 fi
 # Every Engine started from this release's files, which stay whatever fails next.
 engine_files=
+if [ "$operation" = update ]; then say_agents "$agents_before"; fi
 # The per-profile copies the update took out are no longer needed: a rollback cannot follow this point.
 drop_stashed_profile_plugins || echo 'The old per-profile plugin copies could not all be removed: remove .gtmworks-plugin under each profile.' >&2
 if [ "$operation" = update ] && [ -z "$release_image" ]; then
+  # The database's API and Storage are given the install's keys before Auth signs with them (#4456), so no one's new token
+  # is refused in between. A release's one `up` below recreates all three together.
+  compose up -d --no-deps --wait --wait-timeout 300 rest storage
   # auth is recreated when its settings changed (password rules, session length) and must be healthy.
   compose up -d --no-deps --wait --wait-timeout 300 auth web worker
 else

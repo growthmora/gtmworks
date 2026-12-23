@@ -39,12 +39,13 @@ type ProvidersSubscriptions={available:boolean,signIns:CompanySignIns['signIns']
 const stateText:Record<SubscriptionState,string>={connected:'signInConnected',mainAgentOnly:'signInMainAgentOnly',someAgentsOnly:'signInSomeAgentsOnly',notConnected:'signInNotConnected'};
 
 // An account's state in words (#2705), with its dot: switched off, partly connected (an older sign-in), out of usage
-// (back at the time the Engine gives), not known (its pool could not be read), nearly out (a window that stops the whole
+// (back at the time the Engine gives), signed out (its provider ended the sign-in, and only a new one brings it back), not known (its pool could not be read), nearly out (a window that stops the whole
 // account is `nearlyOut` spent, #3707), or working.
 // `answeredAt` is when the Engine last answered the read of the accounts; `usage` is the account's windows (usageOf).
 export function accountState(t:(key:string,...values:string[])=>string,entry:Entry,limits:Record<string,string>|null,answeredAt=0,usage?:UsageState):{text:string,dot:''|'part'|'off'|'out'} {
  if(!entry.on) return {text:t('providersOff'),dot:'off'};
  if(partial(entry.state)) return {text:t('providersPartly'),dot:'part'};
+ if(entry.dead) return {text:t('providersSignedOut'),dot:'out'};
  if(entry.out) { const back=limits?.[entry.provider]; return {text:back?t('providersLimitUntil',clockOf(back)):t('providersLimit'),dot:'out'}; }
  if(entry.out===null) return {text:answeredAt?t('providersUnsureSince',clockOf(answeredAt)):t('providersUnsure'),dot:'part'};
  const most=Math.max(-1,...(Array.isArray(usage)?usage:[]).filter(window=>window.account).map(window=>window.used));
@@ -147,20 +148,20 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
   <div className={`panel-card${entry.kind==='key'?' md-keys':''}`}>
    <Fact label={t('providersKind')} id={`${id}-kind`}>{t(entry.kind==='key'?'providersKey':'providersSubscription')}</Fact>
    {entry.kind==='subscription'&&entry.email!==undefined&&<Fact label={t('providersSignedInAs')} id={`${id}-email`}>{entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</Fact>}
-   {entry.out&&<Fact label={t('providersBackAt')} id={`${id}-back`}>{back?t('providersBackAtValue',clockOf(back),fromNowOf(back)):t('providersBackAtUnknown')}</Fact>}
+   {entry.out&&!entry.dead&&<Fact label={t('providersBackAt')} id={`${id}-back`}>{back?t('providersBackAtValue',clockOf(back),fromNowOf(back)):t('providersBackAtUnknown')}</Fact>}
    {usage!==undefined&&<Fact label={t('providersUsage')} id={`${id}-usage`}><Usage id={id} windows={usage} readAt={usageReadAt} refreshing={refreshingUsage} onRefresh={onRefreshUsage}/></Fact>}
    <Fact label={t('providersRunning')} id={`${id}-agents`}>{running.length?<bdi>{running.join(', ')}</bdi>:t('providersRunningNone')}</Fact>
    <NameFact company={company} owner={owner} entry={entry}/>
    {entry.kind==='subscription'
-    ?<div className="sub-row" id={`sub-${entry.account?`${entry.provider}-${entry.account}`:entry.provider}`}><SubscriptionActions company={company} companyName={companyName} owner={owner} provider={entry.provider as SubscriptionProvider} name={entry.name} state={entry.state as SubscriptionState} account={entry.account}
+    ?<div className="sub-row" id={`sub-${entry.account?`${entry.provider}-${entry.account}`:entry.provider}`}><SubscriptionActions company={company} companyName={companyName} owner={owner} provider={entry.provider as SubscriptionProvider} name={entry.name} state={entry.state as SubscriptionState} dead={!!entry.dead} account={entry.account}
      known={placed.filter(found=>found.provider===entry.provider).map(found=>found.account!)}/></div>
     :<div className="md-key" id={`mdl-key-row-${entry.provider}`}><KeyActions company={company} owner={owner} row={{provider:entry.provider,label:entry.name,set:true}} out={entry.exhausted}/></div>}
   </div>
   <PlaceFacts company={company} owner={owner} entry={entry} placed={placed} gate={gate}/>
   {entry.kind==='subscription'&&entry.provider==='anthropic'&&entry.state==='connected'&&keyed&&<p className="set-hint" id="sub-anthropic-order">{t('signInKeyFallback')}</p>}
   {owner&&<RemoveAccount company={company} entry={entry} stops={stops}/>}
-  <ProviderModels panel={entry.id} name={entry.name} models={models}/>
-  <Advanced id={id} provider={entry.provider}><p className="set-hint">{entry.kind==='key'?<>{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</>:<>{t('signInWhat')} {t('signInHint')} {t('signInOneAccount')}</>}</p></Advanced>
+  <ProviderModels panel={entry.id} models={models}/>
+  <Advanced id={id} provider={entry.provider}><p className="set-hint">{entry.kind==='key'?t('settingsModelsKeyWhat'):`${t('signInWhat')} ${t('signInOneAccount')}`}</p></Advanced>
  </>;
 }
 
@@ -244,7 +245,7 @@ function AddAccount({company,companyName,subs,keys,chosen,choose,close}:{company
       ?<div className="panel-card"><div className="sub-row" id={`add-sub-${picked.provider}`}><SubscriptionActions company={company} companyName={companyName} owner provider={picked.provider as SubscriptionProvider} name={picked.name} state={subs.signIns![picked.provider as SubscriptionProvider].state} row/></div>
        <p className="set-hint pv-add__hint">{t('signInWhat')} {t('providersAnotherAccount')} {t('signInOneAccount')}</p></div>
       :<div className="panel-card md-keys"><div className="md-key" id={`mdl-key-row-${picked.provider}`}><KeyActions company={company} owner row={{provider:picked.provider,label:picked.name,set:false}} rowed startOpen/></div>
-       <p className="set-hint pv-add__hint">{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</p></div>}
+       <p className="set-hint pv-add__hint">{t('settingsModelsKeyWhat')}</p></div>}
     </div>:<>
      <span className="md-search"><SettingsIcon name="search"/><input className="set-input md-search__input" id="pv-add-search" type="search" autoComplete="off" spellCheck={false} autoFocus value={query}
       placeholder={t('providersAddSearch')} aria-label={t('providersAddSearch')} aria-controls="pv-add-grid" onChange={event=>setQuery(event.target.value)}/></span>
@@ -343,16 +344,14 @@ function PlaceFacts({company,owner,entry,placed,gate}:{company:string,owner:bool
    </div>
   </div>
   {error&&<p className="set-err" role="alert">{t(error)}</p>}
-  <p className="set-hint">{t('providersOrderHint')} {t('providersUseHint')}</p>
  </>;
 }
 
 // The models this Provider offers (#620, #939): every model it lists is offered in the chat's "+" menu, on every Agent
 // and for the Fallback model while the Provider is switched on; there is no switch for one model. Closed until opened
 // (#2705), its count in its summary. `panel` is the account row's own id.
-function ProviderModels({panel,name,models}:{panel:string,name:string,models:ProviderModelsData[string]|null}) {
+function ProviderModels({panel,models}:{panel:string,models:ProviderModelsData[string]|null}) {
  // The list is the provider's own when it said which models it serves the key (#643), not the Engine's catalogue.
- const served=!!models?.length&&models.every(row=>row.served);
  const {t}=useI18n();
  const id=`pv-d-${panel}-models`;
  return <details className="pv-adv" id={`${id}-open`}><summary className="link-btn pv-adv__s" id={`${id}-h`}><SettingsIcon name="forward"/><span>{models?.length?t('providersModelsCount',String(models.length)):t('providersModels')}</span></summary>
@@ -360,8 +359,6 @@ function ProviderModels({panel,name,models}:{panel:string,name:string,models:Pro
    :!models.length?<div className="panel-card"><p className="panel-empty">{t('providersModelsNone')}</p></div>
    :<ul className="panel-card" id={id} aria-labelledby={`${id}-h`}>{models.map(({model})=>
     <li className="panel-row" key={model}><span className="panel-row__text"><span className="panel-row__t"><bdi dir="ltr">{model}</bdi></span></span></li>)}</ul>}
-  {served&&<p className="set-hint" id={`${id}-served`}>{t('providersModelsServed',name)}</p>}
-  <p className="set-hint">{t('providersModelsHint')}</p>
  </details>;
 }
 
@@ -397,10 +394,9 @@ function NameFact({company,owner,entry}:{company:string,owner:boolean,entry:Entr
   <label className="set-label" htmlFor={id}>{t('providersName')}</label>
   <div className="pv-rename__row">
    <input className="set-input" id={id} type="text" maxLength={nameLimit} autoComplete="off" spellCheck={false} dir="auto" value={value} disabled={busy}
-    placeholder={entry.own} aria-describedby={`${id}-hint`} onChange={event=>{ setValue(event.target.value); setError(''); }}/>
+    placeholder={entry.own} onChange={event=>{ setValue(event.target.value); setError(''); }}/>
    <button type="submit" className="btn btn--secondary btn--sm" disabled={busy||unchanged}>{t('providersNameSave')}</button>
   </div>
-  <p className="set-hint" id={`${id}-hint`}>{t('providersNameHint')}</p>
   {error&&<p className="set-err" role="alert">{t(nameReason[error]??'providersNameFailed')}</p>}
  </form>;
 }
@@ -418,14 +414,14 @@ const quoted=(value:string)=>`"${value.replace(/[\\"$`]/g,char=>`\\${char}`)}"`;
 
 // One subscription's state and, for the Owner, its sign-in (#3, #384): ChatGPT's starts here (a code and a link) and is
 // followed until it is connected; Claude's is the install's command line only. A sign-in that serves some Agents only can
-// be replaced by one every Agent uses, and a connected one signs in again (#2705); taking one off is Remove the account,
-// which asks first. `row` draws it as a row of the dialog that adds an account, with its mark and only its sign-in: one
+// be replaced by one every Agent uses, and a connected one, or one whose sign-in ended (`dead`), signs in again (#2705,
+// #4488); taking one off is Remove the account, which asks first. `row` draws it as a row of the dialog that adds an account, with its mark and only its sign-in: one
 // already connected then adds another account beside it (#618). `account` is the Engine's id of the account shown, and
 // `known` the ids of every account of its provider the list shows.
 // Sign in again on a named ChatGPT account checks the account it signed in to (#3205): the Engine keeps an account's id
 // when the same account signs in again, so an id the list did not show is another login, added beside the named one, which
 // is then said to still need its sign-in, never "Signed in".
-function SubscriptionActions({company,companyName,owner,provider,name,state,row=false,account=null,known=[]}:{company:string,companyName:string,owner:boolean,provider:SubscriptionProvider,name:string,state:SubscriptionState,row?:boolean,account?:string|null,known?:string[]}) {
+function SubscriptionActions({company,companyName,owner,provider,name,state,dead=false,row=false,account=null,known=[]}:{company:string,companyName:string,owner:boolean,provider:SubscriptionProvider,name:string,state:SubscriptionState,dead?:boolean,row?:boolean,account?:string|null,known?:string[]}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [started,setStarted]=useState<Started|null>(null);
  const [note,setNote]=useState<{key:string,alert?:boolean,args?:string[]}|null>(null);
@@ -480,7 +476,7 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,row=
  const another=row&&state==='connected';
  // A connected account signs in again (#2705): ChatGPT's starts here as a new sign-in does, and the Engine keeps the
  // account's id when the same account signs in (#618); Claude's is the install's command line, shown when asked for.
- const again=!row&&owner&&state==='connected';
+ const again=!row&&owner&&(state==='connected'||dead);
  const [command_,setCommand]=useState(false);
  const connect=owner&&(row||state==='notConnected'||partial(state)||again);
  const command=`gtmworks sign-in claude --company ${quoted(companyName)}`;
@@ -488,7 +484,7 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,row=
  return <>
   <div className="panel-row">{row&&<AppTile app={tileOf({kind:'subscription',provider,name})} label={name}/>}
    <span className="panel-row__text"><span className={row?'panel-row__t':'panel-row__d'}>{row?<bdi>{name}</bdi>:t('providersStatus')}</span>
-    <span className={row?'panel-row__d':'panel-row__t'} id={`${row?'add-':''}sub-${account?`${provider}-${account}`:provider}-state`}>{t(stateText[state])}</span></span>
+    <span className={row?'panel-row__d':'panel-row__t'} id={`${row?'add-':''}sub-${account?`${provider}-${account}`:provider}-state`}>{t(dead?'providersSignedOut':stateText[state])}</span></span>
    {connect&&provider==='openai-codex'&&!started&&<button type="button" className={`btn ${again?'btn--secondary':'btn--primary'} btn--sm`} disabled={pending} aria-label={startLabel} onClick={()=>act('start')}>{t(again?'providersSignInAgain':another?'providersConnectAnother':'signInConnect')}</button>}
    {again&&provider==='anthropic'&&<button type="button" className="btn btn--secondary btn--sm" aria-expanded={command_} aria-label={startLabel} onClick={()=>setCommand(!command_)}>{t('providersSignInAgain')}</button>}
   </div>

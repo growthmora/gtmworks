@@ -36,6 +36,8 @@ test.beforeAll(async({},testInfo)=>{
   await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values ('${chatId(n)}','${company}','${person}','${lead}','Lead','session-${made}-${n}',now()-interval '${5-n} hours')`);
   fake.settings.sessions.set(`session-${made}-${n}`,{profile:main,messages:[{role:'user',content:`Right-click plan ${n}`,timestamp:Math.floor(Date.now()/1000)-(5-n)*3600}]});
  }
+ // By day, as the test of a row that moves reads it (#4434: the list opens by status).
+ await laneRunAsync(`insert into public.sidebar_views(person_id,company_id,view,revision) values ('${omar}','${company}','{"conversations":{"group":"day"}}',1)`);
  fake.settings.chat.projects.clear();
  const work=`/opt/data/work/${miraProfile}`;
  fake.settings.files.set(work,[{name:'launch',isFolder:true}]);
@@ -233,10 +235,13 @@ test('a menu stays open, with the keyboard in it, while the sidebar\'s read move
  await expect(items.first()).toBeFocused();
  await page.keyboard.press('End'); await expect(items.last()).toBeFocused();
  await expect(inGroup('older')).toHaveCount(1);
- // Closed, the row goes where the read put it, and still has the keyboard.
+ // Closed, the row has the keyboard and keeps its place while it does (#4434), then goes where the read put it.
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
- await expect(inGroup('today')).toBeFocused();
+ await expect(inGroup('older')).toBeFocused();
+ await page.mouse.move(700,20);
+ await page.getByLabel('Message',{exact:true}).focus();
+ await expect(inGroup('today')).toBeVisible();
  await expect(inGroup('older')).toHaveCount(0);
  // A poll on its way as the page closes is not the test's.
  await page.unrouteAll({behavior:'ignoreErrors'});
@@ -253,7 +258,8 @@ test('the browser\'s own menu stays on selected text, in a text field, with Shif
  const answered=()=>page.evaluate(()=>(window as unknown as {prevented:boolean[]}).prevented.at(-1));
  // Selected text.
  await row.locator('.od-truncate').evaluate(element=>{ const range=document.createRange(); range.selectNodeContents(element); const selection=getSelection()!; selection.removeAllRanges(); selection.addRange(range); });
- await row.locator('.od-truncate').click({button:'right'});
+ // On its first word: the title's box is as wide as the panel, past the end of a short title (#4436).
+ await row.locator('.od-truncate').click({button:'right',position:{x:12,y:10}});
  await expect.poll(answered).toBe(false);
  await expect(page.getByRole('menu')).toHaveCount(0);
  await page.evaluate(()=>getSelection()!.removeAllRanges());
@@ -330,13 +336,19 @@ test.describe('on a phone',()=>{
   const send=(type:'touchStart'|'touchMove'|'touchEnd',x?:number,y?:number)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:x===undefined?[]:[{x,y:y!}]});
   return {down:(x:number,y:number)=>send('touchStart',x,y),move:(x:number,y:number)=>send('touchMove',x,y),up:()=>send('touchEnd')};
  };
+ const sheet=(page:Page)=>page.locator('dialog.thread-sheet');
+ const sheetItems=async(page:Page)=>{ await expect(sheet(page)).toBeVisible(); return sheet(page).locator('.menu__item').allInnerTexts(); };
  // Each gesture has a page of its own: a scroll's fling goes on firing scroll events, which end a long press.
  const phone=async(page:Page)=>{
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
   await openNavigation(page);
   const row=chatRow(page,2); await expect(row).toBeVisible({timeout:20000});
-  const expected=await dotsItems(page,row);
-  await openNavigation(page);
+  // On a phone the row's ⋯ opens a sheet (#4435), which the list gives way to and comes back from.
+  await row.locator('.thread-more').click();
+  const expected=await sheetItems(page);
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page.locator('.sidebar.is-open')).toHaveCount(1);
   const {x,y}=await centre(row);
   const hand=await finger(page);
   // The page's clock stands still and its timers are the test's to run, so a half second passes at once and by no machine's speed.
@@ -351,18 +363,19 @@ test.describe('on a phone',()=>{
   await hand.move(x,y+40);
   await page.clock.runFor(900);
   await hand.up();
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(sheet(page)).toHaveCount(0);
  });
  test('a finger that rests for half a second opens the row\'s menu',async({page})=>{
   test.setTimeout(120000);
   const {x,y,hand,expected}=await phone(page);
   await hand.down(x,y);
   await page.clock.runFor(400);
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(sheet(page)).toHaveCount(0);
   await page.clock.runFor(200);
-  const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
+  await expect(sheet(page)).toBeVisible();
   await hand.up();
-  expect(await itemsOf(menu)).toEqual(expected);
+  expect(await sheetItems(page)).toEqual(expected);
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(page).toHaveURL(/\/chat/);
  });
 });

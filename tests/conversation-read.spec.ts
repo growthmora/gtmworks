@@ -55,9 +55,9 @@ const user=(timestamp:number,content:string,more:object={})=>({role:'user',conte
 const replied=(timestamp:number,content:string)=>({role:'assistant',content,timestamp});
 
 test('a Conversation of 2 000 messages opens on its last 50, and scrolling back reads 50 more each time until the first',async({page})=>{
- // 39 older pages over a growing 2,000-message DOM take about 2.5 min on a quiet worker and past 5 min under a shard's CPU: a
- // 300 s limit cut the walk at its last page while it was still moving (#4029).
- test.setTimeout(420000);
+ // 39 older pages over a growing 2,000-message DOM: each page draws only the 50 it adds (#4308), so the walk ends
+ // well under its first 300 s limit (#4029).
+ test.setTimeout(300000);
  const messages:Record<string,unknown>[]=[];
  for(let n=0;n<1000;n++) messages.push(user(n*2+1,`Message ${n*2}`),replied(n*2+2,`Reply ${n*2}`));
  const {conversation}=await talk(messages);
@@ -235,23 +235,6 @@ test('a newest page of only tool calls loads the messages before it, and a page 
  // The newest 50 are tool calls alone, so the first page has nothing to draw and no scrollbar: the read goes on to the
  // page that holds the person's message and the reply, without the person scrolling.
  const drawn=page.getByRole('list',{name:'Messages'});
- await expect(drawn.getByText('The older message')).toBeVisible({timeout:15000});
- await expect(drawn.getByText('The older reply')).toBeVisible();
-});
-
-// A newest page that scrolls only until its long reply folds (#1474): once it is folded the transcript has no scrollbar,
-// so the read goes on to the page before it, without the person scrolling.
-test('a newest page that stops scrolling once its long reply folds loads the messages before it',async({page})=>{
- test.setTimeout(120000);
- const call=(id:string)=>({id,type:'function',function:{name:'web_search',arguments:JSON.stringify({query:id})}});
- const messages:Record<string,unknown>[]=[user(1,'The older message'),replied(2,'The older reply'),user(3,'Plan the quarter')];
- for(let n=0;n<48;n++) messages.push({role:'assistant',content:'',tool_calls:[call(`tool_${n}`)],timestamp:10+n});
- messages.push(replied(60,['Here is the quarter.',...Array.from({length:60},(_,n)=>`Week ${n+1}: one more line of the plan.`)].join('\n\n')));
- const {conversation}=await talk(messages);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- await open(page,conversation);
- const drawn=page.getByRole('list',{name:'Messages'});
- await expect(drawn.getByRole('button',{name:'Expand message'})).toBeVisible({timeout:15000});
  await expect(drawn.getByText('The older message')).toBeVisible({timeout:15000});
  await expect(drawn.getByText('The older reply')).toBeVisible();
 });

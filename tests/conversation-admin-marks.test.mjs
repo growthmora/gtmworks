@@ -18,11 +18,13 @@ const asked={name:'Ads',speciality:'Runs the ads.',instructions:'You run the ads
 after(()=>forgetTurns());
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
 const reader=(fake,session,admin)=>({
- from:()=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:{id:lead},error:null}),then:(/** @type {any} */ done)=>done({data:[{id:lead,name:'Lead',is_default:true}],error:null})}; return chain; },
+ from:(/** @type {string} */ table)=>{ if(table==='provider_order') return {select:()=>({eq:async()=>({data:[],error:null})})}; const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:{id:lead},error:null}),then:(/** @type {any} */ done)=>done({data:[{id:lead,name:'Lead',is_default:true}],error:null})}; return chain; },
  rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
   if(name==='start_engine_conversation') return {data:{state:'engine',agent:args?.agent??lead,session,note:null,owner:admin,made:false},error:null};
   if(name==='is_company_owner') return {data:admin,error:null};
   if(name==='company_app_agents') return {data:[{agent:lead,name:'Lead',profile:companyProfile(company),main:true,own:true}],error:null};
+  if(name==='company_engine_target') return {data:[{profile:companyProfile(company),profiles:[companyProfile(company)]}],error:null};
+  if(name==='company_key_profiles') return {data:[{profile:companyProfile(company),kind:'space',agent:null,name:null}],error:null};
   if(name==='company_engine_profile') return {data:companyProfile(company),error:null};
   return {data:null,error:null};
  },
@@ -71,5 +73,28 @@ test('an Administrator\'s mark is cleared before the Contributor\'s next Turn, s
   assert.equal(fake.settings.agentsMade.length,1,'no Agent was made for a Contributor');
   assert.equal(fake.settings.settingActs.length,1,'and the Contributor\'s refused call kept no act');
   assert.ok(first.conversation,'the Conversation is shared by both Turns');
+ } finally { await fake.close(); }
+});
+
+// What the Company's Providers offer is asked of every Agent's sign-ins and of each provider's own model list, which can wait
+// on a provider that does not answer. Every message read it, one call after another, before the Engine was given the words
+// (#4379). It is for a chat that is not on its Agent's model, and for the settings tool of an Administrator's main Agent.
+test('a message to an Agent on its own model reads nothing the Providers offer, and an Administrator\'s to the main Agent reads it in one call', async () => {
+ const fake=await engineServing(company);
+ try {
+  const main=companyProfile(company);
+  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config:profileConfig(main)})).state,'configured');
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  fake.settings.sessions.set(session,{profile:main,messages:[]});
+  const offers=/^\/api\/(?:model\/options|providers\/oauth|credentials\/pool|env)\b/;
+  const asked=async(who,key)=>{
+   fake.settings.managed.length=0; fake.settings.batches.length=0;
+   await send(fake,who,session,'REPLY done',key);
+   return {alone:fake.settings.managed.map(call=>String(call.path)).filter(path=>offers.test(path)),together:fake.settings.batches.filter(paths=>paths.some(path=>offers.test(path))).length,
+    lists:fake.settings.batches.flat().filter(path=>path.startsWith('/api/model/options')).length};
+  };
+  assert.deepEqual(await asked(contributor,'k1'),{alone:[],together:0,lists:0});
+  // No key here shares a provider with a subscription, so no model list is needed to say what is offered.
+  assert.deepEqual(await asked(owner,'k2'),{alone:[],together:1,lists:0});
  } finally { await fake.close(); }
 });

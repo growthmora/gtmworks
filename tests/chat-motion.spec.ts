@@ -109,7 +109,9 @@ test('in a Conversation the sent message and the reply rise once, the working li
   await expect(page.locator('.msg')).toHaveText([new RegExp(text),new RegExp(`Reply to: ${text}`),/Thanks/,/Reply to: Thanks/]);
   expect(await mine.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
   expect(await reply.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
-  expect(await running(page)).toEqual([]);
+  // A part beside the thread that is still reading shimmers until it is drawn, and then nothing runs at all.
+  expect((await running(page)).filter(name=>name!=='gw-shimmer')).toEqual([]);
+  await expect.poll(()=>running(page),{timeout:20000}).toEqual([]);
  } finally { releaseAll(); }
 });
 

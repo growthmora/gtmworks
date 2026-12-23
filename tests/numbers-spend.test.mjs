@@ -9,7 +9,8 @@ import * as spend from '../lib/numbers-spend.mjs';
 import * as permissions from '../lib/route-permissions.mjs';
 import { crossSiteWrite } from '../lib/app-origin.mjs';
 import { isUuid } from '../lib/uuid.mjs';
-import { parsePeriod, spendDigits } from '../lib/numbers.mjs';
+import { knownZone } from '../lib/time-zone.mjs';
+import { moneyDigits, parsePeriod } from '../lib/numbers.mjs';
 
 // #4198: the two routes Numbers asks for the ad spend and the ad accounts, asked directly, with the real permission table,
 // over the Hermes wire fake: who is given money, whose profiles the Engine is asked through, and what each answer becomes.
@@ -32,7 +33,7 @@ function load(name,role) {
  const db={auth:{getUser:async()=>({data:{user:role?{id:people[role]}:null}})},
   rpc:async(fn,{c}={})=>fn==='company_engine_target'?{data:[{profile:profiles[c][0],profiles:profiles[c]}],error:null}:{data:null,error:{message:fn}},
   from:()=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:{role},error:null})}; return chain; }};
- const imports={'next/server':server,'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/numbers-spend.mjs':spend,'@/lib/numbers.mjs':{parsePeriod},'@/lib/uuid.mjs':{isUuid},'@/lib/app-origin.mjs':{crossSiteWrite}};
+ const imports={'next/server':server,'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/numbers-spend.mjs':spend,'@/lib/numbers.mjs':{parsePeriod},'@/lib/uuid.mjs':{isUuid},'@/lib/time-zone.mjs':{knownZone},'@/lib/app-origin.mjs':{crossSiteWrite}};
  const {outputText}=ts.transpileModule(readFileSync(`app/api/numbers/${name}/route.ts`,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext}});
  const exports={}; runInNewContext(outputText,{exports,require:asked=>imports[asked],JSON}); return exports;
 }
@@ -61,6 +62,9 @@ test('an Administrator and a Manager are given the spend of both periods; only a
  assert.deepEqual(await get('accounts','owner'),[200,accounts]);
  assert.deepEqual(await post('owner',{company:one,accounts:['1']}),[200,{state:'saved'}]);
  assert.deepEqual(asked(one).at(-1),{path:'/gtmworks/ad-accounts/pick',body:{company:profiles[one][0],profiles:profiles[one],accounts:['1']}});
+ // What the page showed as picked goes with it, so another Administrator's change of another account stays.
+ assert.deepEqual(await post('owner',{company:one,accounts:['1'],was:['1','2']}),[200,{state:'saved'}]); assert.deepEqual(asked(one).at(-1).body.was,['1','2']);
+ assert.equal((await post('owner',{company:one,accounts:['1'],was:['x']}))[0],400);
 });
 
 test('each Company is asked of its own Engine through its own profiles alone',async()=>{
@@ -100,5 +104,10 @@ test('a malformed ask and one from another site are refused before the Engine',a
 });
 
 test('an amount under 100 keeps its cents, so a small spend is never shown as 0',()=>{
- assert.deepEqual([0,0.4,99.99,100,1234.56].map(spendDigits),[0,2,2,0,0]);
+ assert.deepEqual([0,0.4,99.99,100,1234.56].map(moneyDigits),[0,2,2,0,0]);
+});
+
+test('the spend is asked with the reader\'s time zone (#4341)',async()=>{
+ assert.equal((await get('spend','owner',one,'&tz=Africa%2FCairo'))[0],200);
+ assert.equal(fakes[one].settings.adAsked.at(-1).body.zone,'Africa/Cairo');
 });

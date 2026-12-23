@@ -122,7 +122,6 @@ export function SpeechToText({company,owner,data,readAt}:{company:string,owner:b
   {!owner&&<p className="set-hint">{t('settingsSpeechOwnerOnly')}</p>}
   {owner&&missing.length>0&&<ul className="set-hint md-waiting">{missing.map((name,at)=><li key={at}>{t('settingsSpeechMissing')} <bdi>{name}</bdi></li>)}</ul>}
   </div>
-  <div className="md-row__sec"><p className="set-label">{t('settingsReadAloud')}</p><p className="set-hint" id="md-read-aloud">{t('settingsReadAloudHint')}</p></div>
  </SettingRow>;
 }
 
@@ -157,7 +156,6 @@ export function DefaultModel({company,owner,agents,options:listed,readAt,groupOf
  const options=listed??[];
  const extra=unlisted(apply.value,options);
  return <SettingRow id="md-default" title={t('settingsModelsDefault')} value={modelName(apply.value)??t('settingsModelsNoModel')} saved={apply.saved}>
-  <p className="set-hint">{t('settingsModelsDefaultHint')}</p>
   {owner&&(listed===null?<ChoicesUnread/>:options.length||extra?<ModelPicker id="mdl-def" label={t('settingsModelsDefault')} choices={options} extra={extra} value={apply.value}
    disabled={apply.applying} pick={value=>{ if(value) apply.pick(value); }} groupOf={groupOf} order={groupsBy(groupOf)}/>
    :<div className="panel-card"><p className="panel-empty">{t('settingsModelsNoChoice')}</p></div>)}
@@ -194,7 +192,6 @@ export function FallbackModel({company,owner,agents,options:listed,readAt,groupO
  // The default model's own account last: when it is out, a model of another account is the one that answers.
  const order=(providers:string[])=>{ const sorted=groupsBy(groupOf)(providers); return defaultProvider&&sorted.includes(defaultProvider)?[...sorted.filter(one=>one!==defaultProvider),defaultProvider]:sorted; };
  return <SettingRow id="md-fallback" title={t('settingsFallback')} value={modelName(apply.value)??t('settingsFallbackNone')} saved={apply.saved}>
-  <p className="set-hint">{t('settingsFallbackHint')}</p>
   {owner&&(listed===null?<ChoicesUnread/>:<ModelPicker id="mdl-fb" label={t('settingsFallback')} choices={options} extra={extra} value={apply.value} disabled={apply.applying} pick={apply.pick}
    none={{title:t('settingsFallbackNone'),hint:t('settingsFallbackNoneHint')}} groupOf={groupOf} order={order}/>)}
   <AppliedLines apply={apply} id="md-fallback" owner={owner} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsFallbackNone')}
@@ -230,7 +227,6 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
   document.getElementById(`mdl-img-${next}`)?.focus();
  };
  return <SettingRow id="md-images" title={t('settingsImages')} value={options===null?t('settingsImagesUnreadNow'):typeof apply.common==='string'?label(apply.common):!rows.length?t('settingsImagesNone'):label(apply.common===undefined?apply.value:apply.common)} saved={apply.saved}>
-  <p className="set-hint">{t('settingsImagesHint')}</p>
   {heldUnavailable&&<p className="set-hint">{t('settingsImagesUnavailableNow',heldUnavailable)}</p>}
   {options===null?<div className="panel-card"><p className="panel-empty">{t('settingsImagesUnreadNow')}</p></div>
    :!rows.length?<div className="panel-card"><p className="panel-empty">{t('settingsImagesNoBackend')}</p></div>
@@ -264,7 +260,6 @@ export function SideJobs({company,owner,agents,jobs,options,readAt}:{company:str
  const value=jobs===null?t('settingsSideJobsUnreadAll'):!listed.length?t('settingsSideJobsNone'):own?t('settingsSideJobsOwn',String(own),String(listed.length))
   :held.some(one=>one===null)?t('settingsSideJobsUnreadAll'):t('settingsSideJobsAllOwn');
  return <SettingRow id="md-jobs" title={t('settingsSideJobs')} value={value}>
-  <p className="set-hint">{t('settingsSideJobsHint')}</p>
   {jobs===null?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsUnreadAll')}</p></div>
    :!jobs.length?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsNone')}</p></div>
    :<div className="panel-card md-jobs">{jobs.map(job=><SideJobRow key={job.job} company={company} owner={owner} agents={agents} job={job} options={options} readAt={readAt}/>)}</div>}
@@ -312,7 +307,7 @@ export function AgentFallbackModel({company,agent,fallback,readAt}:{company:stri
  const held=useSaved<HeldFallback|null>(fallbackKey(company,agent),fallback,readAt);
  return <ul className="panel-card"><li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsFallback')}</span>
   <span className="panel-row__d ro-val" id="set-fallback-val">{held?held.model?modelName(held.model):t('settingsFallbackNone'):t('settingsAgentFallbackUnread')}</span>
-  <span className="panel-row__d">{t('settingsAgentFallbackHint')}</span></span></li></ul>;
+</span></li></ul>;
 }
 
 // The Company's default thinking level for a new Agent (#179, #3986; ADR 0073): the Engine has no setting that gives a
@@ -334,7 +329,6 @@ export function DefaultEffort({company,owner,effort,agents,readAt}:{company:stri
  const hint=effortHintKey(current);
  if(!owner) return <SettingRow id="md-effort" title={t('settingsThinkingRow')} value={t(effortLabelKey(current))}>
   <FactRow id="mdl-eff" label={t('settingsEffortFactLabel')} value={<span id="mdl-eff-value">{t(effortLabelKey(current))}</span>} hint={hint?t(hint):undefined}/>
-  <p className="set-hint">{t('settingsEffortEachAgent')}</p>
   <p className="set-hint">{t('settingsEffortOwnerOnly')}</p>
  </SettingRow>;
  const change=async(level:string)=>{
@@ -368,7 +362,6 @@ export function DefaultEffort({company,owner,effort,agents,readAt}:{company:stri
   else if(chosen.length) toast(t('settingsEffortApplied'));
  };
  return <SettingRow id="md-effort" title={t('settingsThinkingRow')} value={t(effortLabelKey(current))} saved={tick}>
-  <p className="set-hint">{t('settingsEffortEachAgent')}</p>
   <div className="panel-card" role="radiogroup" aria-label={t('settingsThinkingRow')} aria-busy={saved.saving||undefined}>
    {companyEfforts.map((level,index)=>{ const line=effortHintKey(level); const on=level===current;
     return <button type="button" className="panel-row" role="radio" key={level} id={`mdl-eff-${level}`} aria-checked={on}
@@ -450,7 +443,6 @@ export function AgentModel({company,agent,name,model,options:listed,choosable,ow
 export function EachAgent({company,owner,models,readAt,asked=0}:{company:string,owner:boolean,models:ModelsData,readAt:number,asked?:number}) {
  const {t}=useI18n();
  return <SettingRow id="md-each" title={t('settingsModelsEach')} value={t(...counted('settingsModelsEachValue',models.agents.length))}>
-  <p className="set-hint">{t('settingsModelsEachHint')}</p>
   <div className="panel-card md-agents">{models.agents.map(agent=><AgentRow key={agent.id} company={company} owner={owner} agent={agent} readAt={readAt} asked={asked}/>)}</div>
   {!owner&&<p className="set-hint">{t('settingsModelsOwnerOnly')}</p>}
  </SettingRow>;

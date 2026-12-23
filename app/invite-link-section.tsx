@@ -83,10 +83,10 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
  };
  if(state.step==='closed'&&!made) return <section className="inv-sec" aria-labelledby="lnk-h"><h3 className="sr-only" id="lnk-h">{t('inviteLinkMake')}</h3>
   <button type="button" className="btn btn--secondary inv-open" id="lnk-toggle" onClick={()=>go(fresh,'lnk-label')}><SettingsIcon name="plus"/><span>{t('inviteLinkMake')}</span></button></section>;
- const head=<h3 className="dp-label" id="lnk-h"><span>{t('inviteLinkMake')}</span><button type="button" className="link-btn" onClick={made?done:()=>go({step:'closed'},'lnk-toggle')}>{made?t('teamDone'):t('cancel')}</button></h3>;
+ const head=<h3 className="dp-label" id="lnk-h"><span>{made?t('inviteLinkFor',made.label):t('inviteLinkMake')}</span><button type="button" className="link-btn" onClick={made?done:()=>go({step:'closed'},'lnk-toggle')}>{made?t('teamDone'):t('cancel')}</button></h3>;
  if(made) return <section className="inv-sec" aria-labelledby="lnk-h">{head}
   <div className="inv">
-   <div className="set-field"><label className="set-label" htmlFor="lnk-link">{t('inviteLinkFor',made.label)}</label>
+   <div className="set-field"><label className="set-label sr-only" htmlFor="lnk-link">{t('inviteLinkFor',made.label)}</label>
     <div className="inv-row inv-row--link"><input className="set-input" id="lnk-link" type="text" dir="ltr" readOnly value={made.link} aria-describedby="lnk-link-d" onFocus={event=>event.currentTarget.select()}/>
      <span className="inv-actions">
       {canShare&&<button type="button" className="btn btn--secondary inv-go inv-go--flush" id="lnk-share" onClick={()=>void share()}><SettingsIcon name="share"/><span>{t('inviteLinkShare')}</span></button>}
@@ -96,7 +96,6 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
   </div></section>;
  // Closed with a link shown is the made view above; here the form is open.
  if(state.step!=='form') return null;
- const chosen=roles.find(item=>item.key===state.role)||roles[0];
  const toggle=(agent:string)=>setState({...state,agents:state.agents.includes(agent)?state.agents.filter(item=>item!==agent):[...state.agents,agent]});
  return <section className="inv-sec" aria-labelledby="lnk-h">{head}
   <form className="inv" noValidate onSubmit={event=>{event.preventDefault(); void submit();}}>
@@ -106,14 +105,13 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
       onChange={event=>setState({...state,label:event.target.value,error:state.error&&event.target.value.trim()?'':state.error})}/>
      <span className="set-err" id="lnk-label-err" hidden={!state.error}>{state.error&&t(state.error)}</span></div>
     <div className="set-field"><label className="set-label" htmlFor="lnk-role">{t('settingsRole')}</label>
-     <select className="set-input" id="lnk-role" aria-describedby="lnk-role-d" value={state.role} onChange={event=>setState({...state,role:event.target.value})}>{roles.map(item=><option key={item.key} value={item.key}>{item.name}</option>)}</select></div>
+     <select className="set-input" id="lnk-role" value={state.role} onChange={event=>setState({...state,role:event.target.value})}>{roles.map(item=><option key={item.key} value={item.key}>{item.name}</option>)}</select></div>
    </div>
-   <p className="set-hint" id="lnk-role-d">{chosen.name}: {chosen.description}</p>
    {agents.length>0&&<fieldset className="inv-agents"><legend className="set-label">{t('inviteLinkAgents')}</legend>
     <ul className="panel-card">{agents.map(agent=>{ const on=state.agents.includes(agent.id); return <li className="panel-row" key={agent.id}><AgentFace agent={agent.id} size={24}/>
      <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span></span>
      <button type="button" className="switch" role="switch" aria-checked={on} aria-label={agent.name} onClick={()=>toggle(agent.id)}/></li>; })}</ul>
-    <p className="set-hint">{t('inviteLinkMainAgent')}</p></fieldset>}
+    </fieldset>}
    <button type="submit" className="btn btn--primary inv-go inv-go--end" disabled={state.pending}>{t('inviteLinkGo')}</button>
   </form></section>;
 }

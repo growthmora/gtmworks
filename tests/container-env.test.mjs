@@ -7,7 +7,8 @@ import { CONTAINER_ENV, HOST_ONLY_ENV, OPTIONAL_ENV, generateInstallEnv, validat
 import { checkSettings } from '../lib/settings.mjs';
 
 // #446: the web app and the worker get only the values they read, never the whole .env.install. The database password,
-// pgsodium's root key and the JWT secret stay with the database, auth, REST and storage containers and the installer.
+// pgsodium's root key, the JWT secret and Auth's signing keys stay with the database, auth, REST and storage containers
+// and the installer.
 const compose=load(readFileSync('docker-compose.install.yml','utf8'));
 const container=(env,service)=>Object.fromEntries(CONTAINER_ENV[service].map(name=>[name,env[name]]));
 

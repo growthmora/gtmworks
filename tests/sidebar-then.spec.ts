@@ -83,10 +83,10 @@ test('Agent then Day draws the inner day groups, folds one inner group, and a re
 
  // Fold Lead's Today inner group: its rows leave, its header stays, and the other inner groups stay open.
  const folded=innerGroup(page,`agent:${lead}`,'today');
- const fold=folded.getByRole('button',{name:'Fold Today',exact:true});
+ const fold=folded.getByRole('button',{name:'Today 1',exact:true});
  await expect(fold).toHaveAttribute('aria-expanded','true');
  await fold.click();
- await expect(folded.getByRole('button',{name:'Open Today',exact:true})).toHaveAttribute('aria-expanded','false');
+ await expect(folded.getByRole('button',{name:'Today 1',exact:true})).toHaveAttribute('aria-expanded','false');
  await expect(folded.locator('.thread-row')).toHaveCount(0);
  await expect(innerGroup(page,`agent:${lead}`,'yesterday').locator('.thread-row .od-truncate')).toHaveText(['Lead yesterday plan']);
  await expect(innerGroup(page,`agent:${mira}`,'today').locator('.thread-row .od-truncate')).toHaveText(['Mira today plan']);
@@ -100,7 +100,7 @@ test('Agent then Day draws the inner day groups, folds one inner group, and a re
  await expect.poll(()=>innerGroups(page,`agent:${lead}`)).toEqual(['today','yesterday']);
  await expect.poll(()=>innerGroups(page,`agent:${mira}`)).toEqual(['today']);
  const kept=innerGroup(page,`agent:${lead}`,'today');
- await expect(kept.getByRole('button',{name:'Open Today',exact:true})).toHaveAttribute('aria-expanded','false');
+ await expect(kept.getByRole('button',{name:'Today 1',exact:true})).toHaveAttribute('aria-expanded','false');
  await expect(kept.locator('.thread-row')).toHaveCount(0);
  await expect(innerGroup(page,`agent:${lead}`,'yesterday').locator('.thread-row .od-truncate')).toHaveText(['Lead yesterday plan']);
  await expect(innerGroup(page,`agent:${mira}`,'today').locator('.thread-row .od-truncate')).toHaveText(['Mira today plan']);

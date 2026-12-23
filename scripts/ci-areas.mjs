@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { plannedSeconds, shardTimes } from './browser-shards.mjs';
 
@@ -8,7 +8,9 @@ import { plannedSeconds, shardTimes } from './browser-shards.mjs';
 // A pull request runs the light stage only (#2494, which replaces #2364's light browser job): the components and the
 // database when their own files changed, and the specs stage when a browser spec changed; `integration` and `install`
 // are `false` on a pull request whatever changed, so no browser shard, image, cloud walk or install area runs on a PR
-// head, whose own full run the queue's run on the newest main would only repeat. A change to the CI definition, `scripts/`
+// head, whose own full run the queue's run on the newest main would only repeat, but for the cloud walk of a change to the
+// pages it opens (`cloudWalk` below, asked with --cloud-walk) and the whole suite of a change to sign-in, sessions or
+// Roles (`wholeSuite` below). A change to the CI definition, `scripts/`
 // or the Dockerfile gets no heavier check on a pull request either: `Full suite after merge` runs it after the merge, and a session that wants
 // the whole suite first dispatches the workflow with `full=true`. With --main (a push to main, or a group of the merge
 // queue, #1219) the fast gate runs unless every file is a document (#2800, decision 0175, ADR 0055): the components, the
@@ -93,17 +95,61 @@ export const specFileBudget = 10;
 // at half again plus the setup.
 export const specMinutesBudget = 50;
 /** How many times the stage runs each spec file (`ci.sh specs`, --repeat-each=10) and on how many lanes (its GTMWORKS_TEST_LANES). */
-const specRepeats = 10;
+export const specRepeats = 10;
 const specLanes = 4;
-// The shard times are measured in the shards, one lane to a file's worker; in the `specs` job four lanes share one runner,
-// and a file runs far slower there (#3756): the role check, 950 s in a shard, took about 2250 s a repeat in the job (PR
-// #3738, run 50504638606, 236 runs in 90 minutes), 2.4 times as long. The repeat plans at the job's pace, so the budget's
-// minutes are the job's own.
-export const specJobSlowdown = 2.4;
+// A shard's times run a little longer in the `specs` job (#3756), its lanes' start included: 1.3 times at the median of 55
+// green jobs of 2026-12-21 and 22 (#4182). It was 2.4, from a time kept for the role check (950 s) that the file had long
+// outgrown (2833 s), so a pull request past 8 minutes of its specs ran the whole browser suite instead of its repeats. The
+// repeat plans at the job's pace, so the budget's minutes are the job's own.
+export const specJobSlowdown = 1.3;
 const isDocument = path => !path.startsWith('public/') && (path.startsWith('design/') || path.startsWith('docs/') || path.endsWith('.md'));
 
 /** Whether a path belongs to a suite's area, as the levels above draw it. */
 export const inArea = (suite, path) => Object.values(suites[suite]).some(patterns => patterns.some(pattern => pattern.test(path)));
+
+/**
+ * Whether a pull request's change can break the cloud walk (`npm run cloud:verify`), which opens the app's main pages one
+ * after another: the app's screens and routes, what they are built from, the Add-ons it passes through, and the walk's own
+ * scripts. #4300 replaced words the walk waited for on Numbers and merged with the walk skipped, so main failed it. An
+ * empty or unreadable list walks.
+ * @param {string[]} paths
+ */
+export const cloudWalk = paths => !paths.length || paths.some(path => !isDocument(path) && /^(app|components|lib|addons)\/|^scripts\/cloud-/.test(path));
+
+// Who is signed in, for how long, and what their Role reaches: every screen stands on these, so no choice of specs by a
+// file's name finds what a change to them breaks.
+const identityFiles = [
+  // The request layer, and the pages and routes that let a person in, out, or tell them they are.
+  /^proxy\.ts$/,
+  /^app\/(sign-in|auth|password|forgot-password|join|first-owner|first-run|no-company|oauth)\//,
+  /^app\/api\/(session|account\/sign-out)\//,
+  /^app\/(session-lost|set-password-form|link-check)\.tsx?$/,
+  // The session's cookie and token, the clients that carry it, and the gates that read it.
+  /^lib\/(supabase|supabase-config|supabase-settings|browser-supabase|cookie-session|session-token|session-reaches-server|drawn-for|second-step|password|socket-person|company-reader)\.(ts|mjs)$/,
+  /^lib\/(outside-assistant|outside-assistant-gate|plan-board-gate)\.(ts|mjs)$/,
+  // Roles: what each is, and the acts that give or change one. `lib/route-permissions.mjs` is not here: nearly every
+  // change to it adds a new route's row, which its own node tests hold (25 more pull requests of 560 in ten days).
+  /^lib\/(member-roles|company-owners)\.mjs$/, /^addons\/plan-board\/store\/access\.mjs$/,
+  /^app\/(member|add-member|invite-link|password-link)-actions\.ts$/,
+];
+// The same in the database, where a migration's name does not say it: a function that answers who a person is or what they
+// may do, a rule on the Members' table or on the auth service's, or what the API checks before each request.
+const identitySql = new RegExp([
+  String.raw`\b(create|alter|drop)\s+(or\s+replace\s+)?function\s+(if\s+exists\s+)?public\.(is_\w+|can_\w+|conversation_can_\w+|agent_visible_to|session_person|check_request|check_outside_assistant|guard_member|(add_company|invite|remove)_member|\w*(invite|password|owner)_links?\w*|complete_setup|create_company_with_owner|set_install_owner)\s*\(`,
+  String.raw`\b(create|alter|drop)\s+(or\s+replace\s+)?(policy|trigger)\b[^;]*?\son\s+(public\.members|auth\.\w+)\b`,
+  String.raw`\balter\s+table\s+(if\s+exists\s+)?(only\s+)?(public\.members|auth\.\w+)\b`,
+  String.raw`\balter\s+role\s+authenticator\b`,
+].join('|'), 'i');
+const readSql = path => existsSync(path) ? readFileSync(path, 'utf8') : '';
+
+/**
+ * Whether a pull request changes sign-in, sessions or Roles, and so runs the whole suite before it merges (ADR 0055, as
+ * amended): on 2026-12-23 such changes were behind several red runs of `Full suite after merge`, whatever specs their own
+ * runs had chosen.
+ * @param {string[]} paths @param {(path: string) => string} [read] a migration's SQL, empty when it is gone
+ */
+export const wholeSuite = (paths, read = readSql) => paths.some(path => identityFiles.some(pattern => pattern.test(path))
+  || (/^supabase\/migrations\/[^/]+\.sql$/.test(path) && !path.endsWith('.verify.sql') && identitySql.test(read(path).replace(/--.*$/gm, ''))));
 
 const changedSpecs = paths => paths.filter(path => inArea('specs', path));
 
@@ -126,6 +172,14 @@ export const specRepeatSeconds = (paths, times = shardTimes()) =>
 export const overSpecBudget = (paths, times = shardTimes()) =>
   changedSpecs(paths).length > specFileBudget || specRepeatSeconds(paths, times) > specMinutesBudget * 60;
 
+/** How many runners share the repeats of these spec files (#4182), one for each ten planned minutes: 1, 2 or 5, so each has
+ * a whole number of the ten. On one runner the layout walk's ten took 53 minutes, and its pull request waited for them.
+ * @param {string[]} paths @param {Record<string, number>} [times] */
+export const specRunners = (paths, times = shardTimes()) => {
+  const asked = Math.ceil(specRepeatSeconds(paths, times) / 600);
+  return asked <= 1 ? 1 : asked === 2 ? 2 : 5;
+};
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === '--spec-budget') {
     console.log(specFileBudget);
@@ -136,6 +190,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (process.argv[2] === '--over-spec-budget') {
     const named = process.argv.length > 3 ? process.argv.slice(3) : readFileSync(0, 'utf8').split('\0').filter(Boolean);
     console.log(overSpecBudget(named));
+    process.exit(0);
+  }
+  // The `specs` job's matrix for the spec files on stdin (NUL-separated), one entry for each runner that shares their repeats.
+  if (process.argv[2] === '--spec-runners') {
+    const runners = specRunners(readFileSync(0, 'utf8').split('\0').filter(Boolean));
+    console.log(JSON.stringify(Array.from({ length: runners }, (_, n) => n + 1)));
+    process.exit(0);
+  }
+  // Whether the pull request of the changed files on stdin (NUL-separated) runs the cloud walk.
+  if (process.argv[2] === '--cloud-walk') {
+    console.log(cloudWalk(readFileSync(0, 'utf8').split('\0').filter(Boolean)));
     process.exit(0);
   }
   const main = process.argv[2] === '--main';
@@ -151,6 +216,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A pull request over the repeat's budget (#2317) is asked for the browser suite once, as the queue runs it, and for no
   // repeat: its own head gets a real verdict from every spec, never a stage that cannot finish.
   const overBudget = !main && paths !== null && overSpecBudget(paths);
+  const whole = !main && paths !== null && wholeSuite(paths);
   for (const suite of ['components', 'database', 'integration', 'specs', 'install', 'smoke', 'boot']) {
     const patterns = Object.values(suites[suite] ?? {}).flat();
     let runs;
@@ -166,12 +232,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       // The repeated specs stage is a pull request's own, when a browser spec changed (#2342, #2432): a change to the CI
       // definition, `scripts/` or a test helper does not ask for it, and the queue and main never run it.
       runs = paths === null ? !main : !main && !overBudget && touches(patterns);
-    } else if (overBudget && suite === 'integration') {
+    } else if (whole || (overBudget && suite === 'integration')) {
       runs = true;
     } else if (main) {
       runs = paths === null || !paths.every(isDocument);
     } else {
-      // The browser suite and the install proof are the full suite's (#2494, #2800): a pull request's head runs neither.
+      // The browser suite and the install proof are the full suite's (#2494, #2800): any other pull request's head runs neither.
       runs = suite !== 'integration' && suite !== 'install' && (paths === null || touches(patterns));
     }
     console.log(`${suite}=${runs}`);

@@ -53,6 +53,10 @@ test('Group by day shows Today, Yesterday, This week, This month and Older in or
  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00Z'));
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await openNavigation(page);
+ // By day can be chosen again now that the list opens by status (#4434).
+ await sidebar(page).getByRole('button',{name:'View options for Conversations'}).click();
+ await page.getByRole('menuitemradio',{name:'By day'}).click();
+ await page.keyboard.press('Escape');
  await expect.poll(()=>groupsShown(page),{timeout:20000}).toEqual(['today','yesterday','thisWeek','thisMonth','older']);
  await expect(sidebar(page).locator('#sb-recent .thread-group .sb-label')).toHaveText(['Today','Yesterday','This week','This month','Older']);
  await expect(rowsIn(page,'today')).toHaveText(['Today plan']);

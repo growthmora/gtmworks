@@ -21,10 +21,10 @@ async function attachZein() {
  end $$;`);
  return {id,profile};
 }
-// One Conversation of `person` with Zein, its own Engine session holding the person's message, a tool call and a reply.
+// One Conversation of `person` with Zein, its own Engine session, made by a Run before the move to the socket, holding the person's message, a tool call and a reply.
 async function conversation(fake:Awaited<ReturnType<typeof laneHermes>>,zein:{id:string,profile:string},title:string,person=owner) {
  const id=randomUUID(); const session=`gtmworks-${id}`; const at=Math.floor(Date.now()/1000)-60;
- fake.settings.sessions.set(session,{profile:zein.profile,messages:[{role:'user',content:title,timestamp:at},
+ fake.settings.sessions.set(session,{profile:zein.profile,byRun:true,messages:[{role:'user',content:title,timestamp:at},
   {role:'assistant',content:'',tool_calls:[{id:'call-1',type:'function',function:{name:'skills_list',arguments:'{}'}}],timestamp:at+1},
   {role:'tool',tool_call_id:'call-1',tool_name:'skills_list',content:'{"skills":[]}',timestamp:at+1},
   {role:'assistant',content:`Done: ${title}`,timestamp:at+2}]});
@@ -53,8 +53,8 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
    await page.getByRole('menuitem',{name:item}).click();
   };
 
-  // Opening the Conversation resumes its session on the Engine's socket (#1511), and the Engine marks a session resumed
-  // there with a `session_meta` row of its own (probe 7.6). The transcript is drawn from the page's HTML before its code
+  // Opening the Conversation resumes its session on the Engine's socket (#1511), and the Engine marks a Run's
+  // session resumed there with a `session_meta` row of its own (probe 7.6). The transcript is drawn from the page's HTML before its code
   // runs (#3028), so the reply shows before that resume: the export waits for the Engine to hold the row (#3263).
   await expect.poll(()=>fake.settings.sessions.get(chat.session)?.messages.at(-1)?.role,{timeout:20000}).toBe('session_meta');
 

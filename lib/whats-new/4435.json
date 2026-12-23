@@ -1,0 +1,8 @@
+{
+ "issue": 4435,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Undo Done and Snooze, and see a whole row without opening it",
+  "body": "Done and Snooze in the Conversations list each offer Undo, and resting on a row shows its whole title, its Agent and the Agent's last words, as the row's button does on a phone."
+ }
+}

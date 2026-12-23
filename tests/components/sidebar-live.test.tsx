@@ -3,6 +3,7 @@ import { act, useState, type ComponentProps, type ComponentType } from 'react';
 import { render } from 'vitest-browser-react';
 import { SidebarLive, AgentTile, useAgentLost } from '@/app/sidebar-live';
 import { ShellPlace } from '@/app/shell-place';
+import { ToastHost } from '@/app/toast';
 import { useReportRun, type WatchedRun } from '@/lib/live-runs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -50,6 +51,20 @@ test('a hidden tab asks nothing, and asks again once it shows', async () => {
  await vi.advanceTimersByTimeAsync(5000);
  expect(asked).toHaveBeenCalledTimes(1);
  await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
+});
+
+// #4436: an answer left unread keeps its request open for as long as the page lives.
+test('an answer that lands after the sidebar has gone is read to its end, and drawn nowhere', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const landed = answer({ reach: 'stuck' });
+ let land = () => {};
+ vi.stubGlobal('fetch', () => new Promise<Response>(resolve => { land = () => resolve(landed); }));
+ const screen = await sidebar();
+ await vi.advanceTimersByTimeAsync(5000);
+ await screen.unmount();
+ land();
+ await vi.waitFor(() => expect(landed.bodyUsed).toBe(true));
+ expect(refresh).not.toHaveBeenCalled();
 });
 
 test('one poll carries the Agents\' states', async () => {
@@ -230,4 +245,80 @@ test('an Agent hidden while its chat is open keeps the page and tells it, while 
  await expect.poll(lost).toBe('true');
  expect(asked[0]).toBe('/api/sidebar?company=co-1&person=p-1&watch=reach');
  expect(refresh).not.toHaveBeenCalled();
+});
+
+test('a page open after its session ended says so once two polls in a row do, with Sign in, and lets the line go when they answer again (#4225)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ let status = 401;
+ vi.stubGlobal('fetch', async () => status === 200 ? answer({ reach: 'idle' }) : new Response('{"error":"sidebarRefused"}', { status }));
+ const screen = await render(<>
+  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><p>Page</p></SidebarLive><ToastHost/>
+ </>);
+ const line = screen.getByText('You are signed out, so this page no longer follows what happens. What you wrote and did not send is kept.');
+ await vi.advanceTimersByTimeAsync(5000);
+ // One refusal may be the auth server's moment.
+ await expect.element(line).not.toBeInTheDocument();
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.element(line).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+ // Signed in again in another tab.
+ status = 200;
+ await vi.advanceTimersByTimeAsync(6000);
+ await expect.element(line).not.toBeInTheDocument();
+});
+
+test('a page open after another account signed in on the browser says so, with Reload (#4225)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ vi.stubGlobal('fetch', async () => new Response('{"error":"readerChanged"}', { status: 409 }));
+ const screen = await render(<>
+  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><p>Page</p></SidebarLive><ToastHost/>
+ </>);
+ await vi.advanceTimersByTimeAsync(10000);
+ await expect.element(screen.getByText('Another account is signed in on this browser, so this page no longer works.')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
+});
+
+test('a page open after its person was removed from the Company says so, with Reload', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ vi.stubGlobal('fetch', async () => new Response('{"error":"sidebarRefused"}', { status: 404 }));
+ const screen = await render(<>
+  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><p>Page</p></SidebarLive><ToastHost/>
+ </>);
+ await vi.advanceTimersByTimeAsync(10000);
+ await expect.element(screen.getByText('You are no longer a member of this company, so this page no longer works.')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
+});
+
+test('a page drawn for another Role than the reader has now is drawn again once, and one drawn for theirs is not', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ let role = 'manager'; let polls = 0;
+ vi.stubGlobal('fetch', async () => { polls++; return Response.json({ agents: { reach: 'idle' }, role }); });
+ const drawn = (as: string) => <SidebarLive person="p-1" company="co-1" agents={['reach']} role={as} states={{ reach: 'idle' }}><p>Page</p></SidebarLive>;
+ const screen = await render(drawn('manager'));
+ const next = async () => { const before = polls; await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(polls).toBe(before + 1)); };
+ await next(); await next();
+ expect(refresh).not.toHaveBeenCalled();
+ role = 'viewer';
+ await next(); await next();
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+ await screen.rerender(drawn('viewer'));
+ await next(); await next();
+ expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+afterEach(() => { segments.now = []; });
+test('the Plan board\'s page is not drawn again for another Role while it is open, and the next page is (#4431)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ let polls = 0;
+ vi.stubGlobal('fetch', async () => { polls++; return Response.json({ agents: { reach: 'idle' }, role: 'viewer' }); });
+ const next = async () => { const before = polls; await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(polls).toBe(before + 1)); };
+ const page = () => <ShellPlace lead="reach" chatAgents={{}}><SidebarLive person="p-1" company="co-1" agents={['reach']} role="contributor" states={{ reach: 'idle' }}><p>Page</p></SidebarLive></ShellPlace>;
+ segments.now = ['plan', 'b', 'board-1'];
+ const screen = await render(page());
+ await next(); await next(); await next();
+ expect(refresh).not.toHaveBeenCalled();
+ segments.now = ['home'];
+ await screen.rerender(page());
+ await next();
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
 });

@@ -50,7 +50,7 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
  await expect(panel.getByLabel('When a Routine meets a risky step and nobody is there')).toHaveValue('deny');
  await expect(panel.getByLabel('After this many refusals in a row, stop and ask what to do')).toHaveValue('3');
  await expect(panel.getByRole('switch',{name:'Hide secrets in what it writes'})).toHaveAttribute('aria-checked','true');
- await expect(panel.getByText('Working with nobody watching')).toBeVisible();
+ await expect(panel.getByText('Unattended Runs and board cards run without per-call approval (ADR 0040).')).toBeVisible();
 
  await modes.getByRole('radio',{name:/Ask every time/}).click();
  await expect.poll(()=>configOf(profile).approvals?.mode).toBe('manual');
@@ -107,6 +107,18 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
   ['approvals.mode','manual'],['approvals.mode','off'],['approvals.deny','git push --force*'],['approvals.deny','git push --force*, rm -rf /'],
   ['approvals.deny','git push --force*'],['approvals.cron_mode','approve'],['approvals.denial_breaker_threshold',0],['security.redact_secrets',false],
   ['security.website_blocklist.domains','*.onion'],['security.website_blocklist.enabled',true],['security.website_blocklist.domains',''],['security.website_blocklist.enabled',false]]);
+});
+
+test('a command added on a page opened before another Administrator added theirs keeps both, and the page shows both',async({page})=>{
+ const {id,profile}=await scout({approvals:{deny:['git push --force*']}});
+ await signIn(page,'omar@example.com',`/c/rs-learning/agents/${id}/tools`);
+ const never=panelOf(page).getByRole('group',{name:'Never run, whatever the mode'});
+ await expect(never.getByRole('listitem')).toHaveText(['git push --force*']);
+ // Another Administrator's change, after this page read the list.
+ configOf(profile).approvals.deny=['git push --force*','curl *'];
+ await never.getByRole('textbox',{name:'Command or pattern'}).fill('rm -rf /'); await never.getByRole('button',{name:'Add'}).click();
+ await expect.poll(()=>configOf(profile).approvals?.deny).toEqual(['git push --force*','curl *','rm -rf /']);
+ await expect(never.getByRole('listitem')).toHaveText(['git push --force*','curl *','rm -rf /']);
 });
 
 test('a Manager and a Viewer read how an Agent asks first and change nothing; every other approval and security key is refused, whoever asks',async({page})=>{

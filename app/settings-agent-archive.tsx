@@ -21,9 +21,8 @@ export function AgentArchive({agent,on,days}:{agent:string,on:boolean,days:numbe
  useEffect(()=>{ seedDraft(agent,{'archive.on':on?'on':'off','archive.days':String(days)}); },[agent,on,days]);
  return <ul className="panel-card">
   <li className="panel-row">
-   <span className="panel-row__text"><span className="panel-row__t" id="set-archive-t">{t('settingsArchiveIdle')}</span>
-    <span className="panel-row__d" id="set-archive-d">{switched?t('settingsArchiveIdleHint'):t('settingsArchiveOff')}</span></span>
-   <button type="button" className="switch" role="switch" id="set-archive" aria-checked={switched} aria-labelledby="set-archive-t" aria-describedby="set-archive-d"
+   <span className="panel-row__text"><span className="panel-row__t" id="set-archive-t">{t('settingsArchiveIdle')}</span></span>
+   <button type="button" className="switch" role="switch" id="set-archive" aria-checked={switched} aria-labelledby="set-archive-t"
     onClick={()=>setDraftValue(agent,'archive.on',switched?'off':'on')}/>
   </li>
   <li className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor="set-archive-days">{t('settingsArchiveDays')}</label></span>

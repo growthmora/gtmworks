@@ -10,6 +10,10 @@ import { pollHeader } from '@/lib/person-use.mjs';
 // An app that needs a value gtmworks cannot ask for here (a token, or a field the Engine's catalogue declares) answers
 // `needs: 'details'`: the Connect apps sheet opens at that app's own page, where the Owner types it. An app with no
 // sign-in answers with its state alone and is connected at the press, with no vendor window.
+//
+// `shared`: another Agent has the App on (app/company-apps-read.ts `onForAnother`), so its sign-in is given to this one (#4449)
+// and the server is asked before any window (#4487), as Settings, Apps does. Only if the vendor no longer takes that sign-in
+// does a window open after the answer; a browser that blocks that late one is told so, and the next press opens it first.
 export type SignInOutcome={state:'connected'}|{state:'manual'}|{error:'connectBlocked'|'connectFailed'};
 
 // Each request, its answer's body included, ends within its own deadline (cut to the time the caller has left) or
@@ -31,26 +35,34 @@ async function ask(body:Record<string,unknown>,signal?:AbortSignal,within=askFor
 // A sign-in the Engine keeps for fifteen minutes is followed at most that long.
 const pollEvery=2000, pollFor=15*60*1000;
 
-export async function signInToApp({company,agent,app,signal,openApp}:{company:string,agent:string,app:string,signal?:AbortSignal,openApp?:(app:string)=>void}):Promise<SignInOutcome> {
+// The sign-ins whose late window this browser blocked, until one opens.
+const windowFirst=new Set<string>();
+
+export async function signInToApp({company,agent,app,shared=false,signal,openApp}:{company:string,agent:string,app:string,shared?:boolean,signal?:AbortSignal,openApp?:(app:string)=>void}):Promise<SignInOutcome> {
  // A vendor that refuses dynamic registration signs in only with the install's own client (#914), which only the server
  // knows is there: its own page says whether it can connect, so no window opens here that could close by itself.
  if(appByKey(app)?.oauthClient) { if(!openApp) return {error:'connectFailed'}; openApp(app); return {state:'manual'}; }
- const opened=window.open('about:blank','_blank');
- if(!opened) return {error:'connectBlocked'};
+ const key=`${company}:${agent}:${app}`; const askFirst=shared&&!windowFirst.has(key);
+ let opened=askFirst?null:window.open('about:blank','_blank');
+ if(!askFirst&&!opened) return {error:'connectBlocked'};
  // Every outcome but connected cancels the sign-in, in case one was made, and closes its window, once.
  let stopped=false;
- const stop=()=>{ if(stopped) return; stopped=true; void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,app,action:'cancel'})}).catch(()=>{}); opened.close(); };
+ const stop=()=>{ if(stopped) return; stopped=true; void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,app,action:'cancel'})}).catch(()=>{}); opened?.close(); };
  signal?.addEventListener('abort',stop,{once:true});
  try {
   const started=await ask({company,agent,app,action:'connect'},signal);
   if(signal?.aborted) { stop(); return {error:'connectFailed'}; }
   // A token or a declared field is typed in the app's own page, not guessed here.
-  if(started.ok&&started.body.needs==='details') { opened.close(); openApp?.(app); return {state:'manual'}; }
-  // A token or no-sign-in app is turned on at the press: its answer is the state, and no vendor window follows. One the
+  if(started.ok&&started.body.needs==='details') { opened?.close(); openApp?.(app); return {state:'manual'}; }
+  // A token or no-sign-in app is turned on at the press, and so is one another Agent is signed in to (#4449): its answer is
+  // the state, and no vendor page follows. One the
   // Engine cannot reach (attention) did not connect, so it says so.
-  if(started.ok&&started.body.status==='connected') { opened.close(); return {state:'connected'}; }
-  if(started.ok&&started.body.status==='attention') { opened.close(); return {error:'connectFailed'}; }
+  if(started.ok&&started.body.status==='connected') { opened?.close(); windowFirst.delete(key); return {state:'connected'}; }
+  if(started.ok&&started.body.status==='attention') { opened?.close(); return {error:'connectFailed'}; }
   if(!started.ok||typeof started.body.url!=='string') { stop(); return {error:'connectFailed'}; }
+  opened??=window.open('about:blank','_blank');
+  if(!opened) { windowFirst.add(key); stop(); return {error:'connectBlocked'}; }
+  windowFirst.delete(key);
   opened.opener=null; opened.location.href=started.body.url;
   // The last wait and poll are cut to the time left, so the caller settles at fifteen minutes, not after.
   for(const until=Date.now()+pollFor;Date.now()<until;) {

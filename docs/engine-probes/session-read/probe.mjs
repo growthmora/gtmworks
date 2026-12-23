@@ -7,6 +7,7 @@
 // sub-agent child exists, as the truth; then the sub-agent children are added, the plugin's first page is read, one more
 // empty sub-agent child is added newer than every other, and the plugin's second page is read. The answers are printed
 // without ids or times, so two runs print the same lines.
+import {createHash} from 'node:crypto';
 import {engine,main,must,manage,makeProfile,docker} from '../engine-stack/engine.mjs';
 
 const PROFILE='chat';
@@ -92,5 +93,89 @@ print('{}')
  answer(`${++line}`,'alone: the plugin\'s first page and the Engine\'s, every field of every row, equal',aloneEqual);
  const missing=await manage(pagePath('plugin','no-such-session',0));
  answer(`${++line}`,'a session the store does not hold, on the plugin\'s route',`${missing.status} ${JSON.stringify(missing.json)}`);
+
+ // Phase 3 (#4434): which sessions ended with a question to the person, for the side panel (session_reads.py last_words).
+ // Twenty sessions of the profile, one of 1,501 messages, on the Engine's own store and through the plugin's route.
+ const asked=store(`
+def say(sid, *rows, **kw):
+    session(sid, **kw)
+    for role, content, *kind in rows:
+        db.append_message(sid, role, content, **({'display_kind': kind[0]} if kind else {}))
+    return sid
+hi = ('user', 'Plan it')
+names = [
+    say('ask-english', hi, ('assistant', 'Which one first?')), say('ask-arabic', hi, ('assistant', 'أبدأ بأنهي واحد؟')),
+    say('ask-bold', hi, ('assistant', '**Which one first?**')), say('ask-bracket', hi, ('assistant', 'Ready (shall I send it?)')),
+    say('ask-parts', hi, ('assistant', [{'type': 'text', 'text': 'Is it right?'}])),
+    say('ask-said', hi, ('assistant', 'Which one? The second.')), say('ask-answered', hi, ('assistant', 'Which one?'), ('user', 'The second')),
+    say('ask-noted', hi, ('assistant', 'Which one?'), ('user', 'a nudge', 'hidden')), say('ask-silent', hi)]
+db.create_session('ask-long', 'tui'); at('ask-long')
+db.append_messages_batch('ask-long', [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'Line {n}. ' * 40} for n in range(1500)] + [{'role': 'assistant', 'content': 'Shall I go on?'}])
+say('ask-carried', hi, ('assistant', 'Working on it.'))
+db.publish_compression_child(parent_session_id='ask-carried', child_session_id='ask-carried-t', source='tui',
+    messages=[{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}, {'role': 'assistant', 'content': 'Which one first?'}], require_compression_lease=False)
+say('ask-helped', hi, ('assistant', 'It is done.')); say('ask-helped-c', ('assistant', 'Which file?'), source='subagent', parent='ask-helped')
+names += ['ask-long', 'ask-carried', 'ask-helped'] + [say(f'ask-more-{n}', hi, ('assistant', 'Done.')) for n in range(8)]
+print(json.dumps(names))
+`);
+ const last=body=>manage('/api/plugins/gtmworks/session-words',{method:'POST',body:{profile:PROFILE,...body}});
+ const told=await must('the last words',last({sessions:[...asked,'no-such-session']}));
+ for(const name of asked.filter(name=>!name.startsWith('ask-more'))) answer(`${line+1}`,`${name.slice(4)}: it ended with a question nobody answered`,told.sessions[name]?.asks);
+ answer(`${line+2}`,'a session the store does not hold is told of',Object.hasOwn(told.sessions,'no-such-session'));
+ const before=(await must('the list',manage(`/api/plugins/gtmworks/session-list?profile=${PROFILE}`))).mark;
+ await must('again',last({sessions:asked}));
+ answer(`${line+3}`,'the store is as it was before the read, by the mark the session list gives it',(await must('the list again',manage(`/api/plugins/gtmworks/session-list?profile=${PROFILE}&mark=${before}`))).unchanged===true);
+ const plans=store(`
+import importlib.util
+spec = importlib.util.spec_from_file_location('session_reads', '/opt/hermes/plugins/gtmworks/session_reads.py')
+reads = importlib.util.module_from_spec(spec); spec.loader.exec_module(reads)
+with db._read_ctx() as conn:
+    print(json.dumps([row[3] for row in conn.execute('EXPLAIN QUERY PLAN ' + reads.LAST, ('ask-long',))]))
+`);
+ answer(`${line+4}`,'how SQLite reads the last words',plans.join('; '));
+ // The one line two runs do not share.
+ const times=[]; for(let n=0;n<50;n++) { const from=performance.now(); await must('timed',last({sessions:asked})); times.push(performance.now()-from); }
+ times.sort((a,b)=>a-b);
+ answer('time',`the read of ${asked.length} sessions over HTTP, one of 1,501 messages, 50 times`,`median ${times[25].toFixed(1)} ms, slowest ${times[49].toFixed(1)} ms`);
+
+ // Phase 4 (#4414): one message by the number gtmworks draws it under, or by its row (session_reads.py find), against the pages
+ // the same plugin serves: a session of 10,000 messages, one compressed after 3,000 whose tail its child holds too, and the
+ // cases of phase 1 whose newest child is a sub-agent's.
+ store(`
+db.create_session('find-long', 'tui'); at('find-long')
+db.append_messages_batch('find-long', [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'Line {n}. ' * 40} for n in range(10000)])
+db.create_session('find-carried', 'tui'); at('find-carried')
+db.append_messages_batch('find-carried', [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'Old {n}. ' * 40} for n in range(3000)])
+tail = [{key: each[key] for key in ('role', 'content', 'timestamp', 'message_uid')} for each in db.get_messages('find-carried', limit=4, latest=True)]
+db.publish_compression_child(parent_session_id='find-carried', child_session_id='find-carried-t', source='tui',
+    messages=[{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}] + tail + [{'role': 'user', 'content': 'After it'}, {'role': 'assistant', 'content': 'Done.'}], require_compression_lease=False)
+print('{}')
+`);
+ const numberOf=message=>Number.parseInt(createHash('sha1').update(String(message.message_uid??message.id)).digest('hex').slice(0,10),16);
+ const find=(session,named)=>must(`one message of ${session}`,manage(`/api/plugins/gtmworks/session-message?profile=${PROFILE}&session=${encodeURIComponent(session)}&${named}&inline_images=false`));
+ for(const session of ['find-long','find-carried',ids.nested,ids.sibling,ids.squeezed]) {
+  // Every page of the session, 500 at a time, newest first: where each message is on the screen.
+  const rows=[];
+  for(let offset=0;;offset+=500) {
+   const page=await must(`a page of ${session}`,manage(`/api/plugins/gtmworks/session-messages?profile=${PROFILE}&session=${encodeURIComponent(session)}&limit=500&offset=${offset}&include_compacted=true&inline_images=false`));
+   rows.push(...page.messages.toReversed()); if(page.messages.length<500) break;
+  }
+  const picked=[...new Set([0,1,3,5,49,50,Math.floor(rows.length/2),rows.length-2,rows.length-1])].filter(at=>at<rows.length);
+  let same=0;
+  for(const at of picked) for(const named of [`message=${numberOf(rows[at])}`,`message=${numberOf(rows[at])+7}&below=49`,`row=${rows[at].id}`]) {
+   const {found}=await find(session,named); if(found.some(each=>each.offset===at&&JSON.stringify(each.message)===JSON.stringify(rows[at]))) same++;
+  }
+  answer(`${line+5}`,`${session.replace(/-[a-z]$/,'')}: ${rows.length} messages; each of ${picked.length}, by its number, by one drawn after it and by its row, is found as its page shows it, with its place`,same===picked.length*3);
+ }
+ answer(`${line+6}`,'a number no message has',JSON.stringify((await find('find-long','message=5')).found));
+ const none=await manage(`/api/plugins/gtmworks/session-message?profile=${PROFILE}&session=no-such-session&row=1`);
+ answer(`${line+6}`,'a session the store does not hold',`${none.status} ${JSON.stringify(none.json)}`);
+ answer(`${line+6}`,'no message named, and one named twice',(await Promise.all(['below=1','row=1&message=1'].map(named=>manage(`/api/plugins/gtmworks/session-message?profile=${PROFILE}&session=find-long&${named}`)))).map(each=>each.status).join(', '));
+ const [oldest]=(await must('the oldest',manage(`/api/plugins/gtmworks/session-messages?profile=${PROFILE}&session=find-long&limit=1&offset=9999&include_compacted=true&inline_images=false`))).messages;
+ const [first3000]=(await must('the oldest carried',manage(`/api/plugins/gtmworks/session-messages?profile=${PROFILE}&session=find-carried&limit=1&offset=3000&include_compacted=true&inline_images=false`))).messages;
+ for(const [label,session,message] of [['the oldest of 10,000','find-long',oldest],['one before a compression of 3,000','find-carried',first3000]]) {
+  const took=[]; for(let n=0;n<15;n++) { const from=performance.now(); await find(session,`message=${numberOf(message)}`); took.push(performance.now()-from); }
+  took.sort((a,b)=>a-b); answer('time',`${label}, found over HTTP, 15 times`,`median ${took[7].toFixed(0)} ms, slowest ${took[14].toFixed(0)} ms`);
+ }
 });
 process.exit(0);

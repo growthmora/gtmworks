@@ -10,7 +10,7 @@ select json_build_object(
   and has_function_privilege('service_role','public.record_conversation_writer(uuid,uuid,uuid,uuid,bigint)','execute'),
  'act_gate',position('v.person_id=person' in pg_get_functiondef('public.conversation_can_act(uuid,uuid,uuid)'::regprocedure))>0
   and position('m.role=''owner''' in pg_get_functiondef('public.conversation_can_act(uuid,uuid,uuid)'::regprocedure))>0,
- 'start_uses_gate',position('conversation_can_act(c,conversation)' in pg_get_functiondef('public.start_engine_conversation(uuid,uuid,uuid,text)'::regprocedure))>0,
+ 'start_uses_gate',pg_get_functiondef('public.start_engine_conversation(uuid,uuid,uuid,text)'::regprocedure) ~ 'conversation_(can_act\(c,conversation\)|may_send\(c,conversation,auth\.uid\(\)\))',
  'queue_uses_gate',position('conversation_can_act(c,conversation)' in pg_get_functiondef('public.queue_conversation_turn(uuid,uuid,uuid,uuid,text,boolean)'::regprocedure))>0,
  'branch_uses_gate',position('conversation_can_act(c,original,person)' in pg_get_functiondef('public.branch_conversation_row(uuid,uuid,uuid,uuid,text)'::regprocedure))>0,
  'permission_uses_gate',position('conversation_can_act(c,conversation)' in pg_get_functiondef('public.begin_permission_delivery(uuid,uuid)'::regprocedure))>0

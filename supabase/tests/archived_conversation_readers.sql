@@ -33,6 +33,8 @@ insert into decisions
   'public.stop_conversation_handovers(uuid,uuid)','public.can_see_conversation_agent(uuid,uuid)','public.lead_key_settle(uuid)','public.conversation_agent_access(uuid)',
   'public.pin_run_model(uuid,uuid)','public.refuse_run_model(uuid,uuid)','public.refuse_conversation_model(uuid,uuid,jsonb)','public.answer_agent_request(uuid,bigint,boolean,text)']) fn
  union all select 'public.start_engine_conversation(uuid,uuid,uuid,text)','exempt','a send on the Engine (#876, #883) in the one Conversation its caller names: the app brings an archived one back in its Engine, where the mark is kept since #1098, and it lists no Conversations'
+ union all select fn,'exempt','asks whether a person may send in the one Conversation its caller names (#4324), archived or not: a message sent there brings it back; it lists none' from unnest(array[
+  'public.conversation_may_send(uuid,uuid,uuid)','public.conversation_writer_may_send(uuid,bigint)']) fn
  union all select 'public.log_outside_assistant_act(uuid,uuid,text,text)','exempt','the Activity log row of an act an Outside assistant made (#2136: a message, a steer, a stop, an answer, a Permission choice) in the one Conversation its caller names, archived or not: it reads that row for its Agent and lists no Conversations'
  union all select 'public.branch_conversation(uuid,uuid,uuid,uuid,text)','exempt','a branch (#1491) of the one Conversation its caller names, archived or not, into a new row of theirs: it reads that row for its Agent and lists no Conversations'
  union all select 'public.branch_conversation_row(uuid,uuid,uuid,uuid,text)','exempt','a branch (#1491, #1694) of the one Conversation its caller names, archived or not, into a new row of theirs, answering the row of that Engine session: it reads that row for its Agent and lists no Conversations'
@@ -66,7 +68,8 @@ insert into decisions
  union all select fn,'exempt','deletes, or asks whether it can delete, the one Conversation of its own its caller names (#1261), archived or not, once the Engine deleted its session; it lists none' from unnest(array[
   'public.conversation_deletable(uuid,uuid)','public.delete_conversation(uuid,uuid,text,text)']) fn
  union all select 'public.drop_unsent_conversation(uuid,uuid)','exempt','lets go the one row its caller''s refused first send wrote (#3028, was #2925), never an archived one; it lists none'
- union all select 'public.record_main_agent_removal(uuid,text,uuid,uuid,text,double precision)','exempt','removes every Conversation with the Agent the main Agent removed for an Administrator (#1136), archived or not, once the Engine deleted its profile and sessions, as remove_agent_for_good does; it lists none';
+ union all select 'public.record_main_agent_removal(uuid,text,uuid,uuid,text,double precision)','exempt','removes every Conversation with the Agent the main Agent removed for an Administrator (#1136), archived or not, once the Engine deleted its profile and sessions, as remove_agent_for_good does; it lists none'
+ union all select 'public.rename_agent(uuid,uuid,text,uuid)','exempt','renames the Agent on every Conversation it is linked to (#4165), archived or not, and lists none';
 
 select set_eq($$select fn::text from conversation_table_readers$$,$$select coalesce(to_regprocedure(fn)::text,fn) from decisions$$,
  'every function that reads the Conversations table as its owner is decided, and the table names no other');

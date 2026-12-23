@@ -69,6 +69,20 @@ self.addEventListener('push', event => {
   })());
 });
 
+// The browser or its push service gave this browser a new subscription, or ended the one it had: nothing sent to the old
+// address arrives. The Add-on moves the row to the new address while the old one is still the signed-in person's, as a page
+// load does when the install's key changed (page/push-client.js); one that is not theirs is given to nobody.
+self.addEventListener('pushsubscriptionchange', event => {
+  const old = event.oldSubscription;
+  if (!old?.endpoint) return;
+  event.waitUntil((async () => {
+    const made = event.newSubscription ?? await self.registration.pushManager.getSubscription()
+      ?? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: old.options.applicationServerKey });
+    await fetch(api('push'), { method: 'PUT', credentials: 'same-origin', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...made.toJSON(), refresh: true, previous: old.endpoint }), signal: AbortSignal.timeout(30000) });
+  })());
+});
+
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   const url = event.notification.data?.url || frame();

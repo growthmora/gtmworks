@@ -1,11 +1,10 @@
 {
   "memberNote": "Your note for the agents",
-  "memberNoteD": "How you like to work, in your own words. Only you can see it here, and it goes only with your own chats. The agent may still remember a preference for the whole team, so keep anything private out of it.",
-  "memberNotePlaceholder": "For example: answer in short points, and suggest two options before you write.",
-  "memberNoteHint": "Up to {0} characters. No passwords, keys or tokens.",
+  "memberNoteD": "Only you see it, and only your own chats carry it. An Agent may still remember a preference for the whole team, so keep private things out.",
+  "memberNotePlaceholder": "Answer in short points. Offer two options first.",
   "memberNoteSave": "Save note",
   "memberNoteSaved": "Note saved.",
-  "memberNoteTooLong": "The note is longer than {0} characters.",
-  "memberNoteSecret": "This looks like a password, key or token. Keep secrets out of the note.",
+  "memberNoteTooLong": "Longer than {0} characters.",
+  "memberNoteSecret": "This looks like a password, key or token. Take it out.",
   "memberNoteFailed": "Couldn’t save the note. Try again."
 }
