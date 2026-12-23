@@ -420,8 +420,8 @@ async function boardWork(page:Page,narrow:boolean) {
   const control=names[index]?inner.locator(names[index]!):inner.locator('.board-head').locator(controls).nth(index);
   if(!await control.isVisible().catch(()=>false)) continue;
   // A link of the head (the Work tabs, in the head at both sizes since #3798) opens its page in the top window, and a tap
-  // returns before that page has come. It is waited for: the fresh board asked for while this page is still being left is
-  // dropped by Chromium with no answer, since the page asks before it is left (#4226), and the ask hung for ever (#4284).
+  // returns before that page has come. It is waited for: a page that listens for its own end, as this one does while something
+  // is unsaved (#4301), has Chromium drop a second navigation asked for meanwhile with no answer, and it hung for ever (#4284).
   const opens=await control.evaluate(node=>node instanceof HTMLAnchorElement&&node.target==='_top'?node.href:null);
   if(!await (narrow?control.tap({timeout:3000}):control.click({timeout:3000})).then(()=>true,()=>false)) continue;
   pressed++;
