@@ -141,8 +141,10 @@ test('the charts are asked for after the figure is read, and a figure that has c
 });
 
 test('an Engine whose every reading is a new one is not asked without end', async () => {
+ // Every figure is over a thousand and every chart's total under it: were the two ever the same, nothing more would be asked,
+ // as at two moments in every thousand seconds, when the sales read from the clock were the charts' own 6 (#4422).
  let when = at; const next = () => ++when; const asked: string[] = [];
- vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return Response.json(!url.includes('/charts?') ? url.includes('/spend?') ? spent(String(1000 + next() % 1000), next()) : sold(next() % 1000, next())
+ vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return Response.json(!url.includes('/charts?') ? url.includes('/spend?') ? spent(String(1000 + next() % 1000), next()) : sold(1000 + next() % 1000, next())
   : url.includes('of=spend') ? { ...ofSpend(), spend: chart([{ ...spend, total: next() % 1000 }], next()) } : ofSales({ leads: chart([leads], next()), sales: chart([sales], next()) })); });
  const waits = vi.spyOn(window, 'setTimeout');
  await figures();
