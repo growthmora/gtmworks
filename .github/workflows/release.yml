@@ -60,6 +60,7 @@ jobs:
       tag: ${{ steps.provenance.outputs.tag }}
       release: ${{ steps.provenance.outputs.release }}
       addon: ${{ steps.provenance.outputs.addon }}
+      before: ${{ steps.provenance.outputs.before }}
     steps:
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
@@ -100,11 +101,12 @@ jobs:
                 status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$published...$HEAD_SHA" --jq .status) || fail "cannot compare $published with $HEAD_SHA"
                 if [[ "$status" != ahead ]]; then
                   echo "::notice::main already publishes $published, which $HEAD_SHA is not newer than ($status); nothing is published."
-                  printf '%s\n' sha= tag= release= addon= >> "$GITHUB_OUTPUT"
+                  printf '%s\n' sha= tag= release= addon= before= >> "$GITHUB_OUTPUT"
                   exit 0
                 fi
               fi
-              tag=main release= addon=
+              # The main build an install runs until this one, whose plugin its Engines hold (#4491, plugin-proven).
+              tag=main release= addon= before=$published
               ;;
             .github/workflows/release-tag.yml)
               # gtmworks's own release, or the Plan board Add-on's image alone (#1546).
@@ -124,6 +126,7 @@ jobs:
                 plan-board-v*) tag= release= addon=${HEAD_BRANCH#plan-board-v};;
                 *) tag=${HEAD_BRANCH#v} release=$HEAD_BRANCH addon=;;
               esac
+              before=
               ;;
             *) fail "a release starts only from CI or Release tag, not $WORKFLOW_PATH";;
           esac
@@ -164,7 +167,7 @@ jobs:
               cat "$registry_error" >&2; fail "the published Plan board Add-on images cannot be read"
             fi
           fi
-          printf '%s\n' "sha=$HEAD_SHA" "tag=$tag" "release=$release" "addon=$addon" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "sha=$HEAD_SHA" "tag=$tag" "release=$release" "addon=$addon" "before=$before" >> "$GITHUB_OUTPUT"
 
   # The Plan board Add-on's image (#1546, ADR 0045), from its own folder, under its own version: the tag names the version
   # the Add-on's own package says, and nothing else is built, tested or released. Each platform is built on a runner of its
@@ -671,11 +674,55 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "$ref names no digest: $digest"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
+  # The revisions of gtmworks's plugin this release's app works with (#4491): its own, and the one of the main build before
+  # it, which an install's Engines run until their Agents are updated. That build is the one published now, which may be
+  # older than the build CI's required check proved this commit against, so the same proof runs here
+  # (scripts/plugin-before.mjs). A plugin it does not work with, or that the change says it cannot (lib/engine/plugin-breaks),
+  # is not named, and never holds the release back: an install on it updates its pages with its Agents.
+  plugin-proven:
+    needs: [provenance]
+    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.provenance.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      revisions: ${{ steps.revisions.outputs.revisions }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.provenance.outputs.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: the plugin revisions this app is proven to work with
+        id: revisions
+        env:
+          BEFORE: ${{ needs.provenance.outputs.before }}
+        run: |
+          set -o pipefail
+          fail() { echo "::error::$1" >&2; exit 1; }
+          before=${BEFORE:-HEAD^1}
+          named=$(node scripts/plugin-before.mjs revisions "$before") || fail "the plugin's revisions cannot be read"
+          own=$(head -1 <<< "$named")
+          if [[ $named != "$own" ]]; then
+            npm ci
+            ./ci.sh plugin-before "$before" || ./ci.sh plugin-before "$before" || {
+              echo "::warning::This app does not work with the plugin of $before: its revision is not named."
+              named=$own
+            }
+          fi
+          while read -r revision; do
+            [[ "$revision" =~ ^[0-9a-f]{12}$ ]] || fail "not a plugin revision: $revision"
+          done <<< "$named"
+          echo "revisions=$(paste -sd' ' <<< "$named")" | tee -a "$GITHUB_OUTPUT"
+
   app-build:
-    needs: [provenance, sandbox-index, plan-board-pin]
+    needs: [provenance, sandbox-index, plan-board-pin, plugin-proven]
     # GitHub's own rule (no status function in the condition) also skips this job when any job far above it was skipped, as
     # plan-board-main-build is when addons/plan-board is unchanged (#4343). So it and each job below name what they need.
-    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.sandbox-index.result == 'success' && needs.plan-board-pin.result == 'success' && needs.provenance.outputs.tag != '' }}
+    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.sandbox-index.result == 'success' && needs.plan-board-pin.result == 'success' && needs.plugin-proven.result == 'success' && needs.provenance.outputs.tag != '' }}
     strategy:
       matrix:
         include:
@@ -723,6 +770,7 @@ jobs:
             GTMWORKS_VERSION=${{ needs.provenance.outputs.tag }}
             GTMWORKS_SANDBOX_IMAGE=${{ env.IMAGE }}-sandbox:${{ needs.provenance.outputs.tag }}@${{ needs.sandbox-index.outputs.digest }}
             GTMWORKS_PLAN_BOARD_IMAGE=${{ needs.plan-board-pin.outputs.image }}
+            GTMWORKS_PLUGIN_REVISIONS=${{ needs.plugin-proven.outputs.revisions }}
           cache-from: type=gha,scope=release-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=release-${{ matrix.arch }}
       - name: record the pushed digest

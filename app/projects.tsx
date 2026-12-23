@@ -2,6 +2,7 @@
 import './projects.css';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { AgentsOlder, agentsOlder } from './agents-older';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { lookColours } from '@/lib/agent-look';
@@ -195,7 +196,7 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
  const box=useRef<HTMLDialogElement>(null);
  const [state,setState]=useState<IdeaState>({phase:'reading'});
  const [text,setText]=useState('');
- const [saved,setSaved]=useState<'saved'|'saving'|'failed'>('saved');
+ const [saved,setSaved]=useState<'saved'|'saving'|'failed'|'older'>('saved');
  const waiting=useRef<{timer:ReturnType<typeof setTimeout>,text:string}|null>(null);
  const area=useRef<HTMLTextAreaElement>(null);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
@@ -217,7 +218,7 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
   const mine=++newest.current;
   queue.current=queue.current.then(async()=>{
    const answer=await projects?.act({...at,act:'idea',text:value});
-   if(mine===newest.current) setSaved(answer?.ok?'saved':'failed');
+   if(mine===newest.current) setSaved(answer?.ok?'saved':answer&&answer.error===agentsOlder?'older':'failed');
   });
   return queue.current;
  };
@@ -237,13 +238,13 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
   const error=answer&&!answer.ok?answer.error:'projectIdeaRefused';
   // An idea saved elsewhere while the model wrote is newer than this panel's text: it says so rather than draw the old one.
   if(error==='projectIdeaChanged'||!text.trim()) { setState({phase:'failed',error}); return; }
-  setState({phase:'editing'}); setSaved('failed');
+  setState({phase:'editing'}); setSaved(error===agentsOlder?'older':'failed');
  };
  useEffect(()=>{ if(state.phase==='editing'&&!state.ask) area.current?.focus(); },[state]);
  const shut=()=>{ void flush(); box.current?.close(); };
  let body:ReactNode; let foot:ReactNode=null;
  if(state.phase==='reading') body=<p className="idea__st" role="status"><span>{t('projectIdeaReading')}</span></p>;
- else if(state.phase==='failed') body=<div className="idea__empty"><p className="idea__et">{t('projectIdeaFailed')}</p><p role="alert">{t(state.error)}</p></div>;
+ else if(state.phase==='failed') body=<div className="idea__empty"><p className="idea__et">{t('projectIdeaFailed')}</p>{state.error===agentsOlder&&projects?<p><AgentsOlder company={projects.company} onUpdated={()=>setState({phase:'empty'})}/></p>:<p role="alert">{t(state.error)}</p>}</div>;
  else if(state.phase==='writing') {
   body=<div className="idea__doc" aria-busy="true">{text}</div>;
   foot=<p className="idea__st is-writing" role="status"><ShellIcon name="spark"/><span>{t('projectIdeaWriting',project.agentName)}</span></p>;
@@ -256,7 +257,7 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
    {state.ask&&<div className="idea__ask" role="group" aria-labelledby="idea-ask"><p id="idea-ask"><b>{t('projectIdeaReplace')}</b> {t('projectIdeaReplaceSay',project.agentName)}</p>
     <div className="idea__askacts"><button type="button" className="sbtn sbtn--quiet" autoFocus onClick={()=>setState({phase:'editing'})}>{t('projectIdeaKeep')}</button>
      <button type="button" className="sbtn sbtn--primary" onClick={()=>void generate()}><ShellIcon name="spark"/>{t('projectIdeaReplaceIt')}</button></div></div>}</>;
-  foot=<><p className="idea__st" role="status">{saved==='saving'?<span>{t('projectIdeaSaving')}</span>:saved==='failed'?<span>{t('projectIdeaNotSaved')}</span>:<><ShellIcon name="check"/><span>{t('projectIdeaSaved')}</span></>}</p>
+  foot=<><p className="idea__st" role="status">{saved==='older'&&projects?<AgentsOlder company={projects.company} onUpdated={()=>{ setSaved('saving'); void save(text); }}/>:saved==='saving'?<span>{t('projectIdeaSaving')}</span>:saved==='failed'?<span>{t('projectIdeaNotSaved')}</span>:<><ShellIcon name="check"/><span>{t('projectIdeaSaved')}</span></>}</p>
    <button type="button" className="sbtn" disabled={!!state.ask} onClick={()=>text.trim()?setState({phase:'editing',ask:true}):void generate()}><ShellIcon name="spark"/>{t('projectIdeaAgain')}</button></>;
  }
  return <dialog ref={box} className="gw idea" aria-labelledby="idea-h" aria-describedby="idea-m" onClose={close}

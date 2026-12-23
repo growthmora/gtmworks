@@ -44,6 +44,7 @@ const changed=(state:string,done:string,body:object)=>{
  if(state===done) return reply(body);
  if(state==='invalid') return reply({error:'agentLibraryInvalid'},400);
  if(state==='missing') return reply({error:'agentLibraryMissing'},404);
+ if(state==='older') return reply({error:'agentsOlder'},409);
  if(state==='notAllowed') return reply({error:'agentLibraryNotAllowed'},403);
  if(state==='notEmpty') return reply({error:'agentLibraryNotEmpty'},409);
  if(state==='exists') return reply({error:'agentLibraryExists'},409);

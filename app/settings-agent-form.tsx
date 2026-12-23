@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { settingsHref } from '@/lib/settings-sections.mjs';
 import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
+import { AgentsOlder, agentsOlder } from './agents-older';
 import { reflow } from '@/lib/motion';
 import { invalidateAgentAbouts } from './agent-abouts';
 import { agentRenamed } from './agent-renames';
@@ -52,7 +53,7 @@ export function AgentName({agent,name}:{agent:string,name:string}) {
 }
 
 // The refusals of a name the server explains (app/api/agent-page/route.ts); any other refusal is the bar's own line.
-const nameRefusals=new Set(['agentNameEmpty','agentNameTooLong','agentNameSecret','agentNameTaken','agentNameUnsettled']);
+const nameRefusals=new Set([agentsOlder,'agentNameEmpty','agentNameTooLong','agentNameSecret','agentNameTaken','agentNameUnsettled']);
 
 // The Skills section of an Agent's page (#180; design-reference: settingsHTML's Skills, skLearnedHTML and the set-skill
 // handler): the heading counts the switches that are on of all, the rows are the Engine's own order with its description,
@@ -243,7 +244,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   } finally { setSaving(false); }
  };
  return <div className="dp-savebar sov-savebar" id="dp-savebar" role="region" aria-label={t('settingsSaveLabel')} hidden={!dirty} ref={bar}>
-  <span className="dp-savebar__t">{t('settingsSaveBar')}{failed&&<span className="set-err" role="alert" id="set-save-err">{t(failed)}</span>}</span>
+  <span className="dp-savebar__t">{t('settingsSaveBar')}{failed===agentsOlder?<span className="set-hint" id="set-save-err"><AgentsOlder company={company} onUpdated={()=>setFailed(null)}/></span>:failed&&<span className="set-err" role="alert" id="set-save-err">{t(failed)}</span>}</span>
   <button type="button" className="btn btn--secondary btn--sm" id="set-cancel" onClick={discard} {...whileSaving(saving)}>{t('settingsCancel')}</button>
   <button type="button" className="btn btn--primary btn--sm" id="set-save" onClick={write} {...whileSaving(saving)} ref={save}>{t('settingsSave')}</button>
  </div>;

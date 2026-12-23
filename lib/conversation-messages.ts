@@ -26,7 +26,7 @@ import { conversationWriterAt, conversationWriters } from './conversation-writer
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
 export type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
-type ConversationMessagesPage={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'};
+type ConversationMessagesPage={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'older'};
 const summary=/^\s*\[CONTEXT COMPACTION/i;
 /** @param {unknown} content */
 export function textOf(content:unknown) {

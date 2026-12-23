@@ -15,6 +15,7 @@ import { subscriptionById, subscriptionIds as subscriptions, type SubscriptionPr
 import { agentsAnswering, type AnsweringAgent } from '@/lib/agents-answering.mjs';
 import { answeringAccounts, clockOf, entriesOf, fromNowOf, knownProviders, nearlyOut, partial, tileOf, usageOf, type Entry, type KeyRow, type ProvidersUsage, type UsageState } from './settings-accounts';
 import { useSettingsRedraw } from './settings-redraw';
+import { AgentsOlder } from './agents-older';
 import { useVisitState } from './visit-state';
 
 export type Named={agent:string|null,name:string|null};
@@ -56,7 +57,7 @@ export function accountState(t:(key:string,...values:string[])=>string,entry:Ent
 export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={},agents=[],agentsKnown=true,limits=null,usage=null,usageReadAt=0,refreshingUsage=false,onRefreshUsage,answeredAt=0,adding:addingShown,onAdding}:{company:string,companyName:string,owner:boolean,
  subscriptions:ProvidersSubscriptions,keys:ProviderKeysData|null,models?:ProviderModelsData|null,names?:Record<string,string>,order?:Record<string,Placed>|null,
  agents?:AnsweringAgent[],agentsKnown?:boolean,limits?:Record<string,string>|null,usage?:ProvidersUsage|null,usageReadAt?:number,refreshingUsage?:boolean,onRefreshUsage?:()=>void,answeredAt?:number,adding?:string|null|false,onAdding?:(provider:string|null|false)=>void}) {
- const {t}=useI18n();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  // An order the database did not answer is unread, never every Provider on: the list keeps the Engine's order and no
  // place or switch is drawn or changed until it is read.
  const order=read??{};
@@ -111,7 +112,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
      <div className="panel-row pv-row" id={`pv-row-${entry.id}`}>
       <AppTile app={tileOf(entry)}/>
       <span className="panel-row__text"><span className="panel-row__t"><bdi>{entry.name}</bdi></span>
-       {entry.kind==='subscription'&&entry.email!==undefined&&<span className="panel-row__d pv-row__email" id={`pv-row-${entry.id}-email`} title={entry.email??undefined}>{entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</span>}
+       {entry.kind==='subscription'&&entry.email!==undefined&&<span className="panel-row__d pv-row__email" id={`pv-row-${entry.id}-email`} title={entry.email??undefined}>{entry.older?<AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/>:entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</span>}
        <span className="panel-row__d"><span className={`pv-dot${state.dot?` pv-dot--${state.dot}`:''}`} aria-hidden="true"/><span id={`pv-row-${entry.id}-state`}>{state.text}</span></span></span>
      </div>
      <div className="pv-detail" id={`pv-d-${entry.id}`} role="region" aria-labelledby={`pv-row-${entry.id}`}>
@@ -138,7 +139,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
 // One account's row, inline: its facts, its switch and place, its name, its sign-in or key, its models and Remove.
 function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limits,usage,usageReadAt,refreshingUsage,onRefreshUsage,keyed,stops,models}:{company:string,companyName:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate,
  agents:AnsweringAgent[],limits:Record<string,string>|null,usage:UsageState|undefined,usageReadAt:number,refreshingUsage:boolean,onRefreshUsage?:()=>void,keyed:boolean,stops:()=>{id:string,name:string}[]|null,models:ProviderModelsData[string]|null}) {
- const {t}=useI18n();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  const back=entry.out?limits?.[entry.provider]:undefined;
  // The Agents whose own model runs on this account now: those on its provider, given only to the account the Engine reaches
  // it through first (two ChatGPT accounts never both list one Agent).
@@ -147,7 +148,7 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
  return <>
   <div className={`panel-card${entry.kind==='key'?' md-keys':''}`}>
    <Fact label={t('providersKind')} id={`${id}-kind`}>{t(entry.kind==='key'?'providersKey':'providersSubscription')}</Fact>
-   {entry.kind==='subscription'&&entry.email!==undefined&&<Fact label={t('providersSignedInAs')} id={`${id}-email`}>{entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</Fact>}
+   {entry.kind==='subscription'&&entry.email!==undefined&&<Fact label={t('providersSignedInAs')} id={`${id}-email`}>{entry.older?<AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/>:entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</Fact>}
    {entry.out&&!entry.dead&&<Fact label={t('providersBackAt')} id={`${id}-back`}>{back?t('providersBackAtValue',clockOf(back),fromNowOf(back)):t('providersBackAtUnknown')}</Fact>}
    {usage!==undefined&&<Fact label={t('providersUsage')} id={`${id}-usage`}><Usage id={id} windows={usage} readAt={usageReadAt} refreshing={refreshingUsage} onRefresh={onRefreshUsage}/></Fact>}
    <Fact label={t('providersRunning')} id={`${id}-agents`}>{running.length?<bdi>{running.join(', ')}</bdi>:t('providersRunningNone')}</Fact>

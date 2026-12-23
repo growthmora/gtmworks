@@ -6,7 +6,7 @@ import type { SignInProvider } from './engine/providers.mjs';
 export type SubscriptionState='connected'|'mainAgentOnly'|'someAgentsOnly'|'notConnected';
 // One subscription account of the root's (#618), `dead` once its provider refused its sign-in for good: the Engine's id for it, never a credential or the Engine's label. The
 // email it is signed in with is present only in an Administrator's answer (#4163), null when not known.
-export type SubscriptionAccount={provider:SignInProvider,account:string,exhausted:boolean,dead?:true,email?:string|null};
+export type SubscriptionAccount={provider:SignInProvider,account:string,exhausted:boolean,dead?:true,email?:string|null,older?:true};
 export type CompanySignIns={profile:string|null,profiles:string[]|null,signIns:Record<SignInProvider,{state:SubscriptionState,flow:'device_code'|'external'}>|null,accounts?:SubscriptionAccount[]|null,keysOut?:string[]|null,agentsOut?:AgentsOut,agentsUnread?:true,noEngine?:boolean,unread?:boolean};
 export function readCompanySignIns(db:SupabaseClient,request:{company:string,keysOut?:boolean,owner?:boolean}):Promise<CompanySignIns>;
 // By Agent id: each provider out for that Agent with its reset time, and each model the Engine cooled for it as

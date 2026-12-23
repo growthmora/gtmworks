@@ -213,7 +213,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    return false;
   } finally { store.olderEnd(); }
  };
- return {page:view.page,busy:!began||asking>0||view.older,mode:view.mode,unreadAgain:view.unreadAgain,failed:view.failed,older:view.older,moreFailed:view.moreFailed,more,usage,refresh:()=>refreshRef.current(),endRead,cut:()=>refreshRef.current(true),hasMore:view.hasMore};
+ return {page:view.page,busy:!began||asking>0||view.older,mode:view.mode,unreadAgain:view.unreadAgain,needsNewer:view.needsNewer,failed:view.failed,older:view.older,moreFailed:view.moreFailed,more,usage,refresh:()=>refreshRef.current(),endRead,cut:()=>refreshRef.current(true),hasMore:view.hasMore};
 }
 
 // A first read that failed while the page follows a Turn (#1921: the Engine slow, or still making the session on another

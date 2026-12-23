@@ -1,5 +1,7 @@
 import Link from '@/lib/link';
 import { usageMoney } from '@/lib/settings-sections.mjs';
+import { AgentsOlder } from './agents-older';
+import { useSettingsRedraw } from './settings-redraw';
 import type { UsageRow } from '@/lib/company-app-items';
 import type { i18n } from '@/lib/i18n.mjs';
 
@@ -59,12 +61,13 @@ const kindLabels={conversations:'usageKindConversations',teamChat:'usageKindTeam
 export function UsageKinds({t,locale,rows,company}:{t:T,locale:string,rows:UsageRow[],company:string}) {
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  const names=new Intl.ListFormat(locale,{type:'unit'});
+ const redraw=useSettingsRedraw();
  const mine=rows.filter(row=>row.company_id===company);
  if(!mine.length) return null;
  return <div className="use-kinds">{mine.map(row=>{
   const name=names.format(row.agents.map(agent=>agent.name));
   return <div className="use-kinds__row" key={`${row.company_id}:${row.agents[0]?.id??name}`}><bdi className="use-kinds__agent">{name}</bdi>
-   {row.byKind?<ul className="use-kinds__list">{(Object.keys(kindLabels) as (keyof typeof kindLabels)[]).filter(kind=>kind!=='other'||row.byKind![kind]>0).map(kind=>
+   {row.older&&!row.byKind?<span className="use-kinds__none"><AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/></span>:row.byKind?<ul className="use-kinds__list">{(Object.keys(kindLabels) as (keyof typeof kindLabels)[]).filter(kind=>kind!=='other'||row.byKind![kind]>0).map(kind=>
     <li key={kind} data-kind={kind}><span className="use-kinds__k">{t(kindLabels[kind])}</span><span className="num">{count(row.byKind![kind])}</span></li>)}</ul>
     :<span className="use-kinds__none">{t('usageKindUnsupported')}</span>}
   </div>;

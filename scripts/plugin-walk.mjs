@@ -1,0 +1,163 @@
+// What the app does through gtmworks's plugin, done once on a real Engine through the app's own driver (#4491). Run by
+// scripts/plugin-before.mjs, which starts the pinned Engine with a plugin and runs this file of an app's checkout in that
+// checkout's folder, so `./lib` here is that app's: the app before a change says what worked with the plugin before it, and
+// the changed app has to do the same. Writes one JSON object to WALK_OUT, each step by its name: `ok`, and what it said.
+//
+// A step's name is the promise it holds, kept while the promise stands: one a change takes away, or cannot keep with the
+// plugin before it, fails the check. A new capability adds its step here; with a plugin that lacks it, it has to say
+// `older` (lib/engine/older-plugin.mjs), never fail. tests/plugin-before.test.mjs fails while a route of the plugin has no
+// step (`routes`), so a new route brings its step with it.
+import { createServer } from 'node:http';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const hex=()=>randomUUID().replaceAll('-','');
+const company=randomUUID(), agentId=randomUUID();
+const main=`co-${company.replaceAll('-','')}`, agent=`ag-${agentId.replaceAll('-','')}`, unnamed=`ag-${hex()}`, space=`cs-${company.replaceAll('-','')}`;
+const days={profiles:[agent],days:7};
+/** @typedef {{on:(profile?:string)=>any,engine:any,read:Record<string,Function>,kept:Record<string,any>,inReadScope:Function}} At */
+
+/** Every step, each with the plugin's routes it needs: what is asked, and the answer that says it worked.
+ * `parts`: each of the answer's parts is a step, named after it.
+ * @type {Record<string,{routes:string[],parts?:true,does:(at:At)=>Promise<any>,works:(said:any)=>boolean}>} */
+export const steps={
+ 'quick commands are added, read and removed':{routes:['PUT /quick-commands','GET /quick-commands','DELETE /quick-commands'],
+  does:async({on})=>[await on().quickCommands.add({name:'weekly',target:'/goal Write it'}),await on().quickCommands.read(),await on().quickCommands.remove('weekly')],
+  works:([added,read,removed])=>added.state==='saved'&&read.commands?.[0]?.name==='weekly'&&removed.state==='saved'},
+ 'a webhook is made, turned off and deleted':{routes:['POST /webhooks'],
+  does:async({on})=>[await on().webhooks.create({name:'lead',events:[],prompt:'Say hello.'}),await on().webhooks.toggle({name:'lead',enabled:false}),await on().webhooks.read(),await on().webhooks.remove('lead')],
+  works:([made,off,read,gone])=>made.state==='saved'&&off.state==='saved'&&read.items?.[0]?.enabled===false&&gone.state==='saved'},
+ 'the hub Skills a profile holds are read':{routes:['GET /hub-skills'],does:({on})=>on().hub.installed({check:false}),works:said=>said.state==='found'},
+ 'a hub Skill not there is not updated':{routes:['POST /hub-updates'],does:({on})=>on().hub.update({name:'pdf'}),works:said=>said.state==='absent'},
+ // This Engine has no Work sandbox: the plugin's own answer for that says it took the write as far as it goes.
+ 'a file is uploaded to the work folder':{routes:['POST /library-files'],does:({on})=>on().files.upload({name:'a.txt',body:new Uint8Array([1])}),works:said=>said.state==='sandboxStopped'},
+ 'a folder is made in the work folder':{routes:['POST /library-folders'],does:({on})=>on().files.makeFolder({name:'plans'}),works:said=>said.state==='sandboxStopped'},
+ 'a file of the work folder is deleted':{routes:['DELETE /library-files'],does:({on})=>on().files.remove({name:'a.txt',root:'work'}),works:said=>said.state==='sandboxStopped'},
+ 'an Agent is renamed':{routes:['POST /agent-names'],does:({on})=>on(main).plugin.renameAgent({profile:agent,name:'Sara'}),works:said=>said.state==='renamed'&&said.name==='Sara'},
+ 'an Agent with no name is given one':{routes:['POST /agent-names/if-empty'],does:({on})=>on(main).plugin.nameUnnamedAgent({profile:unnamed,name:'Quill'}),works:said=>said.state==='renamed'},
+ 'what the team tools did is read':{routes:['GET /agent-acts'],does:({on})=>on(main).plugin.agentActs({}),works:said=>said.state==='found'},
+ 'an Administrator\'s session is marked, and the mark taken off':{routes:['POST /owner-sessions','GET /owner-sessions','DELETE /owner-sessions'],
+  does:async({on})=>{
+   const {plugin}=on(main); const session=`s-${hex()}`, person=randomUUID();
+   const mark={session,person,tools:['make','connections'],access:[{provider:'openrouter',models:null}],members:[{name:'Mona',role:'owner',agents:['Sara']}],effort:'high'};
+   const marked=await plugin.markOwner(mark), held=await plugin.ownerSessions(), cleared=await plugin.forgetOwnerSession({session}), after=await plugin.ownerSessions();
+   await plugin.markOwner(mark);
+   const all=await plugin.forgetOwner({person});
+   const has=read=>read.sessions?.some((/** @type {any} */ one)=>one.session===session);
+   return {marked,held:has(held),cleared,after:has(after),all};
+  },
+  works:said=>said.marked.state==='marked'&&said.held===true&&said.cleared.removed===1&&said.after===false&&said.all.removed===1},
+ 'a Plan card\'s Run is granted and ended':{routes:['POST /plan-grants','DELETE /plan-grants'],
+  does:async({on})=>[await on().plugin.grantPlanRun({session:'s1',grant:randomBytes(32).toString('base64url'),board:randomUUID(),card:randomUUID(),mention:randomUUID()}),await on().plugin.endPlanRun({session:'s1'})],
+  works:([granted,ended])=>granted.state==='granted'&&ended.state==='ended'},
+ 'a Card\'s Business line is changed':{routes:['POST /card-lines'],does:async({engine,kept})=>engine.board.changeLine({card:(await kept.card).id,line:'sales',person:'Mona'}),works:said=>said.state==='changed'},
+ 'a Card\'s title and description are edited':{routes:['POST /card-edits'],
+  does:async({engine,kept})=>{ const {id}=await kept.card; return [await engine.board.editText({card:id,person:'Mona',was:'Old title',title:'New title'}),await engine.board.editText({card:id,person:'Mona',was:'Old words',body:'New words'})]; },
+  works:said=>said.every((/** @type {any} */ one)=>one.state==='edited')},
+ 'a Business line\'s Skill is removed':{routes:['DELETE /line-skills'],does:({on})=>on(main).skills.removeLineSkill({space,slug:'sales'}),works:said=>said.state==='absent'},
+ 'open Conversations are asked to rebuild their prompt':{routes:['POST /prompt-refreshes'],does:({on})=>on(main).skills.refreshPrompts(),works:said=>said.state==='refreshed'},
+ 'what a space\'s Skill locks are is read':{routes:['GET /skill-locks'],does:({on})=>on(main).skills.finishSpaceLock({space,skill:'task-drafts'}),works:said=>said.state==='missing'},
+ 'reserved Skill names are freed, read and logged':{routes:['POST /reserved-skills','GET /reserved-skills','POST /reserved-skills/logged'],
+  does:async({on})=>[await on().skills.freeReserved({target:agent,names:['task-drafts']}),await on().skills.keptReserved({target:agent}),await on().skills.loggedReserved({target:agent,renamed:[{from:'task-drafts',to:'task-drafts-own'}]})],
+  works:([freed,held,logged])=>freed.state==='freed'&&held.state==='kept'&&logged.state==='logged'},
+ 'the subscription accounts are read with their emails':{routes:['GET /subscription-accounts'],does:({read,kept})=>read.manage(kept.connection('default'),read.readPath.subscriptionAccounts('default')).then((/** @type {any} */ said)=>({state:read.refusal(said.response),read:Array.isArray(said.result?.accounts)})),works:said=>said.read},
+ 'what each AI account can do is read':{routes:['GET /account-states'],does:({on})=>on().providers.accountStates(),works:said=>said.state==='found'},
+ 'a session is listed, read, and its last words told':{routes:['GET /session-list','GET /session-messages','POST /session-words'],
+  does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); return [await sessions.newest({limit:50}),await sessions.messages(session),await sessions.words([session]).then((/** @type {any} */ said)=>({...said,sessions:said.sessions&&Object.fromEntries(said.sessions)})),session]; },
+  works:([list,page,words,session])=>list.state==='found'&&!!list.mark&&list.sessions.some((/** @type {any} */ one)=>one.id===session)&&page.messages?.some((/** @type {any} */ one)=>one.content==='the reply')&&/the reply/.test(words.sessions?.[session]?.words??'')},
+ 'a session is made ready for its next Turn':{routes:['POST /session-marks'],does:async({read,kept,on})=>read.restoreSessionMarks(kept.connection(agent),await kept.session,on),works:said=>said.state==='found'},
+ 'a stopped Turn is asked to be marked':{routes:['POST /turn-stops'],does:async({read,kept})=>read.markStop(kept.connection(agent),{profile:agent,session:await kept.session}),works:said=>said.state==='unchanged'},
+ 'usage is read, with its kinds of work and its failed runs':{routes:['GET /usage-sessions','GET /usage-outcomes'],does:async({on,kept})=>{ await kept.session; return on().sessions.usage(7); },works:said=>said.state==='found'&&said.byKind!==null&&said.failedRun===false},
+ 'a Routine\'s runs are read':{routes:['GET /routine-runs/{job}'],
+  does:async({on,kept})=>{ const {id}=await kept.routine; return [await on().routines.runs({id}),await on().routines.lastResult({id}),await on().routines.week({since:0})]; },
+  works:([runs,last,week])=>runs.state==='found'&&last.state==='found'&&week.state==='found'&&week.unread===0},
+ // No Agent here has the App: what the gateway's part of the plugin says of that comes from its route.
+ 'a Routine is asked to look for something new':{routes:['GET /routine-looks','POST /gtmworks/routine-looks/kinds','POST /gtmworks/routine-looks/fields','POST /gtmworks/routine-looks/on','POST /gtmworks/routine-looks/off'],
+  does:async({on,kept,read})=>{ const {routines}=on(); const {id}=await kept.routine; const look={source:'odoo',kind:'crm.lead',filter:null};
+   return [await routines.lookKinds({source:'odoo'}),await routines.lookFields({source:'odoo',kind:'crm.lead'}),await routines.look({id,look}),await routines.look({id,look:null}),{state:await read.readLooks(kept.connection(agent)).then((/** @type {any} */ said)=>said instanceof Map?'found':said==='older'?'older':'unread')}]; },
+  works:([kinds,fields,turnedOn,off,looks])=>[kinds,fields,turnedOn].every(one=>one.state==='noApp')&&off.state==='done'&&looks.state==='found'},
+ 'what the Company spent on ads is asked':{routes:['POST /gtmworks/ad-spend','POST /gtmworks/ad-spend/charts','POST /gtmworks/ad-campaigns','POST /gtmworks/ad-campaigns/ads','POST /gtmworks/ad-accounts','POST /gtmworks/ad-accounts/pick'],
+  does:({on})=>{ const {ads}=on(main); return Promise.all([ads.spend(days),ads.charts(days),ads.campaigns(days),ads.campaignAds({...days,campaign:'Ramadan'}),ads.accounts({profiles:[agent]}),ads.pick({profiles:[agent],accounts:['1'],was:[]})]); },
+  works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
+ 'what the Company sold is asked':{routes:['POST /gtmworks/sales','POST /gtmworks/sales/charts','POST /gtmworks/sales/campaigns','POST /gtmworks/sales/rule'],
+  does:({on})=>{ const {sales}=on(main); const rule={sales:null,leads:null}; return Promise.all([sales.read(days),sales.charts(days),sales.campaigns(days),sales.rule({profiles:[agent],rule,was:rule})]); },
+  works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
+ 'an App with a command is saved, and reaches the open Conversations':{routes:['POST /server-restarts'],
+  does:async({on})=>({state:await on().apps.prepareCommandServer({key:'notes',command:'npx',args:['notes']})??'saved'}),works:said=>said.state==='saved'},
+ // The plugin's answer for a sign-in nobody started: the receiver is not there.
+ 'a sign-in\'s answer is handed on':{routes:['GET /oauth-relay/{server}'],does:({on})=>on().plugin.relaySignIn({server:'notes',answer:{code:'c',state:'s'}}),works:said=>said.state==='missing'},
+ 'a Team chat is watched':{routes:['WEBSOCKET /team-chat-watch'],
+  does:async({on})=>{ const chat=await on().botChat.open({name:'Sara'}); const watch=on().teamChat.watch({agent:agentId,company}); try { return [chat,await on().teamChat.stop(agentId)]; } finally { watch.leave(); } },
+  works:([chat,stopped])=>chat.state==='found'&&stopped.state==='none'},
+ // Each kind of read a Settings part asks for many profiles at once, answered by the plugin and not by an ordinary call:
+ // a step of its own for each (`parts`), so a kind a change adds is a new step.
+ 'a Settings part reads many profiles in one call':{routes:['POST /reads'],parts:true,
+  does:async({engine,read,inReadScope,kept})=>{ await kept.session; const at=read.readPath;
+   const paths=Object.fromEntries(Object.entries(at).map(([name,path])=>[name,typeof path==='string'?path:['usage','usageSessions'].includes(name)?path(agent,7):name==='skillContent'?null:name==='reveal'?path(agent,'OPENCODE_GO_API_KEY'):path(agent)]).filter(([,path])=>path));
+   return Object.fromEntries(await Promise.all(Object.entries(paths).map(async([name,path])=>[name,await inReadScope(()=>engine.prefetch([path]))||(await kept.lacks(path)?'older':'the plugin does not answer it')]))); },
+  works:said=>said===true},
+};
+
+/** Whether a step's answer says the running plugin is behind, in any of its parts. @param {any} said @returns {boolean} */
+export const saysOlder=said=>said==='older'||(Array.isArray(said)?said.some(saysOlder):!!said&&typeof said==='object'&&(said.state==='older'||said.older===true||Object.values(said).some(saysOlder)));
+
+async function walk() {
+ const {ENGINE_RUN:address,ENGINE_MANAGE:management,ENGINE_KEY:key,WALK_OUT:out}=process.env;
+ if(!address||!management||!key||!out) throw new Error('run by scripts/plugin-before.mjs: no ENGINE_RUN, ENGINE_MANAGE, ENGINE_KEY or WALK_OUT');
+ const app=(/** @type {string} */ path)=>import(pathToFileURL(join(process.cwd(),path)).href);
+ // The one record the app finds a Company's Engine by (lib/engine-record.mjs), from a small PostgREST of this process.
+ process.env.WEBHOOK_ENCRYPTION_KEY=randomBytes(32).toString('base64');
+ process.env.SUPABASE_SERVICE_ROLE_KEY='walk';
+ const {encryptSecret}=await app('lib/agent-crypto.mjs');
+ const records=createServer((request,response)=>{
+  const row=request.url?.startsWith('/rest/v1/companies')?{engine_id:company}:{address,key_encrypted:encryptSecret(key,process.env.WEBHOOK_ENCRYPTION_KEY)};
+  response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(row));
+ });
+ await new Promise(resolve=>records.listen(0,'127.0.0.1',()=>resolve(null)));
+ process.env.NEXT_PUBLIC_SUPABASE_URL=`http://127.0.0.1:${/** @type {any} */(records.address()).port}`;
+ const ask=async(/** @type {string} */ path,/** @type {string} */ method,/** @type {any} */ body)=>{
+  const answer=await fetch(`${management}${path}`,{method,headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!answer.ok) throw new Error(`${method} ${path}: ${answer.status} ${(await answer.text()).slice(0,300)}`);
+ };
+ for(const profile of [main,agent,unnamed,space]) {
+  await ask('/api/profiles','POST',{name:profile});
+  await ask(`/api/env?profile=${profile}`,'PUT',{key:'API_SERVER_KEY',value:key});
+ }
+ await ask(`/api/env?profile=${agent}`,'PUT',{key:'OPENROUTER_API_KEY',value:'walk-key'});
+ // The first read of a profile's variables takes the Engine seconds, once.
+ await fetch(`${management}/api/env?profile=${agent}`,{headers:{Authorization:`Bearer ${key}`}});
+ const [{companyEngine},{inReadScope},{readPath},{restoreSessionMarks},{markStop},{readLooks},{manage,refusal}]=await Promise.all(['handle','read-scope','read-paths','sessions','plugin','routine-looks','wire'].map(name=>app(`lib/engine/${name}.mjs`)));
+ const engine=await companyEngine(company);
+ if(!engine) throw new Error('the app finds no Engine for the walk\'s Company');
+ const on=(profile=agent)=>engine.on(profile);
+ const kept={
+  // Whether the Engine has no such route, as it answers itself.
+  lacks:async(/** @type {string} */ path)=>{ const answer=await fetch(`${management}${path}`,{headers:{Authorization:`Bearer ${key}`}}); return answer.status===404&&(await answer.json().catch(()=>null))?.detail==='Not Found'; },
+  connection:(/** @type {string} */ profile)=>({address,managementAddress:management,key,profile}),
+  // One Run with a reply, so there is a session to read.
+  session:(async()=>{
+   const session=`walk-${hex()}`; const run=await on().sessions.send({session,input:'Say it.\nREPLY the reply',idempotencyKey:session});
+   for(let tries=0;tries<120;tries++) { const read=await on().runs.read(run); if(read.state==='completed') return session; if(!['running','unreachable'].includes(read.state)) throw new Error(`the walk's Run ended ${read.state}`); await new Promise(resolve=>setTimeout(resolve,250)); }
+   throw new Error('the walk\'s Run did not end');
+  })(),
+  card:engine.board.make({title:'Old title',body:'Old words',assignee:null,key:hex(),triage:true}).then((/** @type {any} */ made)=>{ if(!made.card) throw new Error(`the walk's Card: ${made.state}`); return made.card; }),
+  routine:on().routines.create({name:'Leads',prompt:'Say them.',schedule:'0 9 * * *'}).then((/** @type {any} */ made)=>{ if(!made.routine) throw new Error(`the walk's Routine: ${made.state}`); return made.routine; }),
+ };
+ for(const one of [kept.session,kept.card,kept.routine]) one.catch(()=>{});
+ /** @type {At} */ const at={on,engine,kept,inReadScope,read:{readPath,restoreSessionMarks,markStop,readLooks,manage,refusal}};
+ /** @type {[string,{ok:boolean,older:boolean,said:string}][]} */ const said=[]; const left=Object.entries(steps);
+ const next=async()=>{ for(let one;(one=left.shift());) said.push(...await taken(...one)); };
+ /** @returns {Promise<[string,{ok:boolean,older:boolean,said:string}][]>} */
+ const taken=async(/** @type {string} */ name,/** @type {(typeof steps)[string]} */ {does,works,parts})=>{
+  const told=(/** @type {any} */ answer)=>{ const ok=works(answer)===true; return {ok,older:!ok&&saysOlder(answer),said:ok?'':JSON.stringify(answer)?.slice(0,600)??''}; };
+  try { const answer=await does(at); return parts?Object.entries(answer).map(([part,one])=>[`${name}: ${part}`,told(one)]):[[name,told(answer)]]; }
+  catch(error) { return [[name,{ok:false,older:false,said:String(/** @type {any} */(error)?.stack??error).slice(0,600)}]]; }
+ };
+ // A few at a time, as the app's own reads are: the Engine answers a busy listener late, which is no missing route.
+ await Promise.all(Array.from({length:4},next));
+ writeFileSync(out,JSON.stringify(Object.fromEntries(said)));
+ process.exit(0);
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) await walk();

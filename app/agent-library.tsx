@@ -15,6 +15,7 @@
 // a byte is sent) and a new folder (POST /api/agent-files), in the folder open (#1263), as the reference's `add-file`
 // link offers.
 import { useEffect, useRef, useState } from 'react';
+import { AgentsOlder, agentsOlder } from './agents-older';
 import { ShellIcon } from '@/components/shell-icon';
 import { FileName } from '@/components/file-name';
 import { useI18n } from '@/lib/i18n-client';
@@ -47,9 +48,9 @@ type LibraryItem={entry:LibraryRow,generated?:GeneratedRoot};
 // it did not happen when it did not.
 // It belongs to the folder it was asked in (`at`, the read's key): an answer that lands after the reader has moved on
 // never brings the question back in another folder, where a yes would name a file of the same name there (Codex on #1265).
-type Asking={name:string,at:string,pending:boolean,error:'notEmpty'|'stopped'|'failed'|null};
+type Asking={name:string,at:string,pending:boolean,error:'notEmpty'|'stopped'|'older'|'failed'|null};
 // The new folder's name being written, in the folder it was opened in, and why the last try did not make it.
-type Making={at:string,name:string,pending:boolean,error:'invalid'|'exists'|'stopped'|'failed'|null};
+type Making={at:string,name:string,pending:boolean,error:'invalid'|'exists'|'stopped'|'older'|'failed'|null};
 // What the last upload in this folder could not do, one line a file: the file's name and why.
 type Refused={at:string,lines:string[]};
 const newest=(entries:LibraryRow[])=>{ const times=entries.filter(entry=>!entry.isFolder&&typeof entry.time==='string').map(entry=>entry.time as string).sort(); return times.at(-1)??null; };
@@ -129,7 +130,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
    if(response.ok) toast(t('agentLibraryDeleted',file));
    if(!here()) { if(!response.ok&&body?.error!=='agentLibraryMissing') sayAway(t('agentLibraryDeleteFailed',file)); return; }
    if(response.ok||body?.error==='agentLibraryMissing') { setAsking(null); setVersion(n=>n+1); (rootCrumb.current??uploadButton.current)?.focus(); return; }
-   setAsking({name:file,at,pending:false,error:body?.error==='agentLibraryNotEmpty'?'notEmpty':body?.error==='agentLibrarySandboxStopped'?'stopped':'failed'});
+   setAsking({name:file,at,pending:false,error:body?.error==='agentLibraryNotEmpty'?'notEmpty':body?.error==='agentLibrarySandboxStopped'?'stopped':body?.error===agentsOlder?'older':'failed'});
   } catch { if(here()) setAsking({name:file,at,pending:false,error:'failed'}); else sayAway(t('agentLibraryDeleteFailed',file)); }
  };
  const deleteButton=(item:LibraryItem)=>{ const entry=item.entry; return item.generated?null:<button type="button" className="circle-btn lib-dl" ref={node=>{ if(node) deleteButtons.current.set(entry.name,node); else deleteButtons.current.delete(entry.name); }}
@@ -137,7 +138,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   disabled={!!asking?.pending} onClick={()=>{ setMaking(null); setRefused(null); setAsking({name:entry.name,at:key,pending:false,error:null}); }}><ShellIcon name="x"/></button>; };
  const question=asking&&asking.at===key?<div className="panel-card lib-confirm">
   <p className="panel-empty">{t('agentLibraryDeleteAsk',asking.name,name)}</p>
-  {asking.error&&<p className="set-err" role="alert">{asking.error==='notEmpty'?t('agentLibraryDeleteNotEmpty',asking.name):asking.error==='stopped'?t('agentLibrarySandboxStopped'):t('agentLibraryDeleteFailed',asking.name)}</p>}
+  {asking.error==='older'?<p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setAsking(now=>now&&{...now,error:null})}/></p>:asking.error&&<p className="set-err" role="alert">{asking.error==='notEmpty'?t('agentLibraryDeleteNotEmpty',asking.name):asking.error==='stopped'?t('agentLibrarySandboxStopped'):t('agentLibraryDeleteFailed',asking.name)}</p>}
   <div className="panel-form__row panel-form__row--end">
    <button ref={keepButton} type="button" className="btn btn--secondary" disabled={asking.pending} onClick={keep}>{t('cancel')}</button>
    <button type="button" className="btn btn--primary" aria-busy={asking.pending} disabled={asking.pending} onClick={()=>void remove(asking.name)}>{t('agentLibraryDeleteConfirm')}</button>
@@ -160,7 +161,9 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
     if(response.ok) { toast(t('agentLibraryUploaded',file.name)); continue; }
     const body=await response.json().catch(()=>null) as {error?:string}|null;
     lines.push(body?.error==='agentLibraryExists'?t('agentLibraryUploadExists',file.name):body?.error==='agentLibraryTooLarge'?t('agentLibraryUploadTooLarge',file.name,limit)
-     :body?.error==='agentLibrarySandboxStopped'?t('agentLibrarySandboxStopped'):t('agentLibraryUploadFailed',file.name));
+     :body?.error==='agentLibrarySandboxStopped'?t('agentLibrarySandboxStopped'):body?.error===agentsOlder?t(agentsOlder):t('agentLibraryUploadFailed',file.name));
+    // No file of the rest can be taken either: said once.
+    if(body?.error===agentsOlder) break;
    } catch { lines.push(t('agentLibraryUploadFailed',file.name)); }
   }
   setUploading(false);
@@ -183,7 +186,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
    if(response.ok) { setMaking(null); setVersion(n=>n+1); newFolderButton.current?.focus(); return; }
    const body=await response.json().catch(()=>null) as {error?:string}|null;
    setMaking({at,name:wanted,pending:false,error:body?.error==='agentLibraryExists'?'exists':body?.error==='agentLibraryInvalid'?'invalid'
-    :body?.error==='agentLibrarySandboxStopped'?'stopped':'failed'});
+    :body?.error==='agentLibrarySandboxStopped'?'stopped':body?.error===agentsOlder?'older':'failed'});
   } catch { if(here()) setMaking({at,name:wanted,pending:false,error:'failed'}); else sayAway(t('agentLibraryFolderFailedAway',wanted)); }
  };
  // The form takes the focus on its name as it opens, and again on a refusal.
@@ -198,12 +201,12 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
    onClick={()=>{ setAsking(null); setRefused(null); setMaking({at:key,name:'',pending:false,error:null}); }}>{t('agentLibraryNewFolder')}</button>
   <span className="lib-tools__hint">{t('agentLibraryUploadHint',limit)}</span>
  </div>:null;
- const refusedNow=refused&&refused.at===key?<div className="panel-card lib-confirm" role="alert">{refused.lines.map((line,n)=><p key={n} className="set-err">{line}</p>)}</div>:null;
+ const refusedNow=refused&&refused.at===key?<div className="panel-card lib-confirm" role="alert">{refused.lines.map((line,n)=>line===t(agentsOlder)?<p key={n} className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setRefused(null)}/></p>:<p key={n} className="set-err">{line}</p>)}</div>:null;
  const newFolder=writable&&making&&making.at===key?<form className="panel-card lib-confirm" onSubmit={event=>void makeFolder(event)}>
   <label className="lib-confirm__field"><span className="panel-empty">{t('agentLibraryNewFolderName')}</span>
-   <input ref={folderName} className="set-input" type="text" maxLength={128} value={making.name} disabled={making.pending} aria-invalid={!!making.error}
+   <input ref={folderName} className="set-input" type="text" maxLength={128} value={making.name} disabled={making.pending} aria-invalid={!!making.error&&making.error!=='older'}
     onChange={event=>setMaking({...making,name:event.target.value,error:null})} onKeyDown={event=>{ if(event.key==='Escape') closeMaking(); }}/></label>
-  {making.error&&<p className="set-err" role="alert">{making.error==='invalid'?t('agentLibraryNameInvalid'):making.error==='exists'?t('agentLibraryFolderExists',making.name)
+  {making.error==='older'?<p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setMaking(now=>now&&{...now,error:null})}/></p>:making.error&&<p className="set-err" role="alert">{making.error==='invalid'?t('agentLibraryNameInvalid'):making.error==='exists'?t('agentLibraryFolderExists',making.name)
    :making.error==='stopped'?t('agentLibrarySandboxStopped'):t('agentLibraryFolderFailed')}</p>}
   <div className="panel-form__row panel-form__row--end">
    <button type="button" className="btn btn--secondary" disabled={making.pending} onClick={closeMaking}>{t('cancel')}</button>

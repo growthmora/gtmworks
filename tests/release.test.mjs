@@ -565,7 +565,7 @@ test('a vX.Y.Z tag only requests a release; the publishing workflow runs from ma
  // sandbox image built before it from the same commit, by tag and digest, which a main build's install files pin (#392).
  assert.deepEqual(build.with['build-args'].trim().split('\n'),['GTMWORKS_VERSION=${{ needs.provenance.outputs.tag }}',
   'GTMWORKS_SANDBOX_IMAGE=${{ env.IMAGE }}-sandbox:${{ needs.provenance.outputs.tag }}@${{ needs.sandbox-index.outputs.digest }}',
-  'GTMWORKS_PLAN_BOARD_IMAGE=${{ needs.plan-board-pin.outputs.image }}']);
+  'GTMWORKS_PLAN_BOARD_IMAGE=${{ needs.plan-board-pin.outputs.image }}','GTMWORKS_PLUGIN_REVISIONS=${{ needs.plugin-proven.outputs.revisions }}']);
  assert.match(readFileSync('Dockerfile','utf8'),/ARG GTMWORKS_VERSION=\n.*GTMWORKS_VERSION=\$GTMWORKS_VERSION/);
  assert.equal(build.with.platforms,'${{ matrix.platform }}');
  // The work sandbox image of the same release is built and pushed beside it (#392, ADR 0059), from its one build file.
@@ -846,7 +846,7 @@ test('a release published after its run started, or a releases list that cannot 
 // as on GitHub: a job skipped far above skips it, even when the job between them ran (#4343).
 const above=name=>[...new Set([workflow.jobs[name].needs??[]].flat().flatMap(need=>[need,...above(need)]))];
 const statusFunction=/\b(always|cancelled|success|failure)\(\)/;
-const laterJobs=['plan-board-build','plan-board','main-again','plan-board-main','plan-board-main-build','plan-board-pin','sandbox-build','sandbox-index','app-build','image','image-skipped','install-test','release','promote'];
+const laterJobs=['plan-board-build','plan-board','main-again','plan-board-main','plan-board-main-build','plan-board-pin','sandbox-build','sandbox-index','plugin-proven','app-build','image','image-skipped','install-test','release','promote'];
 function schedule({outputs,addonBuild=false,fail=[],cancelled=false}) {
  const results={provenance:fail.includes('provenance')?'failure':'success'};
  const jobOutputs={provenance:results.provenance==='success'?outputs:{}};
@@ -883,7 +883,7 @@ test('a published release builds and tags nothing on a re-run, and still promote
  assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:'0.1.0'}}),all('skipped',{'plan-board-build':'success','plan-board':'success','main-again':'success'}));
  assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:'0.1.0'},fail:['plan-board']}),all('skipped',{'plan-board-build':'success','plan-board':'failure'}));
  assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:''}}),all('skipped'));
- assert.deepEqual(schedule({outputs:main}),all('skipped',{'plan-board-main':'success','plan-board-pin':'success','sandbox-build':'success','sandbox-index':'success','app-build':'success',image:'success'}));
+ assert.deepEqual(schedule({outputs:main}),all('skipped',{'plan-board-main':'success','plan-board-pin':'success','sandbox-build':'success','sandbox-index':'success','plugin-proven':'success','app-build':'success',image:'success'}));
  // Every failure, cancellation or empty answer stops promotion.
  assert.deepEqual(schedule({outputs:tag,fail:['image']}),all('success',{'plan-board-build':'skipped','plan-board':'skipped','main-again':'skipped','plan-board-main-build':'skipped','image-skipped':'skipped',image:'failure','install-test':'skipped','release':'skipped',promote:'skipped'}));
  assert.deepEqual(schedule({outputs:tag,fail:['install-test']}),all('success',{'plan-board-build':'skipped','plan-board':'skipped','main-again':'skipped','plan-board-main-build':'skipped','image-skipped':'skipped','install-test':'failure','release':'skipped',promote:'skipped'}));
@@ -919,7 +919,7 @@ test('a main run publishes its image whether or not the Add-on is built, and one
   for(const name of ['image-skipped','install-test','release','promote']) assert.equal(run[name],'skipped',`${name}, Add-on built: ${addonBuild}`);
  }
  // A failed job above still stops the image and all after it, and the run says no image was published.
- for(const outputs of [main,tag]) for(const failed of ['plan-board-main','plan-board-main-build','plan-board-pin','sandbox-build','sandbox-index','app-build']) {
+ for(const outputs of [main,tag]) for(const failed of ['plan-board-main','plan-board-main-build','plan-board-pin','sandbox-build','sandbox-index','plugin-proven','app-build']) {
   if(outputs===tag&&failed==='plan-board-main-build') continue; // Runs for main alone.
   const run=schedule({outputs,addonBuild:outputs===main,fail:[failed]});
   assert.equal(run[failed],'failure');
@@ -939,12 +939,12 @@ test('provenance names a published release with no image tag, only after proving
  const published=pages([{tag_name:'v1.2.2',draft:false}],[{tag_name:'v1.2.3',draft:false}]);
  const proven=provenance(t,{files:{...reviewedTag(),releases:published}});
  assert.equal(proven.result.status,0,proven.result.stderr);
- assert.deepEqual(proven.outputs,{sha,tag:'',release:'v1.2.3',addon:''});
+ assert.deepEqual(proven.outputs,{sha,tag:'',release:'v1.2.3',addon:'',before:''});
  assert.match(proven.result.stdout,/::notice::v1\.2\.3 is already published/);
  assert.match(proven.calls,new RegExp(`--paginate repos/${repo}/releases\\?per_page=100`));
  // A draft is not published: an interrupted release is built, tested and published again.
  const draft=provenance(t,{files:{...reviewedTag(),releases:pages([{tag_name:'v1.2.3',draft:true}])}});
- assert.deepEqual(draft.outputs,{sha,tag:'1.2.3',release:'v1.2.3',addon:''});
+ assert.deepEqual(draft.outputs,{sha,tag:'1.2.3',release:'v1.2.3',addon:'',before:''});
  // A list that cannot be read, or a published release of an unproven commit, names nothing.
  for(const files of [{...reviewedTag(),releases:undefined},{...reviewedTag(),releases:published,'jobs-7':pages({jobs:[{name:'check',conclusion:'failure'}]})}]) {
   const refused=provenance(t,{files});
@@ -953,7 +953,7 @@ test('provenance names a published release with no image tag, only after proving
  }
  // Main never reads the releases.
  const main=provenance(t,{path:'.github/workflows/ci.yml',branch:'main',files:{...reviewedTag(),main:{sha},releases:published}});
- assert.deepEqual(main.outputs,{sha,tag:'main',release:'',addon:''});
+ assert.deepEqual(main.outputs,{sha,tag:'main',release:'',addon:'',before:''});
  assert.doesNotMatch(main.calls,/releases/);
 });
 
@@ -1058,7 +1058,7 @@ test('a tag publishes only its exact commit, reviewed onto main and passed by th
  for(const [name,output] of [['sha','sha'],['tag','tag'],['release','release'],['addon','addon']]) assert.equal(workflow.jobs.provenance.outputs[name],`\${{ steps.provenance.outputs.${output} }}`);
  const proven=provenance(t);
  assert.equal(proven.result.status,0,proven.result.stderr);
- assert.deepEqual(proven.outputs,{sha,tag:'1.2.3',release:'v1.2.3',addon:''});
+ assert.deepEqual(proven.outputs,{sha,tag:'1.2.3',release:'v1.2.3',addon:'',before:''});
  assert.match(proven.result.stdout,/CI run 7/);
  // Every list is read page by page for this exact commit, and the jobs of the run's latest attempt only.
  assert.match(proven.calls,new RegExp(`--paginate repos/${repo}/actions/workflows/ci\\.yml/runs\\?event=push&branch=main&head_sha=${sha}&per_page=100`));
@@ -1103,20 +1103,20 @@ test('main publishes the newest commit whose required CI check passed, even afte
  const files=changes=>({...reviewedTag(),main:{sha:other},compare:{status:'ahead'},published:publishedIndex('3'.repeat(40)),...changes});
  const proven=provenance(t,{...ci,files:files()});
  assert.equal(proven.result.status,0,proven.result.stderr);
- assert.deepEqual(proven.outputs,{sha,tag:'main',release:'',addon:''});
+ assert.deepEqual(proven.outputs,{sha,tag:'main',release:'',addon:'',before:'3'.repeat(40)});
  assert.match(proven.calls,new RegExp(`compare/${'3'.repeat(40)}\\.\\.\\.${sha}`),'the published commit is compared with this one');
  assert.match(proven.calls,new RegExp(`buildx imagetools inspect --raw ghcr\\.io/${repository}:main`));
  // Nothing published yet, or an image from before the revision was recorded: this commit is published.
  for(const [name,changes] of [['no image',{published:undefined}],['no revision',{published:publishedIndex(null)}]]) {
   const run=provenance(t,{...ci,files:files(changes)});
   assert.equal(run.result.status,0,`${name}: ${run.result.stderr}`);
-  assert.deepEqual(run.outputs,{sha,tag:'main',release:'',addon:''},name);
+  assert.deepEqual(run.outputs,{sha,tag:'main',release:'',addon:'',before:''},name);
  }
  // The same commit again (a re-run), or one older than the published one: nothing is published, without failing.
  for(const [name,changes] of [['identical',{published:publishedIndex(sha),compare:{status:'identical'}}],['older',{compare:{status:'behind'}}],['diverged',{compare:{status:'diverged'}}]]) {
   const run=provenance(t,{...ci,files:files(changes)});
   assert.equal(run.result.status,0,`${name}: ${run.result.stderr}`);
-  assert.deepEqual(run.outputs,{sha:'',tag:'',release:'',addon:''},name);
+  assert.deepEqual(run.outputs,{sha:'',tag:'',release:'',addon:'',before:''},name);
   assert.match(run.result.stdout,/::notice::/,name);
  }
  // A registry answer that cannot be read stops the release rather than reading as unpublished.
@@ -1168,7 +1168,7 @@ test('a commit that came through the merge queue is proven by its push to main, 
  const files=runs=>({...reviewedTag(),published:publishedIndex(other),runs,'jobs-9':green,'jobs-10':green,'jobs-11':green});
  const proven=provenance(t,{...ci,files:files(pages({workflow_runs:decoys},{workflow_runs:[ciRun(7)]}))});
  assert.equal(proven.result.status,0,proven.result.stderr);
- assert.deepEqual(proven.outputs,{sha,tag:'main',release:'',addon:''});
+ assert.deepEqual(proven.outputs,{sha,tag:'main',release:'',addon:'',before:'2'.repeat(40)});
  assert.match(proven.result.stdout,/CI run 7 on a push to main/);
  assert.doesNotMatch(proven.calls,/actions\/runs\/(9|10|11)\//,'no group run is read as proof');
  // The group's green runs alone prove nothing.
@@ -1239,17 +1239,17 @@ test('every action the release runs is pinned to a reviewed commit, named by its
 test('a plan-board-vX.Y.Z tag is proven as a release tag is, and names only the Add-on version to build', t => {
  const proven=provenance(t,{branch:'plan-board-v0.1.0'});
  assert.equal(proven.result.status,0,proven.result.stderr);
- assert.deepEqual(proven.outputs,{sha,tag:'',release:'',addon:'0.1.0'});
+ assert.deepEqual(proven.outputs,{sha,tag:'',release:'',addon:'0.1.0',before:''});
  assert.match(proven.calls,new RegExp(`git/ref/tags/plan-board-v0\\.1\\.0`));
  assert.match(proven.calls,new RegExp(`buildx imagetools inspect --raw ghcr\\.io/${repository}-plan-board:0\\.1\\.0`));
  assert.doesNotMatch(proven.calls,/releases\?/,'an Add-on tag reads no GitHub Release');
  // A re-run of a published version builds and tags nothing; a registry that cannot be read stops the run.
  const again=provenance(t,{branch:'plan-board-v0.1.0',files:{...reviewedTag(),published:publishedIndex(sha)}});
  assert.equal(again.result.status,0,again.result.stderr);
- assert.deepEqual(again.outputs,{sha,tag:'',release:'',addon:''});
+ assert.deepEqual(again.outputs,{sha,tag:'',release:'',addon:'',before:''});
  assert.match(again.result.stdout,/::notice::the Plan board Add-on 0\.1\.0 is already published/);
  const first=provenance(t,{branch:'plan-board-v0.1.0',files:{...reviewedTag(),'registry-error':'ERROR: denied: denied'}});
- assert.deepEqual(first.outputs,{sha,tag:'',release:'',addon:'0.1.0'},'a package that does not exist yet is unpublished');
+ assert.deepEqual(first.outputs,{sha,tag:'',release:'',addon:'0.1.0',before:''},'a package that does not exist yet is unpublished');
  const unreadable=provenance(t,{branch:'plan-board-v0.1.0',files:{...reviewedTag(),'registry-error':'ERROR: unauthorized'}});
  assert.notEqual(unreadable.result.status,0);
  assert.deepEqual(unreadable.outputs,{});

@@ -1,0 +1,8 @@
+{
+ "issue": 4491,
+ "date": "2026-12-24",
+ "en": {
+  "title": "The pages say when something needs a newer version of your Agents",
+  "body": "When your Company’s Agents still run the version before the pages, everything that worked goes on working, and what needs the newer version says so in one line where it would be, then works by itself once they are updated."
+ }
+}

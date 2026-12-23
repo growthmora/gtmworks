@@ -12,7 +12,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 // address is the app's own public door (#4203, lib/agent-events.mjs), never the Engine's.
 const file = 'app/api/agent-webhooks/route.ts';
 const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-const refused: Record<string, [string, number]> = { refused: ['webhooksNotAllowed', 403], unreachable: ['webhooksFailed', 502], failed: ['webhooksFailed', 502], missing: ['webhooksAgentMissing', 404], invalid: ['webhooksInvalid', 400], taken: ['webhooksNameTaken', 409], saved: ['', 200] };
+const refused: Record<string, [string, number]> = { older: ['agentsOlder', 409], refused: ['webhooksNotAllowed', 403], unreachable: ['webhooksFailed', 502], failed: ['webhooksFailed', 502], missing: ['webhooksAgentMissing', 404], invalid: ['webhooksInvalid', 400], taken: ['webhooksNameTaken', 409], saved: ['', 200] };
 
 async function engineOfAgent(db: Awaited<ReturnType<typeof supabase>>, company: string, agent: string) {
  const target = await agentEngine(db, { company, agent });
