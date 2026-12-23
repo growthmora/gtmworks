@@ -41,7 +41,7 @@
   "ncWorkspacePathMissing": "Write the folder’s path.",
   "ncParent": "Waits for",
   "ncParentGone": "The task it waits for isn’t on your board any more. Choose another.",
-  "ncGoalMode": "Goal mode: goes on until a judge says it’s done",
+  "ncGoalMode": "Goal mode: goes on until judged done or out of turns",
   "ncGoalTurnsInvalid": "Use a whole number of turns from 1 to 1000.",
   "ncGoalMaxTurns": "Most turns (20 if empty)",
   "ncNewIn": "Create task in {0}",

@@ -7,7 +7,7 @@
   "cardRestoreRefused": "Not restored: it may be back already, or you can’t change it now.",
   "cardArchived": "Archived",
   "cardRestoreShort": "Restore",
-  "cardArchivedReadOnly": "Archived. Restore it to change it.",
+  "cardArchivedReadOnly": "Archived. It changes only once restored.",
   "boardArchived": "Archived",
   "boardArchivedCount": "Archived · {0}",
   "boardArchivedCards": "Archived tasks",

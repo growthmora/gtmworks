@@ -254,7 +254,7 @@ test('an Administrator removes a line: told how many Cards carry it, refused whi
  // Archived, it leaves an archived Card, which keeps the slug; an open Card made meanwhile makes the server refuse, with
  // how many.
  open.status='archived';
- await openRemoval(page,'rs-learning-2','Two archived tasks keep its short name, marked “not a line”.');
+ await openRemoval(page,'rs-learning-2','Two archived tasks stay under it, marked “not a line”.');
  const late=fake.settings.kanban.create({title:'Late promo',tenant:'rs-learning-2',assignee:profile});
  const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),row.locator('#bl-rs-learning-2-remove-go').click()]);
  removeAction={url:request.url(),headers:sentByAnyone(request.headers())};
@@ -267,7 +267,7 @@ test('an Administrator removes a line: told how many Cards carry it, refused whi
  // With no open Card the line leaves the list, business-lines and its own Skill, and the removal is logged.
  late.status='archived';
  await row.locator('#bl-rs-learning-2-remove-cancel').click();
- await openRemoval(page,'rs-learning-2','3 archived tasks keep its short name');
+ await openRemoval(page,'rs-learning-2','3 archived tasks stay under it');
  await row.locator('#bl-rs-learning-2-remove-go').click();
  await expect(page.locator('.toast').filter({hasText:'“RS-Learning!” removed.'})).toBeVisible();
  await expect(overlay.locator('#bl-rs-learning-2')).toHaveCount(0);

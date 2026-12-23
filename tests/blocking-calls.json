@@ -18,7 +18,6 @@
  "tests/engine-unreachable.spec.ts",
  "tests/home-agents.spec.ts",
  "tests/install-quiet.spec.ts",
- "tests/kanban-archive.spec.ts",
  "tests/kanban-card-files.spec.ts",
  "tests/kanban-conversation.spec.ts",
  "tests/live-steps.spec.ts",

@@ -7,13 +7,13 @@ import { lockedSkills } from '../lib/shared-skills.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
 // Spec #2118 (#2156): a Task's face and the board's toolbar show what the Engine's own Kanban page shows, from the Engine's
-// own read of the board, over the fake Engine. A face: its id, its warning badge, its priority above 0, its Business line,
+// own read of the board, over the fake Engine. A face: its warning badge, its priority above 0, its Business line,
 // its children done of all, "Needs an Agent" when Ready with no Agent, its title, its Agent's name and face, its comment
 // count, its link count and its age, with the Engine's amber or red border for a Task that sat too long. Above the columns:
-// the attention strip of the Tasks the Engine flags (Open opens the Task's window), search over the seven fields the Engine's
+// the attention strip of the Tasks the Engine flags (a row's title opens the Task's window), search over the seven fields the Engine's
 // own page reads (#2941: id, title, description, result, latest summary, Agent and Business line), the
-// Business line and Agent filters (only Agents the reader sees), "Running by Agent", Clear filters, Refresh and "Nudge
-// dispatcher", which a Viewer has no button for and the server refuses. The header says what the board is for in one line,
+// Business line and Agent filters (only Agents the reader sees), "Running by Agent", Clear filters, Refresh and "Start
+// ready tasks", which a Viewer has no button for and the server refuses. The header says what the board is for in one line,
 // with the Engine's `?` link to its Kanban docs (#2941). Every word is in Egyptian Arabic too, right to left.
 const query=(sql:string)=>laneRunAsync(sql);
 const rs='10000000-0000-0000-0000-000000000001';
@@ -351,7 +351,7 @@ test('a Viewer has no Start ready tasks, and the server refuses it before the En
  expect(fake.settings.kanban.ticks).toBe(ticks);
 });
 
-test('on a phone the tools stay one row, and the Filter menu holds Lanes, Refresh and Nudge',async({page})=>{
+test('on a phone the tools stay one row, and the Filter menu holds Running by Agent, Refresh and Start ready tasks',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await open(page);
  await expect(page.getByRole('button',{name:'Start ready tasks'})).toHaveCount(0);

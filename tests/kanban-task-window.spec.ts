@@ -109,7 +109,7 @@ test('a Member who may write changes the priority and the model in place, and th
  await expect(details(page).getByRole('button',{name:'Priority: 5'})).toBeVisible();
  expect(task(id).priority).toBe(5);
  // The model choice is the Engine's own providers and models.
- await details(page).getByRole('button',{name:'Model: The Agent’s own'}).click();
+ await details(page).getByRole('button',{name:'Model: The Agent’s model'}).click();
  const models=details(page).getByRole('group',{name:'Model'});
  await expect(models.locator('optgroup')).toHaveCount(2);
  expect(await models.locator('optgroup').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('label')))).toEqual(['OpenRouter','Anthropic']);

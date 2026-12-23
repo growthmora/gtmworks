@@ -124,7 +124,7 @@ export default function BoardSwitcher({company,manage,onChanged,plan=null}:{comp
  const row=(board:Board)=><li key={board.slug} className={`bsw__row${board.slug===choice?' is-current':''}`}>
   <button type="button" className="bsw__pick" aria-current={board.slug===choice?'true':undefined} onClick={()=>{ chooseBoard(company,board.slug); close(); }}>
    <span className="bsw__mark">{board.slug===choice?<ShellIcon name="check"/>:<ShellIcon name="board"/>}</span>
-   <span className="bsw__name">{board.name}</span><span className="bsw__n num" aria-label={tasks(board)} title={tasks(board)}>{board.total}</span>
+   <span className="bsw__name">{board.name}</span><span className="bsw__n num" title={tasks(board)}><span aria-hidden="true">{board.total}</span><span className="sr-only">{tasks(board)}</span></span>
   </button>
   {manage&&<span className="bsw__acts">
    <button type="button" className="ib ib--sm" aria-label={t('boardRenameAsk',board.name)} title={t('boardRename')} onClick={()=>{ setTarget(board); setName(board.name); setMode('rename'); }}><ShellIcon name="pencil"/></button>

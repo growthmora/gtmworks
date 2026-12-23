@@ -22,6 +22,8 @@ import '@/app/new-card.css';
 // the board, and the next press, with the same key, will not make it twice (#1744). A retry the server finds changed
 // after the key made its Task (cardAlreadyMade) changes nothing; the dialog says so and opens that Task (`onOpen`).
 export type MadeBoard={made:string,cards?:BoardCard[],main?:{id:string,name:string}|null};
+// A Task's title as a choice of the menu: its start, and its id beside it only where two would read the same.
+const short=(title:string)=>title.length>50?`${title.slice(0,49)}…`:title;
 // Each choice says in its own name what it does, with no line under it (#4457): the workspace that is deleted, what empty means.
 type Choices={agents:{id:string,name:string}[]};
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
@@ -193,7 +195,7 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
     <div className="nc-field"><label className="nc-label" htmlFor="nc-parent">{t('ncParent')}</label>
      <select className="set-input" id="nc-parent" value={parent} onChange={event=>setParent(event.target.value)}>
       <option value="">{t('ncNoParent')}</option>
-      {tasks.map(task=><option key={task.id} value={task.id}>{task.title.slice(0,50)}{tasks.some(other=>other.id!==task.id&&other.title===task.title)&&` (${task.id})`}</option>)}
+      {tasks.map(task=><option key={task.id} value={task.id}>{short(task.title)}{tasks.some(other=>other.id!==task.id&&short(other.title)===short(task.title))&&` (${task.id})`}</option>)}
      </select></div>
     <div className="nc-field nc-goal">
      <label className="nc-check"><input type="checkbox" checked={goalMode} onChange={event=>{ setGoalMode(event.target.checked); setFailed(''); }}/><span>{t('ncGoalMode')}</span></label>

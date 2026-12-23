@@ -252,7 +252,7 @@ test('a Viewer opens the window and is offered nothing that writes; a Card of an
  expect(hidden.status()).toBe(404);
  expect(await hidden.text()).not.toContain('Seo keywords');
  await page.goto(`${board}?card=${cards.hidden}`);
- await expect(sheet.getByRole('alert')).toHaveText('Not on your board: it was removed, or given to an Agent you can’t see.');
+ await expect(sheet.getByRole('alert')).toHaveText('Not on your board: perhaps removed, or given to an Agent you can’t see.');
  await expect(sheet).not.toContainText('Seo keywords');
  // Aleem's board is closed to the Viewer, who is no Member there: the route finds no Card.
  expect((await page.request.get(`/api/board/card?company=10000000-0000-0000-0000-000000000003&card=${cards.report}`)).status()).toBe(404);

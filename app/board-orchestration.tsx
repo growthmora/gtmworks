@@ -21,7 +21,7 @@ type Agent={id:string,name:string,main:boolean,description:string,descriptionAut
 type Settings={orchestrator:string,defaultAssignee:string,autoDecompose:boolean,autoPromoteChildren:boolean,orchestratorUses:string|null,defaultAssigneeUses:string|null};
 type Data={settings:Settings,agents:Agent[]};
 // The value of a choice that is not confirmed: no Agent's id, so nothing is drawn as chosen.
-const unknown='unconfirmed';
+const unconfirmedValue='unconfirmed';
 type Setting='orchestrator'|'defaultAssignee'|'autoDecompose'|'autoPromoteChildren';
 
 export default function BoardOrchestration({company,onClose}:{company:string,onClose:()=>void}) {
@@ -180,8 +180,8 @@ function AgentChoice({id,label,value:held,unsure,agents,resolved,disabled,onChan
  const said=unsure?t('orchestrationUnconfirmed'):chosen&&resolved&&resolved!==chosen.name?t('orchestrationUses',resolved):'';
  return <div className="orch-choice">
   <label className="orch-legend" htmlFor={id}>{label}</label>
-  <select className="set-input" id={id} value={unsure?unknown:held} disabled={disabled} aria-describedby={said?`${id}-said`:undefined} onChange={event=>onChange(event.target.value)}>
-   {unsure&&<option value={unknown} disabled/>}
+  <select className="set-input" id={id} value={unsure?unconfirmedValue:held} disabled={disabled} aria-describedby={said?`${id}-said`:undefined} onChange={event=>onChange(event.target.value)}>
+   {unsure&&<option value={unconfirmedValue} disabled/>}
    <option value="">{!held&&!unsure&&resolved?t('orchestrationEngineChoiceNow',resolved):t('orchestrationEngineChoice')}</option>
    {agents.map(agent=><option key={agent.id} value={agent.id}>{agent.name}</option>)}
    {held==='engine'&&<option value="engine" disabled>{t('orchestrationEngineOwn')}</option>}

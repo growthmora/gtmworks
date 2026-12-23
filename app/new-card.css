@@ -66,7 +66,7 @@
 }
 @media (max-width: 599px) {
   .gw.modal.nc-dlg .modal__body { padding-inline: var(--s4); }
-  /* The Agent and the priority stack, and the turn limit sits under the goal toggle, so every field keeps its width. */
+  /* The Agent and the priority stack, so every field keeps its width. */
   .gw.nc-dlg .nc-grid { grid-template-columns: minmax(0, 1fr); }
   /* 44px touch targets on a phone (PRODUCT.md): the footer buttons keep the reference's 36px with an invisible band. */
   .gw.nc-dlg .modal__foot--end .btn { position: relative; }

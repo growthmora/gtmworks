@@ -33,7 +33,7 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
  // its name and its short description; the list is in the Company's own order or by name. A line has no state
  // to filter by, so no filter is offered. A line the search leaves out stays drawn, hidden, so an edit open in it (its words,
  // a refusal, the line as another Administrator left it) is there when the search is cleared.
- const {ordered,hides,bar,none}=useSettingsList(lines??[],{id:'bl',label:t('linesSearch'),text:line=>`${line.name} ${line.description}`,
+ const {ordered,hides,bar,none}=useSettingsList(lines??[],{id:'bl',label:t('linesSearch'),text:line=>`${line.name} ${line.description} ${line.slug}`,
   sorts:[{key:'given',label:t('linesSortGiven'),compare:null},{key:'name',label:t('linesSortName'),compare:byText(line=>line.name)}]});
  let list;
  if(firstReading(read)) list=<PartReading/>;

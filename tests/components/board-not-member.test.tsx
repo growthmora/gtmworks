@@ -134,7 +134,7 @@ test('a removed Member\'s open New task keeps its title and its request key when
  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toContain(t('boardNotMember', 'Agents Test'));
  answer = good;
  rereadBoard(company);
- await expect.element(page.getByText('Excel course ad')).toBeInTheDocument();
+ await expect.element(page.getByRole('article', { name: /^Excel course ad/, includeHidden: true })).toBeInTheDocument();
  await expect.element(title).toHaveValue('Spring sale post');
  await page.getByRole('button', { name: t('ncAdd') }).click();
  await expect.poll(() => sent.length).toBe(2);
