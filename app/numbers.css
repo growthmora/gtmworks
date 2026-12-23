@@ -95,7 +95,7 @@
   background: linear-gradient(var(--gw-border-2), var(--gw-border-2)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--gw-border-2), var(--gw-border-2)) 0 50% / 100% 1px no-repeat; }
 /* A day's whole height answers the pointer. A day with nothing has no bar; one that could not be read is striped. */
 .gw .numbers-page .chart__bars > span { display: flex; align-items: flex-end; justify-content: center; min-width: 0; padding-inline: 1px; }
-.gw .numbers-page .chart__bars i { inline-size: 100%; max-inline-size: 24px; background: var(--gw-chart); border-radius: 4px 4px 0 0; }
+.gw .numbers-page .chart__bars i { inline-size: 100%; max-inline-size: 24px; background: var(--gw-chart); border-radius: var(--gw-r-xs) var(--gw-r-xs) 0 0; }
 .gw .numbers-page .chart__bars > [data-gap] { margin-inline: 1px; background: repeating-linear-gradient(135deg, var(--gw-border-1) 0 1px, transparent 1px 5px); }
 .gw .numbers-page .chart__bars > [data-on] { background-color: var(--gw-bg-hover); }
 .gw .numbers-page .chart__bars > [data-on] i { background: color-mix(in oklab, var(--gw-chart) 70%, var(--gw-text-1)); }
@@ -107,7 +107,7 @@
 .gw .numbers-page .channels { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .gw .numbers-page .channels li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--s3); font-size: var(--gw-fs-sm); line-height: 1.5; }
 .gw .numbers-page .channels__name { overflow-wrap: anywhere; color: var(--gw-text-2); }
-.gw .numbers-page .channels i { grid-column: 1 / -1; min-inline-size: 2px; block-size: 6px; border-radius: 0 3px 3px 0; background: var(--gw-chart); }
+.gw .numbers-page .channels i { grid-column: 1 / -1; min-inline-size: 2px; block-size: 6px; border-radius: 0 var(--gw-r-xs) var(--gw-r-xs) 0; background: var(--gw-chart); }
 .gw .numbers-page .channels [data-none] i { background: var(--gw-text-4); }
 .gw .numbers-page .chart-table { margin-top: var(--s4); font-size: var(--gw-fs-sm); }
 .gw .numbers-page .chart-table summary { position: relative; inline-size: fit-content; cursor: pointer; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
