@@ -472,7 +472,7 @@ test(`a push reaches a browser's desktop as it was written only while its person
 
   // Another person signs in to the same browser: the neutral line, and the first person's subscription is gone.
   await signIn(reader.page,'reviewer@example.com',frame);
-  await expect(inside(reader.page).getByRole('button',{name:t.bellLabel,exact:true})).toBeVisible({timeout:10000});
+  await expect(reader.page.getByRole('button',{name:t.bellLabel,exact:true})).toBeVisible({timeout:10000});
   await deliverAndAwaitShown();
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
   await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.push_subscriptions`)),{timeout:10000}).toEqual([{n:0}]);
@@ -577,6 +577,7 @@ test(`the browser switch in Settings works on, off, blocked and unavailable, and
   await expect(toggle).toHaveAttribute('aria-checked','false');
   await expect(settings.getByText(accountWords.accountPushDesktopOff)).toBeVisible();
   await expect.poll(async()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.push_subscriptions`))).toEqual([{n:0}]);
+  await expect(toggle).not.toHaveAttribute('aria-disabled','true');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked','true');
   await expect.poll(async()=>(await laneRowsAsync(`select person_id from plan_board.push_subscriptions`))).toEqual([{person_id:people.manager}]);

@@ -434,15 +434,19 @@ test(`a Member chooses their email notifications in Settings and reads their boa
   for(const event of allEvents) await expect(section.getByRole('checkbox',{name:eventWords[event]})).toBeChecked();
   await expect(section.getByRole('checkbox',{name:accountWords.accountEmailComments})).toBeChecked();
   await member.page.screenshot({path:test.info().outputPath(`settings-email-en.png`)});
-  // Instantly, without Cards moved; then Never, which turns the events off.
+  // Instantly, without Cards moved; then Never, which turns the events off. A change waits for the save before it.
+  const saved=()=>expect(section.locator('[aria-disabled="true"]')).toHaveCount(0);
   await frequency.selectOption({label:accountWords['accountEmail.instantly']});
   await expect.poll(async()=>(await call(member.request,'GET','email')).body).toEqual({sending:true,frequency:'instantly',events:allEvents});
+  await saved();
   await section.getByRole('checkbox',{name:accountWords.accountEmailCardsMoved}).uncheck();
   await expect(section.getByRole('checkbox',{name:accountWords.accountEmailCardsMoved})).not.toBeChecked();
   await expect.poll(async()=>(await call(member.request,'GET','email')).body).toEqual({sending:true,frequency:'instantly',events:allEvents.filter(event=>event!=='cardsMoved')});
+  await saved();
   await frequency.selectOption({label:accountWords['accountEmail.never']});
   await expect.poll(async()=>(await call(member.request,'GET','email')).body).toMatchObject({sending:true,frequency:'never',events:allEvents.filter(event=>event!=='cardsMoved')});
   await expect(section.getByRole('checkbox',{name:accountWords.accountEmailComments})).toBeDisabled();
+  await saved();
   await frequency.selectOption({label:accountWords['accountEmail.instantly']});
   await expect.poll(async()=>(await call(member.request,'GET','email')).body).toMatchObject({frequency:'instantly'});
   await expect(section.getByRole('checkbox',{name:accountWords.accountEmailComments})).toBeEnabled();
