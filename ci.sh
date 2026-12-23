@@ -291,16 +291,26 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
  area-specs)
   # The browser specs of the app areas a pull request changes, each run once (#3536): the workflow's `changes` job lists
   # them (scripts/area-specs.mjs, which holds the map and the time budget) and passes them here as arguments. They run as the
-  # shards run them, with the suite's own retry and the measured and alone projects left to their jobs.
+  # shards run them, with the suite's own retry and the measured and alone projects left to their jobs. A first argument
+  # --shard=<i>/<n> runs one runner's part of them, as scripts/browser-shards.mjs splits them (#4182).
   shift
+  shard=
+  if [[ ${1:-} == --shard=* ]]; then shard=${1#--shard=}; shift; fi
   (( $# > 0 )) || { echo 'the area-specs stage takes the spec files to run' >&2; exit 2; }
   for spec in "$@"; do [[ $spec =~ ^tests/[A-Za-z0-9._-]+\.spec\.ts$ && -f $spec ]] || { echo "the area-specs stage takes spec files in tests/: $spec" >&2; exit 2; }; done
+  if [[ -n $shard ]]; then
+    list=$(GTMWORKS_TEST_LANES=$lanes node scripts/browser-shards.mjs "$shard" "$@")
+    [[ -n $list ]] || { echo "area specs shard $shard has no spec files" >&2; exit 1; }
+    mapfile -t part <<< "$list"
+    set -- "${part[@]}"
+    echo "area specs shard $shard: $*"
+  fi
   # Playwright takes a positional argument as a regex over the test's path: escape each, so the file selects itself alone.
   filters=()
   for spec in "$@"; do filters+=("$(printf '%s' "$spec" | sed 's/[.[\*^$()+?{}|]/\\&/g')"); done
   # The files Playwright lists for those filters must be exactly the ones given, as in `specs`: a spec the filter missed, or
-  # another it caught, would otherwise pass unrun or run unasked.
-  expected=$(printf '%s\n' "${@##*/}" | sort)
+  # another it caught, would otherwise pass unrun or run unasked. A piece of a file, `<file>:<line>`, lists its file.
+  expected=$(printf '%s\n' "${@##*/}" | sed 's/:[0-9]*$//' | sort -u)
   listed=$(GTMWORKS_HOSTED_ELSEWHERE=true npx playwright test "${filters[@]}" --list --reporter=json | node -e '
 let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const f=new Set;const w=x=>{for(const y of x.suites||[]){for(const t of y.specs||[])f.add(t.file.replace(/^.*\//,""));w(y)}};w(r);console.log([...f].sort().join("\n"))})')
   [[ $listed == "$expected" ]] || { echo "the area-specs stage selected other files than it was given: $listed" >&2; exit 1; }

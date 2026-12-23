@@ -240,7 +240,12 @@ test('the area specs job runs on a pull request only, from the list `changes` gi
   assert.equal(step.env.AREA_SPECS, '${{ needs.changes.outputs.area-specs }}');
   assert.equal(step.env.AREA_SPECS_LEFT, '${{ needs.changes.outputs.area-specs-left }}');
   assert.doesNotMatch(step.run, /\$\{\{/);
-  assert.match(step.run, /\.\/ci\.sh area-specs "\$\{specs\[@\]\}"/);
+  assert.match(step.run, /\.\/ci\.sh area-specs "--shard=\$AREA_SPECS_SHARD" "\$\{specs\[@\]\}"/);
+  // The specs are split over the runners the plan asks for (#4182): every one runs, and one red part does not hide another.
+  assert.equal(step.env.AREA_SPECS_SHARD, '${{ matrix.shard }}/${{ strategy.job-total }}');
+  assert.equal(job.strategy.matrix.shard, "${{ fromJSON(needs.changes.outputs.area-specs-shards || '[1]') }}");
+  assert.equal(job.strategy['fail-fast'], false);
+  assert.equal(jobs.changes.outputs['area-specs-shards'], '${{ steps.classify.outputs.area-specs-shards }}');
   assert.equal(jobs.changes.outputs['area-specs-run'], '${{ steps.classify.outputs.area-specs-run }}');
   assert.equal(jobs.changes.outputs['area-specs'], '${{ steps.classify.outputs.area-specs }}');
   const classify = jobs.changes.steps.find(entry => entry.id === 'classify').run;
