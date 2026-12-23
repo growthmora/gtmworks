@@ -1752,13 +1752,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
    if(!run.botChat) push(run.id,{event:'tool.started',tool:step.tool,preview:step.preview??null,tool_call_id:call});
    watched?.step(step,call);
-   found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:step.tool,arguments:'{}'}}],finish_reason:'tool_calls',timestamp:at()});
+   found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:step.tool,arguments:JSON.stringify(step.args??{})}}],finish_reason:'tool_calls',timestamp:at()});
    await wait(settings.livePace);
    stepped='done';
    if(run.stopped) { stepped='open'; found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"output": "[Command interrupted]", "exit_code": 130, "error": null}',timestamp:at()}); break; }
    if(!run.botChat) push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
    watched?.stepDone(step,call);
-   found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"success": true}',timestamp:at()});
+   found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:step.result??'{"success": true}',timestamp:at()});
   }
   // #1384: a Run of an Agent mentioned on a Plan card, with its tools' grant.
   if(!run.stopped&&settings.planGrants.get(run.profile)?.has(run.sessionId)&&await planTurn(run,found)==='failed') {
@@ -4713,7 +4713,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    ws.on('message',async raw=>{
     let call; try { call=JSON.parse(String(raw)); } catch { return; }
     // The client's answer to one of the Engine's own requests (an approval, a clarify; #1462).
-    if(chat.answered(call)) return;
+    if(chat.answered(call,ws)) return;
     const params=call?.params&&typeof call.params==='object'?call.params:{};
     settings.screenCalls.push({method:call.method,params,token:url.searchParams.get('token')});
     const ok=result=>ws.send(JSON.stringify({jsonrpc:'2.0',id:call.id,result}));
