@@ -229,7 +229,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
 - **Changed tests are repeated** (#4182): the first `node` shard of a pull request also repeats the node and component test files
   it adds or changes, up to ten rounds with no retry and none begun after two minutes (`./ci.sh again <base sha>`,
   `scripts/repeat-tests.mjs`). Repeated alone on a quiet runner, the tests that had broken the merge queue passed every time, so
-  a round of component tests is ten copies of each file side by side in one browser (fewer when many files changed), and node
+  a round of component tests is ten copies of each file side by side in one browser (fewer when many files changed, one of a file that pastes for real, as
+  the browser has one clipboard), and node
   tests run at a low priority beside a busy process on every core. The first red round fails the job with its failing tests
   named: a wait on the machine's clock, or a box measured while it still moves, is fixed there and not by the next session
   whose pull request meets it (#4362).
