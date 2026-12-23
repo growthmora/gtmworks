@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
 import { cappedForm } from '@/lib/request-body.mjs';
-import { linkRefusal } from '@/lib/link-refusal';
+import { linkRefusal } from '@/app/join/link-refusal';
 
 // Sending a first-Owner link (#383, ADR 0019) makes the Company waiting behind it on that link's Engine record, with the
 // person sending the form as its Owner, and signs them in. The link is spent by this request, never by opening the page;

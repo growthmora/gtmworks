@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
 import { cappedForm } from '@/lib/request-body.mjs';
-import { linkRefusal } from '@/lib/link-refusal';
+import { linkRefusal } from '@/app/join/link-refusal';
 
 // Sending an Invite link's form (#950, ADR 0019) makes the new Person's account, makes them a Member of the link's
 // Company with its Role and Agents, and signs them in. A Person who already has an account signs in first, on the same
