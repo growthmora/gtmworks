@@ -6,7 +6,6 @@ import { tokenClaims } from './lib/session-token.mjs';
 import { drawnForHeader, drawnForAnother } from './lib/drawn-for.mjs';
 
 export async function proxy(request: NextRequest) {
-  // (A line for one CI run, taken out before the merge.)
   // An Outside assistant's client reads the protected resource metadata at RFC 9728's well-known path (#2134, ADR 0051).
   // Next's route folders cannot start with a dot, so the route that answers it lives under /well-known and this path is
   // rewritten there; the answer is public, so no session is read for it.
