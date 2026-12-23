@@ -3,7 +3,7 @@ import { boardId } from './board.js';
 import { closeBoardMenu, closed, heads, morePanels } from './board-menu.js';
 import { bySaid, choose, drawEditor, freshTrigger, redraw } from './rule-editor.js';
 import { isAdmin } from './who.js';
-import { held } from './state.js';
+import { held, personNamed } from './state.js';
 import { busyOf, hold, region } from './settled.js';
 import { labelText } from './activity-words.js';
 import { workdays } from '../workdays.mjs';
@@ -94,7 +94,7 @@ function otherCardSaid(trigger) {
   if (trigger.list) said = t('ruleEventInList', said, listName(trigger.list));
   const only = eventOnly[trigger.event], named = only && trigger[only];
   if (named) {
-    const label = held.board.labels.find(one => one.id === named), person = held.board.people.find(one => one.id === named), field = held.board.fields?.find(one => one.id === named);
+    const label = held.board.labels.find(one => one.id === named), person = personNamed(named), field = held.board.fields?.find(one => one.id === named);
     said = t({ label: 'ruleEventOfLabel', person: 'ruleEventOfPerson', field: 'ruleEventOfField' }[only], said, only === 'label' ? (label ? labelText(label) : '…') : only === 'person' ? person?.name ?? '…' : field?.name ?? '…');
   }
   return bySaid(trigger.by, said);
@@ -151,7 +151,7 @@ export function actionSaid(action) {
     case 'dates': return t(action.which === 'start' ? 'ruleStartTo' : 'ruleDueTo', dateSaid(action));
     case 'sort': return action.then ? t('ruleSortThen', keySaid(action), orderSaid(action), keySaid(action.then), orderSaid(action.then)) : t('ruleSort', keySaid(action), orderSaid(action));
     case 'label': { const label = held.board.labels.find(one => one.id === action.label); return t('ruleLabel', label ? labelText(label) : '…'); }
-    case 'member': return t('ruleMember', held.board.people.find(one => one.id === action.person)?.name ?? '…');
+    case 'member': return t('ruleMember', personNamed(action.person)?.name ?? '…');
     case 'comment': return t('ruleComment', action.text);
     case 'mention': return t('ruleMention', held.ruleAgents.find(one => one.id === action.agent)?.name ?? t('ruleAnAgent'), action.text);
     default: return '…';

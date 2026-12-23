@@ -79,7 +79,7 @@ async function reverse(db,by,entries,how) {
    // A title, a description, a date, a place or a cover changed by someone since is theirs: it is not written over, and the
    // act is passed over (#4179).
    case 'card.renamed': await unlessChanged(db,card,'name',after.name); await changeOne(db,by,card,{name:before.name}); break;
-   case 'card.described': await unlessChanged(db,card,'description',after.description); await changeOne(db,by,card,{description:before.description}); break;
+   case 'card.described': await unlessChanged(db,card,'description',after.description); await changeOne(db,by,card,{description:before.description},{back:true}); break;
    case 'card.moved':
     await unlessMoved(db,by,card,entry.id);
     await changeOne(db,by,card,{...before.board?{board:before.board}:{},list:before.list,position:how==='redo'?before.position:await stoodAt(db,before)});
@@ -106,7 +106,7 @@ async function reverse(db,by,entries,how) {
    case 'card.member_removed': {
     // Someone who no longer reads the board is not put back on its card: the entry is passed over, as in assignedBack.
     const locked=await lockedCard(db,by,card);
-    if(await personReads(db,by.company,locked.board,before.person)) await memberOn(db,by,card,{person:before.person});
+    if(await personReads(db,by.company,locked.board,before.person)) await memberOn(db,by,card,{person:before.person},{back:true});
     break;
    }
    case 'card.voted': await voteOn(db,by,card,false); break;

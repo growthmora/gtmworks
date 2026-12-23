@@ -1,0 +1,8 @@
+{
+ "issue": 4452,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A guest on a Plan board sees only that board’s people",
+  "body": "Someone from outside your company who is invited to a board is offered its members and nobody else from the company, even when the board is open to everyone. And if you are signed out while a comment is being saved, the board now keeps asking you to sign in."
+ }
+}

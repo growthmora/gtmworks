@@ -3,7 +3,7 @@ import { icon } from '../card-icons.js';
 import { write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, cardWindow, drawCard, initials, saveCard } from './card.js';
-import { held } from './state.js';
+import { held, personNamed } from './state.js';
 import { micFor } from './dictation.js';
 import { linkMention, linkOption, linksFound } from './mention-links.js';
 
@@ -58,7 +58,7 @@ export function drawMarkdown(markdown, known = [], agents = []) {
       case 'image': { const image = el('img', { src: piece.src, alt: piece.alt, loading: 'lazy' });
         return linked ? image : el('a', { href: piece.src, target: '_blank', rel: 'noopener noreferrer', class: 'image' }, image); }
       // A mention names one of the board's people as the board knows them now.
-      case 'mention': { const person = held.board.people.find(one => one.id === piece.person) ?? known.find(one => one.id === piece.person);
+      case 'mention': { const person = personNamed(piece.person) ?? known.find(one => one.id === piece.person);
         // Only one of the board's people is a mention; any other reads as the Markdown it is.
         return person ? el('bdi', { class: 'mention', 'data-person': piece.person, text: `@${person.name}` }) : `[@${piece.name}](mention:${piece.person})`; }
       // An Agent's mention names it as gtmworks has it now, or as it was written once the Agent is gone.

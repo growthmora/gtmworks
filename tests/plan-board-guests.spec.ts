@@ -627,3 +627,86 @@ test('a Guest\'s photo shows to a Member of their board and the Member\'s to the
   for(const one of contexts) await one.close();
  }
 });
+
+// #4452: a board open to the Company is read by all of it, and its Guest is told of none of them but the board's own
+// members, the only people they may choose; those the board already names stay named to them, apart (`named`).
+test('a Guest on a board open to the Company is offered its members alone, reads the names the board already holds, and puts nobody else on a card (#4452)',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com',home);
+ const contributor=await signedIn(browser,'multi@example.com',home);
+ const contexts=[admin.context,contributor.context];
+ const email='names.guest@example.com';
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Open plan',visibility:'company'})).body.id as string;
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Briefs'})).body.id as string;
+  const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Launch film'})).body.id as string;
+  const secret=secretOf((await call(admin.request,'POST',`boards/${board}/guests`,{email,role:'member'})).body.link);
+  const {context,answer}=await claimed(browser,secret,'Names Guest',email);
+  contexts.push(context);
+  expect(answer.status()).toBe(303);
+  const guest=context.request, guestId=(await guestStanding(email))!.id;
+  const nameOf=async(id:string)=>(await laneRowsAsync(`select name from public.people where id='${id}'`))[0].name as string;
+  const ids=(list:Array<{id:string}>)=>list.map(one=>one.id).sort();
+  const read=async(request:APIRequestContext)=>(await call(request,'GET',`boards/${board}`)).body;
+
+  // The Guest is offered the board's members; a Contributor, everyone who reads the board, as before, and nothing apart.
+  const theirs=await read(guest);
+  expect(ids(theirs.people)).toEqual([people.reviewer,guestId].sort());
+  expect(theirs.named).toEqual([]);
+  const whole=await read(contributor.request);
+  const readers=(await laneRowsAsync(`select person_id as id from public.members where company_id='${company}' and removed_at is null`)) as Array<{id:string}>;
+  expect(ids(whole.people)).toEqual([...ids(readers),guestId].sort());
+  expect(whole).not.toHaveProperty('named');
+  // No other name of the Company is anywhere in what the Guest reads.
+  const others=await Promise.all([people.omar,people.manager,people.multi].map(nameOf));
+  for(const name of others) expect(JSON.stringify([theirs.people,theirs.lists,theirs.members]),name).not.toContain(JSON.stringify(name));
+
+  // Nobody else goes on a card, an item or into a description by their id; one of the board's members does.
+  const refused={status:400,body:{error:'personInvalid'}};
+  const checklist=(await call(admin.request,'POST',`cards/${card}/checklists`,{name:'Steps'})).body.made.id as string;
+  const item=(await call(admin.request,'POST',`checklists/${checklist}/items`,{name:'Cut'})).body.made.id as string;
+  expect(await call(guest,'POST',`cards/${card}/members`,{person:people.multi})).toEqual(refused);
+  expect(await call(guest,'PATCH',`items/${item}`,{member:people.multi})).toEqual(refused);
+  expect(await call(guest,'PATCH',`cards/${card}`,{description:`For [@x](mention:${people.multi})`})).toEqual({status:400,body:{error:'mentionInvalid'}});
+  expect((await laneRowsAsync(`select (select count(*) from plan_board.card_members where card_id='${card}')::int as members,(select person_id from plan_board.checklist_items where id='${item}') as item,(select description from plan_board.cards where id='${card}') as description`))).toEqual([{members:0,item:null,description:''}]);
+  expect((await call(guest,'POST',`cards/${card}/members`,{person:people.reviewer})).status).toBe(200);
+  expect((await call(guest,'PATCH',`items/${item}`,{member:people.reviewer})).status).toBe(200);
+  // A Contributor who is one of the board's Members puts anyone who reads it on a card, as before.
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.multi,role:'member'})).status).toBe(201);
+  expect((await call(contributor.request,'POST',`cards/${card}/members`,{person:people.manager})).status).toBe(200);
+  expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.multi}`)).status).toBe(200);
+
+  // Someone the board already names stays named to the Guest, and is not offered: on a card, and in its history.
+  const named=await read(guest);
+  expect(ids(named.people)).toEqual([people.reviewer,guestId].sort());
+  expect(named.named).toEqual([{id:people.manager,name:await nameOf(people.manager)}]);
+  expect((await call(guest,'GET',`cards/${card}/history`)).body.activity.find((one:{kind:string,after?:{person?:string}})=>one.kind==='card.member_added'&&one.after?.person===people.manager).subjectName).toBe(await nameOf(people.manager));
+  // Taken off the card by the Guest, they are put back by its undo, never by the Guest's own choice.
+  expect((await call(guest,'DELETE',`cards/${card}/members/${people.manager}`)).status).toBe(200);
+  expect(await call(guest,'POST',`cards/${card}/members`,{person:people.manager})).toEqual(refused);
+  expect((await call(guest,'POST',`boards/${board}/undo`,{since:0})).status).toBe(200);
+  expect(ids((await read(guest)).named)).toEqual([people.manager]);
+
+  // Where the board lets its Members add members, the Guest is offered none of the Company, and adds one by email alone.
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{addingMembers:'members'})).status).toBe(200);
+  const typed=encodeURIComponent(await nameOf(people.multi));
+  expect(ids((await call(admin.request,'GET',`boards/${board}/people?q=${typed}`)).body)).toContain(people.multi);
+  expect(await call(guest,'GET',`boards/${board}/people?q=${typed}`)).toEqual({status:200,body:[]});
+  expect(await call(guest,'POST',`boards/${board}/members`,{person:people.multi,role:'member'})).toEqual({status:404,body:{error:'noSuchPerson'}});
+  expect((await call(guest,'POST',`boards/${board}/members`,{email:'multi@example.com',role:'member'})).status).toBe(201);
+  expect(ids((await read(guest)).people)).toEqual([people.reviewer,people.multi,guestId].sort());
+
+  // On the page, the card shows whom the board names, and the Members list offers its members and whoever is on the card.
+  const page=await context.newPage();
+  await page.goto(`${frame}/c/${card}`);
+  const dialog=page.frameLocator('iframe').getByRole('dialog',{name:'Launch film'});
+  await expect(dialog.getByRole('button',{name:fill(en.removeCardMember,await nameOf(people.manager))})).toBeVisible();
+  await dialog.locator('[data-focus="members"]').click();
+  await expect(dialog.locator('.popover .picks button')).toHaveCount(4);
+  await expect(dialog.locator(`.popover [data-focus="person-${people.omar}"]`)).toHaveCount(0);
+  await page.screenshot({path:test.info().outputPath('plan-board-guest-names.png')});
+ } finally {
+  const id=(await guestStanding(email))?.id;
+  if(id) await query(`update public.company_guests set removed_at=now() where person_id='${id}'`);
+  for(const one of contexts) await one.close();
+ }
+});

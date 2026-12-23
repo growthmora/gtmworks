@@ -1,7 +1,7 @@
 import { api, boardPage, el, locale, t } from './shared.js';
 import { boardId } from './board.js';
 import { drawBoardMenu } from './board-menu.js';
-import { held } from './state.js';
+import { held, personNamed } from './state.js';
 import { labelText } from './activity-words.js';
 import { icon } from '../auto-icons.mjs';
 import { actionSaid, boardLists, cardEventWords, dateChoices, drawAutomation, eventOnly, fieldEvents, moreActions, moreTriggers, ordinals, readRules, reasonSaid, removeWords, sortWords,
@@ -454,6 +454,6 @@ export function bySaid(by, said) {
   if (!by || by === 'anyone') return said;
   if (by === 'me') return t('ruleByMaker', said);
   const except = by.startsWith('except:'), id = except ? by.slice(7) : by;
-  const name = held.board.people?.find(person => person.id === id)?.name ?? '…';
+  const name = personNamed(id)?.name ?? '…';
   return t(except ? 'ruleSaidByAnyoneExcept' : 'ruleSaidByMember', said, name);
 }
