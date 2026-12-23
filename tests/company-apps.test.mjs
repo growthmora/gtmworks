@@ -10,7 +10,7 @@ import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, fini
 import { readUsage } from '../lib/engine/sessions.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, noteToolSignIns, callbackOf, readAgentSession, readAgentTools, readCompanyUsage, readAgentUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
-import { changeCompanyServer } from '../lib/company-servers.mjs';
+import { changeCompanyServer, serverOf } from '../lib/company-servers.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { repository } from '../lib/repository.mjs';
@@ -1676,4 +1676,12 @@ test('an App\'s test is asked of the Engine once for every reader, until a write
   await testCompanyApp(omar.db,{company,app:'client-docs'});
   assert.equal(tests()-before,3,'after a write the profile that still has it is tested again');
  } finally { await fake.close(); }
+});
+
+test('a Member who is not an Owner is told the server an App is on, never the path or query that may hold its key', () => {
+ assert.equal(serverOf('https://mcp.example.com/mcp?key=not-for-everyone'),'https://mcp.example.com');
+ assert.equal(serverOf('https://mcp.example.com:8443/s/not-for-everyone/mcp'),'https://mcp.example.com:8443');
+ assert.equal(serverOf('not an address'),undefined);
+ // Only the Owner's list keeps the whole address; every other reader's is written over with this.
+ assert.match(readFileSync('lib/company-app-items.ts','utf8'),/const shown=owner\?entry:\{[^\n]*agent\.url\?\{url:serverOf\(agent\.url\)\}/);
 });
