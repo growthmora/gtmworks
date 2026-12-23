@@ -280,13 +280,15 @@ test('a job command\'s target out of credit is the Agent the line names', async 
 // #155, #880: the images a message was sent with sit under the person's bubble, each a thumbnail of itself drawn from the
 // Engine's session by its key under the message; a message with images alone shows no empty bubble.
 test('a sent message keeps its images under its bubble, and a message of images alone shows no bubble', async () => {
- const files = [{ id: 0, key: 'i1-0', name: '' }, { id: 1, key: 'i1-1', name: '' }];
+ // As the read of a Conversation gives a person's images (lib/conversation-messages.ts).
+ const files = [{ id: 0, key: 'i1-0', name: '', image: true as const }, { id: 1, key: 'i1-1', name: '', image: true as const }];
  const withText = await render(transcript(talk([{ ...sent, body: 'Here is the cover', files }])));
  const turn = withText.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'Here is the cover' });
  await expect.element(turn.getByRole('link', { name: 'Open Image 1' })).toHaveAttribute('href', '/c/rs-learning/files/conversation/cv-2/i1-0');
  await expect.element(turn.getByRole('link', { name: 'Open Image 2' })).toHaveAttribute('href', '/c/rs-learning/files/conversation/cv-2/i1-1');
  expect(turn.element().querySelector('.bubble--user')?.textContent).toBe('Here is the cover');
- const alone = await render(transcript(talk([{ ...sent, id: 3, body: '', files: [{ id: 0, key: 'i3-0', name: '' }] }])));
+ // Far below the screen: the image is never asked of its route, which no server answers here (one that fails is its name, #4534).
+ const alone = await render(<div style={{ paddingTop: 100000 }}>{transcript(talk([{ ...sent, id: 3, body: '', files: [{ id: 0, key: 'i3-0', name: '', image: true }] }]))}</div>);
  const quiet = alone.container.querySelector('.turn--user')!;
  expect(quiet.querySelector('a')?.getAttribute('aria-label')).toBe('Open Image 1');
  expect(quiet.querySelector('img')?.getAttribute('src')).toBe('/c/rs-learning/files/conversation/cv-2/i3-0');
