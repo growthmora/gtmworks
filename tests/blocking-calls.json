@@ -37,6 +37,5 @@
  "tests/settings-apps-kept.spec.ts",
  "tests/settings-models-once.spec.ts",
  "tests/settings-reveal-held.spec.ts",
- "tests/spec-engine-records.ts",
- "tests/unsent-draft.spec.ts"
+ "tests/spec-engine-records.ts"
 ]

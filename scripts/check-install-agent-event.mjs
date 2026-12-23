@@ -136,6 +136,6 @@ try {
  assert.ok(routineTools.includes('terminal')&&routineTools.some(name=>name.startsWith('kanban_')),'the Run has the Routine\'s tools');
  assert.equal((await (await hooks(first.profile)).remove('install-check-routine')).state,'saved');
  // An Engine still busy with the Runs may not answer in time: it is asked again.
- for(const profile of [first.profile,first.secondProfile]) assert.notEqual(await until('the App is taken off',async()=>{ const {state}=await disconnectApp(on(profile),app); return state==='unreachable'?null:state; }),'refused');
+ for(const profile of [first.profile,first.secondProfile]) assert.ok(['disconnected','absent'].includes(await until('the App is taken off',async()=>{ const {state}=await disconnectApp(on(profile),app); return state==='unreachable'?null:state; })));
  console.log(JSON.stringify({...proof,routine:'fired',routineTools:routineTools.length}));
 } finally { for(const server of [model,mcp]) { server.close(); server.closeAllConnections(); } }

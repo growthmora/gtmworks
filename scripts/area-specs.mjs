@@ -279,6 +279,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/session_reads.py',
   'lib/engine/gtmworks-plugin/skill_locks.py',
   'lib/engine/gtmworks-plugin/stops.py',
+  'lib/engine/gtmworks-plugin/subscription_accounts.py',
   'lib/engine/gtmworks-plugin/team_watch.py',
   'lib/engine/gtmworks-plugin/teamchat.py',
   'lib/engine/gtmworks-plugin/usage_outcomes.py',

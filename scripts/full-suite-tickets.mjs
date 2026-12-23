@@ -7,8 +7,8 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 
 // `Full suite after merge` (.github/workflows/full-suite.yml, #2800, decision 0175, ADR 0055) runs the whole suite after
 // the merge and blocks nothing, so its failures become tickets: one `priority:p0`, `ready-for-agent` issue for the failing
-// tests of a browser shard or the fast job's component or node tests (#3633) that share a spec file and first error line
-// (one root cause, each test an acceptance line, #3848), and one per failing job whose failure names no test (an install
+// tests of a browser shard or the fast job's component or node tests (#3633) that failed the same way (`faultOf`: one root
+// cause, each test an acceptance line, #3848, #4182), and one per failing job whose failure names no test (an install
 // area, the cloud walk, a shard that never reached its tests). A test that
 // failed and then passed on its retry is not here: flaky-record files it in its `flaky` issue (#1220). A test or job whose ticket is still open gets a comment instead of a second ticket,
 // found by its title as flaky-record finds a flaky test's issue (`recordingIssue`, its "## Also records" list included).
@@ -42,11 +42,30 @@ const ansi = /\u001b\[[0-9;]*m/g;
 const firstLine = message => (message ?? '').replace(ansi, '').split('\n').map(line => line.trim()).find(Boolean) ?? 'no error message';
 const quote = text => `\`${text.replaceAll('`', "'")}\``;
 
+/** How a browser test failed, in one line: its first error line and, where that says only which matcher failed, what
+ * tells the cause apart (#4182): the locator that was not as expected (which of several it was left out), a locator that
+ * found two elements, or the line of the test that compared. `shared` says whether it names something on the page, so tests
+ * of other files that failed the same way failed for the same reason: the frame's head hidden by one change broke
+ * `layout-walk`, `role-check`, `app` and `design-components` at once, and opened ten tickets (run 50641195036). */
+export function faultOf(message, next) {
+  const text = String(message ?? '').replace(ansi, '');
+  const first = firstLine(text);
+  // A test that ran out of time says what it was waiting for in its next error.
+  const waited = /^Test timeout of /.test(first) && /waiting for ((?:getBy|locator|frameLocator|navigation).+)$/m.exec(String(next ?? '').replace(ansi, ''))?.[1];
+  if (waited) return { failure: `${first.replace(/\.$/, '')}: waiting for ${waited}`, shared: false };
+  const twice = /strict mode violation: (.+ resolved to \d+ elements)/.exec(text)?.[1];
+  if (twice && !first.includes(twice)) return { failure: `${first}: ${twice}`, shared: true };
+  const locator = /^Locator:\s+(.+)$/m.exec(text)?.[1].replace(/(?:\.(?:first|last)\(\)|\.nth\(-?\d+\))+$/, '');
+  if (locator && !first.includes(locator)) return { failure: `${first}: ${locator}`, shared: true };
+  const compared = /^Error: expect\(received\)/.test(first) && /^>\s*\d+ \|\s*(\S.*)$/m.exec(text)?.[1];
+  return { failure: compared ? `${first}: ${compared}` : first, shared: false };
+}
+
 // The jobs whose failure is no ticket of its own: `check` only reads the others, this ticket job and flaky-record judge
 // nothing, the image cache warm-up never fails a run, and the navigation budgets keep their own `budget-regression`
 // issue (#1223).
 const QUIET = new Set(['check', 'tickets', 'flaky-record', 'supabase-images', 'budgets']);
-// Past this many failing tests in one run the cause is rarely each test's own (a stack that did not start, a broken
+// Past this many ways of failing in one run the cause is rarely each test's own (a stack that did not start, a broken
 // build): each failing job gets one ticket that lists its tests, so one fault opens no wall of tickets.
 export const TEST_TICKET_LIMIT = 10;
 /** A ticket's labels: a category and a state, as every issue carries (docs/agents/triage-labels.md), and its priority. */
@@ -66,7 +85,7 @@ export function failingTests(shards) {
       for (const spec of suite.specs ?? []) for (const run of spec.tests ?? []) {
         if (run.status !== 'unexpected') continue;
         const failed = (run.results ?? []).find(item => item.status !== 'passed' && item.status !== 'skipped');
-        tests.push({ shard, name: [suite.file, ...here, spec.title].join(' › '), where: `tests/${suite.file}:${spec.line}`, failure: firstLine(failed?.error?.message) });
+        tests.push({ shard, name: [suite.file, ...here, spec.title].join(' › '), where: `tests/${suite.file}:${spec.line}`, ...faultOf(failed?.error?.message, failed?.errors?.[1]?.message) });
       }
       for (const child of suite.suites ?? []) walk(child, here);
     };
@@ -155,8 +174,14 @@ function ticket({ title, what, detail, sha, runUrl, lines, checks, perTest }) {
   if (!perTest) return { title, body, comment };
   // The fix's commit is known only once the closed ticket's events are read, so the filing puts it in place of @FIX@.
   const olderThanFix = [`Failed at ${sha} ([run](${runUrl})), a commit older than @FIX@, the fix that closed this ticket: the run did not have the fix, so this ticket stays closed and no new one is opened (#3033).`, '', ...lines].join('\n');
-  return { title, body, comment, olderThanFix };
+  return { title, body, comment, olderThanFix, tests: perTest };
 }
+
+/** Whether a test's ticket holds each of these tests, by its title or its acceptance lines (#4182): tests that failed
+ * together share a ticket named for how they failed, so a later run where fewer of them fail finds it by their names. */
+export const holdsTests = (issue, tests) => String(issue.title).startsWith(ticketTitle('')) && issue.title !== INCIDENT_TITLE
+  && tests.every(name => issue.title === ticketTitle(name) || String(issue.body ?? '').includes(`- [ ] \`${name}\` passes again`)
+    || String(issue.body ?? '').includes(`- [x] \`${name}\` passes again`));
 
 /** The CI incident's title: the failing jobs of a run that name no failing test are checks of one (#3598). */
 export const INCIDENT_TITLE = ticketTitle('CI incident, jobs that named no failing test');
@@ -261,27 +286,24 @@ export function tickets({ jobs, shards, fast, nodes = {}, sha, runUrl }) {
   ];
   const testsOf = job => tests.filter(test => test.job === job.name);
   const out = [];
-  const perTest = tests.length <= TEST_TICKET_LIMIT;
+  // Tests of one run that failed the same way share a ticket (#3848: one root cause, one session): in one file, or in any
+  // file when the failure names what was wrong on the page (`faultOf`).
+  const fileOf = test => test.where.replace(/:\d+$/, '');
+  const groups = Map.groupBy(tests, test => `${test.shared ? '' : fileOf(test)}\0${test.failure}`);
+  const perTest = groups.size <= TEST_TICKET_LIMIT;
   if (perTest) {
-    // Tests of one run that share a spec file and first error line share a ticket (#3848: one root cause, one session).
-    const fileOf = test => test.where.replace(/:\d+$/, '');
-    const groups = new Map();
-    for (const test of tests) {
-      const key = `${fileOf(test)}\0${test.failure}`;
-      groups.set(key, [...(groups.get(key) ?? []), test]);
-    }
     for (const group of groups.values()) {
       const [first] = group;
       const lines = group.map(test => `- \`${test.name}\`, ${/^\d+$/.test(test.shard ?? '') ? `shard ${test.shard}` : `job \`${test.job}\``}: ${quote(test.failure)}`);
       if (group.length === 1) {
         out.push(ticket({
-          title: ticketTitle(first.name), what: `The ${first.kind} test \`${first.where}\``, detail: 'The test', sha, runUrl, perTest: true, lines,
+          title: ticketTitle(first.name), what: `The ${first.kind} test \`${first.where}\``, detail: 'The test', sha, runUrl, perTest: [first.name], lines,
         }));
         continue;
       }
-      const file = fileOf(first);
+      const files = [...new Set(group.map(fileOf))];
       out.push(ticket({
-        title: ticketTitle(`${file} › ${first.failure}`), what: `The ${first.kind} tests in \`${file}\``, sha, runUrl, perTest: true, lines,
+        title: ticketTitle(files.length === 1 ? `${files[0]} › ${first.failure}` : first.failure), what: `The ${first.kind} tests in ${files.map(file => `\`${file}\``).join(', ')}`, sha, runUrl, perTest: group.map(test => test.name), lines,
         checks: group.map(test => `- [ ] \`${test.name}\` passes again on \`main\` (\`${test.where}\`): the fault is fixed at its cause, never by skipping, quarantining or weakening the test.`),
       }));
     }
@@ -317,18 +339,19 @@ export function closedIncident(named, issues) {
   return newestClosed(issues, INCIDENT_TITLE, issue => named.every(test => String(issue.body ?? '').includes(test)));
 }
 
-/** The number of the newest issue closed as completed that holds `title`, by its own title or its "## Also records"
- * list, and that `holds` says yes to; undefined when none. */
+/** The number of the newest issue closed as completed that holds `title` (any issue without one), by its own title or its
+ * "## Also records" list, and that `holds` says yes to; undefined when none. */
 function newestClosed(issues, title, holds = () => true) {
   const fixed = issues.filter(issue => issue.state === 'closed' && issue.state_reason === 'completed'
-    && (issue.title === title || alsoRecords(issue.body).includes(title)) && holds(issue));
+    && (title === undefined || issue.title === title || alsoRecords(issue.body).includes(title)) && holds(issue));
   fixed.sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at) || b.number - a.number);
   return fixed[0]?.number;
 }
 
 /** The number of the newest issue closed as completed that holds `title`, by its own title or its "## Also records"
- * list, or undefined. A close as a duplicate or as not planned is no fix, so a run is never compared with it. */
-export const closedTicket = (title, issues) => newestClosed(issues, title);
+ * list, or else each of `tests` (`holdsTests`), or undefined. A close as a duplicate or as not planned is no fix, so a run is never compared with it. */
+export const closedTicket = (title, issues, tests = []) => newestClosed(issues, title)
+  ?? (tests.length > 0 ? newestClosed(issues, undefined, issue => holdsTests(issue, tests)) : undefined);
 
 // A pull request merged by the queue closes its issue with no commit on the close; its squash commit's "referenced" event
 // comes a second or two before it when GitHub writes one, and the pull request itself merged as long before (#3499: #3484
@@ -551,14 +574,14 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
   };
   for (const item of items) {
     if (item.jobs) { fileIncident(item); continue; }
-    const number = recordingIssue(item.title, open);
+    const number = recordingIssue(item.title, open) ?? open.find(issue => holdsTests(issue, item.tests))?.number;
     if (number !== undefined) {
       try { log(post(`repos/${repository}/issues/${number}/comments`, { body: item.comment }).html_url); }
       catch (error) { log(`::warning::could not comment on #${number} for ${item.title}: ${firstLineOf(error)}`); failed = true; }
       continue;
     }
     // A test's run older than the fix that closed its ticket failed for the fault already fixed (#3033).
-    const held = item.olderThanFix === undefined ? undefined : closedTicket(item.title, closedList());
+    const held = item.olderThanFix === undefined ? undefined : closedTicket(item.title, closedList(), item.tests);
     if (held !== undefined) {
       const fix = fixOf(held, item.title);
       if (runLacksFix(fix)) {

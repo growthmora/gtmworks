@@ -4,10 +4,11 @@ import type { SignInProvider } from './engine/providers.mjs';
 // `connected`; one an earlier version left on the Company's profile is `mainAgentOnly`, and one left on an Agent's own
 // profile is `someAgentsOnly`. `noEngine` is the one plain state of a Company whose Engine is not made or not answering.
 export type SubscriptionState='connected'|'mainAgentOnly'|'someAgentsOnly'|'notConnected';
-// One subscription account of the root's (#618): the Engine's id for it, never a credential or the Engine's label.
-export type SubscriptionAccount={provider:SignInProvider,account:string,exhausted:boolean};
+// One subscription account of the root's (#618): the Engine's id for it, never a credential or the Engine's label. The
+// email it is signed in with is present only in an Administrator's answer (#4163), null when not known.
+export type SubscriptionAccount={provider:SignInProvider,account:string,exhausted:boolean,email?:string|null};
 export type CompanySignIns={profile:string|null,profiles:string[]|null,signIns:Record<SignInProvider,{state:SubscriptionState,flow:'device_code'|'external'}>|null,accounts?:SubscriptionAccount[]|null,keysOut?:string[]|null,agentsOut?:AgentsOut,agentsUnread?:true,noEngine?:boolean,unread?:boolean};
-export function readCompanySignIns(db:SupabaseClient,request:{company:string,keysOut?:boolean}):Promise<CompanySignIns>;
+export function readCompanySignIns(db:SupabaseClient,request:{company:string,keysOut?:boolean,owner?:boolean}):Promise<CompanySignIns>;
 // By Agent id: each provider out for that Agent with its reset time, and each model the Engine cooled for it as
 // `provider/model` (#3430), or null when its pool was not read (#3406). `agentsUnread`: some Agent's entry is null.
 export type AgentsOut=Record<string,Record<string,string|null>|null>|null;
