@@ -271,6 +271,20 @@ out['two'] = [both().sales(7, True)['current']['sales']['state'], both().save(No
 gone.change, small.change = None, fails('gone')
 out['two'] += [both().sales(7, True)['current']['sales']['state'], company(D, {'ag-1': gone}).sales(7, True)['current']['sales']['count']]
 
+# #4355: two Administrators with the rule open at once: each part one of them changed is kept, a part both changed is not written
+# over without a word, and one that Odoo was still counting by when another was kept is asked again over it.
+F = 'co-' + 'f' * 32
+team = Odoo([order('2026-12-18 10:00:00', 1)], [lead('2026-12-17 08:00:00')])
+def saves(sales_rule, leads_rule, was=None): return company(F, {F: team}).save(sales_rule, leads_rule, was)
+first_rule = {'sales': None, 'leads': None}; mine = {'filter': good, 'date': 'date_order'}; theirs = {'filter': '[["type", "=", "lead"]]'}
+out['pair'] = [saves(None, theirs, first_rule)['state'], saves(mine, None, first_rule)['state'], sales.shown(sales.kept_rule()) if home.update(value=F) is None else None]
+out['pair_same'] = [saves({'filter': '[]', 'date': 'date_order'}, None, first_rule), saves(mine, None, first_rule)['state']]
+def meanwhile(tool, arguments):
+    if arguments.get('model') == 'crm.lead' and not out.get('raced'): out['raced'] = True; home_was = home['value']; saves(mine, {'filter': '[]'}); home['value'] = home_was
+team.change = meanwhile
+out['race'] = [saves({'filter': '[["state", "=", "done"]]', 'date': 'date_order'}, theirs, {'sales': mine, 'leads': theirs})['state']]; team.change = None
+home['value'] = F; out['race'].append(sales.shown(sales.kept_rule()))
+
 made = []
 def company_of(main, profiles):
     made.append(main); return company(main, {main: odoo})
@@ -393,4 +407,11 @@ test('a request that is not one of the two is refused before anything is read',(
 
 test('a rule whose request\'s time is over is not kept',()=>{
  assert.deepEqual(said().late_save,[{state:'unread'},null]);
+});
+
+test('two Administrators who change the rule at once lose nothing of each other\'s without a word',()=>{
+ const out=said(); const good='[["state", "=", "sale"]]', lead='[["type", "=", "lead"]]';
+ assert.deepEqual(out.pair,['saved','saved',{sales:{filter:good,date:'date_order'},leads:{filter:lead}}],'each changed a part of its own');
+ assert.deepEqual(out.pair_same,[{state:'changed',rule:{sales:{filter:good,date:'date_order'},leads:{filter:lead}}},'saved'],'a part both changed is said, and one already as asked is saved');
+ assert.deepEqual(out.race,['saved',{sales:{filter:'[["state", "=", "done"]]',date:'date_order'},leads:{filter:'[]'}}],'one kept while Odoo counted stays');
 });
