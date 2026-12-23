@@ -10,7 +10,7 @@ lanes=${GTMWORKS_TEST_LANES:-1}
 # releases (#3710).
 install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]'
 usage() {
-  echo "usage: ./ci.sh check | tree | fast | static | components | node | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
+  echo "usage: ./ci.sh check | tree | fast | static | components | node | again <base> | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
 }
 install_chromium() {
   # The navigation budgets' browser and its system packages, as they have always installed them (#224); the browser
@@ -100,6 +100,12 @@ case "${1:-check}" in
  tree)
   # Before a push: the rules the repository holds its own files to, alone (treeSteps in scripts/ci-fast.mjs, #4182).
   node scripts/ci-fast.mjs "$(ledger_dir tree)" --tree
+  ;;
+ again)
+  # The node and component tests a pull request adds or changes, up to ten times over (scripts/repeat-tests.mjs, #4182).
+  # The logs stay apart from the job's own, which the node shard before this wrote.
+  rm -rf ci-ledger/again
+  node scripts/repeat-tests.mjs run "${2:-}" ci-ledger/again
   ;;
  database)
   # Migrations replayed and verified, row-level security and grants, on lane 0's stack.

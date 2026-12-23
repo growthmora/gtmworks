@@ -329,7 +329,8 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   const list = readFileSync('scripts/pr-specs.sh', 'utf8');
   assert.match(list, /if \[\[ \$\(git log -1 --format=%s HEAD\) =~ \^Merge\\ \[0-9a-f\]\{40\}\\ into\\ \[0-9a-f\]\{40\}\$ \]\]; then tested=\$\(git rev-parse HEAD\^1\); fi/);
   // The pull request's own spec files, from a NUL-separated diff whose own failure fails the list.
-  assert.ok(list.includes(`git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- 'tests/*.spec.ts' 'tests/**/*.spec.ts' > "$changed_file"`), 'the diff reads the pull request\'s own spec files');
+  assert.ok(list.includes(`git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- "\${paths[@]}" > "$changed_file"`), 'the diff reads the pull request\'s own files');
+  assert.match(list, /^paths=\('tests\/\*\.spec\.ts' 'tests\/\*\*\/\*\.spec\.ts'\)$/m, 'its browser specs, unless the node and component tests are asked for (#4182)');
   assert.ok(list.includes('if ! git diff'), 'the diff\'s failure is read');
   assert.ok(list.includes('the specs list cannot read the diff against $tested'), 'a missing base fails the list');
   assert.ok(list.includes('while IFS= read -r -d \'\' spec; do [[ $spec == tests/proxy/* ]] || printf \'%s\\0\' "$spec"; done < "$changed_file"'), 'NUL-separated paths, the proxy suite excluded');

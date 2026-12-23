@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
+import { LIMIT, ROUNDS, componentStep, copiesOf, copyNames, nodeStep, repeat } from '../scripts/repeat-tests.mjs';
+
+// #4182: a node or component test ran once on the pull request that wrote it, so one that failed one run in ten was merged
+// and threw three other pull requests out of the merge queue within twenty minutes (#4362).
+const folder = t => { const dir = mkdtempSync(join(tmpdir(), 'repeat-tests-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
+const quiet = () => { const said = []; return { said, write: text => said.push(text) }; };
+
+test('component tests are repeated as copies side by side, each beside its file, and node tests at a low priority beside a busy machine', async () => {
+  assert.deepEqual(copyNames(['tests/components/a.test.tsx']), Array.from({ length: 10 }, (_, n) => `tests/components/a.again-${n + 1}.test.tsx`));
+  assert.deepEqual([1, 4, 5, 13, 100].map(copiesOf), [10, 10, 8, 3, 2], 'fewer copies of many files, and never one alone');
+  assert.equal(copyNames(['tests/components/a.test.tsx', 'tests/components/b.test.tsx']).length, 20);
+  assert.match(componentStep(['tests/components/c.test.tsx']).command, /^npm run test:components -- .* 'tests\/components\/c\.again-1\.test\.tsx' .*'tests\/components\/c\.again-10\.test\.tsx'$/);
+  const node = nodeStep(['tests/a.test.mjs', "tests/b's.test.mjs"], 2);
+  assert.match(node.command, / nice -n 10 node --import \.\/tests\/offline\.mjs --test .* 'tests\/a\.test\.mjs' 'tests\/b'\\''s\.test\.mjs'$/);
+  assert.match(node.command, /--test-reporter-destination="\$LEDGER\/node-failures\.jsonl"/, 'a red round names its failing tests');
+  assert.equal([node, componentStep(['tests/components/c.test.tsx'])].some(({ command }) => /retry|retries/.test(command)), false, 'no retry');
+  // The busy processes run beside the tests and go with them, and the tests' own result is the step's.
+  const busy = nodeStep([], 2).command.replace(/ nice -n 10 .*$/, ''), counted = ` pgrep -c -s 0 -f '^node -e for'`;
+  const beside = spawn('bash', ['-c', `${busy} sleep 0.2;${counted}; exit 3`], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+  const [said, [status]] = await Promise.all([text(beside.stdout), once(beside, 'close')]);
+  assert.deepEqual([status, said.trim()], [3, '2']);
+  const gone = () => spawnSync('pgrep', ['-s', String(beside.pid)]).status === 1;
+  for (const end = Date.now() + 10_000; !gone(); await new Promise(resolve => setTimeout(resolve, 5))) assert.ok(Date.now() < end, 'the busy processes are gone');
+});
+
+test('ten green rounds pass; a test that fails on its third run is red at once, with its output', async t => {
+  const dir = folder(t), { said, write } = quiet();
+  assert.deepEqual(await repeat({ name: 'node', command: 'true' }, dir, { write, env: {} }), { rounds: ROUNDS, passed: true });
+  assert.equal(ROUNDS, 10);
+  const step = { name: 'node', command: `echo x >> '${dir}/runs'; [ "$(wc -l < '${dir}/runs')" != 3 ] || { echo 'the third run broke'; exit 1; }` };
+  assert.deepEqual(await repeat(step, dir, { write, env: {} }), { rounds: 3, passed: false });
+  assert.match(said.at(-1), /^round 3 of the changed node tests is red, after 2 green: .*\n[\s\S]*the third run broke/);
+  assert.equal(existsSync(join(dir, 'node-3')), true, 'the red round\'s logs stay');
+});
+
+test('no round begins once the limit has passed, and one always runs, so slow files are repeated less', async t => {
+  const dir = folder(t), { write } = quiet();
+  let clock = 0; const now = () => (clock += 30_000);
+  const step = { name: 'node', command: 'true' };
+  const { rounds, passed } = await repeat(step, dir, { write, env: {}, now });
+  assert.ok(passed && rounds >= 2 && rounds < ROUNDS, `${rounds} rounds`);
+  assert.deepEqual(await repeat(step, dir, { write, env: {}, limit: 0 }), { rounds: 1, passed: true });
+  assert.equal(LIMIT, 2 * 60 * 1000);
+});
+
+test('a pull request\'s first node shard repeats them, with the browser only when a component test changed', async () => {
+  const { load } = await import('js-yaml');
+  const { steps } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs.node;
+  const at = name => steps.findIndex(step => step.name === name), step = name => steps[at(name)];
+  assert.equal(step('the changed tests').if, "${{ github.event_name == 'pull_request' && matrix.shard == 1 }}");
+  assert.equal(step('the changed tests').run, 'node scripts/repeat-tests.mjs list "$BASE_SHA"');
+  assert.match(step('browser version').if, /steps\.changed\.outputs\.components != '0'/);
+  assert.match(step('repeat the changed tests').if, /steps\.changed\.outcome == 'success'/);
+  assert.equal(step('repeat the changed tests').run, './ci.sh again "$BASE_SHA"');
+  assert.ok(at('repeat the changed tests') > at('the node tests'), 'after the shard\'s own tests');
+  assert.equal(steps.some(one => one['continue-on-error'] && /repeat/.test(one.name ?? '')), false, 'a red repeat is red');
+  assert.match(readFileSync('ci.sh', 'utf8'), /^ again\)\n(?: {2}#.*\n)* {2}rm -rf ci-ledger\/again\n {2}node scripts\/repeat-tests\.mjs run "\$\{2:-\}" ci-ledger\/again$/m);
+});
