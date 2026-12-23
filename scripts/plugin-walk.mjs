@@ -122,7 +122,7 @@ export const steps={
  // a step of its own for each (`parts`), so a kind a change adds is a new step.
  'a Settings part reads many profiles in one call':{routes:['POST /reads'],parts:true,
   does:async({engine,read,inReadScope,kept})=>{ await kept.session; const at=read.readPath;
-   const paths=Object.fromEntries(Object.entries(at).map(([name,path])=>[name,typeof path==='string'?path:['usage','usageSessions'].includes(name)?path(agent,7):name==='skillContent'?null:name==='reveal'?path(agent,'OPENCODE_GO_API_KEY'):path(agent)]).filter(([,path])=>path));
+   const paths=Object.fromEntries(Object.entries(at).map(([name,path])=>[name,typeof path==='string'?path:['usage','usageSessions'].includes(name)?path(agent,7):name==='skillContent'?null:name==='reveal'?path(agent,'OPENCODE_GO_API_KEY'):name==='routineWeek'?path(agent,Math.floor(Date.now()/1000)):path(agent)]).filter(([,path])=>path));
    return Object.fromEntries(await Promise.all(Object.entries(paths).map(async([name,path])=>[name,await inReadScope(()=>engine.prefetch([path]))||(await kept.lacks(path)?'older':'the plugin does not answer it')]))); },
   works:said=>said===true},
 };
