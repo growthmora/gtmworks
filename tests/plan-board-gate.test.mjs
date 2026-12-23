@@ -219,3 +219,24 @@ test('an Add-on built with another contract is passed nothing, and the board\'s 
   assert.equal(said.passed,before+1);
  } finally { said.contract=contractHash; forgetContractAnswer(); }
 });
+
+test('an open page hears that its session ended, or that it could not be checked, as that; anything else is the missing page as before',async()=>{
+ const at=`/c/${slug}/plan/addon/api/me`;
+ /** @param {{db?:any,person:string|null,open:boolean}} asked */
+ const asks=({db={},person,open})=>planBoardAnswer(new Request(`http://app.test${at}`,{headers:open?{'x-plan-board-open':'1'}:{}}),{db,person,slug,pathname:at,search:'',required:'guest'});
+ const answered=(/** @type {any} */ company,/** @type {any} */ member)=>{ const reads=(/** @type {any} */ answer)=>{ const read={select:()=>read,eq:()=>read,is:()=>read,maybeSingle:async()=>answer}; return read; };
+  return {from:(/** @type {string} */ table)=>reads(table==='companies'?company:member),rpc:async()=>({data:[],error:null})}; };
+ const person='20000000-0000-0000-0000-000000000003', down={data:null,error:{message:'timeout'}}, none={data:null,error:null};
+ const company={data:{id:'10000000-0000-0000-0000-000000000001',slug,name:'Acme',ai_enabled:true},error:null};
+ for(const [what,asked,status,error] of /** @type {[string,any,number,string][]} */([
+  ['signed out',{person:null},401,'signedOut'],
+  ['the Company could not be read',{person,db:answered(down,none)},503,'checkFailed'],
+  ['the Role could not be read',{person,db:answered(company,down)},503,'checkFailed'],
+ ])) {
+  const said=await asks({...asked,open:true});
+  assert.equal(said.status,status,what); assert.deepEqual(await said.json(),{error},what);
+  assert.equal((await asks({...asked,open:false})).status,404,`${what}, asked by no open page`);
+ }
+ // One the Company is not open to is told nothing more, whoever asks.
+ for(const open of [true,false]) assert.equal((await asks({person,db:answered(none,none),open})).status,404);
+});

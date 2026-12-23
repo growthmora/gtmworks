@@ -39,12 +39,13 @@ type ProvidersSubscriptions={available:boolean,signIns:CompanySignIns['signIns']
 const stateText:Record<SubscriptionState,string>={connected:'signInConnected',mainAgentOnly:'signInMainAgentOnly',someAgentsOnly:'signInSomeAgentsOnly',notConnected:'signInNotConnected'};
 
 // An account's state in words (#2705), with its dot: switched off, partly connected (an older sign-in), out of usage
-// (back at the time the Engine gives), not known (its pool could not be read), nearly out (a window that stops the whole
+// (back at the time the Engine gives), signed out (its provider ended the sign-in, and only a new one brings it back), not known (its pool could not be read), nearly out (a window that stops the whole
 // account is `nearlyOut` spent, #3707), or working.
 // `answeredAt` is when the Engine last answered the read of the accounts; `usage` is the account's windows (usageOf).
 export function accountState(t:(key:string,...values:string[])=>string,entry:Entry,limits:Record<string,string>|null,answeredAt=0,usage?:UsageState):{text:string,dot:''|'part'|'off'|'out'} {
  if(!entry.on) return {text:t('providersOff'),dot:'off'};
  if(partial(entry.state)) return {text:t('providersPartly'),dot:'part'};
+ if(entry.dead) return {text:t('providersSignedOut'),dot:'out'};
  if(entry.out) { const back=limits?.[entry.provider]; return {text:back?t('providersLimitUntil',clockOf(back)):t('providersLimit'),dot:'out'}; }
  if(entry.out===null) return {text:answeredAt?t('providersUnsureSince',clockOf(answeredAt)):t('providersUnsure'),dot:'part'};
  const most=Math.max(-1,...(Array.isArray(usage)?usage:[]).filter(window=>window.account).map(window=>window.used));
@@ -147,7 +148,7 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
   <div className={`panel-card${entry.kind==='key'?' md-keys':''}`}>
    <Fact label={t('providersKind')} id={`${id}-kind`}>{t(entry.kind==='key'?'providersKey':'providersSubscription')}</Fact>
    {entry.kind==='subscription'&&entry.email!==undefined&&<Fact label={t('providersSignedInAs')} id={`${id}-email`}>{entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</Fact>}
-   {entry.out&&<Fact label={t('providersBackAt')} id={`${id}-back`}>{back?t('providersBackAtValue',clockOf(back),fromNowOf(back)):t('providersBackAtUnknown')}</Fact>}
+   {entry.out&&!entry.dead&&<Fact label={t('providersBackAt')} id={`${id}-back`}>{back?t('providersBackAtValue',clockOf(back),fromNowOf(back)):t('providersBackAtUnknown')}</Fact>}
    {usage!==undefined&&<Fact label={t('providersUsage')} id={`${id}-usage`}><Usage id={id} windows={usage} readAt={usageReadAt} refreshing={refreshingUsage} onRefresh={onRefreshUsage}/></Fact>}
    <Fact label={t('providersRunning')} id={`${id}-agents`}>{running.length?<bdi>{running.join(', ')}</bdi>:t('providersRunningNone')}</Fact>
    <NameFact company={company} owner={owner} entry={entry}/>
