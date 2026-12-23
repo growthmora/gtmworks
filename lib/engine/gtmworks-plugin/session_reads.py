@@ -190,7 +190,7 @@ def find(db, session_id: str, *, message=None, below: int = 0, row=None, sql=Non
 
 # The words a row that may name a file holds: a person's image as the Engine keeps it on their row, an Agent's tag or a path in
 # the work folder (ADR 0028). More rows may hold them than name a file: which do is gtmworks's to say (lib/media-tags.mjs,
-# lib/conversation-messages.ts messageParts), so nothing of that rule is written again here.
+# lib/conversation-messages.ts messageParts). A new way to name a file there gets its mark here, or its row is told cut short.
 FILE_MARKS = {"user": ("@image:", "[Image attached at: ", "[screenshot"), "assistant": ("MEDIA:", "/work/")}
 # What is told of a row, and how much of the words of one that names no file: what says whose turn it is of, and how it ended.
 FILE_FIELDS = ("id", "message_uid", "role", "content", "timestamp", "finish_reason", "tool_call_id", "display_kind",
@@ -249,12 +249,12 @@ def files(db, session_id: str, *, skip: int = 0, show=None, sql=None):
     kept = {}
     answers = {}
     offset = 0
-    ends = True
+    before_person = True  # Read from the newest: the row met next is the last before a person writes, or the session's last.
     while True:
         read = db.get_messages(landed, limit=size, offset=offset, latest=True, include_compacted=True, include_ancestors=True)
         for at, row in enumerate(reversed(show(read) if show else read)):
             place, role, whole = offset + at, row.get("role"), _names_file(row)
-            if whole or ends or role == "user" or role == "assistant" and (row.get("display_kind") or row.get("display_metadata") or _text(row.get("content")).strip()):
+            if whole or before_person or role == "user" or role == "assistant" and (row.get("display_kind") or row.get("display_metadata") or _text(row.get("content")).strip()):
                 kept[place] = _told(row, whole)
             if role == "tool":
                 answers[row.get("tool_call_id")] = (place, row)
@@ -264,7 +264,7 @@ def files(db, session_id: str, *, skip: int = 0, show=None, sql=None):
                         answered, answer = answers[each["id"]]
                         kept[answered] = _told(answer, True)
                 answers = {}
-            ends = role == "user"
+            before_person = role == "user"
         offset += len(read)
         if size is None or len(read) < size:
             break
