@@ -459,7 +459,7 @@ class Company(app_read.Company):
             return {**span, "sales": part(self._grouped, sales_campaigns, sales_total, orders_of(rule["sales"], span, here.tzinfo), asked),
                     "leads": part(self._grouped, leads_campaigns, leads_total, leads_of(rule["leads"], span, here.tzinfo), asked),
                     "known": part(self._names, asked)}
-        return self._read(read)
+        return self._read(read, " campaigns")
 
     def _sales(self, profile: str, rule: dict | None, span: dict, zone, asked: float, fresh: bool) -> dict:
         return self._total(profile, sales_total, orders_of(rule, span, zone), asked, fresh)

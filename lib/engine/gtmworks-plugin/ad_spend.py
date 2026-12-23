@@ -12,7 +12,7 @@ app_read.py:
 The app's sign-in is one profile's own (ADR 0016), and two Agents may hold two sign-ins that see different accounts, so the
 list is every sign-in's together, and an account is read through the profile that listed it, then through the others. The
 picked accounts and each one's last readings are kept in the main profile's plugin data. A read that ran out of time kept
-what it read, so trying again goes on from there.
+what it read, the pages of an account's campaigns included, so trying again goes on from there.
 
 Campaigns are added to their account's own total and ads to their campaigns', and what the parts leave out (something the
 app no longer lists) is ``other``, never dropped. Parts that come to more than their whole are not its parts: unread.
@@ -91,15 +91,19 @@ def _next_entities(page: dict):
 
 
 def _rows(call, account: dict, level: str, span: dict, conversation: str, field: str = "amount_spent", **more) -> list[dict]:
-    """Every row of one account at a level over whole days, both included, as the app gives it.
+    """Every row of one account at a level over whole days, both included, as the app gives it."""
+    return [row for page, _ in _row_pages(call, account, level, span, conversation, field, **more) for row in page]
+
+
+def _row_pages(call, account: dict, level: str, span: dict, conversation: str, field: str = "amount_spent", start: dict | None = None, **more):
+    """Those rows a page at a time, each with what asks for the next one, None on the last.
 
     The app leaves ``amount_spent`` out when nothing was spent, and also when it no longer knows the field, which it then
     names in ``additional_info``, as it does when it cut the rows: zero is only the first, with the row there to say it."""
     asked = {"ad_account_id": account["id"], "level": level, "fields": ["id", "name", field],
              "time_range": json.dumps({"since": span["since"], "until": span["until"]}), "include_additional_context": False,
              "client_conversation_id": conversation, **more}
-    rows = []
-    for answer in pages(call, APP, ENTITIES_TOOL, asked, _next_entities):
+    for answer in pages(call, APP, ENTITIES_TOOL, asked, _next_entities, start):
         if answer.get("additional_info"):
             raise Unread("left out")
         try:
@@ -108,10 +112,9 @@ def _rows(call, account: dict, level: str, span: dict, conversation: str, field:
             raise Unread("entities") from None
         if not isinstance(page, list):
             raise Unread("entities")
-        rows += page
-    if not all(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] for row in rows):
-        raise Unread("row")
-    return rows
+        if not all(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] for row in page):
+            raise Unread("row")
+        yield page, _next_entities(answer)
 
 
 def _entities(call, account: dict, level: str, span: dict, conversation: str, **more) -> list[dict]:
@@ -138,17 +141,21 @@ def account_spend(call, account: dict, span: dict, conversation: str) -> dict:
     return {"currency": rows[0]["currency"], "value": rows[0]["value"]}
 
 
-def parts_spend(call, account: dict, level: str, span: dict, conversation: str, within: tuple[dict, ...] = ()) -> list[dict]:
+def parts_spend(call, account: dict, level: str, span: dict, conversation: str, within: tuple[dict, ...] = (), far: dict | None = None) -> list[dict]:
     """Every campaign or ad of one account. The app lists an archived one only when asked for by its status, whatever it
-    spent, and says nothing of what it left out, so each list is read twice."""
-    found = {}
-    for more in ((), (GONE,)):
-        filtering = [*within, *more]
-        for row in _entities(call, account, level, span, conversation, limit=PAGE, **({"filtering": filtering} if filtering else {})):
-            if not isinstance(row["name"], str):
+    spent, and says nothing of what it left out, so each list is read twice. `far` is how far an earlier read of the same got
+    (``{lists, after, rows}``: the lists it ended, where the next goes on, what it found), and is moved on with each page."""
+    far = {} if far is None else far
+    lists = ((), (GONE,))
+    while (at := far.get("lists", 0)) < len(lists):
+        filtering = [*within, *lists[at]]
+        for page, after in _row_pages(call, account, level, span, conversation, start=far.get("after"), limit=PAGE,
+                                      **({"filtering": filtering} if filtering else {})):
+            rows = {row["id"]: _entity(row, account) for row in page}
+            if not all(isinstance(row["name"], str) for row in rows.values()):
                 raise Unread("name")
-            found[row["id"]] = row
-    return list(found.values())
+            far.update(rows={**far.get("rows", {}), **rows}, after=after, lists=at if after else at + 1)
+    return list(far.get("rows", {}).values())
 
 
 def beyond(whole: list[dict], parts: list[dict]) -> list[dict]:
@@ -359,7 +366,7 @@ class Company(app_read.Company):
     def _account(self, account: dict, span: dict, asked: float, fresh: bool, conversation: str) -> dict:
         key = _key(account, span)
         return self._kept_own(key, asked, fresh) or self._keep(
-            key, self._through_any(account, lambda call: account_spend(call, account, span, conversation)))
+            key, self._through_any(account, lambda call, _: account_spend(call, account, span, conversation)))
 
     def _kept_own(self, key: str, asked: float, fresh: bool = False) -> dict | None:
         """A reading is the sign-in's that made it: with the App off for that Agent since, it is not given again."""
@@ -367,13 +374,29 @@ class Company(app_read.Company):
         return kept if kept and kept.get("profile") in self.holders else None
 
     def _through_any(self, account: dict, read) -> dict:
-        """`read(call)` through the sign-in that listed the account, then through the others, with whose it was."""
+        """`read(call, profile)` through the sign-in that listed the account, then through the others, with whose it was."""
         for profile in sorted(self.holders, key=lambda name: name != account["profile"]):
             try:
-                return {**self._through(profile, read), "profile": profile}
+                return {**self._through(profile, lambda call: read(call, profile)), "profile": profile}  # noqa: B023
             except Unread as unread:
                 logger.info("gtmworks: an ad account could not be read through %s: %s", profile, unread)
         raise Unread("app")
+
+    def _on_from(self, key: str, profile: str, read) -> dict:
+        """`read(far, conversation)`'s rows, going on from where an earlier read of `key` through the same sign-in ran out of
+        time: an account of thousands of campaigns takes more pages than one request has time for. How far it got is kept a
+        while, and dropped when a read that went on from it gets no further."""
+        key = f"far|{key}|{profile}"
+        kept = self._kept(key, self.clock(), False) or {}
+        far = kept.get("far") or {}
+        conversation, was = kept.get("conversation") or _conversation(), json.dumps(far)
+        try:
+            return {"rows": read(far, conversation)}
+        finally:
+            if json.dumps(far) != was:
+                self._keep(key, {"far": far, "conversation": conversation})
+            elif far.get("lists") != 2:
+                self._keep(key, {})
 
     def _over_picked(self, days: int, read, what: str = "") -> dict:
         """`read(accounts, span, asked)` over the last `days`, with the state of an answer about the picked accounts. `what` is
@@ -437,9 +460,11 @@ class Company(app_read.Company):
         whole, kept = self._account(account, span, asked, False, conversation), self._kept_own(key, asked)
         if kept and kept["at"] >= whole["at"] and not again:
             return kept
-        made = self._through_any(account, lambda call: {"rows": parts_spend(call, account, "campaign", span, conversation)})
+        made = self._through_any(account, lambda call, profile: self._on_from(
+            key, profile, lambda far, own: parts_spend(call, account, "campaign", span, own, far=far)))
         if beyond([whole], made["rows"]):
             whole = self._account(account, span, self.clock(), True, conversation)
+        self._keep(f"far|{key}|{made['profile']}", {})
         return self._keep(key, {**made, "other": _others(beyond([whole], made["rows"]))})
 
     def campaigns(self, days: int) -> dict:
@@ -452,7 +477,7 @@ class Company(app_read.Company):
                 by_name.setdefault(row["name"], []).append(row)
             return {"at": min(one["at"] for one in readings), "rows": [{"campaign": name, "spend": total(rows)} for name, rows in by_name.items()],
                     "other": total([row for one in readings for row in one["other"]])}
-        return self._over_picked(days, read)
+        return self._over_picked(days, read, " campaigns")
 
     def ads(self, days: int, campaign: str) -> dict:
         """What each ad of the campaigns of one name spent, and what those campaigns spent beyond them."""
@@ -468,7 +493,7 @@ class Company(app_read.Company):
                 key = "|".join(["ads", _key(account, span), hashlib.sha256(json.dumps(ids).encode()).hexdigest()])
                 kept = self._kept_own(key, asked)
                 if not kept or kept["at"] < within["at"]:
-                    made = self._through_any(account, lambda call: {"rows": parts_spend(
+                    made = self._through_any(account, lambda call, _: {"rows": parts_spend(
                         call, account, "ad", span, conversation, ({"field": "campaign.id", "operator": "IN", "value": ids},))})
                     if any(Decimal(one["value"]) < 0 for one in beyond(own, made["rows"])):
                         # The campaigns were read a while ago; the app may have counted more for them since.
@@ -480,7 +505,7 @@ class Company(app_read.Company):
                 raise Unread("campaign")
             return {"at": min(one["at"] for one in readings), "ads": [row for one in readings for row in one["rows"]],
                     "other": total([row for one in readings for row in one["other"]])}
-        return self._over_picked(days, read)
+        return self._over_picked(days, read, " campaigns")
 
 
 def _key(account: dict, span: dict) -> str:
