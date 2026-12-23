@@ -23,6 +23,7 @@ export const heldSession=()=>null;
 export const armRetry=()=>({turn:'run-retry',at:Date.now()+1000});
 export const askedTurn=({conversation,turn,request})=>globalThis.__act.askedTurn?.({conversation,turn,request})??null;
 export const cancelScheduledRetry=()=>{};
+export const steeredBefore=()=>false;
 export const answerTurn=async()=>'answered';
 export const chooseTurn=async()=>'answered';
 export const followTurns=async function*(){};
