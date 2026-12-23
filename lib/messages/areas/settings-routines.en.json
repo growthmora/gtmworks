@@ -91,6 +91,7 @@
   "routineEdited": "Saved “{0}”",
   "routineModelNotOffered": "That model isn’t one the Company can use on this agent, so it wasn’t kept.",
   "routineSkillUnknown": "That skill isn’t one this agent has, so it wasn’t kept.",
+  "routineTextChanged": "Someone changed this text while you were writing, so it wasn’t saved. Save again to replace theirs:",
   "routineNotKept": "Not kept: the Engine answered without this change, so the routine shows what it holds.",
   "routineUsesModel": "Model:",
   "routineUsesSkills": "Skills:",
