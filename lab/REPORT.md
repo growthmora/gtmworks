@@ -11,19 +11,19 @@ Cost runs as the request ordered it: work that did not happen and nobody was tol
 | 1 | **New orders and leads were dropped when a Run failed.** A Routine that runs only when something is new counted what it had been told as seen, even when its Run failed or a restart cut it off. The next look said nothing was new. They are now told once more, with a line that the Run before did not finish. *(Pinned Engine)* | Fixed, #4348 |
 | 2 | **A one-time Routine set for the night was dropped without a word** if the Engine was off at that moment for more than two minutes. It never ran and was gone from the list. It now runs as soon as the Engine is back. *(Pinned Engine)* | Fixed, #4385 |
 | 3 | **An Agent did not get all of a form's answers.** An event was cut after 4,000 characters, and Arabic was sent as codes that took six characters a letter, so a form in Arabic ended after some 600 letters. Nothing said so. It now arrives whole, in its own letters, up to 50,000 characters. *(Pinned Engine)* | Fixed, #4351 |
-| 4 | **A Run that failed or was cut off read "Finished"** in a Routine's history, on its own page and in the week on Numbers. Looks made each minute through a night would have made it read so again by the morning. *(Pinned Engine)* | Fixed, #4346 and #KEPT |
+| 4 | **A Run that failed or was cut off read "Finished"** in a Routine's history, on its own page and in the week on Numbers. Looks made each minute through a night would have made it read so again by the morning. *(Pinned Engine)* | Fixed, #4346 and #4394 |
 | 5 | **A ChatGPT account that was switched off was still used** once the others had run out. *(Pinned Engine)* | Fixed, #4369 |
 | 6 | **A large ad account's campaigns could never be read.** Each try started from nothing and ran out of time, and it held up the figures above it meanwhile. | Fixed, #4371 |
 | 7 | **An account whose sign-in had ended read "Working".** Every Agent on it was stopped, and the page said all of them were answering. | Fixed, #4390 |
 | 8 | **Numbers left open overnight told the evening as today**: "Read Today · 5:11 PM" at 8:53 in the morning. Its week left out every Routine that ran in the night, a failed one too. | Fixed, #4381 |
 | 9 | **Numbers said "Nothing waiting on you", or showed a short week, when it had failed to read them.** | Fixed, #4376 |
 | 10 | **Two Administrators changing what counts as a sale, or the ad accounts, lost one of the two changes.** | Fixed, #4370 |
-| 11 | **Two Managers editing one Routine's text: the first one's was gone without a word**, and the Routine worked every night from the other. | Fixed, #TEXT |
+| 11 | **Two Managers editing one Routine's text: the first one's was gone without a word**, and the Routine worked every night from the other. | Fixed, #4401 |
 | 12 | **An Inbox left open did not show what came in**, though the bell beside it counted it. | Fixed, #4377 |
 | 13 | **A Routine an Agent made in a chat showed its times in UTC.** One that runs at 9:00 in Cairo said 7:00. *(Pinned Engine)* | Fixed, #4389 |
 | 14 | **A phone or computer whose browser was given a new push address went quiet**, with nothing said. | Fixed, #4384 |
 | 15 | **The times a Routine missed were counted as a run.** After the Engine was off, one that ran twice "ran 3 times" on Numbers, and "Last result" could say that the last run wrote nothing. *(Pinned Engine)* | Fixed, #4392 |
-| 16 | **A Routine that had made all its runs read "Paused"**, with a switch that could not work, and what a failed run wrote before it failed read as its result. | Fixed, #ROW |
+| 16 | **A Routine that had made all its runs read "Paused"**, with a switch that could not work, and what a failed run wrote before it failed read as its result. | Fixed, #4400 |
 
 ## Questions for Omar
 
