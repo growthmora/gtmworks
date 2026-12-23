@@ -57,6 +57,9 @@ server (`meta.py`, the shapes read live on 2026-12-23, on #4198). `beta` has no 
 | `POST /gtmworks/ad-spend` before any is picked | `{"state": "pick"}` |
 | after two are picked | `1234.56` EGP for the period and for the one before it |
 | asked again | the same reading, and the App is not called |
+| `POST /gtmworks/ad-spend/charts` (#4201) | the same reading by day and by channel, a day with no row a zero, the account's time zone named |
+| `POST /gtmworks/ad-campaigns` (#4200) | the 31 campaigns of both pages, the archived one included, and the `34.56` EGP no campaign holds |
+| `POST /gtmworks/ad-campaigns/ads` for one of them | its two ads |
 | for `beta` | `{"state": "no_app"}` |
 | with no key | 401 |
 
@@ -69,6 +72,8 @@ revenue of #4199 (`gtmworks-plugin/sales.py`), whose routes stand on the same li
 | --- | --- |
 | `POST /gtmworks/sales` | 253 sales, `2525.0` EGP and `22.5` USD, and 130 leads, for both periods |
 | asked again | the same reading, and the App is not called |
+| `POST /gtmworks/sales/charts` (#4201) | the same sales and leads by day and by channel, `null` naming what has none |
+| `POST /gtmworks/sales/campaigns` (#4200) | the same sales and leads by campaign, those with none in a row whose campaign is null |
 | `POST /gtmworks/sales/rule` with a filter Odoo refuses | `{"state": "refused", "part": "sales", "why": "odoo", "said": "Invalid field 'sale.order.wrong' in request"}`, and the rule in use stays |
 | with one it takes | `{"state": "saved", "days": 30, "sales": 253, "leads": 130}`, and it is the rule in use |
 | for `beta` | `{"state": "no_app"}` |
@@ -101,5 +106,23 @@ one week. What it settled:
 - **A refusal and an Odoo that is not there read differently.** The tool's own answer starts `Error executing tool
   aggregate_records:` and gives Odoo's reason (`Invalid field 'sale.order.wrong' in request`); with Odoo stopped it is
   `Cannot connect to Odoo server (next attempt in 1s)`.
+- **It groups by day in the time zone `context` names** (#4201): `date_order:day` with `{"tz": "Africa/Cairo"}` gives each
+  day's start in UTC, a second before midnight falling in the day before. A zone Odoo does not know is no error, it cuts at
+  UTC's midnight, so the starts are checked. Before 19 (tried on 17) the start is in `__range`, beside a name in the
+  user's language, and every group repeats the whole filter. A group with no `source_id` comes as `false`.
+- **`groupby: ["campaign_id", "currency_id"]` gives one flat row a campaign and currency** (#4200): the campaign as `[id, name]`,
+  or `false` for none. The name is the campaign's `title`; its `name` is Odoo's own and unlike any other (`Summer [2]`), so two
+  campaigns shown by one name come as two rows. Grouping `utm.campaign` by `title`, with archived ones asked for, lists the
+  names Odoo knows.
 - An unknown state in a filter (`["state", "=", "sold"]`) is no error: Odoo finds nothing. The count shown when a rule is
   saved is what tells it.
+
+# 7. Meta's campaigns and ads (#4200)
+
+Read live by Hermes on 2026-12-23, on the issue, on two real accounts:
+
+- `level: "campaign"` and `level: "ad"` answer in the account's shape, a row that spent nothing with no `amount_spent`.
+- `filtering` by `campaign.id` with `IN` gives the ads of those campaigns, though the App's own field list does not name it.
+- **An archived campaign or ad is left out unless its status is asked for**, whatever it spent, and nothing in the answer says
+  so. Each list is therefore read twice, the second time with `effective_status IN ["ARCHIVED", "DELETED"]`. No deleted row was
+  seen, so what an account or a campaign spent beyond the rows the App lists is shown as "Other ad spend".

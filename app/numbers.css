@@ -79,8 +79,83 @@
 .gw .numbers-page .agent-work__none { color: var(--gw-text-3); }
 .gw .numbers-page .agent-work__note { margin: var(--s4) 0 0; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 
-/* The chart keeps the reference's 720 × 250 area while no app feeds it, so the page keeps its shape. */
-.gw .numbers-page .chart-empty { aspect-ratio: 720 / 250; display: grid; align-items: center; }
+/* The spend, the leads and the sales by day and by channel (#4201), side by side. */
+.gw .numbers-page .charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s6); align-items: start; }
+.gw .numbers-page .chart { display: grid; gap: var(--s3); min-width: 0; }
+.gw .numbers-page .chart__h { display: flex; align-items: baseline; gap: 6px; margin: 0 0 var(--s3); font-size: var(--gw-fs-sm); line-height: 20px; font-weight: var(--gw-fw-medium); color: var(--gw-text-1); }
+.gw .numbers-page .chart > .chart__h { margin-bottom: 0; }
+.gw .numbers-page .chart__h > span { font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
+.gw .numbers-page .chart__h > .chart__on { margin-inline-start: auto; color: var(--gw-text-1); }
+.gw .numbers-page .chart__wait { height: 150px; border-radius: var(--gw-r-sm); }
+.gw .numbers-page .chart__plot { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s2); }
+.gw .numbers-page :is(.chart__y, .chart__x) { display: flex; justify-content: space-between; font-size: var(--gw-fs-2xs); line-height: 12px; color: var(--gw-text-3); }
+.gw .numbers-page .chart__y { flex-direction: column; align-items: flex-end; margin-block: -6px; }
+.gw .numbers-page .chart__x { grid-column: 2; margin-top: 6px; }
+.gw .numbers-page .chart__bars { display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); height: 120px; border-bottom: 1px solid var(--gw-border-1);
+  background: linear-gradient(var(--gw-border-2), var(--gw-border-2)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--gw-border-2), var(--gw-border-2)) 0 50% / 100% 1px no-repeat; }
+/* A day's whole height answers the pointer. A day with nothing has no bar; one that could not be read is striped. */
+.gw .numbers-page .chart__bars > span { display: flex; align-items: flex-end; justify-content: center; min-width: 0; padding-inline: 1px; }
+.gw .numbers-page .chart__bars i { inline-size: 100%; max-inline-size: 24px; background: var(--gw-chart); border-radius: var(--gw-r-xs) var(--gw-r-xs) 0 0; }
+.gw .numbers-page .chart__bars > [data-gap] { margin-inline: 1px; background: repeating-linear-gradient(135deg, var(--gw-border-1) 0 1px, transparent 1px 5px); }
+.gw .numbers-page .chart__bars > [data-on] { background-color: var(--gw-bg-hover); }
+.gw .numbers-page .chart__bars > [data-on] i { background: color-mix(in oklab, var(--gw-chart) 70%, var(--gw-text-1)); }
+.gw .numbers-page :is(.chart__note, .chart__from) { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .numbers-page .chart__note { color: var(--gw-text-2); }
+.gw .numbers-page .chart .chart__plot + .chart__note { margin-top: var(--s2); }
+.gw .numbers-page .chart .link-btn { position: relative; padding-inline: 0; font-size: var(--gw-fs-xs); color: var(--gw-text-1); }
+.gw .numbers-page .chart__more { margin-top: var(--s2); }
+.gw .numbers-page .channels { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.gw .numbers-page .channels li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--s3); font-size: var(--gw-fs-sm); line-height: 1.5; }
+.gw .numbers-page .channels__name { overflow-wrap: anywhere; color: var(--gw-text-2); }
+.gw .numbers-page .channels i { grid-column: 1 / -1; min-inline-size: 2px; block-size: 6px; border-radius: 0 var(--gw-r-xs) var(--gw-r-xs) 0; background: var(--gw-chart); }
+.gw .numbers-page .channels [data-none] i { background: var(--gw-text-4); }
+.gw .numbers-page .chart-table { margin-top: var(--s4); font-size: var(--gw-fs-sm); }
+.gw .numbers-page .chart-table summary { position: relative; inline-size: fit-content; cursor: pointer; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw .numbers-page .chart-table__box { margin-top: var(--s3); overflow-x: auto; }
+.gw .numbers-page .chart-table table { inline-size: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.gw .numbers-page .chart-table :is(th, td) { padding: 6px var(--s2); border-bottom: 0.5px solid var(--gw-border-3); text-align: end; font-weight: var(--gw-fw-regular); white-space: nowrap; }
+.gw .numbers-page .chart-table th:first-child { text-align: start; padding-inline-start: 0; }
+.gw .numbers-page .chart-table thead th { color: var(--gw-text-3); border-color: var(--gw-border-2); }
+.gw .numbers-page .chart-table tfoot :is(th, td) { font-weight: var(--gw-fw-semibold); border-bottom: 0; border-top: 0.5px solid var(--gw-border-2); }
+
+/* The campaigns (#4200): a table of figures that end on one line, wider than a phone, so there it scrolls inside its panel with
+   the campaign's name kept in sight. The header's words are the buttons that order it; a campaign with ads opens under its row. */
+.gw .numbers-page .camps__scroll { container-type: inline-size; overflow-x: auto; margin-inline: calc(-1 * var(--s2)); border-radius: var(--gw-r-xs); }
+.gw .numbers-page .camps__table { width: 100%; border-collapse: collapse; font-size: var(--gw-fs-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
+.gw .numbers-page .camps__table :is(th, td) { padding: var(--s2); text-align: end; vertical-align: top; font-weight: var(--gw-fw-regular); white-space: nowrap; }
+.gw .numbers-page .camps__table :is(th:first-child, .camps__line) { text-align: start; white-space: normal; }
+.gw .numbers-page .camps__table th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; width: 34%; background: var(--gw-bg-pane); }
+.gw .numbers-page .camps__table :is(tbody:not(.camps__ads), tfoot) tr > * { border-top: 0.5px solid var(--gw-border-2); }
+.gw .numbers-page .camps__table tfoot tr > * { font-weight: var(--gw-fw-semibold); }
+.gw .numbers-page .camps__table thead th { padding-block: 0; vertical-align: middle; }
+.gw .numbers-page .camps__sort { position: relative; display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0; border: 0; background: none; font: inherit; color: var(--gw-text-3); cursor: pointer; }
+.gw .numbers-page .camps__table th:not(:first-child) .camps__sort { flex-direction: row-reverse; }
+.gw .numbers-page .camps__table th[aria-sort] .camps__sort { color: var(--gw-text-1); }
+.gw .numbers-page :is(.camps__sort, .camps__open) .gw-icon { flex: none; width: 14px; height: 14px; }
+.gw .numbers-page .camps__way { opacity: 0; }
+.gw .numbers-page .camps__way.is-on { opacity: 1; }
+.gw .numbers-page .camps__way.is-up { transform: rotate(180deg); }
+.gw .numbers-page .camps__open { position: relative; display: flex; align-items: flex-start; justify-content: flex-start; gap: 6px; width: 100%; min-height: 0; padding: 0; border: 0; background: none; font: inherit; text-align: start; color: var(--gw-text-1); cursor: pointer; }
+.gw .numbers-page .camps__open .gw-icon { margin-top: 3px; color: var(--gw-text-3); }
+.gw .numbers-page .camps__open[aria-expanded="false"] .gw-icon { transform: rotate(-90deg); }
+@media (hover: hover) { .gw .numbers-page .camps__sort:hover { color: var(--gw-text-1); } .gw .numbers-page .camps__sort:hover .camps__way:not(.is-on) { opacity: 0.6; } .gw .numbers-page .camps__open:hover bdi { text-decoration: underline; text-underline-offset: 3px; } }
+.gw .numbers-page :is(.camps__open, .camps__name) bdi { display: inline-block; min-width: 0; overflow-wrap: anywhere; vertical-align: top; }
+.gw .numbers-page .camps__name { display: block; padding-inline-start: 20px; color: var(--gw-text-1); }
+.gw .numbers-page .camps__name--own { color: var(--gw-text-2); }
+.gw .numbers-page .camps__sum { display: block; color: var(--gw-text-1); }
+.gw .numbers-page .camps__unit { font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
+.gw .numbers-page .camps__none { font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
+.gw .numbers-page .camps__table .camps__lacks { padding-inline-start: var(--s6); text-align: start; }
+.gw .numbers-page .camps__ads .camps__name { padding-inline-start: 40px; color: var(--gw-text-2); }
+.gw .numbers-page .camps__ads :is(th, td) { padding-block: 4px; }
+.gw .numbers-page .camps__ads .camps__line { padding: 4px 0 var(--s3); font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+/* A line as wide as what is in sight of the table, so it wraps there and stays as the table is scrolled. */
+.gw .numbers-page .camps__line > div { position: sticky; inset-inline-start: 0; box-sizing: border-box; width: 100cqi; padding-inline: calc(var(--s2) + 40px) var(--s2); }
+.gw .numbers-page .camps__notes { margin-top: var(--s4); font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-3); }
+.gw .numbers-page :is(.camps__notes, .camps__line) p { margin: 0; }
+.gw .numbers-page .camps__note { margin: 0 0 var(--s3); font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw .numbers-page .camps .link-btn { position: relative; padding-inline: 0; font-size: inherit; color: var(--gw-text-1); }
+.gw .numbers-page .camps .camps__all { margin-top: var(--s3); font-size: var(--gw-fs-sm); }
 .gw .numbers-page .dash-empty { justify-items: center; gap: 6px; }
 .gw .numbers-page .dash-empty .btn { margin-top: var(--s2); }
 
@@ -112,7 +187,7 @@
 
 @media (max-width: 1279px) { .gw .numbers-page .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1023px) {
-  .gw .numbers-page .dash-row { grid-template-columns: minmax(0, 1fr); }
+  .gw .numbers-page :is(.dash-row, .charts) { grid-template-columns: minmax(0, 1fr); }
   .gw .numbers-page .dash__inner { padding-inline: var(--s5); }
 }
 @media (max-width: 767px) {
@@ -126,7 +201,17 @@
   .gw.ad-dlg :is(.rule-own .set-input, .modal__foot .btn) { min-height: 44px; }
   .gw.ad-dlg .rule-guide { display: inline-flex; align-items: center; min-height: 44px; }
   .gw .numbers-page .kpi__rule summary::before { content: ""; position: absolute; inset: -14px 0; }
+  .gw .numbers-page :is(.chart .link-btn, .chart-table summary)::before { content: ""; position: absolute; inset: -14px -4px; }
   .gw .numbers-page .kpi__acts .link-btn::before { content: ""; position: absolute; inset: -14px -4px; }
+  .gw .numbers-page .camps__table th:first-child { width: auto; min-width: 136px; max-width: 160px; }
+  .gw .numbers-page .camps__sort { min-height: 44px; }
+  /* What Odoo lacks whole stays in sight beside the name as the table is scrolled. */
+  .gw .numbers-page .camps__lacks .camps__none { position: sticky; inset-inline-start: 168px; display: inline-block; }
+  .gw .numbers-page .camps__open::before { content: ""; position: absolute; inset: -13px 0; }
+  .gw .numbers-page .camps .link-btn::before { content: ""; position: absolute; inset: -14px -4px; }
+  .gw .numbers-page .camps__name { padding-inline-start: 0; }
+  .gw .numbers-page .camps__ads .camps__name { padding-inline-start: 20px; }
+  .gw .numbers-page .camps__line > div { padding-inline-start: calc(var(--s2) + 20px); }
   .gw .numbers-page .panel__h .agents-link { position: relative; }
   .gw .numbers-page .panel__h .agents-link::before { content: ""; position: absolute; inset: -11px 0; }
   .gw .numbers-page .dash-empty .btn { position: relative; }

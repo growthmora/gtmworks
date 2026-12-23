@@ -9,6 +9,7 @@ import { clientIdOf, outsideAssistantName, publicOrigin, assistantMarkName } fro
 import { conversationMessagesPage } from '@/lib/conversation-messages';
 import { personConversations } from '@/lib/conversation-list';
 import { sendToEngine, type EngineSend } from '@/lib/conversation-send';
+import { bringBack } from '@/lib/conversation-session-marks';
 import { recordTeamChatWriter, sendTeamChat, teamChatPage } from '@/lib/team-chat';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { readAgentAbouts } from '@/lib/agent-about.mjs';
@@ -115,6 +116,8 @@ async function handle(request: NextRequest) {
   if (!via) return failure(assistantUnread);
   const assistant = assistantMarkName(via);
   const sent = await sendToEngine(signer.db, service(), { company: found.company_id, person: signer.person, conversation, agent: picked, message, sendKey: randomUUID(), via: assistant });
+  // Writing in an archived Conversation brings it back (#4217), as the person's own message does.
+  if (sent.state === 'started') void bringBack(signer.db, found.company_id, conversation, signer.person);
   return sent.state === 'started' ? text({ conversation, ...(sent.run ? { run: sent.run } : {}), queued: sent.queued }) : refused(sent);
  });
  server.registerTool('list_conversations', {

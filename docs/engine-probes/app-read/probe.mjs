@@ -54,7 +54,16 @@ await main(async () => {
  expect('the spend of both periods', [spent.state, spent.current.spend, spent.previous.spend], ['read', [{ currency: 'EGP', value: '1234.56' }], [{ currency: 'EGP', value: '1234.56' }]]);
  const same = await ads('ad-spend', 'alpha', { days: 7 });
  expect('asked again it is the kept reading', [same.current.at === spent.current.at, tools().length - from2], [true, 4]);
+ // The campaigns and one's ads (#4200), beside the same spend.
+ const campaigns = await ads('ad-campaigns', 'alpha', { days: 7 });
+ expect('every page of the campaigns, the archived one too, and what they leave out', [campaigns.rows.length, campaigns.rows.filter(row => row.spend[0].value !== '0'), campaigns.other],
+  [31, [{ campaign: 'حملة الشتاء', spend: [{ currency: 'EGP', value: '1000' }] }, { campaign: 'Archived', spend: [{ currency: 'EGP', value: '200' }] }], [{ currency: 'EGP', value: '34.56' }]]);
+ const opened = await ads('ad-campaigns/ads', 'alpha', { days: 7, campaign: 'حملة الشتاء' });
+ expect('the ads of a campaign', [opened.ads.map(ad => [ad.name, ad.value]), opened.other], [[['فيديو 1', '900'], ['Static', '100']], []]);
  expect('the App\'s write tool was never called', tools().includes('ads_update_entity'), false);
+ const { spend: { at: chartsAt, ...drawn } } = await ads('ad-spend/charts', 'alpha', { days: 7 });
+ expect('by day and by channel (#4201), a hair short of the total', [drawn, chartsAt === (await ads('ad-spend', 'alpha', { days: 7 })).current.at], [{ state: 'read',
+  series: [{ unit: 'EGP', total: '1234.56', days: ['1000', '0', '0', '234.56', '0', '0', '0'], channels: [{ name: 'facebook', value: '1234.5' }, { name: null, value: '0.06' }] }], zones: ['America/Los_Angeles'] }, true]);
  expect('another Company', await ads('ad-spend', 'beta', { days: 7 }), { state: 'no_app' });
  expect('the route with no key', (await api('/gtmworks/ad-spend', { method: 'POST', key: '', body: {} })).status, 401);
  // The leads, sales and revenue (#4199, gtmworks-plugin/sales.py) on the same listener, over a stand-in of mcp-server-odoo.
@@ -65,7 +74,13 @@ await main(async () => {
  expect('Odoo\'s own totals, one amount a currency', [sales, sold.current.leads.count], [{ state: 'read', count: 253, revenue: [{ currency: 'EGP', value: '2525.0' }, { currency: 'USD', value: '22.5' }] }, 130]);
  const from3 = odooTools().length;
  expect('asked again it is the kept reading', [(await ads('sales', 'alpha', { days: 7 })).current.sales.at === soldAt, odooTools().length - from3], [true, 0]);
+ const parted = await ads('sales/campaigns', 'alpha', { days: 7 });
+ expect('the sales and leads by campaign, those with none apart', [parted.sales.rows, parted.leads.rows, parted.known.names], [
+  [{ campaign: 'حملة الشتاء', count: 50, revenue: [{ currency: 'EGP', value: '505.0' }] }, { campaign: null, count: 203, revenue: [{ currency: 'EGP', value: '2020.0' }, { currency: 'USD', value: '22.5' }] }],
+  [{ campaign: 'حملة الشتاء', count: 30 }, { campaign: null, count: 100 }], ['حملة الشتاء']]);
  const filter = '[["state", "=", "sale"]]';
+ const parts = await ads('sales/charts', 'alpha', { days: 7 });
+ expect('the sales by day and by channel (#4201)', parts.sales.series, [{ unit: null, total: 253, days: [0, 0, 250, 0, 0, 0, 3], channels: [{ name: 'Spring page', value: 250 }, { name: null, value: 3 }] }]);
  expect('a rule Odoo refuses, with its reason', await ads('sales/rule', 'alpha', { sales: { filter: '[["wrong", "=", 1]]', date: 'date_order' }, leads: null }), { state: 'refused', part: 'sales', why: 'odoo', said: 'Invalid field \'sale.order.wrong\' in request' });
  expect('none of it is kept', (await ads('sales', 'alpha', { days: 7 })).rule, { sales: null, leads: null });
  expect('a rule Odoo takes, with what it counts', await ads('sales/rule', 'alpha', { sales: { filter, date: 'date_order' }, leads: null }), { state: 'saved', days: 30, sales: 253, leads: 130 });

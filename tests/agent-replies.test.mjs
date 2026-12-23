@@ -38,9 +38,17 @@ test('the reply to an Agent\'s message starts one Run in its team chat, and no s
   assert.equal(woken.length,1);
   assert.equal(woken[0].profile,alpha);
   assert.equal(woken[0].sessionId,chat,'the Run is in the asking Agent\'s own team chat');
-  // The same reply, asked again before the Run has started, and after it ran: no second Run.
+  // The same reply, asked again before the Run has started: no second Run.
   assert.deepEqual(await wakeAgentReplies(database,{seen}),{woken:0});
+  // An Agent whose store was not written since is not read again: the pass is told so, and gets no list.
   await until(()=>!!woken[0].liveDone);
+  await wakeAgentReplies(database,{seen});
+  const listed=[...seen].filter(([key])=>key.startsWith('list ')).length;
+  assert.equal(listed,2,'both Agents\' lists are settled');
+  const from=fake.settings.managementRequests.length;
+  assert.deepEqual(await wakeAgentReplies(database,{seen}),{woken:0});
+  assert.deepEqual(fake.settings.managementRequests.slice(from).map(request=>String(request.path).split('&mark=').length),[2,2],'one ask an Agent, each naming what it saw last');
+  // And asked again after it ran: none.
   assert.deepEqual(await wakeAgentReplies(database,{seen:new Map()}),{woken:0},'a worker started afresh finds the reply answered');
   assert.equal(fake.settings.runs.length,before+1);
   // Beta's own chat holds the message and its reply, and nothing woke Beta again: its newest message is its reply.

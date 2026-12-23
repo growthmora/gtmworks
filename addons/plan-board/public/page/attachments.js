@@ -28,7 +28,7 @@ const inViewer = attachment => attachment.file && (isImage(attachment) || attach
 const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
 const sizeWords = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 /** A file sent to the card: attached, or with `cover` made its cover. Refused at once when it is too large or, for a cover or a sticker, no image. */
-export function upload(card, file, { cover = false } = {}) {
+function upload(card, file, { cover = false } = {}) {
   if (file.size > largestFile) { notice(t('fileTooLarge', file.name)); return; }
   if (cover && !imageTypes.includes(file.type)) { notice(t('notImage')); return; }
   const sending = attaching.get(card.id) ?? [];
@@ -43,6 +43,12 @@ export function upload(card, file, { cover = false } = {}) {
       if (made) say(''); else notice(t('uploadFailed', one.name));
       drawCard();
     });
+}
+/** Files chosen, dropped or pasted together, sent one after another; those too large are named together, after the rest are said on their way (#4281). */
+export function uploadAll(card, files) {
+  const large = [...files].filter(file => file.size > largestFile);
+  for (const file of files) if (!large.includes(file)) upload(card, file);
+  if (large.length) notice(large.length === 1 ? t('fileTooLarge', large[0].name) : t('filesTooLarge', large.map(file => file.name).join(', ')));
 }
 /** A file picker that sends what is chosen. */
 function picker(label, focus, chosen, accept) {
@@ -156,7 +162,7 @@ export function drawAttachPopover(card, shell) {
   };
   for (const field of [address, text]) field.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); insert(); } });
   return shell(t('attachTitle'),
-    picker(t('chooseFile'), 'choose-file', files => { held.popover = null; for (const file of files) upload(card, file); }),
+    picker(t('chooseFile'), 'choose-file', files => { held.popover = null; uploadAll(card, files); }),
     el('p', { class: 'hint', text: t('dropHint') }),
     el('label', { class: 'field' }, t('linkAddress'), address),
     el('label', { class: 'field' }, t('linkDisplay'), text),

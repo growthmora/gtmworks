@@ -54,16 +54,16 @@ export const renameConversation=withActionLog('renameConversation',async functio
 // Deleting one of the person's own Conversations (#1261): the Engine's session first, then gtmworks's row, with what
 // waits on it and one Activity log row (lib/conversation-session-marks.ts, deleteConversation). The page names each
 // answer that is not `done`: `busy` a Run still open in it, `kept` one the switched-off record still names, `down` an
-// Engine that did not answer, `half` a session the Engine deleted whose row stayed (deleting again removes it); a
-// Conversation that is not theirs is `refused`, as anything else is.
-export const deleteConversation=withActionLog('deleteConversation',async function deleteConversation(company:string,chat:string):Promise<{state:'done'}|{state:'busy'|'kept'|'down'|'half'|'refused'}> {
+// Engine that did not answer, `half` a session the Engine deleted whose row stayed (deleting again removes it),
+// `gone` one they have no more (#4217: an earlier press whose answer was lost, or another tab, deleted it); anything else is `refused`.
+export const deleteConversation=withActionLog('deleteConversation',async function deleteConversation(company:string,chat:string):Promise<{state:'done'|'gone'}|{state:'busy'|'kept'|'down'|'half'|'refused'}> {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user||!isUuid(chat)||!await actionAllowed(db,'deleteConversation',company,undefined,user.id)) return {state:'refused'};
  const {deleteConversation:remove}=await import('@/lib/conversation-session-marks');
  const answer=await remove(db,company,chat,user.id).catch(()=>'unreachable' as const);
  if(answer==='deleted') return {state:'done'};
  if(answer==='failed') { logActionFailure('deleteConversation',new Error('the Engine deleted the session; the row was not removed')); return {state:'half'}; }
- return answer==='busy'||answer==='kept'?{state:answer}:answer==='unreachable'?{state:'down'}:{state:'refused'};
+ return answer==='busy'||answer==='kept'||answer==='gone'?{state:answer}:answer==='unreachable'?{state:'down'}:{state:'refused'};
 });
 
 // A person's pin and unread mark on their own Conversations (#1479, B79, B80), kept on their rows: `pin` puts them in

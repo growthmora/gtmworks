@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import types
+from zoneinfo import ZoneInfo
 
 server = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 asked = 0
@@ -44,7 +45,7 @@ package = types.ModuleType("gtmworks_plugin")
 package.__path__ = [sys.argv[2]]
 sys.modules["gtmworks_plugin"] = package
 sales = importlib.import_module("gtmworks_plugin.sales")
-company = lambda: sales.Company("co-a", ["co-a"], lambda profile: contextlib.nullcontext(), call, now=lambda: datetime.datetime.now(datetime.timezone.utc))  # noqa: E731
+company = lambda zone=datetime.timezone.utc: sales.Company("co-a", ["co-a"], lambda profile: contextlib.nullcontext(), call, now=lambda: datetime.datetime.now(zone))  # noqa: E731
 
 
 def expect(what, got, want):
@@ -58,6 +59,12 @@ def figures():
     return [[read[name]["sales"].get("count"), read[name]["sales"].get("revenue"), read[name]["leads"].get("count")] for name in ("current", "previous")]
 
 
+def charts(zone):
+    """The sales and leads by day, oldest first, and by channel (#4201)."""
+    read = company(zone).charts(7)
+    return [[read[part]["series"][0]["days"], [[one["name"], one["value"]] for one in read[part]["series"][0]["channels"]]] for part in ("sales", "leads")]
+
+
 def sums(**all):
     return [{"currency": currency, "value": value} for currency, value in all.items()]
 
@@ -65,9 +72,20 @@ def sums(**all):
 rpc("initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "probe", "version": "1"}})
 rpc("notifications/initialized", {}, answered=False)
 expect("confirmed orders and every lead, both periods", figures(), [[253, sorted(sums(EGP="2525.0", USD="22.5"), key=lambda one: one["currency"]), 130], [40, sums(EGP="200.0"), 0]])
+came = [["Spring page", 250], [None, 3]], [[None, 80], ["Spring page", 50]]
+expect("by day and by channel, days cut in Cairo: a second before midnight is the day before", charts(ZoneInfo("Africa/Cairo")),
+       [[[0, 0, 0, 1, 252, 0, 0], came[0]], [[0, 0, 0, 0, 130, 0, 0], came[1]]])
+expect("the same with each day asked by itself, for a clock that names no zone", charts(datetime.timezone(ZoneInfo("Africa/Cairo").utcoffset(datetime.datetime.now()))),
+       [[[0, 0, 0, 1, 252, 0, 0], came[0]], [[0, 0, 0, 0, 130, 0, 0], came[1]]])
+by_campaign = company().campaigns(7)
+amounts = lambda rows: {row["campaign"]: [row["count"], *sorted(f"{one['value']} {one['currency']}" for one in row.get("revenue", []))] for row in rows}  # noqa: E731
+expect("the orders by campaign, two of one name together", amounts(by_campaign["sales"]["rows"]), {"حملة الشتاء – خصم 20%": [23, "202.0 EGP", "22.5 USD"], "Summer": [15, "151.5 EGP"], None: [215, "2171.5 EGP"]})
+expect("the leads by campaign, one archived since included", amounts(by_campaign["leads"]["rows"]), {"حملة الشتاء – خصم 20%": [30], "Gone": [5], None: [95]})
+expect("every campaign Odoo knows, by the name it shows", sorted(by_campaign["known"]["names"]), ["Gone", "Quiet", "Summer", "حملة الشتاء – خصم 20%"])
 wholly = {"filter": '[["invoice_status", "=", "invoiced"], ["invoice_ids.move_type", "=", "out_invoice"], ["invoice_ids.payment_state", "in", ["paid", "in_payment"]], ["invoice_ids", "not any", [["state", "=", "posted"], ["payment_state", "not in", ["paid", "in_payment"]]]]]', "date": "invoice_ids.matched_payment_ids.date"}
 expect("orders invoiced and paid in full, on their first payment's day, none half paid", company().save(wholly, {"filter": '[["type", "=", "opportunity"]]'}), {"state": "saved", "days": 30, "sales": 2, "leads": 65})
 expect("one paid in two parts is one sale, in the first part's period", figures(), [[1, sums(EGP="1000.0"), 65], [1, sums(EGP="500.0"), 0]])
+expect("by the day of the first payment", charts(ZoneInfo("Africa/Cairo"))[0], [[0, 0, 0, 1, 0, 0, 0], [[None, 1]]])
 order = '[["state", "=", "sale"]]'
 one = '[["state", "=", "sale"], ["company_id.name", "=", "My Company"]]'
 expect("one legal company's", company().save({"filter": one, "date": "date_order"}, {"filter": '[["company_id.name", "=", "Another"]]'}), {"state": "saved", "days": 30, "sales": 293, "leads": 0})
