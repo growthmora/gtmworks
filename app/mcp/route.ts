@@ -172,7 +172,9 @@ async function handle(request: NextRequest) {
   const page = await teamChatPage(signer.db, { company: place.id, agent: picked, offset: offset ?? 0 }).catch(() => null);
   if (!page || page.state === 'failed' || page.state === 'unread') return failure('The Team chat could not be read. The agent engine may be unreachable; try again.');
   if (page.state === 'missing') return failure(agentNotPicked);
-  return text({ agent: page.agent, messages: page.record.messages, writing: page.writing, more: page.more, nextOffset: page.nextOffset });
+  // The Steps above a reply are the screen's (#4530): the assistant is told what was written.
+  const messages = page.record.messages.map(({ steps: _steps, ...message }) => message);
+  return text({ agent: page.agent, messages, writing: page.writing, more: page.more, nextOffset: page.nextOffset });
  });
  server.registerTool('send_team_chat', {
   description: 'Write in an Agent\'s Team chat under this person\'s name, marked as sent from this Outside assistant. Every Member who may see the Agent reads it. Answers the Run the Agent starts; read_team_chat shows its reply once it lands.',

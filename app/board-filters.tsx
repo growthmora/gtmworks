@@ -118,8 +118,8 @@ export function BoardFilters({cards,lines,filter,onFilter,onClear,cleared}:{card
 }
 
 /** On a phone the board's tools are one row (#1780; design-reference-card: #bf-all, popHTML 'bf-all'): the Agent and
-    Business line filters, Archived, "Lanes by profile", Refresh and, for a Member who may write,
-    "Nudge dispatcher" are one Filter menu, which counts what is on. While the archived Tasks are shown, it offers only
+    Business line filters, Archived, "Running by Agent", Refresh and, for a Member who may write,
+    "Start ready tasks" are one Filter menu, which counts what is on. While the archived Tasks are shown, it offers only
     Archived, as the board's own tools do. */
 export function BoardFilterMenu({cards,lines,filter,onFilter,archived,lanes,refresh,nudge,orchestrate,onClear,cleared,button}:{cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter,onFilter:(next:BoardFilter)=>void,
  archived:{on:boolean,count:number|null,toggle:()=>void},lanes:{on:boolean,toggle:()=>void},refresh:()=>void,nudge?:()=>void,orchestrate?:()=>void,onClear:()=>void,cleared:boolean,button?:RefObject<HTMLButtonElement|null>}) {

@@ -9,7 +9,7 @@ import { whileCards } from '../lib/engine/board.mjs';
 // Spec #2118 (#2160): a Member who may write acts on several Tasks at once, as the Engine's own bulk bar does. Each act is the
 // Engine's own bulk route, asked once for the whole selection (`POST /tasks/bulk`), read through the Engine handle on the
 // wire fake as the reader may see the board: a status the Engine's manual allow-list takes (the same refusal a single Task
-// gets, and its own refusal of a Task waiting for an open one), a priority, an Agent (with "Reclaim first" for one at work),
+// gets, and its own refusal of a Task waiting for an open one), a priority, an Agent (with "Stop running work first" for one at work),
 // and an archive. A Task another Member's Agent works on, hidden from the reader, is left. Each Task that changed gets one
 // line under the person's name. The Engine's delete is never asked.
 const company='10000000-0000-0000-0000-000000000001';
@@ -100,7 +100,7 @@ test('a Task waiting for an open one is not done, and the Engine\'s own refusal 
  } finally { await fake.close(); }
 });
 
-test('a priority and an Agent are each one bulk call, "Reclaim first" stops a Task at work before it changes hands, and a Task at work is refused without it', async () => {
+test('a priority and an Agent are each one bulk call, "Stop running work first" stops a Task at work before it changes hands, and a Task at work is refused without it', async () => {
  const fake=await engineServing(company);
  try {
   const kanban=fake.settings.kanban;
@@ -117,7 +117,7 @@ test('a priority and an Agent are each one bulk call, "Reclaim first" stops a Ta
   assert.deepEqual(comments(fake,b).at(-1),'Omar Abdo: Given to Ads by Omar Abdo');
   assert.equal(kanban.ticks,1);
   kanban.dispatch();
-  // Both are at work now: without "Reclaim first" the Engine refuses to hand them over and they stay with Ads.
+  // Both are at work now: without "Stop running work first" the Engine refuses to hand them over and they stay with Ads.
   const refused=await act([a,b],{assignee:`agent:${lead}`});
   assert.deepEqual(refused,{state:'done',changed:[],left:[{id:a,why:'busy'},{id:b,why:'busy'}],unnamed:[],unlogged:[]});
   assert.deepEqual([a,b].map(id=>kanban.tasks.find(task=>task.id===id).assignee),[profileOf(ads),profileOf(ads)]);

@@ -272,7 +272,7 @@ async function journey(page) {
  await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Triage','Todo','Scheduled','Ready','Running','Blocked','Review','Done']);
  const engineCard=page.locator('.col[data-column="running"]').getByRole('article',{name:/^Weekly report for the team/});
  await expect(engineCard).toBeVisible({timeout:15000});
- await expect(engineCard.getByRole('img',{name:'Working on it now'})).toBeVisible();
+ await expect(engineCard).toHaveAccessibleName(/Working on it now/);
  await screenshot(page,'board');
  step('the board reads the Engine: its Task "Weekly report for the team" is in Running, working now');
 

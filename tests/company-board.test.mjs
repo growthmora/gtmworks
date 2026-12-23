@@ -322,7 +322,7 @@ test('a Ready Task whose Agent was removed says it needs one, and one whose Agen
 });
 
 // #2156: a Task's face is the Engine's own read of it: its priority, its children done of all, the Tasks it is linked to,
-// its warnings, "Needs assignee", the border its age earns it, and its description, result and latest summary for search
+// its warnings, "Needs an Agent", the border its age earns it, and its description, result and latest summary for search
 // (#2941); each from the Engine's
 // answer, none kept in gtmworks.
 test('each Task carries what the Engine\'s own face shows: priority, progress, links, warnings, needs-assignee, stale border and description', async () => {
@@ -369,7 +369,7 @@ test('each Task carries what the Engine\'s own face shows: priority, progress, l
   assert.equal(shown[parent].stale,'amber');
   assert.equal(shown[loose].stale,'red');
   assert.equal(shown[fresh].stale,null);
-  // "Needs assignee": Ready with no Agent. A Task of an Agent, or one that is not Ready, never says it.
+  // "Needs an Agent": Ready with no Agent. A Task of an Agent, or one that is not Ready, never says it.
   assert.equal(shown[loose].needsAssignee,true);
   assert.equal(shown[fresh].needsAssignee,false);
   assert.equal(shown[two].needsAssignee,false);

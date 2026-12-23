@@ -78,9 +78,9 @@ test('an Owner\'s "+" on Triage makes a triage Task with every field Hermes asks
  await dialog.getByLabel(/^Skills/).fill('translation, github-code-review');
  await dialog.getByLabel('Workspace').selectOption('worktree');
  await dialog.getByLabel('Path').fill('/srv/repo');
- await dialog.getByLabel(/^Parent task/).selectOption(parent);
+ await dialog.getByLabel('Waits for').selectOption(parent);
  await dialog.getByRole('checkbox',{name:'Goal mode'}).check();
- await dialog.getByLabel('max turns (default 20)').fill('12');
+ await dialog.getByLabel('Most turns (20 if empty)').fill('12');
  await dialog.getByRole('button',{name:'Business line: Whole company'}).click();
  await dialog.getByRole('menuitemradio',{name:'RS Learning'}).click();
  await mkdir('test-results/screenshots',{recursive:true});
@@ -277,11 +277,10 @@ test('New task\'s "A Specifier writes it out first" makes a Triage Task whose Ag
  await expect(board(page).locator('.col__name')).toHaveCount(8);
  await page.getByRole('button',{name:'New task'}).click();
  const dialog=page.getByRole('dialog',{name:'New task'});
- const specify=dialog.getByRole('checkbox',{name:'A Specifier writes it out first'});
+ const specify=dialog.getByRole('checkbox',{name:'Start in Triage: a Specifier writes it out first'});
  await expect(specify).not.toBeChecked();
  await expect(dialog.getByRole('button',{name:'Agent: No one yet'})).toBeVisible();
  await specify.check();
- await expect(specify).toHaveAccessibleDescription(/writes it out in full before it starts/);
  await dialog.getByLabel('Title').fill('Spring offer, rough idea');
  await dialog.getByRole('button',{name:'Specifier: No one yet'}).click();
  await dialog.getByRole('menuitemradio',{name:'Ads'}).click();

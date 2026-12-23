@@ -6,7 +6,7 @@ promise; a Card of an Agent hidden from the reader is left out, one given to a p
 promise; Waiting on you lists the newest first and Done the newest finished first; an Engine that does not answer reads unreachable, one that refuses its key refused, and a Company with no Engine, or a reader the database answers nothing for, noEngine.
 promise: Each Card is read under its Business line, Whole Company or a name that is not a line, from its Engine tenant and the Company's business-lines Skill, and the answer carries every line, one no Card holds too and one made since the last read, with no description and no name only hidden Cards hold; a Company with no lines, made or not, reads no line on any Card (#1158).
 promise: The Agents a reader sees are read once by profile, with the test of a Company profile whose Agent is hidden from them, which the board, the archived list and the Card window share (#905).
-promise: Each Task carries what the Engine's own face shows (#2156): its priority, children done of all, links, warnings, "Needs assignee", the border its age earns it and its description.
+promise: Each Task carries what the Engine's own face shows (#2156): its priority, children done of all, links, warnings, "Needs an Agent", the border its age earns it and its description.
 promise: The week read carries when the Engine stopped each stopped Task (its latest blocked/gave_up/crashed event or Run end, never its warning) and the Tasks finished this week that a person has since archived, live and archived membership from one Engine answer, and a read that does not show the week pays for neither (#3339).
 runtime: 0.3 s
 also guarded by: kanban-face.spec.ts (the face and toolbar)
