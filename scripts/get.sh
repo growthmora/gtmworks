@@ -1251,7 +1251,13 @@ op_backup() {
 # the line to install.sh, which owns the Engine helpers and the Company scripts. install.sh's own lock serializes it with
 # an install or update on this machine. The ownership check of `gtmworks backup` comes first, as it is a check only: one
 # machine runs one install, so a command from another folder stops before it changes anything (#378, C5).
-op_company() { check_prerequisites; in_install; check_project_owner; run_installer company "$@"; }
+# A Company's Engine key and limits live in files a restore replaces and no dump holds, so one added or changed since a
+# waiting update's backup ends the use of that backup (#4451, kept_backup).
+op_company() {
+  check_prerequisites; in_install; check_project_owner
+  case "${1:-}" in add|limits) rm -f "$waiting_record";; esac
+  run_installer company "$@"
+}
 # `gtmworks install-owner --email <email>` (#2685, vault gtmworks decision 0179): the install's ownership handed to another
 # Administrator, from the server only, as the Company commands are: install.sh owns the script that runs it.
 op_install_owner() { check_prerequisites; in_install; check_project_owner; run_installer install-owner --email "$email"; }
@@ -2293,6 +2299,7 @@ put_back() {
   if grep -q '^Using the backup an earlier try took' "$log"; then
     taken=$(moment "$kept_since")
     written=$dir/backups/written-since-backup-$(date -u +%Y%m%dT%H%M%SZ)
+    ran=$(docker ps -q --filter 'name=^gtmworks-') || ran=
     if ! save_written "$written" >> "$log" 2>&1; then
       tell "The new version did not come up healthy, and what was written since the backup taken at $taken could not be saved (see $log), so that backup was not put back: the data stays as it is. To finish the update, run gtmworks install. To go back to gtmworks $back instead, and lose what people and Agents wrote since $taken: gtmworks restore $(quote "$archive") --version $back --no-backup" >&2
       return 1
@@ -2301,15 +2308,17 @@ put_back() {
   data_before=$(data_created) || data_before=
   if sh "$dir/gtmworks.sh" --command --dir "$dir" restore "$archive" --version "$back" --yes --no-backup >> "$log" 2>&1; then
     if [ -z "$written" ]; then say "The new version did not come up healthy: gtmworks $back is back, with the data from before the update."
-    else tell "The new version did not come up healthy: gtmworks $back is back, with the data of the backup taken at $taken. What people and Agents wrote since then is not in it: it is saved in $written (the database in database.dump, the files in files.tgz). Remove that folder once nobody needs it."; fi
+    else tell "The new version did not come up healthy: gtmworks $back is back, with the data of the backup taken at $taken. What people and Agents wrote since then is not in it: it is saved in $written, the database as it was right before the update in database.dump and the files in files.tgz. What went into the database while the update ran is in neither. Remove that folder once nobody needs it."; fi
     return 0
   fi
   say "The new version did not come up healthy, and putting gtmworks $back back did not finish: run gtmworks install." >&2
   if [ -n "$written" ]; then
     tell "What people and Agents wrote since the backup taken at $taken is saved in $written." >&2
-    # Saving it stopped the database. A restore that stopped before it replaced anything leaves it so, and the failure
-    # is recorded there.
-    if [ -n "$data_before" ] && [ "$(data_created)" = "$data_before" ] && compose start db >> "$log" 2>&1; then
+    # Saving it stopped everything. A restore that stopped before it replaced anything leaves it so: what ran starts
+    # again, and the failure is recorded in the database.
+    if [ -n "$data_before" ] && [ "$(data_created)" = "$data_before" ]; then
+      compose start >> "$log" 2>&1 || true
+      for one in $ran; do docker start "$one" >> "$log" 2>&1 || true; done
       tries=30
       until updates read > /dev/null 2>&1 || [ "$tries" -eq 0 ]; do tries=$((tries-1)); sleep 1; done
     fi

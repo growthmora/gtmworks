@@ -3423,7 +3423,7 @@ grep -F 'broken_release_probe' .gtmworks-updater.log > /dev/null || fail 'the br
 [[ $(cat .install-release) == "$next" && $(cat .gtmworks-version) == v0.0.1 && $(state) == 'failed v0.0.1' ]] || fail 'the updater put v0.0.1 back from the kept backup'
 [[ $(db -c "select to_regclass('gtmworks_install.written_since') is null and to_regclass('gtmworks_install.broken_release_probe') is null") == t ]] || fail 'the data of the kept backup is back'
 if docker exec gtmworks-sandbox-first test -e /work/written-since.md; then fail 'the work folder of the kept backup is back'; fi
-written_since=$(sed -n 's/^The new version did not come up healthy: gtmworks v0\.0\.1 is back, with the data of the backup taken at .* it is saved in \([^ ]*\) (.*/\1/p' .gtmworks-updater.log)
+written_since=$(sed -n 's/^The new version did not come up healthy: gtmworks v0\.0\.1 is back, with the data of the backup taken at .* it is saved in \([^ ]*\), the database .*/\1/p' .gtmworks-updater.log)
 [[ $written_since == "$dir"/backups/written-since-backup-* && $(stat -c %a "$written_since") == 700 ]] || fail 'the log says where what was written since the backup is'
 compose exec -T db pg_restore --data-only -f - < "$written_since/database.dump" | grep -Fx 'a row written after the backup' || fail 'the saved database holds the row'
 [[ $(tar -xzOf "$written_since/files.tgz" work/first/written-since.md) == 'a file written after the backup' ]] || fail 'the saved files hold the file'

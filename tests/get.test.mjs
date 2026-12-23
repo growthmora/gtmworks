@@ -3006,7 +3006,7 @@ test('an automatic update that waits for the install lock after its backup keeps
  assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
 });
 
-test('a kept backup is not used once a restore replaced the data it was taken on', t => {
+test('a kept backup is not used once a restore replaced the data, or a Company was added', t => {
  const {m,next}=waited(t);
  // A plain restore keeps the data volume, so only the restore itself can say the data is another.
  const byHand=join(m.dir,'backups/by-hand.tgz');
@@ -3015,6 +3015,14 @@ test('a kept backup is not used once a restore replaced the data it was taken on
  m.clear();
  ok(next());
  assert.deepEqual(m.steps(),['backup','update']);
+ // A Company added since: its Engine's key is in a file the restore would replace.
+ const added=waited(t);
+ ok(added.m.gtmworks(['company','list']));
+ assert.ok(existsSync(join(added.m.dir,'.gtmworks-deferred-backup')),'reading the Companies changes nothing');
+ ok(added.m.gtmworks(['company','add','--name','Acme']));
+ added.m.clear();
+ ok(added.next());
+ assert.deepEqual(added.m.steps(),['backup','update']);
 });
 test('Update now and gtmworks update take their own backup when an automatic update kept one', t => {
  const asked=waited(t);
@@ -3047,7 +3055,7 @@ test('an update put back from a kept backup first saves what was written since t
  assert.equal(statSync(folder).mode&0o777,0o700);
  assert.equal(statSync(join(folder,'database.dump')).mode&0o777,0o600);
  // The log and the run both say what the running install does not hold, and where it is.
- const said=`The new version did not come up healthy: gtmworks v1.2.3 is back, with the data of the backup taken at ${utc(takenAt)}. What people and Agents wrote since then is not in it: it is saved in ${folder} (the database in database.dump, the files in files.tgz).`;
+ const said=`The new version did not come up healthy: gtmworks v1.2.3 is back, with the data of the backup taken at ${utc(takenAt)}. What people and Agents wrote since then is not in it: it is saved in ${folder}, the database as it was right before the update in database.dump and the files in files.tgz. What went into the database while the update ran is in neither.`;
  assert.ok(failed.stdout.includes(said),failed.stdout);
  assert.ok(m.file('.gtmworks-updater.log').includes(said));
  assert.equal(existsSync(join(m.dir,'backups/database-before-update.dump')),false,'moved, not copied');
@@ -3080,6 +3088,8 @@ test('a kept backup whose put-back does not finish still says where what was wri
  assert.equal(failed.status,1);
  assert.deepEqual(m.outcomes(),['install unconfirmed ']);
  assert.match(failed.stderr,/putting gtmworks v1\.2\.3 back did not finish: run gtmworks install\./);
+ // The restore replaced nothing, so what saving the files stopped runs again.
+ assert.match(m.docker().slice(m.docker().lastIndexOf('ps -q --filter name=^gtmworks-')),/ start$/m);
  assert.ok(failed.stderr.includes(`is saved in ${join(m.dir,'backups',savedFolders(m)[0])}.`),failed.stderr);
 });
 test('an update that cannot save the database takes a full backup instead of using a kept one', t => {
