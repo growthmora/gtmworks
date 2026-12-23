@@ -151,6 +151,7 @@ export const load = () => {
     // Every write of this page is saved and in what was read.
     held.ownOnItsWay = 0;
     readTries = 0;
+    held.unsaved = false;
     if (behind) { behind = false; say(canChange ? '' : editRefusal()); }
     if (held.composer && !listOf(held.composer.list)) held.composer = null;
     draw();
@@ -171,8 +172,9 @@ export const load = () => {
       if (error.status === 403) canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
       return;
     }
-    // The board read last stays shown, and is read again.
-    if (held.board) notice(t('loadFailed'));
+    // The board read last stays shown, and is read again by itself, which is said once. A change that was not saved is what
+    // the person is told of, however often the read after it fails: the board shows it until that read is back (#4194).
+    if (held.board) { if (held.unsaved) notice(t('saveFailedAway')); else if (!behind) notice(t('boardBehind')); held.unsaved = false; }
     else canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
     behind = true;
     // Every change that came meanwhile was saved before the next read begins, which holds it.
@@ -218,6 +220,8 @@ Object.assign(held, { ownOnItsWay: 0 });
 // Writes the API never answered within their limit (#3166), whose change may still come on the socket after the board was
 // read again: a change of one of theirs is read again, never taken as one this page already drew (changes.js `drain`).
 Object.assign(held, { lost: 0 });
+// A write of this page was not saved, and the board has not been read since (#4194).
+Object.assign(held, { unsaved: false });
 /** The lists whose move is still waiting, and how many of their moves wait. */
 export const moving = new Map();
 /**
@@ -247,7 +251,7 @@ export const write = (method, path, body, { gone, headers, changes, answered, us
       return made;
     }
     // A refusal its caller answers itself (`answered`, #3421: a description saved over a newer one) is not said here.
-    catch (error) { if (error?.lost) held.lost++; if (!answered?.(error)) notice(gone && error?.status === 404 ? t(gone) : failedWith(error)); held.stale = true; return null; }
+    catch (error) { if (error?.lost) held.lost++; if (!answered?.(error)) { notice(gone && error?.status === 404 ? t(gone) : failedWith(error)); held.unsaved = true; } held.stale = true; return null; }
     finally { if (--held.waiting === 0 && held.stale) { held.stale = false; await load(); } }
   });
   held.writes = run.then(() => {}, () => {});
