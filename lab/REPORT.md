@@ -12,20 +12,21 @@ Cost runs as the request ordered it: work lost, then something untrue, then a pe
 | 2 | **A message on its way was lost when the page closed**, its files too: in no chat, in no box, nothing said. | Fixed, #4229 |
 | 3 | **The first message of a new chat was lost** by a press on anything in the sidebar, a reload or a closed tab. It was the only box that kept nothing. | Fixed, #4319 |
 | 4 | **An Agent's instructions were written over** when a second Administrator, or a second tab, saved from a page opened earlier. The first one's text was gone, with no copy. Its About was the same. | Fixed, #4315 |
-| 5 | **A new webhook replaced a live one** of the same name: the form using it stopped working, and nobody was told. | Fixed, #4244 |
-| 6 | **A command an Agent must never run was dropped** when a second Administrator, or a second tab, saved the list. The same for the sites it never opens. | Fixed, #4314 |
-| 7 | **Stop did nothing before a reply had begun.** The Agent went on to do the whole job, tools included. Archiving a chat and stopping an Agent had the same hole. | Fixed, #4211 |
-| 8 | **An Agent that could not start left "Thinking…" for good**, in every tab and after a reload, until the server restarted (its provider's sign-in was gone, for example). | Fixed, #4211 |
-| 9 | **A reply waiting for a limit's reset was thrown away** by a later message the Engine refused. A deleted chat's reply was still sent at the reset. | Fixed, #4234 |
-| 10 | **A queued message was stuck** after the network dropped as the reply before it ended: "1 queued" until a reload. | Fixed, #4212 |
-| 11 | **"The message was not sent" when it was**, in a Team chat, while everyone could see it. A Team chat that could no longer be read said the Agent was writing for as long as the page stayed open. | Fixed, #4230 |
-| 12 | **"Could not send the message" while the Agent was answering it**, in a private chat and a new one. | Fix in review, #4330 |
-| 13 | **An Agent's save that failed part way said nothing was saved.** Some of it was, and Cancel then showed text the Agent no longer had. Cancel also worked while Save was on its way. | Fixed, #4255 |
-| 14 | **Delete, archive, restore and rename said nothing changed when it had**, and Delete pressed again was refused for good. One failed read emptied All conversations with nothing to press. A command in an archived chat left it archived. | Fixed, #4254 |
-| 15 | **A page left open after signing out said nothing**, and a message sent from it answered "Conversation or agent not found". Any single failed read of a person's Role told them their Role could not write, and stopped a Team chat following its Agent until a reload. | Fixed, #4316 |
-| 16 | **The Agent got the same steer twice** when its answer was lost, and a queued message being steered was lost if the page closed. | Fixed, #4286 |
-| 17 | **Labels that could not be read looked like none**: a list filtered by one hid every chat, and a label whose answer was lost was made twice. A waiting list that could not be read counted as nothing waiting. | Fixed, #4264 |
-| 18 | **An Agent's tabs failed where nobody looked**: an upload that failed after its person opened another tab, a note that could never be saved after the Agent changed it, and Library, Routines and quick commands with nothing to press. A Routine whose answer was lost was made twice, and each run is paid. | Fixed, #4244 |
+| 5 | **An Agent's unsaved instructions were lost** when the tab was closed or reloaded: every link on the page asked first, the browser's own ways out did not. | Fix in review, #4339 |
+| 6 | **A new webhook replaced a live one** of the same name: the form using it stopped working, and nobody was told. | Fixed, #4244 |
+| 7 | **A command an Agent must never run was dropped** when a second Administrator, or a second tab, saved the list. The same for the sites it never opens. | Fixed, #4314 |
+| 8 | **Stop did nothing before a reply had begun.** The Agent went on to do the whole job, tools included. Archiving a chat and stopping an Agent had the same hole. | Fixed, #4211 |
+| 9 | **An Agent that could not start left "Thinking…" for good**, in every tab and after a reload, until the server restarted (its provider's sign-in was gone, for example). | Fixed, #4211 |
+| 10 | **A reply waiting for a limit's reset was thrown away** by a later message the Engine refused. A deleted chat's reply was still sent at the reset. | Fixed, #4234 |
+| 11 | **A queued message was stuck** after the network dropped as the reply before it ended: "1 queued" until a reload. | Fixed, #4212 |
+| 12 | **"The message was not sent" when it was**, in a Team chat, while everyone could see it. A Team chat that could no longer be read said the Agent was writing for as long as the page stayed open. | Fixed, #4230 |
+| 13 | **"Could not send the message" while the Agent was answering it**, in a private chat and a new one. | Fix in review, #4330 |
+| 14 | **An Agent's save that failed part way said nothing was saved.** Some of it was, and Cancel then showed text the Agent no longer had. Cancel also worked while Save was on its way. | Fixed, #4255 |
+| 15 | **Delete, archive, restore and rename said nothing changed when it had**, and Delete pressed again was refused for good. One failed read emptied All conversations with nothing to press. A command in an archived chat left it archived. | Fixed, #4254 |
+| 16 | **A page left open after signing out said nothing**, and a message sent from it answered "Conversation or agent not found". Any single failed read of a person's Role told them their Role could not write, and stopped a Team chat following its Agent until a reload. | Fixed, #4316 |
+| 17 | **The Agent got the same steer twice** when its answer was lost, and a queued message being steered was lost if the page closed. | Fixed, #4286 |
+| 18 | **Labels that could not be read looked like none**: a list filtered by one hid every chat, and a label whose answer was lost was made twice. A waiting list that could not be read counted as nothing waiting. | Fixed, #4264 |
+| 19 | **An Agent's tabs failed where nobody looked**: an upload that failed after its person opened another tab, a note that could never be saved after the Agent changed it, and Library, Routines and quick commands with nothing to press. A Routine whose answer was lost was made twice, and each run is paid. | Fixed, #4244 |
 
 ## Left, with the reason
 
@@ -33,7 +34,7 @@ Cost runs as the request ordered it: work lost, then something untrue, then a pe
 - **An image sent while a reply waits for a reset cancels that reply**, even if the image's message is then refused. Decided so in #1501: the Engine would put the image on the wrong message.
 - **A queued message behind one marked "Maybe sent" can go before it.** Written so in #1500.
 - **An imported Agent may not have its file's model.** The import does not say when the Engine refuses the model (`lib/agent-copy.mjs`). The Engine's answer does not tell "this Company has no such Provider" from "try again", so failing the import would break good ones, and saying it needs a new line on the import.
-- **An Agent's page keeps a settings part up to a minute old** when it is opened again, and its unsaved changes are not asked about when the tab closes. Neither lost anything when tried.
+- **An Agent's page can show a settings part up to a minute old** when it is opened again. A save over instructions or About changed meanwhile is caught (fault 4); the others are single choices the person sees change.
 - **The Inbox's list does not follow its count** until the page is drawn again. Almost every kind of item in it is switched off today.
 - **An open private chat does not follow a reply again** after its person signs in from another tab. The page says it stopped following, and Sign in or a reload brings it back.
 - **Not proved: the Engine forgetting a chat's live session between two messages** (its code 4007). gtmworks answers "not sent" and does not open the session again. It never happened in a test, so nothing was changed.
