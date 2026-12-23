@@ -6,18 +6,18 @@ import { mountScreenNotes } from '@/app/screen-notes-layer';
 type Note = { id: string; session: string; words: string; state: string; question?: string | null };
 const person = 'p';
 let layer: ReturnType<typeof mountScreenNotes>;
-let notes: Note[], posts: { path: string; body: Record<string, unknown> }[], hold: Promise<void> | null, lost: boolean;
+let notes: Note[], posts: { path: string; body: Record<string, unknown> }[], hold: Promise<void> | null, lost: boolean, heard: string;
 const noteRow = (note: Note) => ({ company: 'c', person: { id: person, name: null }, picked: { kind: 'page', name: 'x', role: null, markup: null, box: null }, pagePath: '/', viewport: null, version: 't', errors: [], picture: null, hasPicture: false, pictureFailed: false, pictureDeletedAt: null, voiceError: null, link: null, question: null, answer: null, reason: null, approvedBy: null, madeAt: new Date().toISOString(), sentAt: null, ...note });
 
 beforeEach(() => {
- notes = []; posts = []; hold = null; lost = false;
+ notes = []; posts = []; hold = null; lost = false; heard = 'spoken words';
  document.body.innerHTML = '<main style="padding:90px 16px 0"><h2 id="one" style="height:40px">First part</h2><h2 id="two" style="height:40px">Second part</h2></main>';
  const real = window.fetch;
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   const path = String(url).split('?')[0];
   if (!path.startsWith('/api/')) return real(url, init);
   const method = init?.method ?? 'GET';
-  if (path === '/api/dictation') return Response.json(method === 'POST' ? { text: 'spoken words' } : { state: 'available' });
+  if (path === '/api/dictation') return Response.json(method === 'POST' ? { text: heard } : { state: 'available' });
   if (method === 'GET') return Response.json({ notes: notes.map(noteRow) });
   if (lost) throw new TypeError('Failed to fetch');
   const body = init?.body ? JSON.parse(String(init.body)) : {};
@@ -178,11 +178,18 @@ test('the page is held back only while there are words to lose', async () => {
  expect(held.size, 'an empty box').toBe(0);
  type(box()!, 'Cut'); expect(held.size, 'typed').toBe(1);
  type(box()!, ' '); expect(held.size, 'taken out').toBe(0);
- microphone(); button('rec').click();
- await expect.poll(() => button('recstop')).not.toBeNull();
- expect(held.size, 'recording').toBe(1);
- await new Promise(resolve => setTimeout(resolve, 300));
- button('recstop').click();
+ microphone();
+ const record = async () => {
+  button('rec').click();
+  await expect.poll(() => button('recstop')).not.toBeNull();
+  expect(held.size, 'recording').toBe(1);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  button('recstop').click();
+ };
+ heard = ''; await record();
+ await expect.poll(() => document.querySelector('.sn-box .sn-voice-error')).not.toBeNull();
+ expect(held.size, 'nothing heard').toBe(0);
+ heard = 'spoken words'; await record();
  await expect.poll(() => box()?.value).toBe('spoken words');
  expect(held.size, 'spoken').toBe(1);
  button('save').click();

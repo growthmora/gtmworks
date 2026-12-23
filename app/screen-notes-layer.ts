@@ -116,8 +116,9 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  // A reload or a closed tab asks first over words not saved. Only while there are any does the page have the listener: one with
  // it is a page the browser may not keep for Back (#4574). So this is called wherever the draft, `written` or `notes` changes.
  const stay = (event: BeforeUnloadEvent) => event.preventDefault();
+ const unsaved = () => beingWritten() || [...written].some(([from, value]) => value.trim() && value !== notes.find(note => from === `edit:${note.id}`)?.words);
  const holdPage = () => {
-  if (beingWritten() || [...written].some(([from, value]) => value.trim() && value !== notes.find(note => from === `edit:${note.id}`)?.words)) window.addEventListener('beforeunload', stay, { signal });
+  if (unsaved()) window.addEventListener('beforeunload', stay, { signal });
   else window.removeEventListener('beforeunload', stay);
  };
  let listRead = false, sending = false;
