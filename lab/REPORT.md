@@ -7,7 +7,7 @@ Written 2026-12-23. Every number here was measured on one machine: a production 
 - The long Settings reads had one mechanism: a model list whose provider does not answer held the places every other read waited for. Fixed (1).
 - The same model lists held **every message sent to an Agent**: 30 s before the Engine was given the words, with no log line saying so. Now 0.14 s (2). This was not in the brief and matters more than anything that was.
 - The likeliest reason the Engine's listener went `slow` 13 times in two hours: opening one chat asked it for every other chat's session and model list (3).
-- Fifteen pull requests in all, each one cause, each with its numbers.
+- Sixteen pull requests in all, each one cause, each with its numbers.
 
 "p50 / p95" or "p50 / max" as each says. Times in ms unless marked.
 
@@ -37,6 +37,15 @@ A route that waits now gives its place back after 1 s, each answer is sent as it
 | Models | 1292–1366 / 1615–1655 | 1131–1243 / 1278–1407 |
 
 The target of 1 s at p95 is met here by sign-ins, keys and speech, at the edge for providers, and **not met by models** (1.3 to 1.4 s).
+
+#4444: what each Agent makes images with takes the Engine about 31 ms where a profile's settings take 4 to 9, and it was answered among the keys and the speech, which need none of it. It comes last now. Models opened with nothing kept, three rounds of each in turn, p50 (this machine had become about half as fast by then, so read the pairs, not the figures):
+
+| | Before | After |
+|---|---|---|
+| Keys | 1828, 2059, 1937 | 1387, 1521, 1426 |
+| Speech | 1704, 1930, 1823 | 1299, 1422, 1372 |
+| Providers | 796, 820, 749 | 308, 316, 312 |
+| Models itself | 2148, 2104, 2054 | 2020, 2192, 2093 |
 
 #4250: a message, a Task or a file dropped everything Settings had kept, so a part read before had nothing to show after any work. It no longer does.
 
@@ -115,7 +124,7 @@ It had never become a Settings part: a call for each Agent, three times, and not
 ## Not fixed, and why
 
 - **The Engine works on one thing at a time.** Its dashboard is one Python process with one lock around every profile's settings. With that lock held for 6 s, keys take 6.7 s (7.2 before). A first read after a save is about 1.2 s of its own work for eleven Agents, however few calls ask. This is Hermes's own code.
-- **Models** at p95 is still over 1 s, for the same reason.
+- **Models** at p95 is still over 1 s. Nearly half of the Engine's work for it is what each Agent makes images with. Making that a part of its own was built and measured: the model choices came 0.25 to 0.8 s sooner, the images row up to 0.3 s later, with one more request, and the whole screen was done no sooner. It is left out; say so if the choices matter more than that row.
 - **A chat's shelf** comes 1.3 to 1.5 s after a cold open (2.5 to 2.9 at the start of this work). The messages do not wait for it.
 - **Home loads the board's card window**, 94 KB it hardly runs. Splitting it would put a wait on the first press of a card; the gain is an estimate, not measured: about 0.05 s on a cold visit.
 
@@ -148,4 +157,5 @@ If `slow` still comes often, the seconds around it name the cause: look for the 
 
 ## Left with other sessions
 
-- #4361 (tests): the Apps form's test counts a redraw before the form has asked for it; it took #4380 out of the merge queue once.
+- #4422 (tests): the Settings fan-out test sometimes counts a call of the page it has just left.
+- #4361 (tests): the Apps form's test counts a redraw before the form has asked for it; it took #4380 out of the merge queue once. Fixed since, by #4408.
