@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { readCompanyAdSpend } from '@/lib/numbers-spend.mjs';
 import { parsePeriod } from '@/lib/numbers.mjs';
+import { knownZone } from '@/lib/time-zone.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // What the Company spent on ads (#4198), read from its connected Meta Ads app by its Engine, for the period and the one
@@ -18,6 +19,6 @@ export async function GET(request:NextRequest) {
   const query=request.nextUrl.searchParams; const company=query.get('company');
   if(!isUuid(company)) return reply({error:'numbersInvalid'},400);
   if(!await routeAllowed(db,file,'GET',company,user.id)) return reply({error:'numbersNotAllowed'},403);
-  return reply(await readCompanyAdSpend(db,{company,days:parsePeriod(query.get('period'))==='30'?30:7,fresh:query.get('fresh')==='1'}));
+  return reply(await readCompanyAdSpend(db,{company,days:parsePeriod(query.get('period'))==='30'?30:7,zone:knownZone(query.get('tz')),fresh:query.get('fresh')==='1'}));
  } catch { return reply({state:'unread'}); }
 }

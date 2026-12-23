@@ -14,11 +14,12 @@ import { useI18n } from '@/lib/i18n-client';
 import { readRoutineSentence } from '@/lib/routine-sentence.mjs';
 import { cronOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
 import type { Routine } from '@/lib/engine.mjs';
+import { browserZone } from '@/lib/time-zone.mjs';
 import { toast } from '@/app/toast';
 import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
 import { sayHref } from '@/lib/said-command.mjs';
-import { RoutineRow, SchedulePicker, browserZone, send, warnUnlogged, revealRoutine, routineNames, useFlash } from '@/app/settings-routines';
+import { RoutineRow, SchedulePicker, send, warnUnlogged, revealRoutine, routineNames, useFlash } from '@/app/settings-routines';
 import { DetailsChat, onShowRoutines, takeShowRoutines } from '@/app/details-routines';
 
 type Sentence=NonNullable<ReturnType<typeof readRoutineSentence>>;

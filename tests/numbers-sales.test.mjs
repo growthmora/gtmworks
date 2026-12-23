@@ -9,6 +9,7 @@ import * as sales from '../lib/numbers-sales.mjs';
 import * as permissions from '../lib/route-permissions.mjs';
 import { crossSiteWrite } from '../lib/app-origin.mjs';
 import { isUuid } from '../lib/uuid.mjs';
+import { knownZone } from '../lib/time-zone.mjs';
 import { parsePeriod } from '../lib/numbers.mjs';
 
 // #4199: the route Numbers asks for the leads, sales and revenue and for the rule they are counted by, asked directly, with
@@ -34,7 +35,7 @@ function load(role) {
  const db={auth:{getUser:async()=>({data:{user:role?{id:people[role]}:null}})},
   rpc:async(fn,{c}={})=>fn==='company_engine_target'?{data:[{profile:profiles[c][0],profiles:profiles[c]}],error:null}:{data:null,error:{message:fn}},
   from:()=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:{role},error:null})}; return chain; }};
- const imports={'next/server':server,'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/numbers-sales.mjs':sales,'@/lib/numbers.mjs':{parsePeriod},'@/lib/uuid.mjs':{isUuid},'@/lib/app-origin.mjs':{crossSiteWrite}};
+ const imports={'next/server':server,'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/numbers-sales.mjs':sales,'@/lib/numbers.mjs':{parsePeriod},'@/lib/uuid.mjs':{isUuid},'@/lib/time-zone.mjs':{knownZone},'@/lib/app-origin.mjs':{crossSiteWrite}};
  const {outputText}=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}});
  const exports={}; runInNewContext(outputText,{exports,require:asked=>imports[asked],JSON}); return exports;
 }
@@ -72,6 +73,13 @@ test('an Administrator\'s rule reaches the Engine as written, and its answer say
   [{state:'saved'},{state:'unread'}],[{state:'refused',part:'sales',why:'other'},{state:'unread'}],[{state:'odd'},{state:'unread'}]];
  try { for(const [answer,becomes=answer] of answers) { settings.adAnswers={...kept,'/gtmworks/sales/rule':()=>answer}; assert.deepEqual(await post('owner',{company:one,...first}),[200,becomes],JSON.stringify(answer)); } }
  finally { settings.adAnswers=kept; }
+});
+
+test('the reader\'s time zone goes to the Engine with an ask and with a rule, and one that is no zone does not (#4341)',async()=>{
+ await get('owner',one,'&tz=Africa%2FCairo'); assert.equal(asked(one).at(-1).body.zone,'Africa/Cairo');
+ await post('owner',{company:one,...own,tz:'Africa/Cairo'}); assert.equal(asked(one).at(-1).body.zone,'Africa/Cairo');
+ for(const tz of ['','Mars/Olympus_Mons','../etc/passwd','x'.repeat(200)]) { assert.equal((await get('owner',one,`&tz=${encodeURIComponent(tz)}`))[0],200); assert.equal('zone' in asked(one).at(-1).body,false,tz); }
+ assert.equal((await post('owner',{company:one,...own,tz:7}))[0],200); assert.equal('zone' in asked(one).at(-1).body,false);
 });
 
 test('an Engine that fails, answers otherwise or is not there is unread, never a zero, and a part that is not whole leaves the other',async()=>{

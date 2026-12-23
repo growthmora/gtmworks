@@ -7,6 +7,7 @@ import { passwordProblem } from '@/lib/password.mjs';
 import { supabase } from '@/lib/supabase';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
+import { holdFirstZone } from '@/lib/first-zone.mjs';
 import { cappedForm } from '@/lib/request-body.mjs';
 import { linkRefusal } from '@/app/join/link-refusal';
 
@@ -66,6 +67,7 @@ export async function POST(request:NextRequest) {
   if(failure?.code==='55000' || /ownerLinkUsed/.test(failure?.message ?? '')) return refused();
   return NextResponse.redirect(again('1'),303);
  }
+ await holdFirstZone(admin,{slug,zone:form.get('timezone')});
  // The Owner is signed in with the password just chosen, so no email step is needed. Should that fail, the Company is
  // made and the sign-in page opens on its home.
  const next=`/c/${slug}/chats`, db=await supabase();

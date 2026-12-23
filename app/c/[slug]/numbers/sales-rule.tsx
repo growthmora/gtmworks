@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { formatNumber } from '@/lib/numbers.mjs';
 import type { RuleSaved, SalesRule } from '@/lib/engine/sales.mjs';
+import { browserZone } from '@/lib/time-zone.mjs';
 import { repositoryUrl } from '@/lib/repository.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { ask } from './app-read';
@@ -27,7 +28,7 @@ export function SalesRuleDialog({company,rule,saved,closed}:{company:string,rule
  const save=async()=>{
   const own:SalesRule={sales:ownSales?sales:null,leads:ownLeads?{filter:leads}:null};
   setSaving(true); setAnswer(null);
-  const said=await ask<RuleSaved>('/api/numbers/sales',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...own,was})});
+  const said=await ask<RuleSaved>('/api/numbers/sales',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...own,was,tz:browserZone()})});
   setSaving(false); setAnswer(said??{state:'unread'});
   if(said?.state==='changed') setWas(said.rule);
   if(said?.state==='saved') { setWas(own); saved(); }

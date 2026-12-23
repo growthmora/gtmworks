@@ -7,6 +7,7 @@ import ts from 'typescript';
 import { firstRunInput } from '../lib/first-run-input.mjs';
 import { logActionFailure } from '../lib/diagnostics.mjs';
 import { appUrl } from '../lib/app-origin.mjs';
+import { holdFirstZone } from '../lib/first-zone.mjs';
 import { generateSetupCode, setupCodeMatches } from '../lib/setup-code.mjs';
 import * as i18n from '../lib/i18n.mjs';
 
@@ -58,6 +59,7 @@ test('first-run refusals log distinct causes and retain their responses and acco
    '@/lib/supabase':{supabase:async()=>({auth:{signInWithPassword:async credentials=>{assert.deepEqual({...credentials},{email:input.email,password:marker}); return {error:scenario.signInError ?? null};},signInWithOtp:()=>assert.fail('no email step')}})},
    '@/lib/diagnostics.mjs':{logActionFailure:(action,error)=>logActionFailure(action,error,{write:line=>lines.push(line)})},
    '@/lib/app-origin.mjs':{appUrl},
+   '@/lib/first-zone.mjs':{holdFirstZone},
    '@/lib/setup-code.mjs':{setupCodeMatches},
    '@/lib/i18n.mjs':i18n,
    '@/lib/request-body.mjs':await import('../lib/request-body.mjs'),

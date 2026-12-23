@@ -74,6 +74,14 @@ await main(async () => {
  expect('Odoo\'s own totals, one amount a currency', [sales, sold.current.leads.count], [{ state: 'read', count: 253, revenue: [{ currency: 'EGP', value: '2525.0' }, { currency: 'USD', value: '22.5' }] }, 130]);
  const from3 = odooTools().length;
  expect('asked again it is the kept reading', [(await ads('sales', 'alpha', { days: 7 })).current.sales.at === soldAt, odooTools().length - from3], [true, 0]);
+ // The Engine's own clock (#4341): a main profile with no time zone set answers in UTC, so the days are the asking reader's; one
+ // set there wins. These two zones are never on one day.
+ const weekAgo = zone => new Date(Date.parse(new Date().toLocaleDateString('en-CA', { timeZone: zone })) - 7 * 86400000).toISOString().slice(0, 10);
+ const [early, late] = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'], since = async zone => (await ads('sales', 'alpha', { days: 7, zone })).current.since;
+ expect('with no time zone set the days are the reader\'s', [await since(early), await since(late), await since()].map((day, at) => day === weekAgo([early, late, 'UTC'][at])), [true, true, true]);
+ await must('set a time zone', manage('/api/config?profile=alpha', { method: 'PUT', body: { config: { timezone: early } } }));
+ expect('one set on the main profile wins', await since(late) === weekAgo(early), true);
+ await must('clear it', manage('/api/config?profile=alpha', { method: 'PUT', body: { config: { timezone: '' } } }));
  const parted = await ads('sales/campaigns', 'alpha', { days: 7 });
  expect('the sales and leads by campaign, those with none apart', [parted.sales.rows, parted.leads.rows, parted.known.names], [
   [{ campaign: 'حملة الشتاء', count: 50, revenue: [{ currency: 'EGP', value: '505.0' }] }, { campaign: null, count: 203, revenue: [{ currency: 'EGP', value: '2020.0' }, { currency: 'USD', value: '22.5' }] }],

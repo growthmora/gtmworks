@@ -5,10 +5,12 @@ import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { readCompanySales, saveCompanySalesRule } from '@/lib/numbers-sales.mjs';
 import type { SalesRule } from '@/lib/engine/sales.mjs';
 import { parsePeriod } from '@/lib/numbers.mjs';
+import { knownZone } from '@/lib/time-zone.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // The Company's leads, sales and revenue (#4199), totalled by its connected Odoo app for the period and the one before it.
-// Money: an Administrator and a Manager only. `fresh=1` asks the App again, as the spend's route does. POST replaces the
+// Money: an Administrator and a Manager only. `fresh=1` asks the App again, as the spend's route does, and `tz` is the
+// reader's time zone, whose days are the Company's while its main Agent has none set. POST replaces the
 // rule of what counts as a sale and as a lead, an Administrator's alone; the plugin keeps it once Odoo has counted by it. `was` is
 // the rule they were shown, so that another Administrator's change meanwhile is not lost; a page open since before an update sends none.
 // Nothing in the App changes.
@@ -30,7 +32,7 @@ export async function GET(request:NextRequest) {
   const query=request.nextUrl.searchParams; const company=query.get('company');
   if(!isUuid(company)) return reply({error:'numbersInvalid'},400);
   if(!await routeAllowed(db,file,'GET',company,user.id)) return reply({error:'numbersNotAllowed'},403);
-  return reply(await readCompanySales(db,{company,days:parsePeriod(query.get('period'))==='30'?30:7,fresh:query.get('fresh')==='1'}));
+  return reply(await readCompanySales(db,{company,days:parsePeriod(query.get('period'))==='30'?30:7,zone:knownZone(query.get('tz')),fresh:query.get('fresh')==='1'}));
  } catch { return reply({state:'unread'}); }
 }
 
@@ -44,6 +46,6 @@ export async function POST(request:NextRequest) {
   const rule=ruleOf(body),was=ruleOf(body?.was);
   if(!isUuid(body?.company)||!rule||body?.was!==undefined&&!was) return reply({error:'numbersInvalid'},400);
   if(!await routeAllowed(db,file,'POST',body.company,user.id)) return reply({error:'numbersNotAllowed'},403);
-  return reply(await saveCompanySalesRule(db,{company:body.company,rule,was}));
+  return reply(await saveCompanySalesRule(db,{company:body.company,rule,was,zone:knownZone(body.tz)}));
  } catch { return reply({state:'unread'}); }
 }

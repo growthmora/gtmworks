@@ -14,6 +14,7 @@ import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
 import { counted } from '@/lib/i18n.mjs';
 import { useSettingsRedraw } from './settings-redraw';
+import { browserZone } from '@/lib/time-zone.mjs';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
 import { focusBack, whileSaving } from './while-saving';
@@ -22,10 +23,6 @@ import { RoutineFacts, RoutineOptionsForm } from './routine-options';
 import { BlueprintPicker } from './routine-blueprints';
 
 type T=ReturnType<typeof useI18n>['t'];
-// The zone the person's clock is in: a Routine made or rescheduled here runs at that wall time (the Engine reads a job's
-// time in the zone it names). It is read in the browser only, so the server's first draw names none.
-export const browserZone=()=>{ try { return Intl.DateTimeFormat().resolvedOptions().timeZone||null; } catch { return null; } };
-
 // The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
 // details: both lists mark a new row, and the CSS in app/shell/details.css draws it, animation or not.
 const flashFor=1500;
@@ -401,6 +398,7 @@ function NewRoutine({t,company,agents,agent,onClose,onAdded}:{t:T,company:string
    <span className="rt-skill__text"><bdi>{t('routineAddToTeamChat',chatName)}</bdi></span></label></div>}
   onSubmit={form=>startTransition(async()=>{
    setFailed(null);
+   // A Routine runs at the wall time of the person who made it: the Engine reads a job's time in the zone it names.
    const {error,unlogged,routine}=await send(company,who,'create',{prompt:what.trim(),schedule:cronOf(form),timezone:browserZone(),toTeamChat:deliver});
    // A failed add still refreshes the list, so a Routine the Engine did make shows rather than inviting a second one.
    if(error) { setFailed(error); redraw.inPlace(); return; }

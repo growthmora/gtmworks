@@ -8,6 +8,7 @@ import { engineServing, withNoEngine } from './engine-records.mjs';
 import * as charts from '../lib/numbers-charts.mjs';
 import * as permissions from '../lib/route-permissions.mjs';
 import { isUuid } from '../lib/uuid.mjs';
+import { knownZone } from '../lib/time-zone.mjs';
 import { niceTop, parsePeriod } from '../lib/numbers.mjs';
 
 // #4201: the route Numbers asks for the spend, leads and sales by day and by channel, asked directly, with the real
@@ -32,7 +33,7 @@ async function get(role,query=`company=${company}&of=spend`) {
  const db={auth:{getUser:async()=>({data:{user:role?{id:'30000000-0000-4000-8000-000000000001'}:null}})},
   rpc:async(fn,{c}={})=>fn==='company_engine_target'?{data:[{profile:profiles[c][0],profiles:profiles[c]}],error:null}:{data:null,error:{message:fn}},
   from:()=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:{role},error:null})}; return chain; }};
- const imports={'next/server':server,'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/numbers-charts.mjs':charts,'@/lib/numbers.mjs':{parsePeriod},'@/lib/uuid.mjs':{isUuid}};
+ const imports={'next/server':server,'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/numbers-charts.mjs':charts,'@/lib/numbers.mjs':{parsePeriod},'@/lib/uuid.mjs':{isUuid},'@/lib/time-zone.mjs':{knownZone}};
  const {outputText}=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}});
  const exports={}; runInNewContext(outputText,{exports,require:asked=>imports[asked]});
  const said=await exports.GET(new server.NextRequest(`http://app.test/api/numbers/charts?${query}`)); return [said.status,await said.json()];
@@ -53,6 +54,10 @@ test('an Administrator and a Manager are given each App\'s charts as numbers, a 
  assert.deepEqual(settings.adAsked.at(-1),{path:'/gtmworks/sales/charts',body:{company:profiles[company][0],profiles:profiles[company],days:30}});
  assert.deepEqual(await get('owner',`company=${other}&of=spend`),[200,{state:'no_app'}],'another Company is asked of its own Engine');
  assert.deepEqual(fakes[other].settings.adAsked.map(one=>one.body),[{company:profiles[other][0],profiles:profiles[other],days:7}]);
+});
+
+test('both Apps\' charts are asked with the reader\'s time zone (#4341)',async()=>{
+ for(const of of ['spend','sales']) { await get('owner',`company=${company}&of=${of}&tz=Africa%2FCairo`); assert.equal(settings.adAsked.at(-1).body.zone,'Africa/Cairo',of); }
 });
 
 test('an answer that is not whole, or an Engine that is not there, is unread and never a zero',async()=>{

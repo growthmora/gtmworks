@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { SpendTile } from '@/app/c/[slug]/numbers/spend';
+import { browserZone } from '@/lib/time-zone.mjs';
 import { useAppRead } from '@/app/c/[slug]/numbers/app-read';
 import type { Period } from '@/lib/numbers.mjs';
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
@@ -46,7 +47,9 @@ test('the spend shows with its app, its days, when it was read and the period be
  expect(document.querySelector('.kpi__when')!.textContent).toMatch(/Today · /);
  await screen.getByRole('button', { name: 'Read again' }).click();
  await expect.poll(() => document.querySelector('.kpi__final')?.textContent).toBe('1,300');
- expect(asked).toEqual([['/api/numbers/spend?company=c1&period=7'], ['/api/numbers/spend?company=c1&period=7&fresh=1']]);
+ // Each ask names the browser's time zone, whose days are the Company's while its main Agent has none set (#4341).
+ const tz = `&tz=${encodeURIComponent(browserZone()!)}`;
+ expect(asked).toEqual([[`/api/numbers/spend?company=c1&period=7${tz}`], [`/api/numbers/spend?company=c1&period=7&fresh=1${tz}`]]);
 });
 
 test('with no account picked an Administrator is asked to choose them, a Manager is told who does, and no spend shows', async () => {
