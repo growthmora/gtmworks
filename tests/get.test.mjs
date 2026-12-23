@@ -769,7 +769,7 @@ test('gtmworks update backs up first, then prints the backup path and the exact 
  assert.ok(lines.includes(`Digest: sha256:${hex('c')}`));
  assert.ok(lines.includes(`gtmworks v1.10.0 is running: ${ref('v1.10.0')}`));
  assert.equal(lines.at(-2),`Backup: ${archive}`);
- assert.equal(lines.at(-1),`To go back to v1.2.3, with the data as it was at ${utc(takenAt)}: gtmworks restore '${archive}' --version v1.2.3`);
+ assert.equal(lines.at(-1),`To go back to v1.2.3, with the data of the backup taken at ${utc(takenAt)}: gtmworks restore '${archive}' --version v1.2.3`);
  assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
  assert.equal(m.file('install.sh'),readFileSync(join(m.env.FIXTURE,'v1.10.0/install.sh'),'utf8'));
  // No source archive: only the two release files are downloaded.
@@ -1259,7 +1259,7 @@ test('a main install goes back to the exact main build it ran, by its digest and
  const migrated=m.gtmworks(['update'],{extra:{MAIN_HEX:migrating,TZ:'UTC'}});
  ok(migrated);
  const archive=join(m.dir,'backups/gtmworks-test.tgz');
- assert.equal(migrated.stdout.trim().split('\n').at(-1),`To go back to main@sha256:${mainHex}, with the data as it was at ${utc(takenAt)}: gtmworks restore '${archive}' --version main@sha256:${mainHex}`);
+ assert.equal(migrated.stdout.trim().split('\n').at(-1),`To go back to main@sha256:${mainHex}, with the data of the backup taken at ${utc(takenAt)}: gtmworks restore '${archive}' --version main@sha256:${mainHex}`);
  assert.doesNotMatch(migrated.stdout,/vX\.Y\.Z/);
  m.clear();
  ok(m.gtmworks(['restore',archive,'--version',`main@sha256:${mainHex}`,'--yes'],{extra:{MAIN_HEX:migrating}}));
@@ -1791,7 +1791,7 @@ test('CI runs the one line twice, gtmworks status from a new shell, an update, a
   /grep -Fx 'Unexpected argument: claude' "\$RUNNER_TEMP\/older-command\.log"/,
   /grep -Fx 'gtmworks sign-in claude needs --company <id-or-name>\.' "\$RUNNER_TEMP\/updated-command\.log"/,
   /\^Backup: /,
-  /To go back to v0\\\.0\\\.0, with the data as it was at \[0-9-\]\+ \[0-9:\]\+ \[\^ \]\+: gtmworks restore '\$archive' --version v0\\\.0\\\.0/,
+  /To go back to v0\\\.0\\\.0, with the data of the backup taken at \[0-9-\]\+ \[0-9:\]\+ \[\^ \]\+: gtmworks restore '\$archive' --version v0\\\.0\\\.0/,
   /gtmworks v0\.0\.1 is running: \$next/,
   /if gtmworks update --version v0\.0\.0 > /,
   /owners=\$\(owned_by_others "\$dir"\)/,
@@ -2917,6 +2917,8 @@ function waited(t,from='v1.2.3',options) {
  assert.deepEqual(m.steps(),['backup'],'the first try backed up, and waited');
  assert.match(held.stdout,/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\./m);
  quiet();
+ // AT_CHECK is what happens while a try reads the kept archive whole, between its two askings.
+ writeFileSync(join(m.root,'bin/sha256sum'),`#!/bin/sh\n[ -z "\${AT_CHECK:-}" ] || sh -c "$AT_CHECK"\nexec '${join(tools,'sha256sum')}' "$@"\n`,{mode:0o755});
  // The next run of the updater in a quiet install; a backup it takes is the second one.
  const next=(extra={})=>m.gtmworks(['updater'],{extra:{BACKUP_NAME:'gtmworks-20261223T080000Z-102.tgz',TZ:'UTC',...extra}});
  return {m,quiet,comeBack,kept,second,takenAt,next};
@@ -2931,7 +2933,7 @@ test('an automatic update that waited after its backup switches on the next quie
  assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
  const log=m.file('.gtmworks-updater.log');
  assert.match(log,new RegExp(`^Backup: ${kept}$`,'m'));
- assert.equal(log.trim().split('\n').at(-1),`To go back to v1.2.3, with the data as it was at ${utc(takenAt)}: gtmworks restore '${kept}' --version v1.2.3`);
+ assert.equal(log.trim().split('\n').at(-1),`To go back to v1.2.3, with the data of the backup taken at ${utc(takenAt)}: gtmworks restore '${kept}' --version v1.2.3`);
  // Used, it is the way back from v1.10.0: no later wait takes it for one it kept, and removes it.
  assert.equal(existsSync(join(m.dir,'.gtmworks-deferred-backup')),false);
  assert.ok(existsSync(kept));
@@ -2948,7 +2950,6 @@ test('a kept backup is used until it is 2 hours old, by a newer release too, and
  // An Agent that begins working after the try began, before the switch, still holds it; the try reads the archive between.
  const {m,quiet,kept,second,takenAt,next}=waited(t);
  const busyLater=join(m.root,'busy-later');
- writeFileSync(join(m.root,'bin/sha256sum'),`#!/bin/sh\n[ -z "\${AT_CHECK:-}" ] || sh -c "$AT_CHECK"\nexec '${join(tools,'sha256sum')}' "$@"\n`,{mode:0o755});
  m.freeze(takenAt+3600); quiet();
  const working=next({BUSY_LATER:busyLater,AT_CHECK:`echo 'Engine gtmworks-engine-first: 1 Agent working' > '${busyLater}'`});
  ok(working);
@@ -2983,6 +2984,21 @@ test('a kept backup that is no longer of what runs, or not the file that was kep
  }
 });
 
+test('an automatic update that waits for the install lock after its backup keeps it for the next run', t => {
+ const {m,quiet,next}=waited(t);
+ const mark=join(m.root,'lock-refused');
+ // Another install step takes the lock while the try reads the archive, and lets go once the update met it.
+ const step=`exec 8>>'${join(m.dir,'.install.lock')}'; flock 8; { until [ -e '${mark}' ]; do sleep 0.1; done; } > /dev/null 2>&1 &`;
+ const locked=next({AT_CHECK:step,LOCK_REFUSED_MARK:mark,INSTALL_LOCK_WAIT:'1',GTMWORKS_INSTALL_LOCK_WAIT:'10'});
+ ok(locked);
+ assert.match(locked.stdout,/^Another install step holds the install lock: the update waits for the next run of the updater\.$/m);
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ quiet();
+ ok(next());
+ assert.deepEqual(m.steps(),['update'],'no second backup');
+ assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
+});
+
 test('Update now and gtmworks update take their own backup when an automatic update kept one', t => {
  const asked=waited(t);
  asked.m.setRow('button=t auto=t state=requested used=0');
@@ -2998,7 +3014,7 @@ test('an update put back from a kept backup says when that backup was taken', t 
  const failed=next({FAIL_REF:ref('v1.10.0'),FAIL_AFTER_MIGRATE:'1'});
  assert.equal(failed.status,1);
  assert.ok(m.installer().includes(`${hex('a')} restore ${kept}`),m.installer().join('\n'));
- assert.ok(failed.stdout.includes(`gtmworks v1.2.3 is back, with the data from before the update. Its backup was taken at ${utc(takenAt)}: what people wrote after that is not in it.`),failed.stdout);
+ assert.ok(failed.stdout.includes(`gtmworks v1.2.3 is back, with the data from before the update. Its backup was taken at ${utc(takenAt)}: what people wrote since then may be lost.`),failed.stdout);
 });
 
 test('a failed update shows the version still running: put back by the update, or by the updater from the backup', t => {

@@ -777,7 +777,7 @@ update_waits() {
 # another (#4451): a backup of a large install takes about 20 minutes, and people come back in them. The archive is a
 # backup of the release that runs, not of the target, so a newer target uses it too. It is used only while it is less
 # than kept_backup_age old, was taken on the release, the data volume and the migrations the install has now, and is the
-# very file recorded, unchanged; otherwise the try backs up again. What people wrote after it is not in it, so the line
+# very file recorded, unchanged; otherwise the try backs up again. What people wrote after it is lost by a restore, so the line
 # that says how to go back names the moment it was taken. Only an automatic update uses one: Update now and a person's
 # own gtmworks update always take their own.
 # One archive is kept per target, not one per try (#3084): a try that waits for the same target with a newer archive
@@ -811,7 +811,7 @@ kept_backup() {
   kept_for=$(( $(date +%s) - kept_at ))
   [ "$kept_for" -ge 0 ] && [ "$kept_for" -lt "$kept_backup_age" ] || return 1
   [ -n "$running" ] && [ "$(waiting_line 4)" = "$running" ] || return 1
-  made=$(data_created) && [ -n "$made" ] && [ "$(waiting_line 5)" = "$made" ] || return 1
+  data_made=$(data_created) && [ -n "$data_made" ] && [ "$(waiting_line 5)" = "$data_made" ] || return 1
   [ "$(waiting_line '7,$')" = "$applied" ] || return 1
   # The file is read whole last, once everything else holds.
   [ -f "$kept" ] && [ -n "$kept_checksum" ] && [ "$(archive_checksum "$kept")" = "$kept_checksum" ] || return 1
@@ -833,7 +833,7 @@ say_go_back() {
   elif [ -z "$archive" ]; then
     say "This update migrated the database and took no backup (--no-backup), so going back to $back needs a backup made before it."
   else
-    say "To go back to $back, with the data as it was at $(moment "$backup_at"): gtmworks restore $(quote "$archive") --version $back"
+    say "To go back to $back, with the data of the backup taken at $(moment "$backup_at"): gtmworks restore $(quote "$archive") --version $back"
   fi
 }
 # The time someone last used gtmworks, in seconds, as the app wrote it into $used (empty when nobody has yet); fails when
@@ -894,7 +894,7 @@ update_to() {
   if [ "$backup" = yes ]; then
     backup_checksum=
     if kept_backup; then
-      say 'Using the backup an earlier try took before it waited: it is less than 2 hours old, and the release and migrations it was taken on still run.'
+      say 'Using the backup an earlier try took before it waited: it is less than 2 hours old, and the install still has the release, the data and the migrations it was taken on.'
     else
       say 'Backing up before the update: gtmworks keeps serving while it copies...'
       report_stage backup
@@ -961,6 +961,8 @@ update_to() {
       GTMWORKS_UPDATE_PROGRESS= run_installer update > "$stage/return.log" 2>&1 || returned=$?
       if [ "$returned" -eq 0 ]; then
         say "gtmworks ${previous:-(the previous release)} keeps serving, on its own files again." >&2
+        # A held install lock is a wait too: the updater asks this update again on its next run.
+        if [ "$status" -eq 75 ] && [ -n "$archive" ] && [ -n "${GTMWORKS_AUTOMATIC_UPDATE:-}" ]; then keep_waiting_backup; fi
       elif [ "$returned" -eq 75 ] && [ "$status" -eq 75 ]; then
         cat "$stage/return.log" >&2
         say "The previous release's files are back; another install step holds the install lock again. Run gtmworks update again once it finishes." >&2
@@ -2477,7 +2479,7 @@ ROW
       recovery=restored
       # People wrote to the install after a backup an earlier try took (#4451): said, never left to be found out.
       taken=$(sed -n 's/^The backup was taken at \(.*\)\.$/\1/p' "$log" | tail -n 1)
-      say "The new version did not come up healthy: gtmworks $back is back, with the data from before the update.${taken:+ Its backup was taken at $taken: what people wrote after that is not in it.}"
+      say "The new version did not come up healthy: gtmworks $back is back, with the data from before the update.${taken:+ Its backup was taken at $taken: what people wrote since then may be lost.}"
     else
       say "The new version did not come up healthy, and putting gtmworks ${back:-(unrecorded)} back did not finish: run gtmworks install." >&2
     fi

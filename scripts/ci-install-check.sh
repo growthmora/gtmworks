@@ -2923,7 +2923,7 @@ archive=$(sed -n 's/^Backup: //p' "$RUNNER_TEMP/update.log" | tail -n 1)
 [[ $archive == "$dir"/backups/*.tgz && -f $archive ]] || fail 'the update prints the backup archive path'
 grep -E 'Digest: sha256:[a-f0-9]{64}' "$RUNNER_TEMP/update.log" || fail 'the update pulls the new image by digest'
 grep -Fx "gtmworks v0.0.1 is running: $next" "$RUNNER_TEMP/update.log" || fail 'the update names the new image digest'
-grep -Ex "To go back to v0\.0\.0, with the data as it was at [0-9-]+ [0-9:]+ [^ ]+: gtmworks restore '$archive' --version v0\.0\.0" "$RUNNER_TEMP/update.log" || fail 'the update prints the command to go back'
+grep -Ex "To go back to v0\.0\.0, with the data of the backup taken at [0-9-]+ [0-9:]+ [^ ]+: gtmworks restore '$archive' --version v0\.0\.0" "$RUNNER_TEMP/update.log" || fail 'the update prints the command to go back'
 [[ $(cat .install-release) == "$next" && $(cat .gtmworks-version) == v0.0.1 && $(web_image) != "$old_image" ]] || fail 'the update runs v0.0.1'
 [[ $(db -c "select to_regclass('gtmworks_install.release_update_probe') is not null") == t ]] || fail 'the v0.0.1 migration applied'
 grep -Fx "The plan-board Add-on runs, version $addon_version." "$RUNNER_TEMP/update.log" || fail 'the release update starts the Plan board Add-on again'
@@ -2959,7 +2959,7 @@ owners=$(owned_by_others "$dir")
 [[ -z $owners ]] || { echo "$owners"; fail 'every file still belongs to the user after the failed update'; }
 # The printed command goes back to v0.0.0 with the data from before the update; with no terminal to ask on, it
 # replaces the current data only with --yes.
-back=$(sed -n 's/^To go back to v0\.0\.0, with the data as it was at [0-9-]* [0-9:]* [^ ]*: //p' "$RUNNER_TEMP/update.log")
+back=$(sed -n 's/^To go back to v0\.0\.0, with the data of the backup taken at [0-9-]* [0-9:]* [^ ]*: //p' "$RUNNER_TEMP/update.log")
 [[ -n $back ]] || fail 'the update printed the command to go back'
 if eval "$back" < /dev/null > "$RUNNER_TEMP/go-back-unasked.log" 2>&1; then cat "$RUNNER_TEMP/go-back-unasked.log"; fail 'going back without --yes must ask first'; fi
 grep -F 'Run it again with --yes to go on. Nothing was changed.' "$RUNNER_TEMP/go-back-unasked.log" || fail 'going back without --yes says how to go on'
@@ -3452,9 +3452,21 @@ grep -F 'Signals that disagree: Engine gtmworks-engine-first is idle on its live
 gtmworks status | grep -F 'Why it waits: the Engines have been idle for' || fail 'gtmworks status says why the update waits'
 sleep 6
 stale_count_holds || fail 'the saved count still says an Agent works'
+# Someone uses gtmworks while the update takes its backup (#4451): nothing is switched, and the backup is kept.
+: > .gtmworks-updater.log
+( until grep -q '^Backing up before the update' .gtmworks-updater.log; do sleep 0.2; done
+  db -c "update public.install_updates set used_at=now()" > /dev/null ) & someone=$!
+GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater while someone comes back'; }
+wait "$someone" || fail 'record the use during the backup'
+[[ $(cat .install-release) == "$next" ]] || fail 'someone who comes back during the backup holds the update'
+kept_backup=$(sed -n 's/^The automatic update waits: someone used gtmworks .* The backup it took is kept: //p' .gtmworks-updater.log)
+[[ $kept_backup == "$dir"/backups/*.tgz && -f $kept_backup ]] || { cat .gtmworks-updater.log; fail 'the update that waits keeps its backup'; }
+db -c "update public.install_updates set used_at=now() - interval '2 hours'" > /dev/null || fail 'the last use two hours ago, again'
 # The quiet hour (shortened) has passed: the update runs on that run, the next one eligible, with nobody stepping in and
-# the saved count still at 1.
+# the saved count still at 1. It uses the backup the earlier run took, and takes no other.
 GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update'; }
+grep -Fx "Backup: $kept_backup" .gtmworks-updater.log > /dev/null || { cat .gtmworks-updater.log; fail 'the next quiet run uses the kept backup'; }
+if grep '^Backing up before the update' .gtmworks-updater.log; then fail 'the next quiet run takes no second backup'; fi
 stop_stale_count
 [[ ! -e .gtmworks-auto-due ]] || fail 'the update is no longer due once it runs'
 [[ $(cat .install-release) == "$later" && $(cat .gtmworks-version) == v0.0.3 ]] || fail 'automatic updates install the newest release without a click'
