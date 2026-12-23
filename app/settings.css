@@ -538,6 +538,10 @@
   .gw :is(.sov, .ag-page) .inv-open { position: relative; }
   .gw :is(.sov, .ag-page) .inv-open::before { content: ""; position: absolute; inset: -4px 0; }
   .gw :is(.sov, .ag-page) .segmented :is(button, a)::before { content: ""; position: absolute; inset: -8px 0; }
+  /* The eight thinking levels stand in two rows of four: in one, each was 37px wide under a finger, its words broken (#4182). */
+  .gw :is(.sov, .ag-page) .segmented--eight { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: var(--gw-r-lg); }
+  .gw :is(.sov, .ag-page) .segmented--eight button { min-height: 44px; }
+  .gw :is(.sov, .ag-page) .segmented--eight button::before { content: none; }
   .gw :is(.sov, .apps-sheet, .ag-page) .link-btn::before { content: ""; position: absolute; inset: -11px 0; }
   .gw :is(.sov, .ag-page) .switch::before { content: ""; position: absolute; inset: -12px -6px; }
   /* A Member's Role select (#1351) is drawn at 44px on a phone; its Save and Cancel reach 44px with the small buttons'
