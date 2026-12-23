@@ -217,7 +217,9 @@ test('a Member stops a Turn whose model is slow: the reply never arrives and bot
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
  const replies=()=>fake.settings.sessions.get(chatOf().id)!.messages.filter(message=>message.role==='assistant'&&String(message.content).includes('Got it')).length;
  const before=replies();
+ const ran=runsIn().length;
  await send(page,'Slow hello');
+ await expect.poll(()=>runsIn().length,{timeout:20000}).toBe(ran+1);
  const run=runsIn().at(-1)!;
  await expect.poll(()=>fake.settings.teamWatches.some(watch=>watch.socket.readyState===1),{timeout:20000}).toBe(true);
  // Both Members have Stop: the other Member's page drew the Turn by its live read, with no message of its own.
