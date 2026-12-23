@@ -5,18 +5,23 @@
 #   sh docs/engine-probes/app-read/run.sh
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=$(cd "$HERE/../../.." && pwd)
 MANAGED=$(mktemp)
 trap 'rm -f "$MANAGED"' EXIT
 cat > "$MANAGED" <<'YAML'
 plugins:
-  enabled: [appread]
+  enabled: [appread, gtmworks]
   disabled: []
   entries:
     appread:
       mcp_allowlist: [standin]
+    gtmworks:
+      mcp_allowlist: [meta-ads]
 YAML
 chmod 644 "$MANAGED"
 export STACK_MOUNTS="$HERE/plugin:/opt/hermes/plugins/appread:ro
 $MANAGED:/etc/hermes/config.yaml:ro
-$HERE/server.py:/opt/probe/server.py:ro"
+$REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro
+$HERE/server.py:/opt/probe/server.py:ro
+$HERE/meta.py:/opt/probe/meta.py:ro"
 sh "$HERE/../engine-stack/stack.sh" run app-read node "$HERE/probe.mjs"

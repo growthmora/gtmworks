@@ -45,7 +45,23 @@ connected".
 - **A plugin slash command** (`hermes_cli/gateway_plugin_commands.py`, `slash.exec`): it runs in the gateway too, but needs
   a session to run in, and any person who may type in a Conversation could type it.
 
-# 4. What it asks of gtmworks
+# 4. gtmworks's own plugin on it
+
+The same run mounts `lib/engine/gtmworks-plugin` with `meta-ads` on its allowlist, and gives `alpha` a stand-in of Meta's
+server (`meta.py`, the shapes read live on 2026-12-23, on #4198). `beta` has no such App.
+
+| Call | Answer |
+| --- | --- |
+| `POST /gtmworks/ad-accounts` | the 30 accounts of both pages, none picked |
+| `POST /gtmworks/ad-spend` before any is picked | `{"state": "pick"}` |
+| after two are picked | `1234.56` EGP for the period and for the one before it |
+| asked again | the same reading, and the App is not called |
+| for `beta` | `{"state": "no_app"}` |
+| with no key | 401 |
+
+The stand-in's `next_actions` names a tool that changes ads. It was never called.
+
+# 5. What it asks of gtmworks
 
 - The list of tools that may be called is gtmworks's own code, checked before `call_mcp`.
 - A result marked `truncated` is a failed read, never a partial figure.
