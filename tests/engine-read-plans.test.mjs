@@ -102,12 +102,36 @@ for(const [name,read] of Object.entries(parts)) {
    assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
    assert.equal(fake.settings.batches.length,1,`${fake.settings.batches.length} batch calls`);
    if(fansOut) assert.ok(fake.settings.batchedReads.length>=AGENTS-1,'the Engine answered each profile\'s routes inside the one call');
-   // #3433: the quota asks every Agent's model list, marked or not, inside that same one call.
-   if(['signIns','keysOut'].includes(name)) assert.deepEqual(fake.settings.batches[0].filter(path=>path.startsWith('/api/model/options')).sort(),
-    [main,...people.map(row=>row.profile)].map(profile=>`/api/model/options?profile=${profile}`).sort(),'every Agent\'s list, the space\'s none');
+   // #3433: the quota asks what every Agent's accounts can do now, inside that same one call, and no Agent's whole model
+   // list, which is 40 to 70 ms of the Engine's one process each: none of them is out here.
+   if(['signIns','keysOut'].includes(name)) {
+    assert.deepEqual(fake.settings.batches[0].filter(path=>path.includes('/account-states')).sort(),
+     [main,...people.map(row=>row.profile)].map(profile=>`/api/plugins/gtmworks/account-states?profile=${profile}`).sort(),'every Agent\'s accounts, the space\'s none');
+    assert.deepEqual(fake.settings.batches[0].filter(path=>path.startsWith('/api/model/options')),[],'no Agent\'s list');
+   }
   } finally { await fake.close(); }
  });
 }
+
+// #4510: the reset of a key that is out, and of a model that is cooled, is on the Agent's own model list: those Agents' lists alone
+// are asked, in one more call however many they are.
+test(`the quota of ${AGENTS} Agents asks the model lists of the ones the Engine holds back, and no other`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const db=database(); const reset=new Date(Date.now()+3600e3).toISOString(); const [out,cooled]=[people[2],people[5]];
+  const key=last_status=>({openrouter:[{id:'key1',label:'key1',auth_type:'api_key',source:'env:OPENROUTER_API_KEY',priority:0,access_token:'sk-test-0123456789',last_status}]});
+  fake.settings.profilePools.set(out.profile,key('exhausted')); fake.settings.profileLimits.set(out.profile,{openrouter:reset});
+  fake.settings.profilePools.set(cooled.profile,key(null)); fake.settings.profileCooldowns.set(cooled.profile,{openrouter:{'fake-model':reset}});
+  const alone=await parts.keysOut(db);
+  fake.settings.managed.length=0; fake.settings.batches.length=0;
+  const read=await inReadScope(()=>parts.keysOut(db));
+  assert.deepEqual(read,alone);
+  assert.deepEqual([read.agentsOut[out.agent],read.agentsOut[cooled.agent]],[{openrouter:reset},{'openrouter/fake-model':reset}]);
+  assert.deepEqual([fake.settings.batches.length,fake.settings.batches[1].filter(path=>path.startsWith('/api/model/options')).sort(),engineCalls(fake)],
+   [2,[out,cooled].map(row=>`/api/model/options?profile=${row.profile}`).sort(),[]]);
+ } finally { await fake.close(); }
+});
 
 // #2478, the production reading after the one call: the Providers part asked every profile's model list, and each is the
 // dashboard's own work in one Python process (about 70 ms alone, 3.3 s for 19 eight at a time), though it reads only the
@@ -380,7 +404,7 @@ test('one Agent\'s own usage is one call of its three routes',async()=>{
 // the other 19 answers are kept and used, and the listener is not marked slow by the batch call. Nor by a second ask of the
 // stalled route: that ordinary call waited 5 s more on the same stall, and its timeout made every chat and part of the
 // listener wait its turn one at a time. The Agent reads as not answered, the read is no good one, and the browser asks again.
-for(const [part,route] of [['routines','/api/cron/jobs'],['keysOut','/api/model/options']]) {
+for(const [part,route] of [['routines','/api/cron/jobs'],['keysOut','/api/plugins/gtmworks/account-states']]) {
  test(`one stalled route of the ${part} of ${AGENTS} Agents is lost to that Agent alone: one call, no second ask, no slow listener`,async()=>{
   const fake=await engineServing(company);
   try {

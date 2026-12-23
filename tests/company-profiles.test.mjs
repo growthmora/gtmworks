@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { provideProfile, readToolsets } from '../lib/engine/agents.mjs';
 import { readConfig } from '../lib/engine/config.mjs';
-import { readSignIns, startSignIn, pollSignIn, cancelSignIn, disconnectSignIn, readSubscriptionAccounts, readKeysOut, removeSubscriptionAccount, removeProviderKey } from '../lib/engine/providers.mjs';
+import { readSignIns, startSignIn, pollSignIn, cancelSignIn, disconnectSignIn, readSubscriptionAccounts, readKeysOut, readAccountStates, removeSubscriptionAccount, removeProviderKey } from '../lib/engine/providers.mjs';
 import { prepareApp } from '../lib/engine/apps.mjs';
 import { readLimits, readPoolLimits } from '../lib/engine/models.mjs';
 import { keepCompanyProfiles, keepLeadSouls, leadSoul, baselineSoul } from '../lib/company-profiles.mjs';
@@ -311,12 +311,12 @@ function sessions(fake,{owner,agents=[],logFails=false,agentModels=null}) {
  return {db,service:{},asked,logged};
 }
 // The sign-in calls a test answers its own way, as the Engine handle names them.
-const SIGNINS={'read':'providers.signIns','start':'providers.startSignIn','poll':'providers.pollSignIn','cancel':'providers.cancelSignIn','disconnect':'providers.disconnectSignIn','accounts':'providers.accounts','removeAccount':'providers.removeAccount','keysOut':'providers.keysOut','limits':'models.limits','poolLimits':'models.poolLimits'};
+const SIGNINS={'read':'providers.signIns','start':'providers.startSignIn','poll':'providers.pollSignIn','cancel':'providers.cancelSignIn','disconnect':'providers.disconnectSignIn','accounts':'providers.accounts','removeAccount':'providers.removeAccount','keysOut':'providers.keysOut','limits':'models.limits','poolLimits':'models.poolLimits','accountStates':'providers.accountStates'};
 // The fake's management listener is not on port 9119 of the run address, so the driver is pointed at it.
 const pointedAt=fake=>{ const at=target=>({...target,managementAddress:fake.managementAddress});
  return {hermes:{address:fake.address,key:'test-only-key'},start:(target,provider)=>startSignIn(at(target),provider),poll:(target,provider,session)=>pollSignIn(at(target),provider,session),
   cancel:(target,session)=>cancelSignIn(at(target),session),disconnect:(target,provider)=>disconnectSignIn(at(target),provider),read:target=>readSignIns(at(target)),
-  accounts:(target,options)=>readSubscriptionAccounts(at(target),options),keysOut:target=>readKeysOut(at(target)),limits:target=>readLimits(at(target)),poolLimits:target=>readPoolLimits(at(target)),removeAccount:(target,provider,account)=>removeSubscriptionAccount(at(target),provider,account)}; };
+  accounts:(target,options)=>readSubscriptionAccounts(at(target),options),keysOut:target=>readKeysOut(at(target)),limits:target=>readLimits(at(target)),poolLimits:target=>readPoolLimits(at(target)),accountStates:target=>readAccountStates(at(target)),removeAccount:(target,provider,account)=>removeSubscriptionAccount(at(target),provider,account)}; };
 const ask=(person,driver,change)=>withDriver(SIGNINS,driver,()=>changeCompanySignIn(person.db,{company:two,provider:'openai-codex',...change}));
 const states=read=>read.signIns&&Object.fromEntries(Object.entries(read.signIns).map(([id,found])=>[id,found.state]));
 const signInPaths=fake=>fake.settings.managementRequests.filter(request=>request.path.startsWith('/api/providers/oauth/')).map(request=>`${request.method} ${request.path}`);
@@ -749,6 +749,9 @@ test('the Providers list reads each Agent\'s own pool, so an Agent the provider 
     // A model list that cannot be read leaves an Agent whose pool marks a key not sure: the mark may be past its reset.
     fake.settings.poolFailAt.delete(ads); fake.settings.modelOptionsFail=true;
     assert.deepEqual((await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}))).agentsOut,{lead:null,ads:{},watch:null});
+    // #4510: an Engine that still runs the plugin of an earlier release says nothing of the accounts: its pools and lists do.
+    fake.settings.modelOptionsFail=false; fake.settings.pluginRouteGone=true;
+    assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),expected);
   } finally { await fake.close(); }
 });
 
