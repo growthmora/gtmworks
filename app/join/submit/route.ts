@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
 import { cappedForm } from '@/lib/request-body.mjs';
+import { linkRefusal } from '@/lib/link-refusal';
 
 // Sending an Invite link's form (#950, ADR 0019) makes the new Person's account, makes them a Member of the link's
 // Company with its Role and Agents, and signs them in. A Person who already has an account signs in first, on the same
@@ -19,7 +20,7 @@ import { cappedForm } from '@/lib/request-body.mjs';
 // address receives its secret.
 // A Guest link (#1371) is claimed the same way and makes a Guest of the Company, whom it sends to the Plan board, the one
 // part of gtmworks a Guest reaches.
-const refused=()=>new NextResponse(i18n().t('inviteLinkNeedsNew'),{status:410,headers:{'content-type':'text/plain; charset=utf-8'}});
+const refused=()=>linkRefusal(i18n().t('inviteLinkNeedsNew'),'/join');
 const redacted=(error:{name:string,code?:string,status?:number,message:string})=>({name:error.name,code:error.code,status:error.status,message:error.message.replace(/\S+@\S+/g,'[redacted]')});
 
 export async function POST(request:NextRequest) {

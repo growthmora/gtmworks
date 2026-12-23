@@ -5,9 +5,10 @@ import { setupCodeFromHash } from '@/lib/setup-link.mjs';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
 import { BackToSignIn } from '@/app/sign-in/form';
+import { LinkUnchecked, linkUnread } from '@/app/link-check';
 const onHashChange=(changed:()=>void)=>{ window.addEventListener('hashchange',changed); return ()=>window.removeEventListener('hashchange',changed); };
-type Invalid='setupInvalid'|'passwordTooShort'|'passwordsDoNotMatch'|'firstOwnerEmailTaken';
-type Checked={code:string,state:'open'|'refused',company?:string};
+type Invalid='setupInvalid'|'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'firstOwnerEmailTaken';
+type Checked={code:string,state:'open'|'refused'|'unchecked',company?:string};
 // The one-time secret of first run's setup link or of a first-Owner link sits after `#` (issue #50, #383), so the page
 // reads it from the fragment and sends it only in a submit body; the server never sees it in an address. A first-Owner
 // link answers its check with the Company waiting behind it, which the form shows preset instead of asking for a name.
@@ -16,6 +17,7 @@ export default function FirstRunForm({invalid,owner=false}:{invalid?:Invalid,own
  const [pending,setPending]=useState(false);
  const code=useSyncExternalStore(onHashChange,()=>setupCodeFromHash(window.location.hash),()=>null);
  const [checked,setChecked]=useState<Checked>();
+ const [asked,setAsked]=useState(0);
  const endpoint=owner?'/first-owner/submit':'/first-run/submit';
  // The server confirms the link before the form shows. The check creates nothing, so opening a link never uses it up.
  useEffect(()=>{
@@ -25,16 +27,17 @@ export default function FirstRunForm({invalid,owner=false}:{invalid?:Invalid,own
   body.set('code',code);
   body.set('check','1');
   fetch(endpoint,{method:'POST',body}).then(async response=>{
-    if(!response.ok) return false;
+    if(!response.ok) return linkUnread(response)?null:false;
     if(!owner) return true;
     const answer=await response.json().catch(()=>null) as {company?:string}|null;
     return answer&&typeof answer.company==='string'&&answer.company?answer.company:false;
-  },()=>false).then(open=>{
-    if(current) setChecked({code,state:open?'open':'refused',company:typeof open==='string'?open:undefined});
+  },()=>null).then(open=>{
+    if(current) setChecked({code,state:open===null?'unchecked':open?'open':'refused',company:typeof open==='string'?open:undefined});
   });
   return ()=>{ current=false; };
- },[code,endpoint,owner]);
+ },[code,endpoint,owner,asked]);
  if(code===null || code && checked?.code!==code) return null;
+ if(checked?.state==='unchecked') return <LinkUnchecked again={()=>{ setChecked(undefined); setAsked(now=>now+1); }}/>;
  if(!code || checked?.state!=='open') return <div className="mt-6 space-y-4"><p role="alert">{t(owner?'firstOwnerNeedsLink':'setupNeedsLink')}</p>{owner&&<BackToSignIn/>}</div>;
  return <form action={endpoint} method="post" onSubmit={()=>setPending(true)} className="mt-6 space-y-4">
   <input type="hidden" name="code" value={code}/>
