@@ -291,3 +291,35 @@ test('each Agent keeps its latest known answer across the quota\'s reads asked a
   expect(document.querySelector('#md-status-a1')?.getAttribute('data-state')).toBe('stopped');
   await screen.unmount();
 });
+
+// #4159: Refresh reads the models part again after a pause; the first read starts the Engine's refresh and the second picks
+// up the newer usage, and the row says when usage was last read.
+test('Refresh reads the models part again a few seconds later and shows the newer usage', { timeout: 15000 }, async () => {
+  const company = 'co-usage-refresh-4159';
+  const accounts = [{ provider: 'openai-codex', account: 'c0dex1', exhausted: false }];
+  const usage = (used: number) => ({ providers: {}, accounts: { c0dex1: [{ label: 'Session', used, resets: null, account: true }] } });
+  const modelsAt = (used: number) => ({ models: { default: { model: 'openai-codex/gpt-5', options: [] }, agents: [], limits: {}, usage: usage(used) } });
+  let refreshing = false; let refreshReads = 0;
+  stub(part => {
+    if (part === 'models') {
+      if (refreshing) { refreshReads++; return modelsAt(refreshReads === 1 ? 93 : 41); }
+      return modelsAt(93);
+    }
+    if (part === 'signIns') return { ...read.signIns as object, signIns: { 'openai-codex': { state: 'connected', flow: 'device_code' }, anthropic: { state: 'notConnected', flow: 'external' } }, accounts };
+    if (part === 'keysOut') return { keysOut: [] };
+    return read[part] as object;
+  });
+  const screen = await draw(company);
+  await expect.poll(() => document.querySelector('#pv-d-sub-openai-codex-c0dex1-usage-0')?.textContent).toContain('93% spent');
+  expect(document.querySelector('#pv-d-sub-openai-codex-c0dex1-usage-read')?.textContent).toMatch(/^Last read /);
+  const button = () => document.querySelector<HTMLButtonElement>('#pv-d-sub-openai-codex-c0dex1-usage-refresh')!;
+  expect(button().textContent).toBe(en.providersUsageRefresh);
+  refreshing = true;
+  button().click();
+  await expect.poll(() => button().textContent).toBe(en.providersUsageRefreshing);
+  expect(button().disabled).toBe(true);
+  await expect.poll(() => document.querySelector('#pv-d-sub-openai-codex-c0dex1-usage-0')?.textContent, { timeout: 10000 }).toContain('41% spent');
+  await expect.poll(() => button().textContent).toBe(en.providersUsageRefresh);
+  expect(refreshReads).toBe(2);
+  await screen.unmount();
+});
