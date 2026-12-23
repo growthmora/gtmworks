@@ -107,11 +107,16 @@ test('a board stays, with its open card and what is being written on it, when th
   await box.fill('Shot at nine');
   // Signed out on every device, from another one.
   expect((await elsewhere.page.request.post('/api/account/sign-out',{data:{all:true},headers:{'content-type':'application/json'}})).status()).toBe(200);
+  // The board is read again after the refusal, without a session: nothing of it goes, and what is said stays a sign-in
+  // asked for, never a connection that is down (#4452).
+  const readAgain=member.page.waitForResponse(answer=>answer.url().endsWith('/addon/api/me')&&answer.status()===401);
   await box.press('Control+Enter');
+  await readAgain;
   await expect(theirs.locator('body')).toContainText(en.signedOutHere);
-  // The board was read again since, without a session: nothing of it went.
   await expect(theirs.locator('#live')).toHaveAttribute('data-live','reconnecting');
   await expect(theirs.locator('body')).not.toContainText(en.boardMissing);
+  await expect(theirs.locator('body')).not.toContainText(en.saveFailedAway);
+  await expect(theirs.locator('body')).toContainText(en.signedOutHere);
   await expect(box).toHaveValue('Shot at nine');
   // Signed in again in another tab, the board goes on by itself and the words are saved from where they were.
   const tab=await member.context.newPage();

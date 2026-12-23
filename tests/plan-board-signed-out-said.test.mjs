@@ -4,7 +4,8 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { boardPage } from '../addons/plan-board/pages.mjs';
 import { drawn, pageInNode } from './plan-board-page.mjs';
 
-// #4452: a session ended under an open board refuses the comment and then the board read that follows it. The person is
+// #4452: a session ended under an open board refuses the comment, and the board read that follows it is answered as a
+// visitor's: 404, the page then asking who they are and being told the session ended, as the gate answers. The person is
 // told they are signed out, and that read never says the connection is down in its place (#4194's sentence, which stays
 // for a connection that is). The board's page in node, its clock the test's.
 const { en } = cataloguesOf('addons/plan-board/messages');
@@ -19,6 +20,7 @@ const boardRead = () => ({ id: 'b1', name: 'Plan', closed: false, lastChange: 1,
   people: [{ id: 'p1', name: 'Mona' }], features: {}, settings: {}, customFields: [], you: { role: 'member', member: true, mayComment: true } });
 const read = () => page.open('GET', 'boards/b1')[0];
 const signedOut = request => request.answer({ error: 'signedOut' }, 401);
+const readRefused = async () => { read().answer({ error: 'Not found' }, 404); await drawn(); signedOut(page.open('GET', 'me')[0]); await drawn(); };
 const box = () => historyBox.querySelector('.comment-input');
 
 test('signed out while a comment is saved, the board goes on asking for a sign-in, and the words stay in the box (#4452)', async () => {
@@ -36,10 +38,9 @@ test('signed out while a comment is saved, the board goes on asking for a sign-i
   signedOut(page.open('POST', 'cards/c1/comments')[0]);
   await drawn();
   assert.equal(said(), en.signedOutHere);
-  signedOut(read());
-  await drawn();
+  await readRefused();
   assert.equal(said(), en.signedOutHere, 'the read that follows says nothing in its place');
   // Nor do the reads it goes on trying.
-  for (let n = 0; n < 2; n++) { page.advance(60_000); await drawn(); signedOut(read()); await drawn(); assert.equal(said(), en.signedOutHere); }
+  for (let n = 0; n < 2; n++) { page.advance(60_000); await drawn(); await readRefused(); assert.equal(said(), en.signedOutHere); }
   assert.equal(box().value, 'Looks good to me');
 });
