@@ -2,7 +2,7 @@ file: `takeover.spec.ts`
 promise: With pages open in a browser, a second web server takes over from the lane's own and gives back (#4494, ADR 0081): a reply being written is whole and drawn once, a permission request stays on its page and one press runs its tool once, a message sent at that moment is sent once, what the person was typing stays in the box and they go on typing, the Screen stays under their control, a card moves on the board, the Plan board's page and a Team chat's reply go on, no page loads again, and each journey's wait is reported and under 2 seconds.
 runtime: 20 s
 also guarded by: takeover.test.mjs (the crashes, the lost answers and two owners at once)
-decision: new (#4494)
+decision: new (#4494), in the project `alone`: it measures waits, which four lanes of two web servers each made up to 4.2 s of the machine's own
 
 ## Cases
 

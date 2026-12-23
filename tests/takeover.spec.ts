@@ -89,7 +89,7 @@ for(const [name,move] of [['the new web server takes over',()=>second.take()],['
   // What the person types meanwhile.
   await writing.box.fill('And after that, a call with'); await writing.box.press('End');
   for(const each of [writing,asking,sending]) await mark(each.page);
-  const before=published;
+  const before=published; const read=await Promise.all([writing,asking].map(each=>each.live.opened()));
 
   // A message is sent at the same moment.
   const during=`sent as it moves ${tag}\nREPLY Answered in time. ${tag}`;
@@ -102,6 +102,8 @@ for(const [name,move] of [['the new web server takes over',()=>second.take()],['
   await expect(sending.reply.last()).toContainText(`Answered in time. ${tag}`);
   expect(timesSent(during)).toBe(1);
 
+  // Each page has read its Turn again, so its wait is over and measured.
+  await expect.poll(async()=>(await Promise.all([writing,asking].map(each=>each.live.opened()))).every((count,at)=>count>read[at])).toBe(true);
   // The permission request is still there, never drawn as withdrawn, and one press runs the tool once.
   await expect(allow).toBeVisible(); report('a permission request on its page',await asking.live.longest());
   const allowed=performance.now(); await allow.click();
@@ -172,6 +174,9 @@ test('the Screen, the board and the Team chat go on in their open pages, and con
  report('reading a Team chat',await teamLive.longest());
  report('following the Plan board',await planLive.longest());
  for(const each of [page,board,team,plan]) await unloaded(each);
- expect(await second.giveBack()).toBe('took');
+ // The person ends their control at the very moment the first takes it back: the press is not lost.
+ const [back]=await Promise.all([second.giveBack(),view.getByRole('button',{name:'Done',exact:true}).click()]);
+ expect(back).toBe('took');
  expect(await second.phases()).toEqual(['holder','follower']);
+ await expect(view.getByRole('button',{name:'Take control'})).toBeVisible(); await expect.poll(()=>fake.settings.screens.get(profile)?.holder).not.toBe('human');
 });

@@ -232,7 +232,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   board, card and pages-around checks that way: each test is independent, its oracle tests put back the rows they plant,
   and its tests spread over a shard's lanes instead of holding one worker for a serial group of 30 to 55 minutes.
   The order is functional, then first run; the chat's open time, a sent message's draw and the faces' frame rate and the Settings sections' read time (project `alone`,
-  `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts` and `settings-engine-fanout.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
+  `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts`, `settings-engine-fanout.spec.ts` and `takeover.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
   their own jobs with the machine to themselves (`chat-open`, #421, and `budgets`), and a failure in one group skips none
   of the next.
 - **Changed tests are repeated** (#4182): the first `node` shard of a pull request also repeats the node and component test files
@@ -278,7 +278,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   budget is one second (vault decision 0042) and is never raised. `tests/message-drawn.spec.ts` measures a sent message
   drawn within 200 ms of the press there too (#756); on a shard four lanes made it 204-274 ms (#1438, #1945). On the same quiet machine `tests/face-frames.spec.ts`
   measures sixteen moving faces on a CPU slowed four times: 50 frames a second or more, and no long task of their own
-  (#697). `tests/settings-engine-fanout.spec.ts` measures the six Settings sections it visits (Models, Apps, Company, Learning, Routines and Company knowledge) of a Company of 20 Agents, each with no "Reading…" left one second after its page drew and every read of it answered, none in an error, with every Engine call taking 150 ms (#2478, #2521); on a shard four lanes left Models past that second. A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a manual run
+  (#697). `tests/settings-engine-fanout.spec.ts` measures the six Settings sections it visits (Models, Apps, Company, Learning, Routines and Company knowledge) of a Company of 20 Agents, each with no "Reading…" left one second after its page drew and every read of it answered, none in an error, with every Engine call taking 150 ms (#2478, #2521); on a shard four lanes left Models past that second. `tests/takeover.spec.ts`
+  measures the longest wait of each journey while one web server takes over from another, 2 seconds at most (#4494); on a shard four lanes, each with a second web server, made a send 0.7 to 4.2 seconds. A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a manual run
   with `-f full=true` (#2494), and `check` is red when its job failed or was cancelled or was skipped while
   the full browser suite was asked for (`scripts/ci-verdict.mjs`). Its report is kept as `browser-times-chat-open`, which
   `flaky-record`, the quarantine watch and the full suite's ticket job read as they read a shard's.

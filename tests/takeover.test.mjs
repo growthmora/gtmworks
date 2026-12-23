@@ -351,6 +351,21 @@ test('a Conversation with nothing under way is heard in the new process: a Turn 
  await until(async()=>(await seen(b,task)).turn===null,'the task\'s end');
 });
 
+test('control of a Screen given back in the new process stays given back when the old one takes over again',async()=>{
+ fake.settings.screens.set(profile,{running:true});
+ const a=await web('owner'), b=await web('page'); let front=a.at;
+ const screen=(/** @type {string} */ person)=>socketOf(()=>front,again=>`/api/display/ws?${new URLSearchParams({company,profile,person,...(again?{resume:'1'}:{})})}`);
+ const mona=screen('Mona'); await until(()=>mona.said.some(line=>line.stream==='open'),'the Screen');
+ mona.send({take:true}); await until(()=>mona.said.some(line=>line.control==='mine'),'control');
+ assert.equal(await takeOver(b,a),'took'); front=b.at;
+ await until(()=>mona.said.filter(line=>line.control==='mine').length===2,'control in the new process');
+ mona.send({giveBack:true}); await until(()=>mona.said.some(line=>line.given),'control to go back'); mona.close();
+ assert.equal(await takeOver(a,b),'took'); front=a.at;
+ const omar=screen('Omar'); await until(()=>omar.said.some(line=>line.control),'who controls it');
+ assert.equal(omar.said.find(line=>line.control).control,'agent','nobody is waited for');
+ omar.send({take:true}); await until(()=>omar.said.some(line=>line.control==='mine'),'the next person to take it');
+});
+
 test('a third process takes over from the second: when it dies one process holds, never two',async()=>{
  const a=await web('owner'), b=await web('page'), c=await web('page');
  const on=await sends(a,'DELAY 1\nREPLY still one');
@@ -411,7 +426,7 @@ function socketOf(at,path) {
   mine.on('close',code=>{ if(over) return; closes.push(code); cut=performance.now(); connect(true); });
  };
  connect(); open.add(()=>{ over=true; ws?.terminate(); });
- return {said,closes,longest:()=>longest,send:(/** @type {object} */ message)=>ws?.send(JSON.stringify(message))};
+ return {said,closes,longest:()=>longest,send:(/** @type {object} */ message)=>ws?.send(JSON.stringify(message)),close:()=>{ over=true; ws?.terminate(); }};
 }
 test('a Screen, a board and a Team chat go on in the new process, each with one owner, and control of a Screen stays the person\'s',async t=>{
  fake.settings.screens.set(profile,{running:true});
