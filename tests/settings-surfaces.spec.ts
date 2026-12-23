@@ -53,7 +53,7 @@ test.afterAll(async () => { await fake?.close(); });
 
 const main = (page: Page) => page.getByRole('main', { name: 'Settings' });
 
-test('Settings › Providers lists the Engine\'s sub-agent backends read-only and names the ADR holding other routing', async ({ page }) => {
+test('Settings › Providers lists the Engine\'s sub-agent backends read-only and says other routing is held', async ({ page }) => {
  for (const [role, email] of [['Administrator', 'omar@example.com'], ['Manager', 'manager@example.com']] as const) {
   await page.context().clearCookies();
   await signIn(page, email, '/c/rs-learning/settings?section=models');
@@ -66,7 +66,7 @@ test('Settings › Providers lists the Engine\'s sub-agent backends read-only an
    /Default[\s\S]*Runs each sub-agent on the delegation model or the parent model\.[\s\S]*Available/,
    /Sandbox[\s\S]*Runs each sub-agent in the Company work sandbox\.[\s\S]*Not built in this Engine\.[\s\S]*Unavailable/,
   ]);
-  await expect(row.getByText('Routing sub-tasks to another model or profile is held (ADR 0076).'), role).toBeVisible();
+  await expect(row.getByText('Routing sub-tasks to another model or profile is held.'), role).toBeVisible();
   for (const kind of ['button', 'combobox', 'switch', 'textbox'] as const) await expect(row.getByRole(kind), `${role} ${kind}`).toHaveCount(0);
   const read = await page.request.get(`/api/subagent-routing?company=${company}`);
   expect(read.ok(), role).toBe(true);
