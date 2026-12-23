@@ -165,8 +165,10 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   const inView = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-layer');
   const isShield = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-shield');
   const block = (event: Event) => {
-   if (shellMenu(event)) return false;
-   if (!on || draft || listOpen) return false;
+   // A press beside the open box is kept from the page too, the menu button's among them: it would lose the note being
+   // written. So is one beside a phone's list, a sheet over the page (#4399); on a computer the list leaves the page free.
+   if (shellMenu(event) && !draft) return false;
+   if (!on && !(listOpen && window.innerWidth < 768)) return false;
    if (!view.frame && inView(event) && !isShield(event)) return false;
    event.preventDefault?.();
    event.stopPropagation();
@@ -188,7 +190,9 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    for (const element of stack) {
     if (element === root || root.contains(element)) continue;
     if (element === doc.documentElement || element === doc.body) continue;
-    const target2 = element.closest('button,a,input,textarea,select,label,iframe,svg,img,h1,h2,h3,h4,h5,h6,[role="button"],[role="link"],[role="menuitem"]') ?? element;
+    // A drawing hidden from a screen reader has no name: the button, link or heading it sits in is picked, and the drawing
+    // itself only where there is none.
+    const target2 = element.closest('button,a,input,textarea,select,label,iframe,svg:not([aria-hidden="true"]),img,h1,h2,h3,h4,h5,h6,[role="button"],[role="link"],[role="menuitem"]') ?? element.closest('svg') ?? element;
     return { element: target2, view };
    }
    return doc.body && doc.body !== root ? { element: doc.body, view } : null;
@@ -212,16 +216,13 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   };
   const down = (event: Event) => {
    swallowClick = false;
-   if (!block(event)) return;
+   if (!block(event) || draft || listOpen) return;
    const pointer = event as PointerEvent;
    const at = pointOf(pointer);
    drag = { x: at.x, y: at.y, moved: false, rect: null };
   };
   const up = (event: Event) => {
-   if (!on || draft || listOpen) return;
-   if (shellMenu(event)) return;
-   if (!view.frame && inView(event) && !isShield(event)) return;
-   event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+   if (!block(event) || draft || listOpen) return;
    const pointer = event as PointerEvent;
    const current = drag;
    drag = null;
@@ -240,8 +241,6 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
     event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
     return;
    }
-   if (!on || draft || listOpen) return;
-   if (!view.frame && inView(event) && !isShield(event)) return;
    block(event);
   };
   const keys = (event: KeyboardEvent) => onKey(event, view);
@@ -366,7 +365,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    for (const element of doc.querySelectorAll(selector)) {
     if (element === root || root.contains(element)) continue;
     const rect = element.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) continue;
+    // A phone's closed drawer keeps its size and is not seen.
+    if (rect.width < 1 || rect.height < 1 || !element.checkVisibility({ visibilityProperty: true })) continue;
     const at = offsetOf(view);
     if (rect.bottom + at.y < 0 || rect.top + at.y > window.innerHeight * 3) continue;
     all.push({ element, view });

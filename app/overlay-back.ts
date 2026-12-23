@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 
 // The phone's Back closes the shell's open overlay and stays on the page (#3984, ADR 0075). Opening one adds a history
 // entry of the same address, marked as the overlay's; Back off that entry closes it. Closed by its own control, Escape
@@ -14,17 +15,18 @@ const marked=()=>!!(history.state as Record<string,unknown>|null)?.[mark];
 // entry back, never a resize (a back() then would undo the person's next page). `close` closes the overlay (stable across
 // renders). The answer, `leave`, is called as it closes for a new page.
 export function useOverlayBack(open:boolean,narrow:boolean,close:()=>void) {
- const pushed=useRef(false); const leaving=useRef(false);
+ const pushed=useRef(false); const leaving=useRef(false); const pathname=usePathname();
  useEffect(()=>{
   if(open) {
-   if(narrow&&!pushed.current) { history.pushState({...(history.state as object|null),[mark]:true},''); pushed.current=true; }
+   // Screen notes stay open as the person goes on to another page (#4399): that page's entry is new and takes a mark too.
+   if(narrow&&(!pushed.current||!marked())) { history.pushState({...(history.state as object|null),[mark]:true},''); pushed.current=true; }
    return;
   }
   if(!pushed.current) return;
   pushed.current=false;
   const away=leaving.current; leaving.current=false;
   if(!away&&marked()) history.back();
- },[open,narrow]);
+ },[open,narrow,pathname]);
  useEffect(()=>{
   const back=()=>{
    if(pushed.current&&!marked()) { pushed.current=false; close(); return; }

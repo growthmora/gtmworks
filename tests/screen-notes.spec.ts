@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { createClient } from '@supabase/supabase-js';
 import { lane, workdirOf } from './lane.mjs';
 import { keepScreenNotePictures } from '../lib/screen-note-pictures.mjs';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 // #4104 (spec #4103, ADR 0077): Screen notes, whole in the browser. A Member leaves many notes in a row on any screen,
 // pointing at anything, typing or recording what is wrong; the notes of one session are kept across reloads and screens,
@@ -482,5 +482,112 @@ test.describe('on a phone', () => {
   await page.locator('.sn-menu-row').click();
   await expect(page.locator('.sn-bar')).toBeVisible();
   await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
+ });
+ // #4399: the page under the notes is what the person points at, so it is never inert, and a finger reaches it as a mouse
+ // does on a computer. A real touch at the middle of the part, not a mouse press: the browser's own touch events are what
+ // the layer has to keep from the page.
+ type Saved = { words: string; picture: string | null; picked: { kind: string; name: string; role: string | null; markup: string | null; box: { left: number; top: number; width: number; height: number } } };
+ const middle = async (part: Locator) => {
+  await expect(part).toBeVisible();
+  const box = (await part.boundingBox())!;
+  return { box, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+ };
+ /** One finger on the middle of `part`, its note saved, and what the note holds of it. */
+ const noteOn = async (page: Page, part: Locator, name: string, words: string) => {
+  const at = await middle(part);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(page.locator('.sn-box .sn-what')).toHaveText(name);
+  await page.locator('.sn-box textarea').fill(words);
+  await page.locator('.sn-box [data-sn="save"]').tap();
+  await expect(page.locator('.sn-box')).toBeHidden({ timeout: 20000 });
+  const note = (await savedCount(page) as unknown as Saved[]).find(one => one.words === words)!;
+  expect(note.picked).toMatchObject({ kind: 'element', name });
+  for (const [side, value] of [['left', at.box.x], ['top', at.box.y], ['width', at.box.width], ['height', at.box.height]] as const) expect(Math.abs(note.picked.box[side] - value), `${name}: ${side}`).toBeLessThan(2);
+  // The picture is the part's own: its shape, not the whole screen's.
+  expect(note.picture).not.toBeNull();
+  const shape = await page.evaluate(async src => { const image = new Image(); image.src = src; await image.decode(); return image.naturalWidth / image.naturalHeight; }, note.picture!);
+  expect(Math.abs(shape / (at.box.width / at.box.height) - 1), `${name}: the picture's shape`).toBeLessThan(0.1);
+  return note.picked;
+ };
+ test('a tap picks the part under the finger, in the page, its top bar and the tab bar, and presses nothing', async ({ page }) => {
+  test.setTimeout(180000);
+  // A chat with nothing said: what it draws comes with the page, where Home's figures arrive later and move its parts.
+  await signIn(page, 'omar@example.com', `/c/rs-learning/chat/${lead}`);
+  await layerShown(page);
+  await expect(page.locator('.try-one__btn')).toBeVisible();
+  await start(page);
+  // The keyboard passes over the closed drawer: it starts at the first part that is seen.
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.sn-hot span')).toContainText('Open menu');
+  const heading = await noteOn(page, page.locator('.main-h'), 'LeadMain', 'The heading');
+  expect(heading.role).toBe('heading');
+  expect(heading.markup).toMatch(/^<h2/);
+  const here = page.url();
+  const composer = page.locator('.composer__input');
+  await expect(composer).toHaveValue('');
+  const suggestion = page.locator('.try-one__btn');
+  const name = (await suggestion.innerText()).trim().replace(/\s+/g, ' ');
+  const button = await noteOn(page, suggestion, name, 'A button in the page');
+  expect(button.role).toBe('button');
+  expect(button.markup).toMatch(/^<button/);
+  // An icon alone: the button is picked, not its drawing.
+  const search = await noteOn(page, page.locator('.m-top').getByRole('button', { name: 'Search' }), 'Search', 'A button in the top bar');
+  expect(search.role).toBe('button');
+  const more = await noteOn(page, page.locator('#tab-more'), 'More sections', 'A button in the tab bar');
+  expect(more.role).toBe('button');
+  // Nothing pressed did what it does: no words in the box, no search, no menu, no other page.
+  await expect(composer).toHaveValue('');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(page.locator('.shell-tabbar [role="menu"]')).toHaveCount(0);
+  expect(page.url()).toBe(here);
+  // Nor does a tap beside the open box: the note being written stays, with its words.
+  const link = await middle(page.locator('.m-top').getByRole('button', { name: 'Search' }));
+  await page.touchscreen.tap(link.x, link.y);
+  await page.locator('.sn-box textarea').fill('Half a note');
+  await page.touchscreen.tap(link.x, link.y);
+  await expect(page.locator('.sn-box textarea')).toHaveValue('Half a note');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  const menu = await middle(page.locator('.mobile-menu'));
+  await page.touchscreen.tap(menu.x, menu.y);
+  await expect(page.locator('.sn-box textarea')).toHaveValue('Half a note');
+  await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
+  await page.locator('.sn-box [data-sn="cancel"]').tap();
+  // Nor one beside the list, a sheet over the page.
+  await page.locator('.sn-bar [data-sn="list"]').tap();
+  await expect(page.locator('.sn-list .sn-item').first()).toBeVisible();
+  await page.touchscreen.tap(link.x, link.y);
+  await expect(page.locator('.sn-list .sn-item').first()).toBeVisible();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await page.locator('.sn-list [data-sn="closelist"]').tap();
+  // Paused, the page is used as before, and the notes go on to the next page, where Back closes them and stays.
+  await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Paused');
+  await page.locator('.shell-tabbar').getByRole('link', { name: 'Inbox' }).tap();
+  await expect(page).not.toHaveURL(here);
+  await expect(page.locator('.page-title, .m-title').first()).toContainText('Inbox');
+  const there = page.url();
+  await expect(page.locator('.sn-bar')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.sn-bar')).toBeHidden();
+  expect(page.url()).toBe(there);
+  await page.goBack();
+  await expect(page).toHaveURL(here);
+ });
+ test('a tap inside the Plan board picks the card under the finger and does not open it', async ({ page }) => {
+  test.setTimeout(120000);
+  const board = '70000000-0000-4000-8000-000000004399', list = '71000000-0000-4000-8000-000000004399';
+  await laneRunAsync(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values ('${board}','${company}','Phone notes board','20000000-0000-0000-0000-000000000001',1);
+   insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values ('${list}','${company}','${board}','Ideas',1,'20000000-0000-0000-0000-000000000001');
+   insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values (gen_random_uuid(),'${company}','${board}','${list}','Point at this card',1,1,'20000000-0000-0000-0000-000000000001');`);
+  await signIn(page, 'omar@example.com', `/c/rs-learning/plan/b/${board}`);
+  await layerShown(page);
+  const inner = page.frameLocator('iframe[name="gw-plan"]');
+  const card = inner.locator('.card', { hasText: 'Point at this card' }).locator('.card-name');
+  await expect(card).toBeVisible();
+  await start(page);
+  const picked = await noteOn(page, card, 'Point at this card', 'A card on a phone');
+  expect(picked.role).toBe('part');
+  expect(picked.markup).toMatch(/^<span[^>]*class="card-name"/);
+  await expect(inner.locator('.card-window')).toBeHidden();
+  expect(page.url()).toContain(`/plan/b/${board}`);
  });
 });
