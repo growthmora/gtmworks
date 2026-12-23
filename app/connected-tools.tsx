@@ -78,7 +78,7 @@ export function ConnectedTools({company,agent,name,owner,tools:given,tests=true,
   if(stateOf(tool)!=='missing') return;
   setError(''); set(tool.key,'connecting');
   const controller=new AbortController(); following.current.add(controller);
-  const result=await signInToApp({company,agent,app:tool.key,shared:onForAnother(held,tool.key,agent),signal:controller.signal,openApp:key=>openSheet?.(null,key,agent)});
+  const result=await signInToApp({company,agent,app:tool.key,shared:onForAnother(held,tool.key,agent),auth:held?.find(item=>item.key===tool.key)?.auth,signal:controller.signal,openApp:key=>openSheet?.(null,key,agent)});
   following.current.delete(controller);
   if(controller.signal.aborted) return;
   if('state' in result) { if(result.state==='manual') { handOff(tool.key); setStates(now=>{ const rest={...now}; delete rest[tool.key]; return rest; }); return; } set(tool.key,'connected'); toast(t('connectConnected',tool.name)); void appsChanged(reader,{tests}); }

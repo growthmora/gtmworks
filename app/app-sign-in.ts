@@ -1,5 +1,5 @@
 'use client';
-import { appByKey } from '@/lib/app-catalogue.mjs';
+import { appByKey, type AppAuth } from '@/lib/app-catalogue.mjs';
 import { pollHeader } from '@/lib/person-use.mjs';
 // The Owner's sign-in to an app for one Agent, as Settings, Apps runs it (#30): the vendor's window opens at the press
 // (before the answer, so the browser lets it open) and is pointed at the vendor's page once gtmworks has it, never
@@ -9,7 +9,8 @@ import { pollHeader } from '@/lib/person-use.mjs';
 //
 // An app that needs a value gtmworks cannot ask for here (a token, or a field the Engine's catalogue declares) answers
 // `needs: 'details'`: the Connect apps sheet opens at that app's own page, where the Owner types it. An app with no
-// sign-in answers with its state alone and is connected at the press, with no vendor window.
+// sign-in answers with its state alone and is connected at the press. Neither has a vendor's page, so no window is opened
+// for them (#4517): the catalogue's `auth` says so, or for a server a person added the caller's, from the Company's list.
 //
 // `shared`: another Agent has the App on (app/company-apps-read.ts `onForAnother`), so its sign-in is given to this one (#4449)
 // and the server is asked before any window (#4487), as Settings, Apps does. Only if the vendor no longer takes that sign-in
@@ -38,11 +39,13 @@ const pollEvery=2000, pollFor=15*60*1000;
 // The sign-ins whose late window this browser blocked, until one opens.
 const windowFirst=new Set<string>();
 
-export async function signInToApp({company,agent,app,shared=false,signal,openApp}:{company:string,agent:string,app:string,shared?:boolean,signal?:AbortSignal,openApp?:(app:string)=>void}):Promise<SignInOutcome> {
+export async function signInToApp({company,agent,app,shared=false,auth,signal,openApp}:{company:string,agent:string,app:string,shared?:boolean,auth?:AppAuth,signal?:AbortSignal,openApp?:(app:string)=>void}):Promise<SignInOutcome> {
  // A vendor that refuses dynamic registration signs in only with the install's own client (#914), which only the server
  // knows is there: its own page says whether it can connect, so no window opens here that could close by itself.
- if(appByKey(app)?.oauthClient) { if(!openApp) return {error:'connectFailed'}; openApp(app); return {state:'manual'}; }
- const key=`${company}:${agent}:${app}`; const askFirst=shared&&!windowFirst.has(key);
+ const entry=appByKey(app);
+ if(entry?.oauthClient) { if(!openApp) return {error:'connectFailed'}; openApp(app); return {state:'manual'}; }
+ const key=`${company}:${agent}:${app}`; const kind=entry?.auth??auth;
+ const askFirst=(shared||(kind!==undefined&&kind!=='oauth'))&&!windowFirst.has(key);
  let opened=askFirst?null:window.open('about:blank','_blank');
  if(!askFirst&&!opened) return {error:'connectBlocked'};
  // Every outcome but connected cancels the sign-in, in case one was made, and closes its window, once.

@@ -96,28 +96,49 @@ test('a sign-in still waiting at fifteen minutes settles then: the last wait and
  expect(opened.close).toHaveBeenCalled();
 });
 
+// #4517: an App with no browser sign-in never needs the vendor's window, so none is opened, not even one that closes by itself.
 test('a no-sign-in app answers with its state alone: connected at the press, with no window and nothing cancelled', async () => {
- const opened = vendor();
+ const open = vi.spyOn(window, 'open');
  const fetch = vi.fn(() => answer({ status: 'connected' }));
  vi.stubGlobal('fetch', fetch);
  const outcome = signInToApp({ ...given, app: 'context7' });
  await expect(outcome).resolves.toEqual({ state: 'connected' });
  expect(actions(fetch.mock.calls)).toEqual(['connect']);
- expect(opened.close).toHaveBeenCalled();
- expect(opened.location.href).toBe('');
+ expect(open).not.toHaveBeenCalled();
 });
 
 test('a no-sign-in app the engine cannot reach is not connected: the card says it failed, with no window', async () => {
- const opened = vendor();
+ const open = vi.spyOn(window, 'open');
  const fetch = vi.fn(() => answer({ status: 'attention' }));
  vi.stubGlobal('fetch', fetch);
  await expect(signInToApp({ ...given, app: 'context7' })).resolves.toEqual({ error: 'connectFailed' });
  expect(actions(fetch.mock.calls)).toEqual(['connect']);
- expect(opened.close).toHaveBeenCalled();
- expect(opened.location.href).toBe('');
+ expect(open).not.toHaveBeenCalled();
 });
 
-test('an app that needs a token or a declared field opens the apps sheet and connects nothing', async () => {
+test('a token app opens its own page in the apps sheet, with no window', async () => {
+ const open = vi.spyOn(window, 'open');
+ const openApp = vi.fn();
+ const fetch = vi.fn(() => answer({ needs: 'details' }));
+ vi.stubGlobal('fetch', fetch);
+ await expect(signInToApp({ ...given, app: 'brevo', openApp })).resolves.toEqual({ state: 'manual' });
+ expect(openApp).toHaveBeenCalledWith('brevo');
+ expect(actions(fetch.mock.calls)).toEqual(['connect']);
+ expect(open).not.toHaveBeenCalled();
+});
+
+test('a server a person added opens no window when its own sign-in kind is not the browser\'s, and opens it at the press when it is', async () => {
+ const opened = vendor();
+ const fetch = vi.fn(() => answer({ status: 'connected' }));
+ vi.stubGlobal('fetch', fetch);
+ await expect(signInToApp({ ...given, app: 'own-docs', auth: 'none' })).resolves.toEqual({ state: 'connected' });
+ expect(window.open).not.toHaveBeenCalled();
+ await expect(signInToApp({ ...given, app: 'own-docs', auth: 'oauth' })).resolves.toEqual({ state: 'connected' });
+ expect(window.open).toHaveBeenCalledTimes(1);
+ expect(opened.close).toHaveBeenCalled();
+});
+
+test('a browser sign-in app that needs a declared field opens the apps sheet and connects nothing', async () => {
  const opened = vendor();
  const openApp = vi.fn();
  const fetch = vi.fn(() => answer({ needs: 'details' }));
