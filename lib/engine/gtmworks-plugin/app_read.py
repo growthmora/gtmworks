@@ -25,7 +25,8 @@ import logging
 import re
 import threading
 import time
-from datetime import timedelta
+from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 NAME = "gtmworks"
@@ -109,6 +110,29 @@ def periods(today, days: int) -> dict[str, dict]:
     return {"current": {"since": day(days), "until": day(1)}, "previous": {"since": day(2 * days), "until": day(days + 1)}}
 
 
+def days_in(span: dict) -> list[str]:
+    """Every day of a period, both ends included."""
+    since, until = date.fromisoformat(span["since"]), date.fromisoformat(span["until"])
+    return [(since + timedelta(days=after)).isoformat() for after in range((until - since).days + 1)]
+
+
+def by_day(rows: list | None, whole: bool, span: dict) -> list | None:
+    """A value for each day of a period, from the rows an App gave. Apps leave a day with nothing out, so a day with no row
+    is a zero, but only when the rows are the whole of the period's total: otherwise nobody knows which day is missing, and
+    each day with no row is None, one that could not be read. Rows that name every day and are not the whole are none."""
+    found = dict(rows or [])
+    days = [found.get(day, 0 if whole else None) for day in days_in(span)]
+    return days if whole or None in days and any(day is not None for day in days) else None
+
+
+def by_channel(rows: list | None, whole: bool) -> list | None:
+    """The channels with something in them, the most first, or None when they are not the whole of the period's total."""
+    if not whole:
+        return None
+    named = [{"name": name, "value": value} for name, value in rows if Decimal(value)]
+    return sorted(named, key=lambda one: (-Decimal(one["value"]), one["name"] is None, one["name"] or ""))
+
+
 def plugin_data():
     """The plugin's own database in the profile whose scope is entered."""
     from plugins.plugin_storage import plugin_db
@@ -154,10 +178,11 @@ class Company:
             raise Unread(type(error).__name__) from error
 
     @contextlib.contextmanager
-    def _alone(self):
-        """Two people who open the page together ask the App once: the second is given what the first read."""
+    def _alone(self, what: str = ""):
+        """Two people who open the page together ask the App once: the second is given what the first read. The charts
+        (`what`) wait on each other alone, so that a figure is never held up by them."""
         with _guard:
-            lock = _locks.setdefault((self.APP, self.main), threading.Lock())
+            lock = _locks.setdefault((f"{self.APP}{what}", self.main), threading.Lock())
         if not lock.acquire(timeout=max(0.0, self.until - time.monotonic())):
             raise Unread("busy")
         try:
@@ -179,6 +204,31 @@ class Company:
             db.execute("DELETE FROM app_readings WHERE at < ?", (at - KEPT_FOR,))
             db.execute("INSERT OR REPLACE INTO app_readings VALUES (?, ?, ?)", (f"{self.APP}|{key}", at, json.dumps(said)))
         return {**said, "at": at}
+
+
+    def _parts(self, key: str, value: str, total, reads: dict) -> tuple[dict, dict[str, tuple]]:
+        """A period's total, `total(asked, fresh)`, with what it is made of: for each of `reads`, the rows `read(total, asked,
+        fresh)` gives (a day's or a channel's name and its value, None for one that could not be read) and whether they are
+        the whole of the total. The total is the very reading the figure shows, kept a while, and the App may have
+        changed since: when any rows are not the whole of it, all of it is read afresh once."""
+        for again in (False, True):
+            asked = self.clock()
+            said = total(asked, again)
+            parts, settled = {}, True
+            for name, read in reads.items():
+                rows, kept = None, self._kept(f"{key}|{name}|{said['at']}", asked, again)
+                try:
+                    rows = kept["rows"] if kept else read(said, asked, again)
+                except Unread as unread:
+                    logger.info("gtmworks: %s's %s could not be read: %s %s", self.APP, name, unread, unread.said or "")
+                known = rows is not None and all(one is not None for _, one in rows)
+                whole = known and sum(Decimal(one) for _, one in rows) == Decimal(said[value])
+                if whole and not kept:
+                    self._keep(f"{key}|{name}|{said['at']}", {"rows": rows})
+                parts[name], settled = (rows, whole), settled and (whole or not known)
+            if settled:
+                break
+        return said, parts
 
 
 def named(body) -> tuple[str, list[str]]:

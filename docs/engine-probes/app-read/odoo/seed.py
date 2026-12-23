@@ -1,6 +1,7 @@
 """The orders, payments and leads of run.sh's Odoo, put in with `odoo shell`. Days are counted back from today, at noon in UTC.
 Prints the API key the server signs in with."""
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 E = env  # noqa: F821 - `odoo shell` gives it
 egp, usd = E.ref("base.EGP"), E.ref("base.USD")
@@ -38,7 +39,10 @@ def paid(price, *parts):
             {"payment_date": ago(days).date(), "amount": amount, "journal_id": bank.id})._create_payments()
 
 
-orders(250, 3, 10.1)
+week = orders(250, 3, 10.1, source_id=E["utm.source"].create({"name": "Spring page"}).id)
+# The last second of a day in Cairo, and the first of the next (#4201).
+midnight = datetime.combine(ago(3).date(), time(), ZoneInfo("Africa/Cairo")).astimezone(timezone.utc).replace(tzinfo=None)
+week[0].date_order, week[1].date_order = midnight - timedelta(seconds=1), midnight
 orders(3, 3, 7.5, pricelist_id=dollars.id)
 orders(9, 3, 99, confirm=False)
 orders(40, 10, 5)
@@ -55,7 +59,7 @@ for finish in (False, True):
     E["account.payment.register"].with_context(active_model="account.move", active_ids=half.ids).create({"payment_date": ago(4).date(), "journal_id": bank.id})._create_payments()
     if finish:
         order._create_invoices(final=True).action_post()
-leads = E["crm.lead"].create([{"name": f"Lead {n}", "type": "opportunity" if n % 2 else "lead"} for n in range(130)])
+leads = E["crm.lead"].create([{"name": f"Lead {n}", "type": "opportunity" if n % 2 else "lead", "source_id": week[0].source_id.id if n < 50 else False} for n in range(130)])
 E.flush_all()
 E.cr.execute("UPDATE crm_lead SET create_date = %s WHERE id IN %s", (ago(3), tuple(leads.ids)))
 E.invalidate_all()

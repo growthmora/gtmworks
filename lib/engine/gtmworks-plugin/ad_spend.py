@@ -4,7 +4,8 @@ app_read.py:
 - ``POST /gtmworks/ad-accounts`` ``{company, profiles}``: the ad accounts the app's sign-in sees, and those picked;
 - ``POST /gtmworks/ad-accounts/pick`` ``{company, profiles, accounts}``: the accounts that are the Company's, replaced;
 - ``POST /gtmworks/ad-spend`` ``{company, profiles, days, fresh}``: what they spent in the last `days` whole days and in
-  as many days before those.
+  as many days before those;
+- ``POST /gtmworks/ad-spend/charts`` ``{company, profiles, days}``: the same period's spend by day and by channel (#4201).
 
 The app's sign-in is one profile's own (ADR 0016), and two Agents may hold two sign-ins that see different accounts, so the
 list is every sign-in's together, and an account is read through the profile that listed it, then through the others. The
@@ -22,13 +23,15 @@ import string
 from decimal import Decimal
 
 from . import app_read
-from .app_read import CURRENCY, Unread, days_of, named, pages, periods
+from .app_read import CURRENCY, Unread, by_channel, by_day, days_of, named, pages, periods
 
 APP = "meta-ads"
 ACCOUNTS_TOOL, ENTITIES_TOOL = app_read.READS[APP]
 # Small enough for a page to stay under the Engine's 64 KB cap on a plugin's result.
 PAGE = 25
 ACCOUNT = re.compile(r"^[0-9]{1,32}$")
+# The app's own split of the spend by where the ads were shown.
+CHANNEL = "publisher_platform"
 AMOUNT = re.compile(r"^[0-9]{1,18}(\.[0-9]{1,6})?$")
 
 logger = logging.getLogger(__name__)
@@ -76,14 +79,14 @@ def _next_entities(page: dict):
     return _cursor(after.get("next_cursor")) if after else None
 
 
-def account_spend(call, account: dict, since: str, until: str, conversation: str) -> tuple[str, Decimal]:
-    """One account's spend over whole days, both included: its currency and amount, in the currency's own major units.
+def _entity_rows(call, account: dict, since: str, until: str, conversation: str, **more) -> list[dict]:
+    """The account's own rows over whole days, both included: one, or with `more` one a day or a channel.
 
     The app leaves ``amount_spent`` out when nothing was spent, and also when it no longer knows the field, which it then
-    names in ``additional_info``: zero is only the first, with the account's own row there to say it."""
+    names in ``additional_info``, as it does when it cut the rows: zero is only the first."""
     asked = {"ad_account_id": account["id"], "level": "ad_account", "fields": ["id", "name", "amount_spent"],
              "time_range": json.dumps({"since": since, "until": until}), "include_additional_context": False,
-             "client_conversation_id": conversation}
+             "client_conversation_id": conversation, **more}
     rows = []
     for answer in pages(call, APP, ENTITIES_TOOL, asked, _next_entities):
         if answer.get("additional_info"):
@@ -95,15 +98,61 @@ def account_spend(call, account: dict, since: str, until: str, conversation: str
         if not isinstance(page, list):
             raise Unread("entities")
         rows += page
-    if len(rows) != 1 or not isinstance(rows[0], dict) or rows[0].get("id") != account["id"]:
+    if not all(isinstance(row, dict) and row.get("id") == account["id"] for row in rows):
         raise Unread("row")
-    if "amount_spent" not in rows[0]:
-        return account["currency"], Decimal(0)
-    spent = rows[0]["amount_spent"]
+    return rows
+
+
+def _amount(row: dict, currency: str) -> tuple[str, Decimal]:
+    """What a row spent, in the currency's own major units; nothing, in `currency`, when it has no amount."""
+    if "amount_spent" not in row:
+        return currency, Decimal(0)
+    spent = row["amount_spent"]
     value, unit = (spent.get("value"), spent.get("unit")) if isinstance(spent, dict) else (None, None)
     if not isinstance(value, str) or not AMOUNT.match(value) or not isinstance(unit, str) or not CURRENCY.match(unit):
         raise Unread("amount")
     return unit, Decimal(value)
+
+
+def account_spend(call, account: dict, since: str, until: str, conversation: str) -> tuple[str, Decimal]:
+    """One account's spend: its currency and amount."""
+    rows = _entity_rows(call, account, since, until, conversation)
+    if len(rows) != 1:
+        raise Unread("row")
+    return _amount(rows[0], account["currency"])
+
+
+def _part(row: dict, currency: str) -> str:
+    """What one day or channel spent, in the account's currency."""
+    unit, value = _amount(row, currency)
+    if unit != currency:
+        raise Unread("currency")
+    return format(value, "f")
+
+
+def account_days(call, account: dict, currency: str, since: str, until: str, conversation: str) -> list[list]:
+    """One account's spend on each day the app gives, None for a day whose amount is not one."""
+    days = {}
+    for row in _entity_rows(call, account, since, until, conversation, time_increment="1"):
+        day = row.get("date_start")
+        if not isinstance(day, str) or day != row.get("date_stop") or not since <= day <= until or day in days:
+            raise Unread("day")
+        try:
+            days[day] = _part(row, currency)
+        except Unread:
+            days[day] = None
+    return [[day, value] for day, value in days.items()]
+
+
+def account_channels(call, account: dict, currency: str, since: str, until: str, conversation: str) -> list[list]:
+    """One account's spend on each channel the app gives, None as the name of what it names no channel for."""
+    channels = []
+    for row in _entity_rows(call, account, since, until, conversation, breakdowns=[CHANNEL]):
+        name = row.get(CHANNEL, False)
+        if name is not None and (not isinstance(name, str) or not name):
+            raise Unread("channel")
+        channels.append([name, _part(row, currency)])
+    return channels
 
 
 def total(readings: list[dict]) -> list[dict]:
@@ -112,6 +161,21 @@ def total(readings: list[dict]) -> list[dict]:
     for one in readings:
         sums[one["currency"]] = sums.get(one["currency"], Decimal(0)) + Decimal(one["value"])
     return [{"currency": currency, "value": format(value, "f")} for currency, value in sums.items()]
+
+
+def series(accounts: list[tuple[str, list | None, list | None]]) -> list[dict]:
+    """Every account's `(currency, days, channels)` as one chart a currency. A day one account could not give is no day of
+    its currency's chart, and one account's missing days or channels leave its currency without them."""
+    made = []
+    for currency in dict.fromkeys(one[0] for one in accounts):
+        days, channels = zip(*[one[1:] for one in accounts if one[0] == currency])
+        added = None if None in days else [None if None in day else format(sum(map(Decimal, day)), "f") for day in zip(*days)]
+        sums: dict = {}
+        for one in (channel for each in channels if each for channel in each):
+            sums[one["name"]] = sums.get(one["name"], Decimal(0)) + Decimal(one["value"])
+        made.append({"unit": currency, "days": added if added and any(day is not None for day in added) else None,
+                     "channels": None if None in channels else by_channel([[name, format(value, "f")] for name, value in sums.items()], True)})
+    return made
 
 
 def _db():
@@ -217,15 +281,42 @@ class Company(app_read.Company):
         kept = self._kept(key, asked, fresh)
         if kept:
             return kept
+        currency, value = self._ask(account, lambda call: account_spend(call, account, span["since"], span["until"], conversation))
+        return self._keep(key, {"currency": currency, "value": format(value, "f")})
+
+    def _ask(self, account: dict, read):
+        """`read(call)` through the sign-in that listed the account, then through each other one."""
         for profile in sorted(self.holders, key=lambda name: name != account["profile"]):
             try:
-                currency, value = self._through(
-                    profile, lambda call: account_spend(call, account, span["since"], span["until"], conversation))
+                return self._through(profile, read)
             except Unread as unread:
                 logger.info("gtmworks: an ad account's spend could not be read through %s: %s", profile, unread)
-                continue
-            return self._keep(key, {"currency": currency, "value": format(value, "f")})
         raise Unread("app")
+
+    def charts(self, days: int) -> dict:
+        """The spend of the last `days` whole days by day and by channel, each the whole of the figure `spend` gives."""
+        if not self.holders:
+            return {"state": "no_app"}
+        with self.scope(self.main):
+            accounts = picked()
+            span = periods(self.now().date(), days)["current"]
+        if not accounts:
+            return {"state": "pick"}
+        conversation = _conversation()
+
+        def account_charts(account: dict) -> tuple[float, tuple]:
+            whole = (span["since"], span["until"], conversation)
+            total, parts = self._parts(
+                "|".join([account["id"], *whole[:2]]), "value", lambda asked, fresh: self._account(account, span, asked, fresh, conversation),
+                {"days": lambda said, *_: self._ask(account, lambda call: account_days(call, account, said["currency"], *whole)),
+                 "channels": lambda said, *_: self._ask(account, lambda call: account_channels(call, account, said["currency"], *whole))})
+            return total["at"], (total["currency"], by_day(*parts["days"], span), by_channel(*parts["channels"]))
+        try:
+            with self._alone(" charts"):
+                read = [account_charts(one) for one in accounts]
+        except Unread:
+            return {"state": "unread"}
+        return {"state": "read", "app": APP, **span, "spend": {"state": "read", "at": min(at for at, _ in read), "series": series([one for _, one in read])}}
 
 
 def answer(body, act: str, company_of) -> dict:
@@ -239,10 +330,13 @@ def answer(body, act: str, company_of) -> dict:
             raise ValueError("accounts")
         return company_of(main, profiles).pick(ids)
     days = days_of(body)
+    if act == "charts":
+        return company_of(main, profiles).charts(days)
     return company_of(main, profiles).spend(days, body.get("fresh") is True)
 
 
-ROUTES = {"/gtmworks/ad-accounts": "accounts", "/gtmworks/ad-accounts/pick": "pick", "/gtmworks/ad-spend": "spend"}
+ROUTES = {"/gtmworks/ad-accounts": "accounts", "/gtmworks/ad-accounts/pick": "pick", "/gtmworks/ad-spend": "spend",
+          "/gtmworks/ad-spend/charts": "charts"}
 
 
 def register(ctx) -> None:
