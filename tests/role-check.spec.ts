@@ -405,15 +405,9 @@ async function boardWork(page:Page,narrow:boolean) {
  let pressed=0;
  const address=`/c/${slug}/plan/b/${planBoard}`;
  const inner=page.frameLocator('iframe[name="gw-plan"]');
- // Each press starts from a fresh board page, as the shell's do from a fresh Chats page. A press on a link of the board's
- // head (the Work tabs, in the head at both sizes since #3798) opens its page in the top window a moment later: the fresh
- // page waits that navigation out and is opened again once it has ended.
+ // Each press starts from a fresh board page, as the shell's do from a fresh Chats page.
  const ready=async()=>{
-  for(let tries=0;;tries++){
-   const opened=await page.goto(address).then(()=>true,(error:Error)=>{ if(tries>=3||!/interrupted by another navigation/.test(error.message)) throw error; return false; });
-   if(opened) break;
-   await page.waitForLoadState();
-  }
+  await page.goto(address);
   await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false');
  };
  await ready();
@@ -425,7 +419,13 @@ async function boardWork(page:Page,narrow:boolean) {
   await ready();
   const control=names[index]?inner.locator(names[index]!):inner.locator('.board-head').locator(controls).nth(index);
   if(!await control.isVisible().catch(()=>false)) continue;
-  if(await (narrow?control.tap({timeout:3000}):control.click({timeout:3000})).then(()=>true,()=>false)) pressed++;
+  // A link of the head (the Work tabs, in the head at both sizes since #3798) opens its page in the top window, and a tap
+  // returns before that page has come. It is waited for: the fresh board asked for while this page is still being left is
+  // dropped by Chromium with no answer, since the page asks before it is left (#4226), and the ask hung for ever (#4284).
+  const opens=await control.evaluate(node=>node instanceof HTMLAnchorElement&&node.target==='_top'?node.href:null);
+  if(!await (narrow?control.tap({timeout:3000}):control.click({timeout:3000})).then(()=>true,()=>false)) continue;
+  pressed++;
+  if(opens) await page.waitForURL(opens);
  }
  await ready();
  // The other mouse button on each card, its menu left.
