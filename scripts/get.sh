@@ -765,25 +765,76 @@ automatic_quiet() {
 # (75 is the installer's: another install held the lock). A backup already taken is kept, and named.
 waits_status=76
 automatic_waits() {
-  [ -z "${1:-}" ] || keep_waiting_backup "$1"
-  say "The automatic update waits: $waiting. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving as it was.${1:+ The backup it took is kept: $1}"
+  say "The automatic update waits: $waiting. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving as it was.${archive:+ The backup it took is kept: $archive}"
+  update_waits
+}
+# Every wait ends here, once it has said why: a backup the update already took ($archive) is kept for a later try.
+update_waits() {
+  [ -z "$archive" ] || keep_waiting_backup
   exit "$waits_status"
 }
-# An update that waits after its backup keeps the archive it took and checked, and each later try backs up again: one
-# kept archive per target, not one per try (#3084). The archive is never reused, since people wrote data after it, so a
-# try that waits again for the same target removes the archive the earlier wait kept, and records its own. Only an
-# archive gtmworks named in the install's backups folder (backup_archives) is ever removed: one a person named or took
-# by hand is never recorded here. The record is the target on its first line and the archive on its second.
+# An update that waits after its backup keeps the archive it took and checked, and a later try uses it instead of taking
+# another (#4451): a backup of a large install takes about 20 minutes, and people come back in them. The archive is a
+# backup of the release that runs, not of the target, so a newer target uses it too. It is used only while it is less
+# than kept_backup_age old, was taken on the release, the data volume and the migrations the install has now, and is the
+# very file recorded, unchanged; otherwise the try backs up again. What people wrote after it is not in it, so the line
+# that says how to go back names the moment it was taken. Only an automatic update uses one: Update now and a person's
+# own gtmworks update always take their own.
+# One archive is kept per target, not one per try (#3084): a try that waits for the same target with a newer archive
+# removes the one the earlier wait kept, and records its own. Only an archive gtmworks named in the install's backups
+# folder (backup_archives) is ever removed: one a person named or took by hand is never recorded here.
+# The record, a line each: the target, the archive, the second its backup began, the release that ran, when the data
+# volume was made (a restore makes it anew, so an archive from before one is never used), the archive's SHA-256, then the
+# migrations the database had applied. One from before #4451 holds the first two, so its archive is not used again.
 waiting_record=.gtmworks-deferred-backup
+kept_backup_age=7200
+waiting_line() { sed -n "$1p" "$dir/$waiting_record" 2> /dev/null || true; }
+archive_checksum() { sha256sum < "$1" 2> /dev/null | cut -d' ' -f1; }
 keep_waiting_backup() {
-  earlier_target=$(sed -n 1p "$dir/$waiting_record" 2> /dev/null || true)
-  earlier=$(sed -n 2p "$dir/$waiting_record" 2> /dev/null || true)
-  if [ "$earlier_target" = "$target" ] && [ -n "$earlier" ] && [ "$earlier" != "$1" ] && [ "${earlier%/*}" = "$dir/backups" ] \
+  earlier_target=$(waiting_line 1)
+  earlier=$(waiting_line 2)
+  if [ "$earlier_target" = "$target" ] && [ -n "$earlier" ] && [ "$earlier" != "$archive" ] && [ "${earlier%/*}" = "$dir/backups" ] \
     && backup_archives "$dir/backups" | grep -Fqx -- "${earlier##*/}"; then
     if rm -f -- "$earlier"; then say "The backup an earlier wait kept for $target is removed: $earlier"
     else printf 'Could not remove the backup an earlier wait kept: %s\n' "$earlier" >&2; fi
   fi
-  printf '%s\n%s\n' "$target" "$1" > "$dir/$waiting_record" || printf 'Could not record the backup this wait keeps: %s\n' "$1" >&2
+  # One used again keeps the moment and the checksum it was recorded with: waiting again never makes it younger.
+  [ -n "$backup_checksum" ] || backup_checksum=$(archive_checksum "$archive")
+  printf '%s\n' "$target" "$archive" "$backup_at" "$running" "$(data_created || true)" "$backup_checksum" "$applied" > "$dir/$waiting_record" \
+    || printf 'Could not record the backup this wait keeps: %s\n' "$archive" >&2
+}
+# Whether this automatic update can use the archive an earlier wait kept. Sets archive_made, backup_at and backup_checksum.
+kept_backup() {
+  case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 1;; esac
+  kept=$(waiting_line 2) kept_at=$(waiting_line 3) kept_checksum=$(waiting_line 6)
+  case "$kept_at" in ''|*[!0-9]*) return 1;; esac
+  kept_for=$(( $(date +%s) - kept_at ))
+  [ "$kept_for" -ge 0 ] && [ "$kept_for" -lt "$kept_backup_age" ] || return 1
+  [ -n "$running" ] && [ "$(waiting_line 4)" = "$running" ] || return 1
+  made=$(data_created) && [ -n "$made" ] && [ "$(waiting_line 5)" = "$made" ] || return 1
+  [ "$(waiting_line '7,$')" = "$applied" ] || return 1
+  # The file is read whole last, once everything else holds.
+  [ -f "$kept" ] && [ -n "$kept_checksum" ] && [ "$(archive_checksum "$kept")" = "$kept_checksum" ] || return 1
+  archive_made=$kept backup_at=$kept_at backup_checksum=$kept_checksum
+}
+# An update that goes ahead with a kept archive makes it the way back from the release it moves to: it is no longer a
+# wait's, so no later wait uses or removes it.
+forget_waiting_backup() { [ "$(waiting_line 2)" != "$archive" ] || rm -f "$dir/$waiting_record"; }
+# A moment, in seconds, as a person reads it on this server.
+moment() { date -d "@$1" '+%Y-%m-%d %H:%M %Z'; }
+# How to go back to $back, the release this update moved from. When that takes a restore, the line names the moment the
+# backup was taken: people work while a backup is made, and after it, and a restore loses what they wrote since.
+say_go_back() {
+  now=$(database_migrations) || now=
+  if [ -z "$previous" ]; then
+    say "The release this install ran before is not recorded, so there is no command to go back to it."
+  elif [ "$now" = "$applied" ]; then
+    say "To go back to $back: $(update_command "$back")"
+  elif [ -z "$archive" ]; then
+    say "This update migrated the database and took no backup (--no-backup), so going back to $back needs a backup made before it."
+  else
+    say "To go back to $back, with the data as it was at $(moment "$backup_at"): gtmworks restore $(quote "$archive") --version $back"
+  fi
 }
 # The time someone last used gtmworks, in seconds, as the app wrote it into $used (empty when nobody has yet); fails when
 # the database does not answer.
@@ -841,16 +892,23 @@ update_to() {
   archive=
   automatic_quiet || automatic_waits
   if [ "$backup" = yes ]; then
-    say 'Backing up before the update: gtmworks keeps serving while it copies...'
-    report_stage backup
-    take_backup || { status=$?; [ "$status" -eq 75 ] || fail 'The backup failed, so nothing was updated: the release you run keeps serving. See the lines above for why.'; install_lock_held; }
+    backup_checksum=
+    if kept_backup; then
+      say 'Using the backup an earlier try took before it waited: it is less than 2 hours old, and the release and migrations it was taken on still run.'
+    else
+      say 'Backing up before the update: gtmworks keeps serving while it copies...'
+      report_stage backup
+      backup_at=$(date +%s)
+      take_backup || { status=$?; [ "$status" -eq 75 ] || fail 'The backup failed, so nothing was updated: the release you run keeps serving. See the lines above for why.'; install_lock_held; }
+    fi
     archive=$archive_made
     say "Backup: $archive"
+    say "The backup was taken at $(moment "$backup_at")."
   fi
-  automatic_quiet || automatic_waits "$archive"
+  automatic_quiet || automatic_waits
   if [ -n "${GTMWORKS_ELIGIBILITY_PROOF:-}" ] && ! eligibility_revalidate "$release_ref" "${GTMWORKS_ELIGIBLE_TAG_CHECKED:-yes}" "$(pin_in_compose "$stage/docker-compose.install.yml" plan-board)"; then
     say "The automatic update waits: ${eligibility_reason:-the eligibility proof no longer matches}. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving.${archive:+ The backup it took is kept: $archive}" >&2
-    exit "$waits_status"
+    update_waits
   fi
   cp docker-compose.install.yml "$stage/previous-compose.yml"
   cp install.sh "$stage/previous-install.sh"
@@ -865,20 +923,13 @@ update_to() {
   # pair, by validated paired routing and rollback by routing; every other automatic update keeps the installer below.
   if [ -n "${GTMWORKS_ELIGIBILITY_PROOF:-}" ] && warm_activated; then
     warm_switch_to "$archive"
-    now=$(database_migrations) || now=
-    if [ -z "$previous" ]; then
-      say "The release this install ran before is not recorded, so there is no command to go back to it."
-    elif [ "$now" = "$applied" ]; then
-      say "To go back to $back: $(update_command "$back")"
-    elif [ -z "$archive" ]; then
-      say "This update migrated the database and took no backup (--no-backup), so going back to $back needs a backup made before it."
-    else
-      say "To go back to $back: gtmworks restore $(quote "$archive") --version $back"
-    fi
+    forget_waiting_backup
+    say_go_back
     return 0
   fi
   pin=$target
   [ "$target" != main ] || pin=main@${release_ref##*@}
+  forget_waiting_backup
   save_pending "$pin" "$stage"
   place_release "$stage"
   report_stage install
@@ -930,18 +981,9 @@ update_to() {
   fi
   record_target "$target"
   place_command
-  now=$(database_migrations) || now=
   say "gtmworks $target is running: $release_ref"
   [ -z "$archive" ] || say "Backup: $archive"
-  if [ -z "$previous" ]; then
-    say "The release this install ran before is not recorded, so there is no command to go back to it."
-  elif [ "$now" = "$applied" ]; then
-    say "To go back to $back: $(update_command "$back")"
-  elif [ -z "$archive" ]; then
-    say "This update migrated the database and took no backup (--no-backup), so going back to $back needs a backup made before it."
-  else
-    say "To go back to $back: gtmworks restore $(quote "$archive") --version $back"
-  fi
+  say_go_back
 }
 
 # The checks install.sh restore makes of an archive, made before anything changes: only the backup's own entries, none
@@ -2090,11 +2132,11 @@ warm_switch_to() {
   if [ -f "$dir/$warm_state_file" ]; then
     warm_load_state
     say "The automatic update waits: a warm-up pair is still ${warm_s_phase:-recorded} in $dir. Nothing was switched: gtmworks $(recorded) keeps serving." >&2
-    exit "$waits_status"
+    update_waits
   fi
   if ! warm_headroom_gate; then
     say "The automatic update waits: $warm_reason. Nothing was switched: gtmworks $(recorded) keeps serving." >&2
-    exit "$waits_status"
+    update_waits
   fi
   warm_reset_state
   warm_s_attempt=$(sed -n 's/^  "attempt": \([0-9][0-9]*\),*$/\1/p' "$dir/.gtmworks-eligibility.json" 2> /dev/null | head -n 1)
@@ -2104,7 +2146,7 @@ warm_switch_to() {
   owner_cid=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=web 2> /dev/null | head -n 1) || owner_cid=
   if [ -z "$owner_cid" ]; then
     say "The automatic update waits: the running web owner is unknown. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
-    exit "$waits_status"
+    update_waits
   fi
   warm_s_owner_release=$(cat "$dir/.install-release" 2> /dev/null || true)
   warm_s_owner_image_id=$(docker inspect --format '{{.Image}}' "$owner_cid" 2> /dev/null || true)
@@ -2116,22 +2158,22 @@ warm_switch_to() {
   case "$warm_s_owner_build" in ''|*[!A-Za-z0-9_-]*) warm_reason='the running web build identity cannot be read';; esac
   if [ -z "${warm_s_owner_build:-}" ] || ! printf '%s' "$warm_s_owner_build" | grep -Eq '^[A-Za-z0-9_-]{4,128}$'; then
     say "The automatic update waits: the running web build identity cannot be read. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
-    exit "$waits_status"
+    update_waits
   fi
   if ! printf '%s' "$warm_s_candidate_build" | grep -Eq '^[A-Za-z0-9_-]{4,128}$' || [ -z "$warm_s_candidate_image_id" ]; then
     say "The automatic update waits: the target build identity or exact digest cannot be read. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
-    exit "$waits_status"
+    update_waits
   fi
   if [ "$warm_s_owner_build" = "$warm_s_candidate_build" ] || [ "$warm_s_owner_image_id" = "$warm_s_candidate_image_id" ]; then
     say "The automatic update waits: the target is not a distinct candidate pair from the running pair. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
-    exit "$waits_status"
+    update_waits
   fi
-  ( umask 077; mkdir -p "$dir/$warm_dir_name" ) || { say "The automatic update waits: the private warm-up folder cannot be made. Nothing was switched." >&2; exit "$waits_status"; }
+  ( umask 077; mkdir -p "$dir/$warm_dir_name" ) || { say "The automatic update waits: the private warm-up folder cannot be made. Nothing was switched." >&2; update_waits; }
   cp "$dir/scripts/install-nginx.conf" "$dir/$warm_dir_name/last-good.conf" || return 1
   warm_save_files || return 1
   ( umask 077; docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$owner_cid" 2> /dev/null | grep -v '^GTMWORKS_WEB_ROLE=' > "$dir/$warm_dir_name/candidate.env"; printf 'GTMWORKS_WEB_ROLE=page\n' >> "$dir/$warm_dir_name/candidate.env" )
   ( umask 077; grep -v '^GTMWORKS_WEB_ROLE=' "$dir/$warm_dir_name/candidate.env" > "$dir/$warm_dir_name/verify.env"; printf 'GTMWORKS_WEB_ROLE=owner\n' >> "$dir/$warm_dir_name/verify.env" )
-  grep -q '^GTMWORKS_WEB_ROLE=page$' "$dir/$warm_dir_name/candidate.env" || { say "The automatic update waits: the candidate environment cannot be prepared. Nothing was switched." >&2; exit "$waits_status"; }
+  grep -q '^GTMWORKS_WEB_ROLE=page$' "$dir/$warm_dir_name/candidate.env" || { say "The automatic update waits: the candidate environment cannot be prepared. Nothing was switched." >&2; update_waits; }
   warm_network=$(docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}\n{{end}}' "$owner_cid" 2> /dev/null | sed '/^$/d' | head -n 1 || true)
   [ -n "$warm_network" ] || warm_network=gtmworks-install_default
   all_networks=$(docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}\n{{end}}' "$owner_cid" 2> /dev/null | sed '/^$/d' || true)
@@ -2433,7 +2475,9 @@ ROW
     if [ -n "$archive" ] && [ -n "$back" ] \
       && sh "$dir/gtmworks.sh" --command --dir "$dir" restore "$archive" --version "$back" --yes --no-backup >> "$log" 2>&1; then
       recovery=restored
-      say "The new version did not come up healthy: gtmworks $back is back, with the data from before the update."
+      # People wrote to the install after a backup an earlier try took (#4451): said, never left to be found out.
+      taken=$(sed -n 's/^The backup was taken at \(.*\)\.$/\1/p' "$log" | tail -n 1)
+      say "The new version did not come up healthy: gtmworks $back is back, with the data from before the update.${taken:+ Its backup was taken at $taken: what people wrote after that is not in it.}"
     else
       say "The new version did not come up healthy, and putting gtmworks ${back:-(unrecorded)} back did not finish: run gtmworks install." >&2
     fi

@@ -377,6 +377,8 @@ An automatic update asks again right before its backup and right before it switc
 versions: a Member who came back or an Agent that began working since it decided holds it.
 Nothing is switched, the release you run keeps serving, the backup it took is kept, and
 it waits for the next quiet hour (or its 04:00 fallback); the updater's log says why.
+That next try uses the kept backup instead of taking another while it is less than 2 hours
+old, the release and the migrations it was taken on still run, and the file is unchanged.
 Update now and `gtmworks update` never wait. An update is reported done only once the app
 and every Company's Engine answer.
 
@@ -390,7 +392,8 @@ the existing volumes and `.env.install`, downloads no source,
 and every file in the install folder stays owned by you. Its last line is the
 exact command that goes back to the release you ran before:
 `gtmworks update --version <previous>` when the update applied no migration, or,
-when it did, `gtmworks restore <archive> --version <previous>`. Before it changes
+when it did, `gtmworks restore <archive> --version <previous>`, with the time the backup
+was taken: what people wrote after it is not in it. Before it changes
 anything, that command checks the archive as restore does (only a backup's own
 entries, each of them present) and refuses an archive whose database applied a
 migration `<previous>` does not carry, or whose `.env.install` that release's own

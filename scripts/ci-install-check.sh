@@ -2923,7 +2923,7 @@ archive=$(sed -n 's/^Backup: //p' "$RUNNER_TEMP/update.log" | tail -n 1)
 [[ $archive == "$dir"/backups/*.tgz && -f $archive ]] || fail 'the update prints the backup archive path'
 grep -E 'Digest: sha256:[a-f0-9]{64}' "$RUNNER_TEMP/update.log" || fail 'the update pulls the new image by digest'
 grep -Fx "gtmworks v0.0.1 is running: $next" "$RUNNER_TEMP/update.log" || fail 'the update names the new image digest'
-grep -Fx "To go back to v0.0.0: gtmworks restore '$archive' --version v0.0.0" "$RUNNER_TEMP/update.log" || fail 'the update prints the command to go back'
+grep -Ex "To go back to v0\.0\.0, with the data as it was at [0-9-]+ [0-9:]+ [^ ]+: gtmworks restore '$archive' --version v0\.0\.0" "$RUNNER_TEMP/update.log" || fail 'the update prints the command to go back'
 [[ $(cat .install-release) == "$next" && $(cat .gtmworks-version) == v0.0.1 && $(web_image) != "$old_image" ]] || fail 'the update runs v0.0.1'
 [[ $(db -c "select to_regclass('gtmworks_install.release_update_probe') is not null") == t ]] || fail 'the v0.0.1 migration applied'
 grep -Fx "The plan-board Add-on runs, version $addon_version." "$RUNNER_TEMP/update.log" || fail 'the release update starts the Plan board Add-on again'
@@ -2959,7 +2959,7 @@ owners=$(owned_by_others "$dir")
 [[ -z $owners ]] || { echo "$owners"; fail 'every file still belongs to the user after the failed update'; }
 # The printed command goes back to v0.0.0 with the data from before the update; with no terminal to ask on, it
 # replaces the current data only with --yes.
-back=$(sed -n 's/^To go back to v0\.0\.0: //p' "$RUNNER_TEMP/update.log")
+back=$(sed -n 's/^To go back to v0\.0\.0, with the data as it was at [0-9-]* [0-9:]* [^ ]*: //p' "$RUNNER_TEMP/update.log")
 [[ -n $back ]] || fail 'the update printed the command to go back'
 if eval "$back" < /dev/null > "$RUNNER_TEMP/go-back-unasked.log" 2>&1; then cat "$RUNNER_TEMP/go-back-unasked.log"; fail 'going back without --yes must ask first'; fi
 grep -F 'Run it again with --yes to go on. Nothing was changed.' "$RUNNER_TEMP/go-back-unasked.log" || fail 'going back without --yes says how to go on'

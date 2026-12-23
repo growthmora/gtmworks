@@ -1,0 +1,8 @@
+{
+ "issue": 4451,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Automatic updates get through on a busy day",
+  "body": "When someone uses gtmworks while an automatic update is backing up, the update waits and its next try uses that backup for up to 2 hours instead of making a new one. The command to go back now says when the backup was taken."
+ }
+}

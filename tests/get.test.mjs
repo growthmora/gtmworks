@@ -462,6 +462,8 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
   spawnIn:(args,options)=>spawn(args.slice(1),options),
   docker:()=>read(logs.DOCKER_LOG),curl:()=>read(logs.CURL_LOG),// The updater's every run first asks the installer to mount the work disks after a restart (#507): listed apart.
   installer:()=>read(logs.INSTALLER_LOG).split('\n').filter(line=>line&&!line.endsWith(' disks')),
+  // What the installer was asked to do, without the release that did it.
+  steps:()=>read(logs.INSTALLER_LOG).split('\n').filter(line=>/ (backup|update|install|restore)\b/.test(line)).map(line=>line.split(' ')[1]),
   disks:()=>read(logs.INSTALLER_LOG).split('\n').filter(line=>line.endsWith(' disks')),
   file:name=>read(join(dir,name)),
   clear:()=>{ for(const path of [logs.DOCKER_LOG,logs.CURL_LOG,logs.INSTALLER_LOG,logs.RESTORE_LOG]) rmSync(path,{force:true}); },
@@ -756,7 +758,8 @@ test('gtmworks update backs up first, then prints the backup path and the exact 
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  m.clear();
- const updated=m.gtmworks(['update']);
+ const takenAt=m.freeze();
+ const updated=m.gtmworks(['update'],{extra:{TZ:'UTC'}});
  ok(updated);
  const archive=join(m.dir,'backups/gtmworks-test.tgz');
  // The previous release's installer backs up; the new release's installer updates.
@@ -766,7 +769,7 @@ test('gtmworks update backs up first, then prints the backup path and the exact 
  assert.ok(lines.includes(`Digest: sha256:${hex('c')}`));
  assert.ok(lines.includes(`gtmworks v1.10.0 is running: ${ref('v1.10.0')}`));
  assert.equal(lines.at(-2),`Backup: ${archive}`);
- assert.equal(lines.at(-1),`To go back to v1.2.3: gtmworks restore '${archive}' --version v1.2.3`);
+ assert.equal(lines.at(-1),`To go back to v1.2.3, with the data as it was at ${utc(takenAt)}: gtmworks restore '${archive}' --version v1.2.3`);
  assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
  assert.equal(m.file('install.sh'),readFileSync(join(m.env.FIXTURE,'v1.10.0/install.sh'),'utf8'));
  // No source archive: only the two release files are downloaded.
@@ -1252,10 +1255,11 @@ test('a main install goes back to the exact main build it ran, by its digest and
  assert.equal(m.file('.gtmworks-version'),'main\n');
  // A newer main build that migrates: the go-back restores the backup with the build before, named by digest.
  m.clear();
- const migrated=m.gtmworks(['update'],{extra:{MAIN_HEX:migrating}});
+ const takenAt=m.freeze();
+ const migrated=m.gtmworks(['update'],{extra:{MAIN_HEX:migrating,TZ:'UTC'}});
  ok(migrated);
  const archive=join(m.dir,'backups/gtmworks-test.tgz');
- assert.equal(migrated.stdout.trim().split('\n').at(-1),`To go back to main@sha256:${mainHex}: gtmworks restore '${archive}' --version main@sha256:${mainHex}`);
+ assert.equal(migrated.stdout.trim().split('\n').at(-1),`To go back to main@sha256:${mainHex}, with the data as it was at ${utc(takenAt)}: gtmworks restore '${archive}' --version main@sha256:${mainHex}`);
  assert.doesNotMatch(migrated.stdout,/vX\.Y\.Z/);
  m.clear();
  ok(m.gtmworks(['restore',archive,'--version',`main@sha256:${mainHex}`,'--yes'],{extra:{MAIN_HEX:migrating}}));
@@ -1787,7 +1791,7 @@ test('CI runs the one line twice, gtmworks status from a new shell, an update, a
   /grep -Fx 'Unexpected argument: claude' "\$RUNNER_TEMP\/older-command\.log"/,
   /grep -Fx 'gtmworks sign-in claude needs --company <id-or-name>\.' "\$RUNNER_TEMP\/updated-command\.log"/,
   /\^Backup: /,
-  /To go back to v0\.0\.0: gtmworks restore '\$archive' --version v0\.0\.0/,
+  /To go back to v0\\\.0\\\.0, with the data as it was at \[0-9-\]\+ \[0-9:\]\+ \[\^ \]\+: gtmworks restore '\$archive' --version v0\\\.0\\\.0/,
   /gtmworks v0\.0\.1 is running: \$next/,
   /if gtmworks update --version v0\.0\.0 > /,
   /owners=\$\(owned_by_others "\$dir"\)/,
@@ -2742,7 +2746,8 @@ test('an automatic update holds its switch when someone comes back or an Agent b
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  const due=Math.floor(Date.now()/1000)-300;
- const quiet=()=>{ m.setRow('button=t auto=t state=idle used=7200'); m.idle(); writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${due}\n`); m.clear(); m.clearUpdates(); };
+ // Each case takes its own backup: none starts with one an earlier wait kept (#4451).
+ const quiet=()=>{ rmSync(join(m.dir,'.gtmworks-deferred-backup'),{force:true}); m.setRow('button=t auto=t state=idle used=7200'); m.idle(); writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${due}\n`); m.clear(); m.clearUpdates(); };
  const comeBack=`sed -i 's/used=[0-9]*/used=0/' "$UPDATES_FILE"`;
  // A Member comes back while the backup copies: the backup is kept, nothing is switched.
  quiet();
@@ -2854,9 +2859,9 @@ test('an automatic update downloads its work sandbox and Engine images before it
  assert.doesNotMatch(own.docker(),new RegExp(`^pull ${engineRef.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}$`,'m'));
 });
 
-// #3084: an automatic update that waits after its backup keeps that archive, and each later try backs up again. A try
-// that waits again for the same target removes the archive the earlier wait kept, since people wrote data after it; an
-// archive taken by hand, or by a wait for another target, is never removed.
+// #3084: an automatic update that waits after its backup keeps that archive, and a try 2 hours on backs up again (#4451).
+// A try that waits again for the same target with a newer archive removes the one the earlier wait kept; an archive taken
+// by hand, or by a wait for another target, is never removed.
 test('automatic updates that wait after their backup leave one archive for their target, not one per try', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
@@ -2865,10 +2870,11 @@ test('automatic updates that wait after their backup leave one archive for their
  const byHand='gtmworks-20261212T090000Z-99.tgz';
  writeFileSync(join(backups,byHand),'');
  writeFileSync(join(backups,'my-own-copy.tgz'),'');
- const due=Math.floor(Date.now()/1000)-300;
+ m.freeze();
  const comeBack=`sed -i 's/used=[0-9]*/used=0/' "$UPDATES_FILE"`;
  const waitAgain=name=>{
-  m.setRow('button=t auto=t state=idle used=7200'); m.idle(); writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${due}\n`); m.clear(); m.clearUpdates();
+  m.tick(7200);
+  m.setRow('button=t auto=t state=idle used=7200'); m.idle(); writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${m.now()-300}\n`); m.clear(); m.clearUpdates();
   const run=m.gtmworks(['updater'],{extra:{AT_BACKUP:comeBack,BACKUP_NAME:name}});
   ok(run);
   assert.match(run.stdout,new RegExp(`The backup it took is kept: .*${name.replaceAll('.','\\.')}$`,'m'));
@@ -2892,6 +2898,107 @@ test('automatic updates that wait after their backup leave one archive for their
  const fifth='gtmworks-20261213T140000Z-105.tgz';
  waitAgain(fifth);
  assert.ok(readdirSync(backups).includes('my-own-copy.tgz'));
+});
+
+// #4451: a backup takes about 20 minutes on a large install, so an update that waited after it uses it on a later try
+// instead of taking another, while it is less than 2 hours old and is still a backup of what runs.
+// A machine whose automatic update to the newest release waited: a Member came back in the 20 minutes its backup took.
+function waited(t,from='v1.2.3',options) {
+ const m=machine(t,options);
+ ok(m.line(['--version',from]));
+ m.freeze();
+ const quiet=()=>{ m.setRow('button=t auto=t state=idle used=7200'); m.idle(); m.clear(); m.clearUpdates(); };
+ const comeBack=`sed -i 's/used=[0-9]*/used=0/' "$UPDATES_FILE"`;
+ const [kept,second]=['gtmworks-20261223T060000Z-101.tgz','gtmworks-20261223T080000Z-102.tgz'].map(name=>join(m.dir,'backups',name));
+ quiet();
+ const takenAt=m.now();
+ const held=m.gtmworks(['updater'],{extra:{BACKUP_NAME:'gtmworks-20261223T060000Z-101.tgz',AT_BACKUP:`${comeBack}; echo ${takenAt+1200} > "$CLOCK_FILE"`}});
+ ok(held);
+ assert.deepEqual(m.steps(),['backup'],'the first try backed up, and waited');
+ assert.match(held.stdout,/^The automatic update waits: someone used gtmworks 0 minutes ago, after it was decided\./m);
+ quiet();
+ // The next run of the updater in a quiet install; a backup it takes is the second one.
+ const next=(extra={})=>m.gtmworks(['updater'],{extra:{BACKUP_NAME:'gtmworks-20261223T080000Z-102.tgz',TZ:'UTC',...extra}});
+ return {m,quiet,comeBack,kept,second,takenAt,next};
+}
+// A moment as a person reads it on a server that keeps UTC.
+const utc=seconds=>`${new Date(seconds*1000).toISOString().slice(0,16).replace('T',' ')} UTC`;
+
+test('an automatic update that waited after its backup switches on the next quiet try with that backup', t => {
+ const {m,kept,takenAt,next}=waited(t);
+ ok(next());
+ assert.deepEqual(m.steps(),['update'],'no second backup');
+ assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
+ const log=m.file('.gtmworks-updater.log');
+ assert.match(log,new RegExp(`^Backup: ${kept}$`,'m'));
+ assert.equal(log.trim().split('\n').at(-1),`To go back to v1.2.3, with the data as it was at ${utc(takenAt)}: gtmworks restore '${kept}' --version v1.2.3`);
+ // Used, it is the way back from v1.10.0: no later wait takes it for one it kept, and removes it.
+ assert.equal(existsSync(join(m.dir,'.gtmworks-deferred-backup')),false);
+ assert.ok(existsSync(kept));
+});
+
+test('a kept backup is used until it is 2 hours old, by a newer release too, and waiting again never makes it younger', t => {
+ // A release published meanwhile is updated to with it: the archive belongs to the release that runs.
+ const newer=waited(t,'v1.2.3',{list:['v1.2.3','v1.3.0']});
+ writeFileSync(join(newer.m.env.FIXTURE,'releases.json'),JSON.stringify([{tag_name:'v1.3.0'},{tag_name:'v1.10.0'}]));
+ newer.m.freeze(newer.takenAt+7199); newer.quiet();
+ ok(newer.next());
+ assert.deepEqual(newer.m.steps(),['update']);
+ assert.equal(newer.m.file('.gtmworks-version'),'v1.10.0\n');
+ // An Agent that begins working after the try began, before the switch, still holds it; the try reads the archive between.
+ const {m,quiet,kept,second,takenAt,next}=waited(t);
+ const busyLater=join(m.root,'busy-later');
+ writeFileSync(join(m.root,'bin/sha256sum'),`#!/bin/sh\n[ -z "\${AT_CHECK:-}" ] || sh -c "$AT_CHECK"\nexec '${join(tools,'sha256sum')}' "$@"\n`,{mode:0o755});
+ m.freeze(takenAt+3600); quiet();
+ const working=next({BUSY_LATER:busyLater,AT_CHECK:`echo 'Engine gtmworks-engine-first: 1 Agent working' > '${busyLater}'`});
+ ok(working);
+ assert.deepEqual(m.steps(),[],'no backup, no switch');
+ assert.match(working.stdout,new RegExp(`^The automatic update waits: an Agent began working after it was decided \\(Engine gtmworks-engine-first: 1 Agent working\\)\\. .* The backup it took is kept: ${kept}$`,'m'));
+ assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
+ rmSync(busyLater);
+ // 2 hours after it was taken, not after the last wait, it is too old: the try backs up again.
+ m.freeze(takenAt+7200); quiet();
+ ok(next());
+ assert.deepEqual(m.steps(),['backup','update']);
+ assert.match(m.file('.gtmworks-updater.log'),new RegExp(`^Backup: ${second}$`,'m'));
+});
+
+test('a kept backup that is no longer of what runs, or not the file that was kept, is not used: the update backs up again', t => {
+ for(const [why,from,change] of [
+  ['the running release changed','v1.3.0',({m})=>ok(m.gtmworks(['update','--version','v1.3.1'],{extra:{BACKUP_NAME:'gtmworks-20261223T070000Z-103.tgz'}}))],
+  ['a migration was applied','v1.2.3',({m})=>writeFileSync(m.env.DB_FILE,'001.sql\n002.sql\n')],
+  ['an Add-on applied its migrations','v1.2.3',({m})=>writeFileSync(m.env.ADDON_FILE,'0001_boards.sql\n')],
+  ['a restore made the data anew','v1.2.3',({m})=>{ writeFileSync(`${m.env.DB_FILE}.created`,'anew\n'); writeFileSync(join(m.dir,'.gtmworks-data'),'anew\n'); }],
+  ['the file is gone','v1.2.3',({kept})=>rmSync(kept)],
+  ['the file was altered','v1.2.3',({kept})=>writeFileSync(kept,'altered')],
+  // A wait of a release from before #4451 recorded only the target and the archive.
+  ['the record is from before #4451','v1.2.3',({m,kept})=>writeFileSync(join(m.dir,'.gtmworks-deferred-backup'),`v1.10.0\n${kept}\n`)],
+ ]) {
+  const setup=waited(t,from);
+  change(setup);
+  setup.quiet();
+  ok(setup.next(),why);
+  assert.deepEqual(setup.m.steps(),['backup','update'],why);
+  assert.match(setup.m.file('.gtmworks-updater.log'),new RegExp(`^Backup: ${setup.second}$`,'m'),why);
+ }
+});
+
+test('Update now and gtmworks update take their own backup when an automatic update kept one', t => {
+ const asked=waited(t);
+ asked.m.setRow('button=t auto=t state=requested used=0');
+ ok(asked.next());
+ assert.deepEqual(asked.m.steps(),['backup','update']);
+ const own=waited(t);
+ ok(own.m.gtmworks(['update']));
+ assert.deepEqual(own.m.steps(),['backup','update']);
+});
+
+test('an update put back from a kept backup says when that backup was taken', t => {
+ const {m,kept,takenAt,next}=waited(t);
+ const failed=next({FAIL_REF:ref('v1.10.0'),FAIL_AFTER_MIGRATE:'1'});
+ assert.equal(failed.status,1);
+ assert.ok(m.installer().includes(`${hex('a')} restore ${kept}`),m.installer().join('\n'));
+ assert.ok(failed.stdout.includes(`gtmworks v1.2.3 is back, with the data from before the update. Its backup was taken at ${utc(takenAt)}: what people wrote after that is not in it.`),failed.stdout);
 });
 
 test('a failed update shows the version still running: put back by the update, or by the updater from the backup', t => {
@@ -3287,6 +3394,19 @@ test('the designated automatic main install holds even at the aged 04:00 fallbac
  assert.equal(existsSync(join(m.dir,'.gtmworks-auto-failed')),false,'a revalidation hold is not a failure pause');
  assert.ok(existsSync(join(m.dir,'.gtmworks-auto-due')),'the update stays due after a revalidation hold');
  assert.match(m.file('.gtmworks-updater.log'),/The automatic update waits: the proof does not belong to this updater callback\. Nothing was switched/);
+ // A proof that goes stale while the backup is taken waits with that backup, and the next try uses it (#4451).
+ const eligible=revalidateJson(true,'ok','the proof still matches the running pair and target artifacts');
+ const stale=join(files,'stale.json');
+ writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
+ writeFileSync(stale,revalidateJson(false,'stale-callback','the proof does not belong to this updater callback'));
+ writeFileSync(revalidate,eligible);
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra:{...extra,AT_BACKUP:`cp '${stale}' '${revalidate}'`}}));
+ assert.deepEqual(m.steps(),['backup']);
+ writeFileSync(revalidate,eligible);
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra}));
+ assert.deepEqual(m.steps(),['update'],'no second backup');
 });
 
 // #3504: the held private warm-up and atomic rollback on the designated automatic main install. Activation is held
