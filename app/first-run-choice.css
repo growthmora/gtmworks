@@ -79,6 +79,9 @@
   .gw .fr__body { padding: 32px 16px 48px; }
   .gw .fr__choices { grid-template-columns: minmax(0, 1fr); }
   .gw .fr-row { grid-template-columns: minmax(0, 1fr) 124px 36px; gap: 8px; }
+  /* The 44px touch target stays centred on its 34px field. */
+  .gw .fr-row button.fr-row__rm { margin-block: -5px; }
+  .gw .fr-row:first-child button.fr-row__rm { margin-top: 18px; }
   .gw .fr__actions .btn { flex: 1 1 0; min-width: 0; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .gw .fr, .gw .fr__col > * { animation: none; } }
