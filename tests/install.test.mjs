@@ -1277,7 +1277,7 @@ if(args[0]==='compose') {
   if(process.env.FAIL_EXTRACTION==='1') process.exit(9);
  }
  // The compressing helper reads the staging volume alone.
- if(command[0]==='sh'&&String(command[2]).includes('tar -czf')) assert.ok(args.includes('gtmworks-install-backup:/staging:ro'),'the archive is compressed from the staging volume');
+ if(command[0]==='sh'&&String(command[2]).includes('tar -czf')&&!variables.SINCE) assert.ok(args.includes('gtmworks-install-backup:/staging:ro'),'the archive is compressed from the staging volume');
  mkdirSync(root+'/tmp',{recursive:true});
  const mapped=command.map(arg=>arg==='/' ? root : arg
   .replaceAll('/tmp/',root+'/tmp/')
@@ -1291,6 +1291,11 @@ if(args[0]==='compose') {
   .replaceAll('-C / ','-C '+root+' ')
   .replaceAll('cd /\\n','cd '+root+'\\n'));
  // BusyBox's sh sets pipefail; the host's sh may be dash, which does not, so the helpers run in bash here.
+ // What the updater saves before it puts a kept backup back (#4451): SAVE_FULL is a disk that fills while it writes.
+ if(variables.SINCE) {
+  assert.equal(readFileSync(cwd+'/stopped','utf8'),'yes','every writer is stopped before the files are read');
+  if(process.env.SAVE_FULL==='1') { console.log('half an archive'); process.exit(1); }
+ }
  const child=spawnSync(mapped[0]==='sh'?'bash':mapped[0],mapped.slice(1),{stdio:'inherit',env:{...process.env,...variables}});
  process.exit(child.status ?? 1);
 }
@@ -1393,6 +1398,48 @@ exit $status
  assert.equal(read('var/lib/postgresql/data/saved'),'row written at the boundary');
  assert.ok(!entries.includes('work/first/co-first/gone.md'),'a file removed before the hold is not archived');
  assert.ok(!entries.includes('var/lib/postgresql/data/postmaster.pid'),'the database\'s postmaster.pid is not archived');
+ // What was written since that backup is saved before the updater puts it back (#4451): what a person and the Agents
+ // wrote in Storage, an Engine's volume and a work folder, each whole, with every file of a database one of whose files
+ // changed, and without what a backup leaves out or what nobody touched.
+ const volume=path=>join(directory,'volumes',path);
+ for(const [file,text] of [['notes.db','the database'],['notes.db-shm','index'],['still.db','untouched']]) writeFileSync(join(volume(firstVolume),'agents',file),text);
+ spawnSync('sleep',['1.1']);
+ const since=String(Math.floor(Date.now()/1000));
+ writeFileSync(join(volume(paths[2]),'upload'),'uploaded since');
+ writeFileSync(join(volume(firstVolume),'agents/notes.db-wal'),'written since');
+ writeFileSync(join(volume(firstVolume),'cache/uv/later'),'rebuilt by the Engine');
+ writeFileSync(join(volume('gtmworks-folder-first'),'co-first/brief.md'),'changed since the backup');
+ writeFileSync(join(volume('gtmworks-folder-first'),'co-first/a name with spaces.md'),'new since the backup');
+ writeFileSync(join(volume('gtmworks-folder-first'),'co-first/.cache/later.bin'),'cache');
+ writeFileSync(join(volume(paths[0]),'later'),'the database is saved by its own dump');
+ // A disk that fills keeps no half archive, and what was stopped starts again.
+ const full=spawnSync('sh',['scripts/install.sh','save-since',since,'backups/files.tgz'],{cwd:directory,env:{...env,SAVE_FULL:'1',GTMWORKS_ENGINE_WAIT:'1'},encoding:'utf8'});
+ assert.equal(full.status,1,full.stdout+full.stderr);
+ assert.match(full.stderr,/Could not save the files written since the backup/);
+ assert.equal(existsSync(join(directory,'backups/files.tgz')),false);
+ writeFileSync(join(directory,'commands'),'');
+ const save=run('save-since',since,'backups/files.tgz');
+ assert.equal(save.status,0,save.stderr);
+ assert.equal(statSync(join(directory,'backups/files.tgz')).mode & 0o777,0o600);
+ const savedFiles=spawnSync('tar',['-tzf',join(directory,'backups/files.tgz')],{encoding:'utf8'}).stdout.trimEnd().split('\n').sort();
+ assert.deepEqual(savedFiles.filter(name=>!/\/brief(-again)?\.md$/.test(name)),['engines/first/agents/notes.db','engines/first/agents/notes.db-shm','engines/first/agents/notes.db-wal','var/lib/storage/upload','work/first/co-first/a name with spaces.md']);
+ mkdirSync(join(directory,'saved'));
+ assert.equal(spawnSync('tar',['-xzf',join(directory,'backups/files.tgz'),'-C',join(directory,'saved')]).status,0);
+ assert.equal(readFileSync(join(directory,'saved/work/first/co-first/brief.md'),'utf8'),'changed since the backup');
+ // Everything stays stopped for the restore that follows, so nothing is written between the two.
+ const saving=readFileSync(join(directory,'commands'),'utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
+ assert.ok(saving.some(command=>command[0]==='stop'&&command.includes('gtmworks-engine-first')&&command.includes('gtmworks-sandbox-first')));
+ assert.ok(!saving.some(command=>command.includes('start')||command.includes('up')),JSON.stringify(saving));
+ // An archive that is there already is never written over, and a moment that is none is refused, before anything stops.
+ writeFileSync(join(directory,'commands'),'');
+ for(const args of [[since,'backups/files.tgz'],['yesterday','backups/other.tgz'],[since]]) assert.match(run('save-since',...args).stderr,/Usage: .*save-since/);
+ assert.ok(!readFileSync(join(directory,'commands'),'utf8').includes('"stop"'));
+ // Nothing written since leaves no archive.
+ const none=run('save-since',String(Number(since)+3600),'backups/none.tgz');
+ assert.equal(none.status,0,none.stderr);
+ assert.match(none.stdout,/^No file was written since the backup\.$/m);
+ assert.equal(existsSync(join(directory,'backups/none.tgz')),false);
+ rmSync(join(directory,'backups/files.tgz')); rmSync(join(volume(paths[0]),'later')); rmSync(join(volume(paths[2]),'upload'));
  rmSync(join(directory,'volumes/var/lib/postgresql/data/postmaster.pid'));
  for(const path of paths) {
   rmSync(join(directory,'volumes',path,'saved'));

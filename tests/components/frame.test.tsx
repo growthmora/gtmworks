@@ -6,6 +6,7 @@ import { continuePage } from '@/lib/page-fade';
 import { setPageBeingOpened } from '@/lib/page-opening';
 import '@/app/tokens.css';
 import '@/app/shell.css';
+import { ToastHost, toast } from '@/app/toast';
 import { motionEnded } from '../settled';
 
 const route = vi.hoisted(() => ({ pathname: '/c/rs-learning/home' }));
@@ -314,4 +315,34 @@ for (const [width, bar] of [[390, 'm-title'], [1440, 'page-title']] as const) te
  expect(seen.map(each => [each.className.split(' ')[0], each.textContent])).toEqual([[bar, 'Skills']]);
  expect(screen.getByRole('heading', { level: 1, name: 'Skills' }).elements()).toHaveLength(1);
  await expect.element(screen.getByRole('button', { name: 'Add a skill' })).toBeVisible();
+});
+
+// #4324 (code review of #4435): the drawer is a modal dialog, so a message shown over it is read and reached inside it.
+test('on a phone a message’s action is inside the open drawer, where Tab reaches it, and the message goes back to the page as the drawer closes', async () => {
+ const undone = vi.fn();
+ route.pathname = '/c/rs-learning/home'; await page.viewport(390, 900);
+ const screen = await render(<>{frame()}<ToastHost/></>);
+ const region = () => document.querySelector('.toast-host')!;
+ expect(region().closest('[aria-modal]')).toBeNull();
+ await screen.getByRole('button', { name: 'Open menu' }).click();
+ await expect.element(screen.getByRole('dialog', { name: 'Main menu' })).toBeVisible();
+ await motionEnded(sidebar(), 'the drawer');
+ toast('Archived', { action: { label: 'Undo', run: undone } });
+ const undo = screen.getByRole('button', { name: 'Undo' });
+ await expect.element(undo).toBeVisible();
+ expect(undo.element().closest('[aria-modal="true"]')).toBe(sidebar());
+ // Still at the middle of the screen, not of the drawer.
+ const box = document.querySelector('.toast')!.getBoundingClientRect();
+ expect(Math.abs(box.left + box.width / 2 - 195)).toBeLessThan(1);
+ const reached: (string | null | undefined)[] = [];
+ for (let step = 0; step < targets + 1; step++) { await userEvent.keyboard('{Tab}'); reached.push(document.activeElement?.textContent); }
+ expect(reached).toEqual(['Kanban board', 'More', 'Undo', 'Chats']);
+ await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+ await expect.element(undo).toHaveFocus();
+ await userEvent.keyboard('{Enter}');
+ expect(undone).toHaveBeenCalledOnce();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(sidebar()).not.toBeVisible();
+ expect(region().closest('[aria-modal]')).toBeNull();
+ await expect.element(undo).toBeVisible();
 });

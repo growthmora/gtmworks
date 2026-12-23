@@ -429,3 +429,36 @@ test('every app in Connect apps shows its company\'s logo from the install, in b
  }
  expect(outside).toEqual([]);
 });
+
+// #4449: one sign-in for every picked Agent. Three Agents of their own profiles are picked and the vendor's window opens
+// once; a fourth is turned on with no window; Disconnect takes the sign-in from all of them.
+test('one sign-in connects an app for every picked Agent, and turning it on for another opens no window',async({page,context})=>{
+ const added=['Writer','Analyst','Planner'].map(name=>{ const id=randomUUID(); return {id,name,profile:`ag-${id.replaceAll('-','')}`}; });
+ for(const one of added) fake.settings.profiles.set(one.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ${added.map(one=>`('${one.id}','${company}','${randomUUID()}','${one.name}',false,'${one.profile}')`).join(',')};`);
+ const having=()=>[...fake.settings.appTokens].filter(held=>held.endsWith(':gamma')).length;
+ try {
+  let windows=0;
+  await context.route(/^https:\/\/auth\.[a-z-]+\.example\//,route=>{
+   windows++; const asked=new URL(route.request().url());
+   return route.fulfill({status:302,headers:{location:`${asked.searchParams.get('redirect_uri')}?code=vendor-code&state=${asked.searchParams.get('state')}&scope=all`}});
+  });
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await page.goto('/c/rs-learning/settings?section=apps&app=gamma');
+  for(const name of ['Writer','Analyst']) await page.getByRole('checkbox',{name}).click();
+  const [vendor]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:'Connect',exact:true}).click()]);
+  const line=(name:string)=>page.locator('#app-who-h + .panel-card li').filter({hasText:name}).locator('.panel-row__d');
+  for(const name of ['Lead','Writer','Analyst']) await expect(line(name)).toHaveText('Can use it',{timeout:20000});
+  await expect(line('Planner')).not.toHaveText('Can use it');
+  expect([windows,having()]).toEqual([1,3]);
+  await vendor.close();
+  await page.getByRole('switch',{name:'Planner'}).click();
+  await expect(line('Planner')).toHaveText('Can use it',{timeout:20000});
+  expect([windows,having(),context.pages().length],'no window for the fourth Agent').toEqual([1,4,1]);
+  await page.screenshot({path:test.info().outputPath('one-sign-in.png')});
+  expect((await laneRowsAsync(`select details->>'agent' as agent from public.company_log where company_id='${company}' and action='app_connected' and details->>'app'='gamma' order by id`)).length,'each Agent has its line').toBe(4);
+  await page.locator('#app-off').click(); await page.locator('#app-off-go').click();
+  await expect(card(page,'Gamma').locator('.app__state')).toHaveText('Not connected');
+  expect(having()).toBe(0);
+ } finally { await query(`delete from public.hermes_agents where id in (${added.map(one=>`'${one.id}'`).join(',')});`); }
+});

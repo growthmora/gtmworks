@@ -7,7 +7,8 @@ of it is in progress (#2253, #1108, servers.py); a Card's Business line changed 
 it (#1156, lines.py), a Card's title or description edited by a person with an event naming them
 (#2977, edits.py), and a removed line's own Skill deleted from the Company's shared space (#1160, lines.py); and a
 person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
-Engine's own callback route does not know; and, for one profile, its hub Skills with whether each has an update, and the
+Engine's own callback route does not know; and an App's one sign-in given to, and taken from, the Agents an Administrator
+picked (#4449, app_sign_ins.py), which the Engine keeps per profile; and, for one profile, its hub Skills with whether each has an update, and the
 update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer, and how far its Skill locks got as
 the Engine's own lock record keeps them (#2983, skill_locks.py), which its own Skill routes do not say, and its own
 Skills renamed off a name gtmworks reserves for a shared Skill, each kept on the profile's record until the worker logs it
@@ -59,6 +60,7 @@ def _beside(name: str):
     return module
 
 
+app_sign_ins = _beside("app_sign_ins")
 connections = _beside("connections")
 marks = _beside("marks")
 servers = _beside("servers")
@@ -761,6 +763,53 @@ def oauth_relay(server: str, code: Optional[str] = None, state: Optional[str] = 
     dashboard's process. The port the plugin kept after the tool ran is the way in; the receiver checks the state itself.
     Answers whether a flow was found and what the receiver said, never the flow, its state or the person's code."""
     return connections.relay(server, {"code": code, "state": state, "error": error, "iss": iss})
+
+
+class AppSignIn(BaseModel):
+    app: str = Field(min_length=1, max_length=64)
+    # The Agents' profiles the step is for: those picked, the one a sign-in finished in, or those that lose it.
+    profiles: list[str] = Field(min_length=1, max_length=500)
+
+
+# One sign-in of an App for every Agent an Administrator picked (#4449, ADR 0080, app_sign_ins.py). `join` gives the
+# picked Agents the sign-in there is, `share` gives one that just finished to all of them, `leave` takes it away and
+# `prune` removes those of deleted Agents. An answer names profiles and whether there is a sign-in, never a value. The
+# Agents that have it load the App again at their next turn, as a server that lost its sign-in waits until it is asked to.
+def _app_sign_in(step):
+    try:
+        done = step()
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except TimeoutError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    return {"ok": True, **done}
+
+
+def _loaded_again(app: str, done: dict) -> dict:
+    if done["shared"]:
+        for profile in done["profiles"]:
+            servers.ask_in(app_sign_ins.home_of(profile), [app])
+    return done
+
+
+@router.post("/app-sign-ins/join")
+def app_sign_in_join(body: AppSignIn):
+    return _app_sign_in(lambda: _loaded_again(body.app, app_sign_ins.join(body.app, body.profiles)))
+
+
+@router.post("/app-sign-ins/share")
+def app_sign_in_share(body: AppSignIn):
+    return _app_sign_in(lambda: _loaded_again(body.app, app_sign_ins.share(body.app, body.profiles[0])))
+
+
+@router.post("/app-sign-ins/leave")
+def app_sign_in_leave(body: AppSignIn):
+    return _app_sign_in(lambda: app_sign_ins.leave(body.app, body.profiles))
+
+
+@router.post("/app-sign-ins/prune")
+def app_sign_in_prune():
+    return _app_sign_in(lambda: app_sign_ins.prune() or {})
 
 
 # An Agent's Team chat watched (#2081, ADR 0041 items 4 and 8, team_watch.py): a socket that attaches to the profile's own
