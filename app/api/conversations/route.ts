@@ -145,7 +145,7 @@ async function steer(db:Database,body:Record<string,unknown>,person:string) {
  if(messageTooLong(text)) return tooLong();
  if(imageMarkerWords(text)) return refuse(imageMarkerRefusal,400);
  if(assistantMarkWords(text)) return refuse(assistantMarkRefusal,400);
- return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text,person}));
+ return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text,person,...(isUuid(body.sendKey)?{key:body.sendKey}:{})}));
 }
 
 // An answer to the question the Agent's Turn waits on (#138, #1484): it names the Turn and the question the Engine gave
