@@ -2573,21 +2573,39 @@ op_switch() {
   esac
   [ -n "$(updater_kind)" ] || say 'The updater is not installed on this machine yet: run gtmworks install.'
 }
-# How the updater runs here: a systemd user timer, cron, or nothing yet.
+# How the updater runs here: a systemd user timer, cron, both (#4499), or nothing yet.
 updater_kind() {
-  if systemctl --user is-enabled gtmworks-updater.timer > /dev/null 2>&1; then echo 'a systemd user timer, every minute'
-  elif crontab -l 2> /dev/null | grep -qF '# gtmworks updater'; then echo 'cron, every minute'; fi
+  cron_line=
+  if crontab -l 2> /dev/null | grep -qF '# gtmworks updater'; then cron_line=yes; fi
+  if timer_enabled; then
+    if [ -n "$cron_line" ]; then echo 'a systemd user timer and a cron line, both every minute (run gtmworks install to keep the timer alone)'
+    else echo 'a systemd user timer, every minute'; fi
+  elif [ -n "$cron_line" ]; then echo 'cron, every minute'; fi
+}
+updater_units() { printf '%s' "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"; }
+# Whether the updater's timer is enabled, read from the link systemd keeps on disk for it: a run from cron has no way to
+# the user's systemd (no XDG_RUNTIME_DIR), and the timer runs all the same (#4499).
+timer_enabled() { [ -L "$(updater_units)/timers.target.wants/gtmworks-updater.timer" ]; }
+# The updater's line out of the user's cron table, every other line as it was: the timer is this machine's one updater. The
+# table is read whole before it is written back, and one without the line is not written.
+drop_cron_updater() {
+  table=$(crontab -l 2> /dev/null) || return 0
+  printf '%s\n' "$table" | grep -qF '# gtmworks updater' || return 0
+  table=$(printf '%s\n' "$table" | grep -vF '# gtmworks updater' || true)
+  { [ -z "$table" ] || printf '%s\n' "$table"; } | crontab - > /dev/null 2>&1 \
+    || say "Could not take the gtmworks updater's old line out of cron, so it runs beside the systemd timer: remove the line that ends in '# gtmworks updater' with crontab -e."
 }
 # The updater's timer, as the user who installs: a systemd user timer, or cron where systemd user units are missing. It
 # runs the gtmworks command with the PATH and DOCKER_HOST of this run, so it reaches the same Docker. Written again by
-# every install and update, removed by nothing.
+# every install and update. A machine has one updater (#4499): an enabled timer stays the one when this run cannot reach
+# systemd, and wherever the timer is the updater its cron line goes.
 install_updater() {
   command=$HOME/.local/bin/gtmworks
   # Each value whole, one per line: a PATH may hold spaces (WSL's /mnt/c/Program Files) or `%`, which cron reads as a
   # newline and systemd as a specifier.
   environment=$(printf 'PATH=%s\n' "$PATH"; [ -z "${DOCKER_HOST:-}" ] || printf 'DOCKER_HOST=%s\n' "$DOCKER_HOST")
   if systemctl --user show-environment > /dev/null 2>&1; then
-    units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+    units=$(updater_units)
     mkdir -p "$units"
     {
       printf '%s\n' '[Unit]' 'Description=gtmworks updater: Update now and automatic updates' '' '[Service]' 'Type=oneshot'
@@ -2600,11 +2618,15 @@ install_updater() {
       say "Could not start the gtmworks updater's systemd timer, so Update now and automatic updates wait for it: run gtmworks install again. gtmworks update still works."
       return 0
     fi
+    drop_cron_updater
     # A user's timers run only while they are signed in, unless systemd keeps their services running (linger).
     if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2> /dev/null)" != yes ] && ! loginctl enable-linger > /dev/null 2>&1; then
       say "The gtmworks updater runs while $(id -un) is signed in to this server. To keep it running always: sudo loginctl enable-linger $(id -un)"
     fi
     say 'The gtmworks updater runs every minute (a systemd user timer): Update now, and automatic updates (gtmworks auto-update on).'
+  elif timer_enabled; then
+    drop_cron_updater
+    say "The gtmworks updater stays the systemd user timer that is enabled here: this run could not reach the user's systemd, so its unit is as it was."
   elif command -v crontab > /dev/null 2>&1; then
     # env runs the command with each quoted NAME=value: a quoted assignment alone would be read as the command's name.
     entry="* * * * * env $(printf '%s\n' "$environment" | while IFS= read -r pair; do printf '%s ' "$(quote "$pair")"; done | sed 's/%/\\%/g')$(quote "$command") updater > /dev/null 2>&1 # gtmworks updater"

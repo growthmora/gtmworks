@@ -20,7 +20,7 @@ const fn = name => {
 // The plugin's package folder (#3206), as the installer names it once for every function.
 const pluginPackage = `${/^plugin_package=.*$/m.exec(install)[0]}\n`;
 const helpers = pluginPackage + ['engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'exit_network', 'work_volume', 'old_work_volume', 'work_network', 'host_key_volume',
-  'engine_names', 'work_sandbox_ref', 'plugin_release_revision', 'engine_plugin_revision', 'previous_engine_kept', 'refuse_plugin_not_one_release', 'clear_lock_folder',
+  'engine_names', 'work_sandbox_ref', 'plugin_release_revision', 'engine_plugin_revision', 'engine_named_files_revision', 'set_engine_line', 'previous_engine_kept', 'refuse_plugin_not_one_release', 'clear_lock_folder',
   'keep_previous_engine', 'keep_previous_release', 'keep_sandbox_parts', 'previous_engine_files_back', 'previous_engine_files_kept_back', 'new_engine_files_removed', 'remove_new_sandbox_parts'].map(fn).join('');
 
 // The stand-in: `volume ls`, `network ls`, `inspect`, `rm` over two files, every call written to a log on one line, and a failing
@@ -227,6 +227,32 @@ test('a retried update keeps the release its Engines run, and a rollback brings 
   assert.equal(readFileSync(join(install.dir, 'scripts/engine-template.yml'), 'utf8'), 'services: {}\n', 'and the Engine files it kept');
 });
 
+// #4499: the mounted files' revision says it as the plugin's does. An update that changed only a managed setting and got as
+// far as every Engine's file is the release on disk, so the next update keeps that one, not the one before it.
+test('a snapshot whose mounted files are not the ones the Engines\' files name is taken again, plugin the same or not', t => {
+  const install = installFolder(t, { volumes: [], networks: [], engines: { first: 'gtmworks-engine-first' } });
+  releaseOnDisk(install, { plugin: 'aaaaaaaaaaaa', engines: { first: 'aaaaaaaaaaaa' } });
+  const settings = (text, revision) => {
+    writeFileSync(join(install.dir, 'scripts/engine-managed.yml'), text);
+    writeFileSync(join(install.dir, '.engines/first/.env'), `ENGINE_PLUGIN_REVISION=aaaaaaaaaaaa\nENGINE_FILES_REVISION=${revision}\n`);
+  };
+  const kept = () => readFileSync(join(install.dir, '.install-lock/previous-engine/engine-managed.yml'), 'utf8');
+  settings('one\n', '1-1');
+  assert.equal(install.run('keep_previous_engine').status, 0);
+  // Its files on disk and no Engine's file written yet: the snapshot is still what the Engines run.
+  settings('two\n', '1-1');
+  assert.equal(install.run('keep_previous_engine').status, 0);
+  assert.equal(kept(), 'one\n');
+  settings('two\n', '2-2');
+  assert.equal(install.run('keep_previous_engine').status, 0);
+  assert.equal(kept(), 'two\n');
+  // A snapshot an installer from before #4499 left holds no revision of these files, and stays by the plugin's alone.
+  rmSync(join(install.dir, '.install-lock/previous-engine/files-revisions'));
+  settings('three\n', '3-3');
+  assert.equal(install.run('keep_previous_engine').status, 0);
+  assert.equal(kept(), 'two\n');
+});
+
 test('an update killed while it wrote the Engines\' revisions stops the retry before it changes anything', t => {
   const install = installFolder(t, { volumes: [], networks: [], engines: { first: 'gtmworks-engine-first', acme: 'gtmworks-engine-acme' } });
   releaseOnDisk(install, { plugin: 'aaaaaaaaaaaa', engines: { first: 'aaaaaaaaaaaa', acme: 'aaaaaaaaaaaa' } });
@@ -308,7 +334,7 @@ test('a repeated rollback writes the previous plugin into the folder itself, not
   const folder = join(dir, 'lib/engine/gtmworks-plugin');
   const mounted = statSync(folder).ino;
   const restore = () => spawnSync('sh', ['-c',
-    `${pluginPackage}${fn('engine_folder')}${fn('engine_names')}${fn('previous_engine_files_kept_back')}previous_engine_files_kept_back`],
+    `${pluginPackage}${fn('engine_folder')}${fn('engine_names')}${fn('set_engine_line')}${fn('previous_engine_files_kept_back')}previous_engine_files_kept_back`],
   { cwd: dir, encoding: 'utf8' });
   for (const attempt of [1, 2]) {
     const done = restore();

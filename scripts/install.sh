@@ -856,6 +856,26 @@ plugin_release_revision() {
 engine_plugin_revision() {
   sed -n 's/^ENGINE_PLUGIN_REVISION=//p' "$(engine_folder "$1")/.env" 2> /dev/null
 }
+# One value for the files of scripts/ the Engine's template mounts: the managed settings and the start hooks (#4499). An
+# Engine reads them when it starts, and Compose does not see that a mounted file's content changed, so every Engine's file
+# names this beside the plugin's revision. The template itself is not in it: Compose hashes what it says. A template that
+# mounts none has no value.
+engine_files_revision() {
+  mounted=$(sed -n 's#^ *- \./\(engine-[^:]*\):.*#scripts/\1#p' "$engine_template" 2> /dev/null)
+  [ -n "$mounted" ] || return 0
+  # shellcheck disable=SC2086 # One word per file: the names are the template's own and hold no space.
+  cksum $mounted | cksum | tr ' ' -
+}
+# The files' revision one Engine's own file names (#4499).
+engine_named_files_revision() {
+  sed -n 's/^ENGINE_FILES_REVISION=//p' "$(engine_folder "$1")/.env" 2> /dev/null
+}
+# One line of an Engine's own file replaced, or added: <Engine> <name> <value>.
+set_engine_line() {
+  file=$(engine_folder "$1")/.env
+  { grep -v "^$2=" "$file" || true; printf '%s=%s\n' "$2" "$3"; } > "$file.tmp" || return 1
+  chmod 600 "$file.tmp" && mv "$file.tmp" "$file"
+}
 # A main Agent's own copy of gtmworks's plugin, from a release before #1056, is moved out of its profile before the Engine
 # starts: a profile's plugin folder takes precedence over the install's mounted one, and an Engine that loads the old copy
 # keeps it registered after the files go (spec #1054, #1056). It is kept in the profile's home, not under plugins/ which
@@ -921,21 +941,23 @@ write_engine_env() {
     printf 'ENGINE_VOLUME=%s\n' "$volume" &&
     printf 'ENGINE_NETWORK=%s\n' "$network" &&
     printf 'ENGINE_PLUGIN_REVISION=%s\n' "$(plugin_release_revision)" &&
+    printf 'ENGINE_FILES_REVISION=%s\n' "$(engine_files_revision)" &&
     { [ -z "$kept" ] || printf '%s\n' "$kept"; }
   } > "$folder/.env.tmp" || return 1
   chmod 600 "$folder/.env.tmp" || return 1
   mv "$folder/.env.tmp" "$folder/.env" || return 1
 }
-# The release's plugin revision written into every Engine's file before its start: Compose recreates an Engine whose
-# environment changed, so a release that changes only the plugin still loads it (#1056). A fresh install has no Engine file
-# yet; write_engine_env writes the same value when it makes one.
+# The release's plugin revision, and its mounted files' (#4499), written into every Engine's file before its start: Compose
+# recreates an Engine whose environment changed, so a release that changes only the plugin, a managed setting or a start
+# hook still reaches it (#1056). A fresh install has no Engine file yet; write_engine_env writes the same values when it
+# makes one.
 write_plugin_revisions() {
   package_plugin || return 1
   revision=$(plugin_release_revision)
+  files_revision=$(engine_files_revision)
   for name in $(engine_names); do
-    file=$(engine_folder "$name")/.env
-    { grep -v '^ENGINE_PLUGIN_REVISION=' "$file" || true; printf 'ENGINE_PLUGIN_REVISION=%s\n' "$revision"; } > "$file.tmp" || return 1
-    chmod 600 "$file.tmp" && mv "$file.tmp" "$file" || return 1
+    set_engine_line "$name" ENGINE_PLUGIN_REVISION "$revision" || return 1
+    set_engine_line "$name" ENGINE_FILES_REVISION "$files_revision" || return 1
   done
 }
 # A container from the one-Hermes install (before ADR 0018) is not part of this compose file any more. An install whose
@@ -1285,11 +1307,14 @@ keep_previous_engine() {
     cp -R "$plugin_package" .install-lock/previous-engine/gtmworks-plugin-package || return 1
     chmod -R a+rX .install-lock/previous-engine/gtmworks-plugin-package || return 1
   fi
-  # Each Engine's plugin revision, as its file holds it before this release's update overwrites it: the rollback puts it
-  # back with the plugin, so a retried update changes the service definition and recreates the Engine (#1056).
+  # Each Engine's plugin revision and mounted files' revision (#4499), as its file holds them before this release's update
+  # overwrites them: the rollback puts them back with the files, so a retried update changes the service definition and
+  # recreates the Engine (#1056).
   : > .install-lock/previous-engine/plugin-revisions || return 1
+  : > .install-lock/previous-engine/files-revisions || return 1
   for name in $(engine_names); do
     printf '%s=%s\n' "$name" "$(engine_plugin_revision "$name")" >> .install-lock/previous-engine/plugin-revisions || return 1
+    printf '%s=%s\n' "$name" "$(engine_named_files_revision "$name")" >> .install-lock/previous-engine/files-revisions || return 1
   done
   keep_previous_release || return 1
   keep_sandbox_parts
@@ -1303,6 +1328,13 @@ previous_engine_kept() {
   while IFS='=' read -r name revision; do
     [ -n "$name" ] || continue
     [ "$revision" = "$(engine_plugin_revision "$name")" ] || return 1
+  done < "$record"
+  # A snapshot an installer from before #4499 kept has no revision of the mounted files.
+  record=.install-lock/previous-engine/files-revisions
+  [ -f "$record" ] || return 0
+  while IFS='=' read -r name revision; do
+    [ -n "$name" ] || continue
+    [ "$revision" = "$(engine_named_files_revision "$name")" ] || return 1
   done < "$record"
 }
 # The files on disk are one release before they are kept as the previous one (#3358): an update killed between the copy of
@@ -1369,17 +1401,18 @@ previous_engine_files_kept_back() {
   else
     rm -rf "${plugin_package:?}"
   fi
-  # Each Engine's own file takes its previous plugin revision back, so the rollback starts the previous plugin and a
-  # retried update sees the revision change again (#1056).
-  if [ -f .install-lock/previous-engine/plugin-revisions ]; then
+  # Each Engine's own file takes its previous plugin revision and mounted files' revision (#4499) back, so the rollback
+  # starts the previous plugin and settings, and a retried update sees the revision change again (#1056).
+  for kind in plugin files; do
+    record=.install-lock/previous-engine/$kind-revisions
+    [ -f "$record" ] || continue
+    if [ "$kind" = plugin ]; then line=ENGINE_PLUGIN_REVISION; else line=ENGINE_FILES_REVISION; fi
     while IFS='=' read -r name revision; do
       [ -n "$name" ] || continue
-      file=$(engine_folder "$name")/.env
-      [ -f "$file" ] || continue
-      { grep -v '^ENGINE_PLUGIN_REVISION=' "$file" || true; printf 'ENGINE_PLUGIN_REVISION=%s\n' "$revision"; } > "$file.tmp" || return 1
-      chmod 600 "$file.tmp" && mv "$file.tmp" "$file" || return 1
-    done < .install-lock/previous-engine/plugin-revisions
-  fi
+      [ -f "$(engine_folder "$name")/.env" ] || continue
+      set_engine_line "$name" "$line" "$revision" || return 1
+    done < "$record"
+  done
   rm -f .install-lock/work-sandbox-image
   if [ -f .install-lock/work-sandbox-rebuilt ] && [ "$(cat .work-sandbox-image 2> /dev/null)" = "$work_sandbox_tag" ]; then
     docker tag "$work_sandbox_tag-previous" "$work_sandbox_tag" || return 1
@@ -3138,8 +3171,8 @@ fi
 # puts the previous release's Engines back and stops before its app or worker is replaced (ADR 0023), and the exit handler
 # removes this release's Engine files after its rollback.
 if [ -n "$engine_files" ]; then engine_files=rollback; fi
-# The release's plugin revision reaches every Engine's file before its start, so a plugin-only release recreates the Engine
-# and Hermes loads it (#1056).
+# The release's plugin revision and its mounted files' reach every Engine's file before its start, so a release that changes
+# only the plugin (#1056) or a managed setting or start hook (#4499) recreates the Engine and Hermes loads it.
 write_plugin_revisions || exit 1
 agents_before=
 if [ "$operation" = update ]; then agents_before=$(agents_state); fi

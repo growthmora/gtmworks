@@ -25,8 +25,8 @@ const shell=[
  // The node image's command, run with the read-only mount's /code as the install's lib/, and refused if it is anything
  // but the one the installer is meant to run: a container that writes nothing on the host's disk.
  'docker() { [ "$*" = "run --rm -v $PWD/lib:/code:ro $node_image node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin" ] || { echo "unexpected docker $*" >&2; return 1; }; [ -z "\${DOCKER_FAILS:-}" ] || return 1; node lib/engine/plugin-package-write.mjs manifest lib/engine/gtmworks-plugin; }',
- 'keep_previous_release() { :; }','keep_sandbox_parts() { :; }','release_image=',
- ...['engine_folder','engine_names','package_plugin','plugin_release_revision','engine_plugin_revision','previous_engine_kept','refuse_plugin_not_one_release','write_engine_env','write_plugin_revisions','keep_previous_engine','previous_engine_files_kept_back'].map(fn),
+ 'engine_template=scripts/engine-template.yml', 'keep_previous_release() { :; }','keep_sandbox_parts() { :; }','release_image=',
+ ...['engine_folder','engine_names','package_plugin','plugin_release_revision','engine_plugin_revision','engine_files_revision','engine_named_files_revision','set_engine_line','previous_engine_kept','refuse_plugin_not_one_release','write_engine_env','write_plugin_revisions','keep_previous_engine','previous_engine_files_kept_back'].map(fn),
 ].join('\n');
 const attempt=(dir,body,env={})=>spawnSync('sh',['-c',`umask 077\n${shell}\n${body}`],{cwd:dir,encoding:'utf8',env:{...process.env,...env}});
 const run=(dir,body)=>{

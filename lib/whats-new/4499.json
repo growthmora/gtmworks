@@ -1,0 +1,8 @@
+{
+ "issue": 4499,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A server runs one updater, with the settings you gave it",
+  "body": "Installing or updating gtmworks no longer leaves a cron line beside the systemd timer, and an update that changes only your Agents' managed settings now restarts them so the settings take hold."
+ }
+}
