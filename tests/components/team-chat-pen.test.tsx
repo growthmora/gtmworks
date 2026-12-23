@@ -36,7 +36,7 @@ test('a Viewer\'s Team chat has no pen', async () => {
  expect(document.querySelector('a[href="/c/rs-learning/chat/ag-1"][aria-label^="New private"]')).toBeNull();
 });
 
-test.each([true, false])('the Team chat says nobody is working when nothing runs (writer = %s)', async writer => {
+test.each([true, false])('the Team chat draws no live line and no Stop when nothing runs (writer = %s)', async writer => {
  const screen = await chat(writer);
  await expect.element(screen.getByText('Everyone who works with Mona reads this chat.')).toBeVisible();
  expect(screen.container.querySelector('.activity, .composer__send.is-stop')).toBeNull();

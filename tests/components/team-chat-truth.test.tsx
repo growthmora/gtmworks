@@ -94,6 +94,7 @@ test('a refused send leaves the turn before it as not answered, with nobody writ
  const screen = await shown(messages);
  await write(screen, 'And the budget');
  await expect.poll(() => screen.container.querySelector('.composer__input')?.getAttribute('aria-busy')).toBe('false');
+ await expect.poll(() => screen.container.querySelector('.activity'), { message: 'the Agent writing' }).not.toBeNull();
  ended = true;
  await expect.poll(seen, { timeout: 8000 }).toContain('did not answer this turn');
  await write(screen, 'A third one');
