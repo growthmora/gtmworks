@@ -66,7 +66,7 @@ test('a chat that can no longer be read says so in place of "writing", and reads
  await vi.advanceTimersByTimeAsync(10);
  await untilDrawn(() => reads.count >= 1 && !!screen.container.querySelector('.team-work'), 'the Agent writing');
  down = true; const before = reads.count;
- for (let step = 0; step < 12 && !seen().includes('could not be read'); step++) await vi.advanceTimersByTimeAsync(1000);
+ await vi.waitUntil(() => seen().includes('could not be read'), { interval: 1000, timeout: 30000 });
  await untilDrawn(() => seen().includes('The team chat could not be read.'), 'the chat saying it cannot be read');
  expect(reads.count - before, 'one failed read says nothing yet').toBeGreaterThanOrEqual(3);
  expect(screen.container.querySelector('.team-work'), 'nobody can say the Agent is writing').toBeNull();
@@ -104,8 +104,7 @@ test('"Load earlier messages" goes for good once the whole history is read', asy
  (screen.getByRole('button', { name: 'Load earlier messages' }).element() as HTMLButtonElement).click();
  await untilDrawn(() => seen().includes('The very first'), 'the first message');
  const before = reads.count;
- for (let step = 0; step < 14 && reads.count < before + 2; step++) await vi.advanceTimersByTimeAsync(1000);
- expect(reads.count).toBeGreaterThanOrEqual(before + 2);
+ await vi.waitUntil(() => reads.count >= before + 2, { interval: 1000, timeout: 30000 });
  await untilDrawn(() => seen().includes('The very first'), 'the history kept');
  expect(screen.container.textContent).not.toContain('Load earlier messages');
 });
