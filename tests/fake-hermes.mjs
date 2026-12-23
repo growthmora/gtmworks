@@ -1855,11 +1855,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   return null;
  };
  const nextRun=()=>new Date(Date.now()+864e5).toISOString();
- const cronJob=({name,prompt,schedule,timezone=null,paused=false,origin=null,deliver='local'})=>{
+ const cronJob=({name,prompt,schedule,timezone=null,paused=false,origin=null,deliver='local',catchUp=null})=>{
   const parsed=parseCron(schedule); if(!parsed) throw new Error(`Invalid schedule '${schedule}'`);
   return {id:randomUUID().replaceAll('-','').slice(0,12),name:name||prompt.slice(0,50),prompt,skills:[],skill:null,model:null,provider:null,schedule:parsed,schedule_display:parsed.display,
    repeat:{times:parsed.kind==='once'?1:null,completed:0},enabled:!paused,state:paused?'paused':'scheduled',paused_at:null,paused_reason:null,created_at:new Date().toISOString(),
-   next_run_at:paused?null:parsed.kind==='once'?parsed.run_at:nextRun(),last_run_at:null,last_status:null,last_error:null,deliver,origin,...(timezone?{timezone}:{})};
+   next_run_at:paused?null:parsed.kind==='once'?parsed.run_at:nextRun(),last_run_at:null,last_status:null,last_error:null,deliver,origin,...(timezone?{timezone}:{}),...(catchUp===null?{}:{catch_up:catchUp})};
  };
  // Three of the pinned release's built-in blueprints (cron/blueprint_catalog.py CATALOG), with their slots as its form
  // schema gives them, and fill_blueprint's rules: an unknown slot, a missing value, a strict option not offered and a
@@ -4104,7 +4104,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
     if(typeof body?.schedule!=='string') return send(response,422,{detail:'schedule'});
     if(!String(body.prompt||'').trim()) return send(response,400,{detail:'A prompt, skill or script is required.'});
-    let job; try { job=cronJob({name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,paused:body.paused===true,deliver:settings.cronDropDeliver?'local':typeof body.deliver==='string'&&body.deliver.trim()?body.deliver.trim():'local'}); } catch(failure) { return send(response,400,{detail:failure.message}); }
+    let job; try { job=cronJob({name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,paused:body.paused===true,catchUp:body.catch_up??null,deliver:settings.cronDropDeliver?'local':typeof body.deliver==='string'&&body.deliver.trim()?body.deliver.trim():'local'}); } catch(failure) { return send(response,400,{detail:failure.message}); }
     cronStore(named).push(job);
     // A create whose answer is lost after the job was made (loseCronCreates of them): the connection closes unanswered.
     if(settings.loseCronCreates>0) { settings.loseCronCreates--; request.socket.destroy(); return; }
@@ -4780,6 +4780,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  // An Engine that is not running (#387, #3006): `stop` closes its listeners, so every call is a refused connection, as
  // to a stopped container; `start` listens again on the same ports, the Engine started again with what it held.
  const stop=async()=>{ for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management),shut(events)]); };
- const start=async()=>{ await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); await new Promise(resolve=>events.listen(ports.webhook,host,resolve)); };
+ // The scan it starts with (#4375, cron/missed_runs.py retire_expired_oneshot): a one-time job more than two minutes past
+ // its moment by then (`now`) is taken away, never run, unless it was asked to catch up; that one runs, and stays listed as done.
+ const missedOnce=now=>{ for(const [name,jobs] of settings.cron) settings.cron.set(name,jobs.filter(job=>{
+  if(job.schedule.kind!=='once'||!job.enabled||!job.next_run_at||now-Date.parse(job.next_run_at)<=120000) return true;
+  if(job.catch_up===true) Object.assign(job,{enabled:false,state:'completed',last_run_at:new Date(now).toISOString(),last_status:'ok',next_run_at:null,repeat:{...job.repeat,completed:1}});
+  return job.catch_up===true;
+ })); };
+ const start=async(now=Date.now())=>{ missedOnce(now); await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); await new Promise(resolve=>events.listen(ports.webhook,host,resolve)); };
  return {settings,sweepStaleSessions,stop,start,address:`http://${host}:${ports.api}`,managementAddress:`http://${host}:${ports.management}`,webhookAddress:`http://${host}:${ports.webhook}`,close:async()=>{ try { await payOwed(); } finally { await stop(); } }};
 }
