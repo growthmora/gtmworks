@@ -13,6 +13,7 @@ export function laneEngineRecords() {
  const value=(name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))?.[1]??'';
  process.env.NEXT_PUBLIC_SUPABASE_URL=value('API_URL');
  process.env.SUPABASE_SERVICE_ROLE_KEY=value('SERVICE_ROLE_KEY');
+ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY=value('ANON_KEY');
  // The key scripts/local-db.sh encrypted the seeded records with, as scripts/web.sh gives the app.
  process.env.WEBHOOK_ENCRYPTION_KEY??='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
  done=true;

@@ -39,7 +39,7 @@ export const MAX_SHARDS = 256;
 
 /** Specs that match no test on a browser shard (playwright.config.ts leaves them to the jobs of their own: `chat-open` and
  * `budgets`, which measure with a machine to themselves; the empty-install journeys are not on a shard either). */
-export const UNSHARDED = ['navigation.spec.ts', 'chat-steps.spec.ts', 'message-drawn.spec.ts', 'face-frames.spec.ts', 'settings-engine-fanout.spec.ts'];
+export const UNSHARDED = ['navigation.spec.ts', 'chat-steps.spec.ts', 'message-drawn.spec.ts', 'face-frames.spec.ts', 'settings-engine-fanout.spec.ts', 'takeover.spec.ts'];
 
 const SPEC = /^(?<file>[^\s:]+\.spec\.ts)(?::(?<grep>.*))?$/;
 const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

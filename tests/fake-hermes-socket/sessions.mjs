@@ -67,6 +67,9 @@ export function sessionsOf(ctx) {
   failWith:/** @type {((text:string,chat:any)=>{code:string,error:string,text?:string}|null)|null} */(null),
   // How long an approval waits (approvals.timeout), and a question (clarify's timeout); a test shortens them.
   approvalTimeout:300000,clarifyTimeout:300000,
+  // Every frame a client sent, in order: the socket's number (the first opened is 1), and its method or, for the answer to
+  // one of the Engine's requests, `answer`.
+  heard:/** @type {{socket:number,method:string,params:any}[]} */([]),
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
   dropOnSubmit:false,
   // The next prompt.submit is lost on its way: its socket is dropped before the Engine takes it, so the session never
@@ -227,7 +230,7 @@ export function sessionsOf(ctx) {
   if(chat.gone) return;
   const params={type,session_id:chat.live,...(payload!==undefined?{payload}:{}),seq:++chat.seq};
   chat.ring.push(params);
-  if(open(chat.socket)) chat.socket.send(JSON.stringify({jsonrpc:'2.0',method:'event',params}));
+  for(const ws of chat.sockets) if(open(ws)) ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params}));
  };
  // An event of no session (sessions.changed and the like) reaches every open socket (line 1.7).
  const broadcast=(type,payload)=>{
@@ -250,6 +253,10 @@ export function sessionsOf(ctx) {
  const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
    steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[],fast:false,reasoning:'',showReasoning:false};
+  // Every socket that made or resumed the session is attached to it, and each event goes to all of them with one number
+  // (23.1, 23.2). `socket` is the last one attached: set, it attaches one more; null detaches them all.
+  chat.sockets=new Set();
+  Object.defineProperty(chat,'socket',{get:()=>[...chat.sockets].at(-1)??null,set:ws=>{ if(ws) { chat.sockets.delete(ws); chat.sockets.add(ws); } else chat.sockets.clear(); }});
   state.live.set(chat.live,chat);
   return chat;
  };
@@ -261,7 +268,8 @@ export function sessionsOf(ctx) {
  function ask(chat,method,params,{timeout,qids}={}) {
   const id=`${requestPrefix}${hex(12)}`;
   const frame={jsonrpc:'2.0',id,method,params:{session_id:chat.live,...params}};
-  if(open(chat.socket)&&!state.answering.has(chat.socket)) return Promise.resolve({withdrawn:true});
+  const attached=[...chat.sockets].filter(open); const asked=attached.filter(ws=>state.answering.has(ws));
+  if(attached.length&&!asked.length) return Promise.resolve({withdrawn:true});
   return new Promise(resolve=>{
    // Unreferenced: a request left open when a test ends never keeps the test's process alive.
    const locked={};
@@ -275,7 +283,8 @@ export function sessionsOf(ctx) {
     resolve(outcome);
    };
    chat.pending.set(id,{frame,settle,timedOut,qids:qids??null,locked});
-   if(open(chat.socket)) chat.socket.send(JSON.stringify(frame));
+   // Asked of the sockets attached now; one attached later reads it in open_requests alone (23.4).
+   for(const ws of asked) ws.send(JSON.stringify(frame));
   });
  }
  state.restart=()=>{
