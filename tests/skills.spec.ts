@@ -206,7 +206,10 @@ test('a Viewer reads an agent\'s skills and is offered no change', async ({page}
  await page.goto('/c/rs-learning/skills');
  await expect(page.getByRole('region',{name:/^Installed by the team/}).getByText('Weekly recap',{exact:true})).toBeVisible();
  await page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'}).click();
- await expect(page.getByRole('region',{name:/^Installed by the team/}).getByRole('listitem').filter({hasText:'Weekly recap'}).getByText('On',{exact:true})).toBeVisible();
+ const recap=page.getByRole('region',{name:/^Installed by the team/}).getByRole('listitem').filter({hasText:'Weekly recap'});
+ await expect(recap).toBeVisible();
+ // Only a Skill that is off says so (#4459).
+ await expect(recap.getByText('Off',{exact:true})).toHaveCount(0);
  await expect(page.getByRole('switch')).toHaveCount(0);
  await expect(page.getByRole('link',{name:'Add a skill'})).toHaveCount(0);
  // Add a skill's own address shows a Viewer the list, with nothing to write.
