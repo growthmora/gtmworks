@@ -1,9 +1,8 @@
 /* The person's own view of the sidebar (#3426, app/sidebar-view.tsx): a section's head carries its fold chevron and its
    view options button; a filter that hides rows says so under the head, one press clearing it; and Customize lists the
    sections to show, hide and order. Values are the shared system's tokens (DESIGN.md). */
-.gw .sb-head { display: flex; align-items: center; gap: 4px; padding-inline-end: 6px; }
-.gw .sb-head > .sb-label { flex: 1 1 0; min-width: 0; padding-bottom: 8px; }
-.gw .sb-head > .sb-fold { margin-top: -8px; }
+.gw .sb-head { display: flex; align-items: center; }
+.gw .sb-head > .sb-label { flex: 1 1 0; min-width: 0; }
 .gw :is(.sb-fold, .sb-viewbtn) {
   display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; flex: none;
   border: 0; border-radius: var(--gw-r-full); background: none; color: var(--gw-text-3); cursor: pointer;
@@ -14,9 +13,9 @@
 .gw .sb-viewbtn.is-on { color: var(--gw-text-1); background: var(--gw-bg-tertiary); }
 .gw .sb-viewbtn[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
 .gw .sb-viewmenu { position: relative; flex: none; display: flex; }
-/* Whole inside the side panel (#3701: the panel is `gw-panel-w` wide beside the rail), from a head's button that sits up
+/* Whole inside the side panel (#3701: the panel is `--gw-panel-now` wide, app/shell/frame.css), from a head's button that sits up
    to 40px from the panel's end. */
-.gw .sb-viewmenu .sb-viewpop { inset-inline: auto 0; top: calc(100% + 4px); width: min(240px, calc(var(--gw-panel-w) - 40px)); max-width: calc(100vw - 32px); }
+.gw .sb-viewmenu .sb-viewpop { inset-inline: auto 0; top: calc(100% + 4px); width: min(240px, calc(var(--gw-panel-now) - 40px)); max-width: calc(100vw - 32px); }
 .gw .sb-viewpop__mark { display: inline-flex; width: 16px; height: 16px; flex: none; color: var(--gw-text-1); }
 .gw .sb-viewpop .menu__item[aria-checked="true"] .menu__t { font-weight: var(--gw-fw-medium); }
 /* The filter's line under the head: what it hides, with an × that clears it. */

@@ -258,7 +258,8 @@ test('the browser\'s own menu stays on selected text, in a text field, with Shif
  const answered=()=>page.evaluate(()=>(window as unknown as {prevented:boolean[]}).prevented.at(-1));
  // Selected text.
  await row.locator('.od-truncate').evaluate(element=>{ const range=document.createRange(); range.selectNodeContents(element); const selection=getSelection()!; selection.removeAllRanges(); selection.addRange(range); });
- await row.locator('.od-truncate').click({button:'right'});
+ // On its first word: the title's box is as wide as the panel, past the end of a short title (#4436).
+ await row.locator('.od-truncate').click({button:'right',position:{x:12,y:10}});
  await expect.poll(answered).toBe(false);
  await expect(page.getByRole('menu')).toHaveCount(0);
  await page.evaluate(()=>getSelection()!.removeAllRanges());

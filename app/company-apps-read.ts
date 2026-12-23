@@ -319,6 +319,10 @@ export const useAppsBusy=(reader:Reader):boolean=>useSyncExternalStore(subscribe
 // Conversation's sign-in line) reads again on each.
 export const useAppsChanges=():number=>useSyncExternalStore(subscribe,()=>changes,()=>0);
 export const useHeldApps=(reader:Reader):AppItem[]|null|undefined=>useSyncExternalStore(subscribe,()=>held.get(keyOf(reader))?.apps,()=>undefined);
+// Another Agent has the App on, as the Company's list says (#4487): its sign-in may be there to share (#4449). A list read
+// without tests says `checking` of an App that is on, signed in to or not, so the Agent asked for never counts itself.
+export const onForAnother=(apps:AppItem[]|null|undefined,app:string,agent:string):boolean=>
+ apps?.find(item=>item.key===app)?.agents.some(one=>one.id!==agent&&one.own&&(one.state==='connected'||one.state==='checking'))??false;
 // `shows`: this part shows the list itself (Settings › Apps, the apps sheet, the search box), so it reads it at once (#3228); a
 // part that only counts it (the Shell's button and plus menu, the ready-made gallery) lets its read wait behind Settings'
 // reads. `tests`: this part shows an app's state (Settings › Apps, the apps sheet open), so each app's test is asked (#3892).

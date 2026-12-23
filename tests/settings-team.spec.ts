@@ -12,7 +12,7 @@ const id=(n:number)=>`67000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const [lead,ads]=[1,2].map(n=>id(10+n));
 // #952: a Person in another Company Omar administers, and one in a Company he does not.
 const mona=id(30), outsider=id(31);
-const names=(page:Page)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name');
+const names=(page:Page)=>page.locator('.sidebar .agent-tile .agent-tile__name');
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async ({},testInfo)=>{

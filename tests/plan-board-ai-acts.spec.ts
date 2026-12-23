@@ -94,6 +94,9 @@ test('through the gate and the tools\' route: each act starts one Run of the mai
   const offered=(await call(admin.request,'GET',`boards/${board}/acts`)).body;
   expect(offered.acts).toEqual([expect.objectContaining({id:summary.body.id,state:'completed',suggestion:{text:'“Launch post” is in Ideas: the draft is written and waits for review.'}})]);
   expect((await call(member.request,'GET',`boards/${board}/acts`)).body).toEqual({acts:[],administrator:false});
+  // The board's own read says so to the person who asked, and to no one else, so their page is busy until the act is drawn (#4483).
+  const saysActs=async(who:typeof admin)=>(await call(who.request,'GET',`boards/${board}`)).body.you.acts;
+  expect([await saysActs(admin),await saysActs(member)]).toEqual([true,undefined]);
   // An Administrator of the Company is the one told where a missing model sign-in is added.
   const owner=await signedIn(browser,'omar@example.com');
   expect((await call(owner.request,'GET',`boards/${board}/acts`)).body).toEqual({acts:[],administrator:true});
@@ -108,6 +111,7 @@ test('through the gate and the tools\' route: each act starts one Run of the mai
   expect((await laneRowsAsync(`select person_id,agent_id from plan_board.activity where card_id='${card}' and kind='comment.added'`))).toEqual([{person_id:people.reviewer,agent_id:null}]);
   expect((await actOf(summary.body.id))).toMatchObject({decision:'added',cleared:true});
   expect((await call(admin.request,'GET',`boards/${board}/acts`)).body.acts).toEqual([]);
+  expect(await saysActs(admin)).toBeUndefined();
   expect((await call(admin.request,'POST',`acts/${summary.body.id}/add`)).status).toBe(404);
 
   // Suggest a checklist: added as the person's checklist.

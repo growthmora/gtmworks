@@ -53,6 +53,20 @@ test('a hidden tab asks nothing, and asks again once it shows', async () => {
  await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
 });
 
+// #4436: an answer left unread keeps its request open for as long as the page lives.
+test('an answer that lands after the sidebar has gone is read to its end, and drawn nowhere', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const landed = answer({ reach: 'stuck' });
+ let land = () => {};
+ vi.stubGlobal('fetch', () => new Promise<Response>(resolve => { land = () => resolve(landed); }));
+ const screen = await sidebar();
+ await vi.advanceTimersByTimeAsync(5000);
+ await screen.unmount();
+ land();
+ await vi.waitFor(() => expect(landed.bodyUsed).toBe(true));
+ expect(refresh).not.toHaveBeenCalled();
+});
+
 test('one poll carries the Agents\' states', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  const asked = vi.fn();
