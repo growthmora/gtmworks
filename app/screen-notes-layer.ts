@@ -111,8 +111,10 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  let swallowClick = false;
  let listReading = false, listFailed = false;
  // What is being written in the list's boxes, by the box (`edit`, `answer`, `still`) and its note: kept until it is saved or
- // its Cancel is pressed, whatever draws the list again meanwhile.
- const written = new Map<string, string>();
+ // its Cancel is pressed, whatever draws the list again meanwhile. `was` is what the box opened with: words that differ from
+ // it are saved nowhere else.
+ const written = new Map<string, { words: string; was: string }>();
+ const unsavedIn = (key: string) => { const kept = written.get(key); return !!kept && !!kept.words.trim() && kept.words !== kept.was; };
  let listRead = false, sending = false;
  let snapLoaded = false;
  const views = new Map<Window, View>();
@@ -556,7 +558,10 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  };
 
  // ---- saving, editing, list ----
- const savedCount = () => notes.filter(note => note.session === sessionId && note.state === 'saved' && note.person.id === config.person).length;
+ const savedNotes = () => notes.filter(note => note.session === sessionId && note.state === 'saved' && note.person.id === config.person);
+ const savedCount = () => savedNotes().length;
+ /** Send waits for a new note being written, and for a saved one whose edit holds changed words: it would go with its old ones. */
+ const sendWaits = () => !!draft || savedNotes().some(note => unsavedIn(`edit:${note.id}`));
  const closeDraft = () => {
   if (draft) { clearRecording(draft); draft.capture = null; draft.capturePromise = null; }
   draft = null; drag = null; pickedHot = null; selectedForKeyboard = null; hot.hidden = true; hideBox();
@@ -572,7 +577,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const ask = (event: Event) => event.preventDefault();
  let asking = false;
  const asks = () => {
-  const unsaved = !signal.aborted && (beingWritten() || [...written].some(([from, value]) => value.trim() && value !== notes.find(note => from === `edit:${note.id}`)?.words));
+  const unsaved = !signal.aborted && (beingWritten() || [...written.keys()].some(unsavedIn));
   if (unsaved === asking) return;
   asking = unsaved;
   if (unsaved) window.addEventListener('beforeunload', ask, { signal }); else window.removeEventListener('beforeunload', ask);
@@ -625,7 +630,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  };
  const sendSession = async () => {
   const count = savedCount();
-  if (!mode || !count || draft || sending) return;
+  if (!mode || !count || sendWaits() || sending) return;
   sending = true;
   try {
    const answer = await api<{ sent?: number }>('/api/screen-notes/send', 'POST', { company: config.company, session: ensureSession() });
@@ -651,6 +656,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   try {
    const answer = await api<{ notes?: Note[] }>(`/api/screen-notes?${new URLSearchParams({ company: config.company })}`);
    notes = answer.notes ?? []; listRead = true;
+   // An edit of a note that was sent meanwhile is kept only for the words it changed.
+   for (const note of notes) if (note.state !== 'saved' && !unsavedIn(`edit:${note.id}`)) written.delete(`edit:${note.id}`);
   } catch { listFailed = true; }
   listReading = false; renderList(); renderChrome();
  };
@@ -681,7 +688,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    <button type="button" data-sn="pick" aria-pressed="${on}">${esc(on ? say('screenNotesPicking') : say('screenNotesPaused'))} <kbd>${esc(key)}</kbd></button>
    <button type="button" data-sn="whole"${draft ? ' disabled' : ''}>${esc(say('screenNotesWholePage'))}</button>
    <button type="button" data-sn="list" aria-expanded="${listOpen}">${esc(say('screenNotesNotes'))} <span class="num">${notes.length}</span></button>
-   ${count ? `<button type="button" data-sn="send" class="solid"${draft ? ' disabled' : ''}>${esc(say('screenNotesSend', String(count)))}</button>` : ''}
+   ${count ? `<button type="button" data-sn="send" class="solid"${sendWaits() ? ' disabled' : ''}>${esc(say('screenNotesSend', String(count)))}</button>` : ''}
    <button type="button" data-sn="close" aria-label="${esc(say('screenNotesClose'))}"><span>${esc(say('screenNotesClose'))}</span>${closeIcon}</button>`;
   bar.querySelector<HTMLButtonElement>('[data-sn="pick"]')?.addEventListener('click', () => { if (!draft) { on = !on; pickedHot = null; selectedForKeyboard = null; renderAll(); } });
   bar.querySelector<HTMLButtonElement>('[data-sn="whole"]')?.addEventListener('click', () => { if (!draft) pickPage(); });
@@ -784,22 +791,24 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   const reason = note.reason ? `<p class="sn-reason">${esc(say('screenNotesReason', note.reason))}</p>` : '';
   let answerBox = '';
   if (note.state === 'needs_answer' && own) {
-   answerBox = `<div class="sn-inline"><textarea rows="2" dir="auto" aria-label="${esc(say('screenNotesAnswerLabel'))}" data-sn-answer="${esc(note.id)}" data-sn-box="answer:${esc(note.id)}">${esc(written.get(`answer:${note.id}`) ?? '')}</textarea><button type="button" data-sn="answer" data-id="${esc(note.id)}">${esc(say('screenNotesAnswer'))}</button></div>`;
+   answerBox = `<div class="sn-inline"><textarea rows="2" dir="auto" aria-label="${esc(say('screenNotesAnswerLabel'))}" data-sn-answer="${esc(note.id)}" data-sn-box="answer:${esc(note.id)}">${esc(written.get(`answer:${note.id}`)?.words ?? '')}</textarea><button type="button" data-sn="answer" data-id="${esc(note.id)}">${esc(say('screenNotesAnswer'))}</button></div>`;
   }
+  // A note sent while its edit held changed words can no longer be changed: they stay here to be copied or dropped.
+  const editable = note.state === 'saved' && own, editKey = `edit:${note.id}`;
+  const editBox = (editable ? written.has(editKey) : unsavedIn(editKey)) ? `<div class="sn-inline"><textarea rows="2" dir="auto" aria-label="${esc(say('screenNotesEdit'))}" data-sn-edit="${esc(note.id)}" data-sn-box="${esc(editKey)}"${editable ? '' : ' readonly'}>${esc(written.get(editKey)?.words)}</textarea>${editable ? `<button type="button" data-sn="keep" data-id="${esc(note.id)}">${esc(say('screenNotesKeep'))}</button>` : ''}<button type="button" data-sn="unediting" data-id="${esc(note.id)}">${esc(say('screenNotesCancel'))}</button></div>` : '';
   let actions = '';
-  if (note.state === 'saved' && own) {
-   if (written.has(`edit:${note.id}`)) actions = `<div class="sn-inline"><textarea rows="2" dir="auto" aria-label="${esc(say('screenNotesEdit'))}" data-sn-edit="${esc(note.id)}" data-sn-box="edit:${esc(note.id)}">${esc(written.get(`edit:${note.id}`))}</textarea><button type="button" data-sn="keep" data-id="${esc(note.id)}">${esc(say('screenNotesKeep'))}</button><button type="button" data-sn="unediting" data-id="${esc(note.id)}">${esc(say('screenNotesCancel'))}</button></div>`;
-   else actions = `<button type="button" data-sn="edit" data-id="${esc(note.id)}">${esc(say('screenNotesEdit'))}</button><button type="button" data-sn="del" data-id="${esc(note.id)}">${esc(say('screenNotesDelete'))}</button>`;
+  if (editable) {
+   actions = editBox || `<button type="button" data-sn="edit" data-id="${esc(note.id)}">${esc(say('screenNotesEdit'))}</button><button type="button" data-sn="del" data-id="${esc(note.id)}">${esc(say('screenNotesDelete'))}</button>`;
   } else if (note.state === 'waiting' && config.admin) {
    actions = `<button type="button" data-sn="approve" data-id="${esc(note.id)}">${esc(say('screenNotesApprove'))}</button><button type="button" data-sn="drop" data-id="${esc(note.id)}">${esc(say('screenNotesDrop'))}</button>`;
   } else if ((note.state === 'ready' || note.state === 'live') && own) {
-   if (written.has(`still:${note.id}`)) actions = `<div class="sn-inline"><textarea rows="2" dir="auto" aria-label="${esc(say('screenNotesStillLabel'))}" data-sn-still="${esc(note.id)}" data-sn-box="still:${esc(note.id)}">${esc(written.get(`still:${note.id}`))}</textarea><button type="button" data-sn="sendback" data-id="${esc(note.id)}">${esc(say('screenNotesSendBack'))}</button><button type="button" data-sn="unstill" data-id="${esc(note.id)}">${esc(say('screenNotesCancel'))}</button></div>`;
+   if (written.has(`still:${note.id}`)) actions = `<div class="sn-inline"><textarea rows="2" dir="auto" aria-label="${esc(say('screenNotesStillLabel'))}" data-sn-still="${esc(note.id)}" data-sn-box="still:${esc(note.id)}">${esc(written.get(`still:${note.id}`)?.words)}</textarea><button type="button" data-sn="sendback" data-id="${esc(note.id)}">${esc(say('screenNotesSendBack'))}</button><button type="button" data-sn="unstill" data-id="${esc(note.id)}">${esc(say('screenNotesCancel'))}</button></div>`;
    else actions = `<button type="button" data-sn="still" data-id="${esc(note.id)}">${esc(say('screenNotesStillNotFixed'))}</button>`;
   }
   const author = config.admin && !own && note.person.name ? `<span class="sn-author">${esc(note.person.name)}</span>` : '';
   return `<article class="sn-item" data-note="${esc(note.id)}" data-state="${esc(note.state)}">
    <div class="sn-item-meta">${author}<span class="sn-state">${esc(stateWords(note.state))}</span></div>
-   ${picture}${wordsHtml}${flags}${link}${question}${answerSaid}${reason}${answerBox}
+   ${picture}${wordsHtml}${flags}${link}${question}${answerSaid}${reason}${answerBox}${editable ? '' : editBox}
    ${actions ? `<div class="sn-actions">${actions}</div>` : ''}
   </article>`;
  };
@@ -822,10 +831,10 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   list.querySelector('[data-sn="closelist"]')?.addEventListener('click', () => { listOpen = false; renderAll(); });
   const press = (act: string, run: (id: string) => unknown) => list.querySelectorAll<HTMLButtonElement>(`[data-sn="${act}"]`).forEach(button => button.addEventListener('click', () => { void run(button.dataset.id || ''); }));
   // The words as the box holds them now: `written` has them from the first letter on.
-  const wordsOf = (box: string) => list.querySelector<HTMLTextAreaElement>(`[data-sn-box="${box}"]`)?.value ?? written.get(box) ?? '';
-  list.querySelectorAll<HTMLTextAreaElement>('[data-sn-box]').forEach(area => area.addEventListener('input', () => written.set(area.dataset.snBox!, area.value)));
-  press('edit', id => { written.set(`edit:${id}`, notes.find(note => note.id === id)?.words ?? ''); renderList(); });
-  press('unediting', id => { written.delete(`edit:${id}`); renderList(); });
+  const wordsOf = (box: string) => list.querySelector<HTMLTextAreaElement>(`[data-sn-box="${box}"]`)?.value ?? written.get(box)?.words ?? '';
+  list.querySelectorAll<HTMLTextAreaElement>('[data-sn-box]').forEach(area => area.addEventListener('input', () => { const key = area.dataset.snBox!; written.set(key, { words: area.value, was: written.get(key)?.was ?? '' }); renderBar(); }));
+  press('edit', id => { const was = notes.find(note => note.id === id)?.words ?? ''; written.set(`edit:${id}`, { words: was, was }); renderList(); });
+  press('unediting', id => { written.delete(`edit:${id}`); renderList(); renderBar(); });
   press('keep', async id => {
    try { await api(`/api/screen-notes/${id}`, 'PATCH', { company: config.company, words: wordsOf(`edit:${id}`) }); written.delete(`edit:${id}`); showToast(say('screenNotesUpdated')); await readList(); }
    catch { showToast(say('screenNotesEditFailed')); }
@@ -840,7 +849,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   });
   press('approve', id => postNote(`/api/screen-notes/${id}/decision`, { company: config.company, action: 'approve' }, 'screenNotesApproved'));
   press('drop', id => postNote(`/api/screen-notes/${id}/decision`, { company: config.company, action: 'drop' }, 'screenNotesDropped'));
-  press('still', id => { written.set(`still:${id}`, ''); renderList(); });
+  press('still', id => { written.set(`still:${id}`, { words: '', was: '' }); renderList(); });
   press('unstill', id => { written.delete(`still:${id}`); renderList(); });
   press('sendback', async id => {
    const again = wordsOf(`still:${id}`);
