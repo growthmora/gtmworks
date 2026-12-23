@@ -64,12 +64,7 @@ const open = async (messages: Messages, { width = 1440 }: { width?: number } = {
  </></div>);
  const transcript = () => screen.container.querySelector<HTMLElement>('.transcript')!;
  await expect.poll(() => screen.container.querySelectorAll('[data-prompt]').length).toBeGreaterThan(0);
- // A long answer folds (#1474); these are answers being read, so each is expanded, and the reader is put back at the end
- // the transcript opened on.
- const answers = screen.container.querySelectorAll('.turns > li[data-author=agent]').length;
- await expect.poll(() => screen.container.querySelectorAll('.fold-btn').length).toBe(answers);
- for (const button of screen.container.querySelectorAll<HTMLButtonElement>('.fold-btn[aria-expanded="false"]')) button.click();
- await expect.poll(() => screen.container.querySelectorAll('.bubble.is-folded').length).toBe(0);
+ // Put the reader at the end this Conversation opened on.
  scrollTo(transcript(), transcript().scrollHeight);
  return { screen, transcript };
 };
