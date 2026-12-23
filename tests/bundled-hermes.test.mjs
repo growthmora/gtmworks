@@ -10,7 +10,7 @@ import { hermesVersion } from '../lib/engine/version.mjs';
 import { isHermesAddressAllowed } from '../lib/engine/transport.mjs';
 import { selfHosted } from '../lib/company-engine.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
-import { managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
+import { eventToolsets, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { engineRecord } from './engine-records.mjs';
 import { installJob } from './install-job.mjs';
 // A source checkout names its owner in lib/repository.json (#1217), which the installer reads for a source update.
@@ -130,7 +130,8 @@ test('an Engine publishes no host port, joins its install network and its work n
  // container (#871) are pinned too, so a write from the Owner's Hermes dashboard turns none of them on. The board (kanban)
  // and Hermes's connections tool are not among them: every Agent gets them (spec #831, #1133).
  assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false},
-  platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets]},
+  platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets],webhook:[...eventToolsets]},
+  known_plugin_toolsets:{webhook:['gtmworks']},
   approvals:{unattended_mode:'approve',single_query_mode:'approve'},
   bot_desktop:{auto_start:true},
   // #1483: every Agent learns by itself, both write approvals held off for every profile.
@@ -138,6 +139,7 @@ test('an Engine publishes no host port, joins its install network and its work n
   memory:{write_approval:false},
   // #1492: every Agent hears of a person's reaction at the start of its next Turn (docs/engine-probes/message-reactions.md).
   display:{message_reactions:true},
+  platforms:{webhook:{enabled:true,extra:{host:'${API_SERVER_HOST}',port:8644}}},
   agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
   // #4198, #4199: the Apps the plugin itself may call, for the Numbers page's ad spend, leads and sales.
   plugins:{enabled:['gtmworks'],disabled:[],entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo']}}}});
@@ -556,14 +558,15 @@ test('the Engine management listener is on for web and worker with the Engine ke
  assert.equal(isHermesAddressAllowed('http://gtmworks-engine-first:9119'),true);
  // The public gateway proxies to the app, auth, rest and storage only.
  const gateway=readFileSync('scripts/install-nginx.conf','utf8');
- // The app takes four: its pages, the WebSockets it carries itself, the Screen's live stream and the board's live
+ // The app takes five: its pages, the WebSockets it carries itself, the Screen's live stream and the board's live
  // changes (ADR 0060, #840), and a Company's Hermes dashboard it gates (#869). Auth takes two: its API and the OAuth
  // authorization server's metadata an Outside assistant's client reads from the install's address (#2134, ADR 0051).
- // The app's fourth is the Conversation's live read, held open for an hour (#2512).
- assert.deepEqual([...gateway.matchAll(/set \$\w+ ([\w-]+):\d+;/g)].map(match=>match[1]),['auth','auth','rest','storage','web','web','web','web']);
+ // The app's fourth is the Conversation's live read, held open for an hour (#2512), and its fifth an outside system's
+ // event for an Agent's webhook, held to 1 MB (#4203); the webhook listener itself is never named here.
+ assert.deepEqual([...gateway.matchAll(/set \$\w+ ([\w-]+):\d+;/g)].map(match=>match[1]),['auth','auth','rest','storage','web','web','web','web','web']);
  // The wake word's listener (#1506) is the third socket there (#3789).
  assert.match(gateway,/location ~ \^\/api\/\(display\/ws\|board\/events\|wake\/ws\)\$ \{\s+set \$web web:3000;/);
- assert.doesNotMatch(gateway,/gtmworks-engine-first|9119|8642/);
+ assert.doesNotMatch(gateway,/gtmworks-engine-first|9119|8642|8644/);
  // The install job proves it on the real release: an Agent made through the contract, refused from outside.
  const install=installJob().steps.map(step=>step.run||'').join('\n');
  assert.match(install,/check-install-agent\.mjs/);

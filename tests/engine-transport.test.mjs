@@ -65,7 +65,6 @@ test('a listener that timed out is asked less often by every caller until it ans
  try {
   const at={address:engine.address,key:'k'}; const other={address:engine.address,key:'another caller'};
   const late=await timeOutOnce(engine,at);
-  const firstFailed=Date.now();
   assert.ok(late instanceof EngineFailure);
   assert.equal(late.cause,'timedOut');
   assert.equal(late.sent,true,'a request that timed out may have reached the Engine');
@@ -73,7 +72,7 @@ test('a listener that timed out is asked less often by every caller until it ans
   // Another caller whose deadline ends before the listener may be asked again fails at once, and sends nothing.
   const held=await failureOf(engineRequest(other,{path:'/health',deadline:100}));
   assert.equal(held.cause,'timedOut'); assert.equal(held.sent,false,'the request never left');
-  assert.ok(Date.now()-firstFailed<60,'it did not wait out its deadline');
+  assert.equal(deadlineEnded[100],undefined,'it did not wait out its deadline');
   assert.equal(engine.state.arrivals.length,1);
   // One whose deadline is longer is sent once the wait is over; it times out too, so the wait after it is longer.
   await failureOf(engineRequest(other,{path:'/health',deadline:700}));
@@ -81,7 +80,7 @@ test('a listener that timed out is asked less often by every caller until it ans
   const firstWait=engine.state.arrivals[1]-deadlineEnded[reachesListener];
   assert.ok(firstWait>=250,`asked again after a wait, not at once (${firstWait} ms)`);
   // While slow, every caller's calls go one at a time, after the longer wait.
-  engine.state.delay=40;
+  engine.state.delay=200;
   const calls=Array.from({length:4},(_,n)=>engineRequest(n%2?at:other,{path:'/health',deadline:3000}));
   const answers=await Promise.all(calls);
   assert.ok(answers.every(answer=>answer.ok));
@@ -89,9 +88,9 @@ test('a listener that timed out is asked less often by every caller until it ans
   assert.ok(secondWait>=500,`the wait doubled (${secondWait} ms)`);
   // One answer restored it: the calls after the first went side by side, and the next call has no wait.
   assert.deepEqual(listenerHealth(at,'api'),{state:'answering',cause:null});
-  assert.ok(engine.state.arrivals[5]-engine.state.arrivals[3]<40,'side by side once it answered');
-  const before=Date.now(); await engineRequest(at,{path:'/health',deadline:100});
-  assert.ok(Date.now()-before<90,'no wait is held over once it answers');
+  assert.ok(engine.state.arrivals[5]-engine.state.arrivals[3]<200,'side by side once it answered, not each after the 200 ms the one before takes');
+  const before=Date.now(); await engineRequest(at,{path:'/health',deadline:3000});
+  assert.ok(engine.state.arrivals[6]-before<250,'no wait is held over once it answers: the shortest is 250 ms');
   assert.deepEqual(stateLines(logged),[['slow','timedOut','api'],['up',null,'api']],'one line for each change of state, from the transport alone');
  } finally { deadlines.mock.restore(); logged.mock.restore(); await engine.close(); }
 });
@@ -105,11 +104,11 @@ test('a call that cannot wait out a slow listener fails at once, even behind a c
   engine.state.delay=0;
   // One call waits out the 250 ms, holding the one turn a slow listener gives.
   const waiting=engineRequest(at,{path:'/health',deadline:3000});
+  let waited=false; void waiting.then(()=>{ waited=true; });
   // Another, whose deadline would leave too little for the wire after that wait, does not queue behind it.
-  const began=Date.now();
   const short=await failureOf(engineRequest(at,{path:'/health',deadline:400}));
   assert.equal(short.cause,'timedOut'); assert.equal(short.sent,false);
-  assert.ok(Date.now()-began<60,`it failed at once (${Date.now()-began} ms)`);
+  assert.ok(!waited,'it failed at once, before the wait was over');
   assert.equal((await waiting).status,200);
   assert.equal(engine.state.arrivals.length,2,'the short call was never sent');
  } finally { logged.mock.restore(); await engine.close(); }
@@ -125,8 +124,8 @@ test('a Run\'s start and what a person tells a Run are sent at their turn withou
   // The Run lifecycle holds its claim on the turn while it starts, so a start is never held behind the wait.
   const began=Date.now();
   const started=await startRun({...at,profile:'default',input:'hi',sessionKey:'c',idempotencyKey:'i'});
-  assert.ok(Date.now()-began<200,`the start went at once (${Date.now()-began} ms)`);
   assert.equal(engine.state.arrivals.length,2,'it reached the Engine');
+  assert.ok(engine.state.arrivals[1]-began<250,`the start went without the 250 ms wait (${engine.state.arrivals[1]-began} ms)`);
   assert.notDeepEqual(started,{state:'notReached'});
   // It answered, so the listener answers again and nothing waits.
   assert.deepEqual(listenerHealth(at,'api'),{state:'answering',cause:null});
@@ -162,10 +161,10 @@ test('a call asked apart (an app\'s test, the batch of reads) that times out lea
   }
   const sentBefore=engine.state.arrivals.length;
   engine.state.delay=0;
-  const began=Date.now();
+  let ended=0; for(const one of tests) void one.then(()=>{ ended++; });
   const read=await engineRequest(at,{path:'/api/config',deadline:1000});
   assert.equal(read.status,200);
-  assert.ok(Date.now()-began<300,`the read waited on no test (${Date.now()-began} ms)`);
+  assert.equal(ended,0,'the read waited on no test');
   assert.equal(engine.state.arrivals.length,sentBefore+1);
   await Promise.all(tests);
   assert.deepEqual(listenerHealth(at,'api'),{state:'answering',cause:null});

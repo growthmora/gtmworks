@@ -45,5 +45,5 @@ export const config = {
   // The manifest, like the mark, is fetched with no cookies, so it skips the session refresh (#453). /api/session reads the
   // session itself, asked again and again just after sign-in (#2438), so it is read there once, not here as well; so does
   // /api/install-use, which marks the install used itself (#2889).
-  matcher: ['/((?!api/health|api/config|api/session|api/install-use|api/client-errors|api/waits|api/plan-board-email|api/plan-board/agent|api/plan-board/member|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  matcher: ['/((?!api/health|api/config|api/session|api/install-use|api/client-errors|api/waits|api/plan-board-email|api/agent-events|api/plan-board/agent|api/plan-board/member|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 };

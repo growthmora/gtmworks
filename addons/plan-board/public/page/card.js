@@ -181,9 +181,11 @@ export function saveCard(card, path, method, body, { draw: now = true, front = f
 }
 /**
  * A card's dates saved as one change, naming the due date the person saw (#1881): a change worked out for an occurrence
- * a completion has moved the card on from changes nothing (store/cards.mjs).
+ * a completion has moved the card on from changes nothing (store/cards.mjs), nor does one made over a due date someone
+ * else set meanwhile: the card shows theirs, and the person is told theirs was not saved (#4277).
  */
-export const saveDates = (card, dates, seenDue, options) => saveCard(card, '', 'PATCH', { dates, due: seenDue }, options);
+export const saveDates = (card, dates, seenDue, options) => saveCard(card, '', 'PATCH', { dates, due: seenDue }, options)
+  .then(made => { if (made && +new Date(made.due ?? 0) !== +new Date(dates.due ?? 0)) notice(t('datesNewer')); return made; });
 /** The saved positions of a card's checklists and items, from an answer: a later move works its number out from them. */
 function keepPositions(card, made) {
   const at = new Map((made.checklists ?? []).flatMap(checklist => [[checklist.id, checklist.position], ...checklist.items.map(item => [item.id, item.position])]));
