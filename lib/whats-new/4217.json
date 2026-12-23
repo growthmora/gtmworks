@@ -1,0 +1,8 @@
+{
+ "issue": 4217,
+ "date": "2026-12-23",
+ "en": {
+  "title": "The conversations list recovers when the connection drops",
+  "body": "Deleting, archiving or renaming a conversation on a poor connection could say nothing changed when it had, and one failed search emptied the list. Each now says what is known and the list reads again."
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "issue": 4235,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Words you steer with reach the agent once",
+  "body": "When the connection dropped as you steered a reply, the agent could get the same words twice, and a queued message you steered with could be lost. Neither happens now."
+ }
+}

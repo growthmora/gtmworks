@@ -1,4 +1,4 @@
-import { frame, lastSent, requestOf, writing } from './shared.js';
+import { frame, lastSent, onWrites, requestOf, writing } from './shared.js';
 import { held } from './state.js';
 
 // What was changed on the page and is not saved yet, when the person leaves it (#4226). The page's writes go one after
@@ -9,10 +9,22 @@ import { held } from './state.js';
 const waiting = new Set();
 let handed = false;
 /** A write joins the queue: until its turn, it is what leaving the page hands over. @param {{method:string,path:any,body:any,headers?:object}} one */
-export const waits = one => { waiting.add(one); return one; };
+export const waits = one => { waiting.add(one); asks(); return one; };
 /** A write's turn comes: false when it was handed over meanwhile, so it is not sent twice. */
 export const itsTurn = one => { waiting.delete(one); return !handed; };
 const unsaved = () => waiting.size > 0 || writing();
+
+// gtmworks's page about to go, by a reload or a closed tab, takes this one with it: the browser asks the person first, and
+// only while something is unsaved (#4301): a page that always listens for its end is held back by the browser at each one.
+const ask = event => event.preventDefault();
+let asking = false;
+function asks(on = unsaved()) {
+  if (on === asking) return;
+  asking = on;
+  const page = frame ?? window;
+  if (on) page.addEventListener('beforeunload', ask); else page.removeEventListener('beforeunload', ask);
+}
+onWrites(() => asks());
 
 // What the page has not been given an id for yet (`pending-3`) cannot be named by a write sent without it.
 const unnamed = /[/"]pending-/;
@@ -24,14 +36,13 @@ function asked({ method, path, body, headers }) {
   } catch { return []; }
 }
 addEventListener('pagehide', () => {
+  asks(false);
   if (!frame || !waiting.size) return;
   handed = true;
   frame.dispatchEvent(new frame.CustomEvent('planboard:left', { detail: { after: lastSent(), writes: [...waiting].flatMap(asked) } }));
 });
 // A page the browser kept and shows again has handed its writes over: it is read afresh.
 addEventListener('pageshow', event => { if (event.persisted && handed) location.reload(); });
-// gtmworks's page is about to go, and this one with it: whether something is unsaved.
-addEventListener('planboard:leaving', event => { if (unsaved()) event.preventDefault(); });
 // A link that opens another of gtmworks's pages in this one's place waits for what is on its way, for a moment.
 const moment = 3000;
 document.addEventListener('click', event => {

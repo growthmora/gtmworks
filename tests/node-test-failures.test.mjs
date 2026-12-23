@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 
 // #3633: the fast job's node step writes each failing test, with its file, line, the tests it sits in and its first
-// error line, so `Full suite after merge` names it (scripts/full-suite-tickets.mjs) instead of "named no failing test".
+// error line, with the whole message on one line when it says more (#4182), so `Full suite after merge` names it (scripts/full-suite-tickets.mjs) instead of "named no failing test".
 test('the reporter writes a line for each test that failed of its own, and none for a parent failed by its subtest, a test its failed suite cancelled, or a pass', () => {
   const dir = mkdtempSync(join(tmpdir(), 'node-test-failures-'));
   try {
@@ -32,8 +32,8 @@ test('the reporter writes a line for each test that failed of its own, and none 
     assert.match(run.stdout, /inner fails/);
     const where = relative(process.cwd(), file);
     assert.deepEqual(readFileSync(out, 'utf8').trim().split('\n').map(line => JSON.parse(line)), [
-      { file: where, line: 3, name: 'outer › inner fails', failure: 'Expected values to be strictly equal:' },
-      { file: where, line: 4, name: 'top throws', failure: 'boom' },
+      { file: where, line: 3, name: 'outer › inner fails', failure: 'Expected values to be strictly equal:', detail: 'Expected values to be strictly equal: 1 !== 2' },
+      { file: where, line: 4, name: 'top throws', failure: 'boom', detail: 'boom second line' },
       { file: where, line: 5, name: 'parent › child fails', failure: 'nope' },
       { file: where, line: 7, name: 'hooked', failure: 'hook broke' },
     ]);
