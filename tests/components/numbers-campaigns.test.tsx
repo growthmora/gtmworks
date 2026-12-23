@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { AppNumbers } from '@/app/c/[slug]/numbers/campaigns';
+import { AppNumbers } from '@/app/c/[slug]/numbers/tiles';
 import type { CampaignRow, CampaignTable } from '@/lib/numbers-table.mjs';
 import type { AdSpend, CampaignAds } from '@/lib/engine/ad-spend.mjs';
 import type { SalesRead } from '@/lib/engine/sales.mjs';

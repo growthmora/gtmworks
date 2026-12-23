@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi, onTestFinished } from 'vitest';
 import { act, Suspense, use, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { cdp } from 'vitest/browser';
@@ -624,4 +624,26 @@ test('a lost send is offered again only after a read that landed with no row of 
  await expect.poll(() => document.querySelector('[data-outcome="unsent"]')?.textContent, { timeout: 10000 }).toContain('Not sent');
  expect(turnOf('Plan the December campaign')).toHaveLength(1);
  expect(posts).toBe(1);
+});
+
+// #4240: no answer at all says nothing of whether the message went, and a browser off its network sent nothing.
+test('a message no answer comes to is asked three times under its key, then says it may be in the chat already', async () => {
+ const posts = routes({ post: async () => { throw new TypeError('Failed to fetch'); }, read: session([before, hello]) });
+ const screen = await conversation(talk([before, hello]));
+ const box = screen.getByRole('textbox', { name: 'Message', exact: true });
+ await box.fill('Plan the December campaign');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.element(screen.getByRole('alert'), { timeout: 8000 }).toHaveTextContent('The answer was lost, so your message may be in the chat already. Send it again as it is to check: it never goes twice.');
+ expect(posts).toHaveLength(3);
+ await expect.element(box).toHaveValue('Plan the December campaign');
+});
+
+test('a message sent off the network was not sent, and says so at once', async () => {
+ const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); onTestFinished(() => online.mockRestore());
+ const posts = routes({ post: async () => { throw new TypeError('Failed to fetch'); }, read: session([before, hello]) });
+ const screen = await conversation(talk([before, hello]));
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the December campaign');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not send the message. Try again.');
+ expect(posts).toHaveLength(1);
 });

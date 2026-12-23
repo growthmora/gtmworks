@@ -5,7 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { Greeting } from '@/components/face-moments';
 import { ShellIcon } from '@/components/shell-icon';
-import { MessageBox, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
+import { MessageBox, sendAnswered, type MessageBoxHandle } from '@/app/conversation-composer';
 import { type CallableAgent } from '@/app/composer-place';
 import { newId } from '@/lib/new-id';
 import { AgentEmptyChat, type EmptyChat } from '@/app/agent-empty-chat';
@@ -162,13 +162,11 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     // A first message sent again after a reload goes to the Conversation it was first sent to (#4239), whose server knows its key.
     const into=firstSentTo(sendKey,current.id,conversation);
     const answered=draw(sendKey,message,files);
-    let failure:string|null; let run:string|undefined; let row:number|undefined;
-    if(files.length) { const answer=await postMessageWithFilesAnswer({company,conversation:into,agent:current.id,message,sendKey,...inProject},files); failure=answer.failure; run=answer.answer?.run; row=answer.answer?.row; }
-    else { const answer=await postMessageAnswer({company,conversation:into,agent:current.id,message,sendKey,...inProject}); failure=answer.failure; run=answer.answer?.run; row=answer.answer?.row; }
+    const {failure,answer:{run,row}={}}=await sendAnswered({company,conversation:into,agent:current.id,message,sendKey,...inProject},files).then(said=>({...said,answer:said.answer??undefined}));
     // A send whose answer was lost may have been taken: its Conversation holds the Agent it named, so the line keeps that
     // Agent for good. A refusal read from the server may leave that row dropped, so the box may follow the words again,
     // unless an earlier lost answer may have bound it.
-    if(failure) { if(failure==='conversationFailed') maybeBound.current=true; else if(!maybeBound.current) sentIn.current=false; answered(failure); setSending(false); return failure; }
+    if(failure) { if(failure==='conversationFailed'||failure==='conversationMaybeSent') maybeBound.current=true; else if(!maybeBound.current) sentIn.current=false; answered(failure); setSending(false); return failure; }
     // The page moves to the Conversation just started; until it has, the box stays busy, so neither a suggestion nor a
     // second Enter can start another one, and the message stays drawn here as on its way: it is handed to the
     // Conversation, which keeps it, never this page.

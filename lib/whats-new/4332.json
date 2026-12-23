@@ -1,0 +1,8 @@
+{
+ "issue": 4332,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Closing the tab asks before losing an agent's changes",
+  "body": "Closing or reloading an agent's settings with unsaved changes lost what you had typed. Your browser now asks you first, only while something is unsaved."
+ }
+}

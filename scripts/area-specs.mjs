@@ -15,7 +15,7 @@
 // a shared component maps to the screen area whose specs drive it, and a shared-shell file selects the cross-screen set
 // (`shell` in AREA_SPECS), from this map (#3941). The text contrast spec runs beside the specs of every area whose screen it
 // measures (`CONTRAST_SPEC`, #3958), and the layout walk beside those of every change that can alter what a screen draws
-// (`DRAWS`, #4272). Every tracked source file under app/, components/, addons/<name>/ and
+// (`DRAWS`, #4272). A spec file named after a changed file runs too, whatever its area (`specsNamed`, #4182). Every tracked source file under app/, components/, addons/<name>/ and
 // lib/ maps to an area or is listed in NO_BROWSER_SPECS here, which tests/area-specs.test.mjs checks (#3941).
 //
 //   node scripts/area-specs.mjs plan [<repeated>]
@@ -100,45 +100,9 @@ export const COMPONENT_AREAS = {
 const SHARED_SHELL = /^(?:app\/shell(?:\/.*|\.tsx|\.css|-[\w-]+\.tsx)|app\/(?:frame|layout|page-frame)\.tsx|app\/(?:tokens|globals)\.css|lib\/design-tokens\.mjs)$/;
 
 /** Tracked source files under app/, components/, addons/<name>/ and lib/ that no browser spec drives; a new source path must
- * map to an area or be listed here (tests/area-specs.test.mjs, #3941). */
+ * map to an area, share its first word with a spec file's name (specsNamed) or be listed here (tests/area-specs.test.mjs, #3941). */
 export const NO_BROWSER_SPECS = [
-  'lib/activity-log-read.ts',
-  'lib/activity-log.mjs',
   'lib/addable-people.mjs',
-  'lib/addons.mjs',
-  'lib/agent-about.mjs',
-  'lib/agent-acts.mjs',
-  'lib/agent-archive.mjs',
-  'lib/agent-change-log.mjs',
-  'lib/agent-crypto.mjs',
-  'lib/agent-date.mjs',
-  'lib/agent-details.mjs',
-  'lib/agent-effort.mjs',
-  'lib/agent-engine-tools.mjs',
-  'lib/agent-gate.mjs',
-  'lib/agent-instructions.mjs',
-  'lib/agent-look-saves.ts',
-  'lib/agent-look-words.mjs',
-  'lib/agent-look.ts',
-  'lib/agent-looks-client.tsx',
-  'lib/agent-looks.ts',
-  'lib/agent-made.ts',
-  'lib/agent-name.mjs',
-  'lib/agent-presence.mjs',
-  'lib/agent-removal.mjs',
-  'lib/agent-replies.mjs',
-  'lib/agent-seers.mjs',
-  'lib/agent-setting-log.mjs',
-  'lib/agent-toolsets.mjs',
-  'lib/agent-voice.mjs',
-  'lib/all-conversations.ts',
-  'lib/app-catalogue.mjs',
-  'lib/app-history.mjs',
-  'lib/app-look.mjs',
-  'lib/app-mark.mjs',
-  'lib/app-oauth-client.mjs',
-  'lib/app-origin.mjs',
-  'lib/app-skills.mjs',
   'lib/approval-asked.mjs',
   'lib/approval-queue.ts',
   'lib/arabic-search.mjs',
@@ -152,117 +116,25 @@ export const NO_BROWSER_SPECS = [
   'lib/box-place.mjs',
   'lib/browser-supabase.ts',
   'lib/build-identity.mjs',
-  'lib/business-lines-skill.mjs',
-  'lib/business-lines.mjs',
   'lib/byte-range.mjs',
   'lib/call-gate.mjs',
-  'lib/card-comment-limit.mjs',
-  'lib/card-description.mjs',
-  'lib/card-done-line.mjs',
-  'lib/card-limit-stop.mjs',
-  'lib/card-permissions.mjs',
   'lib/client-address.mjs',
   'lib/clipboard.ts',
-  'lib/command-notes.ts',
-  'lib/command-search.mjs',
-  'lib/company-app-items.ts',
-  'lib/company-apply.mjs',
-  'lib/company-board-archive.mjs',
-  'lib/company-board-bulk.mjs',
-  'lib/company-board-cards.mjs',
-  'lib/company-board-delete.mjs',
-  'lib/company-board.mjs',
-  'lib/company-boards.mjs',
-  'lib/company-card-edit.mjs',
-  'lib/company-card-files.mjs',
-  'lib/company-card-recovery.mjs',
-  'lib/company-card-restores.mjs',
-  'lib/company-card-review.mjs',
-  'lib/company-card-talk.mjs',
-  'lib/company-card.mjs',
-  'lib/company-engine.mjs',
-  'lib/company-knowledge-skill.mjs',
-  'lib/company-knowledge.mjs',
-  'lib/company-learning.mjs',
-  'lib/company-link.mjs',
-  'lib/company-orchestration.mjs',
-  'lib/company-owners.mjs',
-  'lib/company-page-reads.ts',
-  'lib/company-profiles.mjs',
-  'lib/company-reader.ts',
-  'lib/company-skill-hub.mjs',
-  'lib/company-skill-items.ts',
-  'lib/company-skill-page.mjs',
-  'lib/company-skills.mjs',
-  'lib/company-speech.mjs',
   'lib/composer-focus.ts',
   'lib/composer-mentions.mjs',
   'lib/composer-undo.mjs',
-  'lib/conversation-access.ts',
-  'lib/conversation-branch-adoption.mjs',
-  'lib/conversation-branch.ts',
-  'lib/conversation-drift.mjs',
-  'lib/conversation-filter.mjs',
-  'lib/conversation-frame.ts',
-  'lib/conversation-links.mjs',
-  'lib/conversation-list.ts',
-  'lib/conversation-messages.ts',
-  'lib/conversation-messages/files.ts',
-  'lib/conversation-messages/first.ts',
-  'lib/conversation-messages/speak.ts',
-  'lib/conversation-messages/step.ts',
-  'lib/conversation-moves.ts',
-  'lib/conversation-projects.mjs',
-  'lib/conversation-questions.ts',
-  'lib/conversation-react.ts',
-  'lib/conversation-rerun.ts',
-  'lib/conversation-search.mjs',
-  'lib/conversation-send.ts',
-  'lib/conversation-session-marks.ts',
-  'lib/conversation-start.mjs',
-  'lib/conversation-steer.ts',
-  'lib/conversation-steps.ts',
-  'lib/conversation-title.mjs',
-  'lib/conversation-turns-resume.mjs',
-  'lib/conversation-writers.mjs',
   'lib/cookie-session.mjs',
   'lib/default-model.mjs',
-  'lib/design-css.mjs',
-  'lib/design-parts.mjs',
   'lib/diagnostics.mjs',
-  'lib/early-enter.ts',
-  'lib/early-errors.ts',
-  'lib/early-frame.ts',
   'lib/embed-consent.ts',
   'lib/emoji-shortcodes.mjs',
   'lib/emoji-table.ts',
-  'lib/empty-chat.mjs',
-  'lib/engine-capabilities.mjs',
-  'lib/engine-commands.mjs',
-  'lib/engine-dashboard-activity.mjs',
-  'lib/engine-dashboard-refusals.mjs',
-  'lib/engine-dashboard-routes.mjs',
-  'lib/engine-dashboard-words.mjs',
-  'lib/engine-dashboard.mjs',
-  'lib/engine-effort.mjs',
-  'lib/engine-profiles.mjs',
-  'lib/engine-read-plans.mjs',
-  'lib/engine-record.mjs',
-  'lib/engine-setting-labels.mjs',
-  'lib/engine-settings.mjs',
-  'lib/engine-targets.mjs',
-  'lib/engine.mjs',
   'lib/engine/ad-spend.mjs',
-  'lib/engine/agents.mjs',
-  'lib/engine/app-read.mjs',
-  'lib/engine/apps.mjs',
-  'lib/engine/board.mjs',
   'lib/engine/bot-chat.mjs',
   'lib/engine/charts.mjs',
   'lib/engine/config.mjs',
   'lib/engine/contract.mjs',
   'lib/engine/curator.mjs',
-  'lib/engine/engine-ops.mjs',
   'lib/engine/files.mjs',
   'lib/engine/gtmworks-plugin/__init__.py',
   'lib/engine/gtmworks-plugin/acts.py',
@@ -313,181 +185,84 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/handle/task-window.mjs',
   'lib/engine/media-backends.mjs',
   'lib/engine/memory.mjs',
-  'lib/engine/moa.mjs',
   'lib/engine/model-failure.mjs',
   'lib/engine/models.mjs',
   'lib/engine/orchestration.mjs',
-  'lib/engine/plan-board-tools.mjs',
   'lib/engine/plugin-package-write.mjs',
   'lib/engine/plugin-package.mjs',
   'lib/engine/plugin.mjs',
-  'lib/engine/providers.mjs',
   'lib/engine/quick-commands.mjs',
   'lib/engine/read-batch.mjs',
   'lib/engine/read-paths.mjs',
   'lib/engine/read-scope.mjs',
-  'lib/engine/routine-looks.mjs',
-  'lib/engine/routines.mjs',
   'lib/engine/runs.mjs',
   'lib/engine/sales.mjs',
-  'lib/engine/screen.mjs',
   'lib/engine/secret-scan.mjs',
-  'lib/engine/sessions.mjs',
-  'lib/engine/skill-hub.mjs',
-  'lib/engine/skills.mjs',
   'lib/engine/souls.mjs',
   'lib/engine/speech.mjs',
   'lib/engine/tool-keys.mjs',
   'lib/engine/toolsets.mjs',
   'lib/engine/transport.mjs',
-  'lib/engine/turns.mjs',
-  'lib/engine/turns/branch.mjs',
-  'lib/engine/turns/chats.mjs',
-  'lib/engine/turns/commands.mjs',
-  'lib/engine/turns/connections.mjs',
-  'lib/engine/turns/events.mjs',
-  'lib/engine/turns/handle.mjs',
-  'lib/engine/turns/import.mjs',
-  'lib/engine/turns/model.mjs',
-  'lib/engine/turns/open.mjs',
-  'lib/engine/turns/options.mjs',
-  'lib/engine/turns/projects.mjs',
-  'lib/engine/turns/reactions.mjs',
-  'lib/engine/turns/read.mjs',
-  'lib/engine/turns/references.mjs',
-  'lib/engine/turns/requests.mjs',
-  'lib/engine/turns/rerun.mjs',
-  'lib/engine/turns/resume.mjs',
-  'lib/engine/turns/retry.mjs',
-  'lib/engine/turns/send.mjs',
-  'lib/engine/turns/served.mjs',
-  'lib/engine/turns/shelf.mjs',
-  'lib/engine/turns/side.mjs',
-  'lib/engine/turns/socket.mjs',
-  'lib/engine/turns/steer.mjs',
-  'lib/engine/turns/stop.mjs',
-  'lib/engine/turns/subagents.mjs',
-  'lib/engine/turns/team-files.mjs',
-  'lib/engine/turns/watch.mjs',
   'lib/engine/version.mjs',
   'lib/engine/wake.mjs',
-  'lib/engine/web-search.mjs',
   'lib/engine/webhooks.mjs',
   'lib/engine/wire.mjs',
   'lib/error-reporting.mjs',
   'lib/failure-notice.tsx',
   'lib/fetch-retry.mjs',
   'lib/file-preview.mjs',
-  'lib/first-run-choice.ts',
-  'lib/first-run-input.mjs',
-  'lib/first-run.ts',
   'lib/foreign-log.mjs',
-  'lib/frame-ancestors.mjs',
-  'lib/good-morning-switch.mjs',
   'lib/graceful-close.mjs',
   'lib/held-sockets.mjs',
-  'lib/home-data.mjs',
   'lib/html-words.mjs',
   'lib/hydrated.ts',
   'lib/i18n-client.tsx',
   'lib/i18n.mjs',
-  'lib/install-env.mjs',
-  'lib/install-batch-reads.mjs',
-  'lib/install-kanban.mjs',
-  'lib/install-proof.mjs',
-  'lib/invite-link-cancel.ts',
   'lib/invitee-name.mjs',
   'lib/joined-socket.mjs',
   'lib/last-chat.ts',
-  'lib/lead-opening.mjs',
   'lib/link.tsx',
-  'lib/live-beat.mjs',
-  'lib/live-runs.ts',
-  'lib/live-steps.mjs',
   'lib/look-sources.mjs',
   'lib/made-agents.mjs',
   'lib/media-tags.mjs',
-  'lib/member-activity.mjs',
-  'lib/member-refusal.mjs',
-  'lib/member-roles.mjs',
   'lib/menu-place.mjs',
-  'lib/message-length.mjs',
-  'lib/message-reactions.mjs',
-  'lib/messages/areas.mjs',
   'lib/model-causes.ts',
   'lib/motion.ts',
   'lib/navigation.ts',
   'lib/new-id.ts',
-  'lib/one-at-a-time.mjs',
   'lib/opens-here.ts',
-  'lib/outside-assistant-cards.ts',
-  'lib/outside-assistant-notes.ts',
-  'lib/outside-assistant-gate.ts',
-  'lib/outside-assistant-mark.mjs',
-  'lib/outside-assistant-reply.mjs',
-  'lib/outside-assistant-turn-tools.ts',
-  'lib/outside-assistant.mjs',
   'lib/owner-link.mjs',
   'lib/owner-marks.mjs',
-  'lib/page-alert.mjs',
-  'lib/page-fade.ts',
-  'lib/page-opening.ts',
   'lib/panel-cookies.ts',
-  'lib/password.mjs',
   'lib/person-email.mjs',
   'lib/person-profile.mjs',
   'lib/person-use.mjs',
   'lib/personalities.mjs',
-  'lib/project-marks.mjs',
   'lib/prompt-refresh.mjs',
-  'lib/provider-entry.mjs',
-  'lib/provider-limit.ts',
-  'lib/provider-models.mjs',
-  'lib/provider-switches.mjs',
   'lib/ran-out-accounts.mjs',
   'lib/raw-http.mjs',
   'lib/read-failed.ts',
   'lib/read-order.ts',
-  'lib/ready-role-marks.ts',
-  'lib/ready-roles.ts',
   'lib/redact.mjs',
   'lib/reference-text.mjs',
   'lib/rendered-search.mjs',
-  'lib/reply-embeds.mjs',
-  'lib/reply-files.mjs',
-  'lib/reply-markdown.mjs',
-  'lib/reply-speech.mjs',
   'lib/repository.mjs',
-  'lib/request-body.mjs',
-  'lib/role-templates.mjs',
   'lib/route-permissions.mjs',
-  'lib/routine-runs.mjs',
-  'lib/routine-schedule.mjs',
-  'lib/routine-sentence.mjs',
   'lib/run-outcome.mjs',
   'lib/run-parts.mjs',
   'lib/running-routines.mjs',
   'lib/said-command.mjs',
   'lib/sandbox-command.mjs',
-  'lib/screen-note-pictures.mjs',
-  'lib/screen-stream.mjs',
   'lib/second-step.ts',
   'lib/secret-text.mjs',
   'lib/sending.ts',
   'lib/served-models.mjs',
-  'lib/setting-search.mjs',
   'lib/setup-code.mjs',
   'lib/setup-link.mjs',
   'lib/shared-skills.mjs',
   'lib/side-job-names.mjs',
   'lib/side-jobs.mjs',
-  'lib/sign-in-message.mjs',
-  'lib/skill-invocation.mjs',
-  'lib/skill-text.mjs',
-  'lib/skills-page.mjs',
-  'lib/skills-reaching.mjs',
   'lib/socket-person.mjs',
-  'lib/standing-permissions.mjs',
   'lib/step-detail.mjs',
   'lib/stopped-turn.ts',
   'lib/subscription-providers.mjs',
@@ -504,20 +279,14 @@ export const NO_BROWSER_SPECS = [
   'lib/tool-key-groups.mjs',
   'lib/turn-cards.mjs',
   'lib/turn-filing.ts',
-  'lib/unsent-draft.ts',
-  'lib/updates.mjs',
   'lib/upkeep-schedule.mjs',
   'lib/uuid.mjs',
   'lib/voice-live-session.ts',
   'lib/voice-preferences.mjs',
   'lib/wake-capture.ts',
   'lib/wake-stream.mjs',
-  'lib/web-role.mjs',
-  'lib/web-upgrades.mjs',
   'lib/whole-answer.mjs',
   'lib/wired.tsx',
-  'lib/work-date.mjs',
-  'lib/work-sandbox-image.mjs',
   'lib/zip-stored.mjs',
 ];
 
@@ -584,6 +353,40 @@ export function areasOf(path, areas) {
   return [];
 }
 
+/** Files whose browser specs carry another name than their own, by the start of the path. */
+const SPEC_NAMES = {
+  // The list of chats is the sidebar's (`sidebar-*.spec.ts`).
+  'app/recent-chats.tsx': 'sidebar',
+  // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.
+  'lib/engine/turns': 'conversation',
+  'lib/engine/sessions.mjs': 'conversation',
+};
+
+const wordsOf = name => name.replace(/\.(?:d\.mts|tsx?|mjs|css|json|py|spec\.ts)$/, '').split(/[/.-]/).filter(Boolean);
+const sameWord = (one, other) => one === other || `${one}s` === other || one === `${other}s`;
+
+/** The words a source file is named by: its path under app/, lib/, components/ or addons/, without the folders that only sort
+ * (`c/[slug]`, `api`, `engine`, `messages/areas`, an Add-on's `public`, `page`, `store` and `routes`). None for any other file. */
+function nameWords(path) {
+  const alias = Object.keys(SPEC_NAMES).find(start => path.startsWith(start));
+  if (alias) return [SPEC_NAMES[alias]];
+  const inside = /^(?:app\/(?:c\/\[slug\]\/|api\/)?|lib\/(?:engine\/|messages\/areas\/)?|addons\/|components\/)(.+)$/.exec(path);
+  return inside && !path.startsWith('lib/whats-new/') ? inside[1].split('/').filter(part => !/^(?:[[(@].*|public|page|store|routes)$/.test(part)).flatMap(wordsOf) : [];
+}
+
+/** The spec files named after a path (#4182), each with how many words from the start the two names share:
+ * `app/conversation/shelf.tsx` and `lib/conversation-shelf.mjs` share two with `conversation-shelf.spec.ts` and one with every
+ * other `conversation-*.spec.ts`. A chat's own files named no area, so a change to them ran none of its 37 specs. */
+export function specsNamed(path, specs) {
+  const words = nameWords(path);
+  return new Map(specs.map(spec => {
+    const name = wordsOf(spec);
+    let shared = 0;
+    while (shared < words.length && shared < name.length && sameWord(words[shared], name[shared])) shared++;
+    return /** @type {const} */ ([spec, shared]);
+  }).filter(([, shared]) => shared));
+}
+
 const globRegex = glob => new RegExp(`^${glob.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
 
 /** An area's spec files, by name, out of `specs` (the names in tests/). */
@@ -594,28 +397,33 @@ export function specsOf(area, specs) {
 
 /**
  * The spec files a change runs, `{ run, left }`, both as `tests/<name>` in file order. `run` is every spec of the areas the
- * change touches (the app's folders and the ones its paths name, a deleted folder's included), and the layout walk when it
- * can alter what a screen draws, but the `repeated` ones, which the `specs` stage runs ten times. When they plan past
- * `budget` seconds on `lanes` lanes, `run` takes FIRST_SPECS, then the shortest first, each one that still fits, so a long
- * file never keeps the others out (#4272); `left` holds the ones that do not fit, which the full suite runs after the
+ * change touches (the app's folders and the ones its paths name, a deleted folder's included), every spec named after a file it
+ * touches (specsNamed), and the layout walk when it can alter what a screen draws, but the `repeated` ones, which the `specs`
+ * stage runs ten times. When they plan past `budget` seconds on `lanes` lanes, `run` takes FIRST_SPECS, then the ones that share
+ * two words or more with a changed file, then the areas' own, then the rest, in each the shortest first and each one that still
+ * fits, so a long file never keeps the others out (#4272); `left` holds the ones that do not fit, which the full suite runs after the
  * merge. One spec always runs, however long. `runners` is how many runners share `run`, one for each RUNNER_SECONDS of it.
  */
 export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = browserSpecs(), times = shardTimes(), budget = BUDGET_SECONDS, lanes = LANES } = {}) {
   const skip = new Set(repeated);
   // The app's areas, and every one a changed path names, its folder deleted or not (#3557).
   const named = [...new Set([...areas, ...paths.map(appSegment).filter(Boolean)])];
-  const chosen = new Set();
+  // Each spec with how near it is to the change: the words it shares with a changed file's name, an area's own between one and two.
+  /** @type {Map<string, number>} */
+  const near = new Map();
+  const add = (/** @type {string} */ spec, /** @type {number} */ by) => near.set(spec, Math.max(near.get(spec) ?? 0, by));
   for (const area of new Set(paths.flatMap(path => areasOf(path, named)))) {
-    for (const spec of specsOf(area, specs)) chosen.add(spec);
+    for (const spec of specsOf(area, specs)) add(spec, 1.5);
   }
-  if (paths.some(path => DRAWS.test(path)) && specs.includes(WALK_SPEC)) chosen.add(WALK_SPEC);
-  const all = [...chosen].filter(spec => !skip.has(`tests/${spec}`)).sort();
+  for (const path of paths) for (const [spec, shared] of specsNamed(path, specs)) add(spec, shared);
+  if (paths.some(path => DRAWS.test(path)) && specs.includes(WALK_SPEC)) add(WALK_SPEC, 1.5);
+  const all = [...near.keys()].filter(spec => !skip.has(`tests/${spec}`)).sort();
   const planned = files => plannedSeconds(files, times, lanes);
   let run = all;
   if (planned(all) > budget) {
     const rank = spec => (FIRST_SPECS.indexOf(spec) + 1) || FIRST_SPECS.length + 1;
     const seconds = new Map(all.map(spec => [spec, planned([spec])]));
-    const order = [...all].sort((a, b) => rank(a) - rank(b) || seconds.get(a) - seconds.get(b) || a.localeCompare(b));
+    const order = [...all].sort((a, b) => rank(a) - rank(b) || near.get(b) - near.get(a) || seconds.get(a) - seconds.get(b) || a.localeCompare(b));
     run = [];
     // Again until nothing more fits: a file added can move the others to other lanes and make room for one passed over.
     for (let before = -1; before < run.length;) {

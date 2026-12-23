@@ -204,3 +204,16 @@ test('a reader away while its Turn ends and two more begin still reads its Turn\
  stop.abort();
  assert.equal(end.turn,first.turn);
 });
+
+// #4182: the fake Engine dated every seeded session "now" when it was first opened, as the pinned Engine does a Run's alone
+// (probe 7.6), so a chat a panel had only counted turned unread in whichever browser test read its list just after.
+test('opening a Conversation leaves its session\'s last activity as it was; only one a Run made gets the Engine\'s own row',async()=>{
+ const rowsAfterOpening=async(more={})=>{
+  const session=`seeded-${randomUUID()}`;
+  fake.settings.sessions.set(session,{profile:connection.profile,messages:[{role:'user',content:'Two hours ago',timestamp:1000},{role:'assistant',content:'Done.',timestamp:1001}],...more});
+  assert.equal((await openTurns(connection,{conversation:randomUUID(),session,resumeOnly:true})).state,'open');
+  return fake.settings.sessions.get(session).messages.map(message=>message.role);
+ };
+ assert.deepEqual(await rowsAfterOpening(),['user','assistant']);
+ assert.deepEqual(await rowsAfterOpening({byRun:true}),['user','assistant','session_meta']);
+});

@@ -23,8 +23,8 @@ test('a message whose answer was lost, sent again while a Turn runs, is queued a
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   if (String(url) === '/api/conversations' && init?.method === 'POST') {
    sends.push(JSON.parse(String(init.body)) as Record<string, unknown>);
-   // The first send reaches the server, which starts its Turn, and its answer is lost on the way back.
-   if (sends.length === 1) throw new TypeError('Failed to fetch');
+   // The send reaches the server, which starts its Turn, and no answer comes back, however often the page asks (#4240).
+   if (sends.length <= 3) throw new TypeError('Failed to fetch');
    return Response.json({ run: 'run-1', again: true });
   }
   return Response.json({});
@@ -34,9 +34,10 @@ test('a message whose answer was lost, sent again while a Turn runs, is queued a
  await box.fill('Plan the launch');
  await userEvent.keyboard('{Enter}');
  await untilDrawn(() => sends.length === 1, 'the first send');
- // Not sent, as far as the page knows: the words stay in the box.
+ // Asked three times with no answer, the words come back to the box.
  await expect.element(box).toHaveValue('Plan the launch');
  const first = sends[0].sendKey;
+ expect(sends.map(each => each.sendKey)).toEqual([first, first, first]);
 
  // The Turn the Engine started for it now runs on the page: the same words sent again wait in the queue.
  await screen.rerender(composer(true));
@@ -44,11 +45,11 @@ test('a message whose answer was lost, sent again while a Turn runs, is queued a
  await userEvent.keyboard('{Enter}');
  await untilDrawn(() => readQueue(person, conversation).entries.length === 1, 'the message queued');
  expect(readQueue(person, conversation).entries[0]).toMatchObject({ text: 'Plan the launch', key: first });
- expect(sends, 'queued, nothing more is sent while the Turn runs').toHaveLength(1);
+ expect(sends, 'queued, nothing more is sent while the Turn runs').toHaveLength(3);
 
  // The Turn ends: the queue hands it over under its first key, which the server answers with that Turn.
  await screen.rerender(composer(false));
- await untilDrawn(() => sends.length === 2, 'the hand-off');
- expect(sends[1]).toMatchObject({ message: 'Plan the launch', sendKey: first, idle: true });
+ await untilDrawn(() => sends.length === 4, 'the hand-off');
+ expect(sends[3]).toMatchObject({ message: 'Plan the launch', sendKey: first, idle: true });
  await untilDrawn(() => readQueue(person, conversation).entries.length === 0, 'the message taken');
 });

@@ -9,8 +9,7 @@ import type { SalesRead } from '@/lib/engine/sales.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { FeedWhen } from '../log/log-client';
 import { useAppRead, type AppRead } from './app-read';
-import { Charts } from './charts';
-import { AppFigures, money, odoo } from './figures';
+import { money, odoo } from './figures';
 import { metaAds } from './spend';
 import { dateRange, type Value } from './tile';
 
@@ -23,20 +22,13 @@ import { dateRange, type Value } from './tile';
 const shownRows=10;
 const columns=[['name','numbersCampaign'],['spend','numbersSpend'],['leads','numbersLeads'],['sales','numbersSales'],['revenue','numbersRevenue'],['cost','numbersCostPerSale']] as const;
 
-/** The top row and, under it, its charts by day and by channel (#4201), then its campaigns, once it is known that one of the
- * apps has any to read: a panel that comes and goes would move the page under a person. `noApp` stands there with neither app. */
-export function AppNumbers({company,period,owner,noApp}:{company:string,period:Period,owner:boolean,noApp?:ReactNode}) {
- return <AppFigures company={company} period={period} owner={owner} below={(spend,sales)=><><Charts company={company} period={period} owner={owner} spend={spend} sales={sales} noApp={noApp}/>
-  {spend.read&&sales.read&&[spend.read.state,sales.read.state].some(state=>state!=='no_app'&&state!=='pick')?<Campaigns company={company} period={period} spend={spend} sales={sales}/>:null}</>}/>;
-}
-
 /** The same amounts, whatever their order and their last digits' writing. */
 const same=(one:Amount[],other:Amount[])=>{
  const sums=(amounts:Amount[])=>amounts.filter(({value})=>Number(value)).map(({currency,value})=>`${currency} ${Number(value).toFixed(4)}`).sort().join();
  return sums(one)===sums(other);
 };
 
-function Campaigns({company,period,spend,sales}:{company:string,period:Period,spend:AppRead<AdSpend>,sales:AppRead<SalesRead>}) {
+export function Campaigns({company,period,spend,sales}:{company:string,period:Period,spend:AppRead<AdSpend>,sales:AppRead<SalesRead>}) {
  const {t}=useI18n(); const id=useId();
  const {read,reading,again}=useAppRead<CampaignTable>('/api/numbers/campaigns',company,period);
  const top=useRef({spend:spend.read,sales:sales.read}); const asked=useRef(new Set<string>()), compared=useRef<CampaignTable|null>(null);

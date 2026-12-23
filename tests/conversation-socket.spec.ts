@@ -302,8 +302,9 @@ test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its wo
 });
 
 // #4183: the Engine takes a message before its Agent is ready, and a Turn that ends in that time sends no start.
-test('Stop pressed before the Agent has started stops the Turn at once, nothing of it runs, and its words can be tried again',async({page})=>{
+test('Stop pressed before the Agent has started stops the Turn at once, nothing of it runs, and its words can be tried again',async({page,clientErrors})=>{
  test.setTimeout(120000);
+ clientErrors.expect({source:'server-action',message:'Failed to fetch'}); // the open chat marking itself read, when the reload cuts it off
  const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
