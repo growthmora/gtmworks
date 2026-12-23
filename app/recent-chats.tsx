@@ -362,7 +362,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   chat.pinned?{key:'unpin',icon:'unpin',label:t('conversationUnpin'),run:()=>void pin(chat,false)}:{key:'pin',icon:'pin',label:t('conversationPin'),note:t('conversationPinNote'),run:()=>void pin(chat,true)},
   chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>void readOne(chat,true)}
    :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:t(here?'conversationMarkUnreadHere':'conversationMarkUnreadNote'),off:here,run:()=>void readOne(chat,false)}];
-  const done=()=>{ outs.current.set(chat.id,chat); void archive([{id:chat.id,title:chat.title,...(chat.pinned?{pinned:true}:{})}]); };
+  const done=()=>{ outs.current.set(chat.id,chat); void archive([{id:chat.id,title:chat.title}]); };
   const snoozed=!!chat.snoozedUntil;
   const agentName=nameOf(chat);
   // What the card says that the row's own words do not, so a screen reader hears each once.

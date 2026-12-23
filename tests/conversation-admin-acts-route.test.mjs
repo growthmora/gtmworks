@@ -369,6 +369,18 @@ test('a restore that undoes an archive pins again the ones that were pinned and 
  assert.deepEqual(await actions.archiveConversations(company,'restore',[conversation],[conversation]),{state:'done',done:[conversation],unpinned:true});
 });
 
+test('an archive answers which of the reader\'s own Conversations were pinned, read before it unpins them, for its Undo (#4324)',async()=>{
+ const row=()=>act.db.from('conversations').single().then(({data})=>data);
+ act=fresh(member); (await row()).pinned_at='2026-12-20T10:00:00Z';
+ const {rpc}=act.db;
+ act.db.rpc=async(name,args)=>{ if(name==='pin_conversations'&&!args.pinned) (await row()).pinned_at=null; return rpc(name,args); };
+ assert.deepEqual(await actions.archiveConversations(company,'archive',[conversation]),{state:'done',done:[conversation],pinned:[conversation]});
+ assert.deepEqual(await actions.archiveConversations(company,'archive',[conversation]),{state:'done',done:[conversation]},'one not pinned is named by none');
+ // Another person's pin is theirs: an Administrator who archives their Conversation is told nothing of it.
+ act=fresh(admin); (await row()).pinned_at='2026-12-20T10:00:00Z';
+ assert.deepEqual(await actions.archiveConversations(company,'archive',[conversation]),{state:'done',done:[conversation]});
+});
+
 test('regenerate and edit, branch, commands, rename, archive, restore and delete are the owner\'s and an Administrator\'s, and refused to the others',async()=>{
  const page={state:'found',messages:[{id:5,row:5,author:'person',author_id:member,body:'Hello',created_at:'2026-12-21T00:00:00Z'}],nextOffset:1,hasMore:false};
  for(const actor of actors) {

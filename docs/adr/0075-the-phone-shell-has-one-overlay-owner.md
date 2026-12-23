@@ -55,6 +55,8 @@ into the drawer's footer.
 
 - A dialog opened from inside an overlay (the apps sheet from the drawer, a file preview) is a dialog of that overlay,
   not a second overlay, and keeps its own Escape.
+- A message shown while an overlay covers the page (`app/toast.tsx`) is placed inside that overlay, as it is inside an open
+  dialog, so the keyboard and a screen reader reach its action there; closed, the message goes back to the page (#4324).
 - Forward after an overlay was closed by its own control lands on that overlay's spent entry and is passed back over.
   Phones offer Forward rarely; the cost is one press that does nothing.
 - Only a close gives a Back entry back, never a resize: a window widened past a phone's with an overlay open keeps its

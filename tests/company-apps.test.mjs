@@ -150,10 +150,10 @@ test('only an Owner connects, follows or disconnects an app; a Member reads the 
   assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(someone.db,{person:member,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:null,outcome:'failed'});
   assert.equal(fake.settings.appCallbacks.length,0,'nothing reaches the Engine without the person\'s own sign-in');
   assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:'rs-consultations',outcome:'connected'});
-  assert.deepEqual(await change('poll'),{status:200,body:{status:'connected'}});
+  assert.deepEqual(await change('poll'),{status:200,body:{status:'connected',agents:[lead]}});
   assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:null,outcome:'failed'},'a finished sign-in\'s answer is never applied to another one');
   assert.equal(fake.settings.appCallbacks.length,1,'the second way back reaches the Engine for no sign-in');
-  assert.equal(omar.asked.filter(name=>name==='finish_app_sign_in').length,1);
+  assert.equal(omar.logged.length,1,'the browser\'s next ask writes no second line');
   assert.equal((await withDriver(DRIVER,driver,()=>readCompanyApps(omar.db,{company})))?.find(app=>app.key==='klaviyo')?.state,'connected');
 
   assert.deepEqual(await change('disconnect'),{status:200,body:{status:'off'}});
@@ -330,7 +330,7 @@ test('an app turned on for one Agent is in that Agent\'s profile and no other, a
   assert.equal(started.status,200);
   const vendorState=new URL(String(started.body.url)).searchParams.get('state');
   assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:'rs-consultations',outcome:'connected'});
-  assert.deepEqual(await change('poll',writer),{status:200,body:{status:'connected'}});
+  assert.deepEqual(await change('poll',writer),{status:200,body:{status:'connected',agents:[writer]}});
   const scoped=fake.settings.managementRequests.slice(mark).filter(request=>/^\/api\/(config|mcp\/(catalog|servers))/.test(request.path||''));
   assert.ok(scoped.length>=4,'the catalogue, the config and the sign-in were asked');
   assert.deepEqual([...new Set(scoped.map(request=>profileOf(request.path)))],[agentProfile(writer)],'every request names Writer\'s profile');
@@ -342,7 +342,7 @@ test('an app turned on for one Agent is in that Agent\'s profile and no other, a
 
   const off=fake.settings.managementRequests.length;
   assert.deepEqual(await change('disconnect',writer),{status:200,body:{status:'off'}});
-  assert.deepEqual(fake.settings.managementRequests.slice(off).map(request=>[request.method,profileOf(request.path)]),[['GET',agentProfile(writer)],['GET',agentProfile(writer)],['DELETE',agentProfile(writer)],['POST',agentProfile(writer)]],'the entry and the profile\'s env are read, the server is removed before its keys, then its profile reloaded');
+  assert.deepEqual(fake.settings.managementRequests.slice(off).map(request=>[request.method,profileOf(request.path)]),[['GET',agentProfile(writer)],['GET',agentProfile(writer)],['POST',null],['DELETE',agentProfile(writer)],['POST',agentProfile(writer)]],'the entry and the profile\'s env are read, its sign-in is taken (#4449), the server is removed before its keys, then its profile reloaded');
   assert.equal(serversOf(fake,agentProfile(writer)).klaviyo,undefined,'Writer\'s next Run is offered none of its tools');
   assert.deepEqual(omar.logged,[['app_connected','klaviyo',writer],['app_disconnected','klaviyo',writer]]);
 
@@ -790,6 +790,10 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
   const firstFlow=signIns.at(-1).flow_id;
   assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-2',person:owner,on:twiceOn(['state-first-1','state-second-2']),run:'run_twice'}),['my-oauth'],'the latest authorization of that turn replaces the first');
   assert.notEqual(signIns.at(-1).flow_id,firstFlow,'the kept flow is the newest one');
+  // #4449: no page asks again for a Conversation's sign-in, so one the Engine could not share now is still finished for its Agent.
+  fake.settings.appSignInFail.add('share'); fake.settings.oauthReceivers.set(`${profile}:my-oauth`,'state-second-2');
+  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'state-second-2'}}),{slug:'rs-consultations',outcome:'connected',conversation});
+  assert.ok(signIns.at(-1).finished_at,'its row is closed, with its Activity line');
  } finally { await fake.close(); }
 });
 
@@ -1684,4 +1688,122 @@ test('a Member who is not an Owner is told the server an App is on, never the pa
  assert.equal(serverOf('not an address'),undefined);
  // Only the Owner's list keeps the whole address; every other reader's is written over with this.
  assert.match(readFileSync('lib/company-app-items.ts','utf8'),/const shown=owner\?entry:\{[^\n]*agent\.url\?\{url:serverOf\(agent\.url\)\}/);
+});
+
+// #4449: one sign-in for every picked Agent, through the real drivers and the fake Engine's plugin routes.
+const names={[lead]:'Lead',[writer]:'Writer',[analyst]:'Analyst'};
+const threeAgents=async(app='klaviyo')=>{
+ const fake=await engineServing(company);
+ for(const row of [leadRow,writerRow,analystRow]) makeProfile(fake,row.profile);
+ const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow,analystRow]});
+ const change=(action,body={})=>changeCompanyApp(omar.db,{company,person:owner,app,action,...body});
+ const back=async started=>finishCompanyAppSignIn(omar.db,{person:owner,app,answer:{code:'c',state:new URL(String(started.body.url)).searchParams.get('state')}});
+ const states=async()=>Object.fromEntries((await testCompanyApp(omar.db,{company,app}))?.agents.map(agent=>[names[agent.id],agent.state])??[]);
+ return {fake,omar,change,back,states,flows:()=>fake.settings.appFlows.size};
+};
+test('one sign-in connects an App for every picked Agent, a later one needs none, and only the picked ones have it', async () => {
+ const {fake,omar,change,back,states,flows}=await threeAgents();
+ try {
+  const started=await change('connect',{agents:[lead,writer]});
+  assert.deepEqual([started.status,Object.keys(started.body)],[200,['url']]);
+  assert.deepEqual(await back(started),{slug:'rs-consultations',outcome:'connected'});
+  assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'connected',agents:[lead,writer]}});
+  assert.equal(flows(),1,'one vendor window for two Agents');
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'off'});
+  assert.deepEqual(serversOf(fake,analystRow.profile),{},'an Agent nobody picked has nothing of it');
+  assert.deepEqual(omar.logged,[['app_connected','klaviyo',lead],['app_connected','klaviyo',writer]],'the Activity log names each Agent, once');
+
+  assert.deepEqual(await change('connect',{agent:analyst}),{status:200,body:{status:'connected',agents:[analyst]}});
+  assert.equal(flows(),1,'the third Agent needs no window');
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'connected'});
+  assert.deepEqual(omar.logged.slice(2),[['app_connected','klaviyo',analyst]]);
+
+  // Off for one Agent leaves the others signed in; Disconnect takes the sign-in from all.
+  assert.deepEqual(await change('disconnect',{agent:lead}),{status:200,body:{status:'off'}});
+  assert.deepEqual(await states(),{Lead:'off',Writer:'connected',Analyst:'connected'});
+  assert.deepEqual(await change('disconnect'),{status:200,body:{status:'off'}});
+  assert.deepEqual([[...fake.settings.appTokens],[...fake.settings.appSharers.get('klaviyo')]],[[],[]]);
+  assert.doesNotMatch(JSON.stringify([started,omar.calls,omar.logged]),/mcp-tokens|access_token/);
+ } finally { await fake.close(); }
+});
+test('Reconnect on one Agent restores every Agent that shares the sign-in, and a refusal read before it is asked again', async () => {
+ const {fake,omar,change,back,states,flows}=await threeAgents();
+ try {
+  await back(await change('connect',{agents:[lead,writer,analyst]}));
+  // The vendor ends the sign-in: every Agent's test is refused, and the refusal is kept (#1653).
+  fake.settings.appErrors.klaviyo='401 Unauthorized'; forgetKept();
+  const refused=await states();
+  assert.deepEqual(refused,{Lead:'attention',Writer:'attention',Analyst:'attention'});
+  const kept=async()=>(await readCompanyApps(omar.db,{company,test:false,kept:true}))?.find(app=>app.key==='klaviyo')?.agents.map(agent=>agent.state);
+  assert.deepEqual(await kept(),Object.values(refused),'the refusal is kept');
+  const again=await change('connect',{agent:writer});
+  assert.equal(typeof again.body.url,'string','a sign-in the vendor no longer takes is made again');
+  assert.deepEqual(await states(),refused);
+  delete fake.settings.appErrors.klaviyo;
+  assert.deepEqual(await kept(),Object.values(refused),'kept again while the vendor\'s window is open');
+  await back(again);
+  assert.ok((await kept())?.every(state=>state==='checking'||state==='connected'),'no refusal from before the sign-in is shown after it');
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'connected'});
+  assert.equal(flows(),2);
+  assert.equal(omar.logged.filter(row=>row[2]!==writer).length,2,'an Agent that had the App has no second line');
+ } finally { await fake.close(); }
+});
+test('Agents signed in on their own before share one sign-in from the next Connect, with no window', async () => {
+ const {fake,change,states,flows}=await threeAgents();
+ try {
+  for(const row of [leadRow,writerRow]) { fake.settings.profiles.get(row.profile).config.mcp_servers={klaviyo:installed('klaviyo')}; fake.settings.appTokens.add(`${row.profile}:klaviyo`); }
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'off'},'they work as they are');
+  assert.deepEqual(await change('connect',{agent:analyst}),{status:200,body:{status:'connected',agents:[analyst]}});
+  assert.equal(flows(),0);
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'connected'});
+ } finally { await fake.close(); }
+});
+test('an Engine that cannot share a sign-in opens no window; one that cannot share it as it finishes does at the next ask', async () => {
+ const {fake,omar,change,back,flows}=await threeAgents();
+ try {
+  fake.settings.appSignInFail.add('join');
+  assert.deepEqual(await change('connect',{agents:[lead,writer]}),{status:502,body:{error:'appsFailed'}});
+  assert.equal(flows(),0); assert.deepEqual(omar.logged,[]);
+  fake.settings.appSignInFail.clear();
+  const started=await change('connect',{agents:[lead,writer]});
+  fake.settings.appSignInFail.add('share');
+  assert.deepEqual(await back(started),{slug:'rs-consultations',outcome:'waiting'});
+  assert.deepEqual(omar.logged,[]);
+  fake.settings.appSignInFail.clear();
+  assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'connected',agents:[lead,writer]}});
+  assert.deepEqual(omar.logged,[['app_connected','klaviyo',lead],['app_connected','klaviyo',writer]]);
+ } finally { await fake.close(); }
+});
+test('several Agents are taken only by a Connect that signs in, each once and each an Agent of its own', async () => {
+ const {fake,change,flows}=await threeAgents();
+ try {
+  for(const agents of [[],[lead,lead],[lead,'x'],'x']) assert.equal((await change('connect',{agents})).status,400,JSON.stringify(agents));
+  assert.equal((await change('disconnect',{agents:[lead,writer]})).status,400);
+  assert.deepEqual(await change('connect',{agents:[lead,helper]}),{status:409,body:{error:'appsAgentNotOwn'}});
+  assert.equal(flows(),0);
+ } finally { await fake.close(); }
+});
+test('an own server that signs in is added for every picked Agent with one sign-in, and later for another with none', async () => {
+ const {fake,omar,back,states,flows}=await threeAgents('my-oauth');
+ try {
+  const add=agents=>changeCompanyServer(omar.db,{company,person:owner,agents,action:'add',name:'My OAuth',url:'https://oauth.example/mcp',kind:'oauth'});
+  const started=await add([lead,writer]);
+  assert.deepEqual([started.status,Object.keys(started.body)],[200,['key','url']]);
+  assert.deepEqual(await back(started),{slug:'rs-consultations',outcome:'connected'});
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'off'});
+  assert.deepEqual(await add([analyst]),{status:200,body:{key:'my-oauth',status:'connected',agents:[analyst]}});
+  assert.equal(flows(),1);
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'connected'});
+  assert.deepEqual(omar.logged.map(row=>row[2]),[lead,writer,analyst]);
+ } finally { await fake.close(); }
+});
+test('Agents that hold two servers under one name are signed in a server at a time', async () => {
+ const {fake,change,flows}=await threeAgents('my-oauth');
+ try {
+  for(const [row,url] of [[leadRow,'https://one.example/mcp'],[writerRow,'https://two.example/mcp']]) fake.settings.profiles.get(row.profile).config.mcp_servers={'my-oauth':{...installed('my-oauth'),url}};
+  assert.deepEqual(await change('connect',{agents:[lead,writer]}),{status:409,body:{error:'appsServerSplit'}});
+  assert.equal(flows(),0);
+  assert.equal(typeof (await change('connect',{agents:[writer]})).body.url,'string');
+  assert.equal(serversOf(fake,writerRow.profile)['my-oauth'].url,'https://two.example/mcp');
+ } finally { await fake.close(); }
 });
