@@ -109,7 +109,7 @@ test('a Member who may write changes the priority and the model in place, and th
  await expect(details(page).getByRole('button',{name:'Priority: 5'})).toBeVisible();
  expect(task(id).priority).toBe(5);
  // The model choice is the Engine's own providers and models.
- await details(page).getByRole('button',{name:'Model: The agent’s model'}).click();
+ await details(page).getByRole('button',{name:'Model: The Agent’s model'}).click();
  const models=details(page).getByRole('group',{name:'Model'});
  await expect(models.locator('optgroup')).toHaveCount(2);
  expect(await models.locator('optgroup').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('label')))).toEqual(['OpenRouter','Anthropic']);
@@ -170,7 +170,7 @@ test('a draft completed with the link of the post a person published reads that 
  const action=(name:string|RegExp)=>sheet.getByRole('group',{name:'Task actions'}).getByRole('button',{name});
  await action('Complete').click();
  const note=sheet.getByRole('textbox',{name:'Completion summary'});
- await expect(note).toHaveAttribute('placeholder','Optional: what it finished with, or where it went (a post’s link)');
+ await expect(note).toHaveAttribute('placeholder','Result, or a post’s link (optional)');
  await note.fill('Posted: https://www.facebook.com/safwa/posts/1');
  await sheet.getByRole('button',{name:'Complete the task'}).click();
  await expect(sheet.locator('.cw-status')).toContainText('Done');

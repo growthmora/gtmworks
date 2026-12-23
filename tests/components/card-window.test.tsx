@@ -164,7 +164,7 @@ test('at 390 wide a long inline-code file name wraps inside the window with no s
 // #1883: a Card whose Agent asked the same again is handed by the Engine to a person (`block_loop_detected`, in triage):
 // the board read names it a question in Waiting on you, and its window asks the latest blocked Run's question with the
 // answer box, which sends an answer, and its Activity says in words that it was asked again and waits for a person.
-test.each([['en', 'Stopped on the same question again: it waits for a person']] as const)('in the %s interface a Card asked again shows its question, the answer box, and the hand-over in its Activity', async (language, line) => {
+test.each([['en', 'Stopped on the same question again: a person must answer']] as const)('in the %s interface a Card asked again shows its question, the answer box, and the hand-over in its Activity', async (language, line) => {
  const id = `t_${String(++made).padStart(8, '0')}`;
  const posted: unknown[] = [];
  const card: CompanyCard = { ...cardOf(id, [], [{ id: 3, kind: 'blocked', at: null, agent: ads }, { id: 9, kind: 'block_loop_detected', at: null, agent: ads }]),
@@ -193,7 +193,7 @@ test.each([['en', 'Stopped on the same question again: it waits for a person']] 
 // made-up default.
 test('a Card whose window fields could not be read says so and offers no priority or model control', async () => {
  const { screen } = await openCard({ fieldsRead: false });
- await expect.poll(() => screen.container.querySelector('.cw-side')?.textContent ?? '').toContain('The task’s priority, model and other details couldn’t be read from the Engine.');
+ await expect.poll(() => screen.container.querySelector('.cw-side')?.textContent ?? '').toContain('Priority, model and other details couldn’t be read from the Engine.');
  expect(screen.container.querySelector('[aria-label^="Priority"]')).toBeNull();
  expect(screen.container.querySelector('[aria-label^="Model"]')).toBeNull();
 });

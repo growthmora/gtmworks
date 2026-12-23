@@ -3,7 +3,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { nudgeCompanyDispatcher } from '@/lib/company-board-cards.mjs';
 import { reply, writing } from '../guard';
 
-// "Nudge dispatcher" on the board (spec #2118, #2156): POST asks the Company's Engine's dispatcher for one tick now, as the
+// "Start ready tasks" on the board (spec #2118, #2156): POST asks the Company's Engine's dispatcher for one tick now, as the
 // Engine's own Kanban page does, so a Task waiting for it starts without waiting for the next tick. An Owner, a Manager or
 // a Contributor may; a Viewer is refused here, before anything reaches the Engine, and a person who is no Member finds no
 // such board. The tick is the board the Member chose (#2162, #3103), the request's `?board=` as on every board call: only

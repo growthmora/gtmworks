@@ -16,7 +16,8 @@ const viewer='20000000-0000-0000-0000-000000000004';
 const query=(sql:string)=>laneRunAsync(sql);
 const rows=async(sql:string)=>await laneRowsAsync(sql);
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
-const boards=(page:Page)=>page.getByRole('dialog',{name:'Boards'});
+// The boards' dialog, whose heading names the step it is on (#4457).
+const boards=(page:Page)=>page.locator('dialog.bsw');
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
@@ -42,7 +43,7 @@ test('a Member switches boards in their own browser, and every board read carrie
  await page.getByRole('button',{name:'Boards'}).click();
  await expect(boards(page)).toBeVisible();
  await expect(boards(page).getByRole('button',{name:/^Launch/})).toBeVisible();
- await expect(boards(page).getByText('1 task').first()).toBeVisible();
+ await expect(boards(page).getByRole('button',{name:'Launch 1 task'})).toBeVisible();
  await boards(page).getByRole('button',{name:/^Launch/}).click();
  await expect(boards(page)).toHaveCount(0);
  await expect(page.getByRole('article',{name:/Plan the launch/})).toBeVisible();
@@ -70,7 +71,7 @@ test('an Administrator makes, renames, exports, imports and deletes a board, eac
  await boards(page).getByLabel('Board name').fill('Launch again');
  await boards(page).getByLabel('Board address').fill('launch');
  await boards(page).getByRole('button',{name:'Make board'}).click();
- await expect(boards(page).getByText('That address is already taken by a board. Choose another.')).toBeVisible();
+ await expect(boards(page).getByText('Another board has that address. Choose another.')).toBeVisible();
  await boards(page).getByLabel('Board name').fill('Product launch');
  await boards(page).getByLabel('Board address').fill('product-launch');
  await boards(page).getByRole('button',{name:'Make board'}).click();
@@ -89,7 +90,7 @@ test('an Administrator makes, renames, exports, imports and deletes a board, eac
  expect(archive).toBeTruthy();
  // Delete it once the one question says what goes with it.
  await boards(page).getByRole('button',{name:'Delete “Launch plan”'}).click();
- await expect(boards(page).getByText('“Launch plan” and every task on it leave for good: their comments, files and runs go with them.')).toBeVisible();
+ await expect(boards(page).getByText('Every task on it, with its comments, files and runs, is deleted too.')).toBeVisible();
  await boards(page).getByRole('button',{name:'Delete for good'}).click();
  await expect(boards(page).getByRole('button',{name:/^Launch plan/})).toHaveCount(0);
  // Bring the file back as a new board; its Tasks and their names return with it.
