@@ -224,3 +224,16 @@ test('a removed Member\'s New task sends nothing and names no Agent until a read
  await expect.poll(() => sent.length).toBe(1);
  expect(sent[0]).toMatchObject({ line: 'sales', assignee: 'agent:a-1' });
 });
+
+// #4468: an open board follows a changed Role in place (#4402), so what a Viewer is not offered goes with the Role.
+test('a New task left open goes when its person is lowered to Viewer, and the board stays', async () => {
+ const { t } = i18n();
+ const as = (writer: boolean) => <LooksProvider looks={{ agents: {}, removed: {} }}><main className="content"><Board company={company} name="Agents Test" slug="agents-test" writer={writer} me="p-1"/></main></LooksProvider>;
+ const screen = await render(as(true));
+ await expect.element(page.getByText('Excel course ad')).toBeVisible();
+ await page.getByRole('button', { name: t('newCard') }).first().click();
+ await expect.element(page.getByRole('dialog')).toBeVisible();
+ await screen.rerender(as(false));
+ await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+ await expect.element(page.getByText('Excel course ad')).toBeVisible();
+});

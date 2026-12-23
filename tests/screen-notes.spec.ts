@@ -1,13 +1,15 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { signIn, openMore } from './sign-in';
+import { boxOf } from './box-of';
+import { pageRequests } from './page-quiet';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { createClient } from '@supabase/supabase-js';
 import { lane, workdirOf } from './lane.mjs';
 import { keepScreenNotePictures } from '../lib/screen-note-pictures.mjs';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 // #4104 (spec #4103, ADR 0077): Screen notes, whole in the browser. A Member leaves many notes in a row on any screen,
 // pointing at anything, typing or recording what is wrong; the notes of one session are kept across reloads and screens,
@@ -231,7 +233,7 @@ test('the button and shortcut work over the page, the Plan board, Lead\'s dock a
  const planFrame = page.frameLocator('iframe');
  await expect(planFrame.locator('.board-head')).toBeVisible();
  await start(page);
- const head = (await planFrame.locator('.board-head').boundingBox())!;
+ const head = await boxOf(page, '.board-head', 'iframe');
  await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
  await expect(page.locator('.sn-hot')).toBeVisible();
  await page.mouse.click(head.x + head.width / 2, head.y + head.height / 2);
@@ -253,7 +255,7 @@ test('the button and shortcut work over the page, the Plan board, Lead\'s dock a
  await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Paused');
  await page.keyboard.press('Control+Period');
  await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Pick a spot');
- const composer = (await dock.locator('.composer').boundingBox())!;
+ const composer = await boxOf(page, '.composer', 'iframe.dock-frame');
  await page.mouse.click(composer.x + composer.width / 2, composer.y + composer.height / 2);
  await expect(page.locator('.sn-box')).toBeVisible();
  await expect(page.locator('.sn-box .sn-what')).not.toBeEmpty();
@@ -487,14 +489,17 @@ test.describe('on a phone', () => {
  // does on a computer. A real touch at the middle of the part, not a mouse press: the browser's own touch events are what
  // the layer has to keep from the page.
  type Saved = { words: string; picture: string | null; picked: { kind: string; name: string; role: string | null; markup: string | null; box: { left: number; top: number; width: number; height: number } } };
- const middle = async (part: Locator) => {
-  await expect(part).toBeVisible();
-  const box = (await part.boundingBox())!;
+ /** A part of the page, or of the page in `frame`, by its selector: the board draws its cards again whenever it likes, so
+  * where a part is is found and measured in one task of the page's (#4422). */
+ type Part = { selector: string; frame?: string };
+ const middle = async (page: Page, { selector, frame }: Part) => {
+  await expect((frame ? page.frameLocator(frame) : page).locator(selector)).toBeVisible();
+  const box = await boxOf(page, selector, frame);
   return { box, x: box.x + box.width / 2, y: box.y + box.height / 2 };
  };
  /** One finger on the middle of `part`, its note saved, and what the note holds of it. */
- const noteOn = async (page: Page, part: Locator, name: string, words: string) => {
-  const at = await middle(part);
+ const noteOn = async (page: Page, part: Part, name: string, words: string) => {
+  const at = await middle(page, part);
   await page.touchscreen.tap(at.x, at.y);
   await expect(page.locator('.sn-box .sn-what')).toHaveText(name);
   await page.locator('.sn-box textarea').fill(words);
@@ -519,21 +524,22 @@ test.describe('on a phone', () => {
   // The keyboard passes over the closed drawer: it starts at the first part that is seen.
   await page.keyboard.press('Tab');
   await expect(page.locator('.sn-hot span')).toContainText('Open menu');
-  const heading = await noteOn(page, page.locator('.main-h'), 'LeadMain', 'The heading');
+  const heading = await noteOn(page, { selector: '.main-h' }, 'LeadMain', 'The heading');
   expect(heading.role).toBe('heading');
   expect(heading.markup).toMatch(/^<h2/);
   const here = page.url();
   const composer = page.locator('.composer__input');
   await expect(composer).toHaveValue('');
-  const suggestion = page.locator('.try-one__btn');
-  const name = (await suggestion.innerText()).trim().replace(/\s+/g, ' ');
+  const suggestion = { selector: '.try-one__btn' };
+  const name = (await page.locator(suggestion.selector).innerText()).trim().replace(/\s+/g, ' ');
   const button = await noteOn(page, suggestion, name, 'A button in the page');
   expect(button.role).toBe('button');
   expect(button.markup).toMatch(/^<button/);
   // An icon alone: the button is picked, not its drawing.
-  const search = await noteOn(page, page.locator('.m-top').getByRole('button', { name: 'Search' }), 'Search', 'A button in the top bar');
+  const searchButton = { selector: '.m-top button[aria-label="Search"]' };
+  const search = await noteOn(page, searchButton, 'Search', 'A button in the top bar');
   expect(search.role).toBe('button');
-  const more = await noteOn(page, page.locator('#tab-more'), 'More sections', 'A button in the tab bar');
+  const more = await noteOn(page, { selector: '#tab-more' }, 'More sections', 'A button in the tab bar');
   expect(more.role).toBe('button');
   // Nothing pressed did what it does: no words in the box, no search, no menu, no other page.
   await expect(composer).toHaveValue('');
@@ -541,13 +547,13 @@ test.describe('on a phone', () => {
   await expect(page.locator('.shell-tabbar [role="menu"]')).toHaveCount(0);
   expect(page.url()).toBe(here);
   // Nor does a tap beside the open box: the note being written stays, with its words.
-  const link = await middle(page.locator('.m-top').getByRole('button', { name: 'Search' }));
+  const link = await middle(page, searchButton);
   await page.touchscreen.tap(link.x, link.y);
   await page.locator('.sn-box textarea').fill('Half a note');
   await page.touchscreen.tap(link.x, link.y);
   await expect(page.locator('.sn-box textarea')).toHaveValue('Half a note');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
-  const menu = await middle(page.locator('.mobile-menu'));
+  const menu = await middle(page, { selector: '.mobile-menu' });
   await page.touchscreen.tap(menu.x, menu.y);
   await expect(page.locator('.sn-box textarea')).toHaveValue('Half a note');
   await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
@@ -578,11 +584,19 @@ test.describe('on a phone', () => {
   await laneRunAsync(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values ('${board}','${company}','Phone notes board','20000000-0000-0000-0000-000000000001',1);
    insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values ('${list}','${company}','${board}','Ideas',1,'20000000-0000-0000-0000-000000000001');
    insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values (gen_random_uuid(),'${company}','${board}','${list}','Point at this card',1,1,'20000000-0000-0000-0000-000000000001');`);
+  // An Administrator's board draws its cards a second time once their acts on it are read, after it says it has settled:
+  // the card is picked once that is drawn, never one about to leave the page (#4422, #4484).
+  const ofActs = (url: URL) => url.pathname.endsWith(`/api/boards/${board}/acts`);
+  const acts = await pageRequests(page, ofActs);
+  const asked = page.waitForRequest(request => ofActs(new URL(request.url())));
   await signIn(page, 'omar@example.com', `/c/rs-learning/plan/b/${board}`);
   await layerShown(page);
-  const inner = page.frameLocator('iframe[name="gw-plan"]');
-  const card = inner.locator('.card', { hasText: 'Point at this card' }).locator('.card-name');
-  await expect(card).toBeVisible();
+  // The board's one card.
+  const card = { selector: '.card .card-name', frame: 'iframe[name="gw-plan"]' };
+  const inner = page.frameLocator(card.frame);
+  await asked;
+  await acts.quiet('the person\'s acts on the board');
+  await expect(inner.locator(card.selector)).toHaveText('Point at this card');
   await start(page);
   const picked = await noteOn(page, card, 'Point at this card', 'A card on a phone');
   expect(picked.role).toBe('part');

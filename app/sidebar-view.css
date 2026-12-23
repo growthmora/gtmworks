@@ -47,7 +47,7 @@
 .gw.modal.sbc-dlg .sbc-note { flex: 1 0 100%; padding-inline-start: 50px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw.modal.sbc-dlg .sbc-moves { display: inline-flex; gap: 2px; }
 .gw.modal.sbc-dlg .sbc-moves .ibtn:disabled { opacity: .35; cursor: default; }
-.gw.modal.sbc-dlg .modal__foot { display: flex; align-items: center; gap: 8px; }
+.gw.modal.sbc-dlg .modal__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 @media (hover: hover) {
   .gw :is(.sb-fold, .sb-viewbtn):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
   .gw .sb-filtered:hover { background: var(--gw-bg-active); color: var(--gw-text-1); }

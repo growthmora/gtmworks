@@ -1,0 +1,5 @@
+{
+ "issue": 4324,
+ "date": "2026-12-23",
+ "en": { "title": "A message waiting for a limit is sent only if you may still send it", "body": "When a provider’s limit ends a message, it is sent again at the reset only if the person who wrote it may still write in that chat; undoing an archive from inside a chat or from All conversations brings your pin back; and on a phone, Undo is within the keyboard’s and the screen reader’s reach while the menu is open." }
+}

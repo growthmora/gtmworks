@@ -272,7 +272,6 @@ function CustomizeSidebar({close}:{close:()=>void}) {
    </div>
    <footer className="modal__foot">
     <button type="button" className="btn btn--secondary" onClick={()=>{ reset(); }}><ShellIcon name="restore"/>{t('sbViewReset')}</button>
-    <span className="od-fill"/>
     <button type="button" className="btn btn--primary" autoFocus onClick={()=>box.current?.close()}>{t('sbViewDone')}</button>
    </footer>
   </div>
