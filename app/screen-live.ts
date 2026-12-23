@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { movedCode } from '@/lib/holding.mjs';
 
 // The live stream of an Agent's Screen in its large view (#713, ADR 0060): one WebSocket to gtmworks's own
 // /api/display/ws (lib/screen-stream.mjs), open while the view is open on an awake Screen. Its binary frames are the
@@ -31,6 +32,7 @@ class StreamChannel {
   deliver(data: ArrayBuffer) { if (this.readyState === 'open') this.onmessage?.({ data }); else if (this.readyState === 'connecting') this.early.push(data); }
 }
 
+// `movedCode`: another process of gtmworks's server carries the Screen from here on (#4494), and its socket is opened at once.
 const retryMs = 2000;
 export function useScreenLive({ company, agent, on, target, onStale }: { company: string, agent: string, on: boolean, target: React.RefObject<HTMLDivElement | null>, onStale: () => void }, events: Events) {
   const [control, setControl] = useState<Control>('agent');
@@ -97,12 +99,12 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
         const held = mine.current || regaining.current; mine.current = false; regaining.current = false;
         // A socket that dropped on its own while in control: the view still reads as theirs until the next socket says
         // whether it is (#752).
-        if (held && event.code !== 4001 && event.code !== 4404 && event.code !== 4401) { regaining.current = true; retry = setTimeout(connect, retryMs); return; }
+        if (held && event.code !== 4001 && event.code !== 4404 && event.code !== 4401) { regaining.current = true; retry = setTimeout(connect, event.code === movedCode ? 0 : retryMs); return; }
         setControl('agent'); setBy('');
         if (held) handlers.current.lost('other');
         if (event.code === 4001 || event.code === 4404) { onStale(); return; }
         if (event.code === 4401) onStale();
-        retry = setTimeout(connect, retryMs);
+        retry = setTimeout(connect, event.code === movedCode ? 0 : retryMs);
       });
     };
     connect();

@@ -4669,7 +4669,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    ws.on('message',async raw=>{
     let call; try { call=JSON.parse(String(raw)); } catch { return; }
     // The client's answer to one of the Engine's own requests (an approval, a clarify; #1462).
-    if(chat.answered(call)) return;
+    if(chat.answered(call,ws)) return;
     const params=call?.params&&typeof call.params==='object'?call.params:{};
     settings.screenCalls.push({method:call.method,params,token:url.searchParams.get('token')});
     const ok=result=>ws.send(JSON.stringify({jsonrpc:'2.0',id:call.id,result}));

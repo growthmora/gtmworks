@@ -374,6 +374,8 @@ const SPEC_NAMES = {
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.
   'lib/engine/turns': 'conversation',
   'lib/engine/sessions.mjs': 'conversation',
+  // Which web process holds the running work, which only a takeover drives (#4494).
+  'lib/holding': 'takeover',
 };
 
 const wordsOf = name => name.replace(/\.(?:d\.mts|tsx?|mjs|css|json|py|spec\.ts)$/, '').split(/[/.-]/).filter(Boolean);

@@ -15,6 +15,7 @@ import { connectionsTool, noteToolSignIns } from '@/lib/company-apps.mjs';
 import { adoptAgentActs, agentRemovalTool, madeAgentTool, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { withBeat } from '@/lib/live-beat.mjs';
+import { untilMoved, type LiveMoved } from '@/lib/holding.mjs';
 import { sessionEnded } from '@/lib/cookie-session.mjs';
 import { whileAllowed } from '@/lib/team-chat-live.mjs';
 import { readableConversation } from '@/lib/conversation-access';
@@ -34,10 +35,11 @@ import { conversationWriterAt } from '@/lib/conversation-writers.mjs';
 // then `{end:'none'}`.
 // Both streams write `{beat:true}` after every 20 s with nothing else written (#2512): the install's gateway ends a read that
 // stays silent for 60 s, and a Turn can be silent longer; the page skips the line (lib/live-beat.mjs).
+// `{moved:true}` ends either stream when another web process holds the Turns from here on (#4494): the page reads again.
 type LiveBeat=import('@/lib/live-beat.mjs').LiveBeat;
 type LiveSubagents={relay:import('@/lib/engine/turns.mjs').SubagentView[]};
 type LiveShelf=import('@/lib/engine/turns.mjs').LiveShelf;
-type Line=LiveBeat|LiveShelf|LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveSubagents;
+type Line=LiveBeat|LiveMoved|LiveShelf|LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveSubagents;
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 // no-transform: the server's compression would hold the lines back until enough of them came.
@@ -131,15 +133,17 @@ function subagentStream(request:NextRequest,conversation:string,still:()=>Promis
  const ended=new AbortController();
  request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
  let refused=false;
- const views=whileAllowed(withBeat(followSubagents(conversation,ended.signal)),still,{refused:()=>{ refused=true; ended.abort(); }})[Symbol.asyncIterator]();
+ const views=untilMoved(whileAllowed(withBeat(followSubagents(conversation,ended.signal)),still,{refused:()=>{ refused=true; ended.abort(); }}));
+ let moved=false;
  return new Response(new ReadableStream({
   async pull(controller) {
    try {
     const next=await views.next();
     // A reader let go is told nothing of the sub-agents, who may work on: the page asks again and hears why.
-    if(next.done&&refused) { controller.close(); return; }
+    if(next.done&&(refused||moved)) { controller.close(); return; }
     if(next.done) { controller.enqueue(line({end:'none'})); controller.close(); return; }
-    controller.enqueue('beat' in next.value?line(next.value):line({relay:next.value}));
+    if('moved' in next.value) { moved=true; ended.abort(); }
+    controller.enqueue('beat' in next.value||'moved' in next.value?line(next.value):line({relay:next.value}));
    } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }
   },
   async cancel() { ended.abort(); await views.return?.(undefined); },
@@ -179,7 +183,7 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
  // when it changed since the page's last shelf read (`shelf`, its seen number).
  const since=request.nextUrl.searchParams.get('shelf');
  const shelfSince=since!==null&&/^\d{1,9}$/.test(since)?Number(since):undefined;
- const turn=whileAllowed(withBeat(withShelf(turnLines(conversation,ended.signal,may,{mine,sends:true}),conversation,ended.signal,shelfSince)),still,{refused:()=>ended.abort()})[Symbol.asyncIterator]();
+ const turn=untilMoved(whileAllowed(withBeat(withShelf(turnLines(conversation,ended.signal,may,{mine,sends:true}),conversation,ended.signal,shelfSince)),still,{refused:()=>ended.abort()}));
  let doneCalls=0; let doneSignIns=0;
  return new Response(new ReadableStream({
   async pull(controller) {
@@ -187,7 +191,8 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
     const next=await turn.next();
     if(next.done) { controller.close(); return; }
     const value=next.value;
-    if('beat' in value||'shelf' in value) { controller.enqueue(line(value)); return; }
+    if('moved' in value) ended.abort();
+    if('beat' in value||'shelf' in value||'moved' in value) { controller.enqueue(line(value)); return; }
     if('end' in value&&(value.end==='ended'||value.end==='none'&&endedHere)) await kept(controller,'row' in value&&typeof value.row==='number'?value.row:undefined);
     if('steps' in value&&hooks) {
      const done=value.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;

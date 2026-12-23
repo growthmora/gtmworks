@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import { movedCode } from '@/lib/holding.mjs';
 
 // The board's live changes in the browser (#840, spec #831): one WebSocket to gtmworks's own /api/board/events
 // (lib/board-stream.mjs) for each Company's chosen board while anything on the page follows it, the board and an open
@@ -34,7 +35,11 @@ function connect(company: string, board: string, channel: Channel) {
   });
   socket.addEventListener('close', event => {
     if (channel.socket !== socket) return;
-    channel.socket = null; told(false);
+    channel.socket = null;
+    // Another process of gtmworks's server follows the board from here on (#4494): the socket is opened there at once, and
+    // the board is still live meanwhile.
+    if (event.code === movedCode && channel.live && channel.followers.size) { connect(company, board, channel); return; }
+    told(false);
     if (!channel.followers.size) return;
     if (event.code === closed.notFound) { everyone(null); return; }
     if (event.code === closed.signedOut) everyone(null);

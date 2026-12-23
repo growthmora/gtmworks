@@ -3,6 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { agentEngine, askedTurn, followTurns, openTurn, turnEvents } from './engine/handle.mjs';
+import { onlyWaits } from './holding-wait.mjs';
 import { turnLines, type LiveAsking } from './conversation-live.mjs';
 import { conversationMessagesPage, readConversationFile } from './conversation-messages';
 import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from './conversation-steer';
@@ -262,7 +263,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
    seconds:z.number().int().min(1).max(longestWait).optional().describe(`How long to wait, at most ${longestWait} seconds; ${defaultWait} when absent.`),
   },
  },async({conversation,seconds})=>{
-  const done=await wait(caller,conversation,Math.min(seconds??defaultWait,longestWait));
+  const done=await onlyWaits(wait(caller,conversation,Math.min(seconds??defaultWait,longestWait)));
   return 'state' in done?text(done):failure(done.error);
  });
  server.registerTool('steer_turn',{
