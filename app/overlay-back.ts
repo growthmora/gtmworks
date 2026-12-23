@@ -17,35 +17,44 @@ const depthNow=()=>Number((history.state as Record<string,unknown>|null)?.[mark]
 // entry back, never a resize (a back() then would undo the person's next page). `close` closes down to a depth (stable
 // across renders). The answer, `leave`, is called as it closes for a new page.
 export function useOverlayBack(depth:number,narrow:boolean,close:(depth:number)=>void) {
- // `held`: the entries taken. `going`: the depth a Back of our own is on its way to; closing further meanwhile moves only it,
- // and the landing goes on from there.
- const held=useRef(0); const going=useRef<number|null>(null); const leaving=useRef(false); const pathname=usePathname();
+ // `held`: the entries taken; `wanted`: the depth open now. `going`: the depth a Back of our own is on its way to: closing
+ // further meanwhile moves only it, and the landing goes on from there; opening again waits for the landing to take its entry.
+ const held=useRef(0); const wanted=useRef(0); const going=useRef<number|null>(null); const leaving=useRef(false); const pathname=usePathname();
+ const take=useCallback(()=>{
+  const push=(at:number)=>history.pushState({...(history.state as object|null),[mark]:at},'');
+  for(let at=held.current+1;at<=wanted.current;at++) push(at);
+  // Screen notes stay open as the person goes on to another page (#4399): that page's entry is new and takes a mark too.
+  if(depthNow()<wanted.current) push(wanted.current);
+  held.current=wanted.current;
+ },[]);
  useEffect(()=>{
   if(depth>=held.current) {
    if(!depth||!narrow) return;
-   const take=(at:number)=>{ history.pushState({...(history.state as object|null),[mark]:at},''); going.current=null; };
-   for(let at=held.current+1;at<=depth;at++) take(at);
-   // Screen notes stay open as the person goes on to another page (#4399): that page's entry is new and takes a mark too.
-   if(depthNow()<depth) take(depth);
-   held.current=depth;
+   wanted.current=depth;
+   if(going.current===null) take();
    return;
   }
-  const given=held.current-depth; held.current=depth;
+  const given=held.current-depth; held.current=depth; wanted.current=depth;
   const away=leaving.current; leaving.current=false;
   if(away||!depthNow()) return;
   const onWay=going.current!==null; going.current=depth;
   if(!onWay) history.go(-given);
- },[depth,narrow,pathname]);
+ },[depth,narrow,pathname,take]);
  useEffect(()=>{
   const back=()=>{
    const at=depthNow();
-   if(going.current!==null) { if(at<=going.current) going.current=null; else history.back(); return; }
-   if(at<held.current) { held.current=at; close(at); return; }
+   if(going.current!==null) {
+    if(at>going.current) { history.back(); return; }
+    going.current=null;
+    if(wanted.current>held.current) take();
+    return;
+   }
+   if(at<held.current) { held.current=at; wanted.current=at; close(at); return; }
    // An overlay's entry left under a page the person went on to: Back passes over it.
    if(at>held.current) history.back();
   };
   window.addEventListener('popstate',back);
   return ()=>window.removeEventListener('popstate',back);
- },[close]);
+ },[close,take]);
  return useCallback(()=>{ leaving.current=held.current>0; },[]);
 }

@@ -38,7 +38,7 @@ const chats = (): Chat[] => [
  { id: 'news', title: 'Pricing page', at: ago(8), agent: 'ag-1', unread: true, last: 'Five headlines are ready.' },
  { id: 'hers', title: 'Mona plan', at: ago(5), agent: 'ag-1', owner: 'p-2', ownerName: 'Mona' },
 ];
-const tree = () => <div className="gw"><button type="button">Before</button><SidebarViewProvider company="co-1" person="p-1" admin initial={{ known: true, view: { conversations: { everyone: true } }, revision: 1 }} agents={[{ id: 'ag-1', name: 'Growth Manager' }]} drawn={['conversations']}>
+const tree = () => <div className="gw"><SidebarViewProvider company="co-1" person="p-1" admin initial={{ known: true, view: { conversations: { everyone: true } }, revision: 1 }} agents={[{ id: 'ag-1', name: 'Growth Manager' }]} drawn={['conversations']}>
  <aside className="sidebar" style={{ width: 300, height: 400, overflow: 'auto' }}><RecentChats person="p-1" slug="rs" company="co-1" chats={list} lead="Lead" admin people={[{ id: 'p-2', name: 'Mona', photo: null }]}/></aside><ToastHost/>
 </SidebarViewProvider></div>;
 const show = () => render(tree());
@@ -181,8 +181,8 @@ test('the card opens once the pointer has rested 400 ms, at once on the next row
 
 test('by the keyboard the card shows for the row in focus, whose words a screen reader is given once', async () => {
  const screen = await show();
- (screen.getByRole('button', { name: 'Before' }).element() as HTMLElement).focus();
- for (let step = 0; step < 20 && document.activeElement !== link('asks'); step++) await userEvent.keyboard('{Tab}');
+ (screen.getByRole('button', { name: 'Waiting on you 1' }).element() as HTMLElement).focus();
+ await userEvent.keyboard('{Tab}');
  await expect.poll(() => card()?.querySelector('.thread-facts__t')?.textContent).toBe(list[0].title);
  // The row's own words are its title, its Agent and how it stands; the card adds the last words alone.
  await expect.element(page.elementLocator(link('asks'))).toHaveAccessibleName(/^Three ad angles for the June offer, with a second line for the landing page ?, Growth Manager ?, Waiting on you, 12m$/);

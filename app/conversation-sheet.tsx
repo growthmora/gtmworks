@@ -15,6 +15,9 @@ export function RowSheet({sheet,setSheet,label,items,onOpen,facts}:{sheet:string
  const {t}=useI18n(); const id=useId(); const open=sheet===id;
  const {box,button,toggle}=useMoreMenu({area:'.thread-row',instead:()=>setSheet(id)});
  const dialog=useRef<HTMLDialogElement>(null); const picked=useRef<MoreMenuItem|null>(null);
+ // Where the press now on it began: above it, which closes it, or in it. The lift of the long press that opened it began on the
+ // row, and presses nothing here.
+ const began=useRef<'above'|'in'|null>(null);
  // The list holds still under it, as under a row's menu.
  const tell=useRef(onOpen); useEffect(()=>{ tell.current=onOpen; });
  useLayoutEffect(()=>{
@@ -37,9 +40,10 @@ export function RowSheet({sheet,setSheet,label,items,onOpen,facts}:{sheet:string
  return <div ref={box} className="more-menu thread-menu">
   <button ref={button} type="button" className="thread-more" aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}><ShellIcon name="dots"/></button>
   {open&&createPortal(<div className="gw" style={{display:'contents'}}><dialog ref={dialog} className="thread-sheet" aria-labelledby={`${id}-title`} onClose={close}
-    onClick={event=>{ if(event.target===event.currentTarget&&event.clientY<event.currentTarget.getBoundingClientRect().top) close(); }}>
+    onPointerDownCapture={event=>{ began.current=event.target===event.currentTarget&&event.clientY<event.currentTarget.getBoundingClientRect().top?'above':'in'; }}
+    onClickCapture={event=>{ const from=began.current; began.current=null; if(!from&&event.detail) { event.preventDefault(); event.stopPropagation(); } else if(from==='above'&&event.target===event.currentTarget) close(); }}>
    <div className="thread-sheet__head">{facts(id)}<button type="button" className="ibtn" aria-label={t('close')} onClick={close}><ShellIcon name="x"/></button></div>
-   <div className="thread-sheet__list">{first.map(item=><MoreMenuItems key={item.key} plain items={[{...item,run:()=>{ picked.current=item; }}]} close={close}/>)}</div>
+   <div className="thread-sheet__list"><MoreMenuItems plain items={first} close={close} choose={item=>{ picked.current=item; }}/></div>
   </dialog></div>,document.body)}
  </div>;
 }

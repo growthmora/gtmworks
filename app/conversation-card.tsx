@@ -26,7 +26,8 @@ type Shown={of:string,row:HTMLElement,keyed:boolean};
 // The pointer rests this long before the first card; the next row's comes at once while one shows or has only just left.
 const restFor=400, warmFor=300;
 // One card for the whole panel, whichever of its lists the row is in: the close of the one that shows.
-let showing:(()=>void)|null=null; let leftAt=-Infinity; let resting:ReturnType<typeof setTimeout>|undefined;
+// `cold`: it was closed by a press, a scroll or Escape, so the next one waits its whole time.
+let showing:(()=>void)|null=null; let leftAt=-Infinity; let cold=false; let resting:ReturnType<typeof setTimeout>|undefined;
 const wide=()=>window.matchMedia('(min-width: 768px)').matches;
 const rowOf=(element:HTMLElement)=>element.closest<HTMLElement>('.thread-row');
 // The pointer or the focus went to another part of the same row.
@@ -48,7 +49,7 @@ export function useRowCard(held:boolean) {
   },
   onPointerLeave:event=>{ if(!within(event)) close(); },
   // A press goes on to what it opens: the card is out of its way until the pointer comes back.
-  onPointerDown:close,
+  onPointerDown:()=>{ cold=true; close(); },
   onFocus:event=>{ const row=rowOf(event.currentTarget); if(row&&wide()&&!within(event)&&event.target.matches(':focus-visible')) open({of,row,keyed:true}); },
   onBlur:event=>{ if(!within(event)) close(); },
  });
@@ -67,13 +68,13 @@ export function RowCard({chat,agent,person,now,id,row,keyed,close}:{chat:Chat,ag
  },[row]);
  useLayoutEffect(place);
  useEffect(()=>{ if(!row.isConnected) close(); });
- useEffect(()=>{ showing=close; return ()=>{ if(showing===close) showing=null; leftAt=performance.now(); }; },[close]);
+ useEffect(()=>{ showing=close; cold=false; return ()=>{ if(showing===close) showing=null; leftAt=cold?-Infinity:performance.now(); cold=false; }; },[close]);
  useEffect(()=>{
   const since=performance.now();
-  const key=(event:KeyboardEvent)=>{ if(event.key==='Escape') close(); };
+  const key=(event:KeyboardEvent)=>{ if(event.key==='Escape') { cold=true; close(); } };
   const scroll=(event:Event)=>{
    if(!(event.target instanceof Node)||!event.target.contains(row)) return;
-   if(keyed&&performance.now()-since<warmFor) place(); else close();
+   if(keyed&&performance.now()-since<warmFor) place(); else { cold=true; close(); }
   };
   document.addEventListener('keydown',key,true); window.addEventListener('scroll',scroll,true); window.addEventListener('resize',close);
   return ()=>{ document.removeEventListener('keydown',key,true); window.removeEventListener('scroll',scroll,true); window.removeEventListener('resize',close); };

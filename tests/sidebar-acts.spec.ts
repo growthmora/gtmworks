@@ -106,7 +106,7 @@ test('Undo after Snooze brings an unread row back to its place in Finished, also
 
 test('resting on a row opens the whole of it beside the panel, from the list\'s own read, and leaving, Escape and scrolling close it',async({page})=>{
  await open(page);
- const asked:string[]=[]; page.on('request',request=>{ const path=new URL(request.url()).pathname; if(path!=='/api/sidebar'&&/^\/(api|c)\//.test(path)) asked.push(path); });
+ const asked:string[]=[]; page.on('request',request=>{ const path=new URL(request.url()).pathname; if(/^\/api\/(?!sidebar$)/.test(path)) asked.push(path); });
  const focused=()=>page.evaluate(()=>document.activeElement?.outerHTML.slice(0,80));
  const before=await focused(); asked.length=0;
  await row(page,long).hover();
@@ -118,7 +118,7 @@ test('resting on a row opens the whole of it beside the panel, from the list\'s 
  const [panel,box]=[(await page.locator('#sidebar').boundingBox())!,(await card(page).boundingBox())!];
  expect(box.x,'beside the panel').toBeGreaterThanOrEqual(panel.x+panel.width);
  expect(await focused(),'the focus stays').toBe(before);
- expect(asked.filter(path=>/conversation|session/.test(path)),'no read of its own').toEqual([]);
+ expect(asked.filter(path=>/conversation|session|word/.test(path)),'no read of its own').toEqual([]);
  await shot(page,'card');
  // The next row's takes its place, and Escape closes it with the pointer still there.
  await row(page,'Spring plan').hover();
@@ -184,6 +184,11 @@ test('on a phone the row\'s button opens a sheet with the same facts and acts, 4
  expect(Math.min(...await sizes(acts))).toBeGreaterThanOrEqual(44);
  await expect(page.locator('.sidebar.is-open')).toHaveCount(0);
  await shot(page,'sheet');
+ // A press above it closes it too.
+ await page.mouse.click(195,20);
+ await expect(sheet(page)).toHaveCount(0);
+ await more(long).click();
+ await expect(opened).toBeVisible();
  // The phone's Back closes the sheet to the list it came from, with the focus on its button.
  await page.goBack();
  await expect(sheet(page)).toHaveCount(0);

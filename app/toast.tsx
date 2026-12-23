@@ -35,7 +35,10 @@ function liveRegion() {
 }
 function place() {
  const home=[...document.querySelectorAll('dialog[open]')].pop()??document.body;
- if(liveRegion().parentElement!==home) home.append(liveRegion());
+ if(liveRegion().parentElement===home) return;
+ home.append(liveRegion());
+ // Moved, it says nothing of the pointer or the focus it lost: its clock goes on until they come back to it.
+ if(on.size&&shown&&!shown.leaving) { on.clear(); startClock(shown.toast); }
 }
 
 // A new toast replaces the one showing and stops its clock, whichever step it is in. Its own clock starts once it is on
@@ -43,7 +46,7 @@ function place() {
 // (`opensPage`: a drop the board refuses opens the Card it is about) starts its clock once that page is shown, so a page
 // that takes longer to arrive than the toast's time still shows it there (#746).
 // A toast with an action stays while the pointer or the focus is on it (#4435), and has its whole time again once both
-// have left; one whose raiser gave it a time (what its action takes back is timed too) keeps to that time.
+// have left or its action is pressed; one whose raiser gave it a time (what its action takes back is timed too) keeps to that time.
 export const toastTime={plain:2800,action:6000};
 const on=new Set<'pointer'|'focus'>();
 export function toast(text:string,{icon='check',action,opensPage=false,time}:{icon?:ShellIconName,action?:ToastAction,opensPage?:boolean,time?:number}={}) {
@@ -95,6 +98,6 @@ export function ToastHost() {
  return createPortal(<div key={current.id} className={`toast${leaving?' is-leaving':''}`}
   {...(waits?{onPointerEnter:()=>come('pointer'),onPointerLeave:()=>gone('pointer'),onFocus:()=>come('focus'),onBlur:()=>gone('focus')}:{})}>
   <ShellIcon name={current.icon}/><span>{isolate(current.text,false)}</span>
-  {current.action&&<button type="button" className="toast__act" onClick={current.action.run}>{current.action.label}</button>}
+  {current.action&&<button type="button" className="toast__act" onClick={()=>{ if(waits) { on.clear(); startClock(current); } current.action?.run(); }}>{current.action.label}</button>}
  </div>,liveRegion());
 }

@@ -245,15 +245,15 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,ke
   list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
  };
  // The ⋯ button opens the menu under itself, or moves one opened at the pointer there.
- const toggle=()=>{ if(instead) { instead(); return; } if(open&&!at) { setOpen(false); return; } setAt(null); setOpens(was=>was+1); setOpen(true); };
+ const toggle=()=>{ if(other.current) { other.current(); return; } if(open&&!at) { setOpen(false); return; } setAt(null); setOpens(was=>was+1); setOpen(true); };
  const under=open&&!at;
  return {open,box,button,pop,close,keys,toggle,under,of};
 }
 
 /** The items of a "More" menu, as every menu of a row draws them: choosing one closes the menu, then runs it. `plain`: in a
- * sheet they are buttons of its dialog, not a menu's items. */
-export function MoreMenuItems({items,close,plain=false}:{items:MoreMenuItem[],close:()=>void,plain?:boolean}) {
- return <>{items.map(item=><Fragment key={item.key}>{item.apart&&<div className="menu__sep" role="separator"/>}<button type="button" className={`menu__item${item.danger?' is-danger':''}`} role={plain?undefined:'menuitem'} aria-disabled={item.off||undefined} onClick={()=>{ if(item.off) return; close(); item.run(); }}><ShellIcon name={item.icon}/><span className="menu__t">{item.note?<><span>{item.label}</span><span className="menu__d">{item.note}</span></>:item.label}</span></button></Fragment>)}</>;
+ * sheet they are buttons of its dialog, not a menu's items; `choose` takes the chosen one in place of running it. */
+export function MoreMenuItems({items,close,plain=false,choose=item=>item.run()}:{items:MoreMenuItem[],close:()=>void,plain?:boolean,choose?:(item:MoreMenuItem)=>void}) {
+ return <>{items.map(item=><Fragment key={item.key}>{item.apart&&<div className="menu__sep" role="separator"/>}<button type="button" className={`menu__item${item.danger?' is-danger':''}`} role={plain?undefined:'menuitem'} aria-disabled={item.off||undefined} onClick={()=>{ if(item.off) return; close(); choose(item); }}><ShellIcon name={item.icon}/><span className="menu__t">{item.note?<><span>{item.label}</span><span className="menu__d">{item.note}</span></>:item.label}</span></button></Fragment>)}</>;
 }
 
 // A "More" menu of a row or a sheet (design-reference-card: #cw-more, popHTML 'more'): the Card sheet's head (#670), a
