@@ -42,7 +42,7 @@ test('a delete whose answer was lost says it may be done and reads the page agai
  expect(said()).not.toContain('nothing changed');
  await expect.poll(() => router.refresh.mock.calls.length).toBe(1);
  await remove(screen, 'Ads for June');
- await expect.poll(said).toContain('Deleted');
+ await expect.poll(said).toContain('This conversation is no longer here.');
  expect(rows()).toEqual(['Ads for July']);
 });
 

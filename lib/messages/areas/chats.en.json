@@ -83,6 +83,7 @@
   "conversationDeleteKept": "This conversation is from an earlier version and can’t be deleted yet. Nothing was deleted.",
   "conversationDeleteEngineDown": "The Engine didn’t answer, so nothing was deleted. Try again.",
   "conversationDeleteHalf": "The Engine deleted the conversation, but it couldn’t be removed here. Delete it again.",
+  "conversationDeleteGone": "This conversation is no longer here.",
   "conversationDeleteUnknown": "No answer came, so the conversation may be deleted. The list shows it once you are back online.",
   "conversationArchiveUnknown": "No answer came, so it is not clear whether this was done. The list shows it once you are back online.",
   "conversationRenameUnknown": "No answer came, so it may be renamed already. Save again to be sure.",

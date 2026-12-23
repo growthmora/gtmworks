@@ -17,7 +17,8 @@ const refusals={busy:'conversationDeleteBusy',kept:'conversationDeleteKept',down
 // first, and Cancel, Escape or a press outside delete nothing. The Engine's session goes first and gtmworks's row after
 // it (lib/conversation-session-marks.ts): an answer that is not `done` says why and leaves it as it was. `deleted` runs
 // once it is gone, after the page's own server reads are asked again. An answer that never came says so (#4217): it may be gone, so
-// the page is read again; one another press or tab deleted already (`gone`) is deleted.
+// the page is read again; one the reader has no more (`gone`, deleted by an earlier press or another tab) leaves the page as a deleted
+// one does, said as what is known: it is no longer here.
 //
 // Exporting downloads the Engine's own export of the session as a file (app/c/[slug]/conversations/[id]/export); one the
 // Engine cannot give says so and downloads nothing.
@@ -29,7 +30,7 @@ export function useConversationDelete(company:string,slug:string,deleted?:(id:st
   if(!answer) { toast(t('conversationDeleteUnknown'),{icon:'alert'}); refreshOnceReached(()=>router.refresh()); return; }
   if(answer.state!=='done'&&answer.state!=='gone') { toast(t(refusals[answer.state]),{icon:'x'}); return; }
   router.refresh(); deleted?.(chat.id);
-  toast(t('conversationDeletedToast'),{icon:'check'});
+  toast(t(answer.state==='gone'?'conversationDeleteGone':'conversationDeletedToast'),{icon:'check'});
  };
  const exportChat=async(chat:Chat)=>{
   const response=await fetch(`/c/${encodeURIComponent(slug)}/conversations/${chat.id}/export`).catch(()=>null);
