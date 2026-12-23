@@ -63,6 +63,6 @@ export default function Waiting({company,slug,writer,me,items,people,message,unr
    board={onBoard} lines={every.lines??[]} columns={workflow.columns} manual={workflow.manual} cardHref={cardHref}
    fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,openBoard)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done,board:openBoard}):undefined} restore={writer?id=>archiving.restore([id],{board:openBoard}):undefined} onClose={closeCard}/>}
-  {archiving.confirm}
+  {writer&&archiving.confirm}
  </div></div>;
 }
