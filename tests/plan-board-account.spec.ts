@@ -138,14 +138,13 @@ const reviewer='20000000-0000-0000-0000-000000000003', multi='20000000-0000-0000
 const seededPassword='local-seed-password';
 const rsLearning='10000000-0000-0000-0000-000000000001';
 /** The Plan board's tables whose rows are a person's own (#2086), as the Add-on erases them (store/erase.mjs). */
-const ownTables=['person_settings','saved_searches','company_views','push_subscriptions','email_settings','board_emails','notifications',
+const ownTables=['person_settings','saved_searches','company_views','email_settings','board_emails','notifications',
  'board_stars','board_views','card_views','calendar_links','list_watchers','board_watchers','card_watchers','join_requests','copy_requests'] as const;
 /** A row of each of a person's own tables in RS Learning, about the board, list and card given. */
 const ownRows=(person:string,tag:string,{board,list,card,elsewhere}:{board:string,list:string,card:string,elsewhere:string})=>`
  insert into plan_board.person_settings(company_id,person_id) values ('${rsLearning}','${person}') on conflict do nothing;
  insert into plan_board.saved_searches(company_id,person_id,query,words) values ('${rsLearning}','${person}','is:open','Open ${tag}');
  insert into plan_board.company_views(company_id,person_id) values ('${rsLearning}','${person}') on conflict do nothing;
- insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ('${rsLearning}','${person}','https://push.example.com/${tag}','${'A'.repeat(87)}','${'A'.repeat(22)}','en');
  insert into plan_board.email_settings(company_id,person_id) values ('${rsLearning}','${person}') on conflict do nothing;
  insert into plan_board.board_emails(company_id,board_id,person_id,token) values ('${rsLearning}','${board}','${person}','${tag.padEnd(24,'a')}');
  insert into plan_board.board_stars(company_id,board_id,person_id) values ('${rsLearning}','${board}','${person}') on conflict do nothing;

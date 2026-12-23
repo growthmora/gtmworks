@@ -4,8 +4,8 @@ import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, v
 import { readdirSync, readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { planBoardServer } from '../addons/plan-board/app.mjs';
-import { browserKeys, encrypted, publicHost, pushAddress, pushKeys, pushRequest, pushSend } from '../addons/plan-board/push.mjs';
-import { fittedMessage, pushOut } from '../addons/plan-board/push-out.mjs';
+import { browserKeys, encrypted, fittedMessage, publicHost, pushAddress, pushKeys, pushRequest, pushSend } from '../addons/plan-board/push.mjs';
+import { pushOut } from '../addons/plan-board/push-out.mjs';
 import { noteQuote, noteSaid, noteSentences } from '../addons/plan-board/public/page/note-words.js';
 import { emailEventKinds, noteFilters, noteKinds } from '../addons/plan-board/store/notifications.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
@@ -207,7 +207,7 @@ function aWorker(me,{forgotten=true,deleted=Promise.resolve(),refusals=0,subscri
  const fetch=async(url,init={})=>{
   asked.push([init.method??'GET',String(url),init.credentials,init.body?JSON.parse(init.body):undefined,init.signal instanceof AbortSignal]);
   if(me instanceof Error) throw me;
-  if(String(url).endsWith('/api/me')) return me===null?answer(404,{}):answer(200,{person:me,company:'c1',role:'member'});
+  if(String(url).endsWith('/api/push')&&!init.method) return me===null?answer(404,{}):answer(200,{key:'the-key',person:me});
   if(init.method==='DELETE') { await deleted; if(forgotten) dropped.push('row'); return answer(200,{subscribed:false,forgotten}); }
   return answer(404,{});
  };
@@ -227,8 +227,8 @@ test('the service worker shows a pushed notification to the person it is for, si
  await worker.push(pushed);
  // A path that is not a card's or a board's opens the Plan board itself.
  await worker.push({...pushed,path:'https://elsewhere.example/'});
- // Who is signed in is asked of the Add-on through the gate, with the browser's own cookies.
- assert.deepEqual(worker.asked[0],['GET','https://gtm.example/c/rs-learning/plan/addon/api/me','same-origin',undefined,true]);
+ // Who is signed in is asked of gtmworks (#4439), with the browser's own cookies.
+ assert.deepEqual(worker.asked[0],['GET','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',undefined,true]);
  assert.deepEqual(worker.shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'en',dir:'auto',data:{url:`https://gtm.example/c/rs-learning/plan/c/${card.id}`}}});
  assert.equal(worker.shown[1].options.data.url,'https://gtm.example/c/rs-learning/plan/');
  assert.deepEqual(worker.dropped,[]);
@@ -238,6 +238,31 @@ test('the service worker shows a pushed notification to the person it is for, si
  await Promise.all(waits);
  assert.ok(closed);
  assert.deepEqual(worker.opened,[`https://gtm.example/c/rs-learning/plan/c/${card.id}`]);
+});
+
+test('an alert is shown as written to its Administrator alone, and opens the page of the Company that puts it right (#4439)',async()=>{
+ const alert={title:'Acme',body:'Signed out: ChatGPT',open:'/c/rs-learning/settings?section=models#md-providers',tag:'alert-1',lang:'en',for:sara,neutral:'An alert is waiting',
+  endpoint:'https://push.example.com/send/sent',made:'1700000000000001',mark:'the-mark'};
+ const page='https://gtm.example/c/rs-learning/settings?section=models#md-providers';
+ const worker=aWorker(sara);
+ await worker.push(alert);
+ assert.deepEqual(worker.shown,[{title:'Acme',options:{body:'Signed out: ChatGPT',tag:'alert-1',lang:'en',dir:'auto',data:{url:page}}}]);
+ const waits=[];
+ worker.listeners.notificationclick({notification:{close:()=>{},data:worker.shown[0].options.data},waitUntil:promise=>waits.push(promise)});
+ await Promise.all(waits);
+ assert.deepEqual(worker.opened,[page]);
+ // Signed out, or someone else: a line that says nothing of what stopped, opening the same page, where gtmworks asks who they are.
+ for(const me of [null,other]) {
+  const locked=aWorker(me);
+  await locked.push(alert);
+  assert.deepEqual(locked.shown,[{title:'An alert is waiting',options:{body:'',tag:'alert',lang:'en',dir:'auto',data:{url:page}}}]);
+ }
+ // An address outside the Company is never opened.
+ for(const open of ['https://elsewhere.example/','//elsewhere.example/','/c/another/settings','../../another/settings','javascript:alert(1)',7]) {
+  const strange=aWorker(sara);
+  await strange.push({...alert,open});
+  assert.equal(strange.shown[0].options.data.url,'https://gtm.example/c/rs-learning/plan/',String(open));
+ }
 });
 
 test('a browser given a new subscription by its push service has the Add-on send to the new one (#4372)',async()=>{
@@ -390,12 +415,8 @@ test('a person\'s page hears each of their notifications on its socket, and stop
  assert.match(page,/src="assets\/[0-9a-f]{16}\/built\/home\.js"/);
  assert.ok(modulesRun('home',false).includes('/page/notes-live.js'));
  assert.ok(!modulesRun('start',true).includes('/page/notes-live.js'));
- // Its service worker and the install's push key are served to a person through the gate; the key is the public half alone.
- const worker=await fetch(`http://127.0.0.1:${port}/sw.js`,{headers:gate()});
- assert.equal(worker.status,200);
- assert.match(worker.headers.get('content-type'),/^text\/javascript/);
- assert.deepEqual(await (await fetch(`http://127.0.0.1:${port}/api/push`,{headers:gate()})).json(),{key:pushKeys(key).publicKey});
- assert.equal((await fetch(`http://127.0.0.1:${port}/api/push`)).status,404);
+ // The browsers a person allowed are gtmworks's own answer (#4439, tests/push-devices.test.mjs), not the Add-on's.
+ for(const method of ['GET','PUT','DELETE']) assert.equal((await fetch(`http://127.0.0.1:${port}/api/push`,{method,headers:gate()})).status,404,method);
 });
 
 test('a comment quoted in a notification shows each person it mentions by name, as the comment does', () => {
