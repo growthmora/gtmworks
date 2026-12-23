@@ -102,6 +102,7 @@
   .au-main .btn, .pu-body .btn, .pu-page .btn, .rule .row button, .rule button.danger { height: var(--pb-row-touch); line-height: var(--pb-row-touch); }
   .au-explain { grid-template-columns: minmax(0, 1fr); }
   .au-main button, .pu-body .pu-name-btn { min-height: var(--pb-row-touch); }
+  .pu-body .pu-name-btn { min-width: var(--pb-row-touch); }
 }
 
 /* the question asked before a Power-Up the board uses is turned off (#3704) */
