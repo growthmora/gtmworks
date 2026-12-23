@@ -1,0 +1,8 @@
+{
+ "issue": 4450,
+ "date": "2026-12-23",
+ "en": {
+  "title": "An app you connect works in the chats already open",
+  "body": "Connect an app for an agent and it can use it from your next message, in its Team chat and in your own conversations with it. No need to start a new one."
+ }
+}
