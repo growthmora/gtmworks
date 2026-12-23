@@ -35,7 +35,7 @@
 .gw .sov { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); overflow: hidden; background: var(--gw-bg-pane); }
 .gw .sov > .sov__body { width: min(1240px, 100%); margin-inline: auto; height: 100%; }
 /* The no-company page's one account section (#2134): the Settings rows outside the frame's page. */
-.gw .sov.sov-inline { height: auto; display: block; }
+.gw .sov.sov-inline { height: auto; display: block; margin-top: var(--gw-fs-lg); background: none; }
 .gw .sov.sov-inline .no-company-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-r-sm); margin: 0 0 var(--gw-fs-lg); }
 .gw :is(.sov, .ag-page) .circle-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; border-radius: var(--gw-r-full);
@@ -190,7 +190,8 @@
 .gw :is(.sov, .ag-page) .ta .inv-sec { margin-top: var(--s5); }
 .gw :is(.sov, .ag-page) .inv-open { justify-self: start; --od-icon-size: 16px; }
 .gw :is(.sov, .ag-page) .inv-sec .dp-label { padding-inline-start: 0; }
-.gw :is(.sov, .ag-page) .ta-pending { justify-self: start; margin-top: 4px; height: 20px; --od-icon-size: 12px; color: var(--gw-text-2); }
+/* The heading over the Team table's rows that are no Members: the ended email invitations, the pending Invite links. */
+.gw :is(.sov, .ag-page) .ta-table tbody .ta-group th { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); }
 /* A pending Invite link (#951): its label, Role, maker and end, and Cancel at the row's end. */
 .gw :is(.sov, .ag-page) .ta-link { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .gw :is(.sov, .ag-page) .ta-link .ta-who { min-width: 0; }
@@ -205,8 +206,8 @@
 .gw :is(.sov, .ag-page) .table-wrap:has(> .ta-table) { container-type: inline-size; overflow-x: visible; }
 .gw :is(.sov, .ag-page) .ta-table, .gw :is(.sov, .ag-page) .ta-table tbody { display: block; min-width: 0; }
 .gw :is(.sov, .ag-page) .ta-table tbody tr:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); column-gap: var(--s5); padding: var(--s3) 0; border-bottom: 0.5px solid var(--gw-border-3); }
-.gw :is(.sov, .ag-page) .ta-table tbody tr:last-child { border-bottom: 0; }
-.gw :is(.sov, .ag-page) .ta-table tbody th[scope="row"] { grid-column: 1 / -1; min-width: 0; padding: 0; border: 0; white-space: normal; }
+.gw :is(.sov, .ag-page) .ta-table tbody:last-child tr:last-child { border-bottom: 0; }
+.gw :is(.sov, .ag-page) .ta-table tbody th { grid-column: 1 / -1; min-width: 0; padding: 0; border: 0; white-space: normal; }
 .gw :is(.sov, .ag-page) .ta-table tbody .ta-names { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .gw :is(.sov, .ag-page) .ta-table tbody .ta-names .ta-link { flex: 1 1 260px; min-width: 0; align-self: flex-start; }
 .gw :is(.sov, .ag-page) .ta-table tbody .ta-link > .ta-who { flex: 1 1 0; }

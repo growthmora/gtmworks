@@ -47,7 +47,7 @@ async function waitWired(page, timeout = 90000) {
 async function answerFirstRun(page) {
   const dialog = page.locator('.fr[role="dialog"]');
   if (!(await dialog.getByRole('heading', { name: 'Will you work alone or with a team?' }).waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false))) return;
-  const open = dialog.getByRole('button', { name: 'Open the workspace' });
+  const open = dialog.getByRole('button', { name: 'Skip' });
   await expect(async () => {
     await dialog.getByRole('radio', { name: 'With a team' }).check();
     await dialog.getByRole('button', { name: 'Continue' }).click();

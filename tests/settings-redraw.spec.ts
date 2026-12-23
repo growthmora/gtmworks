@@ -41,8 +41,8 @@ test('an Invite link made in Members at Settings\' address joins the pending lis
  await page.locator('#lnk-label').fill(label);
  await page.locator('#lnk-role').selectOption('viewer');
  await drawnWithoutReload(page,async()=>{
-  await overlay.getByRole('button',{name:'Make the link'}).click();
-  await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+  await overlay.getByRole('button',{name:'Make link'}).click();
+  await expect(overlay.getByRole('textbox',{name:`Invite link for ${label}`})).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
  });
  // The Members table, read again from the server, holds the pending link.
  await expect(overlay.getByRole('row',{name:new RegExp(`^${label} Viewer`)})).toBeVisible();
@@ -97,13 +97,13 @@ test('a save at Settings\' address moves nothing of the person\'s: the page, the
   expect(await markOf(page,'#lnk-label'),'the open form\'s field is the one drawn before the role save').toBe('label');
   await expect(page.locator('#lnk-label')).toHaveValue(label);
   await drawnWithoutReload(page,async()=>{
-   await overlay.getByRole('button',{name:'Make the link'}).click();
-   await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+   await overlay.getByRole('button',{name:'Make link'}).click();
+   await expect(overlay.getByRole('textbox',{name:`Invite link for ${label}`})).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
   },{settings:true});
   expect(await markOf(page,'.sov'),'the page is the one drawn before the make').toBe('moved-settings');
   expect(await markOf(page,'section[aria-labelledby="lnk-h"]'),'the Invite section is the one whose form was open').toBe('invite');
   await overlay.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
-  await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveCount(0);
+  await expect(overlay.getByRole('textbox',{name:`Invite link for ${label}`})).toHaveCount(0);
   await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=members$/);
  } finally {
   await laneRunAsync(`do $$ begin update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'; update public.members set role='contributor' where company_id='${company}' and person_id='${member}'; end $$;`);
@@ -121,12 +121,12 @@ test('an Invite link made in Members loaded at Settings\' address, before any mo
  await page.locator('#lnk-label').fill(label);
  await page.locator('#lnk-role').selectOption('viewer');
  await drawnWithoutReload(page,async()=>{
-  await overlay.getByRole('button',{name:'Make the link'}).click();
-  await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+  await overlay.getByRole('button',{name:'Make link'}).click();
+  await expect(overlay.getByRole('textbox',{name:`Invite link for ${label}`})).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
  });
  await expect(overlay.getByRole('row',{name:new RegExp(`^${label} Viewer`)})).toBeVisible();
  // The link made is still shown, once, with its form, after the table is read again.
- await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+ await expect(overlay.getByRole('textbox',{name:`Invite link for ${label}`})).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
  await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=members$/);
 });
 
@@ -163,7 +163,7 @@ test('a section seen before a change at Settings\' address is read afresh when r
   const label=`Seen ${Date.now()}`;
   await overlay.getByRole('button',{name:'Make an invite link'}).click();
   await page.locator('#lnk-label').fill(label);
-  await overlay.getByRole('button',{name:'Make the link'}).click();
+  await overlay.getByRole('button',{name:'Make link'}).click();
   await expect(overlay.getByRole('row',{name:new RegExp(`^${label} `)})).toBeVisible();
   // Meanwhile the Company is renamed elsewhere: the copy the router kept of Company is from before.
   await laneRunAsync(`update public.companies set name='${renamed}' where id='${company}'`);
