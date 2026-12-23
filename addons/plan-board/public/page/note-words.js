@@ -1,5 +1,5 @@
-// What a notification says (#1377), in its person's words: the line of the Plan board's bell, and a desktop notification's
-// title and text. Read by the page's bell (bell.js) and by the Add-on itself, which writes each desktop notification in
+// What a notification says (#1377), in its person's words: the line of gtmworks's bell, and a desktop notification's
+// title and text. Read by gtmworks's bell (app/plan-notes) and by the Add-on itself, which writes each desktop notification in
 // the language its person allowed it in (../../push-out.mjs). `t` is the catalogue's words, filled in.
 
 /** The sentence of each kind: {0} who did it, {1} the Plan card (the board, for a board's), {2} and {3} what else it says. */

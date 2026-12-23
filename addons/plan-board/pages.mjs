@@ -7,7 +7,6 @@ import { colours } from './labels.mjs';
 import { assetsPath, pageScript, sheetsOf } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
-import { noteFilters } from './store/notifications.mjs';
 import { shortcuts as shortcutRows } from './shortcuts.mjs';
 import { createWorkspace, popularTemplates, upNextSection, templatesGallery, workspaceExport } from './workspace-pages.mjs';
 
@@ -49,8 +48,6 @@ const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',obse
 export const writes=(/** @type {string} */ role)=>role!=='viewer'&&role!==visitor;
 export const makesBoards=(/** @type {string} */ role)=>writes(role)&&role!==guest;
 
-/** The words of the bell's filter, by its choice (store/notifications.mjs noteFilters). */
-const filterWords=/** @type {const} */({mentions:'noteFilterMentions',comments:'noteFilterComments',assigned:'noteFilterAssigned',dates:'noteFilterDates',cards:'noteFilterCards',boards:'noteFilterBoards'});
 /**
  * The search box at the top of every page of a person's (#1390): it offers the first cards and boards found as the person
  * types, and Enter opens the search page with all of them (page/search.js). @param {(name:string,...values:string[])=>string} t
@@ -59,9 +56,9 @@ const searchBoxOf=t=>`<form class="search-box" id="search-box" role="search" met
  +`<input type="search" id="search-q" name="q" dir="auto" maxlength="500" autocomplete="off" placeholder="${escape(t('searchPlaceholder'))}" aria-controls="search-suggestions" aria-expanded="false">`
  +`<div class="search-suggestions" id="search-suggestions" hidden></div></form>`;
 /**
- * The Plan board's bell (#1377), at the top of every page of a person's: the count of their unread notifications, and its
- * panel, which page/bell.js fills. Beside it the app bar Trello draws (#2351): the apps, logo and search at its start, its
- * Create button, and the notifications, information and account at its end. @param {(name:string,...values:string[])=>string} t
+ * The app bar Trello draws (#2351) at the top of a page opened alone: the apps, logo and search at its start, its Create
+ * button, and the information and account at its end. The notifications are gtmworks's own bell (#4131).
+ * @param {(name:string,...values:string[])=>string} t
  */
 const topbarIcons={
  apps:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 3h4v4H3zM8 3h4v4H8zM13 3h4v4h-4zM3 8h4v4H3zM8 8h4v4H8zM13 8h4v4h-4zM3 13h4v4H3zM8 13h4v4H8zM13 13h4v4h-4z" fill="currentColor"/></svg>',
@@ -88,24 +85,11 @@ const homeIcons={
  home:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 9 10 3.5 16.5 9v7.5h-4.5v-5h-4v5H3.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
  close:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
 };
-const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
+const topBarOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
  +`<button type="button" class="tb-icon" id="tb-apps" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('switchTo'))}" title="${escape(t('switchTo'))}">${topbarIcons.apps}</button>`
  +`<a class="tb-logo" href="./" aria-label="${escape(t('allBoards'))}">${topbarIcons.mark}<span class="tb-word">gtmworks</span></a></div>`
  +`<div class="tb-mid">${searchBoxOf(t)}<button type="button" class="tb-create" id="tb-create" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('createBtn'))}"><span class="tb-create-text">${escape(t('createBtn'))}</span><span class="tb-create-plus" aria-hidden="true">+</span></button></div>`
- +`<div class="tb-end"><button type="button" class="tb-icon" id="tb-news" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('whatsNew'))}" title="${escape(t('whatsNew'))}">${topbarIcons.news}</button><div class="bell-place"><button type="button" class="bell" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-panel" aria-label="${escape(t('notifications'))}">`
- +`<svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.4A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6Zm-2.5 15a2.5 2.5 0 0 0 5 0Z" fill="currentColor"/></svg>`
- +`<span class="bell-count" id="bell-count" hidden>0</span></button>`
- +`<section class="bell-panel" id="bell-panel" role="dialog" aria-modal="false" aria-labelledby="bell-title" aria-busy="true" hidden>`
- +`<header class="bell-head"><h2 id="bell-title">${escape(t('notificationsTitle'))}</h2><button type="button" class="bell-close" id="bell-close" aria-label="${escape(t('close'))}">×</button></header>`
- +`<div class="bell-body"><div class="bell-tools"><label class="bell-toggle"><input type="checkbox" id="bell-unread"> ${escape(t('onlyUnread'))}</label>`
- +`<span class="bell-filter"><label for="bell-filter">${escape(t('noteFilter'))}</label> <select id="bell-filter"><option value="">${escape(t('noteFilterAll'))}</option>`
- +Object.entries(noteFilters).map(([name,kinds])=>`<option value="${name}" data-kinds="${kinds.join(' ')}">${escape(t(filterWords[/** @type {keyof typeof filterWords} */(name)]))}</option>`).join('')
- +`</select></span><button type="button" class="bell-read-all" id="bell-read-all">${escape(t('markAllRead'))}</button></div>`
- +`<div class="bell-desktop"><button type="button" id="bell-desktop" hidden></button><p class="note" id="bell-desktop-said" role="status"></p></div>`
- // The person's email notifications (#1396), once the install sends email (page/email-notifications.js).
- +`<section class="bell-email" id="bell-email" aria-labelledby="bell-email-title" hidden></section>`
- +`<p class="empty" id="bell-empty" hidden></p><ul class="bell-groups" id="bell-groups" hidden></ul>`
- +`<button type="button" class="bell-more" id="bell-more" hidden>${escape(t('moreNotifications'))}</button></div></section></div>`
+ +`<div class="tb-end"><button type="button" class="tb-icon" id="tb-news" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('whatsNew'))}" title="${escape(t('whatsNew'))}">${topbarIcons.news}</button>`
  +`<button type="button" class="tb-icon" id="tb-info" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('infoMenu'))}" title="${escape(t('infoMenu'))}">${topbarIcons.info}</button>`
  +`<button type="button" class="tb-icon tb-avatar" id="tb-account" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('accountMenu'))}" title="${escape(t('accountMenu'))}">${topbarIcons.person}</button></div></div>`;
 /**
@@ -132,13 +116,13 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
  const t=wordsOf();
  // Inside gtmworks's Work page every page of a person's but a board, which draws its own, starts with the Work page's head
  // row (#3704, design-reference-layout): the Work tabs, the page's name, and what the Add-on's own top bar held that
- // gtmworks's frame does not (page/menus.js moves Create, the bell and the information menu into it). It shows there alone
+ // gtmworks's frame does not (page/menus.js moves Create and the information menu into it). It shows there alone
  // (work-pages.css), where gtmworks's own head row is not drawn above it.
  const head=at.role===visitor||script==='start'?'':`<header class="work-head" id="work-head">${workTabsOf(t,at)}<p class="wh-title"><bdi>${escape(heading)}</bdi></p><div class="wh-acts" id="work-head-acts"></div></header>`;
  // The words the page's script draws the board with.
  const said=JSON.stringify(catalogues.en).replace(/</g,'\\u003c');
  // The page's modules run in this order, bundled as one script (assets.mjs, #3452): its own, the board's app, and on a
- // person's page the bell (#1377), the search box beside it (#1390) and the menus; a visitor, who has no person, has none
+ // person's page the notification socket (#1377, #4131), the search box beside it (#1390) and the menus; a visitor, who has no person, has none
  // of those. The last, on every page, says the page is wired (#3226): the root element is drawn `data-wired="false"` and
  // page/wired.js sets it.
  // Inside gtmworks's Work page (#3702) the page is marked before it is first drawn, so its own top bar, which gtmworks's
@@ -146,10 +130,10 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
  return `<!doctype html><html lang="en" style="color-scheme:dark" data-wired="false"><head><meta charset="utf-8">`
   +`<script>if(window.name==='gw-plan')document.documentElement.dataset.inWork='true'</script>`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the bell's in it when it shows the bell.
+  // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the top bar's in it on a person's page.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({bell:at.role!==visitor})}">`
   +scriptsOf(script,at.role===visitor)+`</head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.companyAi===false?' data-company-ai="off"':''}${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':bellOf(t)}${head}${body}`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.companyAi===false?' data-company-ai="off"':''}${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':topBarOf(t)}${head}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<script type="application/json" id="reactions">${JSON.stringify(quickReactions)}</script>`

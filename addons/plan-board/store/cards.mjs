@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { withdrawMovedActs } from './acts.mjs';
-import { isZone, nextDue, reminders, repeats, startAlongside } from '../dates.mjs';
+import { isZone, nextDue, reminders, repeatFrom, repeats, startAlongside } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
 import { agentOn, askedElsewhere, idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, readsBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
@@ -61,8 +61,10 @@ export async function changeDates(db,by,card,dates,seen) {
  if(repeat!==card.repeat) changed.push(['card.repeat_changed','repeat',card.repeat,repeat]);
  if(reminder!==card.reminder) changed.push(['card.reminder_changed','reminder',card.reminder,reminder]);
  if(!changed.length&&zone===card.repeat_zone) return;
+ // What the repeat counts from (dates.mjs repeatFrom): as it was while neither it nor the due date changes.
+ const from=!repeat?null:kept&&sameDate(due,card.due_at)?card.repeat_from??null:repeatFrom(/** @type {Date} */(due),repeat,/** @type {string} */(zone),kept?card.repeat_from:null);
  const complete=sameDate(due,card.due_at)&&card.complete;
- await db.query('update plan_board.cards set start_at=$2,due_at=$3,repeat=$4,repeat_zone=$5,reminder=$6,complete=$7 where id=$1',[card.id,start,due,repeat,zone,reminder,complete]);
+ await db.query('update plan_board.cards set start_at=$2,due_at=$3,repeat=$4,repeat_zone=$5,reminder=$6,complete=$7,repeat_from=$8 where id=$1',[card.id,start,due,repeat,zone,reminder,complete,from]);
  for(const [kind,field,before,after] of changed) {
   // What undo needs to put back (#1391): the zone a repeat was set in, and a card's being done that a new due date
   // took away; and the zone a repeat is set in, which repeat (R) gives another card.
@@ -177,9 +179,9 @@ export async function changeOne(db,by,cardId,body) {
   const seen=body.due===undefined?null:dateOf(body.due,'dueInvalid');
   if(body.complete===card.complete||!sameDate(seen,card.due_at)) return cardRead(db,card.id);
   if(body.complete&&card.repeat) {
-   const due=nextDue(card.due_at,card.repeat,card.repeat_zone);
+   const due=nextDue(card.due_at,card.repeat,card.repeat_zone,card.repeat_from);
    const start=card.start_at?startAlongside(card.start_at,card.due_at,due,card.repeat_zone):null;
-   await db.query('update plan_board.cards set due_at=$2,start_at=$3 where id=$1',[card.id,due,start]);
+   await db.query('update plan_board.cards set due_at=$2,start_at=$3,repeat_from=coalesce(repeat_from,$4) where id=$1',[card.id,due,start,card.due_at]);
    await recordActivity(db,by,{...about,kind:'card.repeated',before:{start:iso(card.start_at),due:iso(card.due_at)},after:{start:iso(start),due:iso(due),repeat:card.repeat}});
   } else {
    await db.query('update plan_board.cards set complete=$2 where id=$1',[card.id,body.complete]);

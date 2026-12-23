@@ -190,7 +190,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const strip=slug&&agents.length?<AgentStrip slug={slug} owner={owner} writer={writer} team={team??{}} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))}/>:null;
  const notes=company&&slug?<ScreenNotesMount slug={slug} company={company.id} person={personId} admin={owner} agent={leadAgent?.id??null} version={process.env.GTMWORKS_VERSION||'source'}/>:null;
  const framedPage=<><Frame agentStrip={strip} rail={rail} top={top} tabbar={tabbar} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes}{children}</Frame>{search}</>;
- const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null};
+ const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null,slug,bell:work==='work/kanban'?undefined:work};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')} admin={owner}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug} person={personId}>{viewed}</ProjectsProvider>:viewed;

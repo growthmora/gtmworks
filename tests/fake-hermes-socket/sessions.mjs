@@ -153,6 +153,11 @@ export function sessionsOf(ctx) {
   // Awaited before the next prompt.submit is read: a test holds an Engine slow to take a message, while the page draws it
   // as sent (#756, #1945). A function is called first, so a test can act as the cut reaches the Engine (#1931).
   beforeSubmit:/** @type {Promise<unknown>|(()=>Promise<unknown>|void)|null} */(null),
+  error:/** @type {any} */(null),
+  // Awaited after the next prompt.submit is answered and before its turn begins, as an Agent still starting (#4183).
+  startLater:/** @type {(()=>Promise<unknown>)|null} */(null),
+  // Why the Engine cannot start an Agent now, while set: each message ends with an error and no start (#4183).
+  cannotStart:/** @type {string|null} */(null),
   // The Engine's projects, by profile (#1497, section 7 of the probe): each profile's own list and active pointer.
   projects:/** @type {Map<string,{list:any[],active:string|null}>} */(new Map()),
   // Every projects.* call the socket answered, in order (#1692).

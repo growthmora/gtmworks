@@ -1,0 +1,5 @@
+{
+ "issue": 4193,
+ "date": "2026-12-23",
+ "en": { "title": "A report by email comes once", "body": "When one address cannot be reached, a board’s report is tried again for that one alone, not sent again to everyone." }
+}

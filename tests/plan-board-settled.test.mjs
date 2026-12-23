@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { busyOf, hold, reading, region } from '../addons/plan-board/public/page/settled.js';
-import { boardPage, companyViewsPage, homePage } from '../addons/plan-board/pages.mjs';
+import { boardPage, companyViewsPage } from '../addons/plan-board/pages.mjs';
 import { mePage } from '../addons/plan-board/account-pages.mjs';
 
 // #2890: every Plan board region that reads says when it settled, as the app's do (app/settled.tsx, #2752). The page
@@ -52,14 +52,13 @@ test('a region the server draws empty and reads at once starts busy, so nothing 
   const board = { id: 'b', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false };
   const settings = { colourBlind: false, shortcuts: true };
   assert.match(boardPage(at, board, null, settings), /id="canvas" aria-busy="true"/);
-  assert.match(homePage(at, []), /id="bell-panel"[^>]*aria-busy="true"/);
   assert.match(companyViewsPage(at, settings), /id="company-views-body" aria-busy="true"/);
   assert.match(mePage(at, 'cards', settings), /id="mine-body" aria-busy="true"/);
   assert.match(mePage(at, 'activity', settings), /id="mine-body" aria-busy="true"/);
 });
 
 test('each page module that reads a region says it through settled.js (#2890)', () => {
-  const modules = ['board', 'card', 'comments', 'bell', 'dashboard', 'activity', 'automation', 'me', 'company-views', 'workspace', 'search'];
+  const modules = ['board', 'card', 'comments', 'dashboard', 'activity', 'automation', 'me', 'company-views', 'workspace', 'search'];
   for (const name of modules) {
     const source = readFileSync(new URL(`../addons/plan-board/public/page/${name}.js`, import.meta.url), 'utf8');
     assert.match(source, /from '\.\/settled\.js'/, `${name}.js names its region through settled.js`);
