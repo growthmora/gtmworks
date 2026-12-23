@@ -63,7 +63,7 @@ const send=async(page:Page,text:string)=>{
 // The person's ask with the fake model's call of the plugin's make tool for the Agent it names (#1511).
 const ads={name:'Ads',speciality:'Runs the ads.',instructions:'You run the ads.'};
 const make=(words:string,agent:{name:string,speciality:string,instructions:string})=>`${words}\nCALL gtmworks_make_agent ${JSON.stringify(agent)}`;
-const tile=(page:Page,name:string)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)').filter({hasText:name});
+const tile=(page:Page,name:string)=>page.locator('.sidebar .agent-tile').filter({hasText:name});
 let made='', conversation='';
 
 test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents list with its Look, with no reload, and answers its first message',async({page})=>{

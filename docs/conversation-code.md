@@ -116,6 +116,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The side panel's list of Conversations: its groups, their folds and the places its rows keep (#4434; `lib/sidebar.mjs` arrangeConversations, standingOf, movePlaces) | `app/recent-chats.tsx`, `app/conversation-places.tsx` | `app/shell/rows.css` |
 | What a row of it says under its title: who it is and how it stands (#4434); what a Conversation ended with is read by gtmworks's plugin (`lib/session-words.ts`, `gtmworks-plugin/session_reads.py` last_words) | `app/conversation-row.tsx` | `app/shell/rows.css` |
 | The whole of a row (#4435): its facts, in the card a rested row opens beside the panel | `app/conversation-card.tsx` | `app/shell/row-facts.css` |
+| The side panel's Agents, as names or one line of faces (#4436; `lib/sidebar.mjs` firstAgents, agentsByName), and the panel's width and edge | `app/sidebar-chats.tsx`, `app/panel-edge.tsx` | `app/shell/agents.css`, `app/shell/frame.css` |
 | A row's ⋯ on a phone (#4435): the same facts and acts as a sheet, one of the shell's overlays (ADR 0075) | `app/conversation-sheet.tsx` | `app/shell/row-facts.css` |
 | A Conversation linked in a message (#1505): the list's row dragged or linked from its menu, and what the list and the box share | `linked-chat-row.tsx` | `app/shell/sidebar.css` |
 | A Conversation linked in a message (#1505): the tile and its preview, the drop layer, the line said as one is linked, the sent chip | `linked-chat.tsx` | `composer.css` |
@@ -127,7 +128,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 
 The voice bar and reading aloud are their own modules already (`app/read-aloud.tsx`, `app/live-voice.tsx`, `app/wake-word.tsx`).
 
-The stylesheets beside the parts are pulled in by `app/shell.css` with `@import`, in the order the rules had in one file, so the cascade is the same; the rest of the shell's rules are files of `app/shell/` (`base.css`, `sidebar.css`, `details.css`, `gallery.css`, `widths.css`, and `frame.css`: the rail, the top bar, the side panel, every page's head, Lead's dock and the phone's tab bar, #3701; `bell.css`: the top bar's bell and its panel, and `inbox.css`: Inbox's panel, head and lists, #3706) pulled in the same way. A new rule goes in its part's stylesheet, never in `app/shell.css`, which keeps only the raw values `tests/design-values.test.mjs` names there until each is a token. `app/conversation.css`, which the Conversation's route imports, holds the page's own rules.
+The stylesheets beside the parts are pulled in by `app/shell.css` with `@import`, in the order the rules had in one file, so the cascade is the same; the rest of the shell's rules are files of `app/shell/` (`base.css`, `sidebar.css`, `agents.css`, `details.css`, `gallery.css`, `widths.css`, and `frame.css`: the rail, the top bar, the side panel, every page's head, Lead's dock and the phone's tab bar, #3701; `bell.css`: the top bar's bell and its panel, and `inbox.css`: Inbox's panel, head and lists, #3706) pulled in the same way. A new rule goes in its part's stylesheet, never in `app/shell.css`, which keeps only the raw values `tests/design-values.test.mjs` names there until each is a token. `app/conversation.css`, which the Conversation's route imports, holds the page's own rules.
 
 ## The tests
 

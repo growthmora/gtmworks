@@ -5,7 +5,7 @@
 /* One line of authored words that may be cut: the line takes the words' own direction and stays at the left edge, so a long
    Arabic name keeps its first word and loses its last. A bdi inside such a line would isolate the words, and the line
    would stay left to right and cut an Arabic text from its start; so it isolates nothing there. */
-[dir="ltr"] .gw :is(.page-title, .m-title, .head-pill__title, .od-truncate, .lib-1l, .me__name, .ta-name, .bsw__label, .bsw__name, .bell-group__t, .pk-row__n, .prj-item__n, .pvs-agent__name, .reply-media__name) { unicode-bidi: plaintext; text-align: left; }
+[dir="ltr"] .gw :is(.page-title, .m-title, .head-pill__title, .od-truncate, .thread-item__who, .lib-1l, .me__name, .ta-name, .bsw__label, .bsw__name, .bell-group__t, .pk-row__n, .prj-item__n, .pvs-agent__name, .reply-media__name) { unicode-bidi: plaintext; text-align: left; }
 [dir="ltr"] .gw :is(.page-title, .m-title, .od-truncate, .lib-1l, .me__name, .ta-name, .bell-group__t, .pk-row__n, .prj-item__n, .pvs-agent__name, .reply-media__name) > bdi:not([dir="ltr"]) { unicode-bidi: normal; }
 [dir="ltr"] .gw .od-truncate > a > bdi { unicode-bidi: normal; }
 /* A row's own name stays beside its face, picture or icon too, never at the row's far end. */
@@ -33,10 +33,11 @@
 
 /* ---------- narrow screens: the sidebar slides in over the page ---------- */
 @media (max-width: 767px) {
+  .gw.app-layout, .gw.app-layout.has-rail { --gw-panel-now: min(var(--gw-drawer-w), 88vw); }
   .gw.app-layout { grid-template-columns: minmax(0, 1fr); }
   .gw .suggest { grid-template-columns: minmax(0, 1fr); }
   .gw .sidebar {
-    position: fixed; top: 0; bottom: 0; inset-inline-start: 0; z-index: 50; width: min(300px, 86vw);
+    position: fixed; top: 0; bottom: 0; inset-inline-start: 0; z-index: 50; width: var(--gw-panel-now);
     transform: translateX(105%); transition: transform var(--gw-dur) var(--gw-ease-out); visibility: hidden; box-shadow: var(--gw-shadow-modal);
   }
   [dir="ltr"] .gw .sidebar { transform: translateX(-105%); }
@@ -46,11 +47,6 @@
   .gw .circle-btn { width: 44px; height: 44px; }
   .gw .thread-done { height: 44px; padding: 0 12px; }
   .gw .thread-more { width: 44px; height: 44px; }
-  /* The pen that opens a private Conversation (#2080) gets its own 44px place under the Agent's face instead of lying on it,
-     so it and the tile are two tap areas that do not overlap (the drawer's budget, tests/navigation.spec.ts), and it is
-     always drawn: a narrow window with a mouse has no hover to show it. */
-  .gw .agent-cell { display: flex; flex-direction: column; align-items: center; }
-  .gw .agent-cell__pen { position: static; opacity: 1; width: 44px; height: 44px; }
   .gw .thread-acts { top: 0; }
   .gw .sb-item { height: 44px; }
   .gw .menu__item { min-height: 44px; }

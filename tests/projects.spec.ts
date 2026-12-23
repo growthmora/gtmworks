@@ -60,10 +60,17 @@ async function openLaunch(page:Page) {
  await expect(picker).toHaveCount(0);
 }
 
+// With no project the section is its head and its + (#4436), once the projects are read.
+async function noProject(page:Page) {
+ await expect(sidebar(page).getByRole('button',{name:'Open a folder as a project'})).toBeEnabled({timeout:20000});
+ await expect(sidebar(page).getByRole('button')).toHaveCount(1);
+ await expect(sidebar(page).locator('#sb-projects')).toHaveCount(0);
+}
+
 test('a folder of the Agent\'s work folder becomes a project, and a Conversation started in it works in that folder',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
- await expect(sidebar(page).getByText('No projects yet. The + opens a folder as one.')).toBeVisible({timeout:20000});
+ await noProject(page);
  await openLaunch(page);
  await expect(page).toHaveURL(new RegExp(`/chat/${agent}\\?project=`),{timeout:20000});
  expect(projectsOf().map((project:{name:string,primary_path:string})=>`${project.name} ${project.primary_path}`)).toEqual([`launch /work/${profile}/tidewater/launch`]);
@@ -227,7 +234,7 @@ test('the Projects section holds its place while its read is on its way, so the 
   const before=(await chat.boundingBox())!.y;
   release();
   await expect(sidebar(page)).not.toHaveAttribute('aria-busy','true');
-  await expect(sidebar(page).getByText('No projects yet. The + opens a folder as one.')).toBeVisible();
+  await noProject(page);
   expect((await chat.boundingBox())!.y,'the row is where it was').toBe(before);
  } finally {
   release();

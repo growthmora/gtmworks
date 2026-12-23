@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, dayAhead, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, sinceMoved, standingCounts, standingOf, toggleGroup, waitsOnOwner, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost } from '../lib/sidebar.mjs';
+import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, dayAhead, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, sinceMoved, standingCounts, standingOf, toggleGroup, waitsOnOwner, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost, agentsByName, firstAgents, toggleAgentNames } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 import { settingsHref } from '../lib/settings-sections.mjs';
@@ -553,6 +553,24 @@ test('a stored view is read whole: an unknown or wrong choice is the default\'s,
  assert.deepEqual(read.sections.folded, ['agents'], 'Add-ons has no head to fold under');
  assert.deepEqual(sidebarSections, ['addons', 'agents', 'projects', 'conversations', 'more']);
  assert.ok(sidebarView({ projects: { order: Array.from({ length: 900 }, (_, n) => `p${n}`) } }).projects.order.length <= 200, 'a stored view stays small');
+});
+
+test('a computer and a phone each keep whether the Agents are names or faces, and a phone starts with the faces (#4436)', () => {
+ const start = sidebarView(null);
+ assert.deepEqual([agentsByName(start, false), agentsByName(start, true)], [true, false]);
+ const phone = sidebarView(toggleAgentNames(start, true));
+ assert.deepEqual([agentsByName(phone, false), agentsByName(phone, true)], [true, true], 'the phone opened its names');
+ const both = sidebarView(toggleAgentNames(phone, false));
+ assert.deepEqual([agentsByName(both, false), agentsByName(both, true)], [false, true], 'the computer folded to faces');
+ assert.deepEqual(toggleAgentNames(toggleAgentNames(both, false), true), start);
+});
+
+test('up to eight Agents all show; of more, six do, and every busy one whatever their number (#4436)', () => {
+ const some = count => Array.from({ length: count }, (_, at) => at);
+ assert.deepEqual(firstAgents(some(8), () => false), some(8));
+ assert.deepEqual(firstAgents(some(9), () => false), some(6));
+ assert.deepEqual(firstAgents(some(18), at => at === 12 || at === 17), [0, 1, 2, 3, 12, 17], 'in their own order');
+ assert.deepEqual(firstAgents(some(18), at => at >= 10), some(18).slice(10));
 });
 
 test('More and Conversations, which both open Customize, are never hidden together: More comes back (#3426)', () => {

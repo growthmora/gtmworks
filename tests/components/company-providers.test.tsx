@@ -92,6 +92,37 @@ test('an account whose sign-in ended says so, and offers Sign in again', async (
   expect(rows()[0]).toBe('ChatGPT Signed out · sign in again');
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-back')).toBeNull();
   await expect.element(page.getByRole('button', { name: 'Sign in to ChatGPT again' })).toBeVisible();
+  // #4488: its Status says the same as its row, never Connected.
+  expect(document.querySelector('#sub-openai-codex-86c091-state')?.textContent).toBe(en.providersSignedOut);
+});
+
+// #4488: the ChatGPT sign-in the Engine took out of its pool, refused for good, stays in the list as signed out: named and
+// switched as the one account the Administrator named or switched that the pool lacks, as the bell names it.
+test('a sign-in the Engine dropped stays in the list as signed out, with Sign in again and Remove', async () => {
+  const dropped: CompanySignIns['signIns'] = { ...signIns('notConnected', 'notConnected')!, 'openai-codex': { state: 'notConnected', flow: 'device_code', dead: true } };
+  const agents: AnsweringAgent[] = [{ id: 'a-1', name: 'Lead', model: 'openai-codex/gpt-5.5', fallback: { model: null } }];
+  const fetched = vi.fn(async (...sent: [string, RequestInit]) => { void sent; return Response.json({ status: 'disconnected' }); });
+  vi.stubGlobal('fetch', fetched);
+  const props = { signIns: dropped, keys: keys({ keys: [] }), agents };
+  const screen = await providers(props);
+  expect(rows()).toEqual([`ChatGPT ${en.providersSignedOut}`, en.providersAdd]);
+  expect(document.querySelector('#pv-row-sub-openai-codex .pv-dot')?.classList.contains('pv-dot--out')).toBe(true);
+  expect(document.querySelector('#sub-openai-codex-state')?.textContent).toBe(en.providersSignedOut);
+  await expect.element(screen.getByRole('button', { name: 'Sign in to ChatGPT again' })).toBeVisible();
+  await screen.getByRole('button', { name: en.providersRemoveLabel.replace('{0}', 'ChatGPT') }).click();
+  await screen.getByRole('dialog', { name: 'Remove ChatGPT?' }).getByRole('button', { name: en.providersRemove }).click();
+  await vi.waitFor(() => expect(fetched).toHaveBeenCalled());
+  expect(JSON.parse(String(fetched.mock.calls[0][1].body))).toEqual({ company, provider: 'openai-codex', intent: 'disconnect' });
+  await screen.rerender(tree({ ...props, names: { 'openai-codex:86c091': 'Ops seat', 'openai-codex:key': 'A key' } }));
+  expect(rows()[0]).toBe(`Ops seat ${en.providersSignedOut}`);
+  await screen.rerender(tree({ ...props, order: { 'openai-codex:86c091': { place: null, enabled: false } } }));
+  expect(rows()[0]).toBe(`ChatGPT ${en.providersOff}`);
+});
+
+// #4488: a marked account the Engine gave no state for is not known, never out.
+test('an account whose state the Engine did not say is not sure', async () => {
+  await providers({ signIns: signIns('connected', 'notConnected'), accounts: [{ provider: 'openai-codex', account: '86c091', exhausted: null }] });
+  expect(rows()[0]).toBe(`ChatGPT ${en.providersUnsure}`);
 });
 
 // #4159: the Usage row says when the usage was last read and offers Refresh for a Manager too; it only reads, so the

@@ -453,6 +453,11 @@ failure after the migrations does: `gtmworks install` finishes the update. Runni
 the install command again on an updated install keeps every sandbox and its work
 folder, and copies no old file again.
 
+An update whose release changes nothing of the Agents (the plugin, the Engine, the work
+sandbox) leaves every Company's Engine and work sandbox running. One that replaces no Engine
+stops the worker only to replace it. The update says which it was: `The Agents were left running`, or `The Agents
+were replaced` with how many Engines and work sandboxes it started again.
+
 When a release pins another work sandbox image, the update pulls it and makes every
 Company's sandbox and exit again from it. Each Company's work folder is a volume of
 its own, so the files in it are kept; what lives only on a sandbox's own disk (its
@@ -576,6 +581,8 @@ of its own. Each such tag
 publishes the image `ghcr.io/growthmora/gtmworks:X.Y.Z` for
 `linux/amd64` and `linux/arm64`, and a GitHub Release with two files:
 `docker-compose.install.yml`, which pins every image by digest, and `install.sh`.
+The work sandbox image is published by its source, `ghcr.io/growthmora/gtmworks-sandbox:source-<git tree of sandbox/>`:
+releases with the same source, `main`'s builds included, pin the same image.
 Published releases are immutable (the repository's immutable releases setting):
 once a release is published its two files can never be replaced. So the workflow
 uploads both files to a draft release, checks the draft holds exactly the files

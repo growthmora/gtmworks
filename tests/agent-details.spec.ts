@@ -201,7 +201,7 @@ test('the Files tab lists no file the Agent handed over in a channel, even to a 
 
 // Each tile carries the reader's own state of its Agent (#184): Meta Ads has an open Turn, Copy an item waiting on Omar,
 // Lead and SEO nothing. The Contributor and the Viewer see Copy without the waiting dot, and not SEO, hidden from them.
-const tiles=(page:Page)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)');
+const tiles=(page:Page)=>page.locator('.sidebar .agent-tile');
 for(const [who,email,shown] of [
  ['the Owner','omar@example.com',[['Team chat with Lead · Main · General · Idle','idle'],['Team chat with Copy · Writes the copy. · Waiting on you','waiting'],[/^Team chat with Meta Ads · (New · )?Runs the Meta ads\. · Working$/,'working'],['Team chat with SEO · Writes the blog. · Idle','idle']]],
  ['a Contributor','reviewer@example.com',[['Team chat with Lead · Main · General · Idle','idle'],['Team chat with Copy · Writes the copy. · Idle','idle'],['Team chat with Meta Ads · Runs the Meta ads. · Working','working']]],

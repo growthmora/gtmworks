@@ -1,6 +1,5 @@
 {
   "projects": "Projects",
-  "projectsNone": "No projects yet. The + opens a folder as one.",
   "projectsHidden": "Hidden · {0}",
   "projectsShow": "Show",
   "projectsFold": "Fold",

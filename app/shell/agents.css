@@ -1,0 +1,73 @@
+/* Pulled in by app/shell.css at its place in the cascade (#1753): the side panel's Agents (#4436; the approved drawing,
+   prototype/chats-list): names, one line each, or one line of faces. */
+.gw .agent-grid { margin: 0; padding: 0; list-style: none; }
+/* The faces' glow reaches past the list's sides, and as they breathe it would change how far the sidebar's scroller
+   reaches across, so the scroller repainted on every frame (tests/face-frames.spec.ts, #697): the list clips across at
+   the scroller's own edge (its 8px start padding), where nothing it draws is seen past anyway. */
+.gw .agent-grid:not(.is-faces) { overflow-x: clip; overflow-clip-margin: 8px; }
+/* An Agent's cell holds its tile, which opens its Team chat, and the pen that opens a new private Conversation with it
+   (#2080, ADR 0041 item 2): shown under the pointer or the focus, and always on a touch screen, where there is no pointer
+   to show it. */
+.gw .agent-cell { position: relative; display: flex; align-items: center; }
+/* The state dot on a tile's face rings in the colour behind it (app/face.css: .fw > .dot, --ring). */
+.gw .agent-tile {
+  --ring: var(--gw-bg-chrome); position: relative; display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; min-height: var(--gw-row-now); padding: 0 8px;
+  border-radius: var(--gw-r-xs); color: var(--gw-text-1); text-decoration: none;
+}
+.gw .agent-tile[aria-current="true"] { --ring: var(--gw-bg-active-solid); background: var(--gw-bg-active); }
+.gw .agent-tile__text { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; }
+.gw .agent-tile__text > * { flex: none; }
+.gw .agent-tile__text > .agent-tile__name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-medium); line-height: 20px; }
+.gw :is(.agent-tile__main, .agent-tile__new) { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-xs); line-height: 1; white-space: nowrap; }
+.gw .agent-tile__main { background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
+.gw .agent-tile[aria-current="true"] .agent-tile__main { background: var(--gw-bg-pane); }
+/* "New" on a tile Lead just made, for the person who asked, until they open it (design-reference: .agent-tile__new) */
+.gw .agent-tile__new { background: var(--gw-primary); color: var(--gw-on-primary); font-weight: var(--gw-fw-semibold); }
+/* A tile that arrives in the list during a visit, as when Lead has just made its Agent, flashes a ring once (#134;
+   design-reference: .agent-tile.is-flash, tileFlash); app/agent-grid.tsx marks it and takes the mark away after 1500ms. */
+.gw .agent-tile.is-flash { --text-1: var(--gw-text-1); animation: gw-ring-flash 1.4s var(--gw-ease-out); }
+/* The face draws itself at the size it is given (24px, from which it is alive), so its size here is set over it. */
+.gw .agent-grid:not(.is-faces) .face { --s: 20px !important; }
+.gw .agent-grid:not(.is-faces) .fw > .dot { width: 6px; height: 6px; bottom: 0; inset-inline-end: 0; }
+.gw .agent-cell__pen {
+  position: absolute; top: 50%; inset-inline-end: 4px; width: 24px; height: 24px; transform: translateY(-50%); opacity: 0;
+  background: var(--gw-bg-pane); color: var(--gw-text-2);
+}
+.gw .agent-cell__pen .gw-icon { width: 14px; height: 14px; }
+.gw .agent-cell:is(:hover, :has(:focus-visible)) .agent-cell__pen { opacity: 1; }
+/* The rest of a long list, in line with the names. */
+.gw .agent-more .thread-showmore { padding-inline-start: 36px; }
+@media (hover: hover) { .gw .agent-tile:hover { --ring: var(--gw-bg-active-solid); background: var(--gw-bg-hover); } }
+@media (hover: none) { .gw .agent-cell__pen { opacity: 1; } .gw .agent-cell:has(.agent-cell__pen) .agent-tile { padding-inline-end: 32px; } }
+
+/* ---------- one line of faces, to the panel's own edges: a computer's ends with the number more, whose press gives them
+   all, on as many lines as they take; a phone's scrolls sideways ---------- */
+.gw .agent-grid.is-faces { display: flex; align-items: center; margin-inline: -8px; padding-inline: 8px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.gw .agent-grid.is-faces:has(.agent-more [aria-expanded="true"]) { flex-wrap: wrap; }
+.gw .is-faces .agent-cell { flex: 0 1 32px; min-width: 26px; }
+.gw .is-faces .agent-more { flex: none; }
+.gw .is-faces .agent-more .thread-showmore { width: auto; padding-inline: 6px; white-space: nowrap; }
+.gw .is-faces .agent-tile { justify-content: center; min-height: 32px; padding: 0; border-radius: var(--gw-r-sm); }
+.gw .is-faces :is(.agent-tile__main, .agent-tile__new, .agent-cell__pen) { display: none; }
+.gw .is-faces .agent-tile__news { position: absolute; top: 2px; inset-inline-end: 2px; outline: 2px solid var(--ring); }
+@media (min-width: 768px) { .gw .is-faces .agent-tile__text { flex: none; width: 0; } .gw .is-faces .agent-tile__text > .agent-tile__name { display: none; } }
+
+/* ---------- a phone: 44px rows with the pen in a place of its own, or larger faces with the name under each ---------- */
+@media (max-width: 767px) {
+  .gw .agent-grid:not(.is-faces) .face { --s: 24px !important; }
+  /* Its own 44px place beside the tile, so the two tap areas do not overlap (the drawer's budget, tests/navigation.spec.ts),
+     and always drawn: a narrow window with a mouse has no hover to show it. */
+  .gw .agent-cell .agent-cell__pen { position: static; width: 44px; height: 44px; transform: none; opacity: 1; background: none; box-shadow: none; }
+  .gw .agent-cell:has(.agent-cell__pen) .agent-tile { padding-inline-end: 8px; }
+  .gw .agent-more .thread-showmore { padding-inline-start: 40px; }
+  .gw .agent-grid.is-faces { gap: 4px; padding-inline: 0; }
+  .gw .is-faces .agent-cell { flex: none; }
+  .gw .is-faces .face { --s: 40px !important; }
+  .gw .is-faces .agent-cell .agent-tile { flex: none; flex-direction: column; justify-content: flex-start; gap: 6px; width: 72px; min-height: 88px; padding: 6px 0 4px; }
+  .gw .is-faces .agent-tile__text { flex: none; justify-content: center; width: 100%; }
+  .gw .is-faces .agent-tile__text > .agent-tile__name {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: none; width: calc(100% + 4px); white-space: normal; overflow-wrap: anywhere; text-align: center;
+    font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 16px;
+  }
+  .gw .is-faces .agent-tile__news { top: 6px; inset-inline-end: 16px; }
+}
