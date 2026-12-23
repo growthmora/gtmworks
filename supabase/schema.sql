@@ -3262,8 +3262,8 @@ begin
  if link.cancelled_at is not null then raise exception 'inviteLinkCancelled' using errcode='55000'; end if;
  if link.ends_at<=now() then raise exception 'inviteLinkEnded' using errcode='55000'; end if;
  if person is null then raise exception 'invalidPerson' using errcode='22023'; end if;
- -- A link made for one former Member never joins another Person.
- if link.person_id is not null and link.person_id<>person then raise exception 'inviteLinkOtherPerson' using errcode='55000'; end if;
+ -- The link joins whoever holds it (ADR 0019). One whose name is a former Member's names them (person_id), which lets that
+ -- Person alone recover their own account through it (invite_link_recoverable_account); it bars nobody else.
  -- The person's lock (#3127), read under it: a Delete account of theirs waits for this seat or Guest standing, or this
  -- reads its ban.
  select u.banned_until into banned from auth.users u where u.id=person for share;
