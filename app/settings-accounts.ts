@@ -17,8 +17,8 @@ export type KeyRow={provider:string,label:string,set:boolean};
 // `own` is its kind's own name, which it reads under until the Owner names it. A subscription the Engine lists no account
 // for (an older sign-in left on an Agent's profile, or a list the Engine did not answer) is one row for its provider.
 // `on` is the Owner's switch (#619): off, the Provider stays connected and is skipped. `out`: the pool found it out of
-// usage (#2702); null when that could not be read.
-export type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,out:boolean|null,on:boolean,email?:string|null};
+// usage (#2702), or its sign-in ended (`dead`); null when that could not be read.
+export type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,out:boolean|null,dead?:true,on:boolean,email?:string|null};
 
 // How much of an account's usage is spent (#3707; lib/engine/models.mjs readUsage): the windows the Engine read for it,
 // null when it could not read them now, `reading` while the new account's own usage is being read after a sign-in or
@@ -46,7 +46,7 @@ export function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns
   const own=t(subscriptionById[provider].message);
   if(signIns[provider].state!=='connected'||!held.length) return [{id:entryId('subscription',provider),kind:'subscription' as const,provider,account:null,name:own,own,state:signIns[provider].state,exhausted:false,out:accounts==null?null:false,on:true}];
   return held.map((row,at)=>{ const placed=at?`${own} ${at+1}`:own;
-   return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:row.exhausted,out:row.exhausted,on:providerOn(order,{provider,account:row.account}),...('email' in row?{email:row.email??null}:{})}; });
+   return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:row.exhausted,out:row.exhausted||!!row.dead,...row.dead?{dead:row.dead}:{},on:providerOn(order,{provider,account:row.account}),...('email' in row?{email:row.email??null}:{})}; });
  });
  const held=(keys??[]).filter(row=>row.set).map(row=>{ const out=keysOut===null?null:keysOut.includes(row.provider);
   return {id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:!!out,out,on:providerOn(order,{provider:row.provider,account:keyAccount})}; });
@@ -57,7 +57,7 @@ export const partial=(state:Entry['state'])=>state==='mainAgentOnly'||state==='s
 // What the status part reads of each account: its provider, its switch and whether it is out. A sign-in only some Agents hold
 // (the main Agent's alone, or a few) is not known to serve any one Agent, so it is never read as a working account. A key is
 // each Agent's own copy (`key`), judged for an Agent from its own profile's pool when that was read (#3406).
-export const answeringAccounts=(entries:Entry[]):AnsweringAccount[]=>entries.map(entry=>({provider:entry.provider,on:entry.on,out:partial(entry.state)?null:entry.out,...entry.kind==='key'?{key:true}:{}}));
+export const answeringAccounts=(entries:Entry[]):AnsweringAccount[]=>entries.map(entry=>({provider:entry.provider,on:entry.on,out:partial(entry.state)?null:entry.out,...entry.dead?{dead:true}:{},...entry.kind==='key'?{key:true}:{}}));
 // Every provider the Company connects through gtmworks: an Agent on one of them with no account left is said to be removed.
 export const knownProviders=(keys:KeyRow[]|null)=>[...subscriptions,...(keys??[]).map(row=>row.provider)];
 // A provider's name in the person's words: its account's, else its subscription's or its key's own, else the Engine's.
