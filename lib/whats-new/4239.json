@@ -1,0 +1,8 @@
+{
+ "issue": 4239,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A new chat keeps what you wrote",
+  "body": "Words and images in a new chat were lost if you left the page before sending. They are now back when you return, as in every other chat, and sending again after a dropped connection never starts a second chat."
+ }
+}

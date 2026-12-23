@@ -97,6 +97,20 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
 
 // #4130: an old Agent address in Settings opens the Agent's own Settings, Memory or Advanced settings, and an old Tools
 // or Skills fragment opens the tab that holds it now, focused at that part.
+// Every tile shows the same part, whether its Agent's profile is still on the Engine: each asked the server for it by
+// itself, and the page's read of the Engine waited for the last of them (#4320).
+test('the Agents list asks once for what every tile shows, and reads the Engine for it once',async({page})=>{
+ const made=await agents('Scout','Writer','Reader');
+ try {
+  const asked={kept:0,engine:0};
+  page.on('request',request=>{ const url=new URL(request.url()); if(url.searchParams.get('part')==='presence') asked[url.searchParams.has('kept')?'kept':'engine']++; });
+  await signIn(page,'omar@example.com','/c/rs-learning/agents');
+  // The profiles were never made on the Engine, so the read's answer is drawn on every tile.
+  await expect(page.getByRole('main').getByRole('list',{name:'Agents'}).locator('[data-missing]')).toHaveCount(3);
+  expect(asked).toEqual({kept:1,engine:1});
+ } finally { await cleanup(made); }
+});
+
 test('old Settings addresses for an Agent open its own Settings, Memory and Advanced settings and its Tools and Learning parts',async({page})=>{
  const made=await agents('Scout');
  const [scout]=made;

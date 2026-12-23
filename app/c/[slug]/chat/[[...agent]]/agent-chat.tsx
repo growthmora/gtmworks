@@ -21,6 +21,7 @@ import type { ReadyRole } from '@/lib/ready-roles';
 import type { RoleMarks } from '@/lib/ready-role-marks';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { sentIntoNewChat } from '@/lib/arrivals';
+import { firstSentTo } from '@/lib/unsent-draft';
 import { handSent } from '@/lib/sending';
 import { ImportFromApp } from '@/app/conversation-import';
 import { ProjectEmpty, ProjectHead, ProjectTitleOf, useProjects } from '@/app/projects';
@@ -113,6 +114,8 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // The box's identity (#3238): a ready-made card opened from a new chat's "@" is the same chat, so its words and files
  // stay through the gallery and back (`back`); New agent (?new=agent) and its own gallery keep the box they started.
  const boxKey=(gallery?!!gallery.back:!opening)?'chat':'new';
+ // The unsent message this box keeps (#4239, as every other box, #1478): the opened Agent's new chat, its project's, or New agent's.
+ const draftPlace=`${boxKey==='new'?'new-agent':'new-chat'}:${company}:${agent?.id??''}${projectId?`:${projectId}`:''}`;
  // The head's face shows the Agent's state as the sidebar's tile does, with what this chat knows (lib/live-runs).
  const headState=useAgentState(current?.id??'');
  const lost=useAgentLost(current?.id);
@@ -152,12 +155,14 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
     {/* The gallery is Lead's (the page opens it on Lead alone): a chip picked before it opened over the chat does not change whom the role is asked of. */}
     {agent&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={agent.id} companyName={gallery.company} alone={gallery.alone} lead={agent.name} roles={gallery.roles} marks={gallery.marks} picked={gallery.picked??null} back={gallery.back??false} query={gallery.query??null} category={gallery.category??null} providerLimit={providerLimit?.limits??null}/></Suspense>}
-    {current&&(writer?<MessageBox key={boxKey} ref={box} focus={opening&&!gallery} drawn mention={{called:takeCalled,ready:roles,open:id=>router.push(`/c/${slug}/chat?new=ready&role=${encodeURIComponent(id)}${opening?'':'&back=chat'}`)}} placeholder={named?t('writeTo',named.name):opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
+    {current&&(writer?<MessageBox key={boxKey} draft={draftPlace} ref={box} focus={opening&&!gallery} drawn mention={{called:takeCalled,ready:roles,open:id=>router.push(`/c/${slug}/chat?new=ready&role=${encodeURIComponent(id)}${opening?'':'&back=chat'}`)}} placeholder={named?t('writeTo',named.name):opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
     sentIn.current=true; setSending(true);
+    // A first message sent again after a reload goes to the Conversation it was first sent to (#4239), whose server knows its key.
+    const into=firstSentTo(sendKey,current.id,conversation);
     const answered=draw(sendKey,message,files);
     let failure:string|null; let run:string|undefined; let row:number|undefined;
-    if(files.length) { const answer=await postMessageWithFilesAnswer({company,conversation,agent:current.id,message,sendKey,...inProject},files); failure=answer.failure; run=answer.answer?.run; row=answer.answer?.row; }
-    else { const answer=await postMessageAnswer({company,conversation,agent:current.id,message,sendKey,...inProject}); failure=answer.failure; run=answer.answer?.run; row=answer.answer?.row; }
+    if(files.length) { const answer=await postMessageWithFilesAnswer({company,conversation:into,agent:current.id,message,sendKey,...inProject},files); failure=answer.failure; run=answer.answer?.run; row=answer.answer?.row; }
+    else { const answer=await postMessageAnswer({company,conversation:into,agent:current.id,message,sendKey,...inProject}); failure=answer.failure; run=answer.answer?.run; row=answer.answer?.row; }
     // A send whose answer was lost may have been taken: its Conversation holds the Agent it named, so the line keeps that
     // Agent for good. A refusal read from the server may leave that row dropped, so the box may follow the words again,
     // unless an earlier lost answer may have bound it.
@@ -168,10 +173,11 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     // There the message rises in, as one sent in an open Conversation does (#132), and the page goes on without fading
     // in again (#135). Its Run and its files' names come with it, so a Run that never stores the row still leaves the
     // words and the names to draw (#1101), and the Engine's row of it, which the session's copy carries (#3301).
-    sentIntoNewChat(conversation);
-    handSent(conversation,{key:sendKey,body:message,...(run?{run}:{}),...(row!==undefined?{row}:{}),...(files.length?{files:files.map(file=>file.name)}:{}),...(after?{draft:after}:{})});
-    continuePage(`/c/${slug}/conversations/${conversation}`);
-    router.push(`/c/${slug}/conversations/${conversation}`);
+    box.current?.took();
+    sentIntoNewChat(into);
+    handSent(into,{key:sendKey,body:message,...(run?{run}:{}),...(row!==undefined?{row}:{}),...(files.length?{files:files.map(file=>file.name)}:{}),...(after?{draft:after}:{})});
+    continuePage(`/c/${slug}/conversations/${into}`);
+    router.push(`/c/${slug}/conversations/${into}`);
     return new Promise<never>(()=>{});
    }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{current.main?t('viewOnlyLead'):t('viewOnly')}</span></p>)}
     {/* The place of the usage line the Conversation draws under its box (app/conversation/composer.tsx), so the box stays where it is as a first message turns this page into one. */}
