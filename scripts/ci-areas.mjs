@@ -95,11 +95,11 @@ export const specMinutesBudget = 50;
 /** How many times the stage runs each spec file (`ci.sh specs`, --repeat-each=10) and on how many lanes (its GTMWORKS_TEST_LANES). */
 const specRepeats = 10;
 const specLanes = 4;
-// The shard times are measured in the shards, one lane to a file's worker; in the `specs` job four lanes share one runner,
-// and a file runs far slower there (#3756): the role check, 950 s in a shard, took about 2250 s a repeat in the job (PR
-// #3738, run 50504638606, 236 runs in 90 minutes), 2.4 times as long. The repeat plans at the job's pace, so the budget's
-// minutes are the job's own.
-export const specJobSlowdown = 2.4;
+// A shard's times run a little longer in the `specs` job (#3756), its lanes' start included: 1.3 times at the median of 55
+// green jobs of 2026-12-21 and 22 (#4182). It was 2.4, from a time kept for the role check (950 s) that the file had long
+// outgrown (2833 s), so a pull request past 8 minutes of its specs ran the whole browser suite instead of its repeats. The
+// repeat plans at the job's pace, so the budget's minutes are the job's own.
+export const specJobSlowdown = 1.3;
 const isDocument = path => !path.startsWith('public/') && (path.startsWith('design/') || path.startsWith('docs/') || path.endsWith('.md'));
 
 /** Whether a path belongs to a suite's area, as the levels above draw it. */
