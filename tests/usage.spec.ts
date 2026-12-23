@@ -253,6 +253,8 @@ test('with the Engine down, Usage keeps the last good read and says so, and with
  fake.settings.sessions.set(`u-${randomUUID()}`,{profile:writerProfile,messages:[],input_tokens:3300,output_tokens:33,model:gpt,started_at:Date.now()/1000-3600});
  const writerRow=page.getByRole('row').filter({hasText:'RS Learning'}).filter({has:page.getByRole('cell',{name:'Writer',exact:true})});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
+ // Nothing kept from the tests before: the first rows shown are the Engine's own, this test's session among them.
+ await dropKept(page,rs,writer);
  await page.goto('/c/rs-learning/settings?section=usage');
  await expect(writerRow.getByRole('cell').nth(2)).not.toHaveText('Usage unknown');
  const good=await writerRow.getByRole('cell').allInnerTexts();
@@ -262,10 +264,10 @@ test('with the Engine down, Usage keeps the last good read and says so, and with
  fake.settings.managedFail=(method,path)=>method==='GET'&&path.startsWith('/api/analytics/usage')?500:null;
  try {
   await page.getByRole('link',{name:'Last 7 days'}).click();
-  await expect(page.getByRole('status').filter({hasText:'Couldn’t read this just now. Reading it again…'})).toBeVisible();
   await expect(writerRow.getByRole('cell'),'the last good read stays').toHaveText(good);
-  // A new page shows the last good read too: the web process keeps it.
+  // A new page asks the Engine itself: it shows the last good read, which the web process keeps, and says the Engine did not answer.
   await page.reload();
+  await expect(page.getByRole('status').filter({hasText:'Couldn’t read this just now. Reading it again…'})).toBeVisible();
   await expect(writerRow.getByRole('cell')).toHaveText(good);
   // With nothing kept, the Engine's silence reads as unknown usage, never as zero.
   await dropKept(page,rs,writer);
