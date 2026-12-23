@@ -49,11 +49,13 @@ test('A person archives their Conversation from its head while its Agent replies
   const title=`Plan the launch ${Date.now()}`;
   // The Engine's list of sessions answers late, as on a loaded runner (#1228): the chat opens before any read holds its
   // new session, so the page draws it by its Agent's name until the sidebar's poll reads the session's title.
-  sessionList=holdManaged(fake,(method,path)=>method==='GET'&&/^\/api\/sessions(\?|$)/.test(path));
+  // The lists read it through gtmworks's plugin since #4302 (readNewestSessions, lib/engine/sessions.mjs).
+  sessionList=holdManaged(fake,(method,path)=>method==='GET'&&/^\/api\/plugins\/gtmworks\/session-list(\?|$)/.test(path));
   await page.getByLabel('Message',{exact:true}).fill(title);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
   await expect(page.locator('.chat .head-pill__title')).toHaveText('Nour');
+  const lists=sessionList; await expect.poll(()=>lists.held(),{message:'the lists\' read of the sessions is the one held'}).toBeGreaterThan(0);
   sessionList.release();
   const conversation=page.url().split('/').pop()!;
   // Its first reply is on the Engine's session (the fake Engine's own words for a message with no `REPLY` line); the next
