@@ -1,5 +1,5 @@
 // A person's unsent message, kept in their own browser for each place they write in (#1478; spec #1460 A7, A8, A9): a
-// Conversation by its id, a Team chat by its Company and Agent. Nothing of it reaches a table or another device (ADR
+// Conversation by its id, a Team chat by its Company and Agent, a new chat by the page it is written on (#4239). Nothing of it reaches a table or another device (ADR
 // 0033); Hermes Desktop keeps its drafts locally the same way.
 //  - The words and the names of the attachments sit in local storage, one entry for the whole browser, so a second tab
 //    reads them too.
@@ -127,4 +127,16 @@ export async function readDraftFiles(person:string,place:string):Promise<File[]>
   const kept=await onShelf('readonly',store=>store.get(place) as IDBRequest<Shelved|undefined>);
   return kept?.person===person&&Array.isArray(kept.files)?kept.files.filter(file=>file instanceof File):[];
  } catch { return []; }
+}
+
+// The Conversation a new chat's first message goes to (#4239): the one it was first sent to under this key, also after a reload, so a
+// message whose answer was lost never starts a second Conversation. One is kept, the last one sent.
+const firstSend='gtmworks:first-send';
+export function firstSentTo(key:string,agent:string,conversation:string):string {
+ try {
+  const held=JSON.parse(localStorage.getItem(firstSend)??'null') as {key?:string,agent?:string,conversation?:string}|null;
+  if(held?.key===key&&held.agent===agent&&typeof held.conversation==='string') return held.conversation;
+  localStorage.setItem(firstSend,JSON.stringify({key,agent,conversation}));
+ } catch { /* not kept */ }
+ return conversation;
 }
