@@ -2,7 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
-import { routeAllowed } from '@/lib/route-permissions.mjs';
+import { routePermission } from '@/lib/route-permissions.mjs';
 import { recordTeamChatWriter, sawTeamChat, sendTeamChat, teamChatPage } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
@@ -20,13 +20,16 @@ const refuse=(error:string,status:number)=>reply({error},status);
 export async function GET(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return refuse('teamChatNotFound',401);
+  if(!user) return refuse('signedOut',401);
   const params=request.nextUrl.searchParams;
   const company=params.get('company'); const agent=params.get('agent');
   const offset=Number(params.get('offset')??0);
   const run=params.get('run');
   if(!isUuid(company)||!isUuid(agent)||!Number.isSafeInteger(offset)||offset<0||run!==null&&!/^[\w.:-]{1,200}$/.test(run)) return refuse('teamChatFailed',400);
-  if(!await routeAllowed(db,'app/api/team-chat/route.ts','GET',company,user.id)) return refuse('teamChatNotAllowed',403);
+  // Signed out, refused and could not be checked are three answers (#4225): a Role that could not be read refuses nobody.
+  const allowed=await routePermission(db,'app/api/team-chat/route.ts','GET',company,user.id);
+  if(allowed==='failed') return refuse('teamChatUnread',503);
+  if(allowed!=='allowed') return refuse('teamChatNotAllowed',403);
   const page=await teamChatPage(db,{company,agent,make:false,offset,...(run?{run}:{})});
   if(page.state==='missing') return refuse('teamChatNotFound',404);
   if(page.state==='failed') return refuse('teamChatFailed',503);
@@ -40,7 +43,7 @@ export async function GET(request:NextRequest) {
 export async function POST(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return refuse('teamChatNotFound',401);
+  if(!user) return refuse('signedOut',401);
   const form=(request.headers.get('content-type')||'').startsWith('multipart/form-data');
   let body:Record<string,unknown>; let files:File[]=[];
   if(form) {
@@ -66,7 +69,9 @@ export async function POST(request:NextRequest) {
   // Words past the limit have their own answer, the Conversation's (lib/message-length.mjs, #1585).
   if(messageTooLong(body.message)) return refuse('conversationTooLong',400);
   const company=body.company, agent=body.agent;
-  if(!await routeAllowed(db,'app/api/team-chat/route.ts','POST',company,user.id)) return refuse('teamChatNotAllowed',403);
+  const allowed=await routePermission(db,'app/api/team-chat/route.ts','POST',company,user.id);
+  if(allowed==='failed') return refuse('teamChatFailed',503);
+  if(allowed!=='allowed') return refuse('teamChatNotAllowed',403);
   const staged=await Promise.all(files.map(async file=>({name:file.name,type:file.type,body:new Uint8Array(await file.arrayBuffer())})));
   const sent=await sendTeamChat(db,{company,agent,person:user.id,message:body.message,sendKey:body.sendKey,files:staged});
   if(sent.state==='notFound') return refuse('teamChatNotFound',404);
