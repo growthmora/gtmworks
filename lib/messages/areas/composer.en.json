@@ -88,6 +88,7 @@
   "chatLinkAdded": "“{0}” is linked in your message.",
   "chatLinkAlready": "“{0}” is already linked in your message.",
   "chatLinkOpen": "Open the conversation",
+  "steerMaybeSent": "The answer was lost, so the agent may have these words. Steer again to check: they are never given twice.",
   "steerNotRunning": "This reply already ended, so there is nothing to steer. Send your words as a message.",
   "chatDictationOpening": "Opening the microphone…",
   "chatDictationNothingHeard": "Nothing was heard. Try again.",
