@@ -294,7 +294,9 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  // /retry runs the last message again, as Regenerate does: the Engine holds no second copy of it.
  const asked=await sentToEngine(conversation);
  await run(page,'/retry');
- await expect.poll(()=>running(conversation),{timeout:20000}).toBe(true);
+ // With no Turn begun, what the page answered instead says why (#4413).
+ const answered=async()=>`no Turn; under /retry: ${JSON.stringify(await noteOf(page,'/retry').allTextContents())}, in the box: ${JSON.stringify(await box(page).inputValue())}, said: ${JSON.stringify(await page.locator('.toast, .composer-error, [data-outcome]').allTextContents())}`;
+ await expect.poll(async()=>await running(conversation)?'a Turn':await answered(),{timeout:20000}).toBe('a Turn');
  expect(await sentToEngine(conversation)).toEqual(asked);
  await release(conversation);
  await expect(replies(page).filter({hasText:'Headline written.'})).toHaveCount(1,{timeout:20000});
