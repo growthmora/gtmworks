@@ -135,7 +135,10 @@ export async function changeOne(db,by,cardId,body) {
   if(typeof body.archived!=='boolean') throw new Refused(400,'archivedInvalid');
   if(body.archived!==Boolean(card.archived_at)) {
    await db.query(`update plan_board.cards set archived_at=${body.archived?'now()':'null'} where id=$1`,[card.id]);
-   await recordActivity(db,by,{...about,kind:body.archived?'card.archived':'card.restored',before:{archived:!body.archived},after:{archived:body.archived}});
+   const change=await recordActivity(db,by,{...about,kind:body.archived?'card.archived':'card.restored',before:{archived:!body.archived},after:{archived:body.archived}});
+   // Back at the place it left, where another card may stand since: one added at the list's end after its last was archived (#4263).
+   const spreadOut=body.archived?null:await spreadAfter(db,change,'cards',card.list);
+   if(spreadOut) return {...await cardRead(db,card.id),spreadOut};
   }
   return cardRead(db,card.id);
  }
