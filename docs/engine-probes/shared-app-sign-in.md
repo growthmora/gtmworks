@@ -29,6 +29,20 @@ A is the main Agent; B, C, D and E are others. D has the App in its settings fro
 | S8 | Turned off for A while its vendor window is open, B deleted, then off for C and D? | The others go on after each; no file is left after the last. |
 | S9 | An Agent signed in on its own before, then a second Agent? | The first works as it is; the second is given its sign-in with no window; both work. No file is left when both are deleted. |
 
+An App left idle, with no turn running, is a run of its own (#4551): `sh docs/engine-probes/shared-app-sign-in/run.sh idle`,
+about three minutes, as a connection seen well is not asked again for 90 s. A has a sign-in of its own; B and C share one.
+What runs is gtmworks's look at each App (`work_faults.py`), which its worker makes once a minute.
+
+| # | Question | Answer |
+| --- | --- | --- |
+| I1 | Two looks, each after the access tokens ended? | Each renews both sign-ins, every App is `connected`, and the Engine's own home, `/opt/data/mcp-tokens`, holds no token. |
+| I2 | The next renewal, by another process that reads the files? | All three `connected`, none refused, with no call of a tool since before the looks. |
+| I3 | A new token in the Engine's own home and the used one in its Agent's place, then a start? | Both brought back before an App connects: all three `connected`, none refused since the start. |
+
+Before #4551 the look asked each App outside its profile's scope. The Engine writes a renewed token in the home of whoever
+asked (`HermesTokenStorage` made with no home, and the MCP library sends a request in its sender's context), so I1 left both
+tokens in the Engine's own home, and at I2 all three Apps were off with three renewals refused.
+
 S8 found a fault while it was built: the worker of an ended sign-in goes on for some seconds, and where it finds no file it
 writes back those it read before it began (`hermes_cli/web_server_mcp.py`, `_run_dashboard_mcp_oauth`). The plugin removes
 them once that worker has ended.
@@ -53,5 +67,21 @@ S8 B deleted: {"removed":"removed","C":"connected","D":"connected"}
 S8 off for all: []
 S9 signed in alone, then shared: {"own":{"C":"connected"},"shared":true,"C":"connected","E":"connected","signIns":0}
 S9 both deleted: []
+every answer is as recorded
+```
+
+The run of `idle`:
+
+```
+I1 the first look with no turn running: {"A":"connected","B":"connected","C":"connected"}
+I1 it renewed both sign-ins, and a token in the Engine's own home: [true,[]]
+I1 the second look with no turn running: {"A":"connected","B":"connected","C":"connected"}
+I1 it renewed both sign-ins, and a token in the Engine's own home: [true,[]]
+I2 the App tested in each, at its next renewal: {"A":"connected","B":"connected","C":"connected"}
+I2 renewals the vendor refused, and calls of a tool since the first ones: [0,0]
+I3 tokens astray before the start: 2
+I3 and after it: []
+I3 the App tested in each: {"A":"connected","B":"connected","C":"connected"}
+I3 renewals the vendor refused since the start: 0
 every answer is as recorded
 ```

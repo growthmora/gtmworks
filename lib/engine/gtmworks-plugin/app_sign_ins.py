@@ -21,6 +21,8 @@ docs/engine-probes/shared-app-sign-in.md measures it on the pinned Engine.
   ``settle`` at the start of the Agent's next turn, for one that ended with no one following it; a
   sign-in the Agent made in its own Conversation, newer than the shared one, is shared the same way.
 - **An Agent signed in on its own before this** keeps its files and works until the App is next connected or reconnected.
+- **A token astray** in the Engine's own home, where a renewal made outside its profile wrote it (#4551), goes back to the
+  sign-in it renewed as the Engine starts, before an App connects: ``bring_back``.
 - **Turned off, removed or deleted**, an Agent loses its links, and the others keep theirs. The files go with the last one.
 
 Nothing here returns, logs or copies a token or a key: an answer names profiles only."""
@@ -53,6 +55,8 @@ LEFT = (".client.json.bak",)
 # How long a renewal under way is waited for, and the worker of a sign-in that was ended (the Engine gives one 300 seconds).
 RENEWAL_SECONDS = 30.0
 ENDING_SECONDS = 330.0
+# How long after its access token ended a sign-in in use may have been renewed: a connected App is asked every three minutes.
+RENEWED_WITHIN = 600.0
 
 
 def _root() -> Path:
@@ -325,3 +329,44 @@ def settle(home, *, root: Path | None = None) -> None:
         with _fence(sign_in):
             if _own(home, app):
                 _settle(root, home, app, sign_in)
+
+
+def _renewed_by(root: Path, app: str, astray: Path) -> Path | None:
+    """The token file of the sign-in a token in the Engine's own home renewed, or None when it is not certain which. The one
+    with its refresh token, where the vendor keeps it. Else the only one whose access token had ended and that was not
+    written since, when it ended just before the first renewal written there, which made the lock beside it."""
+    found, made = _token(astray), astray.stat().st_mtime
+    lock = astray.with_name(f"{app}{LOCK}")
+    first = min(made, lock.stat().st_mtime) if lock.is_file() else made
+    held = {Path(os.path.realpath(path)) for home in _homes(root) if (path := home / FOLDER / f"{app}{TOKEN}").is_file()}
+    signed = {path: token for path in held if (token := _token(path)).get("refresh_token")}
+    same = [path for path, token in signed.items() if token["refresh_token"] == found.get("refresh_token")]
+    if same:
+        return same[0] if len(same) == 1 else None
+    # A second of room: the end the Engine writes is a moment later than the one it goes by.
+    ended = {path: token["expires_at"] for path, token in signed.items() if isinstance(token.get("expires_at"), (int, float))
+             and token["expires_at"] <= made + 1 and path.stat().st_mtime <= made}
+    if not found.get("refresh_token") or len(ended) != 1:
+        return None
+    [(path, end)] = ended.items()
+    return path if -1 <= first - end <= RENEWED_WITHIN else None
+
+
+def bring_back(*, root: Path | None = None) -> None:
+    """Every token of an App in the Engine's own home that renewed a profile's sign-in, moved to that sign-in, whose own
+    refresh token the vendor may take no more. Left alone when it is not certain whose it is, or the Engine has the App itself."""
+    from hermes_cli.config import read_user_config_raw
+    root = Path(root or _root())
+    for astray in list((root / FOLDER).glob(f"*{TOKEN}")):
+        app = astray.name.removesuffix(TOKEN)
+        if not APP.match(app) or app in ((read_user_config_raw(root / "config.yaml") or {}).get("mcp_servers") or {}):
+            continue
+        with _fence(root / FOLDER / app):
+            mine = _renewed_by(root, app, astray) if astray.is_file() else None
+            if mine is None:
+                continue
+            with _fence(mine.with_name(mine.name.removesuffix(TOKEN))):
+                if _newer(astray, mine):
+                    os.replace(astray, mine)
+                    logger.info("gtmworks: a renewed sign-in of App %s was brought back to its Agent", app)
+                _clear(root, app)

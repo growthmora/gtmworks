@@ -1283,6 +1283,11 @@ def read_zip(args: dict, **kwargs) -> str:
 
 
 def register(ctx) -> None:
+    # Before the Engine connects an App: a renewed sign-in astray in its own home is in its Agent's again (#4551).
+    try:
+        app_sign_ins.bring_back()
+    except Exception:  # noqa: BLE001 - tried again at the next start; the App then waits for a person to connect it
+        app_sign_ins.logger.warning("gtmworks: an App's renewed sign-in was not brought back", exc_info=True)
     # The sections the Engine renders ahead of the auto-loaded Skills', with their text, for the room they leave (#1884).
     before = []
 

@@ -212,3 +212,77 @@ said(at_once=at_once, ended=back, left=left, other=holds(B), kept=[holds(A), own
 `);
  assert.deepEqual(out,{at_once:[],ended:[true],left:[],other:'first',kept:['first',false]});
 });
+
+// #4551: before it, gtmworks asked an App whether it was there outside its profile, so the renewed token was written in the
+// Engine's own home and the profile kept one the vendor no longer takes. `astray` is such a token, at the time it was made.
+const astray=String.raw`
+def at(path, when):
+    os.utime(path, (when, when))
+def stood(name, token, made, ends):
+    signed(name, token, ends); at(tokens(name) / 'miro.json', made)
+def astray(token, when, first=None, refresh=None):
+    folder = base / 'mcp-tokens'; folder.mkdir(exist_ok=True)
+    (folder / 'miro.json').write_text(json.dumps({'access_token': token, 'refresh_token': refresh or 'r-' + token, 'expires_at': when + 3600}))
+    (folder / 'miro.meta.json').write_text('{}'); (folder / 'miro.json.refresh.lock').write_text('')
+    at(folder / 'miro.json', when); at(folder / 'miro.json.refresh.lock', first or when)
+def left():
+    return sorted(path.name for path in (base / 'mcp-tokens').glob('miro*'))
+`;
+
+test('a token renewed into the Engine\'s own home goes back to the sign-in it renewed, one Agent\'s own or a shared one', () => {
+ const out=run(astray+String.raw`
+stood(A, 'old', 1000, 4600); stood(B, 'other', 2000, 5600); at(tokens(B) / 'miro.json', 6000)
+astray('new', 4767)
+s.bring_back()
+alone = [holds(A), own(A), holds(B), left()]
+for name in (A, B):
+    shutil.rmtree(tokens(name))
+s.join('miro', [A, B]); signed(A, 'first', 4600); s.share('miro', A)
+at(os.path.realpath(tokens(A) / 'miro.json'), 1000)
+# Renewed there again an hour later: the lock keeps when it began.
+astray('later', 8500, first=4700)
+s.bring_back(); s.bring_back()
+said(alone=alone, shared=[holds(A), holds(B), own(A), own(B), left()])
+`);
+ assert.deepEqual(out.alone,['new',true,'other',[]],'the other Agent renewed its own since, so it is not that one\'s');
+ assert.deepEqual(out.shared,['later','later',false,false,[]]);
+});
+
+test('a token in the Engine\'s own home is left alone when it is not certain whose it is', () => {
+ const out=run(astray+String.raw`
+kept = {}
+def left_alone(case, *names):
+    s.bring_back()
+    kept[case] = [holds(name) for name in names] + [json.loads((base / 'mcp-tokens' / 'miro.json').read_text())['access_token'], len(left())]
+astray('new', 4767)
+left_alone('nobody has the App')
+stood(A, 'a', 1000, 4600); stood(B, 'b', 1100, 4700)
+left_alone('two ended', A, B)
+shutil.rmtree(tokens(B)); stood(A, 'a', 5000, 8600)
+left_alone('signed in again since', A)
+stood(A, 'a', 1000, 4600 - 3000)
+left_alone('ended long before', A)
+stood(A, 'a', 1000, 9000)
+left_alone('not ended', A)
+stood(A, 'a', 1000, 4600)
+(base / 'config.yaml').write_text(yaml.safe_dump({'mcp_servers': {'miro': {'url': URL, 'auth': 'oauth'}}}))
+left_alone('the Engine has the App itself', A)
+said(**kept)
+`);
+ assert.deepEqual(out,{'nobody has the App':['new',3],'two ended':['a','b','new',3],'signed in again since':['a','new',3],
+  'ended long before':['a','new',3],'not ended':['a','new',3],'the Engine has the App itself':['a','new',3]});
+});
+
+test('a token whose vendor keeps one refresh token is known by it, and never replaces a later one', () => {
+ const out=run(astray+String.raw`
+stood(A, 'a', 1000, 4600); stood(B, 'b', 1100, 4700)
+astray('new', 4767, refresh='r-b')
+s.bring_back()
+renewed = [holds(A), holds(B), left()]
+stood(B, 'b', 9000, 12600)
+astray('new', 4767, refresh='r-b')
+s.bring_back()
+said(renewed=renewed, later=[holds(A), holds(B), left()])
+`);
+ assert.deepEqual(out,{renewed:['a','new',[]],later:['a','b',[]]});
+});

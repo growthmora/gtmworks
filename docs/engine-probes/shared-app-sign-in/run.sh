@@ -5,11 +5,14 @@
 # made. About three minutes, most of it waiting for access tokens to end.
 #
 #   sh docs/engine-probes/shared-app-sign-in/run.sh
+#   sh docs/engine-probes/shared-app-sign-in/run.sh idle           the probe of #4551 instead (idle.mjs): Apps left idle
 #   PROBE_KEEP=1 sh docs/engine-probes/shared-app-sign-in/run.sh   leave the stack up (stack.sh down shared-sign-in)
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
+PROBE=${1:-probe}
 NAME=shared-sign-in
+[ "$PROBE" = probe ] || NAME=$NAME-$PROBE
 STACK="$REPO/docs/engine-probes/engine-stack/stack.sh"
 export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
@@ -28,4 +31,4 @@ export VENDOR_ADDRESS=http://$SUBNET.30:9123 ACCESS_TTL=${ACCESS_TTL:-8}
 docker run -d --name "probe-$NAME-vendor" --network "$ENGINE_NETWORK" --ip "$SUBNET.30" -e VENDOR_PUBLIC="$VENDOR_ADDRESS" -e ACCESS_TTL \
   -v "$REPO/docs/engine-probes/team-tools/vendor.mjs:/vendor.mjs:ro" node:22.14.0-alpine3.21 node /vendor.mjs >/dev/null
 cd "$REPO"
-node "$HERE/probe.mjs"
+node "$HERE/$PROBE.mjs"

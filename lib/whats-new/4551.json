@@ -1,0 +1,8 @@
+{
+ "issue": 4551,
+ "date": "2026-12-24",
+ "en": {
+  "title": "An App your agent signed in to stays signed in",
+  "body": "Some Apps lost their sign-in while no agent was using them, and had to be connected again; they now stay connected, and most that were lost come back by themselves with this update."
+ }
+}
