@@ -1,5 +1,5 @@
-"""What a profile's Routines did since a time, for "What the agents did this week" on Numbers, in one answer (#4510): the
-profile's jobs as the Engine lists them, and of each one's run history only what that week is worked out from. It was a call
+"""What a profile's Routines did since a time, in one answer (#4510), for "What the agents did this week" on Numbers and for the
+Routines an Agent runs now, which every open page's sidebar follows: the profile's jobs as the Engine lists them, and of each one's run history only what that week is worked out from. It was a call
 for every Routine of every Agent, each opening the profile's session store and listing its jobs twice, most of them for a
 Routine that had not run.
 
@@ -15,7 +15,7 @@ from datetime import datetime
 RUNS = 100
 # The most rows of its ledger the Engine gives at once (cron/executions.py list_executions).
 LEDGER = 500
-KEPT = ("started_at", "is_active", "scheduler_owned", "ended_as")
+KEPT = ("source", "started_at", "is_active", "scheduler_owned", "ended_as")
 SAID = ("FAILED ·", "CANCELLED ·", "MISSED ·")
 
 
