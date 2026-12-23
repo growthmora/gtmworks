@@ -4,6 +4,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { giveFile } from './composer-files';
 import { noCredentialsError } from './fake-hermes.mjs';
+import { connectOutsideAssistant, outsideAssistantTokens } from './outside-assistant';
 
 // #1027 (spec #1017, ADR 0037): a Member opens an Agent's team chat, reads it and writes in it, and every person's name is
 // over their message. The chat is the Agent's profile's Bot Chat in the Engine and gtmworks keeps no message of it: the
@@ -762,4 +763,88 @@ test('a team chat whose first read failed offers Try again, which reads it at on
   expect(reads,'Try again read the chat').toBeGreaterThan(before);
   await expect(page.locator('.note[data-outcome="unread"]')).toHaveCount(0);
  } finally { fake.settings.messagesFail=()=>false; }
+});
+
+// #4445: the files an Agent names in its reply are handed over in a Team chat as in a private Conversation: by a full path in
+// its own work folder, and by a name alone on its line for one in the same folder. Every reader of the chat opens them.
+test('the files an Agent names in a team chat are a chip, and an image that opens large, for every Member and a Viewer, and no path is drawn',async({page,browser})=>{
+ test.setTimeout(180000);
+ const html=Buffer.from('<!doctype html><title>Trial</title><h1>صفحة التجربة</h1>'); const pdf=Buffer.from('%PDF-1.4 the page\n%%EOF\n');
+ // An image tall enough to move the chat's end when it comes in.
+ await page.goto('/'); const png=await page.screenshot();
+ const folder=`/opt/data/work/${mainProfile}/design`; const made={'page.html':html,'page.png':png,'page.pdf':pdf};
+ fake.settings.files.set(`/opt/data/work/${mainProfile}`,[{name:'design',isFolder:true},{name:'attachments',isFolder:true}]);
+ fake.settings.files.set(folder,Object.entries(made).map(([name,body])=>({name,size:body.length})));
+ fake.settings.files.set(`/opt/data/work/${mainProfile}/attachments`,[{name:'private.png',size:png.length}]);
+ for(const [name,body] of Object.entries(made)) fake.settings.fileBytes.set(`${folder}/${name}`,{body,type:'application/octet-stream'});
+ fake.settings.fileBytes.set(`/opt/data/work/${mainProfile}/attachments/private.png`,{body:png,type:'image/png'});
+ fake.settings.reply=()=>`الصفحة جاهزة:\n/work/${mainProfile}/design/page.html\nوفي نفس الفولدر:\n- page.png\n- page.pdf\n- draft.pdf\n/work/${mainProfile}/attachments/private.png`;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'ابعت الصفحة');
+ const replyIn=(on:Page)=>on.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'الصفحة جاهزة'});
+ const opens=async(on:Page)=>{
+  const reply=replyIn(on);
+  await expect(reply).toHaveCount(1,{timeout:20000});
+  // A name its folder does not hold stays as the Agent wrote it, and is no file that could not be attached.
+  await expect(reply.locator('.bubble')).toContainText('draft.pdf');
+  await expect(reply.locator('.bubble')).not.toContainText(/page\.(png|pdf|html)/);
+  await expect(reply.locator('a.file-chip bdi')).toHaveText(['page.html','page.pdf']);
+  await expect(reply.locator('[data-outcome=file-missed]')).toHaveCount(1);
+  await expect(reply.locator('[data-outcome=file-missed]')).toHaveText(/^private\.png couldn’t be attached\./);
+  expect(await on.locator('main .turns').innerHTML()).not.toMatch(/\/work\/|\/opt\/data|co-1000/);
+  for(const [name,body] of [['page.html',html],['page.pdf',pdf]] as const) {
+   const href=(await reply.locator('a.file-chip',{hasText:name}).getAttribute('href'))!;
+   expect(href).toMatch(new RegExp(`^/c/rs-learning/files/team/${lead}/f\\d+-\\d+$`));
+   const download=await on.request.get(href);
+   expect(download.status()).toBe(200);
+   // An HTML page is downloaded, never run on the app's own address.
+   expect(download.headers()['content-disposition']).toMatch(/^attachment;/);
+   expect(download.headers()['content-type']).toBe('application/octet-stream');
+   expect(Buffer.from(await download.body()).equals(body)).toBe(true);
+  }
+  const image=reply.locator('.reply-media__image');
+  await expect.poll(()=>image.evaluate(element=>(element as HTMLImageElement).naturalWidth),{timeout:15000}).toBeGreaterThan(100);
+  // The chat stays at its end once the image is in.
+  await expect.poll(()=>on.locator('main .transcript').evaluate(view=>view.scrollHeight-view.scrollTop-view.clientHeight)).toBeLessThan(2);
+  return (await reply.locator('a.file-chip').first().getAttribute('href'))!;
+ };
+ const href=await opens(page);
+ await replyIn(page).locator('.reply-media__open').click();
+ await expect(page.getByRole('dialog').locator('img.pv-img')).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ // The file of attachments/ has a number in the reply and is no file of the chat; nor is a number the reply has not.
+ for(const n of [1,9]) expect((await page.request.get(href.replace(/-\d+$/,`-${n}`))).status(),`file ${n}`).toBe(404);
+ // Another Member and a Viewer who open the chat later find the same files and the same bytes, on a phone too.
+ for(const email of ['manager@example.com','viewer@example.com']) {
+  const context=await browser.newContext({viewport:{width:390,height:844}}); const other=await context.newPage();
+  try {
+   await signIn(other,email,`/c/rs-learning/team/${lead}`);
+   expect(await opens(other)).toBe(href);
+   expect(await other.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'nothing runs off the phone').toBe(true);
+  } finally { await context.close(); }
+ }
+ // An Outside assistant that reads the chat learns which files the reply handed over, and no path.
+ const flow=await outsideAssistantTokens(browser,'omar@example.com','Claude');
+ const client=await connectOutsideAssistant(flow.tokens.access_token);
+ try {
+  const result=await client.callTool({name:'read_team_chat',arguments:{company:'rs-learning',agent:lead}});
+  const text=(result.content as Array<{type:string,text?:string}>).find(part=>part.type==='text')?.text||'';
+  expect(result.isError,text).toBeFalsy();
+  const messages=JSON.parse(text).messages as Array<{body:string,files?:{name:string}[],missed?:string[]}>;
+  const told=messages.filter(message=>message.body.includes('الصفحة جاهزة'));
+  expect(told.map(message=>[message.files?.map(file=>file.name),message.missed])).toEqual([[['page.html','page.png','page.pdf'],['private.png']]]);
+  expect(text).not.toContain('/work/');
+ } finally { await client.close(); await flow.context.close(); }
+ // Signed out, the address is the missing page.
+ const stranger=await browser.newContext();
+ try { expect((await stranger.request.get(new URL(href,page.url()).href)).status()).toBe(404); } finally { await stranger.close(); }
+ // With the work sandbox stopped the files are named and say they cannot be read now.
+ fake.settings.sandboxDown=true;
+ try {
+  await page.reload();
+  await expect(replyIn(page).locator('a.file-chip')).toHaveCount(0);
+  await expect(replyIn(page)).toContainText('page.html');
+  expect((await page.request.get(href)).status()).toBe(503);
+ } finally { fake.settings.sandboxDown=false; }
 });

@@ -158,7 +158,7 @@ async function handle(request: NextRequest) {
   return failure('The agent engine could not be read. Try again.');
  });
  server.registerTool('read_team_chat', {
-  description: 'Read one page of an Agent\'s Team chat, the chat every Member who may see that Agent reads: newest page first, the last 50 messages when it opens, then the 50 before each offset. A message a Member wrote through an Outside assistant carries `via`, its name. `writing` is true while the Agent is still writing a reply.',
+  description: 'Read one page of an Agent\'s Team chat, the chat every Member who may see that Agent reads: newest page first, the last 50 messages when it opens, then the 50 before each offset. A message a Member wrote through an Outside assistant carries `via`, its name. An Agent\'s message names the files it handed over in `files`, which open on the Team chat\'s page in gtmworks, and in `missed` those it could not attach. `writing` is true while the Agent is still writing a reply.',
   inputSchema: {
    company: z.string().min(1).describe('The Company slug from list_companies.'),
    agent: z.string().min(1).describe('The Agent id from list_agents.'),

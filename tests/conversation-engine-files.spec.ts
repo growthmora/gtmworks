@@ -255,6 +255,22 @@ test('a file the Agent named by its bare path in its own work folder is listed u
  expect((await page.request.get(href.replace(/-0$/,'-1'))).status(),'the missing file is not served').toBe(404);
 });
 
+// #4445: a file named alone on its line, under a full path, is looked for in that path's folder.
+test('a file named alone on its line opens from the folder of the path above it, and a name the folder does not hold stays as words',async({page})=>{
+ test.setTimeout(120000);
+ const {conversation}=await openConversation(page,[{role:'user',content:'ابعتلي الخطة',timestamp:1},
+  {role:'assistant',content:`الخطة:\n/work/${profile}/report.pdf\nوفي نفس الفولدر:\n- **cover.png**\n- missing.png`,finish_reason:'stop',timestamp:2}]);
+ const reply=page.locator('.msg[data-author=agent]');
+ await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf'],{timeout:20000});
+ await expect(reply.locator('.reply-media__name bdi')).toHaveText(['cover.png']);
+ await expect(reply.locator('.bubble--agent')).toContainText('missing.png');
+ await expect(reply.locator('.bubble--agent')).not.toContainText('cover.png');
+ await expect(reply.locator('[data-outcome=file-missed]')).toHaveCount(0);
+ const cover=reply.locator('.reply-media__image');
+ await expect.poll(()=>cover.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
+ expect(await cover.getAttribute('src')).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-1$`));
+});
+
 test('with the work sandbox stopped the Agent\'s file is listed and says it cannot be read now',async({page})=>{
  test.setTimeout(120000);
  fake.settings.sandboxDown=true;

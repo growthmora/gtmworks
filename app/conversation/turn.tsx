@@ -92,14 +92,15 @@ export type TurnProps={
 };
 type SubagentViews=Parameters<typeof withRelay>[1]|undefined;
 
-const fileHrefOf=(slug:string,conversation:string)=>(file:{id:number,key?:string})=>`/c/${slug}/files/conversation/${conversation}/${file.key??''}`;
+// A message's file by its key: a private Conversation's by the Conversation, a Team chat's by the Agent whose chat it is (#4445).
+const fileHrefOf=(slug:string,chat:'conversation'|'team',id:string)=>(file:{id:number,key?:string})=>`/c/${slug}/files/${chat}/${id}/${file.key??''}`;
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export { queuedBehind };
 
 export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const before=useMemo(()=>artifactKey?new Map(JSON.parse(artifactKey) as [string,number][]):undefined,[artifactKey]);
- const fileHref=fileHrefOf(slug,conversationId);
+ const fileHref=fileHrefOf(slug,names?'team':'conversation',conversationId);
  const faceOf=(size:number,agent?:string,name=agentName)=><span aria-hidden="true"><AgentFace agent={agent||face} name={name} size={size}/></span>;
  const reactable=writer&&message.reaction?.row!==undefined;
  const editable=writer&&!!rerun&&message.row!==undefined&&!message.kind&&!message.posting;

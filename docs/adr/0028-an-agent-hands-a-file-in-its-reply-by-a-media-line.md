@@ -56,3 +56,15 @@ Issue #708. An Agent made a PDF report in its work folder and could only quote i
   bare path is read more strictly than a tag's: it crosses no comma, semicolon or dash, and with a space in it needs a
   real extension, so a folder named before more words is no file. A tool to hand a file is still not built:
   it too would rest on the model calling it.
+- Since #4445 a Team chat hands over the files its Agents name, as a private Conversation does: the same reader
+  (`lib/reply-message-files.ts`), each message read with the folder of the Agent that wrote it, and one route by the
+  file's key under its message, open to whoever may read that chat, a Viewer included, and checked on every request. The
+  chat's readers are more than one person, so a file of the Agent's `attachments/` folder, where its people's private
+  images lie too, is named as not attached there and never served.
+- Since #4445 a line that is only a file's name (a list mark, bold or backticks round it allowed) names a file too, in
+  both kinds of chat, when the reply gives a full path above it in the Agent's own or the Company's shared folder: a
+  model that wrote one path names the next files alone, "in the same folder". It is looked for in the folder of the
+  nearest full path above it by one listing of that folder, and is a file only when the folder holds it: otherwise the
+  line stays as written, with no word of a file that could not be attached, since the Agent may only be talking about
+  one. A listing that fails or takes over two seconds leaves the words. Such a file's number comes after those of the
+  tags and full paths, so the address of a file already handed over does not move.

@@ -5,6 +5,10 @@ import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
 import { isAside, type ConversationMessage, type MessageFile } from './conversations';
 import { pastedContent } from './attachments.mjs';
+import { namedFileTags } from './media-tags.mjs';
+import { readReplyFile } from './reply-files.mjs';
+import { withSandboxState } from './reply-message-files';
+import { clean, handedOver, heldBesideIn, says, teamFiles, type HeldByProfile, type TeamFiles } from './team-chat-files';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
@@ -79,7 +83,6 @@ const textOf=(content:unknown)=>{
  if(Array.isArray(content)) return content.flatMap(part=>part&&typeof part==='object'&&typeof (part as {text?:unknown}).text==='string'?[(part as {text:string}).text]:[]).join('');
  return '';
 };
-const clean=(text:string)=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]+/g,' ').trim();
 const atOf=(message:{timestamp?:unknown})=>{
  const seconds=Number(message?.timestamp);
  return Number.isFinite(seconds)?new Date(seconds*1000).toISOString():new Date(0).toISOString();
@@ -130,8 +133,8 @@ async function stoppedNames(db:Database,{company,agent,session,messages,older,ne
   if(message.stoppedBy!=='') return [message];
   const {stoppedBy:_unknown,...rest}=message;
   const name=named.get(message.id);
-  if(name) return [rest.body?{...rest,stoppedBy:name}:{...rest,author:'engine' as const,kind:'stoppedBy' as const,stoppedBy:name}];
-  return rest.body?[rest]:[];
+  if(name) return [says(rest)?{...rest,stoppedBy:name}:{...rest,author:'engine' as const,kind:'stoppedBy' as const,stoppedBy:name}];
+  return says(rest)?[rest]:[];
  });
 }
 
@@ -160,7 +163,7 @@ export async function answeredNames(db:Database,{company,agent,session,messages,
 // (#2834), and every other user turn as a plain line. Only bookkeeping is dropped: the Engine's hidden and delegation rows, and gtmworks's wake.
 type Agents=Map<string,{id:string,name:string}>;
 /** One stored message of an exchange between Agents as the thread draws it (#1031), or null when it is none. */
-function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agentName}:{agents:Agents,agentName:string}):ConversationMessage[]|null {
+function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agentName,files}:{agents:Agents,agentName:string,files:TeamFiles}):ConversationMessage[]|null {
  const turn=agentTurn(message,context);
  if(!turn) return null;
  const at=atOf(message); const id=idOf(message);
@@ -168,8 +171,9 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
  // Agent's face and name, to this one.
  const line=(side:'to'|'from'|'reply',profile:string,body:string,offset=0):ConversationMessage=>{
   const other=agents.get(profile);
-  const base={id:id+offset,body:clean(body),created_at:at};
-  if(!other) return {...base,author:'engine',author_name:'',to:handleOfProfile(profile),kind:side==='to'?'profileTo':side==='reply'?'profileReply':'profileFrom'};
+  // A profile the reader is not shown hands no file on: its line keeps a file's name where its path was.
+  if(!other) return {id:id+offset,body:namedFileTags(clean(body),[side==='to'?files.profile:profile]),created_at:at,author:'engine',author_name:'',to:handleOfProfile(profile),kind:side==='to'?'profileTo':side==='reply'?'profileReply':'profileFrom'};
+  const base={id:id+offset,created_at:at,...handedOver(body,id+offset,side==='to'?files.profile:profile,files)};
   return side==='to'?{...base,author:'agent',author_name:agentName,to:other.name,kind:'toAgent'}:{...base,author:'agent',author_name:other.name,face:other.id,to:agentName,kind:'fromAgent'};
  };
  return turn.map((part,offset)=>{
@@ -184,11 +188,12 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
 
 // `context` is the page with the messages read beside it (an ask's answer from the tool may be on the newer page), which
 // are read only to resolve an ask and never drawn; the page starts at `from` in it. `newest`: the page is the chat's newest.
+// `files`: whose folders the files an Agent names are read in, and what the page learns of them (TeamFiles).
 // `waits` is filled with the wait of each card, by its message id, which who answered is joined to.
-/** @param {{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>}} read */
-export function drawn({messages,context,from,newest,names,agentName,agents,waits}:{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>}):ConversationMessage[] {
+/** @param {{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}} read */
+export function drawn({messages,context,from,newest,names,agentName,agents,waits,files:handed}:{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}):ConversationMessage[] {
  return messages.flatMap((message,at):ConversationMessage[]=>{
-  const exchanged=agentLines(message,context,{agents,agentName});
+  const exchanged=agentLines(message,context,{agents,agentName,files:handed});
   if(exchanged) return exchanged;
   if(message?.role==='user') {
    // What the Engine hides is its own bookkeeping (a compaction summary), never a turn: the Conversation's reader hides it
@@ -199,10 +204,11 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
    const routine=routineWrapper.exec(raw);
    if(routine) {
     const name=clean(routine[1]);
-    const output=clean(raw.slice(routine[0].length));
+    const id=idOf(message); const output=clean(raw.slice(routine[0].length));
     const metadata=message.display_metadata as {notification_category?:unknown}|undefined;
-    if(metadata?.notification_category==='diagnostic'||routineFailure.test(output)) return [{id:idOf(message),author:'engine' as const,author_name:'',body:'',to:name,created_at:atOf(message),kind:'routineFailed' as const}];
-    return output?[{id:idOf(message),author:'agent' as const,author_name:agentName,body:output,to:name,created_at:atOf(message),kind:'routine' as const}]:[];
+    if(metadata?.notification_category==='diagnostic'||routineFailure.test(output)) return [{id,author:'engine' as const,author_name:'',body:'',to:name,created_at:atOf(message),kind:'routineFailed' as const}];
+    const result=handedOver(output,id,handed.profile,handed);
+    return says(result)?[{id,author:'agent' as const,author_name:agentName,...result,to:name,created_at:atOf(message),kind:'routine' as const}]:[];
    }
    const {files,rest}=withFiles(raw);
    const head=personHead.exec(rest);
@@ -219,7 +225,8 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   // The line the Engine closes a Turn a Member stopped with (#2082) stays the Agent's message; `stoppedBy` is set once the row
   // gtmworks keeps for the stop is read (a row with no name leaves the line as it was, and an empty one is not drawn).
   if(message?.role==='assistant'&&isStopRow(message)&&!isCutRow(message)) {
-   return [{id:idOf(message),author:'agent' as const,author_name:agentName,body:clean(textOf(message?.content)),created_at:atOf(message),stoppedBy:''}];
+   const id=idOf(message);
+   return [{id,author:'agent' as const,author_name:agentName,...handedOver(textOf(message?.content),id,handed.profile,handed),created_at:atOf(message),stoppedBy:''}];
   }
   // A call that asked a question or a Member's permission is drawn as its card once the Turn moved on (#2834).
   const cards=message?.role==='assistant'?pastCards(context,from+at,newest,agentName):[];
@@ -229,8 +236,8 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   }
   // An assistant message that made a call is no reply, even with narration: the turn's reply comes after its results.
   if(message?.role==='assistant'&&!(message.finish_reason==='tool_calls'||Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop')) {
-   const body=clean(textOf(message?.content));
-   return body?[{id:idOf(message),author:'agent' as const,author_name:agentName,body,created_at:atOf(message)}]:[];
+   const id=idOf(message); const reply=handedOver(textOf(message?.content),id,handed.profile,handed);
+   return says(reply)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message)}]:[];
   }
   return [];
  });
@@ -335,9 +342,18 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  // The Agents the reader is shown, by profile: the other side of a message between Agents is drawn with its face and
  // name only when the reader may see it, and as a plain line naming its profile otherwise.
  const shown=await seenAgents(db,company)??[];
- const agents:Agents=new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==row.id?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
+ const {engine}=target; const names=await writerNames(db,{company,agent,deliveries});
  const waits=new Map<number,CardWait>();
- const thread=drawn({messages:read.messages,context:[...read.prefix,...read.messages,...read.suffix],from:read.prefix.length,newest:offset===0,names:await writerNames(db,{company,agent,deliveries}),agentName:row.name,agents,waits});
+ const draw=(has?:HeldByProfile)=>{
+  const files=teamFiles(engine.profile,has);
+  return {files,thread:drawn({messages:read.messages,context:[...read.prefix,...read.messages,...read.suffix],from:read.prefix.length,newest:offset===0,names,agentName:row.name,agents:otherAgents(shown,row.id),waits,files})};
+ };
+ // A page that names files alone, beside a full path, is drawn again once their folders say which they hold.
+ const first=draw();
+ const has=await heldBesideIn(first.files,company,async profile=>profile===engine.profile?engine:await engineOfProfile(db,company,shown,profile));
+ // shortcut: each read of the chat asks the work sandbox while the page names a work folder's file; upgrade if an open Team
+ // chat's polls are seen to load it.
+ const thread=await withSandboxState((has?draw(has):first).thread,engine.files);
  const session=opened.session;
  const messages=await answeredNames(db,{company,agent,session,messages:await stoppedNames(db,{company,agent,session,messages:thread,older:read.more,newer:offset>0}),waits,older:read.more,newer:offset>0});
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
@@ -349,6 +365,54 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
   // A Run that could not be read now says nothing: the chat itself does, as it does for another Member's page (#4214).
   writing:offset===0&&(held&&held.state!=='unreachable'?held.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(held,read.messages),
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
+}
+
+/** One file an Agent's message in the Team chat hands over (#4445), by its key under its message, for anyone who may read that
+ * chat: read from the Engine each time and kept nowhere. The message is found again in the Bot Chat's session and drawn as the
+ * page draws it, so a key opens exactly what the page offered, from the folder of the Agent that wrote it, and nothing of an
+ * Agent the reader is not shown or of an `attachments/` folder. `notNow` is an Engine or a work sandbox that cannot be read
+ * now, never a file that is gone.
+ * @param {Database} db @param {{company:string,agent:string,file:string}} target */
+export async function readTeamChatFile(db:Database,{company,agent,file}:{company:string,agent:string,file:string}):ReturnType<typeof readReplyFile> {
+ const key=/^f(\d{1,15})-\d{1,2}$/.exec(file);
+ if(!key||!isUuid(company)||!isUuid(agent)) return {state:'missing'};
+ const id=Number(key[1]);
+ const target=await agentEngine(db,{company,agent});
+ if(target.state==='failed') return {state:'notNow'};
+ if(target.state!=='found') return {state:'missing'};
+ const {engine}=target;
+ const chat=await engine.botChat.held();
+ if(chat.state!=='found'||!('session' in chat)) return {state:chat.state==='missing'?'missing':'notNow'};
+ // A message to several Agents is drawn as one line for each, numbered from the message's own id (agentLines).
+ const at=await engine.sessions.find(chat.session,(each:SessionMessage)=>{ const line=id-idOf(each); return line===0||line>0&&line<50&&(agentTurn(each,[each])?.length??0)>line; });
+ if(at.state!=='found') return {state:at.state==='missing'?'missing':'notNow'};
+ const shown=await seenAgents(db,company);
+ if(!shown) return {state:'notNow'};
+ const inPage=(messages:SessionMessage[],before:SessionMessage[]=[],after:SessionMessage[]=[])=>{
+  const files=teamFiles(engine.profile);
+  drawn({messages,context:[...before,...messages,...after],from:before.length,newest:false,names:new Map(),agentName:target.agent.name,agents:otherAgents(shown,agent),waits:new Map(),files});
+  return files.named.get(file);
+ };
+ let named=inPage([at.message]);
+ if(!named) {
+  // Not in the message alone: one drawn from the messages round it, as a clipped reply whose words are in the chat's own
+  // record of them (lib/engine/bot-chat.mjs), or a message to an Agent the tool's answer names.
+  const read=await engine.botChat.read(chat.session,{offset:Math.max(0,at.offset-24),limit:50});
+  if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
+  named=inPage(read.messages,read.prefix,read.suffix);
+ }
+ if(!named) return {state:'missing'};
+ const writer=named.profile===engine.profile?engine:await engineOfProfile(db,company,shown,named.profile);
+ return writer?readReplyFile(writer,named.path,company):{state:'missing'};
+}
+type Shown=NonNullable<Awaited<ReturnType<typeof seenAgents>>>;
+// The other Agents the reader is shown, by profile.
+const otherAgents=(shown:Shown,agent:string):Agents=>new Map(shown.flatMap(one=>typeof one.profile==='string'&&one.agent!==agent?[[one.profile,{id:one.agent,name:one.name}] as const]:[]));
+/** The Engine as an Agent the reader is shown holds it, or null. */
+async function engineOfProfile(db:Database,company:string,shown:Shown,profile:string):Promise<AgentEngine|null> {
+ const one=shown.find(each=>each.profile===profile);
+ const target=one?await agentEngine(db,{company,agent:one.agent}):null;
+ return target?.state==='found'?target.engine:null;
 }
 
 /** The Agent's team chat made if it is missing (#1029): a Routine's switch turned on needs it, because the Engine
