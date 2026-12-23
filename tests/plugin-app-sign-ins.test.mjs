@@ -176,3 +176,39 @@ said(split=split, refused=refused, off=tokens(D).exists())
  assert.deepEqual(out.refused,[true,true,true,true]);
  assert.equal(out.off,false);
 });
+
+test('an App turned off while its vendor window is open leaves no file, though the Engine puts its files back as the sign-in ends', () => {
+ const out=run(String.raw`
+import threading, time
+signed(A, 'first'); s.share('miro', A); s.join('miro', [B])
+class Flow:
+    # As the Engine's dashboard flow: ended, its worker puts back the files it read before it began.
+    def __init__(self, name):
+        self.server_name, self.hermes_home, self.worker_done, self.status = 'miro', str(base / 'profiles' / name), False, 'authorization_required'
+        self.held = (tokens(name) / 'miro.json').read_text()
+        (tokens(name) / 'miro.json').unlink()
+    def snapshot(self):
+        return {'status': self.status}
+    def mark_error(self, message, cancelled=False):
+        self.status = 'error'
+        threading.Timer(0.5, self.end).start()
+    def end(self):
+        if any(path.name != 'miro.json.refresh.lock' for path in tokens(A).iterdir() if path.exists()):
+            self.worker_done = True; return
+        (pathlib.Path(self.hermes_home) / 'mcp-tokens' / 'miro.json').write_text(self.held); self.worker_done = True
+flow = Flow(A)
+stub('hermes_cli.web_server_mcp', _mcp_oauth_flows={'one': flow})
+s.leave('miro', [A])
+at_once = sorted(path.name for path in tokens(A).iterdir())
+time.sleep(0.55); back = [flow.worker_done]
+for _ in range(100):
+    left = sorted(path.name for path in tokens(A).iterdir())
+    if not left and flow.worker_done: break
+    time.sleep(0.05)
+# Turned on again while an ended sign-in's worker still runs, it keeps its links.
+s.join('miro', [A]); again = Flow(A); _mcp = sys.modules['hermes_cli.web_server_mcp']._mcp_oauth_flows; _mcp['two'] = again
+s.leave('miro', [A]); s.join('miro', [A]); time.sleep(1)
+said(at_once=at_once, ended=back, left=left, other=holds(B), kept=[holds(A), own(A)])
+`);
+ assert.deepEqual(out,{at_once:[],ended:[true],left:[],other:'first',kept:['first',false]});
+});

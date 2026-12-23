@@ -16,8 +16,9 @@ docs/engine-probes/shared-app-sign-in.md measures it on the pinned Engine.
 - **A new sign-in** runs in one Agent's profile, by the Engine's own route. The Engine first removes that profile's files
   (its links, never what they point at, and it keeps the lock), then writes files of its own. ``share`` moves those to the
   shared folder and makes the links again, for every Agent that has the App.
-- **A sign-in that did not finish** leaves files of its own too: the Engine puts back what it read before it began, as
-  plain files. ``settle`` makes them links again, when the sign-in ends and at the start of the Agent's next turn; a
+- **A sign-in that did not finish** may leave files of its own too: the Engine puts back what it read before it began, as
+  plain files, where it finds none. ``join`` makes the links again as gtmworks ends a sign-in, so it finds some, and
+  ``settle`` at the start of the Agent's next turn, for one that ended with no one following it; a
   sign-in the Agent made in its own Conversation, newer than the shared one, is shared the same way.
 - **An Agent signed in on its own before this** keeps its files and works until the App is next connected or reconnected.
 - **Turned off, removed or deleted**, an Agent loses its links, and the others keep theirs. The files go with the last one.
@@ -33,6 +34,7 @@ import logging
 import os
 import re
 import secrets
+import threading
 import time
 from pathlib import Path
 
@@ -48,9 +50,9 @@ FILES = (TOKEN, ".client.json", ".meta.json", ".cimd-off")
 LOCK = ".json.refresh.lock"
 # What the Engine may leave beside them when it drops a client the vendor no longer knows (poison_client_registration).
 LEFT = (".client.json.bak",)
-# How long a renewal under way is waited for, and a sign-in that was just ended to put its files back.
+# How long a renewal under way is waited for, and the worker of a sign-in that was ended (the Engine gives one 300 seconds).
 RENEWAL_SECONDS = 30.0
-ENDING_SECONDS = 5.0
+ENDING_SECONDS = 330.0
 
 
 def _root() -> Path:
@@ -201,17 +203,32 @@ def _settle(root: Path, home: Path, app: str, sign_in: Path) -> None:
         _link(home, app, sign_in)
 
 
-def _ended(home: Path, app: str) -> None:
-    """Waits a little for a sign-in just ended in this profile to put its files back (hermes_cli/web_server_mcp.py
-    _run_dashboard_mcp_oauth restores them on its own thread, after the flow already reads as ended)."""
+def _stop(root: Path, home: Path, app: str) -> None:
+    """A sign-in still open in this profile, ended as the Engine's own cancel ends it. Its worker ends some seconds later
+    (hermes_cli/web_server_mcp.py _run_dashboard_mcp_oauth), and where it finds no file it puts back those it read before
+    it began, a copy of the sign-in this profile no longer has: they are removed once it has ended."""
     with contextlib.suppress(Exception):
         from hermes_cli.web_server_mcp import _mcp_oauth_flows
-        until = time.monotonic() + ENDING_SECONDS
-        while time.monotonic() < until and any(
-                flow.server_name == app and Path(str(flow.hermes_home)).resolve() == home.resolve()
-                and not flow.worker_done and flow.snapshot().get("status") in ("error", "approved")
-                for flow in list(_mcp_oauth_flows.values())):
-            time.sleep(0.05)
+        ending = [flow for flow in list(_mcp_oauth_flows.values())
+                  if flow.server_name == app and Path(str(flow.hermes_home)).resolve() == home.resolve() and not flow.worker_done]
+        for flow in ending:
+            flow.mark_error("Cancelled by user", cancelled=True)
+        if ending:
+            threading.Thread(target=_clear_after, args=(ending, root, home, app), daemon=True, name=f"app-sign-in-{app}").start()
+
+
+def _clear_after(ending: list, root: Path, home: Path, app: str) -> None:
+    until = time.monotonic() + ENDING_SECONDS
+    while time.monotonic() < until and not all(flow.worker_done for flow in ending):
+        time.sleep(0.1)
+    # Picked again meanwhile, the profile has the sign-in as links, and the Engine puts nothing back over them.
+    if _held(root, home, app) is None:
+        _clear(home, app)
+
+
+def _clear(home: Path, app: str) -> None:
+    for ending in (*FILES, *LEFT, LOCK):
+        (home / FOLDER / f"{app}{ending}").unlink(missing_ok=True)
 
 
 def _tidy(root: Path, sign_in: Path | None) -> None:
@@ -234,8 +251,6 @@ def join(app: str, profiles: list[str], *, root: Path | None = None) -> dict:
     if None in wanted.values():
         raise ValueError("the App is not on in the profile")
     before = [_held(root, home, app) for home in homes]
-    for home in homes:
-        _ended(home, app)
     for sign_in in dict.fromkeys(wanted.values()):
         with _fence(sign_in):
             if not _at(sign_in, TOKEN).is_file():
@@ -262,7 +277,6 @@ def share(app: str, profile: str, *, root: Path | None = None) -> dict:
     sign_in = _wanted(root, home, app)
     if sign_in is None:
         raise ValueError("the App is not on in the profile")
-    _ended(home, app)
     with _fence(sign_in):
         if _own(home, app):
             _publish(root, home, app, sign_in)
@@ -280,11 +294,11 @@ def leave(app: str, profiles: list[str], *, root: Path | None = None) -> dict:
     if not all(isinstance(profile, str) and PROFILE.match(profile) for profile in profiles):
         raise ValueError("profile")
     for home in [Path(root) / "profiles" / profile for profile in profiles]:
+        _stop(root, home, app)
         sign_in = _held(root, home, app)
         # A renewal under way ends first, so it writes to the file it read and never makes a new one here.
         with _fence(sign_in) if sign_in else contextlib.nullcontext():
-            for ending in (*FILES, *LEFT, LOCK):
-                (home / FOLDER / f"{app}{ending}").unlink(missing_ok=True)
+            _clear(home, app)
         _tidy(root, sign_in)
     return {"profiles": list(profiles)}
 

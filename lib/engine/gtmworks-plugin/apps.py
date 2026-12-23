@@ -110,7 +110,7 @@ def _write_env(path: Path, values: dict[str, str]) -> None:
 
 def give(source_home, target_home, names) -> list[dict]:
     """Gives each named App of the source profile to the target profile: ``[{app, state}]``, state ``working`` (its
-    entry and keys copied), ``sign_in`` (its entry only, waiting for that Agent's own sign-in) or ``had`` (the target has
+    entry and keys copied), ``sign_in`` (its entry only, waiting for the Administrator to sign that Agent in) or ``had`` (the target has
     it on already, left as it was). An App the source does not have is not in the answer."""
     from utils import atomic_yaml_write
     source, target = Path(str(source_home)), Path(str(target_home))

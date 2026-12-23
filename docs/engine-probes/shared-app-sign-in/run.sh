@@ -2,7 +2,7 @@
 # The probe of #4449: one sign-in of an App shared by several Agents' profiles, on a throwaway Engine of the pinned image
 # with gtmworks's plugin mounted as an install mounts it, against a vendor that rotates its refresh token. It prints the
 # answers of docs/engine-probes/shared-app-sign-in.md, exits non-zero when one is not as recorded, and removes everything it
-# made. About two minutes, most of it waiting for access tokens to end.
+# made. About three minutes, most of it waiting for access tokens to end.
 #
 #   sh docs/engine-probes/shared-app-sign-in/run.sh
 #   PROBE_KEEP=1 sh docs/engine-probes/shared-app-sign-in/run.sh   leave the stack up (stack.sh down shared-sign-in)

@@ -96,8 +96,9 @@ await main(async()=>{
  const logs=docker('logs',engine.container)+sh('cat /opt/data/logs/*.log /opt/data/profiles/*/logs/*.log 2>/dev/null || true');
  answer('S7 a token in a log',{read:values.length,inLogs:values.some(value=>logs.includes(value))},{read:2,inLogs:false});
  // 8. Turned off for one, one deleted, then off for the rest.
+ await begin(A,key);
  await off(A);
- answer('S8 off for A',{A:files().some(path=>path.includes(A)),...await states([B,C,D])},{A:false,...all([B,C,D],'connected')});
+ answer('S8 off for A, its window still open',{A:files().some(path=>path.includes(A)),...await states([B,C,D])},{A:false,...all([B,C,D],'connected')});
  const removed=await removeAgent(conn(A),B);
  await ended();
  answer('S8 B deleted',{removed:removed.state,...await states([C,D])},{removed:'removed',...all([C,D],'connected')});

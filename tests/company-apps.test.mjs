@@ -790,6 +790,10 @@ test('a sign-in Hermes’s connections tool started is kept for its Agent and fi
   const firstFlow=signIns.at(-1).flow_id;
   assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-2',person:owner,on:twiceOn(['state-first-1','state-second-2']),run:'run_twice'}),['my-oauth'],'the latest authorization of that turn replaces the first');
   assert.notEqual(signIns.at(-1).flow_id,firstFlow,'the kept flow is the newest one');
+  // #4449: no page asks again for a Conversation's sign-in, so one the Engine could not share now is still finished for its Agent.
+  fake.settings.appSignInFail.add('share'); fake.settings.oauthReceivers.set(`${profile}:my-oauth`,'state-second-2');
+  assert.deepEqual(await finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state:'state-second-2'}}),{slug:'rs-consultations',outcome:'connected',conversation});
+  assert.ok(signIns.at(-1).finished_at,'its row is closed, with its Activity line');
  } finally { await fake.close(); }
 });
 
@@ -1791,5 +1795,15 @@ test('an own server that signs in is added for every picked Agent with one sign-
   assert.equal(flows(),1);
   assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'connected'});
   assert.deepEqual(omar.logged.map(row=>row[2]),[lead,writer,analyst]);
+ } finally { await fake.close(); }
+});
+test('Agents that hold two servers under one name are signed in a server at a time', async () => {
+ const {fake,change,flows}=await threeAgents('my-oauth');
+ try {
+  for(const [row,url] of [[leadRow,'https://one.example/mcp'],[writerRow,'https://two.example/mcp']]) fake.settings.profiles.get(row.profile).config.mcp_servers={'my-oauth':{...installed('my-oauth'),url}};
+  assert.deepEqual(await change('connect',{agents:[lead,writer]}),{status:409,body:{error:'appsServerSplit'}});
+  assert.equal(flows(),0);
+  assert.equal(typeof (await change('connect',{agents:[writer]})).body.url,'string');
+  assert.equal(serversOf(fake,writerRow.profile)['my-oauth'].url,'https://two.example/mcp');
  } finally { await fake.close(); }
 });

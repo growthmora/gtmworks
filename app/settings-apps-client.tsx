@@ -380,9 +380,9 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
  // Agents asked for, and only if the vendor no longer takes it is a window needed after all. A browser that blocks that late
  // window is told so, and the next press opens it first.
  const windowFirst=useRef(false);
- const ready=(queue:string[])=>{
+ const ready=(ids:string[])=>{
   if(item.auth==='header'&&!token.trim()) { setError('tokenNeeded'); return false; }
-  if(queue.some(id=>keysOf(id).some(name=>!keys[name]?.length))) { setError('keysNeeded'); return false; }
+  if(ids.some(id=>keysOf(id).some(name=>!keys[name]?.length))) { setError('keysNeeded'); return false; }
   const missing=(item.fields||[]).find(field=>field.required&&!values[field.name]?.trim());
   if(missing) { setError('envRequired'); return false; }
   return true;
@@ -390,15 +390,15 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
  // A vendor that refuses dynamic registration, on an install with no client of its own yet (#914): no sign-in can
  // start, so no window opens; the page says what the install owner adds first.
  const clientNeeded=item.clientNeeded;
- const connect=(queue:string[],one:boolean)=>startTransition(async()=>{
-  const agent=queue[0]; if(!agent||!ready(queue)) return;
+ const connect=(ids:string[],one:boolean)=>startTransition(async()=>{
+  const agent=ids[0]; if(!agent||!ready(ids)) return;
   if(clientNeeded) { setError('error.appsClientNeeded'); return; }
   setError('');
   const body={company,app:item.key,action:'connect',...(item.fields?.length?{fields:values}:{}),...(item.auth==='header'?{token}:{})};
   const keysFor=(id:string)=>{ const named=keysOf(id); return named.length?{keys:named.map(name=>({name,value:keys[name]??''}))}:{}; };
   if(direct) {
    const doneNow:string[]=[];
-   for(const id of queue) {
+   for(const id of ids) {
     const answer=await ask({...body,...keysFor(id),agent:id});
     // An App removed meanwhile (#2614) reads again, so the page no longer offers what is gone.
     if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); if(doneNow.length||answer.body.error==='appsGone') refreshApps(); return; }
@@ -406,21 +406,21 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
     doneNow.push(id);
    }
    setToken(''); setKeys({}); setRun(idle); refreshApps();
-   if(one&&queue.length===1) { toast(say('agentCanUse',nameOf(agent),item.name)); focusNext.current=`app-ag-${agent}`; }
+   if(one&&ids.length===1) { toast(say('agentCanUse',nameOf(agent),item.name)); focusNext.current=`app-ag-${agent}`; }
    else { toast(say('connectedNames',item.name,names(doneNow))); focusNext.current='apps-done'; }
    return;
   }
   // A blocked window starts no sign-in, and the page stays where it is.
-  const signedIn=!windowFirst.current&&own.some(other=>other.state==='connected');
+  const signedIn=!windowFirst.current&&own.some(other=>other.state==='connected'||other.state==='checking');
   let opened=signedIn?null:window.open('about:blank','_blank');
   if(!signedIn&&!opened) { setError('popupBlocked'); return; }
-  const answer=await ask({...body,agent,...(queue.length>1?{agents:queue}:{})});
+  const answer=await ask({...body,agent,...(ids.length>1?{agents:ids}:{})});
   if(!answer.ok) { opened?.close(); setError(`error.${String(answer.body.error||'appsFailed')}`); return; }
-  if(typeof answer.body.url!=='string') { opened?.close(); windowFirst.current=false; connected(havingIn(answer.body,queue),one); return; }
+  if(typeof answer.body.url!=='string') { opened?.close(); windowFirst.current=false; connected(havingIn(answer.body,ids),one); return; }
   opened??=window.open('about:blank','_blank');
   if(!opened) { windowFirst.current=true; setError('popupBlocked'); await ask({company,agent,app:item.key,action:'cancel'}); return; }
   windowFirst.current=false;
-  opened.opener=null; opened.location.href=answer.body.url; vendor.current=opened; setRun({agents:queue,following:agent,one});
+  opened.opener=null; opened.location.href=answer.body.url; vendor.current=opened; setRun({agents:ids,following:agent,one});
  });
  const cancel=()=>startTransition(async()=>{
   if(run.following) await ask({company,agent:run.following,app:item.key,action:'cancel'});
@@ -488,11 +488,14 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
  const busy=pending||waiting;
  // An Add's outcomes (AppDetail) tell what that Add did; a step taken on this page changes it, so they go (#3042).
  useEffect(()=>{ if(busy) setResults?.(null); },[busy,setResults]);
+ // One sign-in is one server's: of Agents that hold two servers under one name (#2607), those of the first are signed in,
+ // and the page still offers the others their own.
+ const oneServer=(ids:string[])=>{ const urlOf=(id?:string)=>own.find(agent=>agent.id===id)?.url; return item.auth==='oauth'?ids.filter(id=>(urlOf(id)??urlOf(ids[0]))===urlOf(ids[0])):ids; };
  // Connect on an app that is off signs in for every picked Agent, in the list's order; none picked is said first.
  const connectPicked=()=>{
-  const queue=own.filter(agent=>picks.includes(agent.id)).map(agent=>agent.id);
-  if(!queue.length) { setPickError(true); document.getElementById(`app-pick-${own[0]?.id}`)?.focus(); return; }
-  connect(queue,false);
+  const ids=own.filter(agent=>picks.includes(agent.id)).map(agent=>agent.id);
+  if(!ids.length) { setPickError(true); document.getElementById(`app-pick-${own[0]?.id}`)?.focus(); return; }
+  connect(oneServer(ids),false);
  };
  // The picks are fixed while a sign-in runs: it is theirs.
  const pick=(id:string)=>{ if(busy) return; const next=picks.includes(id)?picks.filter(other=>other!==id):[...picks,id]; setPicks(next); if(next.length) setPickError(false); };
@@ -580,7 +583,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
      :!clientNeeded&&<button type="button" className="btn btn--primary" id="app-connect" aria-disabled={busy} onClick={()=>{
       if(busy) return;
       if(state==='off') connectPicked();
-      else connect(own.filter(agent=>needsSignIn(agent.state)).map(agent=>agent.id),false);
+      else connect(oneServer(own.filter(agent=>needsSignIn(agent.state)).map(agent=>agent.id)),false);
      }}>{busy?say('connecting'):say(state==='attention'?'reconnect':state==='waiting'?'signInDo':'connect')}</button>}</>
    :<To place={place} step={{back:item.key}} stay={busy} className="btn btn--primary" id="apps-done">{say('done')}</To>}
   </footer>
@@ -614,7 +617,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
  const keyName=/^[A-Z_][A-Z0-9_]{0,63}$/;
  const serverOf=()=>sandboxed?{kind,command:command.trim(),args:argLines.replace(/\r/g,'').split('\n').filter(line=>line!==''),keys:keysOf()}:{url:address,kind,token:kind==='header'?token:''};
  // Opened for an Agent (from its chat's "+", #2704), the form starts with that Agent ticked, as an App's page does.
- const [picks,setPicks]=useState<string[]>(()=>own.some(agent=>agent.id===askedFor)?[askedFor!]:own.filter(agent=>agent.main).map(agent=>agent.id)); 
+ const [picks,setPicks]=useState<string[]>(()=>own.some(agent=>agent.id===askedFor)?[askedFor!]:own.filter(agent=>agent.main).map(agent=>agent.id));
  const [tools,setTools]=useState<string[]|null>(null); const [tested,setTested]=useState<{state:string,reason:string}|null>(null);
  const [failed,setFailed]=useState<{agent:string,reason:string}[]>([]);
  // Which press runs (#2701): only the pressed button says so.
@@ -687,10 +690,9 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
   if(action==='add'&&kind==='oauth'&&!popup) { refuse('popupBlocked'); return; }
   void (async()=>{
    setBusy(action); setError(''); setTools(null); setTested(null); setFailed([]); setTaken(null); setResults(null);
-   const targets=picks;
    if(action==='test') {
     let shown:Record<string,unknown>|null=null; const unanswered:{agent:string,reason:string}[]=[];
-    for(const agent of targets) {
+    for(const agent of picks) {
      const answer=await askServer({company,agent,action,name,...serverOf()});
      if(!answer.ok) { setBusy(false); if(answer.body.error==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${String(answer.body.error||'appsFailed')}`); return; }
      if(answer.body.state!=='connected') unanswered.push({agent,reason:reasonIn(answer.body)});
@@ -707,8 +709,8 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
     setToken(''); setBusy(false); return;
    }
    if(kind==='oauth') {
-    const agent=targets[0]!;
-    const answer=await askServer({company,agent,...(targets.length>1?{agents:targets}:{}),action,name,...serverOf()});
+    const agent=picks[0]!;
+    const answer=await askServer({company,agent,...(picks.length>1?{agents:picks}:{}),action,name,...serverOf()});
     // Another Agent has it, signed in: its sign-in is these Agents' too, and no page of the vendor's follows.
     if(answer.ok&&answer.body.status==='connected') { popup?.close(); setToken(''); setBusy(false); toast(say('ownAdded',name.trim())); await refreshApps(String(answer.body.key||'')); return; }
     const url=answer.ok&&typeof answer.body.url==='string'?answer.body.url:null;
@@ -720,7 +722,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
    // the request itself (a name in use, a token or command that can't be used) is the same for every Agent, so it stops
    // before any is changed; once one Agent has an outcome, a later one's failure is that Agent's own line.
    const outcomes:Outcome[]=[]; let addedKey='';
-   for(const agent of targets) {
+   for(const agent of picks) {
     const answer=await askServer({company,agent,action,name,...serverOf()});
     if(!answer.ok) {
      const code=String(answer.body.error||'appsFailed');
