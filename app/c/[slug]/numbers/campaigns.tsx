@@ -30,7 +30,8 @@ const same=(one:Amount[],other:Amount[])=>{
 
 export function Campaigns({company,period,spend,sales}:{company:string,period:Period,spend:AppRead<AdSpend>,sales:AppRead<SalesRead>}) {
  const {t}=useI18n(); const id=useId();
- const {read,reading,again}=useAppRead<CampaignTable>('/api/numbers/campaigns',company,period);
+ // '': it follows the top row's readings alone, also when the page is come back to.
+ const {read,reading,again}=useAppRead<CampaignTable>('/api/numbers/campaigns',company,period,'','');
  const top=useRef({spend:spend.read,sales:sales.read}); const asked=useRef(new Set<string>()), compared=useRef<CampaignTable|null>(null);
  useEffect(()=>{
   if(top.current.spend===spend.read&&top.current.sales===sales.read) return;

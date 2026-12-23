@@ -6,6 +6,7 @@ import { readHistory } from './comments.js';
 import { closed, gone, readArchived } from './board-menu.js';
 import { readActivity } from './activity.js';
 import { held } from './state.js';
+import { visiting } from './who.js';
 import { hold, region } from './settled.js';
 import { readOrder } from './read-order.js';
 import { boardDrawn } from './timings.js';
@@ -117,6 +118,16 @@ let firstRead = hold('board');
  */
 const redrawnRegions = ['board', 'card', 'dashboard'];
 const holdRedrawn = () => { const holds = redrawnRegions.map(name => hold(name)); return () => { for (const done of holds) done(); }; };
+/**
+ * Whether a board answered 404 may still be the person's: their session ended, or it could not be checked. Asked without
+ * one, a board answers as to a visitor, 404 unless it is public, which says nothing of it: it stays as it is, with what is
+ * open and being written on it, and is read again until they are signed in. One the server knows is asked of once more,
+ * as they may have signed in since that answer.
+ */
+const mayStillBeTheirs = async () => {
+  try { await api('GET', 'me'); } catch (error) { return error.status !== 404 && error.status !== 403; }
+  return api('GET', `boards/${boardId}`).then(() => true, error => error.status !== 404 && error.status !== 403);
+};
 export const load = () => {
   clearTimeout(readAgain);
   if (held.gone) return;
@@ -164,10 +175,12 @@ export const load = () => {
     if (startCard) { openCard(startCard, { push: false }); startCard = undefined; }
     else if (held.opened && !foundOf(held.opened)) closeCard(false);
     else if (held.opened && !held.cell) readHistory();
-  }, error => {
+  }, async error => {
+    if (held.gone || boardReads.older(mine)) return;
+    const unknown = error.status === 404 && held.board && !visiting && await mayStillBeTheirs();
     if (held.gone || boardReads.older(mine)) return;
     // A board deleted, or no longer the person's to see, is not read again.
-    if (error.status === 404 || error.status === 403) {
+    if (!unknown && (error.status === 404 || error.status === 403)) {
       gone();
       if (error.status === 403) canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
       return;
