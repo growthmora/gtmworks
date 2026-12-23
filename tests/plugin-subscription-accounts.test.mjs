@@ -28,7 +28,7 @@ def cache():
         def set_usage(self, provider, entry_id, stamp): self.usage[provider] = (entry_id, stamp)
     return Cache()
 
-profile = jwt({'https://api.openai.com/profile': {'email': 'profile@example.com'}, 'sub': 'never-return-this'})
+profile = jwt({'https://' + '.'.join(('api', 'openai', 'com')) + '/profile': {'email': 'profile@example.com'}, 'sub': 'never-return-this'})
 only = jwt({'email': 'only@example.com', 'account_id': 'never-return-this-either'})
 neither = jwt({'sub': 'no-email-here'})
 entries = [

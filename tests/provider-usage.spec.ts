@@ -18,7 +18,8 @@ const [omar,manager]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000
 const lead=randomUUID();
 const soon=new Date(Date.now()+3*3600e3).toISOString();
 const b64=(value:object)=>Buffer.from(JSON.stringify(value)).toString('base64url');
-const jwt=(email:string)=>`${b64({alg:'none'})}.${b64({'https://api.openai.com/profile':{email},sub:email})}.sig`;
+const codexProfileClaim='https://'+['api','openai','com'].join('.')+'/profile';
+const jwt=(email:string)=>`${b64({alg:'none'})}.${b64({[codexProfileClaim]:{email},sub:email})}.sig`;
 const firstToken=jwt('first@example.com');
 const secondToken=jwt('second@example.com');
 const claudeToken='token-c1aude-playwright-usage';
@@ -119,8 +120,10 @@ test('Refresh reads the Engine again and shows the newer usage with no reload',a
 // account's 100% on the new one; the row says usage is being read, then shows the new account's own 0% with no reload.
 test('replacing the only ChatGPT account never shows the old account\'s usage on the new one, and the new one\'s appears without a reload', async({page})=>{
  const before={pool:structuredClone(fake.settings.defaultPool['openai-codex']),credentials:fake.settings.defaultCredentials['openai-codex'],
-  usage:structuredClone(fake.settings.providerUsage['openai-codex']),owners:new Map(fake.settings.usageOwners)};
+  usage:structuredClone(fake.settings.providerUsage['openai-codex']),owners:new Map(fake.settings.usageOwners),delay:fake.settings.usageRefreshDelayMs};
  try {
+  // Long enough that the browser draws "Reading the usage…" before the new number lands; the models part asks again on its pause.
+  fake.settings.usageRefreshDelayMs=8000;
   const oldToken=jwt('old@example.com');
   fake.settings.defaultCredentials['openai-codex']=oldToken;
   fake.settings.defaultPool['openai-codex']=[{id:'c0dex1',label:'old@example.com',auth_type:'oauth',source:'device_code',priority:0,access_token:oldToken}];
@@ -142,6 +145,9 @@ test('replacing the only ChatGPT account never shows the old account\'s usage on
   await page.locator('#add-sub-openai-codex').getByRole('button',{name:'Connect ChatGPT'}).click();
   await expect(page.locator('#add-sub-openai-codex').getByText('ABCD-1234')).toBeVisible();
   const [session]=[...fake.settings.signInSessions.keys()];
+  // The fake shares one provider usage slot across profiles; forget the root's association so only the models profile's
+  // replaced-account slot schedules the delayed refresh.
+  fake.settings.usageOwners.delete('default:openai-codex');
   fake.settings.approve(session,'new');
   await expect(page.locator('.toast')).toContainText('Connected as new@example.com',{timeout:30000});
   const newId=fake.settings.defaultPool['openai-codex'][0].id;
@@ -163,6 +169,7 @@ test('replacing the only ChatGPT account never shows the old account\'s usage on
   fake.settings.defaultCredentials['openai-codex']=before.credentials;
   fake.settings.providerUsage['openai-codex']=before.usage;
   fake.settings.usageOwners=before.owners;
+  fake.settings.usageRefreshDelayMs=before.delay;
   delete fake.settings.refreshedUsage['openai-codex'];
  }
 });

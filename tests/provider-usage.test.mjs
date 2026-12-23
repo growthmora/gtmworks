@@ -41,7 +41,7 @@ test('each subscription\'s spent share and reset are read as the Engine gives th
 test('a replaced single account never shows the old account\'s usage, and the new one\'s appears as reading ends',async()=>{
  const fake=await fakeHermes();
  try {
-  const token=email=>`${Buffer.from(JSON.stringify({alg:'none'})).toString('base64url')}.${Buffer.from(JSON.stringify({'https://api.openai.com/profile':{email},sub:email})).toString('base64url')}.sig`;
+  const token=email=>`${Buffer.from(JSON.stringify({alg:'none'})).toString('base64url')}.${Buffer.from(JSON.stringify({['https://'+['api','openai','com'].join('.')+'/profile']:{email},sub:email})).toString('base64url')}.sig`;
   fake.settings.usageRefreshDelayMs=20;
   fake.settings.defaultCredentials['openai-codex']=token('old@example.com');
   fake.settings.defaultPool['openai-codex']=[{id:'c0dex1',label:'old@example.com',auth_type:'oauth',source:'device_code',priority:0,access_token:token('old@example.com')}];

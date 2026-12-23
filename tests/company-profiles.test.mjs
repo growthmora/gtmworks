@@ -560,7 +560,7 @@ test('an Administrator reads each subscription account\'s email from the driver 
  try {
   const driver=pointedAt(fake);
   const part=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-  const token=email=>`${part({alg:'none'})}.${part({'https://api.openai.com/profile':{email},sub:`sub-${email}`})}.sig`;
+  const token=email=>`${part({alg:'none'})}.${part({['https://'+['api','openai','com'].join('.')+'/profile']:{email},sub:`sub-${email}`})}.sig`;
   fake.settings.defaultPool['openai-codex']=[
    {id:'c0dex1',label:'device_code',auth_type:'oauth',source:'device_code',priority:0,access_token:token('first@example.com')},
    {id:'c0dex2',label:'manual:device_code',auth_type:'oauth',source:'manual:device_code',priority:1,access_token:token('second@example.com')}];

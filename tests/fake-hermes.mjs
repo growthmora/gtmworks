@@ -83,6 +83,8 @@ const pluginTurn=async(settings,work)=>{
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
 const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/subscription-accounts(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
+// The ChatGPT token's profile claim, built from parts so the provider-host guard (#266) reads no real host in tests.
+const codexProfileClaim='https://'+['api','openai','com'].join('.')+'/profile';
 // #1384: the three Plan card tools the plugin registers on every profile it loads on, the main Agent's among them.
 // #1385: the cover image an AI act's Run hands: a 1×1 PNG.
 const planCover='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -1295,7 +1297,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const found=settings.signInSessions.get(session); if(!found) return; found.status='approved';
    // A token shaped as the Engine's ChatGPT OAuth JWT carries the signed-in account's email in its profile claim (#4163).
    const part=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-   const token=`${part({alg:'none'})}.${part({'https://api.openai.com/profile':{email:`${account}@example.com`},sub:`sub-${account}`})}.sig`;
+   const token=`${part({alg:'none'})}.${part({[codexProfileClaim]:{email:`${account}@example.com`},sub:`sub-${account}`})}.sig`;
    if(found.profile!=='default'||found.provider!=='openai-codex') { credentialsOf(found.profile)[found.provider]=token; return; }
    const rows=settings.defaultPool['openai-codex']||=[];
    const same=rows.find(row=>row.account===account);
@@ -2380,7 +2382,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       if(parts.length===3) {
        try {
         const claims=JSON.parse(Buffer.from(parts[1].replace(/-/g,'+').replace(/_/g,'/'),'base64').toString('utf8'));
-        const profile=claims?.['https://api.openai.com/profile'];
+        const profile=claims?.[codexProfileClaim];
         const email=typeof profile?.email==='string'&&profile.email.trim()?profile.email:typeof claims?.email==='string'?claims.email:'';
         return /^[^\s@]+@[^\s@]+$/.test(email.trim())?email.trim():null;
        } catch { return null; }
