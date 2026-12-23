@@ -7923,7 +7923,7 @@ begin
   or (value is not null and (length(value)>1000 or public.secret_like(value)))
   or (act='routine_text_changed' and (value is null or value not in ('name','text','name text')))
   or (act='routine_options_changed' and (value is null
-   or value !~ '^(repeat|grace|catch_up|effort|toolsets|also_to|failures_to|watch|after)( (repeat|grace|catch_up|effort|toolsets|also_to|failures_to|watch|after))*$'))
+   or value !~ '^(repeat|grace|catch_up|effort|toolsets|also_to|failures_to|watch|after|only_new)( (repeat|grace|catch_up|effort|toolsets|also_to|failures_to|watch|after|only_new))*$'))
   or (routine_id is not null and routine_id !~ '^[0-9a-f]{6,64}$')
   then raise exception 'routineInvalid' using errcode='22023'; end if;
  -- Two writes of one change that overlap (a retry sent while the first is still running) wait for each other here, so

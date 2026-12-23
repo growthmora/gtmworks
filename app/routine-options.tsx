@@ -5,10 +5,12 @@
 // the Agent's other Routines it follows. Each is the Engine's own field of the job; gtmworks keeps none of it. Anyone who
 // reads the Routines sees what differs from the Engine's defaults under its schedule (`RoutineFacts`); those who may change
 // it open the form from the row, which sends the parts that changed as one change (`options`), checked and logged by the
-// database. What may be chosen is read from the Engine when the form opens (/api/agent-routines/choices).
+// database, and "Only when something is new" as another (`look`, #4204, routine-look.tsx). What may be chosen is read from
+// the Engine when the form opens (/api/agent-routines/choices).
 import { useEffect, useState, useTransition } from 'react';
 import type { Routine, RoutineOptions } from '@/lib/engine.mjs';
 import type { RoutineChoices } from '@/lib/agent-routines.mjs';
+import { LookFields, choiceOf, draftOf, lookChanged, lookWrong } from './routine-look';
 import { toast } from './toast';
 import { send, warnUnlogged } from './settings-routines';
 import { whileSaving } from './while-saving';
@@ -63,7 +65,9 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
  const [watchUrl,setWatchUrl]=useState(held.watchUrl??'');
  const [after,setAfter]=useState<string[]>(held.after);
  const [failed,setFailed]=useState<string|null>(null);
- const [wrong,setWrong]=useState<'times'|'grace'|'watch'|null>(null);
+ const [wrong,setWrong]=useState<'times'|'grace'|'watch'|'kind'|'value'|null>(null);
+ // Whether it runs only when something is new (#4204), a change of its own beside the job's fields.
+ const [look,setLook]=useState(()=>draftOf(routine.look??null));
  useEffect(()=>{
   let live=true;
   void fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
@@ -91,14 +95,25 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
   if(!once&&limited&&!(Number.isInteger(count)&&count>=1&&count<=1000)) { setWrong('times'); document.getElementById(`${idPrefix}-times`)?.focus(); return; }
   const minutes=Number(grace);
   if(cron&&grace.trim()&&!(Number.isInteger(minutes)&&minutes>=0&&minutes<=1440)) { setWrong('grace'); document.getElementById(`${idPrefix}-grace`)?.focus(); return; }
-  const page=watchUrl.trim();
+  // A page is not watched beside a look for something new: the Engine looks at it first and would stop the look (#4204).
+  const page=look.on?'':watchUrl.trim();
   if(page&&!/^https?:\/\/\S+$/i.test(page)) { setWrong('watch'); document.getElementById(`${idPrefix}-watch`)?.focus(); return; }
   const options=changed(held,{repeat:once?held.repeat.times:limited?count:null,graceMinutes:cron&&grace.trim()?minutes:cron?null:held.graceMinutes,catchUp:catchUp===''?null:catchUp==='yes',
    effort:effort||null,toolsets:someTools?toolsets:null,alsoTo,failuresTo:failuresTo||null,watchUrl:page||null,after});
-  if(!Object.keys(options).length) { onClose(); return; }
+  const newLook=lookChanged(routine.look??null,look);
+  const lacks=newLook?lookWrong(routine.look??null,look):null;
+  if(lacks) { setWrong(lacks); document.getElementById(`${idPrefix}-look-${lacks}`)?.focus(); return; }
+  if(!Object.keys(options).length&&!newLook) { onClose(); return; }
   startTransition(async()=>{
    setFailed(null);
-   const {error,unlogged}=await send(company,agent,'options',{routine:routine.id,options});
+   // The look is asked of the App, which may not answer: what the job holds is saved before, and Save then sends only the
+   // rest. One turned off goes first, as a page may be watched only then.
+   const nothing={error:null,unlogged:false};
+   const sendOptions=()=>Object.keys(options).length?send(company,agent,'options',{routine:routine.id,options}):nothing;
+   const sendLook=()=>newLook?send(company,agent,'look',{routine:routine.id,look:choiceOf(look)}):nothing;
+   const [one,other]=look.on?[sendOptions,sendLook]:[sendLook,sendOptions];
+   const first=await one(); const second=first.error?nothing:await other();
+   const error=first.error??second.error; const unlogged=first.unlogged||second.unlogged;
    // Read again after a failed change too: an answer lost on its way may hide one the Engine made.
    onChanged();
    if(error) { setFailed(error); return; }
@@ -152,9 +167,10 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
     <option value="">{t('routineFailuresSame')}</option><option value="local">{t('routineFailuresNowhere')}</option><option value="bot-chat">{t('routineFailuresTeamChat')}</option>
     {targetChoices.filter(target=>target.ready).map(target=><option key={target.id} value={target.id}>{target.name}</option>)}
     {failuresTo&&!['local','bot-chat'].includes(failuresTo)&&!targetChoices.some(target=>target.id===failuresTo)&&<option value={failuresTo}>{failuresTo}</option>}</select></div>
-  <div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
+  {(!once||!!routine.look)&&<LookFields t={t} company={company} agent={agent} idPrefix={idPrefix} held={routine.look??null} draft={look} wrong={wrong==='kind'||wrong==='value'?wrong:null} limited={!once&&limited} onChange={next=>{ setLook(next); setWrong(null); }}/>}
+  {!look.on&&<div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
    <input className="set-input" id={field('watch')} type="url" dir="ltr" inputMode="url" maxLength={2000} placeholder={t('routineWatchPlaceholder')} value={watchUrl} aria-invalid={wrong==='watch'} aria-describedby={field('watch-d')} onChange={event=>setWatchUrl(event.target.value)}/>
-   <span className="set-hint" id={field('watch-d')}>{wrong==='watch'?t('routineWatchWrong'):t('routineWatchHint')}</span></div>
+   <span className="set-hint" id={field('watch-d')}>{wrong==='watch'?t('routineWatchWrong'):t('routineWatchHint')}</span></div>}
   <fieldset className="rt-field rt-group" aria-describedby={field('after-d')}>
    <legend className="rt-field__l">{t('routineAfter')}</legend>
    <span className="set-hint" id={field('after-d')}>{t('routineAfterHint')}</span>

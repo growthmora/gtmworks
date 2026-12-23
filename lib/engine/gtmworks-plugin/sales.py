@@ -42,7 +42,7 @@ from . import app_read
 from .app_read import CURRENCY, Unread, by_channel, by_day, days_in, days_of, named, pages, periods, read_tool
 
 APP = "odoo"
-TOTALS_TOOL, FIELDS_TOOL = app_read.READS[APP]
+TOTALS_TOOL, FIELDS_TOOL = "aggregate_records", "get_fields"
 ORDERS, LEADS, CAMPAIGNS = "sale.order", "crm.lead", "utm.campaign"
 AMOUNT = "amount_total:sum"
 # The channel a lead or an order came through, as Odoo's own links and forms record it (its UTM source).
