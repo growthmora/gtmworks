@@ -1,5 +1,7 @@
 {
   "chatDetailsOf": "Details: {0}",
+  "chatDetailsShow": "Show details",
+  "chatDetailsHide": "Hide details",
   "chatCloseDetails": "Close details",
   "chatAgentSettings": "Settings for {0}",
   "chatWithAgent": "Chat with {0}",

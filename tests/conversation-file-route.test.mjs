@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as createHash_module from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import * as attachments from '../lib/attachments.mjs';
 import { byteRange } from '../lib/byte-range.mjs';
+import * as fileAnswers from '../lib/reply-file-answer.mjs';
 import { isUuid } from '../lib/uuid.mjs';
 
 // #2481: a Conversation's file route plays the video or sound an Agent made. It serves it inline with its own type, and
@@ -21,9 +20,9 @@ function load(read) {
  const {outputText}=ts.transpileModule(readFileSync(route,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
  const chain={select:()=>chain,eq:()=>chain,maybeSingle:async()=>({data:{id:'10000000-0000-0000-0000-000000000001'},error:null})};
  const db={auth:{getUser:async()=>({data:{user:{id:'p'}}})},from:()=>chain};
- const imports={'@/lib/supabase':{supabase:async()=>db},'@/lib/attachments.mjs':attachments,'@/lib/byte-range.mjs':{byteRange},'@/lib/uuid.mjs':{isUuid},
+ const imports={'@/lib/supabase':{supabase:async()=>db},'@/lib/reply-file-answer.mjs':fileAnswers,'@/lib/uuid.mjs':{isUuid},
   '@/lib/route-permissions.mjs':{routePermission:async()=>'allowed'},'@/lib/conversation-messages':{fileKey:/^([ifc])(\d{1,15})-(\d{1,2})$/,readConversationFile:async()=>read}};
- runInNewContext(outputText,{exports,require:name=>name==='node:crypto'?createHash_module:imports[name],Response,Request,Headers,URL});
+ runInNewContext(outputText,{exports,require:name=>imports[name],Response,Request,Headers,URL});
  return exports.GET;
 }
 const ask=async(read,key,headers={})=>load(read)(new Request(`http://app.test/c/rs-learning/files/conversation/${conversation}/${key}`,{headers}),{params:Promise.resolve({slug:'rs-learning',id:conversation,file:key})});

@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
@@ -9,6 +10,7 @@ import { isRoleId, newAgentStart, readyRoleLooks, readyRoleNames, readyRoles } f
 import { readyRoleMarks } from '@/lib/ready-role-marks';
 import { emptyChatFacts, type EmptyChatFacts } from '@/lib/empty-chat.mjs';
 import { agentDetails } from '@/app/agent-details-server';
+import { panelCookies } from '@/lib/panel-cookies';
 import { companyHasModel } from '@/lib/provider-keys.mjs';
 import { readCompanyProviderLimits } from '@/lib/provider-limit';
 import { openOnVisit } from '@/lib/lead-opening.mjs';
@@ -97,10 +99,11 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const query=typeof askedQuery==='string'?askedQuery.slice(0,200):null;
  const category=askedCategory==='ads'||askedCategory==='content'||askedCategory==='numbers'||askedCategory==='code'?askedCategory:null;
  const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(alone,looks),marks,picked:isRoleId(pickedRole)?pickedRole:null,back:back==='chat',query,category}:null;
+ const detailsOpen=(await cookies()).get(panelCookies.details)?.value!=='0';
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
  // no Conversation id kept from a send that failed in the one before.
  return <Page title={t('chats')} agent={agent?.id}>
-  <main className="convo-page h-full"><AgentChat key={inProject??''} project={inProject} slug={slug} lead={visible.find(row=>row.is_default)?.id??null} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} roles={!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():undefined} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} providerLimit={await limitsRead.then(limits=>limits?{limits,owner}:null)} importable={!inProject}/></main>
+  <main className="convo-page h-full"><AgentChat key={inProject??''} project={inProject} slug={slug} lead={visible.find(row=>row.is_default)?.id??null} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} roles={!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():undefined} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} providerLimit={await limitsRead.then(limits=>limits?{limits,owner}:null)} importable={!inProject} detailsOpen={detailsOpen}/></main>
  </Page>;
 }
 

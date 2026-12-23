@@ -16,6 +16,7 @@ registerHooks({resolve(specifier,context,next) {
  return next(specifier,context);
 }});
 const {drawn,delegationOpen}=await import('../lib/team-chat.ts');
+const {teamFiles}=await import('../lib/team-chat-files.ts');
 
 const start=Date.UTC(2026,11,13,10,0,0)/1000;
 const payload='[ASYNC DELEGATION BATCH COMPLETE — deleg_demo]\ninternal-only';
@@ -23,7 +24,7 @@ const person={id:1,role:'user',content:'Message from Omar: research our rivals',
 const ack={id:2,role:'assistant',content:'On it, I handed this to two helpers.',finish_reason:'stop',timestamp:start+5};
 const back={id:3,role:'user',display_kind:'async_delegation_complete',display_metadata:{delegation_id:'deleg_demo'},content:payload,timestamp:start+60};
 const answer={id:4,role:'assistant',content:'Here is what they found.',finish_reason:'stop',timestamp:start+70};
-const draw=(messages,context=messages,from=0,newest=true)=>drawn({messages,context,from,newest,names:new Map(),agentName:'Mona',agents:new Map(),waits:new Map()});
+const draw=(messages,context=messages,from=0,newest=true)=>drawn({messages,context,from,newest,names:new Map(),agentName:'Mona',agents:new Map(),waits:new Map(),files:teamFiles('co-test')});
 const shows=thread=>thread.some(message=>/ASYNC DELEGATION|internal-only/.test(message.body));
 
 test('the delegation\'s result row is not drawn; the acknowledgement and the answer stay once each',()=>{

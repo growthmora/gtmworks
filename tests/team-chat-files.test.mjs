@@ -1,0 +1,172 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
+import * as fileAnswers from '../lib/reply-file-answer.mjs';
+import { routePermission } from '../lib/route-permissions.mjs';
+import { isUuid } from '../lib/uuid.mjs';
+
+// #4445: a Team chat hands over the files its Agents name, as a private Conversation does: drawn from the Bot Chat's session
+// under each message, read with the folder of the Agent that wrote it, and served by one route to whoever may read the chat.
+// The page and the route run as they are; the Engine and who sees which Agent are played (`world`).
+const root=pathToFileURL(`${process.cwd()}/`);
+const file=url=>existsSync(url)&&statSync(url).isFile();
+const handle=new URL('lib/engine/handle.mjs',root).href;
+registerHooks({resolve(specifier,context,next) {
+ if(specifier==='server-only') return {url:'data:text/javascript,export {};',shortCircuit:true};
+ const base=specifier.startsWith('@/')?new URL(specifier.slice(2),root):/^\.\.?\//.test(specifier)&&context.parentURL?.startsWith('file:')?new URL(specifier,context.parentURL):null;
+ if(base?.href===handle&&/\/lib\/team-chat\.ts$/.test(context.parentURL)) return {shortCircuit:true,url:`data:text/javascript,${encodeURIComponent(`export * from ${JSON.stringify(handle)}; export const agentEngine=(db,target)=>globalThis.teamChatWorld.agentEngine(db,target); export const seenAgents=db=>globalThis.teamChatWorld.seenAgents(db);`)}`};
+ if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(file(url)) return {url:url.href,shortCircuit:true}; }
+ return next(specifier,context);
+}});
+const {drawn,openTurn,readTeamChatFile,unansweredMessageId}=await import('../lib/team-chat.ts');
+const {heldBesideIn,teamFiles}=await import('../lib/team-chat-files.ts');
+const require=createRequire(import.meta.url);
+
+const company='10000000-0000-4000-8000-000000000001';
+const space=`cs-${company.replaceAll('-','')}`;
+const lead={agent:'30000000-0000-4000-8000-000000000001',name:'Lead',profile:'ag-00000000000000000000000000000001'};
+const reach={agent:'30000000-0000-4000-8000-000000000002',name:'Reach',profile:'ag-00000000000000000000000000000002'};
+const people={member:'20000000-0000-4000-8000-000000000001',viewer:'20000000-0000-4000-8000-000000000002',hidden:'20000000-0000-4000-8000-000000000003',outsider:'20000000-0000-4000-8000-000000000004'};
+const bytes=text=>new TextEncoder().encode(text);
+let row=100;
+const at=()=>({id:row+=10,timestamp:Date.now()/1000+row/1000});
+const person=text=>({role:'user',content:`Message from Mona: ${text}`,...at()});
+const reply=text=>({role:'assistant',content:text,finish_reason:'stop',...at()});
+const work=(one,path)=>`/work/${one.profile}/${path}`;
+const draw=(messages,{held,agents=[reach]}={})=>{
+ const files=teamFiles(lead.profile,held);
+ return {files,thread:drawn({messages,context:messages,from:0,newest:true,names:new Map(),agentName:'Lead',agents:new Map(agents.map(one=>[one.profile,{id:one.agent,name:one.name}])),waits:new Map(),files})};
+};
+/** The address part the page gives file `n` of a stored message: its key, under the id the message is drawn with. */
+const keyOf=(message,n)=>`f${draw([message]).thread[0].id}-${n}`;
+const told=message=>[message.body,(message.files??[]).map(each=>each.name),message.missed??[]];
+
+test('a reply\'s files are drawn under it with no path in its words, an image an image and an HTML page a plain file',()=>{
+ const {thread:[message]}=draw([reply(`الملفات:\n${work(lead,'design/page.html')}\nMEDIA:/work/${space}/marketing/logo.png\nMEDIA:/work/${space}/marketing/jingle.mp3`)]);
+ assert.deepEqual([message.body,message.files.map(each=>[each.name,each.image??null,each.media??null])],['الملفات:',[['page.html',null,null],['logo.png',true,null],['jingle.mp3',null,'audio']]]);
+ assert.ok(!JSON.stringify(message).includes('/work/'));
+});
+
+test('a Routine\'s result and the words of a stopped Turn hand over their files',()=>{
+ const routine={role:'user',content:`[Cronjob "Weekly report" output — reply if needed.]\n${work(lead,'weekly.pdf')}`,...at()};
+ const stopped={...reply(`So far ${work(lead,'draft.pdf')}`),display_metadata:{interrupted:true}};
+ const {thread}=draw([routine,stopped]);
+ assert.deepEqual([thread[0].kind,thread[0].to,...told(thread[0])],['routine','Weekly report','',['weekly.pdf'],[]]);
+ assert.deepEqual([thread[1].stoppedBy,thread[1].files?.map(each=>each.name)],['',['draft.pdf']]);
+});
+
+test('another Agent\'s message and reply name files of its own folder, and this Agent\'s own message files of this Agent\'s',()=>{
+ const from={role:'user',content:`Message from 🤖 Reach (@${reach.profile}): Leads:\n${work(reach,'leads.csv')}\n${work(lead,'mine.csv')}`,display_kind:'internal_notification',...at()};
+ const to={role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:'m1',type:'function',function:{name:'message_agent',arguments:JSON.stringify({target:reach.profile,message:`Read this:\n${work(lead,'brief.pdf')}`})}}],...at()};
+ const {thread,files}=draw([from,to]);
+ assert.deepEqual(thread.map(each=>[each.kind,...told(each)]),[['fromAgent',`Leads:\n${work(lead,'mine.csv')}`,['leads.csv'],[]],['toAgent','Read this:',['brief.pdf'],[]]]);
+ assert.deepEqual([...files.named.values()].map(each=>each.profile),[reach.profile,lead.profile]);
+ // A profile the reader is not shown hands nothing over: its line keeps the file's name.
+ const unseen=draw([from],{agents:[]});
+ assert.deepEqual([unseen.thread[0].author,unseen.thread[0].files,unseen.files.named.size],['engine',undefined,0]);
+ assert.match(unseen.thread[0].body,/^Leads:\nleads\.csv/);
+ // This Agent's own message to it hands over this Agent's file.
+ const sent=draw([to],{agents:[]});
+ assert.deepEqual([sent.thread[0].kind,...told(sent.thread[0]),sent.files.named.size],['profileTo','Read this:',['brief.pdf'],[],1]);
+});
+
+test('a reply of files alone is a reply: it is drawn, closes the Turn and answers the message above it',()=>{
+ const asked={...person('send me the page'),platform_message_id:`bot:${'a'.repeat(32)}`}; const answer=reply(work(lead,'page.html'));
+ const {thread}=draw([asked,answer]);
+ assert.deepEqual(thread.map(each=>each.author),['person','agent']);
+ assert.deepEqual(told(thread[1]),['',['page.html'],[]]);
+ const waiting=draw([asked]).thread;
+ assert.deepEqual([openTurn(waiting),openTurn(thread)],[true,false]);
+ assert.deepEqual([unansweredMessageId([asked],waiting,'a'.repeat(32)),unansweredMessageId([asked,answer],thread,'a'.repeat(32))],[waiting[0].id,null]);
+});
+
+test('a file of an attachments/ folder is named as one that could not be attached, and has no key',()=>{
+ const {thread:[message],files}=draw([reply(`Seen:\n${work(lead,'attachments/private.png')}\nMEDIA:attachments/two/private.pdf\nMEDIA:/work/${space}/attachments/logo.png`)]);
+ assert.deepEqual(told(message),['Seen:',['logo.png'],['private.png','private.pdf']]);
+ assert.deepEqual([...files.named.values()].map(each=>each.path),[`/work/${space}/attachments/logo.png`]);
+});
+
+test('names alone are looked for in the folder of the Agent that wrote them, the shared folder listed once for all of them',async()=>{
+ const shared=`/work/${space}/marketing`; const asked=[];
+ const from={role:'user',content:`Message from 🤖 Reach (@${reach.profile}): ${work(reach,'leads.csv')}\nleads.png\n${shared}/a.pdf\nb.pdf`,display_kind:'internal_notification',...at()};
+ const session=[from,reply(`${shared}/a.pdf\nb.pdf\nc.pdf\n${work(lead,'attachments/x.png')}\ny.png`)];
+ const engineOf=async profile=>({profile,files:{list:async(folder,where,sharedSpace)=>{ asked.push(`${sharedSpace??profile}:${folder}`); return {state:'found',entries:['leads.png','b.pdf','y.png'].map(name=>({name,isFolder:false}))}; }}});
+ const held=await heldBesideIn(draw(session).files,company,engineOf);
+ assert.deepEqual(asked.sort(),[`${reach.profile}:`,`${space}:marketing`]);
+ assert.deepEqual(draw(session,{held}).thread.map(told),[['',['leads.csv','a.pdf','leads.png','b.pdf'],[]],['c.pdf\ny.png',['a.pdf','b.pdf'],['x.png']]]);
+ assert.equal(await heldBesideIn(draw([reply('No file here')]).files,company,engineOf),null);
+});
+
+/** The real route, asked by `who` for `key` in the Lead's Team chat, whose session is `session`. */
+function world(session,{sandbox='running',held={},unread}={}) {
+ const downloads=[];
+ const engineOf=one=>({profile:one.profile,
+  botChat:{held:async()=>({state:'found',session:'bot-1'}),read:async(_session,{offset})=>offset>=session.length?{state:'found',messages:[],prefix:[],suffix:[]}:{state:'found',messages:session,prefix:[],suffix:[],more:false}},
+  sessions:{find:async(_session,match)=>{ const found=session.findIndex(match); return found<0?{state:'missing'}:{state:'found',message:session[found],offset:session.length-1-found}; }},
+  files:{download:async({folder,name,root:where,space:sharedSpace})=>{
+   downloads.push(`${sharedSpace??one.profile}/${folder?`${folder}/`:''}${name}`);
+   if(sandbox!=='running'&&where==='work') return {state:'unreachable'};
+   const body=held[downloads.at(-1)]; return body?{state:'found',name,body}:{state:'missing'};
+  }}});
+ const seen=db=>db.person===people.hidden?[reach]:[lead,reach];
+ globalThis.teamChatWorld={seenAgents:async db=>seen(db),
+  agentEngine:async(db,{agent})=>{ if(agent===unread) return {state:'failed',agent:null,engine:null}; const one=seen(db).find(each=>each.agent===agent); return one?{state:'found',agent:one,engine:engineOf(one)}:{state:'missing',agent:null,engine:null}; }};
+ const {outputText}=ts.transpileModule(readFileSync('app/c/[slug]/files/team/[agent]/[file]/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
+ const get=async(who,key,{agent=lead.agent,headers={}}={})=>{
+  const roles={[people.member]:'contributor',[people.viewer]:'viewer',[people.hidden]:'contributor'};
+  const db={person:who,auth:{getUser:async()=>({data:{user:who?{id:who}:null}})},from:table=>{
+   const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({error:null,data:table==='companies'?{id:company}:table==='members'&&roles[who]?{role:roles[who]}:null})};
+   return chain;
+  }};
+  const imports={'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':{routePermission},'@/lib/team-chat':{readTeamChatFile},'@/lib/uuid.mjs':{isUuid},'@/lib/reply-file-answer.mjs':fileAnswers};
+  const exports={};
+  runInNewContext(outputText,{exports,require:name=>imports[name]??require(name),Response,Request,Headers,URL});
+  const response=await exports.GET(new Request(`http://app.test/c/rs-learning/files/team/${agent}/${key}`,{headers}),{params:Promise.resolve({slug:'rs-learning',agent,file:key})});
+  return {status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()};
+ };
+ return {get,downloads};
+}
+
+test('whoever may read the Team chat opens its file, a Viewer included, from the folder of the Agent that wrote the message',async()=>{
+ const answer=reply(`${work(lead,'design/page.html')}\npage.png`);
+ const from={role:'user',content:`Message from 🤖 Reach (@${reach.profile}): ${work(reach,'leads.csv')}`,display_kind:'internal_notification',...at()};
+ const {get,downloads}=world([person('hi'),answer,from],{held:{[`${lead.profile}/design/page.html`]:bytes('<h1>Page</h1>'),[`${lead.profile}/design/page.png`]:bytes('png'),[`${reach.profile}/leads.csv`]:bytes('a,b')}});
+ for(const who of [people.member,people.viewer]) {
+  const page=await get(who,keyOf(answer,0));
+  assert.deepEqual([page.status,page.body,page.headers['content-type'],page.headers['cache-control']],[200,'<h1>Page</h1>','application/octet-stream','private, max-age=60']);
+  assert.match(page.headers['content-disposition'],/^attachment;/,'an HTML page is downloaded, never run on the app\'s address');
+ }
+ const image=await get(people.viewer,keyOf(answer,1));
+ assert.deepEqual([image.status,image.headers['content-type'],image.headers['content-disposition'].slice(0,6)],[200,'image/png','inline']);
+ assert.equal((await get(people.member,keyOf(answer,0),{headers:{'If-None-Match':(await get(people.member,keyOf(answer,0))).headers.etag}})).status,304);
+ assert.deepEqual([(await get(people.member,keyOf(from,0))).body,downloads.at(-1)],['a,b',`${reach.profile}/leads.csv`]);
+});
+
+test('an outsider, a Member who is not shown the Agent, a key no message holds and a file of attachments/ find one missing page, and none is read',async()=>{
+ const asked=person(`${work(lead,'design/page.html')}`);
+ const answer=reply(`${work(lead,'design/page.html')}\n${work(lead,'attachments/private.png')}\nMEDIA:/etc/passwd.txt\nMEDIA:/work/cs-00000000000000000000000000000000/x.pdf`);
+ const from={role:'user',content:`Message from 🤖 Reach (@${reach.profile}): ${work(lead,'design/page.html')}`,display_kind:'internal_notification',...at()};
+ const {get,downloads}=world([asked,answer,from],{held:{[`${lead.profile}/design/page.html`]:bytes('x'),[`${lead.profile}/attachments/private.png`]:bytes('x')}});
+ const refused=await Promise.all([
+  get(people.outsider,keyOf(answer,0)),get(null,keyOf(answer,0)),get(people.hidden,keyOf(answer,0)),
+  get(people.member,keyOf(answer,1)),get(people.member,keyOf(answer,2)),get(people.member,keyOf(answer,3)),get(people.member,keyOf(answer,9)),
+  get(people.member,'f999999-0'),get(people.member,keyOf(asked,0)),get(people.member,keyOf(from,0)),get(people.member,keyOf(answer,0).replace('f','i')),get(people.member,'..%2Fpage.html'),
+  get(people.member,keyOf(answer,0),{agent:reach.agent.replace(/2$/,'9')}),get(people.member,keyOf(answer,0),{agent:'x'})]);
+ for(const [n,answered] of refused.entries()) assert.deepEqual(answered,refused[0],`refusal ${n}`);
+ assert.equal(refused[0].status,404);
+ assert.deepEqual(downloads,[]);
+ assert.equal((await get(people.member,keyOf(answer,0))).status,200,'the file itself is there');
+});
+
+test('a stopped work sandbox answers 503, never a file that is gone, and a file its folder lost 404',async()=>{
+ const answer=reply(work(lead,'page.html'));
+ assert.equal((await world([answer],{sandbox:'stopped'}).get(people.member,keyOf(answer,0))).status,503);
+ assert.equal((await world([answer]).get(people.member,keyOf(answer,0))).status,404);
+ const from={role:'user',content:`Message from 🤖 Reach (@${reach.profile}): ${work(reach,'leads.csv')}`,display_kind:'internal_notification',...at()};
+ assert.equal((await world([from],{unread:reach.agent}).get(people.member,keyOf(from,0))).status,503,'the other Agent\'s place not read now');
+});

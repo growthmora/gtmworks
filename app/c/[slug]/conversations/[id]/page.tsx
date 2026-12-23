@@ -1,7 +1,7 @@
 import '@/app/conversation.css';
 import { notFound, redirect } from 'next/navigation';
 import { after } from 'next/server';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { renderKind } from '@/lib/diagnostics.mjs';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
@@ -15,6 +15,7 @@ import { sessionFor } from '@/lib/conversation-list';
 import { conversationFrame } from '@/lib/conversation-frame';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { agentDetails } from '@/app/agent-details-server';
+import { panelCookies } from '@/lib/panel-cookies';
 import { pickTab } from '@/lib/agent-details.mjs';
 import { logOpen, markOpen, startOpen } from '@/lib/chat-open-timing';
 import { openOnVisit } from '@/lib/lead-opening.mjs';
@@ -89,10 +90,11 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // it (#1098: gtmworks keeps no mark of its own), until the sidebar's poll reads its title (`unnamed`, #1228).
  const title=held?.title||(held?.preview&&referenceWords(held.preview))||conversationTitle({agent:conversation.agent_name});
  const archived=held?.archived??false;
+ const detailsOpen=(await cookies()).get(panelCookies.details)?.value!=='0';
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
   {/* Opening one's own Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
   {own&&<OpenedHere company={company.id} agent={conversation.agent_id} place={{conversation:conversation.id}}/>}
-  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer&&canAct} own={canAct} person={user.id} personName={person?.name||''} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')} first={firstMessages}/></ConversationView></main>
+  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer&&canAct} own={canAct} person={user.id} personName={person?.name||''} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived} detailsOpen={detailsOpen}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')} first={firstMessages}/></ConversationView></main>
  </Page>;
 }
 
