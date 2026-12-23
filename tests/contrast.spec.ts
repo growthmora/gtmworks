@@ -98,7 +98,7 @@ const screens: Screen[] = [
   { name: 'numbers', path: '/c/rs-learning/numbers', ready: '.numbers-page' },
   { name: 'approvals', path: '/c/rs-learning/approvals', ready: '.waiting-view' },
   { name: 'routines', path: '/c/rs-learning/settings?section=routines', ready: '.rt-row', state: 'routines' },
-  { name: 'settings-standing', path: `/c/rs-learning/settings?agent=${standing(2)}`, ready: '.sp-row', state: 'settings-standing' },
+  { name: 'settings-standing', path: `/c/rs-learning/agents/${standing(2)}/tools`, ready: '.sp-row', state: 'settings-standing' },
 ];
 for (const screen of screens) if (screen.state && !screenStates[screen.state]) throw new Error(`${screen.name}: no state "${screen.state}"`);
 const widths = [1440, 390];

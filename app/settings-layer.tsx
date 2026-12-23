@@ -10,6 +10,7 @@ import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { changeAgentLook, resetAgentLook } from './agent-look-actions';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { legacyAgentHref } from '@/lib/agent-page.mjs';
 
 export type SettingsQuery = Parameters<typeof SettingsPage>[0]['query'];
 
@@ -17,6 +18,9 @@ export type SettingsQuery = Parameters<typeof SettingsPage>[0]['query'];
 // they cannot read is not found. It reads the Company's looks for its own faces once (#697); the Shell the Company's
 // layout draws holds the faces' outlines (#2554), and with no Shell (a reader the Company does not know) Settings draw them.
 export default async function SettingsLayer({slug,query}:{slug:string,query:SettingsQuery}) {
+ // An Agent's settings live on its own page (#4130): an old address opens its Settings, Memory or Advanced settings there.
+ const legacy=legacyAgentHref(slug,query);
+ if(legacy) redirect(legacy);
  const timing=startSettingsOpen();
  // The reader and their Company are the layout's own read (lib/company-reader, once per request), and the Agents'
  // looks start beside its second half: no read here waits for one it does not need (#1565).

@@ -22,7 +22,6 @@
   "inboxDoneCountMany": "{0} decided",
   "inboxNoDone": "Nothing done yet.",
   "inboxDoneFailed": "What you decided couldn’t be read. Try again.",
-  "inboxRemovedNote": "Trello’s Inbox, Planner and Split screen are not in gtmworks, on purpose (decision 0201): this Inbox holds what waits on you, and Work keeps Plan and Kanban side by side.",
   "inboxOrangeNote": "Orange always means one thing: an Agent or a person waits on you.",
   "inboxMentionCountOne": "1 mention",
   "inboxMentionCountTwo": "2 mentions",

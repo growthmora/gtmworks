@@ -2,6 +2,7 @@ import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { agentsMainFirst, memoryAgent, settingsHref } from '@/lib/settings-sections.mjs';
+import { agentPageHref } from '@/lib/agent-page.mjs';
 import { knowledgeParts, pickPart } from '@/lib/company-knowledge.mjs';
 import { SettingsIcon } from './settings-icons';
 import { KnowledgeText } from './settings-section-parts';
@@ -41,6 +42,6 @@ export async function CompanyKnowledge({slug,company,canManage,person,stored:{pa
   {/* What the pages are and what they are not, under them: the pages are what a person opens this for. */}
   <div className="know-vs"><div className="know-vs__c"><b><SettingsIcon name="book"/>{t('settingsKnowledge')}</b><p>{t('settingsKnowCompanyD')}</p></div>
    <div className="know-vs__c"><b><SettingsIcon name="bulb"/>{t('settingsKnowMemory')}</b><p>{t('settingsKnowMemoryD')}</p>
-    {memAgent&&<Link className="link-btn" href={settingsHref(slug,'agents',{agent:memAgent.id,tab:'memory'})}>{t('knowOpenMemory',memAgent.name)}</Link>}</div></div>
+    {memAgent&&<Link className="link-btn" href={agentPageHref(slug,memAgent.id,'memory')}>{t('knowOpenMemory',memAgent.name)}</Link>}</div></div>
  </>;
 }

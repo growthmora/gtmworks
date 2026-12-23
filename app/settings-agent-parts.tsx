@@ -116,7 +116,7 @@ export function PermissionsPart({company,agent,canRevoke,asked}:{company:string,
 export function SkillsPart({company,agent,name,slug,learning,canManage,asked}:{company:string,agent:string,name:string,slug:string,learning:boolean,canManage:boolean,asked:number}) {
  const {t}=useI18n();
  const read=useAgentPart<Skills>(company,agent,'skills',asked);
- if(reading(read)) return <section className="dp-sec" aria-labelledby="set-h-skills"><h5 className="dp-label" id="set-h-skills"><span>{t('settingsSkills')}</span></h5><PartReading/></section>;
+ if(reading(read)) return <section className="dp-sec" aria-labelledby="set-h-skills"><h5 className="dp-label" id="set-h-skills" tabIndex={-1}><span>{t('settingsSkills')}</span></h5><PartReading/></section>;
  const skills=read.data;
  return <AgentSkills agent={agent} name={name} slug={slug} learning={learning} skills={skills?.state==='found'?skills.skills:null} editable={canManage&&skills?.state==='found'&&skills.own}/>;
 }

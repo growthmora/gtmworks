@@ -52,7 +52,8 @@ test('the Agents list and its page name the missing Agent, and no profile is mad
  await expect(overlay.locator(`#sov-ag-${lead}`)).not.toContainText('Missing');
  expect(fake.settings.profiles.has(own(writer)),'the lost profile is not made again').toBe(false);
  await overlay.locator(`#sov-ag-${writer}`).click();
- await expect(overlay.locator('#agent-profile-missing')).toHaveText('This agent’s profile is gone from the agent engine. Restore the engine’s backup, or remove the agent.');
+ await expect(page).toHaveURL(`/c/rs-learning/agents/${writer}/settings`);
+ await expect(page.getByRole('main').locator('#agent-profile-missing')).toHaveText('This agent’s profile is gone from the agent engine. Restore the engine’s backup, or remove the agent.');
  expect(fake.settings.profiles.has(own(writer)),'opening its page makes no profile either').toBe(false);
 });
 

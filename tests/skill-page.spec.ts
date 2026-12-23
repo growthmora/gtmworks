@@ -50,8 +50,8 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const overlayOf=(page:import('@playwright/test').Page)=>page.getByRole('main',{name:'Settings'});
-const agentPage=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,`/c/rs-learning/settings?agent=${lead}`);
+const overlayOf=(page:import('@playwright/test').Page)=>page.getByRole('main');
+const agentPage=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/learning`);
 const learningPage=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,'/c/rs-learning/settings?section=learning');
 const skillPage=(page:import('@playwright/test').Page)=>page.getByRole('main',{name:'Settings'});
 

@@ -178,9 +178,9 @@ export function CommandSearch(who:Who) {
  const current=Math.min(selected,Math.max(0,items.length-1));
  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
 
- // On the Settings page (#3812) every way out asks the Agent's draft first, which keeps the page and puts the focus on
- // Save while a change is unsaved (app/settings-draft.ts).
- const onSettings=()=>!!document.querySelector('.sov-root');
+ // On the Settings page (#3812) and an Agent's own page (#4130) every way out asks the Agent's draft first, which keeps
+ // the page and puts the focus on Save while a change is unsaved (app/settings-draft.ts).
+ const onSettings=()=>!!document.querySelector('.sov-root, .ag-tabs');
  // The box closes first: Save, outside it, could not take the focus while it is open.
  const held=()=>{ if(!onSettings()) return false; returnTo.current=null; hide(); return holdLeave(t('settingsSaveFirst')); };
  const go=(entry:BoxEntry)=>{

@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { createHash, randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -8,14 +7,12 @@ import { signIn } from './sign-in';
 // reply and the part; gtmworks reads the reply from the Engine's session and has the Engine's own speech route
 // (POST /api/audio/speak on the Agent's profile) speak it. gtmworks supplies no key and keeps no sound. The browser's
 // audio element is replaced by one the test ends by hand, so nothing waits a fixed time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof laneHermes>>;
-const objects=()=>Number(list(`select count(*)::int as n from storage.objects`)[0].n);
+const objects=async()=>Number((await laneRowsAsync<{n:number}>(`select count(*)::int as n from storage.objects`))[0].n);
 
 test.describe.configure({mode:'serial'});
 test.use({actionTimeout:15000});
@@ -23,8 +20,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -59,7 +56,7 @@ const interimUid='interim-words';
 const idOf=(uid:string)=>Number.parseInt(createHash('sha1').update(uid).digest('hex').slice(0,10),16);
 const openConversation=async(page:Page)=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  // The Agent's interim words in the turn, before its reply: the thread does not show them, and they are never spoken.
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Draft the newsletter',timestamp:1},{role:'assistant',content:interim,message_uid:interimUid,timestamp:2},{role:'assistant',content:reply,finish_reason:'stop',timestamp:3}]});
  await page.addInitScript(soundsStub);
@@ -71,7 +68,7 @@ const openConversation=async(page:Page)=>{
 test('a reply is spoken by the Engine\'s speech route, Stop ends it at once, and nothing of it is kept',async({page})=>{
  test.setTimeout(120000);
  const {conversation}=await openConversation(page);
- const before=objects(); const asked=speaks().length;
+ const before=await objects(); const asked=speaks().length;
  const answer=page.waitForResponse('/api/conversation-speak');
  await page.getByRole('button',{name:'Read aloud'}).click();
  const spoken=await answer;
@@ -95,7 +92,7 @@ test('a reply is spoken by the Engine\'s speech route, Stop ends it at once, and
  await endSound(page);
  await expect(page.locator('.vbar')).toHaveCount(0);
  await expect(page.locator('.turn--agent .read-tag')).toHaveCount(0);
- expect(objects(),'no sound is stored').toBe(before);
+ expect(await objects(),'no sound is stored').toBe(before);
 });
 
 test('only the Conversation\'s own person hears its replies',async({page,browser})=>{
@@ -111,7 +108,7 @@ test('only the Conversation\'s own person hears its replies',async({page,browser
  const long=randomUUID(); const longSession=`gtmworks-${randomUUID()}`;
  const turns=Array.from({length:530},(_,n)=>[{role:'user',content:`Question ${n}`,message_uid:`q-${n}`,timestamp:10+2*n},{role:'assistant',content:`Answer ${n}.`,message_uid:`a-${n}`,finish_reason:'stop',timestamp:11+2*n}]).flat();
  fake.settings.sessions.set(longSession,{profile,messages:turns});
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${long}','${company}','${omar}','${lead}','Lead','${longSession}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${long}','${company}','${omar}','${lead}','Lead','${longSession}')`);
  const oldest=await page.request.post('/api/conversation-speak',{data:{company,conversation:long,reply:idOf('a-0'),part:0}});
  expect(oldest.status(),'the oldest reply of a session past 1,000 messages').toBe(200);
  expect(speaks().at(-1)?.body).toEqual({text:'Answer 0.'});
@@ -135,7 +132,7 @@ test('with no voice engine, Read aloud says who sets it up and where',async({pag
  const note=page.locator('[data-read-aloud-note]');
  await expect(note).toContainText('Reading aloud isn’t set up yet.');
  // Omar is the Company's Administrator: the line takes him to the Agent's Advanced settings.
- await expect(note.getByRole('link',{name:'Set it up in Settings'})).toHaveAttribute('href',`/c/rs-learning/settings?agent=${lead}&tab=advanced`);
+ await expect(note.getByRole('link',{name:'Set it up in Settings'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/settings?view=advanced`);
  expect(await sounds(page)).toEqual([]);
 });
 

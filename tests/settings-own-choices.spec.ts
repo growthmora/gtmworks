@@ -7,7 +7,7 @@ import { i18n } from '../lib/i18n.mjs';
 // drawn without loading the whole page. Its save revalidated the layout, which Next 16 answers there with a whole-page load
 // (as router.refresh() in #3035): the screen flashed and anything unsaved was lost. Now the page draws it itself
 // (useRedrawnSave, app/settings-redraw.ts). Opened over a page, and at the address before any move, the layout is read at
-// once, as before. Your account holds no theme or language choice (ADR 0070): it says gtmworks is dark and English only.
+// once, as before. Your account holds no theme or language box (#4130; ADR 0070 stands).
 const query=(sql:string)=>laneRunAsync(sql);
 const rows=(sql:string)=>laneRowsAsync(sql);
 const omar='20000000-0000-0000-0000-000000000001';
@@ -29,10 +29,9 @@ async function movedAtAddress(page:Page,section:string) {
  await expect(overlay.locator(`#sov-nav-${section}`)).toHaveAttribute('aria-current','page');
  return overlay;
 }
-// Your account says the theme and the language are held, with no switch for either.
-async function heldLook(overlay:ReturnType<typeof overlayOf>) {
- const held=overlay.getByRole('region',{name:t('settingsThemeLanguageHeld')});
- await expect(held).toContainText(t('settingsThemeLanguageHeldBody'));
+// Your account has no theme or language box and no switch for either.
+async function noHeldLook(overlay:ReturnType<typeof overlayOf>) {
+ await expect(overlay.getByRole('region',{name:'Theme and language'})).toHaveCount(0);
  await expect(overlay.locator('[id^="ac-lang-"], [id^="ac-th-"]')).toHaveCount(0);
 }
 
@@ -68,14 +67,14 @@ test('a Your voice choice at Settings\' address is kept, shown again when the se
  await expect(limit).toHaveValue('120');
 });
 
-test('opened over a page, and at Settings\' address before any move, Your account holds the theme and language and a voice choice still shows, with no reload',async({page})=>{
+test('opened over a page, and at Settings\' address before any move, Your account has no theme or language box and a voice choice still shows, with no reload',async({page})=>{
  await signIn(page,'omar@example.com','/c/aleem/home');
  // Over a page: a Settings link of the rail's More (#3701), then Your account.
  await expect(async()=>{ await openMore(page); await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
  const overlay=overlayOf(page);
  await overlay.locator('#sov-nav-account').click();
  await expect(page).toHaveURL(/section=account$/);
- await heldLook(overlay);
+ await noHeldLook(overlay);
  await overlay.locator('#sov-nav-your-voice').click();
  await expect(page).toHaveURL(/section=your-voice$/);
  await drawnWithoutReload(page,async()=>{
@@ -85,7 +84,7 @@ test('opened over a page, and at Settings\' address before any move, Your accoun
  expect(Number((await rows(`select voice_turn_end from public.people where id='${omar}'`))[0].voice_turn_end)).toBe(2.5);
  // At the address, before any move: Your account is drawn there too, and the page stays English and left to right.
  await page.goto('/c/aleem/settings?section=account');
- await heldLook(overlayOf(page));
+ await noHeldLook(overlayOf(page));
  await expect(page.locator('html')).toHaveAttribute('lang','en');
  await expect(page.locator('html')).toHaveAttribute('dir','ltr');
 });

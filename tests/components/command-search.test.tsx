@@ -145,7 +145,7 @@ test('typing "skills" offers an Agent\'s Tools and skills, and Enter opens the A
  await expect.element(option).toBeVisible();
  await expect.poll(() => names(screen)).toContain('Tools and skills of LeadSettings · Agents');
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/settings?agent=lead#set-h-tools');
+ expect(push).toHaveBeenCalledWith('/c/rs/agents/lead/tools#set-h-tools');
 });
 
 // #917: Backup is the install owner's alone, whatever their Role, so a Contributor who is the install owner is offered

@@ -71,9 +71,9 @@ test('Ctrl K finds a Contributor\'s Conversation by its title and opens it, and 
  await expect(page.getByRole('dialog',{name:'Search'})).toBeHidden();
 });
 
-// #2063: an Agent's Settings page has a Tools and skills group, and the box finds it by "skill", "skills" and "tools" and
-// opens that Agent's page scrolled to it.
-test('typing "skills" offers an Agent\'s Tools and skills and opens its group',async({page})=>{
+// #2063, #4130: an Agent's own page has a Tools tab, and the box finds it by "skill", "skills" and "tools" and opens
+// that tab at its Tools part.
+test('typing "skills" offers an Agent\'s Tools and skills and opens its Tools tab at that part',async({page})=>{
  await asPerson(page,'omar@example.com','20000000-0000-0000-0000-000000000001');
  await pressSearchKey(page);
  const field=page.getByRole('combobox',{name:'Search'});
@@ -84,10 +84,10 @@ test('typing "skills" offers an Agent\'s Tools and skills and opens its group',a
  const found=page.getByRole('option',{name:/Tools and skills of Lead/});
  await expect(found).toContainText('Settings · Agents');
  await found.click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}#set-h-tools$`));
- const group=page.getByRole('main',{name:'Settings'}).locator('#set-h-tools');
- await expect(group).toBeInViewport();
- await expect(group).toBeFocused();
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/agents/${lead}/tools#set-h-tools$`));
+ const tools=page.getByRole('main').locator('#set-h-tools');
+ await expect(tools).toBeInViewport();
+ await expect(tools).toBeFocused();
 });
 
 // #1551: words inside a Conversation's message, not its title, are found under "In messages" with the Engine's snippet,

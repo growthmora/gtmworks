@@ -78,8 +78,8 @@ test('a search no App answers lists the Skills that reach it with their Agents',
  await expect(skills.nth(0).locator('a')).toHaveText(['google-workspace','Lead']);
  await expect(skills.nth(1)).toContainText('inbox-triage');
  await expect(skills.nth(1).locator('a')).toHaveText(['inbox-triage','Writer']);
- await expect(skills.nth(0).locator('a').first()).toHaveAttribute('href',`/c/rs-learning/settings?agent=${lead}#set-h-skills`);
- await expect(skills.nth(1).locator('a').first()).toHaveAttribute('href',`/c/rs-learning/settings?agent=${writer}#set-h-skills`);
+ await expect(skills.nth(0).locator('a').first()).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/learning#set-h-skills`);
+ await expect(skills.nth(1).locator('a').first()).toHaveAttribute('href',`/c/rs-learning/agents/${writer}/learning#set-h-skills`);
  await expect(reach).toContainText('If it has an MCP server, it can be added as “Your own tool (MCP)”.');
  await expect(reach.locator('#apps-reach-none')).toHaveCount(0);
  // The same words a part of the name or the description holds, in the case typed.
@@ -90,7 +90,7 @@ test('a search no App answers lists the Skills that reach it with their Agents',
  expect(made,'a search and its Skills are only read').toEqual([]);
  // A Skill's link leaves the sheet for the page of an Agent that has it, at its Skills.
  await skills.nth(0).locator('a').first().click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}`));
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/agents/${lead}/learning`));
  await expect(sheetOf(page)).toHaveCount(0);
  // That page is another screen and reads who sees the Agent by a Server Action, which posts to the page it is on
  // (app/agent-seers-section.tsx, #3486); nothing else is sent on the way there.

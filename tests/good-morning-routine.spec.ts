@@ -115,10 +115,10 @@ test('it is listed among the main Agent\'s Routines and paused, resumed, re-time
  await expect(row.locator('.panel-row__d')).toHaveText(/^Every day · 9:15 AM/);
  expect(job()!.schedule.expr).toBe('15 9 * * *');
  // The main Agent's own page names no Good morning.
- await page.goto(`/c/rs-learning/settings?section=agents&agent=${mona}`);
- await expect(settings(page).locator('#set-desc, #set-name, #set-name-val').first()).toBeVisible();
- await expect(settings(page).locator('#set-checkin')).toHaveCount(0);
- await expect(settings(page).getByText('Good morning',{exact:true})).toHaveCount(0);
+ await page.goto(`/c/rs-learning/agents/${mona}/settings`);
+ await expect(page.getByRole('main').locator('#set-desc, #set-name, #set-name-val').first()).toBeVisible();
+ await expect(page.getByRole('main').locator('#set-checkin')).toHaveCount(0);
+ await expect(page.getByRole('main').getByText('Good morning',{exact:true})).toHaveCount(0);
  await page.goto('/c/rs-learning/settings?section=routines');
  await morningRow(page).getByRole('button',{name:'Change when “Good morning” runs'}).click();
  await morningRow(page).getByRole('button',{name:'Delete “Good morning”'}).click();

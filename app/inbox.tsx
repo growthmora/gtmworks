@@ -54,7 +54,6 @@ export function InboxPanel({slug,company,plan,drawnCount,drawnDone}:{slug:string
     {plan&&entry('updates','inboxBoardUpdates',notes?.updates)}
     {entry('done','inboxDone',drawnDone)}
    </div>
-   <p className="inbox-note"><ShellIcon name="help"/><span>{t('inboxRemovedNote')}</span></p>
    <p className="inbox-note inbox-note--plain">{t('inboxOrangeNote')}</p>
   </nav>
  </>;

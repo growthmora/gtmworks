@@ -33,12 +33,12 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/settings?agent=${lead}`);
+const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/settings`);
 const sessionsConfig=()=>fake.settings.profiles.get(profile)?.config?.sessions;
 
 test('a Manager turns it on at 7 days and saves with the bar: the Agent\'s own profile holds both keys and the log names the change',async({page})=>{
  await agentPage('manager@example.com',page);
- const overlay=page.getByRole('main',{name:'Settings'});
+ const overlay=page.getByRole('main');
  const bar=overlay.locator('#dp-savebar');
  await expect(overlay.getByRole('heading',{name:'Conversations'})).toBeVisible();
  // Nothing saved reads as the Engine's own: off, three days, the days read-only while it is off.
@@ -118,7 +118,7 @@ test('a Conversation idle past the limit reads as archived with the Engine\'s ow
 
 test('a Contributor sees no control, and the server refuses their read and their save',async({page})=>{
  await agentPage('reviewer@example.com',page);
- const overlay=page.getByRole('main',{name:'Settings'});
+ const overlay=page.getByRole('main');
  await expect(overlay.locator('#set-h-identity')).toBeVisible();
  await expect(overlay.locator('#set-archive')).toHaveCount(0);
  await expect(overlay.locator('#set-h-conversations')).toHaveCount(0);

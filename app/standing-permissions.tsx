@@ -32,7 +32,7 @@ export function StandingPermissions({company,agent,permissions,canRevoke,returnT
   setPending(null);
   if(!done) { setFailed(permission.entry); return; }
   const buttons=[...own.current?.querySelectorAll<HTMLButtonElement>('.sp-revoke')??[]]; const at=buttons.indexOf(button);
-  const next=returnTo?document.getElementById(returnTo):buttons[at+1]||buttons[at-1]||document.getElementById('sov-tab-settings');
+  const next=returnTo?document.getElementById(returnTo):buttons[at+1]||buttons[at-1]||document.getElementById('agt-settings');
   setGone(list=>[...list,permission.entry]);
   next?.focus();
   toast(t('agentPermissionRevoked'));

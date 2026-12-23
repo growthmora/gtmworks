@@ -13,7 +13,7 @@ import { agentFaceStates, faceStateWords } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { agentPageAddress, agentPageHref, type AgentPageTab } from '@/lib/agent-page.mjs';
 import { capabilities, heldAnchor } from '@/lib/engine-capabilities.mjs';
-import { agentsMainFirst, settingsHref, pageReadAt } from '@/lib/settings-sections.mjs';
+import { agentsMainFirst, settingsHref, pageReadAt, agentToolsAnchor } from '@/lib/settings-sections.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
 import Page from '@/app/page-frame';
@@ -34,9 +34,10 @@ import { AdvancedSettingsPart } from '@/app/settings-agent-advanced';
 import { AgentToolsetsPart } from '@/app/settings-agent-tools';
 import { AgentSafety } from '@/app/agent-safety';
 import { AgentWebhooks } from '@/app/agent-webhooks';
-import { SkillsPart } from '@/app/settings-agent-parts';
+import { PermissionsPart, SkillsPart } from '@/app/settings-agent-parts';
 import { AgentSaveBar } from '@/app/settings-lazy';
 import { AgentStop } from '@/app/agent-stop';
+import { AgentDraftGuard } from '@/app/agent-draft-guard';
 import { SettingsIcon } from '@/app/settings-icons';
 import { ReadRegion } from '@/app/settled';
 import { PageIcon } from '@/app/c/[slug]/log/icons';
@@ -104,7 +105,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   {agent.is_default&&<span className="ag-head__tag">{t('mainAgent')}</span>}
   <span className="ag-head__state">{t(faceStateWords[state])}</span>
  </div>;
- return <Page title={agent.name} agent={agent.id} heading={heading} actions={actions}><main className="content ag-page"><div className="ag-in">
+ return <AgentDraftGuard><Page title={agent.name} agent={agent.id} heading={heading} actions={actions}><main className="content ag-page"><div className="ag-in">
   {isNewFor(agent,user.id)&&<OpenedMark company={company.id} agent={agent.id}/>}
   <div className="ag-hero">
    <DetailsFace agent={{id:agent.id,name:agent.name}}><AgentFace agent={agent.id} size={72} state={state} dot/></DetailsFace>
@@ -119,8 +120,8 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   <AgentMissingNote company={company.id} agent={agent.id} asked={readAt}/>
   <AgentPageTabs slug={slug} agent={agent.id} tab={tab} name={agent.name}/>
   <ReadRegion id="agp" className="ag-panel" role="tabpanel" aria-labelledby={`agt-${tab}`}>{panel}</ReadRegion>
-  {tab==='settings'&&canManage&&<AgentSaveBar company={company.id} agent={agent.id} name={agent.name}/>}
- </div></main></Page>;
+  {(tab==='settings'||tab==='learning')&&canManage&&<AgentSaveBar company={company.id} agent={agent.id} name={agent.name}/>}
+ </div></main></Page></AgentDraftGuard>;
 }
 
 // The parts one tab shows. Activity, Tasks, Files, Memory, Routines and Log are the details panel's own parts
@@ -133,7 +134,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   if(advanced&&owner) return <><Link className="link-btn sov-back" href={agentPageHref(slug,agent.id,'settings')}><SettingsIcon name="back"/><span>{t('agentsPlaceTabSettings')}</span></Link>
    <AdvancedSettingsPart company={company} agent={agent.id} asked={readAt}/></>;
   return <>
-   <AgentSettingsGroups t={t} slug={slug} company={company} personName={personName} agent={agent} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite} ownPage afterDelete={agentPageHref(slug)}/>
+   <AgentSettingsGroups t={t} slug={slug} company={company} personName={personName} agent={agent} readAt={readAt} owner={owner} canManage={canManage} afterDelete={agentPageHref(slug)}/>
    {owner&&<p className="ag-more"><Link className="link-btn" id="ag-advanced" href={`${agentPageHref(slug,agent.id,'settings')}?view=advanced`}>{t('agentsPlaceAdvancedOpen',agent.name)}</Link></p>}
   </>;
  }
@@ -149,23 +150,23 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   </>;
  }
  const db=await supabase();
- const {parts}=await agentDetailsParts(db,{company,companyName,agent:agent.id,name:agent.name,slug,me:userId,role,tests:tab==='tools',asked:readAt});
+ const {parts}=await agentDetailsParts(db,{company,companyName,agent:agent.id,name:agent.name,slug,me:userId,role,tests:tab==='tools',asked:readAt,memoryAsHelp:tab==='memory',appLinks:tab==='tools'});
  if(tab==='activity') return <>{parts.screen}{parts.needs}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{parts.activity??<Empty text={t('agentActivityEmpty')}/>}</section>{parts.conversations}{parts.usage}</>;
  if(tab==='tasks') return parts.tasks??<Empty text={t('agentTasksEmpty')}/>;
  if(tab==='files') return <>{parts.library}<p className="ag-note">{t('agentsPlaceFilesConversations')} <Link className="link-btn" href={`/c/${slug}/library`}>{t('agentsPlaceOpenLibrary')}</Link></p></>;
  if(tab==='memory') return <>{parts.memory}<AgentMemoryWorks company={company} agent={agent.id} name={agent.name} owner={owner} toolKeysHref={owner?`${settingsHref(slug,'tools')}#tk-group-memory`:undefined}/></>;
  if(tab==='routines') return parts.routines;
- if(tab==='tools') return <>
+ if(tab==='tools') return <div id={agentToolsAnchor} tabIndex={-1}>
   {parts.tools}
   <div className="dp-sections"><AgentToolsetsPart company={company} agent={agent.id} name={agent.name} asked={readAt}/></div>
-  {parts.permissions}
+  <PermissionsPart key={`permissions-${agent.id}`} company={company} agent={agent.id} canRevoke={canManage} asked={readAt}/>
   <AgentSafety company={company} agent={agent.id} name={agent.name} owner={owner}/>
   <AgentWebhooks company={company} agent={agent.id} owner={owner}/>
   <section className="dp-sec" aria-labelledby="ag-held-h"><h3 className="dp-label" id="ag-held-h"><span>{t('agentsPlaceToolsHeld')}</span></h3>
    <div className="panel-card"><p className="panel-row__d ag-held-intro">{t('agentsPlaceToolsHeldIntro')}</p><ul className="ag-held">
     {heldRows.map(id=><li key={id} id={heldAnchor(id)} className="panel-row"><span className="panel-row__icon"><PageIcon name="lock"/></span><span className="panel-row__text"><span className="panel-row__t">{t(`agentsPlaceHeld.${id}`)}</span></span></li>)}
    </ul></div></section>
- </>;
+ </div>;
  return <section className="dp-sec"><h3 className="dp-label"><span>{t('chatTabLog')} <span className="muted num">{parts.logCount}</span></span><Link className="link-btn" href={`/c/${slug}/log?who=t:${agent.id}`}>{t('agentOpenLog')}</Link></h3>
   {parts.log??<Empty text={t('agentLogEmpty')}/>}
   <p className="lg-forever"><PageIcon name="lock"/><span>{t('logForever')}</span></p></section>;

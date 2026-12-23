@@ -9,12 +9,13 @@ import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { headers } from 'next/headers';
-import { pickSection, refusedSection, pageReadAt, settingsHref, agentsMainFirst, agentTab, agentTabFocus, type SettingsSection, type AgentTab } from '@/lib/settings-sections.mjs';
+import { pickSection, refusedSection, pageReadAt, agentsMainFirst, type SettingsSection } from '@/lib/settings-sections.mjs';
+import { agentPageHref } from '@/lib/agent-page.mjs';
 import { SettingsChrome } from './settings-page-chrome';
 import Page from './page-frame';
 import { Head, Label, ReadOnlyNote } from './settings-page-parts';
 import { readOnlyNote } from '@/lib/settings-read-only.mjs';
-import { BackLink, FocusReturn, SettingsBack } from './settings-page-frame';
+import { FocusReturn, SettingsBack } from './settings-page-frame';
 import { ShellIcon } from '@/components/shell-icon';
 import { voicePreferencesRead } from '@/lib/voice-preferences.mjs';
 import { OwnVoice, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-page-client';
@@ -30,23 +31,17 @@ import { SettingsIcon } from './settings-icons';
 import PasswordSettings from './password-settings';
 import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
-import { MemberNote, AgentSaveBar, VoiceSettings, ToolKeys, ModelsParts, EngineCapabilities, EngineOps } from './settings-lazy';
+import { MemberNote, VoiceSettings, ToolKeys, ModelsParts, EngineCapabilities, EngineOps } from './settings-lazy';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
-import { AgentMemoryPart } from './agent-details-parts';
-import { AgentMissingMeta, AgentMissingNote } from './agent-missing';
+import { AgentMissingMeta } from './agent-missing';
 import { DrawnParts, PartsReader } from './settings-part-read';
 import { keptForPage } from '@/lib/settings-kept-section.mjs';
-import { MadeLine, OpenedMark } from './agent-made';
-import { AgentSettingsGroups, TalkTip, talkText } from './agent-settings-groups';
-import { madeColumns, madeOf } from '@/lib/agent-made';
-import { isNewFor } from '@/lib/sidebar.mjs';
-import { AgentAboutLine, AgentAboutState } from './agent-about-text';
+import { madeColumns } from '@/lib/agent-made';
+import { AgentAboutLine } from './agent-about-text';
 import { roleAtLeast, roleDescription, orderMembers } from '@/lib/member-roles.mjs';
 import AppsSection from './settings-apps';
 import { CompanyKnowledge, readKnowledgeStored } from './company-knowledge';
 import { BusinessLines } from './settings-business-lines';
-import { AgentTabs } from './settings-agent-tabs';
-import { AdvancedSettingsPart } from './settings-agent-advanced';
 import { BackupSection } from './settings-backup';
 import { AddonsSection } from './settings-addons';
 import { addonsBySource, type AddonRow } from '@/lib/addons.mjs';
@@ -61,7 +56,6 @@ import { effortDefault } from '@/lib/engine-effort.mjs';
 import { counted } from '@/lib/i18n.mjs';
 import { outsideAssistantGrants, outsideAssistantUses, companyOutsideAssistants } from '@/lib/outside-assistant.mjs';
 import { AssistantsWithAccess, CompanyAssistants, type CompanyAssistant, type OutsideAssistant } from './settings-assistants';
-import { ReadRegion } from './settled';
 import { YourProfile } from './settings-profile';
 import { DensityChoice, PlanBoardChoices, LeaveAccount, BehaviourChoices, type OwnChoices } from './settings-account-parts';
 import { PersonFace } from './person-face';
@@ -86,8 +80,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  const {t,locale}=i18n();
  const readAt=pageReadAt();
  const db=await supabase();
- // ?agent=<id> alone opens that Agent's page.
- const section=pickSection(query.section??(query.agent?'agents':undefined),role,installOwner);
+ const section=pickSection(query.section,role,installOwner);
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
  const needAgents=['members','agents','capabilities'].includes(section);
  // A read that fails leaves its part of Settings empty, and says so in the server's log.
@@ -180,8 +173,6 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  // last-use read still lists the grants, so Revoke stays available, and says the last use is unknown.
  const assistants:OutsideAssistant[]|null=assistantGrants===null?null:assistantGrants.map(grant=>({id:grant.client.id,name:grant.client.name,granted_at:grant.granted_at,last_used_at:assistantUses?.get(grant.client.id)||null}));
  const assistantsUsesUnread=assistantGrants!==null&&assistantUses===null;
- const agent=section==='agents'&&query.agent?agents.find(item=>item.id===query.agent):undefined;
- const tab:AgentTab=agentTab(query.tab,owner);
  const stateOf=faces?faces.of:()=>({state:'idle' as const});
  markSettingsOpen('reads',section);
  const roleNames:Record<string,string>={owner:t('owner'),manager:t('manager'),contributor:t('contributor'),viewer:t('viewer')};
@@ -196,7 +187,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt} details={companyDetails}/>
   :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} joined={joinedLinks} agents={agents} allowed={allowed} candidates={candidates} audit={audit} userId={userId} owner={owner} canManage={canManage} canWrite={canWrite} ro={ro} assistants={companyAssistants as CompanyAssistant[]|null}/>
-  :section==='agents'?(agent?<AgentPage t={t} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite}/>:<AgentsSection t={t} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} canWrite={canWrite} owner={owner}/>)
+  :section==='agents'?<AgentsSection t={t} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} owner={owner}/>
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'} engineApi={engineRead?`${engineRead.address.replace(/\/$/,'')}/p/${companyProfile(company.id)}/v1`:null}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
@@ -228,7 +219,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  // address is the list of sections, and any section or Agent has its own address (#3950).
  const list=!query.section&&!query.agent;
  const readOnly=!canManage?<span className="badge sov-ro"><SettingsIcon name="eye"/>{t('settingsReadOnly')}</span>:undefined;
- return <Page title={t('settings')} heading={<><ShellIcon name="gear"/><div className="heading m-0 min-w-0"><h1 className="page-title">{t('settings')}</h1></div></>} actions={readOnly} back={<SettingsBack slug={slug} section={section} list={list}/>}><SettingsChrome t={t} slug={slug} role={role} installOwner={installOwner} section={section} list={list} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome></Page>;
+ return <Page title={t('settings')} heading={<><ShellIcon name="gear"/><div className="heading m-0 min-w-0"><h1 className="page-title">{t('settings')}</h1></div></>} actions={readOnly} back={<SettingsBack slug={slug} section={section} list={list}/>}><SettingsChrome t={t} slug={slug} role={role} installOwner={installOwner} section={section} list={list} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome></Page>;
 }
 
 function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,company:{id:string,name:string},solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number,details:CompanyDetails|null}) {
@@ -276,52 +267,21 @@ function MembersSection({t,company,solo,members,ended,links,joined,agents,allowe
 
 
 
-function AgentsSection({t,slug,company,agents,stateOf,readAt,canManage,canWrite,owner}:{t:T,slug:string,company:string,agents:Agent[],stateOf:(agent:string)=>AgentFaceState,readAt:number,canManage:boolean,canWrite:boolean,owner:boolean}) {
- const main=agents.find(agent=>agent.is_default); const other=agents.find(agent=>!agent.is_default);
+function AgentsSection({t,slug,company,agents,stateOf,readAt,canManage,owner}:{t:T,slug:string,company:string,agents:Agent[],stateOf:(agent:string)=>AgentFaceState,readAt:number,canManage:boolean,owner:boolean}) {
+ const main=agents.find(agent=>agent.is_default);
  // Only the Owner adds an Agent; any other Member tells them (#1012).
  const add=owner&&main?<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat?new=agent`}><SettingsIcon name="chat"/><span>{t('settingsAskLead',main.name)}</span></Link>
   :owner&&<button type="button" className="btn btn--secondary btn--sm" aria-disabled="true" title={t('soon')}><SettingsIcon name="chat"/><span>{t('settingsAskAgent')}</span></button>;
- return <><Head title={t('agents')} info={<><span className="info__p">{t('settingsAgentsSub')}</span>{talkText(t('settingsTalkTip'))}</>} extra={add}/>
+ return <><Head title={t('agents')} info={t('settingsAgentsSub')} extra={add}/>
   {!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsAgentsRO')}</span></p>}
-  <TalkTip t={t} talk={canWrite&&other?{href:`/c/${slug}/chat/${other.id}`,name:other.name}:undefined}/>
   {/* The search, sort and filter of Settings' long lists (#3427): each row drawn here, found and ordered in the browser. */}
   <AgentsList empty={<p className="panel-empty">{t('noAgentsYet')}</p>} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:agent.is_default,state:stateOf(agent.id),stateWords:t(faceStateWords[stateOf(agent.id)]),
-   row:<Link className="panel-row sov-ag" id={`sov-ag-${agent.id}`} href={settingsHref(slug,'agents',{agent:agent.id})}>
+   row:<Link className="panel-row sov-ag" id={`sov-ag-${agent.id}`} href={agentPageHref(slug,agent.id,'settings')}>
    <AgentFace agent={agent.id} size={36} state={stateOf(agent.id)} dot/>
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi>{agent.is_default&&<> <span className="badge sov-badge">{t('mainAgent')}</span></>}</span>
     <AgentAboutLine agent={agent.id}/></span>
    <AgentMissingMeta company={company} agent={agent.id} asked={readAt}><span className="panel-row__meta">{t(faceStateWords[stateOf(agent.id)])}</span></AgentMissingMeta>
    <span className="panel-row__icon sov-chev"><SettingsIcon name="forward"/></span></Link>}))}/><FocusReturn/></>;
-}
-
-function AgentPage({t,slug,company,userId,personName,agent,tab,status,readAt,owner,canManage,canWrite,learning}:{t:T,slug:string,company:string,userId:string,personName:string,agent:Agent,tab:AgentTab,status:AgentFaceState,readAt:number,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean}) {
- const isMain=agent.is_default; const made=madeOf(agent,userId);
- // What the Agent's own Engine profile keeps (About, How it works, its model and thinking level, its voice,
- // standing permissions and Skills, and its memory) is read by the browser, each part on its own, after the page is drawn
- // from what gtmworks stores (#898, ADR 0030: app/settings-agent-parts.tsx). Each part decides once read whether this
- // reader may change it, as the page did: About, Skills and voice are the Owner's and the Managers' on the
- // Agent's own profile; How it works, the model and the thinking level are the Owner's.
- return <>
-  {isNewFor(agent,userId)&&<OpenedMark company={company} agent={agent.id}/>}
-  <BackLink className="link-btn sov-back" id="sov-back" slug={slug} agent={agent.id}><SettingsIcon name="back"/><span>{t('settingsAllAgents')}</span></BackLink>
-  <div className="sov-agent-id"><AgentFace agent={agent.id} size={48} state={status} dot/><div className="od-fill">
-   <div className="dp-id__name"><bdi>{agent.name}</bdi>{isMain&&<span className="badge dp-id__badge">{t('mainAgent')}</span>}</div>
-   <div className="dp-id__role"><AgentAboutState agent={agent.id} state={t(faceStateWords[status])}/></div>{made&&<MadeLine made={made} where="sov"/>}</div></div>
-  <AgentMissingNote company={company} agent={agent.id} asked={readAt}/>
-  <AgentTabs slug={slug} agent={agent.id} tab={tab} label={agent.name} owner={owner}/>
-  <ReadRegion id="sov-agent-panel" role="tabpanel" aria-labelledby={`sov-tab-${tab}`}>
-   {tab==='advanced'
-    // Advanced settings (#1211): every setting the Engine publishes for the Agent, read by the browser after the page is
-    // drawn (ADR 0030), an Administrator's alone: agentTab opens it for no other Role, and its route refuses them.
-    ?<AdvancedSettingsPart company={company} agent={agent.id} asked={readAt}/>
-    :tab==='memory'
-    ?<div className="dp-sections"><AgentMemoryPart key={agent.id} company={company} agent={{id:agent.id,name:agent.name}} canReset={owner} canEdit={canManage} canForget={owner} knowledgeHref={canWrite?settingsHref(slug,'knowledge'):undefined} introAsHelp/></div>
-    :<AgentSettingsGroups t={t} slug={slug} company={company} personName={personName} agent={agent} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={learning}/>}
-  </ReadRegion>
-  {/* design-reference: sovAgentHTML's bar, after the tab panel: hidden until the draft differs from what was saved. Only
-      the Owner and the Managers have a field it saves. */}
-  {canManage&&<AgentSaveBar company={company} agent={agent.id} name={agent.name}/>}
- </>;
 }
 
 function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleName,companyName,company,memberNote,assistants,assistantsUsesUnread,canWrite}:{t:T,slug:string,userId:string,choices:OwnChoices|null,planBoard:boolean,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string,assistants:OutsideAssistant[]|null,assistantsUsesUnread:boolean,canWrite:boolean}) {
@@ -333,9 +293,6 @@ function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleNam
   {assistants===null
    ?canWrite&&<section className="dp-sec" aria-labelledby="sov-assistants"><h4 className="dp-label" id="sov-assistants">{t('settingsAssistants')}</h4><div className="panel-card"><p className="panel-empty" role="alert">{t('settingsAssistantsUnread')}</p></div></section>
    :<AssistantsWithAccess assistants={assistants} usesUnread={assistantsUsesUnread} canSetUp={canWrite}/>}
-  {/* The look and the language are held (ADR 0070): gtmworks is dark and English only, so there is no switch to show. */}
-  <section className="dp-sec" aria-labelledby="sov-held-look"><h4 className="dp-label" id="sov-held-look">{t('settingsThemeLanguageHeld')}</h4>
-   <div className="panel-card"><p className="panel-empty">{t('settingsThemeLanguageHeldBody')}</p></div></section>
   <DensityChoice/>
   <BehaviourChoices person={userId} initial={choices}/>
   {/* The person's own Plan board choices (#3418), where this Company has the Plan board on. */}
