@@ -2,7 +2,8 @@ import { expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
-import { CallableAgentsProvider, MessageBox, type CallableAgent } from '@/app/conversation-composer';
+import { MessageBox } from '@/app/conversation-composer';
+import { CallableAgentsProvider, type CallableAgent } from '@/app/composer-place';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
