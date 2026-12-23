@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -10,10 +9,8 @@ import { signIn } from './sign-in';
 // on asks once, naming the Run, and is archived only after "Archive and stop", which stops the Run; restored from the
 // archived list it starts nothing. A Card that waited for an archived Card no longer waits. A Viewer has no control to
 // archive or restore, and the server refuses them both.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 // #3339: the Engine's own `archived` event names no actor, so gtmworks writes one Activity row a Task under the person.
-const taskLog=(task:string)=>rows(`select actor_name,action,details->>'title' as title from public.company_log where source='board_task' and details->>'task'='${task}' order by id`);
+const taskLog=(task:string)=>laneRowsAsync(`select actor_name,action,details->>'title' as title from public.company_log where source='board_task' and details->>'task'='${task}' order by id`);
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -25,7 +22,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
@@ -43,7 +40,7 @@ test.beforeAll(async({},testInfo)=>{
  kanban.link(cards.page,cards.after);
  cards.old=kanban.task({title:'Old webinar',status:'archived'}).id;
  // A Card with no Agent shows only where gtmworks's row beside it is (fail closed, ADR 0033): these were made from the board.
- query(`insert into public.kanban_cards(company_id,task_id) values ${[cards.email,cards.after,cards.old].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
+ await laneRunAsync(`insert into public.kanban_cards(company_id,task_id) values ${[cards.email,cards.after,cards.old].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -94,7 +91,8 @@ test('a Card an Agent works on asks once; Cancel archives nothing, "Archive and 
  const archive=async()=>{ await sheet.getByRole('button',{name:'More',exact:true}).click(); await page.getByRole('menuitem',{name:'Archive the task'}).click(); };
  await archive();
  const confirm=page.getByRole('dialog',{name:'Archive the task?'});
- await expect(confirm.getByRole('listitem')).toHaveText(['Ads stops working on “Meta campaign”']);
+ await expect(confirm.getByRole('listitem')).toHaveText(['“Meta campaign” · Ads']);
+ await expect(confirm.getByText('An Agent stops working on:')).toBeVisible();
  await confirm.getByRole('button',{name:'Cancel'}).click();
  await expect(confirm).toHaveCount(0);
  expect(status(cards.meta)).toBe('running');

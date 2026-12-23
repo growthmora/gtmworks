@@ -26,13 +26,13 @@ const show=()=>render(<><LooksProvider looks={{agents:{},removed:{}}}><BoardOrch
 const nth=async(method:string,n:number)=>{ await expect.poll(()=>asked.filter(one=>one.method===method).length).toBeGreaterThanOrEqual(n); return asked.filter(one=>one.method===method)[n-1]; };
 const frames=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
 const decompose=()=>page.getByRole('checkbox',{name:'Break up new triage tasks automatically'});
-const orchestrator=()=>page.getByRole('group',{name:'Orchestrator Agent'});
+const orchestrator=()=>page.getByRole('combobox',{name:/^Orchestrator/});
 
 test('a read on its way when a change begins answers from before it, and does not put back what the person changed', async () => {
  show();
  (await nth('GET',1)).answer(200,settings());
  await expect.element(decompose()).toBeChecked();
- await page.getByRole('group',{name:'Default Agent'}).getByRole('radio',{name:'Ads'}).click();
+ await page.getByRole('combobox',{name:/^Default Agent/}).selectOptions('Ads');
  (await nth('PUT',1)).answer(200,{logged:true});
  // The read the save ends with is on its way: the person takes the tick off before it lands.
  const before=await nth('GET',2);
@@ -42,7 +42,6 @@ test('a read on its way when a change begins answers from before it, and does no
  before.answer(200,settings({defaultAssignee:ads.id}));
  await frames();
  await expect.element(decompose()).not.toBeChecked();
- await expect.element(page.getByText('Triage tasks wait until someone breaks one up.')).toBeVisible();
  write.answer(200,{logged:true});
  (await nth('GET',3)).answer(200,settings({defaultAssignee:ads.id,autoDecompose:false}));
  await expect.element(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
@@ -60,20 +59,27 @@ test('a change whose write and whose read after it both failed is not drawn as s
  await expect.element(page.getByRole('alert').filter({hasText:'Couldn’t read the orchestration settings.'})).toBeVisible();
  // Neither the refused value nor the old one: the box is mixed and says it cannot be trusted.
  await expect.element(decompose()).toBePartiallyChecked();
- await expect.element(page.getByText('Not confirmed: the Engine may or may not hold this change. Don’t trust this setting until the settings are read again.')).toBeVisible();
- await expect.element(page.getByText('Triage tasks wait until someone breaks one up.')).not.toBeInTheDocument();
- await expect.element(page.getByText('The dispatcher breaks each new triage task into child tasks.')).not.toBeInTheDocument();
+ await expect.element(page.getByText('Not confirmed: the Engine may or may not hold this change.')).toBeVisible();
  // An Agent choice the same way: no Agent is drawn as chosen.
- await orchestrator().getByRole('radio',{name:'Ads'}).click();
+ await orchestrator().selectOptions('Ads');
  (await nth('PUT',2)).answer(500,{error:'unreachable'});
  (await nth('GET',3)).answer(502,{});
- await expect.element(page.getByText('Not confirmed: the Engine may or may not hold this change. Don’t trust this setting until the settings are read again.').nth(1)).toBeVisible();
- for(const name of ['No override','Ads']) await expect.element(orchestrator().getByRole('radio',{name})).not.toBeChecked();
+ await expect.element(page.getByText('Not confirmed: the Engine may or may not hold this change.').nth(1)).toBeVisible();
+ await expect.element(orchestrator()).toHaveDisplayValue('');
  // A read that succeeds draws what the Engine holds, and the settings are confirmed again.
  await page.getByRole('button',{name:'Read again'}).click();
  (await nth('GET',4)).answer(200,settings({orchestrator:ads.id,orchestratorUses:ads.id}));
  await expect.element(decompose()).toBeChecked();
- await expect.element(orchestrator().getByRole('radio',{name:'Ads'})).toBeChecked();
- await expect.element(page.getByText('Not confirmed: the Engine may or may not hold this change. Don’t trust this setting until the settings are read again.').first()).not.toBeInTheDocument();
+ await expect.element(orchestrator()).toHaveDisplayValue('Ads');
+ await expect.element(page.getByText('Not confirmed: the Engine may or may not hold this change.').first()).not.toBeInTheDocument();
  await expect.element(page.getByText('Couldn’t read the orchestration settings.')).not.toBeInTheDocument();
+});
+
+test('a choice left to the Engine names the Agent it takes now, and an Agent chosen that the Engine does not use says which it uses (#4457)', async () => {
+ show();
+ (await nth('GET',1)).answer(200,settings({orchestratorUses:ads.id,defaultAssignee:ads.id,defaultAssigneeUses:ads.id}));
+ await expect.element(orchestrator()).toHaveDisplayValue('Engine’s choice: Ads');
+ // Chosen and used: said once, by the choice itself.
+ await expect.element(page.getByRole('combobox',{name:/^Default Agent/})).toHaveDisplayValue('Ads');
+ await expect.element(page.getByText('Uses Ads now')).not.toBeInTheDocument();
 });

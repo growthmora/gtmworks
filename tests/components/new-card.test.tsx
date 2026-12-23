@@ -50,8 +50,8 @@ test('a Task needs a title: Add task without one says so and sends nothing; Esca
  const sent = engine(); const onClose = vi.fn();
  const screen = await open({ onClose });
  await screen.getByRole('button', { name: 'Add task' }).click();
- await expect.element(screen.getByText('Write a title for the task, even two words.')).toBeVisible();
- await expect.element(screen.getByPlaceholder('New task title…')).toHaveAttribute('aria-invalid', 'true');
+ await expect.element(screen.getByText('Write a title, even two words.')).toBeVisible();
+ await expect.element(screen.getByLabelText('Title')).toHaveAttribute('aria-invalid', 'true');
  expect(sent).toEqual([]);
  await userEvent.keyboard('{Escape}');
  await expect.poll(() => onClose.mock.calls.length).toBe(1);
@@ -70,9 +70,9 @@ test('the Agent menu offers the Agents and No one yet only, and an Agent shows i
  await expect.element(screen.getByRole('button', { name: 'Agent: Ads' })).toBeVisible();
  await expect.element(screen.getByRole('img', { name: 'Ads starts on it at once' })).toBeVisible();
  // A chosen parent may still be open, and the Engine then makes the Task todo: no promise it starts.
- await screen.getByLabelText(/^Parent task/).selectOptions(tasks[0].id);
+ await screen.getByLabelText('Waits for').selectOptions(tasks[0].id);
  await expect.element(screen.getByRole('img', { name: 'Ads starts on it at once' })).not.toBeInTheDocument();
- await screen.getByLabelText(/^Parent task/).selectOptions('');
+ await screen.getByLabelText('Waits for').selectOptions('');
  await expect.element(screen.getByRole('img', { name: 'Ads starts on it at once' })).toBeVisible();
  await screen.getByRole('button', { name: 'Agent: Ads' }).click();
  await screen.getByRole('menuitemradio', { name: 'No one yet' }).click();
@@ -89,7 +89,7 @@ test('in Triage the Agent field is the specifier, and the Task is sent as one', 
  await expect.element(screen.getByRole('img')).not.toBeInTheDocument();
  await screen.getByRole('button', { name: 'Specifier: No one yet' }).click();
  await screen.getByRole('menuitemradio', { name: 'Lead' }).click();
- await userEvent.fill(screen.getByPlaceholder('Rough idea — the Agent will spec it…'), 'Reel for the open day');
+ await userEvent.fill(screen.getByPlaceholder('Rough idea…'), 'Reel for the open day');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.poll(() => onMade.mock.calls.length).toBe(1);
  expect(sent[0]).toMatchObject({ title: 'Reel for the open day', assignee: 'agent:a1', triage: true });
@@ -101,13 +101,13 @@ test('Add task sends every field Hermes asks once, with one key, and hands the b
  await userEvent.fill(screen.getByLabelText('Title'), 'December ad copy');
  await screen.getByRole('button', { name: 'Agent: No one yet' }).click();
  await screen.getByRole('menuitemradio', { name: 'Ads' }).click();
- await userEvent.fill(screen.getByLabelText('Priority'), '3');
+ await userEvent.fill(screen.getByLabelText(/^Priority/), '3');
  await userEvent.fill(screen.getByLabelText(/^Skills/), 'translation, github-code-review');
  await screen.getByLabelText('Workspace').selectOptions('worktree');
  await userEvent.fill(screen.getByLabelText('Path'), '/srv/repo');
- await screen.getByLabelText(/^Parent task/).selectOptions(tasks[0].id);
- await screen.getByRole('checkbox', { name: 'Goal mode' }).click();
- await userEvent.fill(screen.getByLabelText('max turns (default 20)'), '12');
+ await screen.getByLabelText('Waits for').selectOptions(tasks[0].id);
+ await screen.getByRole('checkbox', { name: /^Goal mode/ }).click();
+ await userEvent.fill(screen.getByLabelText('Most turns (20 if empty)'), '12');
  expect(document.getElementById('nc-date')).toBeNull();
  await screen.getByRole('button', { name: 'Add task' }).dblClick();
  await expect.poll(() => onMade.mock.calls.length).toBe(1);
@@ -121,7 +121,8 @@ test('a workspace with no path is refused before anything is sent, and a folder 
  const sent = engine();
  const screen = await open();
  await screen.getByLabelText('Title').fill('Platform reel');
- expect(screen.container.querySelector('.nc-warn')?.textContent).toContain('deleted when the task completes');
+ // The choice says in its own name that its files go (#4457).
+ await expect.element(screen.getByLabelText('Workspace')).toHaveDisplayValue('Temporary: files deleted when done');
  await screen.getByLabelText('Workspace').selectOptions('dir');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Write the folder’s path.');
@@ -136,7 +137,7 @@ test('goal mode alone sends no turn limit', async () => {
  const sent = engine();
  const screen = await open();
  await screen.getByLabelText('Title').fill('Write the launch plan');
- await screen.getByRole('checkbox', { name: 'Goal mode' }).click();
+ await screen.getByRole('checkbox', { name: /^Goal mode/ }).click();
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.poll(() => sent.length).toBe(1);
  expect(sent[0]).toMatchObject({ goal_mode: true });
@@ -147,17 +148,17 @@ test('a priority or a turn limit out of range is refused before anything is sent
  const sent = engine();
  const screen = await open();
  await screen.getByLabelText('Title').fill('Another task');
- await screen.getByLabelText('Priority').fill('1.5');
+ await screen.getByLabelText(/^Priority/).fill('1.5');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Use a whole number here.');
  expect(sent).toEqual([]);
- await screen.getByLabelText('Priority').fill('0');
- await screen.getByRole('checkbox', { name: 'Goal mode' }).click();
- await screen.getByLabelText('max turns (default 20)').fill('0');
+ await screen.getByLabelText(/^Priority/).fill('0');
+ await screen.getByRole('checkbox', { name: /^Goal mode/ }).click();
+ await screen.getByLabelText('Most turns (20 if empty)').fill('0');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Use a whole number of turns from 1 to 1000.');
  expect(sent).toEqual([]);
- await screen.getByLabelText('max turns (default 20)').fill('1001');
+ await screen.getByLabelText('Most turns (20 if empty)').fill('1001');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Use a whole number of turns from 1 to 1000.');
  expect(sent).toEqual([]);
@@ -274,7 +275,7 @@ test('a lost answer says so, not that the Task wasn’t added, keeps the form, a
  const screen = await open({ onMade });
  await userEvent.fill(screen.getByLabelText('Title'), 'S3 run2 — typo titel');
  await screen.getByRole('button', { name: 'Add task' }).click();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('The answer didn’t reach you. The task may already be on the board; pressing Add task again won’t add it twice.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('No answer came back, so the task may be on the board. Add task again won’t add it twice.');
  await expect.element(screen.getByRole('alert')).not.toHaveTextContent('wasn’t added');
  await expect.element(screen.getByLabelText('Title')).toHaveValue('S3 run2 — typo titel');
  await screen.getByRole('button', { name: 'Add task' }).click();
@@ -287,7 +288,7 @@ test('an answer with no JSON is a lost answer too', async () => {
  const screen = await open();
  await userEvent.fill(screen.getByLabelText('Title'), 'ريل');
  await screen.getByRole('button', { name: 'Add task' }).click();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('The answer didn’t reach you. The task may already be on the board; pressing Add task again won’t add it twice.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('No answer came back, so the task may be on the board. Add task again won’t add it twice.');
 });
 
 test(`a changed retry of a Task already made says so, keeps the dialog, and opens that Task`, async () => {
@@ -302,7 +303,7 @@ test(`a changed retry of a Task already made says so, keeps the dialog, and open
  await expect.element(screen.getByRole('alert')).toBeVisible();
  await userEvent.fill(title, 'S3 run2 — corrected title');
  await add.click();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('This task was already added, with what you sent first. Open it to change it.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Already added, with what you sent first. Open it to change it.');
  expect(onMade).not.toHaveBeenCalled();
  expect(onClose).not.toHaveBeenCalled();
  await expect.element(screen.getByRole('dialog')).toBeVisible();

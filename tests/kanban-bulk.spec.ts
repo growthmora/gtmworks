@@ -140,7 +140,6 @@ test('Complete asks for a summary first, then completes with it, and a Task wait
  const calls=kanban.bulks.length;
  await bar(page).getByRole('button',{name:'Complete',exact:true}).click();
  // The note is optional (#2984); one written is kept as each Task's result.
- await expect(bar(page).getByRole('textbox',{name:'Completion summary'})).toHaveAccessibleDescription('This is kept as each task’s result.');
  expect(kanban.bulks.length).toBe(calls);
  await bar(page).getByRole('textbox',{name:'Completion summary'}).fill('Shipped to the list.');
  await bar(page).getByRole('button',{name:'Complete the tasks'}).click();
@@ -159,7 +158,7 @@ test('Complete asks for a summary first, then completes with it, and a Task wait
  await page.reload();
 });
 
-test('a priority and an Agent are each one bulk call; "Reclaim first" is sent; unassign gives it to none',async({page})=>{
+test('a priority and an Agent are each one bulk call; "Stop running work first" is sent; unassign gives it to none',async({page})=>{
  await open(page);
  const kanban=fake.settings.kanban;
  await box(page,cards.email).check();
@@ -177,7 +176,7 @@ test('a priority and an Agent are each one bulk call; "Reclaim first" is sent; u
  await box(page,cards.ramadan).check();
  calls=kanban.bulks.length;
  await bar(page).getByRole('combobox',{name:'Agent for the selected tasks'}).selectOption({label:'Ads'});
- await bar(page).getByRole('checkbox',{name:'Reclaim first'}).check();
+ await bar(page).getByRole('checkbox',{name:'Stop running work first'}).check();
  await bar(page).getByRole('button',{name:'Apply'}).click();
  await expect.poll(()=>task(cards.email).assignee).toBe(adsProfile);
  expect(kanban.bulks.length).toBe(calls+1);
@@ -197,7 +196,8 @@ test('Archive asks once for what stops across the Tasks, archives them in one bu
  await bar(page).getByRole('button',{name:'Archive'}).click();
  const confirm=confirmOf(page);
  await expect(confirm.getByRole('heading')).toHaveText('Archive 3 tasks?');
- await expect(confirm.getByRole('listitem')).toHaveText(['Ads stops working on “Meta campaign”']);
+ await expect(confirm.getByRole('listitem')).toHaveText(['“Meta campaign” · Ads']);
+ await expect(confirm.getByText('An Agent stops working on:')).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(confirm).toHaveCount(0);
  expect(status(cards.meta)).toBe('running');

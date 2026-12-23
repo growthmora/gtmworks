@@ -33,8 +33,8 @@ const titles={
 // review is not theirs; a Task with no Agent that gtmworks made is theirs to see too. A Task given to nobody and moving
 // by itself waits on no one.
 const waitsOn:Record<Reader,(keyof typeof titles)[]>={omar:['given','agentAsks','makerAsks','review','hiddenReview'],manager:['given','agentAsks','makerAsks','review'],reviewer:['given','agentAsks','makerAsks','review'],viewer:[]};
-// The tile's tag that says a Task waits on the reader (#3705): "Waiting on your answer" for a question, "Waiting on you" for a review.
-const onYou=(tile:import('@playwright/test').Locator)=>tile.getByText(/^Waiting on (you|your answer)$/);
+// The tile's symbol that says a Task waits on the reader (#3705, #4457): "Waiting on your answer" for a question, "Waiting on your review" for a review.
+const onYou=(tile:import('@playwright/test').Locator)=>tile.getByRole('img',{name:/^Waiting on your (answer|review)$/});
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
@@ -146,7 +146,7 @@ test('the board has no Waiting on you column: the Engine\'s eight columns, and t
     const mine=waitsOn[who].includes(name);
     await expect(onYou(tile),`${who}: ${name}`).toHaveCount(mine?1:0);
     // A question says it waits on the reader's answer (CRITIQUE Fix 2), a review on them; both in the waiting colour.
-    if(mine) await expect(onYou(tile)).toHaveText(name==='review'?'Waiting on you':'Waiting on your answer');
+    if(mine) await expect(onYou(tile)).toHaveAccessibleName(name==='review'?'Waiting on your review':'Waiting on your answer');
     if(mine) await expect(onYou(tile)).toHaveCSS('color','rgb(240, 164, 67)');
    }
    if(who==='viewer') await expect(page.getByRole('note').filter({hasText:'Read only'})).toBeVisible();
@@ -192,7 +192,7 @@ test('a Task is given to an Agent only: nobody\'s list or bell holds it until a 
   const before=await bellCount(mona);
   // The Agent asks a question on it: now it waits on everyone who may answer it, and shows until it is answered.
   kanban.block(card,{reason:'Which headline?'});
-  await expect(onYou(list(mona).locator(`.kcard[data-card="${card}"]`))).toHaveText('Waiting on your answer');
+  await expect(onYou(list(mona).locator(`.kcard[data-card="${card}"]`))).toHaveAccessibleName('Waiting on your answer');
   await expect(bell(mona)).toHaveText(String(before+1));
  } finally { await mona.close(); }
 });

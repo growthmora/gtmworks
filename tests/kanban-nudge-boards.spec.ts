@@ -1,10 +1,9 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-// #3103 (spec #2118; #2156 with #2162): "Nudge dispatcher" asks the Engine for one tick on the board the Member has
+// #3103 (spec #2118; #2156 with #2162): "Start ready tasks" asks the Engine for one tick on the board the Member has
 // chosen at the press, never on the default board in its place. One ready Task with an Agent waits on each of three
 // boards; each press sends one POST /dispatch to the Engine with that board's slug, and only that board's Task starts.
 // A late answer after a switch neither moves the Member's choice, nor draws the old board, nor asks again. Another Member's
@@ -13,7 +12,6 @@ import { signIn } from './sign-in';
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const kanban='/c/rs-learning/work/kanban';
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const slugs=['default','launch','content'] as const;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const waiting:Record<string,string>={};
@@ -34,7 +32,7 @@ async function choose(page:Page,name:string) {
 }
 async function nudge(page:Page) {
  const answered=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/board/dispatch');
- await page.getByRole('button',{name:'Nudge dispatcher'}).click();
+ await page.getByRole('button',{name:'Start ready tasks'}).click();
  return answered;
 }
 
@@ -42,7 +40,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
@@ -58,7 +56,7 @@ test('each press dispatches the board chosen at that moment, and only its Task s
  await choose(page,'Launch');
  const before=dispatches().length;
  expect((await nudge(page)).status()).toBe(200);
- await expect(page.getByText('Asked the dispatcher to start waiting tasks.')).toBeVisible();
+ await expect(page.getByText('Asked the Engine to start the ready tasks.')).toBeVisible();
  expect(dispatches().slice(before)).toEqual(['/api/plugins/kanban/dispatch?board=launch']);
  expect(states()).toEqual({default:'ready',launch:'running',content:'ready'});
 
@@ -96,7 +94,7 @@ test('a late answer after a switch keeps the new choice and its board, and asks 
  await page.route('**/api/board/dispatch*',async route=>{ await held; await route.continue(); });
  const before=dispatches().length;
  const answered=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/board/dispatch');
- await page.getByRole('button',{name:'Nudge dispatcher'}).click();
+ await page.getByRole('button',{name:'Start ready tasks'}).click();
  await choose(page,'Content');
  await expect(page.getByRole('article',{name:/Drawn on Content/})).toBeVisible();
  release();
@@ -111,7 +109,7 @@ test('a late answer after a switch keeps the new choice and its board, and asks 
  await expect(page.getByRole('article',{name:/Drawn on Content/})).toBeVisible();
  await expect(page.getByRole('article',{name:/Drawn on Launch/})).toHaveCount(0);
  // The late answer has been handled once its toast shows; still one request.
- await expect(page.getByText('Asked the dispatcher to start waiting tasks.')).toBeVisible();
+ await expect(page.getByText('Asked the Engine to start the ready tasks.')).toBeVisible();
  expect(dispatches().slice(before)).toHaveLength(1);
  expect(switches()).toEqual([]);
 });
@@ -157,7 +155,7 @@ test('a board the Engine would not read, or no longer has, dispatches nothing an
  release();
  expect((await answered).status()).toBe(404);
  await page.unroute('**/api/board/dispatch*');
- await expect(page.getByText('That board is no longer there, so nothing was started.')).toBeVisible();
+ await expect(page.getByText('That board is gone, so nothing was started.')).toBeVisible();
  expect(dispatches().slice(before)).toEqual(['/api/plugins/kanban/dispatch?board=brief']);
  const bad=await page.request.post('/api/board/dispatch?board=Not%20a%20board!',{data:{company:rs}});
  expect(bad.status()).toBe(400);

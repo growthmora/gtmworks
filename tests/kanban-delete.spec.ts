@@ -77,7 +77,7 @@ test('a Task carried onto the Trash zone asks once, names what goes, and is dele
  const dialog=confirmOf(page,/^Delete this task for good\?/);
  await expect(dialog).toBeVisible();
  await expect(dialog).toContainText('Old webinar plan');
- await expect(dialog).toContainText('Its comments, files and runs go with it. This can’t be undone.');
+ await expect(dialog).toContainText('Its comments, files and runs go too.');
  // Cancel has the keyboard, and asks nothing of the Engine: the Task stays where it was.
  await expect(dialog.getByRole('button',{name:'Cancel'})).toBeFocused();
  await dialog.getByRole('button',{name:'Cancel'}).click();
@@ -143,14 +143,14 @@ test('the bulk bar\'s Delete names every chosen Task, deletes each on the Engine
  const dialog=confirmOf(page,/^Delete these 3 tasks for good\?/);
  await expect(dialog).toContainText('Draft reel script');
  await expect(dialog).toContainText('Draft email series');
- await expect(dialog).toContainText('Their comments, files and runs go with them. This can’t be undone.');
+ await expect(dialog).toContainText('Their comments, files and runs go too.');
  // Gone while the confirmation is open: the page cannot drop it from the choice first, so the dialog above names all three.
  fake.settings.kanban.delete(goneMeanwhile);
  await dialog.getByRole('button',{name:'Delete for good'}).click();
  await expect(onBoard(page,cards.first)).toHaveCount(0);
  await expect(onBoard(page,cards.second)).toHaveCount(0);
  await expect(toast(page)).toContainText('Two tasks deleted');
- await expect(page.getByRole('alert').filter({hasText:'Gone already'})).toContainText('Not deleted, as they are gone or not on your board');
+ await expect(page.getByRole('alert').filter({hasText:'Gone already'})).toContainText('Not deleted, as they are not on your board');
  // The Task gone from the Engine is not on the board the server reads, so it is left without a call; the other two are one call each.
  expect(deleteCalls().slice(-2)).toEqual([cards.first,cards.second]);
  expect(deleteCalls().length).toBe(4);
@@ -206,7 +206,7 @@ test('on a phone the Trash zone shows, the bulk bar fits the width, and the conf
  await region.getByRole('button',{name:'Delete',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:/^Delete this task for good\?/});
  await expect(dialog).toBeVisible();
- await expect(dialog).toContainText('Its comments, files and runs go with it. This can’t be undone.');
+ await expect(dialog).toContainText('Its comments, files and runs go too.');
  await expect(dialog.getByRole('button',{name:'Delete for good'})).toBeVisible();
  await dialog.getByRole('button',{name:'Cancel'}).click();
  expect(held(cards.kept)).toBe(true);

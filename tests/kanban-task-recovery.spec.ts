@@ -136,7 +136,7 @@ test('a warning flag offers Reclaim and Reassign, each the Engine\'s own act and
  tasks.diagnostics.set(again,[stale(again)]);
  await page.goto(`${board}?card=${again}`);
  await sheet.getByRole('region',{name:'Warnings'}).getByRole('button',{name:'Reclaim'}).click();
- await expect(sheet.getByText('Reclaimed. The task is ready for the next tick.')).toBeVisible();
+ await expect(sheet.getByText('Reclaimed. The task is Ready again.')).toBeVisible();
  expect([task(again).status,task(again).claim_lock]).toEqual(['ready',null]);
  expect(kanban().runs.filter(run=>run.task_id===again).map(run=>run.outcome)).toEqual(['reclaimed']);
  const reclaimed=await logRows('task_reclaimed');
@@ -187,12 +187,12 @@ test('the notification toggles are the platforms the Engine has connected, and e
  await signIn(page,'omar@example.com',`${board}?card=${id}`);
  const sheet=windowOf(page);
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ads');
- await expect(sheet.getByRole('region',{name:'Notify the paired phone'})).toHaveCount(0);
+ await expect(sheet.getByRole('region',{name:/^Notify the paired phone/})).toHaveCount(0);
  tasks.homeChannels=[{platform:'telegram',chat_id:'-1001234',thread_id:'',name:'Marketing room'},{platform:'slack',chat_id:'C0ABC',thread_id:'',name:'Home'}];
  await page.goto(`${board}?card=${id}`);
- const notify=sheet.getByRole('region',{name:'Notify the paired phone'});
+ const notify=sheet.getByRole('region',{name:/^Notify the paired phone/});
  // It names what it does (ADR 0036, #3705): the Task's updates go to the phone paired with the Engine.
- await expect(notify).toContainText('Sends this task’s completed, blocked and gave-up updates to the phone paired with the Engine');
+ await expect(notify).toContainText('Notify the paired phone when it completes, blocks or gives up');
  await expect(notify.getByRole('button')).toHaveText(['telegram','slack']);
  await expect(notify.getByRole('button',{name:'telegram',pressed:false})).toBeVisible();
  await expect(notify.locator('button').first()).not.toContainText('-1001234');
@@ -202,10 +202,10 @@ test('the notification toggles are the platforms the Engine has connected, and e
  expect(tasks.subscribed.get('slack')?.has(id)??false).toBe(false);
  // It is the Engine's own state: opened again, the toggle is still on.
  await page.reload();
- await expect(sheet.getByRole('region',{name:'Notify the paired phone'}).getByRole('button',{name:'telegram',pressed:true})).toBeVisible();
+ await expect(sheet.getByRole('region',{name:/^Notify the paired phone/}).getByRole('button',{name:'telegram',pressed:true})).toBeVisible();
  await page.screenshot({path:'test-results/screenshots/task-window-notify-1280.png'});
- await sheet.getByRole('region',{name:'Notify the paired phone'}).getByRole('button',{name:'telegram'}).click();
- await expect(sheet.getByRole('region',{name:'Notify the paired phone'}).getByRole('button',{name:'telegram',pressed:false})).toBeVisible();
+ await sheet.getByRole('region',{name:/^Notify the paired phone/}).getByRole('button',{name:'telegram'}).click();
+ await expect(sheet.getByRole('region',{name:/^Notify the paired phone/}).getByRole('button',{name:'telegram',pressed:false})).toBeVisible();
  await expect.poll(()=>tasks.subscribed.get('telegram')?.has(id)).toBe(false);
  tasks.homeChannels=[];
 });
@@ -224,7 +224,7 @@ test('a Viewer has none of these controls and the server refuses each one', asyn
  await expect(sheet.getByRole('tabpanel')).toContainText('Running');
  await expect(sheet.getByRole('button',{name:'End run'})).toHaveCount(0);
  await expect(sheet.getByRole('region',{name:'Warnings'})).toHaveCount(0);
- await expect(sheet.getByRole('region',{name:'Notify the paired phone'})).toHaveCount(0);
+ await expect(sheet.getByRole('region',{name:/^Notify the paired phone/})).toHaveCount(0);
  await expect(sheet.getByRole('button',{name:/^(Reclaim|Reassign|Specify|Decompose)/})).toHaveCount(0);
  await page.goto(`${board}?card=${rough}`);
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('A rough idea');

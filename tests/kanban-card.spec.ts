@@ -227,10 +227,10 @@ test('a Run the provider\'s usage limit stopped reads so in its Runs and once in
  const sheet=windowOf(page);
  const panel=sheet.getByRole('tabpanel');
  await sheet.getByRole('tab',{name:/^Activity \d+$/}).click();
- await expect(panel.locator('.lg-line')).toHaveText(['Task made','Started working','Stopped by the provider\'s usage limit: it tries again once the limit resets']);
+ await expect(panel.locator('.lg-line')).toHaveText(['Task made','Started working','Usage limit reached: it tries again after the reset']);
  await expect(panel.locator('[data-event="rate_limited"] .lg-meta')).toContainText('Ads');
  await sheet.getByRole('tab',{name:'Runs 1'}).click();
- await expect(panel.locator('.cw-run__t')).toHaveText(['#1 · Ads · Stopped by the provider\'s usage limit']);
+ await expect(panel.locator('.cw-run__t')).toHaveText(['#1 · Ads · Stopped by the provider’s usage limit']);
  await expect(sheet).not.toContainText('pid 54835');
 });
 
@@ -252,7 +252,7 @@ test('a Viewer opens the window and is offered nothing that writes; a Card of an
  expect(hidden.status()).toBe(404);
  expect(await hidden.text()).not.toContain('Seo keywords');
  await page.goto(`${board}?card=${cards.hidden}`);
- await expect(sheet.getByRole('alert')).toHaveText('This task isn’t on your board. It may have been taken off, or given to an Agent you can’t see.');
+ await expect(sheet.getByRole('alert')).toHaveText('Not on your board: perhaps removed, or given to an Agent you can’t see.');
  await expect(sheet).not.toContainText('Seo keywords');
  // Aleem's board is closed to the Viewer, who is no Member there: the route finds no Card.
  expect((await page.request.get(`/api/board/card?company=10000000-0000-0000-0000-000000000003&card=${cards.report}`)).status()).toBe(404);
@@ -290,7 +290,7 @@ test('a tab the Engine stops answering for keeps what it last read, and the rest
   await expect(sheet.getByRole('heading',{level:2})).toHaveText('Course page copy');
   await expect(sheet.locator('.cw-status')).toContainText('Running');
   await expect(sheet.getByRole('complementary',{name:'Task details'})).toContainText('Assignee:Ads');
-  await expect(panel.getByRole('alert')).toHaveText('The task couldn’t be read from the Engine. Trying again.');
+  await expect(panel.getByRole('alert')).toHaveText('The task couldn’t be read. Trying again.');
   await expect(sheet.getByRole('tab')).toHaveCount(4);
  } finally { fake.settings.managedFail=null; }
 });
@@ -315,7 +315,7 @@ test('a Member who may write gives an open Task to an Agent or to nobody from it
  await menu.getByRole('menuitemradio',{name:'Ads'}).click();
  await expect.poll(()=>task.assignee).toBe(adsProfile);
  await expect(sheet.getByRole('button',{name:'Assignee: Ads'})).toBeVisible();
- await expect(page.locator(`#board-cols .kcard[data-card="${task.id}"] .kt-face`)).toHaveAttribute('title','Ads');
+ await expect(page.locator(`#board-cols .kcard[data-card="${task.id}"]`)).toHaveAccessibleName(/Assignee: Ads/);
  // Escape closes the menu, not the Task.
  await sheet.getByRole('button',{name:'Assignee: Ads'}).click();
  await page.keyboard.press('Escape');
@@ -325,7 +325,7 @@ test('a Member who may write gives an open Task to an Agent or to nobody from it
  Object.assign(task,{status:'running',claim_lock:'host:1'});
  await sheet.getByRole('button',{name:'Assignee: Ads'}).click();
  await menu.getByRole('menuitemradio',{name:'No one'}).click();
- await expect(sheet.getByRole('alert')).toHaveText('An Agent is working on this task now. Stop it first, then give it to someone else.');
+ await expect(sheet.getByRole('alert')).toHaveText('An Agent is working on it. Stop it first, then reassign.');
  await expect(sheet.getByRole('button',{name:'Assignee: Ads'})).toBeVisible();
  expect(task.assignee).toBe(adsProfile);
 });

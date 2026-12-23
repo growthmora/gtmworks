@@ -170,7 +170,7 @@ test('two people editing one Card: the second save does not undo the first one\'
   await sheet.getByRole('button',{name:'Done',exact:true}).click();
   await expect.poll(()=>task(id).body).toBe('Tell the old students about the new group, with the price.');
   await theirs.getByRole('button',{name:'Done',exact:true}).click();
-  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the task as it is now is below: check it, then save again.');
+  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this meanwhile. Check it below, then save yours again.');
   await expect(theirs.getByRole('textbox',{name:'Description'})).toHaveValue('Only the 2025 group.');
   expect(task(id).body).toBe('Tell the old students about the new group, with the price.');
   // The description as it is now is drawn under their field, and their next Done is made over it and lands (#1743).
@@ -187,7 +187,7 @@ test('two people editing one Card: the second save does not undo the first one\'
   await sheet.getByRole('textbox',{name:'Task title'}).press('Enter');
   await expect.poll(()=>task(id).title).toBe('Launch email with the price');
   await theirs.getByRole('button',{name:'Save',exact:true}).click();
-  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this while you were editing. Your words are still here, and the task as it is now is below: check it, then save again.');
+  await expect(theirs.getByRole('alert')).toHaveText('Someone changed this meanwhile. Check it below, then save yours again.');
   await expect(theirs.getByRole('textbox',{name:'Task title'})).toHaveValue('Launch email: 2025 group');
   await expect(theirs.locator('[data-now="title"]')).toHaveText('Launch email with the price');
   expect(task(id).title).toBe('Launch email with the price');
@@ -253,7 +253,7 @@ test('a drop the Engine does not take leaves the Task where it was and says why 
  await expect(inColumn(page,'todo',then)).toBeVisible();
  // Done is no column the workflow takes a Todo Task into, either.
  await carry(page,then,'done');
- await expect(toast(page)).toHaveText('The Engine didn’t take that move, so the task stayed where it is.');
+ await expect(toast(page)).toHaveText('The Engine refused that move, so the task stayed where it is.');
  await expect(inColumn(page,'todo',then)).toBeVisible();
  expect(patches()).toBe(before);
  // From Ready the Engine takes Scheduled and Review, but its workflow offers them no drag target: the board refuses the
@@ -262,15 +262,15 @@ test('a drop the Engine does not take leaves the Task where it was and says why 
  const parkablePatches=()=>fake.settings.managementRequests.filter(request=>request.method==='PATCH'&&String(request.path).endsWith(parkable)).length;
  await expect(inColumn(page,'ready',parkable)).toBeVisible();
  await carry(page,parkable,'scheduled');
- await expect(toast(page)).toHaveText('The board doesn’t move a task into “Scheduled”. Move it from the task window.');
+ await expect(toast(page)).toHaveText('The board can’t move a task into “Scheduled”. Use the task window.');
  await expect(inColumn(page,'ready',parkable)).toBeVisible();
  await carry(page,parkable,'review');
- await expect(toast(page)).toHaveText('The board doesn’t move a task into “Review”. Move it from the task window.');
+ await expect(toast(page)).toHaveText('The board can’t move a task into “Review”. Use the task window.');
  await expect(inColumn(page,'ready',parkable)).toBeVisible();
  expect(parkablePatches()).toBe(0);
  // The Engine refuses Ready for a Task that waits for an open one: it stays in Todo.
  await carry(page,then,'ready');
- await expect(toast(page)).toHaveText('It waits for another task that isn’t done yet, so the Engine can’t move it.');
+ await expect(toast(page)).toHaveText('It waits for another task that isn’t done yet.');
  await expect(inColumn(page,'todo',then)).toBeVisible();
  expect(task(then).status).toBe('todo');
 });

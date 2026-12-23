@@ -7,13 +7,13 @@ import { lockedSkills } from '../lib/shared-skills.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 
 // Spec #2118 (#2156): a Task's face and the board's toolbar show what the Engine's own Kanban page shows, from the Engine's
-// own read of the board, over the fake Engine. A face: its id, its warning badge, its priority above 0, its Business line,
-// its children done of all, "Needs assignee" when Ready with no Agent, its title, its Agent's name and face, its comment
+// own read of the board, over the fake Engine. A face: its warning badge, its priority above 0, its Business line,
+// its children done of all, "Needs an Agent" when Ready with no Agent, its title, its Agent's name and face, its comment
 // count, its link count and its age, with the Engine's amber or red border for a Task that sat too long. Above the columns:
-// the attention strip of the Tasks the Engine flags (Open opens the Task's window), search over the seven fields the Engine's
+// the attention strip of the Tasks the Engine flags (a row's title opens the Task's window), search over the seven fields the Engine's
 // own page reads (#2941: id, title, description, result, latest summary, Agent and Business line), the
-// Business line and Agent filters (only Agents the reader sees), "Lanes by profile", Clear filters, Refresh and "Nudge
-// dispatcher", which a Viewer has no button for and the server refuses. The header says what the board is for in one line,
+// Business line and Agent filters (only Agents the reader sees), "Running by Agent", Clear filters, Refresh and "Start
+// ready tasks", which a Viewer has no button for and the server refuses. The header says what the board is for in one line,
 // with the Engine's `?` link to its Kanban docs (#2941). Every word is in Egyptian Arabic too, right to left.
 const query=(sql:string)=>laneRunAsync(sql);
 const rs='10000000-0000-0000-0000-000000000001';
@@ -68,19 +68,21 @@ const cardOn=(page:Page,id:string)=>page.locator(`#board-cols .kcard[data-card="
 const shownCards=(page:Page)=>page.locator('#board-cols .kcard');
 const open=async(page:Page,email='omar@example.com')=>{ await signIn(page,email,board); await expect(cardOn(page,cards.parent)).toBeVisible(); };
 
-test('a Task\'s face shows its id, warning, priority, line, progress, Agent, comments, links and age',async({page})=>{
+test('a Task\'s face shows its warning, priority, line, progress, Agent, comments, links and age',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await open(page);
  const face=cardOn(page,cards.parent);
- await expect(face.locator('.kt-id')).toHaveText(cards.parent);
  await expect(face.getByRole('img',{name:'3 warnings · Error'})).toBeVisible();
  await expect(face.getByText('P3',{exact:true})).toHaveAttribute('title',/Priority 3/);
  await expect(face.locator('.kt-line')).toContainText('RS Learning');
  await expect(face.locator('.kt-prog')).toHaveText('1/2');
  await expect(face.locator('.kt-prog')).toHaveAttribute('title','1 of 2 child tasks done');
  await expect(face.locator('.kcard__title')).toHaveText('Launch the December course');
- await expect(face.locator('.kt-who')).toHaveText('Ads');
- await expect(face.locator('.kt-face')).toHaveAttribute('title','Ads');
+ // In a lane its head names the Agent, so the tile does not say it again (#4457); its name still does.
+ await expect(face.locator('.kt-who, .kt-face')).toHaveCount(0);
+ await expect(face).toHaveAccessibleName(/Ads/);
+ await expect(cardOn(page,cards.fresh).locator('.kt-who')).toHaveText('Ads');
+ await expect(cardOn(page,cards.fresh).locator('.kt-face')).toHaveAttribute('title','Ads');
  await expect(face.locator('.kt-comments .num')).toHaveText('2');
  await expect(face.locator('.kt-links .num')).toHaveText('2');
  await expect(face.locator('.kt-links')).toHaveAttribute('title','Linked to two tasks');
@@ -91,11 +93,11 @@ test('a Task\'s face shows its id, warning, priority, line, progress, Agent, com
  const plain=cardOn(page,cards.fresh);
  for(const absent of ['.kt-pri','.kt-prog','.kt-warn','.kt-needs','.kt-comments','.kt-links']) await expect(plain.locator(absent),absent).toHaveCount(0);
  await expect(plain.locator('.kt-age')).toHaveText(/^\d+ (sec|min)\. ago$/);
- // "Needs assignee": Ready with no Agent, and only then.
- await expect(cardOn(page,cards.loose).getByText('Needs assignee',{exact:true})).toBeVisible();
- await expect(cardOn(page,cards.loose).locator('.kt-who')).toHaveText('No Agent');
- await expect(cardOn(page,cards.waiting).getByText('Needs assignee')).toHaveCount(0);
- await expect(page.locator('#board-cols').getByText('Needs assignee')).toHaveCount(1);
+ // "Needs an Agent": Ready with no Agent, and only then.
+ await expect(cardOn(page,cards.loose).getByText('Needs an Agent',{exact:true})).toBeVisible();
+ await expect(cardOn(page,cards.loose).locator('.kt-who')).toHaveCount(0);
+ await expect(cardOn(page,cards.waiting).getByText('Needs an Agent')).toHaveCount(0);
+ await expect(page.locator('#board-cols').getByText('Needs an Agent')).toHaveCount(1);
 });
 
 test('a Task that sat too long gets the Engine\'s amber or red border, by its status and its age',async({page})=>{
@@ -107,19 +109,19 @@ test('a Task that sat too long gets the Engine\'s amber or red border, by its st
  await expect(cardOn(page,cards.fresh)).not.toHaveAttribute('data-stale',/.+/);
  // Running under ten minutes, Blocked under an hour, Done and Todo this week: none.
  for(const name of ['seoRun','stuck','child','waiting']) await expect(cardOn(page,cards[name]),name).not.toHaveAttribute('data-stale',/.+/);
- await expect(cardOn(page,cards.loose)).toHaveAccessibleName(/Has been stuck here for a long time/);
- await expect(cardOn(page,cards.parent)).toHaveAccessibleName(/Has waited here longer than usual/);
+ await expect(cardOn(page,cards.loose)).toHaveAccessibleName(/Stuck here for a long time/);
+ await expect(cardOn(page,cards.parent)).toHaveAccessibleName(/Waiting here longer than usual/);
  // In the new layout (#3705) the mark is the tile's "Stale" tag (design-reference-layout's task tile), red when it is
  // stuck, quiet when it waited longer than usual, never orange, which means "waiting on you" alone.
  const stale=(name:string)=>cardOn(page,cards[name]).getByText('Stale',{exact:true});
  await expect(stale('fresh')).toHaveCount(0);
  await expect(stale('loose')).toHaveCSS('color','rgb(255, 100, 99)');
- await expect(stale('loose')).toHaveAttribute('title','Has been stuck here for a long time');
- await expect(stale('parent')).toHaveAttribute('title','Has waited here longer than usual');
+ await expect(stale('loose')).toHaveAttribute('title','Stuck here for a long time');
+ await expect(stale('parent')).toHaveAttribute('title','Waiting here longer than usual');
  expect(await stale('parent').evaluate(element=>getComputedStyle(element).color)).not.toBe(await stale('loose').evaluate(element=>getComputedStyle(element).color));
 });
 
-test('the attention strip lists the Tasks the Engine flags, and Open opens the Task\'s window',async({page})=>{
+test('the attention strip lists the Tasks the Engine flags, and its title opens the Task\'s window',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await open(page);
  const strip=page.getByRole('region',{name:'1 task needs attention'});
@@ -128,7 +130,6 @@ test('the attention strip lists the Tasks the Engine flags, and Open opens the T
  await strip.getByRole('button',{name:'Show',exact:true}).click();
  const row=strip.getByRole('listitem');
  await expect(row).toHaveCount(1);
- await expect(row).toContainText(cards.parent);
  await expect(row).toContainText('Launch the December course');
  await expect(row).toContainText('Ads · Running, but its worker is gone, Keeps failing');
  // A long list scrolls inside the strip, never pushing the columns out of the page.
@@ -141,7 +142,7 @@ test('the attention strip lists the Tasks the Engine flags, and Open opens the T
  // Hide closes the rows; the cross hides the strip until the page is loaded again.
  await strip.getByRole('button',{name:'Hide',exact:true}).click();
  await expect(strip.getByRole('listitem')).toHaveCount(0);
- await strip.getByRole('button',{name:'Hide until the page is loaded again'}).click();
+ await strip.getByRole('button',{name:'Hide until the page is reloaded'}).click();
  await expect(strip).toHaveCount(0);
  // The archived view and back does not bring a hidden strip back.
  await page.getByRole('checkbox',{name:/Show archived/}).check();
@@ -171,7 +172,7 @@ test('search finds a Task by its id, its title or its description, and Clear fil
  expect(total).toBeGreaterThanOrEqual(7);
  await page.getByRole('button',{name:'Search tasks'}).click();
  const box=page.getByRole('searchbox',{name:'Search tasks'});
- await expect(box).toHaveAttribute('placeholder','Search by id, title, description, summaries, Agent or Business line');
+ await expect(box).toHaveAttribute('placeholder','Search tasks');
  await box.fill('VENUE');
  await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.loose)).toBeVisible();
@@ -225,7 +226,7 @@ test('the header says what the board is for and links to the Engine\'s Kanban do
  // In the new layout (#3705) the board's one line is the `?`'s tooltip, beside the board switcher in the Work page's head.
  const docs=page.getByRole('link',{name:'Kanban board documentation'});
  await expect(docs).toBeVisible();
- await expect(docs).toHaveAttribute('title',/^Multi-Agent collaboration board: drag tasks across columns, read their comment threads, see which Agent is running what/);
+ await expect(docs).toHaveAttribute('title','Kanban board documentation');
  await expect(page.locator('.frame-head').getByRole('link',{name:'Kanban board documentation'})).toBeVisible();
  await expect(docs).toHaveAttribute('href',kanbanDocs);
  await expect(docs).toHaveAttribute('target','_blank');
@@ -292,7 +293,7 @@ test('the Business line and Agent filters read from the Company\'s Skills and th
  } finally { await viewer.close(); }
 });
 
-test('"Lanes by profile" groups the Running column by Agent, and unticked it is one list',async({page})=>{
+test('"Running by Agent" groups the Running column by Agent, and unticked it is one list',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await open(page);
  const running=page.locator('#board-cols .col[data-column="running"]');
@@ -303,22 +304,22 @@ test('"Lanes by profile" groups the Running column by Agent, and unticked it is 
  await expect(lanes.nth(1).locator(`.kcard[data-card="${cards.seoRun}"]`)).toBeVisible();
  // Only Running is laned.
  await expect(page.locator('#board-cols .col[data-column="ready"] .lane')).toHaveCount(0);
- await page.getByRole('checkbox',{name:'Lanes by profile'}).uncheck();
+ await page.getByRole('checkbox',{name:'Running by Agent'}).uncheck();
  await expect(running.locator('.lane')).toHaveCount(0);
  await expect(running.locator('.kcard')).toHaveCount(2);
- await page.getByRole('checkbox',{name:'Lanes by profile'}).check();
+ await page.getByRole('checkbox',{name:'Running by Agent'}).check();
  await expect(running.locator('.lane')).toHaveCount(2);
 });
 
-test('Refresh reads the board again, and Nudge dispatcher asks the Engine for one tick',async({page})=>{
+test('Refresh reads the board again, and Start ready tasks asks the Engine for one tick',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await open(page);
  const read=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/board'&&response.request().method()==='GET');
  await page.getByRole('button',{name:'Refresh'}).click();
  expect((await read).status()).toBe(200);
  const ticks=fake.settings.kanban.ticks??0;
- await page.getByRole('button',{name:'Nudge dispatcher'}).click();
- await expect(page.getByText('Asked the dispatcher to start waiting tasks.')).toBeVisible();
+ await page.getByRole('button',{name:'Start ready tasks'}).click();
+ await expect(page.getByText('Asked the Engine to start the ready tasks.')).toBeVisible();
  expect(fake.settings.kanban.ticks).toBe(ticks+1);
  // The tick started the Ready Task of an Agent; the one with no Agent waits for someone to give it one.
  await expect(page.locator('#board-cols .col[data-column="running"]').locator(`.kcard[data-card="${cards.fresh}"]`)).toBeVisible();
@@ -333,10 +334,10 @@ test('Refresh reads the board again, and Nudge dispatcher asks the Engine for on
  await expect(page.locator('#board-cols')).toBeVisible();
 });
 
-test('a Viewer has no Nudge dispatcher, and the server refuses it before the Engine is asked',async({page})=>{
+test('a Viewer has no Start ready tasks, and the server refuses it before the Engine is asked',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await open(page,'viewer@example.com');
- await expect(page.getByRole('button',{name:'Nudge dispatcher'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Start ready tasks'})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Refresh'})).toBeVisible();
  const ticks=fake.settings.kanban.ticks;
  const refused=await page.request.post('/api/board/dispatch',{data:{company:rs}});
@@ -350,21 +351,21 @@ test('a Viewer has no Nudge dispatcher, and the server refuses it before the Eng
  expect(fake.settings.kanban.ticks).toBe(ticks);
 });
 
-test('on a phone the tools stay one row, and the Filter menu holds Lanes, Refresh and Nudge',async({page})=>{
+test('on a phone the tools stay one row, and the Filter menu holds Running by Agent, Refresh and Start ready tasks',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await open(page);
- await expect(page.getByRole('button',{name:'Nudge dispatcher'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Start ready tasks'})).toHaveCount(0);
  await page.locator('#bf-all').click();
  const menu=page.getByRole('menu',{name:'Filter'});
- await expect(menu.getByRole('menuitemcheckbox',{name:'Lanes by profile'})).toHaveAttribute('aria-checked','true');
+ await expect(menu.getByRole('menuitemcheckbox',{name:'Running by Agent'})).toHaveAttribute('aria-checked','true');
  await expect(menu.getByRole('menuitem',{name:'Refresh'})).toBeVisible();
  const ticks=fake.settings.kanban.ticks??0;
- await menu.getByRole('menuitem',{name:'Nudge dispatcher'}).click();
- await expect(page.getByText('Asked the dispatcher to start waiting tasks.')).toBeVisible();
+ await menu.getByRole('menuitem',{name:'Start ready tasks'}).click();
+ await expect(page.getByText('Asked the Engine to start the ready tasks.')).toBeVisible();
  expect(fake.settings.kanban.ticks).toBeGreaterThan(ticks);
  // The desktop's own tools are not drawn: they are in the menu.
- for(const name of ['Refresh','Nudge dispatcher']) await expect(page.getByRole('button',{name,exact:true})).toBeHidden();
- await expect(page.getByRole('checkbox',{name:'Lanes by profile'})).toBeHidden();
+ for(const name of ['Refresh','Start ready tasks']) await expect(page.getByRole('button',{name,exact:true})).toBeHidden();
+ await expect(page.getByRole('checkbox',{name:'Running by Agent'})).toBeHidden();
  // The header's line gives its room to the Tasks, where the top bar names the board; the `?` stays in the row (#2941).
  await expect(page.locator('.board-about')).toBeHidden();
  await expect(page.getByRole('link',{name:'Kanban board documentation'})).toBeVisible();

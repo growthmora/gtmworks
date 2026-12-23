@@ -87,6 +87,7 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
  const leftLine=left&&namedLine(`board${left.restore?'Restore':'Archive'}Left${left.titles.length>1?'Many':'One'}`,left.titles);
  const notLoggedLine=notLogged&&namedLine('boardArchiveNotLogged',notLogged.titles);
  const confirm=confirming&&<ArchiveConfirm stops={confirming.stops} heading={t(...counted('archiveConfirm',confirming.ids.length))}
+  heads={{run:t('boardStopsRun'),question:t('boardStopsQuestion'),permission:t('boardStopsPermission'),hand:t('boardStopsHand'),approval:t('boardStopsApproval')}}
   confirm={()=>{ const {ids,done,board}=confirming; setConfirming(null); void archive(ids,{stop:true,done,board}); }} cancel={()=>setConfirming(null)}/>;
  return {archive,restore,confirm,left:<>{notLoggedLine}{leftLine}</>,clearLeft:()=>{ setLeft(null); setNotLogged(null); }};
 }
@@ -186,12 +187,13 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
   :<span className="arch-none" aria-hidden="true"/>;
  const cards=page?.cards??[];
  return <div className="arch">
-  {cards.length?<ul className="panel-card arch-list" aria-label={t('boardArchivedCards')}>{cards.map(card=><li key={card.id} className="arch-row">
+  {cards.length?<div className="panel-card arch-list"><p className="arch-head" aria-hidden="true">{t('boardArchivedMade')}</p><ul aria-label={t('boardArchivedCards')}>{cards.map(card=><li key={card.id} className="arch-row">
    <a className="arch-open" href={cardHref(card.id)} onClick={event=>openCard(event,card.id)}>{face(card)}
     <span className="od-field"><span className="arch-t authored-title" dir="auto">{card.title}</span>
-     <span className="arch-d">{[card.agent?.name||t('boardCardNoOne'),card.line&&card.line.kind!=='whole'?lineWords(card.line):null].filter(Boolean).map((part,n)=><Fragment key={n}><bdi>{part}</bdi> · </Fragment>)}<span className="num">{t('boardArchivedMade',made(card.createdAt))}</span></span></span></a>
+     <span className="arch-d">{[card.agent?.name||t('boardCardNoOne'),card.line&&card.line.kind!=='whole'?lineWords(card.line):null].filter(Boolean).map((part,n)=><Fragment key={n}>{n>0&&' · '}<bdi>{part}</bdi></Fragment>)}</span></span>
+    <span className="arch-made num"><span className="sr-only">{t('boardArchivedMade')} </span>{made(card.createdAt)}</span></a>
    {writer&&<button type="button" className="ib" aria-label={t('boardRestoreCard',card.title)} title={t('cardRestoreShort')} onClick={()=>restore([card.id])}><ShellIcon name="restore"/></button>}
-  </li>)}</ul>
+  </li>)}</ul></div>
   :state==='failed'?<p className="col-empty arch-empty" role="alert"><b>{t('boardArchivedFailed')}</b></p>
   :page?<div className="col-empty arch-empty"><b>{t(page.query?'boardArchivedNoMatch':'boardArchivedEmpty')}</b></div>:<p role="status" className="board-status">{t('boardReading')}</p>}
   {cards.length>0&&state==='failed'&&<p className="board-status" role="alert">{t('boardArchivedFailed')}</p>}
