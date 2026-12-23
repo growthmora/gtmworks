@@ -15,7 +15,7 @@ const until=async(what,ready,ms=5000)=>{
 };
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
-async function relay({fresh=0,recheck=60000,again=[100]}={}) {
+async function relay({fresh=0,recheck=60000,again=[100],linger=100}={}) {
  const engines={[rs]:await engineServing(rs),[aleem]:await engineServing(aleem)};
  // Each person's standing: a Member until a test says otherwise.
  const standing=new Map();
@@ -23,7 +23,7 @@ async function relay({fresh=0,recheck=60000,again=[100]}={}) {
   admit:async(_request,query)=>({company:query.get('company'),person:query.get('as')??'mona'}),
   access:async at=>standing.get(at.person)??'member',
  };
- const handle=boardStreams({people,fresh,recheck,again});
+ const handle=boardStreams({people,fresh,recheck,again,linger});
  const server=createServer();
  server.on('upgrade',(request,socket,head)=>{ void handle(request,socket,head,new URL(request.url??'/','http://gtmworks').searchParams); });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(undefined)));
@@ -64,6 +64,29 @@ test('a Card moved or commented on the Engine reaches every open board of the Co
   // The last board to close ends the Engine's stream.
   mona.ws.close(); omar.ws.close();
   await until('the Engine\'s stream ended',()=>fake.settings.kanbanStreams===0);
+ } finally { await at.close(); }
+});
+
+test('a board joined while the Engine\'s stream is open is told from when a read of it holds every change, and the stream outlives the last board for a moment (#4510)',async()=>{
+ const at=await relay({linger:400});
+ try {
+  const {settings}=at.engines[rs];
+  const card=settings.kanban.task({title:'December ad copy',status:'ready',assignee:'ads'});
+  const opened=message=>message.stream==='open';
+  const before=Date.now();
+  const mona=at.open();
+  const first=await mona.heard('the stream open',opened);
+  assert.ok(first.since>before,'a read made before the stream opened is made again');
+  settings.kanban.move(card.id,'running');
+  await mona.heard('the move',at.changed(card.id));
+  mona.ws.close(); await mona.closed();
+  // The page opened next joins the same stream: a read from after the last change needs no second one.
+  const omar=at.open(rs,'omar');
+  const {since}=await omar.heard('the stream open',opened);
+  assert.ok(since>=first.since&&since<=Math.max(first.since,Date.now()),'the last change, or the opening');
+  assert.equal(settings.kanbanSockets.length,1,'the Engine\'s stream was opened once');
+  omar.ws.close(); await omar.closed();
+  await until('the Engine\'s stream ended',()=>settings.kanbanStreams===0);
  } finally { await at.close(); }
 });
 

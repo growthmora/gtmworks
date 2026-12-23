@@ -42,6 +42,16 @@ export type EveryBoardRead={cards:BoardCard[]|undefined,archivedDone?:BoardCard[
 // change reported while a read is on its way reads again once that read has answered.
 const againAfter=[3000,10000,30000];
 const slowRead=30000;
+// The stream opened: the board is read again only when the read it has, or the one on its way, began before the moment the
+// server names, as a change may have come between them (lib/board-stream.mjs, #4510). `answered` takes when a read that is
+// drawn began, and says whether it began too early for a stream that opened meanwhile.
+function afterOpen(asking:()=>boolean,ask:()=>void) {
+ let read=0; let waits:number|null=null;
+ return {
+  opened:(since:number|null)=>{ if(since===null) ask(); else if(asking()) waits=since; else if(read<since) ask(); },
+  answered:(at:unknown)=>{ read=typeof at==='number'?at:0; const early=waits!==null&&read<waits; waits=null; return early; },
+ };
+}
 // A border that comes due (lib/board-stale.mjs) is drawn by a read, and a quiet stream asks for none: the board reads again a
 // second after the soonest one is due, never sooner than every five seconds and never later than every hour.
 const dueIn=(cards:BoardCard[])=>{ const soonest=Math.min(...cards.map(card=>card.staleIn??Infinity)); return Number.isFinite(soonest)?Math.min(Math.max(soonest*1000+1000,5000),3600000):null; };
@@ -106,13 +116,14 @@ function readerOf(company:string,board:string):Reader {
 }
 
 // The answer of a read that found this person no Member, told apart from a failed read by identity.
-type Answer={cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown,error?:unknown};
+type Answer={at?:unknown,cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown,error?:unknown};
 const gone:Answer={};
 function start(company:string,board:string,reader:Reader) {
  const key=readerKey(company,board);
  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let asking=false; let stale=false; let live=false;
  const controller=new AbortController();
  const next=(after:number)=>{ clearTimeout(timer); timer=setTimeout(ask,after); };
+ const open=afterOpen(()=>asking,()=>ask());
  function ask() {
   if(stopped) return;
   if(asking) { stale=true; return; }
@@ -133,7 +144,7 @@ function start(company:string,board:string,reader:Reader) {
      tries=0; removed.delete(key); reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
       ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{}},state:'read'});
      const due=dueIn(body.cards as BoardCard[]);
-     if(stale) ask(); else if(live) { clearTimeout(timer); if(due!==null) next(due); } else next(due===null?slowRead:Math.min(slowRead,due));
+     if(open.answered(body.at)||stale) ask(); else if(live) { clearTimeout(timer); if(due!==null) next(due); } else next(due===null?slowRead:Math.min(slowRead,due));
      return;
     }
     // No longer a Member: nothing kept is drawn. A read asked meanwhile is still made, and a slow timer reads again, so a
@@ -148,7 +159,7 @@ function start(company:string,board:string,reader:Reader) {
  const back=()=>{ if(document.visibilityState==='visible') ask(); };
  reader.again=ask;
  ask();
- const unfollow=followBoard(company,board,{changed:()=>ask(),live:on=>{ live=on; if(!on&&!asking&&!tries) next(slowRead); }});
+ const unfollow=followBoard(company,board,{changed:()=>ask(),opened:open.opened,live:on=>{ live=on; if(!on&&!asking&&!tries) next(slowRead); }});
  window.addEventListener('focus',ask); document.addEventListener('visibilitychange',back);
  return ()=>{ stopped=true; reader.again=undefined; clearTimeout(timer); controller.abort(); unfollow(); window.removeEventListener('focus',ask); document.removeEventListener('visibilitychange',back); };
 }
@@ -235,28 +246,29 @@ function startEvery(company:string,week:boolean,reader:EveryReader) {
  const follow=(boards:string[])=>{
   const wanted=new Set(boards);
   for(const [board,unfollow] of following) if(!wanted.has(board)) { unfollow(); following.delete(board); }
-  for(const board of boards) if(!following.has(board)) following.set(board,followBoard(company,board,{changed:()=>ask()}));
+  for(const board of boards) if(!following.has(board)) following.set(board,followBoard(company,board,{changed:()=>ask(),opened:open.opened}));
  };
  const next=(after:number)=>{ clearTimeout(timer); timer=setTimeout(ask,after); };
+ const open=afterOpen(()=>asking,()=>ask());
  function ask() {
   if(stopped) return;
   if(asking) { stale=true; return; }
   asking=true; stale=false; const at=reader.generation;
   void fetch(`/api/board/every?company=${encodeURIComponent(company)}${week?'&week=1':''}`,{cache:'no-store',signal:controller.signal})
-   .then(async response=>{ const body=await response.json().catch(()=>null) as {cards?:unknown,archivedDone?:unknown,boards?:unknown,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
+   .then(async response=>{ const body=await response.json().catch(()=>null) as {at?:unknown,cards?:unknown,archivedDone?:unknown,boards?:unknown,lines?:unknown,columns?:unknown,manual?:unknown}|null; return response.ok?body:null; },()=>null)
    .then(body=>{
     asking=false;
     if(stopped) return;
     // An answer read for another person signed in on this tab is not drawn: read again (#3338).
     if(reader.generation!==at) { ask(); return; }
     if(body&&Array.isArray(body.cards)) {
-     tries=0;
+     tries=0; const early=open.answered(body.at);
      reader.set({cards:body.cards as BoardCard[],...Array.isArray(body.archivedDone)?{archivedDone:body.archivedDone as BoardCard[]}:{},
       ...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
       ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},
       ...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{},state:'read'});
      follow(Array.isArray(body.boards)?body.boards.flatMap((board:{slug?:unknown})=>typeof board?.slug==='string'?[board.slug]:[]):[]);
-     if(stale) ask(); else next(slowRead);
+     if(early||stale) ask(); else next(slowRead);
      return;
     }
     reader.set({...reader.read,state:'failed'});
