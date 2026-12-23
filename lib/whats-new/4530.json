@@ -1,5 +1,5 @@
 {
  "issue": 4530,
- "date": "2026-12-23",
+ "date": "2026-12-24",
  "en": { "title": "A Team chat keeps the steps above each reply", "body": "The tools an agent used stay above its reply in a Team chat, with how long they took, for everyone who reads the chat. Press one to see what it did." }
 }
