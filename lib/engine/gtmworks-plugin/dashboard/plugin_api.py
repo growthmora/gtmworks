@@ -587,6 +587,29 @@ def _store_mark(profile: str):
 
 unchanged = profile_reads.Unchanged(_store_mark)
 
+# What gtmworks reads of a listed session (lib/engine/sessions.mjs sessionOf).
+LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_at", "archived", "message_count", "input_tokens",
+          "output_tokens", "cache_read_tokens", "cache_write_tokens", "parent_session_id", "_branched_from")
+
+
+# The newest sessions of a profile as the Engine's own list answers them (web_routers/sessions.py get_sessions, archived ones
+# included), only the columns gtmworks reads, up to a thousand in one answer; or that nothing was written to the profile's
+# store since the caller's last read, named by the `mark` that read was given. The sidebar reads every Agent's list each 15 s
+# while anyone has a page open and the worker each 5 s, and most Agents did nothing in between: over HTTP each was a list
+# of up to ten pages, about 160 KB each with every column.
+@router.get("/session-list")
+def session_list(profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=100, ge=1, le=1000),
+                 mark: str = Query(default="", max_length=200)):
+    from hermes_cli.web_routers import sessions as engine_sessions
+    # Taken before the read, so a write during it is never missed.
+    held = _store_mark(profile)
+    now = "" if held is None else ".".join("-" if one is None else f"{one[0]}.{one[1]}" for one in held)
+    if now and now == mark:
+        return {"unchanged": True, "mark": now}
+    read = engine_sessions.get_sessions(limit=limit, offset=0, order="recent", archived="include", profile=profile)
+    return {"mark": now, "total": read["total"],
+            "sessions": [{name: row[name] for name in LISTED if name in row} for row in read["sessions"]]}
+
 
 @router.post("/reads")
 async def reads(request: Request, body: Reads):

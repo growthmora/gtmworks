@@ -23,6 +23,7 @@ export const heldSession=()=>null;
 export const armRetry=()=>({turn:'run-retry',at:Date.now()+1000});
 export const askedTurn=({conversation,turn,request})=>globalThis.__act.askedTurn?.({conversation,turn,request})??null;
 export const cancelScheduledRetry=()=>{};
+export const steeredBefore=()=>false;
 export const answerTurn=async()=>'answered';
 export const chooseTurn=async()=>'answered';
 export const followTurns=async function*(){};
@@ -391,7 +392,9 @@ test('regenerate and edit, branch, commands, rename, archive, restore and delete
    assert.equal((await actions.renameConversation(company,conversation,'A new name')).state,'refused',`${actor.name} is refused rename`);
    assert.equal((await actions.archiveConversations(company,'archive',[conversation])).state,'refused',`${actor.name} is refused archive`);
    assert.equal((await actions.archiveConversations(company,'restore',[conversation])).state,'refused',`${actor.name} is refused restore`);
-   assert.equal((await actions.deleteConversation(company,conversation)).state,'refused',`${actor.name} is refused delete`);
+   // They have no such Conversation (#4217): the answer a deleted one gives, and nothing of it is asked for or deleted.
+   assert.equal((await actions.deleteConversation(company,conversation)).state,'gone',`${actor.name} is refused delete`);
+   assert.equal(act.calls.some(call=>['conversation_deletable','delete_conversation'].includes(call.name)),false,`${actor.name} deletes nothing`);
   }
  }
 });

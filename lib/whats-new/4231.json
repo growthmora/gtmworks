@@ -1,0 +1,8 @@
+{
+ "issue": 4231,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Labels that cannot be read say so",
+  "body": "When your labels could not be read, the sidebar acted as if you had none and could hide every conversation. It now says so and reads them again, and a label saved while the connection dropped is no longer made twice."
+ }
+}

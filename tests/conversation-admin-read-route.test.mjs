@@ -57,7 +57,7 @@ function loadRoute(caller) {
   '@/lib/conversation-commands.mjs':{attachedCommandRefusal:async()=>null},
   '@/lib/conversation-start.mjs':{takenSend:()=>null},
   '@/lib/conversation-send':{sendToEngine:async()=>({state:'refused',error:'conversationFailed',status:400})},
-  '@/lib/conversation-session-marks':{unarchiveOnWrite:async()=>null},
+  '@/lib/conversation-session-marks':{bringBack:async()=>{}},
   '@/lib/conversation-steer':{answerConversationTurn:async()=>({error:'questionClosed',status:409}),armConversationRetry:async()=>({error:'conversationNotFound',status:404}),permitConversationTurn:async()=>({error:'permissionClosed',status:409}),steerConversationTurn:async()=>({error:'steerNotRunning',status:409}),stopConversationTurn:async()=>({error:'conversationNotFound',status:404})},
   '@/lib/conversation-react':{reactToReply:async()=>({error:'conversationNotFound',status:404})},
   '@/lib/conversation-rerun':{rerunConversation:async()=>({state:'refused',error:'conversationNotFound',status:404})},

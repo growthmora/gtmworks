@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { openTurn, openTurns, sendTurn, steerTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { openTurn, openTurns, sendTurn, steeredBefore, steerTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, until, read, ended, liveOf, rows, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs) on the Hermes wire fake. Steer (#1499, the probe's section 2): a person's
@@ -178,4 +178,26 @@ test('a steer with an assistant\'s mark that becomes the next Turn is read as it
  await ended(conversation,2);
  assert.deepEqual(steers(conversation),['waiting REPLY steered late','next REPLY steered late']);
  assert.ok(rawRows(session).includes('[from Claude]\nREPLY steered late'));
+});
+
+test('a steer asked again under its key is the steer it was, also after its Turn ended; other words, or no key, steer again (#4235)',async()=>{
+ const conversation=randomUUID(); const key=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+ const steer={conversation,turn:sent.turn,text:'REPLY steered once',key};
+ // The page's answer was lost, and it asks again while the first is still on its way and once it was taken.
+ const [first,beside]=await Promise.all([steerTurn(steer),steerTurn(steer)]);
+ assert.equal(first.state,'steered');
+ assert.deepEqual(beside,first);
+ assert.deepEqual(await steerTurn(steer),first);
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ assert.deepEqual(await steerTurn(steer),first);
+ assert.equal(steeredBefore(conversation,key),true);
+ assert.deepEqual(rows(session).filter(row=>row.startsWith('user')),['user REPLY first','user REPLY steered once']);
+ // One that was not taken leaves its key free.
+ const late=randomUUID();
+ assert.deepEqual(await steerTurn({conversation,turn:sent.turn,text:'too late',key:late}),{state:'notRunning'});
+ assert.equal(steeredBefore(conversation,late),false);
 });

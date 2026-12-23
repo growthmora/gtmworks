@@ -2,6 +2,8 @@ file: `hermes-session-list.test.mjs`
 promise: A profile's sessions listed on the fake Engine server (#881): one read per profile, newest activity first, archived ones beside the rest, each by its title or its preview with its last activity, how many messages it holds (#1028) and the tokens the Engine counted on it, its own input and output, or none when it counts neither (#1495)
 promise; a deleted profile lists missing (its sessions went with it)
 promise, a busy Engine unreachable and a wrong key refused; a session is renamed and archived on the Engine with that field alone sent, and a title another session holds, or an empty one, is refused.
+promise, the newest sessions of a profile come in one answer, then as unchanged until something is written to it, and page by page from a plugin without the route (#4302).
 runtime: 0.2 s
 also guarded by: conversation-list.spec.ts (the same list in the sidebar and All conversations)
 decision: new (#881)
+decision, extended (#4302)
