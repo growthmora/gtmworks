@@ -238,7 +238,9 @@ for(const begun of [false,true]) {
   const text='DELAY 1\nREPLY taken'; const told=[];
   fake.settings.chat[begun?'answerAfterTurn':'dropOnSubmit']=true;
   const sending=sendTurn({conversation,text,onRow:(row,uid)=>told.push([row,uid])});
-  if(begun) { await until(()=>chatOf(conversation).turn,'the Turn to begin'); liveOf(session).socket.terminate(); }
+  if(begun) { await until(()=>chatOf(conversation).turn,'the Turn to begin');
+   // The socket opened again drops too, under the first read of the row.
+   fake.settings.chat.beforeHistory=ws=>ws.terminate(); liveOf(session).socket.terminate(); }
   const sent=await sending;
   assert.equal(sent.state,'started'); assert.equal(sent.row,undefined,'the answer was lost');
   await until(()=>told.some(([,uid])=>uid),'the uid to be told');
@@ -248,6 +250,25 @@ for(const begun of [false,true]) {
   assert.equal(chatOf(conversation).rowHooks.size,0);
   await until(()=>fake.settings.chat.release(liveOf(session).live),'the Turn\'s hold');
   await ended(conversation);
+ });
+}
+
+// The Engine never took it, and a Turn of the Engine's own takes its name: an older message of the same words is not it (#4542).
+for(const latest of [false,true]) {
+ test(`a message lost on its way is never told as an older one of the same words${latest?', the newest there':''} (#4542)`,async()=>{
+  const conversation=randomUUID(); const told=[];
+  const {session}=await openTurns(connection,{conversation,session:null});
+  await sendTurn({conversation,text:'REPLY yes'}); await ended(conversation);
+  fake.settings.chat.loseOnSubmit=true;
+  const sent=await sendTurn({conversation,text:'REPLY yes',onRow:(row,uid)=>told.push([row,uid])});
+  await until(()=>chatOf(conversation).attached,'the session to be attached again');
+  const read=fake.settings.chat.historiesAnswered;
+  fake.settings.chat.notify(session,'a notice of the Engine');
+  // A Turn the Engine begins with no row of its own leaves the older message the newest there.
+  const kept=fake.settings.sessions.get(session); if(latest) kept.messages=kept.messages.filter(row=>row.content!=='a notice of the Engine');
+  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===sent.turn),'the Engine\'s Turn to end');
+  await until(()=>fake.settings.chat.historiesAnswered>read&&!chatOf(conversation).rowHooks.size,'the history to be read');
+  assert.deepEqual(told,[]); assert.equal(turnRow(conversation,sent.turn),null);
  });
 }
 
