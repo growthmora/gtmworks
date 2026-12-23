@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { noChange, useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
-import { useRouter } from 'next/navigation';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
 import { addSavedView, applySavedView, arrangeConversations, conversationsFiltered, defaultGroup, defaultRows, groupFolded, isQuiet, projectsFiltered, quietFirst, quietMore, removeSavedView, renameSavedView, standingCounts, standingOf, toggleGroup, updateSavedView, type ConversationGroup, type SavedView, type SidebarView } from '@/lib/sidebar.mjs';
@@ -252,7 +251,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  * (app/sidebar-projects.tsx, #1497) draw the same row. The open Conversation is never unread.
  */
 export function useChatRows({slug,company,listed,read,current,person}:{slug:string,company:string,listed:Chat[]|null,read:Chat[]|null,current?:string,person?:string}) {
- const {t}=useI18n(); const router=useRouter(); const refresh=useSidebarRefresh(); const {view,agents}=useSidebarView(); const two=view.conversations.rows==='two'; const now=useNow(); const renamed=useAgentRenames();
+ const {t}=useI18n(); const refresh=useSidebarRefresh(); const {view,agents}=useSidebarView(); const two=view.conversations.rows==='two'; const now=useNow(); const renamed=useAgentRenames();
  const {labels:allLabels,marks}=useConversationLabels(); const [labeling,setLabeling]=useState<Chat|null>(null); const [snoozing,setSnoozing]=useState<Chat|null>(null);
  const [marked,setMarked]=useState<Record<string,Marked>>({});
  const over=read;
@@ -315,8 +314,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
  });
  const {rename,dialog}=useConversationRename(company);
  // One change to the reader's own marks: drawn at once, written on their rows, then the poll is asked again. Undo puts
- // back exactly the Conversations that changed. The page shown holds the pin too (a chat's head, All conversations: their
- // own archive's Undo names it, #4324), so a pin asks for it again.
+ // back exactly the Conversations that changed.
  const undo=(ids:string[],kind:'pin'|'read',on:boolean)=>({label:t('boardUndo'),run:()=>{ void change(ids,kind,on); }});
  // The action takes 500 at a time (markConversations), so a longer list goes in parts; a part that fails says so, and
  // the ones that changed stay changed and are what Undo puts back.
@@ -328,7 +326,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
    // A part the action changed only some of (an Agent the reader no longer sees) counts as failed for the rest.
    if(answer?.state==='done') { done.push(...answer.done); if(answer.done.length<part.length) failed=true; } else failed=true;
   }
-  if(done.length) { mark(done,kind==='pin'?{pinned:on}:{unread:!on}); if(kind==='pin') { moved(done); router.refresh(); } refresh?.(); }
+  if(done.length) { mark(done,kind==='pin'?{pinned:on}:{unread:!on}); if(kind==='pin') moved(done); refresh?.(); }
   // Nothing changed: say so. Some changed: say how many, with Undo for those; the caller's own line is not said.
   if(failed&&!done.length) { toast(t('conversationMarkFailed'),{icon:'x'}); return null; }
   if(failed) { toast(t('conversationsPartlyMarked',done.length),{icon:'x',action:undo(done,kind,!on)}); return null; }
@@ -364,7 +362,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   chat.pinned?{key:'unpin',icon:'unpin',label:t('conversationUnpin'),run:()=>void pin(chat,false)}:{key:'pin',icon:'pin',label:t('conversationPin'),note:t('conversationPinNote'),run:()=>void pin(chat,true)},
   chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>void readOne(chat,true)}
    :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:t(here?'conversationMarkUnreadHere':'conversationMarkUnreadNote'),off:here,run:()=>void readOne(chat,false)}];
-  const done=()=>{ outs.current.set(chat.id,chat); void archive([{id:chat.id,title:chat.title,...(chat.pinned?{pinned:true}:{})}]); };
+  const done=()=>{ outs.current.set(chat.id,chat); void archive([{id:chat.id,title:chat.title}]); };
   const snoozed=!!chat.snoozedUntil;
   const agentName=nameOf(chat);
   // What the card says that the row's own words do not, so a screen reader hears each once.

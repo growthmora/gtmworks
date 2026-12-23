@@ -378,7 +378,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  if(sent.held.some(each=>!spent.has(each.by))) setSpent(new Map([...spent,...sent.held.map(each=>[each.by,each.id] as const)]));
  useEffect(()=>{ release(sent.held.map(each=>each.id)); },[sent.held.map(each=>each.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
  const placeholder=!engine.page&&engine.mode==='reading';
- const {box,older,scrolled,follow:followEnd}=useReaderPlace({engine,run,messages:shown.messages,placeholder});
+ const {box,older,scrolled,followEnd}=useReaderPlace({engine,run,messages:shown.messages,placeholder});
  const welcome=!shown.messages.length&&agent?.main;
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876), as
  // it does the open Turn's reply its live read has not told yet (#3028).

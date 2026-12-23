@@ -13,8 +13,7 @@ type Translate=(key:string,...values:unknown[])=>string;
 // and People, searched by title, and ordered by last activity, start or tokens used (#1495, lib/conversation-filter.mjs),
 // fifty at a time.
 export type ConversationTab=ConversationShow;
-// `pinned`: the reader's own pin on their own Conversation (#1479), which an archive's Undo puts back (#4324).
-export type ListedChat={id:string,title:string,line:string,at:string,created:string,tokens:number|null,status:ConversationStatus,archived:boolean,pinned?:true,owner:{id:string,name:string,photo:string|null},face:{id:string,name:string}};
+export type ListedChat={id:string,title:string,line:string,at:string,created:string,tokens:number|null,status:ConversationStatus,archived:boolean,owner:{id:string,name:string,photo:string|null},face:{id:string,name:string}};
 export type ConversationCursor=ConversationViewCursor;
 export type ConversationAsked=Partial<Omit<ConversationChoices,'show'|'me'>>;
 // `settling`: a Conversation's own session was not in the last read; the page is read again shortly (#1636). `counts` is
@@ -24,8 +23,8 @@ type ConversationCounts={current:number,archived:number};
 const conversationPageSize=50;
 
 const oneLine=(text:string|null|undefined)=>(text||'').replace(/\s+/g,' ').trim();
-const listedOf=(chat:PersonConversation,owner:{name:string,photo:string|null},reader:string)=>({id:chat.id,title:chat.title,line:oneLine(chat.line),at:chat.at,created:chat.created,tokens:chat.tokens,
- status:chat.status,archived:chat.archived,...(chat.pinned&&chat.owner===reader?{pinned:true as const}:{}),ownerId:chat.owner,ownerName:owner.name,ownerPhoto:owner.photo,agent:chat.agent,agentName:chat.agentName});
+const listedOf=(chat:PersonConversation,owner:{name:string,photo:string|null})=>({id:chat.id,title:chat.title,line:oneLine(chat.line),at:chat.at,created:chat.created,tokens:chat.tokens,
+ status:chat.status,archived:chat.archived,ownerId:chat.owner,ownerName:owner.name,ownerPhoto:owner.photo,agent:chat.agent,agentName:chat.agentName});
 
 // The owner's name and photo for the rows shown, read once for each person the list names. A row of someone else's
 // Conversation shows its owner (#3902).
@@ -47,7 +46,7 @@ export async function conversationPage(db:Database,company:string,{tab='current'
  if(!conversations) return null;
  const faces=await ownerFaces(db,conversations.map(chat=>chat.owner));
  const shelved=conversations.filter(chat=>chat.archived).length;
- const {items,...view}=conversationViewPage(conversations.map(chat=>listedOf(chat,faces.get(chat.owner)??{name:'',photo:null},reader.person)),{...choices,show:tab},after,conversationPageSize);
+ const {items,...view}=conversationViewPage(conversations.map(chat=>listedOf(chat,faces.get(chat.owner)??{name:'',photo:null})),{...choices,show:tab},after,conversationPageSize);
  return {...view,counts:{current:conversations.length-shelved,archived:shelved},
   items:items.map(({agent,agentName,ownerId,ownerName,ownerPhoto,...chat})=>({...chat,owner:{id:ownerId,name:ownerName,photo:ownerPhoto},face:{id:agent,name:agentName}})),settling:conversations.some(chat=>chat.settling)};
 }

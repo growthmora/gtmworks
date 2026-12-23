@@ -196,7 +196,7 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  // Each list by its name and count in words (#3706; design-reference-layout #/conversations: "Current · 11").
  const segment=(key:ConversationTab,label:string,n:number|null)=>{ const on=key===asked.show;
   return <button type="button" aria-pressed={on} aria-label={n==null?label:`${label} ${count(n)}`} onClick={()=>open(key)}><span>{label}</span>{n!=null&&<span className="num chip__n" aria-hidden="true">· {count(n)}</span>}</button>; };
- const chatOf=(chat:ListedChat):ArchivedChat=>({id:chat.id,title:chat.title,pinned:chat.pinned});
+ const chatOf=(chat:ListedChat):ArchivedChat=>({id:chat.id,title:chat.title});
  const act=(chats:ListedChat[])=>void (archived?restore:archive)(chats.map(chatOf));
  const toggle=(id:string)=>setSelected(chosen=>{ const next=new Set(chosen); if(next.has(id)) next.delete(id); else next.add(id); return next; });
  const sort=shownFor.sort;

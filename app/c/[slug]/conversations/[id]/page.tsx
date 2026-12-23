@@ -39,7 +39,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // The person's own Companies and the Conversation are read beside the sign-in check (RLS reads nothing without one),
  // and the Conversation is then held to the Company in the address.
  const [{t},reader,{data:found}]=await Promise.all([i18n(),companyOf(slug),
-  isUuid(id)?db.from('conversations').select(`${conversationColumns},company_id,lead_opening,person_id,created_at,pinned_at`).eq('id',id).maybeSingle():{data:null}]);
+  isUuid(id)?db.from('conversations').select(`${conversationColumns},company_id,lead_opening,person_id,created_at`).eq('id',id).maybeSingle():{data:null}]);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/conversations/${id}`)}`);
  const {user,company}=reader;
  if(reader.removed) redirect(removedHref(reader.removed));
@@ -94,7 +94,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
   {/* Opening one's own Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
   {own&&<OpenedHere company={company.id} agent={conversation.agent_id} place={{conversation:conversation.id}}/>}
-  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer&&canAct} own={canAct} person={user.id} personName={person?.name||''} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived} pinned={own&&!!conversation.pinned_at} detailsOpen={detailsOpen}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')} first={firstMessages}/></ConversationView></main>
+  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer&&canAct} own={canAct} person={user.id} personName={person?.name||''} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived} detailsOpen={detailsOpen}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')} first={firstMessages}/></ConversationView></main>
  </Page>;
 }
 

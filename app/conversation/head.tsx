@@ -62,7 +62,7 @@ export function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed,mo
 // their Role. A deleted Conversation leaves for All conversations. "Copy session ID" (#1507, B93) copies its Engine
 // session's stored id, as Desktop's session menu does, read at each press: a first Turn may have made it since the page
 // opened, and a session the Engine would not resume is replaced by a new one.
-export function ChatMore({slug,company,conversation,title,unnamed,archived,pinned,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,unnamed:boolean,archived:boolean,pinned:boolean,changed:(archived:boolean)=>void}) {
+export function ChatMore({slug,company,conversation,title,unnamed,archived,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,unnamed:boolean,archived:boolean,changed:(archived:boolean)=>void}) {
  const {t}=useI18n(); const router=useRouter();
  const chat={id:conversation.id,title:useShownTitle(title,unnamed)};
  const {archive,restore,confirm}=useConversationArchive(company,(_ids,nowArchived)=>changed(nowArchived));
@@ -77,7 +77,7 @@ export function ChatMore({slug,company,conversation,title,unnamed,archived,pinne
  };
  return <div className="chat__start"><MoreMenu area=".chat__top"  label={t('conversationMore')} items={[{key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename(chat)},archived
   ?{key:'restore',icon:'restore',label:t('conversationRestore'),run:()=>void restore([chat])}
-  :{key:'archive',icon:'archive',label:t('conversationArchive'),run:()=>void archive([{...chat,pinned}])},
+  :{key:'archive',icon:'archive',label:t('conversationArchive'),run:()=>void archive([chat])},
   {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chat)},
   {key:'session',icon:'copy',label:t('conversationCopySession'),run:()=>void copySession()},
   {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>chatActs.ask(chat)}]}/>{confirm}{dialog}{chatActs.confirm}</div>;

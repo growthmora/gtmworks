@@ -110,5 +110,5 @@ export function useReaderPlace({engine,run,messages,placeholder}:{engine:ReturnT
   if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
   if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80) void readOlder();
  };
- return {box,older:readOlder,scrolled,follow:(atEnd:boolean)=>{ stick.current=atEnd; }};
+ return {box,older:readOlder,scrolled,followEnd:(atEnd:boolean)=>{ stick.current=atEnd; }};
 }

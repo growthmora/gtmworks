@@ -7,14 +7,14 @@ import { toast } from '@/app/toast';
 import type { useConversationRecord } from '@/app/conversation/record';
 import type { useEngineRun } from '@/app/conversation/engine-run';
 
-type Record=ReturnType<typeof useConversationRecord>;
+type DrawnRecord=ReturnType<typeof useConversationRecord>;
 
 /** The person's words asked again: Try again on the message left with no reply (`askAgain`), and Send again on a message
  * that was not sent (`sendAgainOf`, by its drawn id). `said` is the last message the session holds and `retried` the person's
  * message Try again sends; `cut` is told the turn cut off that a press answers, and `remember` the row or Run a press started,
  * which repeats words already drawn. */
 export function useAskAgain({slug,company,conversation,writer,said,retried,remember,cut,follow,sent,sending,release}:{slug:string,company:string,conversation:string,writer:boolean,said:ConversationMessage|undefined,retried:ConversationMessage|undefined,
- remember:(id:string)=>void,cut:(id:number)=>void,follow:ReturnType<typeof useEngineRun>['follow'],sent:Record['sent'],sending:Record['sending'],release:Record['release']}) {
+ remember:(id:string)=>void,cut:(id:number)=>void,follow:ReturnType<typeof useEngineRun>['follow'],sent:DrawnRecord['sent'],sending:DrawnRecord['sending'],release:DrawnRecord['release']}) {
  const {t}=useI18n();
  const [asking,setAsking]=useState(false);
  // One send key per message left with no reply, kept until a press is answered: a second press after an answer that was
