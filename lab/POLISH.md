@@ -57,7 +57,7 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 39 | Agent page | Name, face and state twice; the About ends in a loose " ·" | Fixed: #4075 |
 | 40 | Agent page, Files | The same sentence twice when empty; it calls Library "Files" | Fixed: #4075 |
 | 41 | Lead's dock | "This chat is just between you and Lead" and "Private: only you and Lead read this" together | Fixed: #4114 |
-| 42 | Plan board | A second bell beside the app's own, with the same number | Question 4: Omar said yes, being built in #4131 |
+| 42 | Plan board | A second bell beside the app's own, with the same number | Question 4: Omar said yes, done in #4151 |
 | 43 | Plan board pages | Guests, Reported content, Import and Views lose the side menu that opened them | Left: each page keeps its own clear way back; giving it the side menu would change the approved layout |
 | 44 | Kanban task | Archive in the row and again under More | Left: Archive in the row is in the approved layout, and the one under More is tested |
 
@@ -114,7 +114,7 @@ The last twenty came from opening every popover, menu, window and confirmation o
 | 84 | Every page, no connection | A red bar pushed the whole app down and stayed | Fixed: #4128 |
 | 85 | Every notice, phone | A long notice got half the width and its words left the pill | Fixed: #4127 |
 | 86 | Kanban, a Task's files | Each file's × stood on a line of its own | Fixed: #4127 |
-| 87 | Viewer, Chats | The pen opens a new chat a Viewer cannot write in | Left: a test holds that a Viewer has the same navigation, New chat included |
+| 87 | Viewer, Chats | The pen opens a new chat a Viewer cannot write in | Fixed: #4221. left at first, then decided |
 | 88 | Team chat | Send is bright while the box is empty | Left: the approved layout draws it so |
 | 89 | Settings, and a long conversation on a phone | Scrolling past the end pushed the whole app up over an empty screen: the document was up to 4,875 px tall in an 844 px window | Fixed: #4142 |
 | 90 | Chats, a long link in the message box | A line with no break widened the whole chat under the side panel, Send with it | Fixed: #4142 |
@@ -152,22 +152,22 @@ Before is on the left, after on the right, at 1440x900 and 390x844.
 9. **The Plan board says why** something did not work, where it said nothing (#4121). ![](pictures/plan-notices.webp)
 10. **Every page has one bar**, with its name once and its main button in one shape (#4095). ![](pictures/page-bars.webp)
 
-The other pictures are in `lab/pictures/`: Tools' keys, a Task's lists and small windows, leaving a note, the Plan board's look, Settings' pages, long Arabic titles, the message box, a lost connection, notices and files, the Kanban, messages' days and words, the edges of the app (sign in, used links, the logo), readers' views, the Plan board's card, Settings on a phone, and the install owner's two sections.
+The other pictures are in `lab/pictures/`: Tools' keys, a Task's lists and small windows, leaving a note, the five decisions of 23 December, the Plan board's look, Settings' pages, long Arabic titles, the message box, a lost connection, notices and files, the Kanban, messages' days and words, the edges of the app (sign in, used links, the logo), readers' views, the Plan board's card, Settings on a phone, and the install owner's two sections.
 
 ## 7. Questions for Omar
 
 Omar answered five of these on 22 December, and other sessions took them:
 
 - **Inbox's note, the "Theme and language" and "Pets" boxes, "Talk to Copywriter", and an Agent's settings in two places** (questions 1, 2, 3 and 5): done in #4136, and looked at again after it merged.
-- **Two bells** (question 4): being built, #4131.
+- **Two bells** (question 4): done in #4151, and looked at again after it merged.
 
-Still open. Each needs a decision or goes against one, so nothing was built:
+The other five were decided on 23 December, each as suggested here:
 
-6. **Guests, Reported content and Import** on the Plan board open without the side menu that led there. They have a way back. Should they keep the menu?
-7. **A Viewer's New chat pen** opens a chat the Viewer cannot write in. A test holds that a Viewer has the same navigation as everyone. Should the pen be hidden, as it is on the Agents' faces?
-8. **Help** opens GitHub, which asks for a GitHub account a team member may not have. Should it lead somewhere in the app?
-9. **Remove in Settings › Add-ons** takes the Plan board away from the whole Company at one press, with no question. Its data is kept and Install brings it back. Should it ask first?
-10. **Leave a note**: once a note is saved, the bar's Close becomes Send, so it cannot be put away without sending. Should Close stay beside Send?
+6. **Guests, Reported content and Import** keep the Plan board's side menu (#4205).
+7. **A Viewer is offered no New chat**, since they cannot write in one (#4221).
+8. **Help opens in the app**, at Settings › About, with GitHub last and said to need an account (#4221).
+9. **Remove in Settings › Add-ons asks first** (#4206).
+10. **Leave a note** keeps Close beside Send (#4207).
 
 The settings' words were left to #4089, which covers every section.
 
