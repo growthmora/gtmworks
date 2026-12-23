@@ -44,8 +44,10 @@ export function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns
  const signed=subscriptions.flatMap((provider):Entry[]=>{
   if(!signIns) return [];
   const own=t(subscriptionById[provider].message);
-  if(signIns[provider].dead) { const was=droppedAccount(provider,[...Object.keys(names),...Object.keys(order)],[]);
-   return [{id:entryId('subscription',provider),kind:'subscription' as const,provider,account:null,name:(was&&names[nameKey(provider,was)])??own,own,state:signIns[provider].state,exhausted:false,out:true,dead:true,on:providerOn(order,{provider,account:was})}]; }
+  if(signIns[provider].dead) {
+   const dropped=droppedAccount(provider,[...Object.keys(names),...Object.keys(order)],[]);
+   return [{id:entryId('subscription',provider),kind:'subscription' as const,provider,account:null,name:(dropped&&names[nameKey(provider,dropped)])??own,own,state:signIns[provider].state,exhausted:false,out:true,dead:true,on:providerOn(order,{provider,account:dropped})}];
+  }
   if(signIns[provider].state==='notConnected') return [];
   const held=(accounts??[]).filter(row=>row.provider===provider);
   if(signIns[provider].state!=='connected'||!held.length) return [{id:entryId('subscription',provider),kind:'subscription' as const,provider,account:null,name:own,own,state:signIns[provider].state,exhausted:false,out:accounts==null?null:false,on:true}];

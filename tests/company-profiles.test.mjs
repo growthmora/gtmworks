@@ -473,11 +473,13 @@ test('the ChatGPT sign-in the Engine took out of its pool reads as signed out un
   // its mark, so it would read as signed out for good.
   fake.settings.lostSignIns.add('openai-codex');
   assert.deepEqual((await read()).signIns['openai-codex'],{state:'connected',flow:'device_code'});
-  // Removed, it is gone.
+  // Removed, it is gone, and the name, place and switch of every account the root held of its provider with it, never the key's.
+  owner.db.from=()=>({select:()=>({eq:async()=>({data:['openai-codex:old','openai-codex:older','openai-codex:key','anthropic:c1'].map(key=>({provider:key.split(':')[0],account:key.split(':')[1],place:null,enabled:false})),error:null})})});
   delete fake.settings.defaultPool['openai-codex']; delete fake.settings.defaultCredentials['openai-codex'];
   assert.deepEqual((await read()).signIns['openai-codex'],lost);
   assert.deepEqual(await ask(owner,driver,{intent:'disconnect'}),{status:200,body:{status:'disconnected'}});
   assert.deepEqual((await read()).signIns['openai-codex'],{state:'notConnected',flow:'device_code'});
+  assert.deepEqual(owner.asked.filter(call=>call.name==='forget_provider_order').map(call=>call.args.account),['old','older']);
  } finally { await fake.close(); }
 });
 
