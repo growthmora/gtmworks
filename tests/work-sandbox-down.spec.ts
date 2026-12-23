@@ -40,7 +40,7 @@ test('Settings names a work sandbox that is not running, and stops when it answe
   fake.settings.sandboxDown=false;
   await page.reload();
   await expect(page.locator('#co-sandbox')).toHaveCount(0);
-  await expect(page.locator('section[aria-labelledby="co-h-tools"]')).toContainText('Every agent of the company works in its work sandbox');
+  await expect(page.locator('section[aria-labelledby="co-h-tools"]')).toContainText('Every Agent works in the Company’s sandbox');
  } finally { await query(`update public.people set language='en' where id='${omar}'`); }
 });
 

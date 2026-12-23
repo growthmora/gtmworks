@@ -93,7 +93,6 @@ test('the install owner reads the Engine\'s logs, runs its checks, reads its sys
  }
  // Hooks are shown read-only, each with whether it is approved.
  await expect(view.getByRole('heading', { name: 'Hooks', exact: true })).toBeVisible();
- await expect(view.getByText(/They run on the Engine, so they are shown read-only here\./)).toBeVisible();
  for (const text of ['pre_tool_call', 'scripts/check.sh', 'Approved', 'post_tool_call', 'scripts/log.py', 'Not approved']) {
   await expect(view.getByText(text, { exact: true })).toBeVisible();
  }

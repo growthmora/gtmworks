@@ -84,7 +84,7 @@ test('an Administrator exports an Agent, after the page says what travels and wh
  await dialog(page).getByLabel('Agent file').setInputFiles(String(archive));
  await dialog(page).getByRole('button', { name: 'Import', exact: true }).click();
  await expect(dialog(page).getByText('Imported Writer.')).toBeVisible();
- await expect(dialog(page).getByText(/Writer starts with no connected Apps and no active Routines\. Connect its Apps on its Tools tab and add Routines on its Routines tab\./)).toBeVisible();
+ await expect(dialog(page).getByText(/Writer starts with no Apps or Routines\. Connect Apps on Tools and add Routines on Routines\./)).toBeVisible();
  const tools = dialog(page).getByRole('link', { name: 'Connect its Apps' });
  const routines = dialog(page).getByRole('link', { name: 'Add its Routines' });
  await expect(tools).toBeVisible();
