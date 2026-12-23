@@ -71,6 +71,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The frame and its body (`ConversationView`) | `view.tsx`, `chat-view.ts`, `live-store.ts` | `head.css` |
 | The head: the title, its pill and the chat's menu | `head.tsx` | `head.css` |
 | The transcript once read: the Engine's page, the open Turn and the notes about them (`EngineLoaded`) | `transcript.tsx` | `thread.css` |
+| A typed /retry: asked again at once, or held until the page is told how the Turn of a drawn reply ended (#4413) | `typed-retry.ts` | |
 | The Conversation store: every read of a Conversation takes its number from it and an answer from an older read never replaces rows a newer read drew; the view the page, the head's title and the transcript read (ADR 0063, #2754) | `conversation-store.ts` | |
 | A send's Turn filed by the send's key, so its Steps, end and row join its message in any order (the server puts the key on every line of a Turn, `lib/conversation-live.mjs`, #2755) | `lib/turn-filing.ts` | |
 | The send's key on the Engine side: kept beside the Turn it starts, put on each of its events, let go with its end, never sent to the Engine (#2755) | `send.mjs`, `events.mjs` | |
