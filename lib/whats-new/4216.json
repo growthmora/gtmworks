@@ -1,0 +1,5 @@
+{
+ "issue": 4216,
+ "date": "2026-12-23",
+ "en": { "title": "A Task’s age keeps counting", "body": "On the Kanban board, how long ago a Task was made goes on counting while the board stays open." }
+}

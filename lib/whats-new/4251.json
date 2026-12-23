@@ -1,0 +1,5 @@
+{
+ "issue": 4251,
+ "date": "2026-12-23",
+ "en": { "title": "A Task whose Agent was removed says so", "body": "On the Kanban board, a Ready Task left by a removed Agent shows “Needs assignee”, so someone can give it to another." }
+}
