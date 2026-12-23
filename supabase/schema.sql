@@ -1362,7 +1362,7 @@ declare me uuid := auth.uid(); note public.screen_notes; said text := btrim(coal
 begin
  if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
  select * into note from public.screen_notes where id = n for update;
- if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if not found or note.person_id <> me or not public.is_member(note.company_id) then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
  if note.state <> 'needs_answer' then raise exception 'screenNoteNotWaiting' using errcode = '42501'; end if;
  if said = '' then raise exception 'screenNoteWordsRequired' using errcode = '22023'; end if;
  if char_length(said) > 5000 then raise exception 'screenNoteTooLong' using errcode = '22023'; end if;
@@ -12413,7 +12413,7 @@ declare me uuid := auth.uid(); note public.screen_notes; said text := btrim(coal
 begin
  if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
  select * into note from public.screen_notes where id = n for update;
- if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if not found or note.person_id <> me or not public.is_member(note.company_id) then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
  if note.state not in ('ready','live') then raise exception 'screenNoteNotLive' using errcode = '42501'; end if;
  if said = '' then raise exception 'screenNoteWordsRequired' using errcode = '22023'; end if;
  if char_length(said) > 5000 then raise exception 'screenNoteTooLong' using errcode = '22023'; end if;
@@ -21228,7 +21228,7 @@ CREATE POLICY member_delete ON public.members FOR DELETE TO authenticated USING 
 -- Name: members member_insert; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY member_insert ON public.members FOR INSERT TO authenticated WITH CHECK (public.can_manage_company(company_id));
+CREATE POLICY member_insert ON public.members FOR INSERT TO authenticated WITH CHECK (public.is_company_owner(company_id));
 
 --
 -- Name: member_invitations; Type: ROW SECURITY; Schema: public; Owner: postgres
