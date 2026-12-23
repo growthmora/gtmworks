@@ -25,7 +25,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { OwnWords, ownDirection } from '@/lib/bidi';
 import { useI18n } from '@/lib/i18n-client';
-import { newId } from '@/app/conversation-composer';
+import { newId } from '@/lib/new-id';
 import type { ReplyCard } from '@/lib/conversations';
 
 type Question=Extract<ReplyCard,{kind:'question'}>;

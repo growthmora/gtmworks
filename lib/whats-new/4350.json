@@ -1,0 +1,8 @@
+{
+ "issue": 4350,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Send again is back on a message that was not sent",
+  "body": "A message whose send was lost offers Send again under it once more, with its words and its files."
+ }
+}

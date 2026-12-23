@@ -31,7 +31,6 @@
  "tests/no-model.spec.ts",
  "tests/offline.spec.ts",
  "tests/one-hermes.spec.ts",
- "tests/outside-assistant.spec.ts",
  "tests/question-picks.spec.ts",
  "tests/reply-files.spec.ts",
  "tests/settings-apps-kept.spec.ts",

@@ -1,0 +1,5 @@
+{
+ "issue": 4353,
+ "date": "2026-12-23",
+ "en": { "title": "A switched-off ChatGPT account stays off", "body": "When every other account is out, your agents wait or use the fallback model, and never go back to an account you switched off." }
+}
