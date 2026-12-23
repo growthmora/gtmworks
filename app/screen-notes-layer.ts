@@ -95,7 +95,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const live = document.createElement('div'); live.className = 'sr-only'; live.setAttribute('aria-live', 'polite');
  root.append(pins, shields, hot, bar, box, list, toast, live);
  document.body.append(root);
- const hideBox = () => { box.hidden = true; box.innerHTML = ''; box.removeAttribute('role'); box.removeAttribute('aria-label'); };
+ const hideBox = () => { asks(); box.hidden = true; box.innerHTML = ''; box.removeAttribute('role'); box.removeAttribute('aria-label'); };
  let toastTimer: ReturnType<typeof setTimeout> | null = null;
  const showToast = (text: string) => {
   toast.textContent = text; toast.hidden = false;
@@ -567,6 +567,16 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   if (draft?.recording) void stopRecorder(draft, true);
   if (draft && !beingWritten()) closeDraft(); else hideBox();
  };
+ /** A reload or a closed tab asks first, and gtmworks's page listens for its end only while words here are not saved: one
+  * that always listens is held back by the browser each time it is left (#4301). */
+ const ask = (event: Event) => event.preventDefault();
+ let asking = false;
+ const asks = () => {
+  const unsaved = !signal.aborted && (beingWritten() || [...written].some(([from, value]) => value.trim() && value !== notes.find(note => from === `edit:${note.id}`)?.words));
+  if (unsaved === asking) return;
+  asking = unsaved;
+  if (unsaved) window.addEventListener('beforeunload', ask, { signal }); else window.removeEventListener('beforeunload', ask);
+ };
  const beingWritten = () => !!draft && (!!draft.text.trim() || draft.recording || draft.transcribing || draft.saving);
  const openDraft = (picked: Picked) => {
   listOpen = false; list.hidden = true;
@@ -703,6 +713,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   hot.innerHTML = `<span>${esc(text)}</span>`;
  };
  const renderBox = () => {
+  asks();
   if (!draft || !mode) { hideBox(); return; }
   const target = draft;
   const active = box.contains(document.activeElement) && document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : null;
@@ -793,6 +804,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   </article>`;
  };
  const renderList = () => {
+  asks();
   if (!listOpen) { list.hidden = true; list.innerHTML = ''; return; }
   list.hidden = false;
   const sorted = notes.slice().sort((a, b) => Date.parse(b.madeAt) - Date.parse(a.madeAt));
@@ -908,8 +920,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  window.addEventListener('resize', () => { syncShields(); if (draft) renderBox(); renderHot(); }, { signal });
  const onVisible = () => { if (document.visibilityState === 'visible' && listOpen) void readList(); };
  document.addEventListener('visibilitychange', onVisible, { signal });
- // A reload or a closed tab asks first, as it does over any words not saved.
- window.addEventListener('beforeunload', event => { if (beingWritten() || [...written].some(([from, value]) => value.trim() && value !== notes.find(note => from === `edit:${note.id}`)?.words)) event.preventDefault(); }, { signal });
+ // What is typed is not saved yet: a reload or a closed tab asks first (asks).
+ root.addEventListener('input', asks, { signal });
 
  // The host document's own observer watches dialogs opening and closing and frames appearing.
  const topObserver = new MutationObserver(list => {
