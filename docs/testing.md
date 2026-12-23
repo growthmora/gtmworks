@@ -173,7 +173,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `-f e2e=true`), and a session that wants a browser verdict on its own change before it queues runs `./ci.sh integration
   --light` here, or dispatches the full run. A browser spec a pull request adds or changes still repeats in `specs`.
   It runs as shards at the same time, as many as the workflow's matrix names (#335), each running the
-  spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653), on a GitHub-hosted runner with
+  spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653) and a file in parallel mode in pieces, by
+  the line its tests are declared at (#4182), on a GitHub-hosted runner with
   stacks of its own; the proxy suite runs in shard 1 only, and each shard uploads its screenshots, report and server
   logs under its own number. Its dependencies and its browser come from the caches the `fast` job keeps, restored by
   the same keys (the
@@ -207,7 +208,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   lane whose Auth names another issuer than the lane's address (a stack `cloud:up` or `npm run dev` built, #3814). CI
   builds a fresh database for each run and skips it.
   Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order,
-  unless the file is in parallel mode (`test.describe.configure({mode:'parallel'})`, `conversations.spec.ts` and
+  unless the file is in parallel mode (`test.describe.configure({mode:'parallel'})`, `conversations.spec.ts`, `layout-walk.spec.ts` and
   `role-check.spec.ts`): each of its tests then takes a worker and that worker's lane, and each lane that takes the file
   up runs its `beforeAll` on its own stack. The role check (#3929) runs its four Roles at both widths and the Plan
   board, card and pages-around checks that way: each test is independent, its oracle tests put back the rows they plant,
