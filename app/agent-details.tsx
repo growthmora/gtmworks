@@ -126,8 +126,13 @@ export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel
  // "See it in details" under a reply in which the Agent made a Routine (#205): the panel opens on Activity, where the
  // Routines section takes the ask.
  useEffect(()=>onShowRoutines(()=>{ show(); setTab('activity'); }),[show]);
- // "Try writing" leaves the panel where it sits beside the chat, and closes it where it covers the chat.
- const chat=useMemo(()=>({suggest:suggest&&((sentence:string)=>{ if(overlay) hide(); suggest(sentence); })}),[suggest,overlay,hide]);
+ // "Try writing" leaves the panel where it sits beside the chat, and closes it where it covers the chat. What the tabs are
+ // handed stays one value while the chat draws itself again: a context that changes while a tab still streams in makes React
+ // draw that tab a second time beside its streamed copy (#172, #4182).
+ const now=useRef({suggest,overlay,hide});
+ useEffect(()=>{ now.current={suggest,overlay,hide}; });
+ const writes=!!suggest;
+ const chat=useMemo(()=>({suggest:writes?(sentence:string)=>{ const {suggest:put,overlay:covers,hide:shut}=now.current; if(covers) shut(); put?.(sentence); }:undefined}),[writes]);
  // The tab that has the focus decides where an arrow goes, not the tab the last draw holds: a press that lands as the
  // tabs change still moves on from the one it was pressed on (#219).
  const move=(event:KeyEvent<HTMLDivElement>)=>{
