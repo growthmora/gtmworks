@@ -14,4 +14,4 @@ decision, extended (#3216)
 ## Cases
 
 | `settings-engine-wait.spec.ts` "with every management read held until the page has drawn, each Settings page draws at once and fills in when the Engine answers" | stays | Only the whole app with a held fake Engine shows a page drawn before its Engine reads land, and how many of them a page opens at once. |
-| `settings-engine-wait.spec.ts` "an open of an Agent's page fills in its About from the Engine, and the server writes its settings_opened line" | stays | The log line is written by the server once the response has gone; only the running app writes it. |
+| `settings-engine-wait.spec.ts` "an open of Settings › Agents writes its settings_opened line, and the old Agent address opens its page whose About fills in" | stays | The log line is written by the server once the response has gone; only the running app writes it. An old Settings address opens the Agent page and fills in its About from the Engine (#4130). |

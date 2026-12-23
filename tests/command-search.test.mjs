@@ -119,7 +119,7 @@ test('an Agent\'s Tools and skills is offered to every Role, the main Agent firs
    ['setting:agent-tools:lead', 'setting:agent-tools:mira'], role);
   const lead = entries.find(entry => entry.id === 'setting:agent-tools:lead');
   assert.equal(lead.group, 'settings');
-  assert.equal(lead.href, '/c/acme/settings?agent=lead#set-h-tools');
+  assert.equal(lead.href, '/c/acme/agents/lead/tools#set-h-tools');
   assert.equal(lead.line, 'Settings · Agents');
  }
  const onlyLead = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents: [agents[0]], t: i18n('en').t });

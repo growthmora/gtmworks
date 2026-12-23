@@ -53,8 +53,8 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
 });
 
 test('the Agent\'s page and its details say when it was made and at whose request; only the requester sees it new',async({page,browser})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${seo}`);
- const made=page.getByRole('main',{name:'Settings'}).locator('.born--sov');
+ await signIn(page,'omar@example.com',`/c/rs-learning/agents/${seo}/settings`);
+ const made=page.getByRole('main').locator('.born--sov');
  // Made the old way, with a lead_made_agents row: the line is read from the Agent's own row and draws no link to the
  // Conversation it was asked in (#1033).
  await expect(made).toHaveText('Made on Jun 11 at your request');
@@ -65,16 +65,16 @@ test('the Agent\'s page and its details say when it was made and at whose reques
 
  const context=await browser.newContext({timezoneId:'UTC'}); const other=await context.newPage();
  try {
-  await signIn(other,'manager@example.com',`/c/rs-learning/settings?agent=${ads}`);
-  await expect(other.getByRole('main',{name:'Settings'}).locator('.born--sov')).toHaveText('Made on Jun 10 at the request of عمر');
+  await signIn(other,'manager@example.com',`/c/rs-learning/agents/${ads}/settings`);
+  await expect(other.getByRole('main').locator('.born--sov')).toHaveText('Made on Jun 10 at the request of عمر');
   await other.goto(`/c/rs-learning/chat/${ads}`);
   await expect(other.locator('#details .born--panel')).toHaveText('Made on Jun 10 at the request of عمر');
   await openNavigation(other);
   await expect(other.locator('.sidebar .agent-tile').filter({hasText:'SEO'})).toBeVisible();
   await expect(other.locator('.sidebar .agent-tile__new')).toHaveCount(0);
   // Lead, made before #13 and with nobody's request, has no line.
-  await other.goto(`/c/rs-learning/settings?agent=${lead}`);
-  await expect(other.getByRole('main',{name:'Settings'}).locator('#sov-tab-settings')).toBeVisible();
+  await other.goto(`/c/rs-learning/agents/${lead}/settings`);
+  await expect(other.getByRole('main').locator('#agt-settings')).toBeVisible();
   await expect(other.locator('.born')).toHaveCount(0);
  } finally { await context.close(); }
 });

@@ -245,7 +245,7 @@ function deleteCard(card) {
   held.popover = null;
   closeCard();
   draw();
-  write('DELETE', () => `cards/${card.id}`).then(made => { if (made) say(t('cardDeleted')); });
+  write('DELETE', () => `cards/${card.id}`).then(made => { if (made) notice(t('cardDeleted')); });
 }
 
 // What Share shows (#1379): the card's number, when it was added (#2940) and, once the install receives email, its own

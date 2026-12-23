@@ -45,7 +45,7 @@ test('an empty list draws no section', async () => {
 test('Revoke sends the entry once, drops the row, says the Agent will ask again and gives the focus to the next Revoke, then to the settings tab', async () => {
  const send = vi.fn(async (url: string, init: RequestInit) => { void url; void init; return new Response(JSON.stringify({ revoked: true }), { status: 200 }); });
  vi.stubGlobal('fetch', send);
- const screen = await render(<><a href="#s" id="sov-tab-settings">Settings</a>
+ const screen = await render(<><a href="#s" id="agt-settings">Settings</a>
   <StandingPermissions company="co-1" agent="ag-1" permissions={permissions} canRevoke/><ToastHost/></>);
  await screen.getByRole('button', { name: 'Revoke: Meta Ads · create_campaign' }).click();
  await expect.element(screen.getByText('Permission revoked. The agent will ask you again')).toBeVisible();

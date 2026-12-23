@@ -589,6 +589,26 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-person':''}))).status,404);
 });
 
+test('a board or a card that is not there opens a page that says so and leads back; a script and a visitor get the bare answer (#4137)',async()=>{
+ const opens={accept:'text/html,application/xhtml+xml'}, visitor=gate({'x-gtmworks-role':'visitor','x-gtmworks-person':''});
+ for(const path of ['/b/70000000-0000-4000-8000-00000000dead','/c/70000000-0000-4000-8000-00000000dead','/nothing']) {
+  const opened=await ask(path,{...gate(),...opens});
+  assert.equal(opened.status,404,path);
+  assert.match(opened.headers.get('content-type')??'',/text\/html/,path);
+  const said=await opened.text();
+  assert.ok(/<h1>Page not found<\/h1>/.test(said),`${path}: says it is not there`);
+  assert.match(said,/<a class="button" href="\.\/">/,`${path}: leads back to the boards`);
+  assert.equal(await (await ask(path,gate())).text(),'Not found',`${path}: a script's ask`);
+  assert.equal(await (await ask(path,{...visitor,...opens})).text(),'Not found',`${path}: a visitor`);
+ }
+ // The pages of a Company Administrator alone say the same to anyone else.
+ for(const path of ['/guests','/import','/abuse-reports']) {
+  const closed=await ask(path,{...gate({'x-gtmworks-role':'contributor'}),...opens});
+  assert.equal(closed.status,404,path);
+  assert.match(await closed.text(),/<h1>Page not found<\/h1>/,path);
+ }
+});
+
 test('a Plan card\'s QR code is a QR code of its link: level M, its finder patterns in three corners, the same format in both its copies, and the symbol a decoder read (#1379)',()=>{
  const link='https://gtm.example.com/c/rs-learning/plan/c/0b6f1f1e-6a77-4c55-9a52-2d1b7e8a9c10';
  const modules=qrModules(link);

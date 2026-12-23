@@ -82,7 +82,7 @@ async function everyArrow(page:Page) {
  await expect(picker).toHaveCount(0);
 
  // The look window's "All settings", from the Look row in the Agent's Settings.
- await page.goto(`/c/rs-learning/settings?agent=${agent}`);
+ await page.goto(`/c/rs-learning/agents/${agent}/settings`);
  await page.locator('#set-look .lk-hit').click();
  const all=page.locator('.lk-all .gw-icon');
  await expect(all).toBeVisible();

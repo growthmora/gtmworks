@@ -83,7 +83,8 @@
 .board-archive .archive-items button { color: var(--pb-text-1); font-size: var(--pb-fs-xs); }
 .board-archive .archive-items button.danger { color: var(--pb-danger); }
 .board-archive .confirm { border-color: color-mix(in srgb, var(--pb-danger) 40%, transparent); background: color-mix(in srgb, var(--pb-danger) 8%, transparent); }
-.board-export .board-menu-items button, .board-export .board-menu-items a.button { min-height: var(--pb-row); padding: 0 8px; gap: 8px; color: var(--pb-text-1); font-size: var(--pb-fs-sm); }
+.board-export .board-menu-items button, .board-export .board-menu-items a.button { justify-content: flex-start; min-height: var(--pb-row); padding: 0 12px; gap: 8px; color: var(--pb-text-1); font-size: var(--pb-fs-sm); }
+.board-menu .board-background .bg-tile { height: auto; padding: 0; background: none; line-height: var(--pb-lh-20); }
 .board-background .bg-tile .pic { height: 56px; }
 .board-menu .panel-body .colours .swatch { height: 28px; }
 
@@ -99,6 +100,7 @@
   .board-menu .panel-head .back, .board-menu .panel-head .close { width: var(--pb-row-touch); height: var(--pb-row-touch); }
   .board-menu .panel-body :where(button:not(.menu-item)) { height: var(--pb-row-touch); line-height: var(--pb-row-touch); }
   .board-menu .panel-body input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .board-menu .panel-body select { min-height: var(--pb-row-touch); }
+  .board-export .board-menu-items a.button { min-height: var(--pb-row-touch); }
 }
 
 /* a label with no colour (#3704): its name alone, outlined; and the picker's Remove colour */

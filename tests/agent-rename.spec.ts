@@ -39,12 +39,12 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/settings?agent=${agent}`);
+const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${agent}/settings`);
 const nameOf=async()=>(await laneRowsAsync(`select name from public.hermes_agents where id='${agent}'`))[0]?.name;
 
 test('a Manager renames the Agent with the bar: the Engine profile keeps its id, and the page, the sidebar, the chat and the log say the new name',async({page})=>{
  await agentPage('manager@example.com',page);
- const overlay=page.getByRole('main',{name:'Settings'});
+ const overlay=page.getByRole('main');
  const field=overlay.locator('#set-name');
  await expect(field).toHaveValue('FAQ Tuesday');
  await expect(overlay.locator('#set-name-hint')).toContainText('@faq tuesday');
@@ -67,7 +67,7 @@ test('a Manager renames the Agent with the bar: the Engine profile keeps its id,
  // Reloaded, the page, its heading and the sidebar say the new name.
  await page.reload();
  await expect(overlay.locator('#set-name')).toHaveValue('Docs Desk');
- await expect(overlay.locator('.dp-id__name')).toHaveText('Docs Desk');
+ await expect(overlay.locator('.ag-hero__name')).toHaveText('Docs Desk');
  await expect(page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toContainText(['Docs Desk']);
  await expect(page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).not.toContainText(['FAQ Tuesday']);
  // The chat's title, the "+" menu and the "@" list offer it by its new name.
@@ -90,7 +90,7 @@ test('a Manager renames the Agent with the bar: the Engine profile keeps its id,
 
 test('an empty, too long, secret-like or taken name is refused with its message, and nothing changes',async({page})=>{
  await agentPage('manager@example.com',page);
- const overlay=page.getByRole('main',{name:'Settings'});
+ const overlay=page.getByRole('main');
  const field=overlay.locator('#set-name');
  for(const [typed,said] of [['  ','Give the Agent a name.'],['writer','Another Agent already has this name. Choose another.'],
   ['password: hunter2hunter2','This name looks like a key or a password. Choose another.']]) {
@@ -116,7 +116,7 @@ test('an empty, too long, secret-like or taken name is refused with its message,
 
 for(const [role,email] of [['Contributor','reviewer@example.com'],['Viewer','viewer@example.com']]) test(`a ${role} reads Name as a row, and the server refuses their rename`,async({page})=>{
  await agentPage(email,page);
- const overlay=page.getByRole('main',{name:'Settings'});
+ const overlay=page.getByRole('main');
  await expect(overlay.locator('#set-name-val')).toHaveText('Docs Desk · @docs desk');
  await expect(overlay.locator('#set-name')).toHaveCount(0);
  const refused=await page.request.post('/api/agent-page',{data:{company,agent,changes:{name:'Mine Now'}}});
@@ -134,8 +134,8 @@ test('a Manager reads Name as a row for an Agent still on the Company\'s shared 
    ('${sharing}','${company}','${randomUUID()}','Old Helper',false,'co-'||replace('${company}','-',''),now());
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${sharing}');
  end $$;`);
- await signIn(page,'manager@example.com',`/c/rs-learning/settings?agent=${sharing}`);
- const overlay=page.getByRole('main',{name:'Settings'});
+ await signIn(page,'manager@example.com',`/c/rs-learning/agents/${sharing}/settings`);
+ const overlay=page.getByRole('main');
  // About's read, which says whether the profile is the Agent's own, has landed: it too is read-only here.
  await expect(overlay.locator('#set-about')).toBeVisible();
  await expect(overlay.locator('#set-name-val')).toHaveText('Old Helper · @old helper');
@@ -148,7 +148,7 @@ test('a Manager reads Name as a row for an Agent still on the Company\'s shared 
 
 test('a name saved beside an About the Engine refuses is drawn at once, and the bar says the rest was not saved',async({page})=>{
  await agentPage('manager@example.com',page);
- const overlay=page.getByRole('main',{name:'Settings'});
+ const overlay=page.getByRole('main');
  const field=overlay.locator('#set-name');
  const aboutBefore=fake.settings.profiles.get(profile)?.description;
  fake.settings.managedFail=(method,path)=>method!=='GET'&&path.includes(`/api/profiles/${profile}/description`)?500:null;
@@ -158,7 +158,7 @@ test('a name saved beside an About the Engine refuses is drawn at once, and the 
   await overlay.getByRole('button',{name:'Save',exact:true}).click();
   await expect(overlay.locator('#set-save-err')).toHaveText('The name was saved, but the other changes weren\'t. Try saving them again.');
   // The name is saved everywhere gtmworks draws it; About stays on the bar to save again.
-  await expect(overlay.locator('.dp-id__name')).toHaveText('Docs Corner');
+  await expect(overlay.locator('.ag-hero__name')).toHaveText('Docs Corner');
   await expect(page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toContainText(['Docs Corner']);
   await expect(overlay.locator('#dp-savebar')).toBeVisible();
   await expect(overlay.locator('#set-desc')).toHaveValue('Answers the docs questions.');
@@ -173,9 +173,9 @@ test('a name saved beside an About the Engine refuses is drawn at once, and the 
 // while the page under it is drawn again.
 test('after a move inside Settings, a saved name is drawn in the sidebar at once, beside the line for what was not saved',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=agents');
- const overlay=page.getByRole('main',{name:'Settings'});
- await overlay.locator(`#sov-ag-${agent}`).click();
- await expect(page).toHaveURL(new RegExp(`agent=${agent}$`));
+ await page.locator(`#sov-ag-${agent}`).click();
+ await expect(page).toHaveURL(`/c/rs-learning/agents/${agent}/settings`);
+ const overlay=page.getByRole('main');
  const field=overlay.locator('#set-name');
  fake.settings.managedFail=(method,path)=>method!=='GET'&&path.includes(`/api/profiles/${profile}/description`)?500:null;
  try {
@@ -183,7 +183,7 @@ test('after a move inside Settings, a saved name is drawn in the sidebar at once
   await overlay.locator('#set-desc').fill('Answers the room\'s questions.');
   await overlay.getByRole('button',{name:'Save',exact:true}).click();
   await expect(overlay.locator('#set-save-err')).toHaveText('The name was saved, but the other changes weren\'t. Try saving them again.');
-  await expect(overlay.locator('.dp-id__name')).toHaveText('Docs Room');
+  await expect(overlay.locator('.ag-hero__name')).toHaveText('Docs Room');
   await expect(page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toContainText(['Docs Room']);
   // The page under the bar was drawn again, and the line is still there.
   await expect(page).not.toHaveURL(/redrawn=/);

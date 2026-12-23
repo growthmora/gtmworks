@@ -95,7 +95,7 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
  // #937: it starts with the main Agent's Fallback model, which its page shows as its profile holds it, by the model's
  // own name, never the Engine's provider/model id (#2700).
  expect(fake.settings.profiles.get(made)?.config?.fallback_providers).toEqual([fallback]);
- await page.goto(`/c/rs-learning/settings?section=agents&agent=${agent}`);
+ await page.goto(`/c/rs-learning/agents/${agent}/settings`);
  await expect(page.locator('#set-fallback-val')).toHaveText(fallback.model,{timeout:30000});
 
  // The new Agent answers at once.

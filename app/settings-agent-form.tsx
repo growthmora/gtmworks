@@ -95,7 +95,7 @@ export function AgentSkills({agent,name,slug,learning,skills,editable}:{agent:st
   filters:[{key:'on',label:t('settingsSkillOn'),keep:({skill})=>on(skill)==='on'},{key:'off',label:t('settingsSkillOff'),keep:({skill})=>on(skill)==='off'},
    ...skills?.some(skill=>skill.learned)?[{key:'learned',label:t('settingsSkillLearned'),keep:({skill}:{skill:AgentSkillRow})=>!!skill.learned}]:[]]});
  return <section className="dp-sec" aria-labelledby="set-h-skills">
-  <h5 className="dp-label" id="set-h-skills"><span>{t('settingsSkills')}{skills&&<> <span className="muted num">{count}/{skills.length}</span></>}</span></h5>
+  <h5 className="dp-label" id="set-h-skills" tabIndex={-1}><span>{t('settingsSkills')}{skills&&<> <span className="muted num">{count}/{skills.length}</span></>}</span></h5>
   {!skills?<div className="panel-card"><p className="panel-empty">{t('settingsSkillsUnread')}</p></div>
    :skills.length===0?<div className="panel-card"><p className="panel-empty">{t('settingsSkillsEmpty',name)}</p></div>
    :<>{bar}{none?<div className="panel-card">{none}</div>:<ul className="panel-card">{shown.map(({skill,index})=><SkillRow key={skill.name} agent={agent} slug={slug} learning={learning} skill={skill} editable={editable} index={index}/>)}</ul>}</>}

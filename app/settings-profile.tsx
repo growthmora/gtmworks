@@ -154,10 +154,5 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
     <div><button type="submit" className="btn btn--primary btn--sm" ref={saveButton} disabled={!pending&&(!name.trim()||!(nameChanged||aboutChanged))} {...whileSaving(pending)}>{t('profileSave')}</button></div>
    </div>
   </form>
-  {/* The Engine's terminal pets, badges and skins do not show in gtmworks (#3707 closing slice). */}
-  <section className="dp-sec" aria-labelledby="pf-pets-h">
-   <h4 className="dp-label" id="pf-pets-h">{t('petsTitle')}</h4>
-   <div className="panel-card"><p className="panel-empty">{t('petsBody')}</p></div>
-  </section>
  </>;
 }

@@ -165,6 +165,17 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .day-composer .row { display: flex; align-items: center; gap: 4px; margin: 0; }
 .day-composer .row .primary { height: 28px; padding: 0 8px; border: 0; border-radius: var(--pb-r-4); background: var(--pb-primary-bg); color: var(--pb-primary-fg); font-size: var(--pb-fs-12); }
 .day-composer-close { width: 24px; height: 24px; padding: 2px; border: 0; border-radius: var(--pb-r-4); display: inline-flex; align-items: center; justify-content: center; background: none; color: var(--pb-list-fg-subtle); }
+/* On a phone a day is a seventh of the screen, too narrow to write in: the composer lies over the week, under its day's
+   number, as wide as the seven days (#4137). */
+@media (max-width: 767px) {
+  .cal-cell:nth-child(7n + 2) { --before: 1; } .cal-cell:nth-child(7n + 3) { --before: 2; } .cal-cell:nth-child(7n + 4) { --before: 3; }
+  .cal-cell:nth-child(7n + 5) { --before: 4; } .cal-cell:nth-child(7n + 6) { --before: 5; } .cal-cell:nth-child(7n) { --before: 6; }
+  .day-composer { position: absolute; z-index: 3; inset-block-start: 28px; inset-inline-start: calc(var(--before, 0) * -100% + 4px); width: calc(700% - 8px); margin: 0; padding: 8px; gap: 8px;
+    grid-template-columns: minmax(0, 1fr) auto; box-shadow: var(--pb-shadow-overlay); }
+  .day-composer .day-name { grid-column: 1 / -1; }
+  .day-composer input, .day-composer select, .day-composer .row .primary { height: var(--pb-row-touch); font-size: var(--pb-fs-sm); }
+  .day-composer-close { width: var(--pb-row-touch); height: var(--pb-row-touch); }
+}
 .calendar-empty { margin: 8px 12px; padding: 12px; border-radius: var(--pb-r-8); background: var(--pb-view-off); }
 .calendar-empty-title { margin: 0 0 4px; font-weight: var(--pb-fw-600); }
 .calendar-empty .note { margin: 0; }

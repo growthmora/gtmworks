@@ -1,0 +1,5 @@
+{
+ "issue": 4137,
+ "date": "2026-12-22",
+ "en": { "title": "The Plan board's small windows read right", "body": "Every button in a card's and a board's windows can be read, Change background and the board's settings are drawn whole, and adding a card to a day works on a phone. A link to a deleted card now says so." }
+}

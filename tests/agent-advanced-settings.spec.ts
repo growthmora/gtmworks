@@ -59,7 +59,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterEach(async()=>{ fake.settings.managedDelay=null; fake.settings.staleConfig=false; });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const advanced=`/c/rs-learning/settings?agent=${writer}&tab=advanced`;
+const advanced=`/c/rs-learning/agents/${writer}/settings?view=advanced`;
 const rows=(page:Page)=>page.locator('.adv-row');
 // Sign-in returns to the first parameter of an address only, so the tab's address is opened once signed in.
 const openAdvanced=async(page:Page,email:string)=>{ await signIn(page,email,'/c/rs-learning/settings?section=account'); await page.goto(advanced); };
@@ -72,10 +72,10 @@ test('an Administrator reads every setting the Engine publishes, the frame first
  const engine=holdManaged(fake,method=>method==='GET');
  try {
  await page.goto(advanced);
- await expect(page.locator('#sov-tab-advanced')).toHaveAttribute('aria-selected','true');
+ await expect(page.locator('#agt-settings')).toHaveAttribute('aria-selected','true');
  await expect(page.locator('#adv-q')).toBeVisible();
  await expect(page.locator('#adv-left-out')).toHaveText(en('advancedLeftOut'));
- await expect(page.locator('.sov').getByText(en('settingsPartReading'),{exact:true})).toBeVisible();
+ await expect(page.locator('#agp').getByText(en('settingsPartReading'),{exact:true})).toBeVisible();
  await expect.poll(()=>engine.held(),'the Engine read is asked for and held').toBeGreaterThan(0);
  await expect(rows(page)).toHaveCount(0);
  } finally { engine.release(); }
@@ -116,7 +116,7 @@ test('a search by a word of a name or a description leaves only the matching set
 
 test('a setting\'s name and description stay as Hermes writes them, left to right', async({page})=>{
  await openAdvanced(page,'omar@example.com');
- await expect(page.locator('#sov-tab-advanced')).toHaveText(en('settingsTabAdvanced'));
+ await expect(page.locator('#agt-settings')).toHaveText(en('agentsPlaceTabSettings'));
  await expect(page.locator('#adv-left-out')).toHaveText(en('advancedLeftOut'));
  const service=row(page,'agent.service_tier');
  await expect(service.locator('.adv-key')).toHaveText('agent.service_tier',{timeout:30000});
@@ -125,20 +125,20 @@ test('a setting\'s name and description stay as Hermes writes them, left to righ
  await expect(service.locator('.adv-desc')).toHaveAttribute('dir','ltr');
 });
 
-test('the Settings tab\'s last group is More, so only the Advanced settings tab says Advanced', async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${writer}`);
+test('the Settings tab\'s last group is More, and Advanced settings is a view of that tab', async({page})=>{
+ await signIn(page,'omar@example.com',`/c/rs-learning/agents/${writer}/settings`);
  await expect(page.locator('#set-g-advanced')).toHaveText(en('settingsGroupMore'));
- await expect(page.locator('#sov-agent-panel').getByText(en('settingsAdvanced'),{exact:true})).toHaveCount(0);
- await page.locator('#sov-tab-advanced').click();
- await expect(page).toHaveURL(new RegExp(`tab=advanced`));
+ await expect(page.locator('#agp').getByText(en('settingsAdvanced'),{exact:true})).toHaveCount(0);
+ await page.getByRole('link',{name:en('agentsPlaceAdvancedOpen','Writer')}).click();
+ await expect(page).toHaveURL(new RegExp(`/agents/${writer}/settings\\?view=advanced$`));
  await expect(page.locator('#adv-q')).toBeVisible();
 });
 
-test('a Manager is offered no Advanced settings tab, its address opens Settings, and the route refuses them', async({page})=>{
+test('a Manager is offered no Advanced settings view, its address opens Settings, and the route refuses them', async({page})=>{
  await openAdvanced(page,'manager@example.com');
- await expect(page.locator('#sov-tab-settings')).toHaveAttribute('aria-selected','true');
- await expect(page.locator('#sov-tab-advanced')).toHaveCount(0);
+ await expect(page.locator('#agt-settings')).toHaveAttribute('aria-selected','true');
  await expect(page.locator('#adv-q')).toHaveCount(0);
+ await expect(page.getByRole('link',{name:/Every Engine setting of/})).toHaveCount(0);
  const answer=await page.request.get(`/api/agent-advanced-settings?company=${company}&agent=${writer}`);
  expect(answer.status()).toBe(403);
  expect(await answer.text()).not.toContain('made_up_for_1211');
@@ -287,7 +287,7 @@ test('an Administrator applies a setting just changed to every Agent, each Agent
  expect([leadConfig().display?.personality,writerConfig().display?.personality]).toEqual(['pirate','pirate']);
  expect((await leadRows('display.personality')).slice(before)).toEqual([{old:'warm',new:'pirate',actor:owner}]);
  // The main Agent's own tab reads its value from the Engine.
- await page.goto(`/c/rs-learning/settings?agent=${lead}&tab=advanced`);
+ await page.goto(`/c/rs-learning/agents/${lead}/settings?view=advanced`);
  await expect(row(page,'display.personality').locator('input')).toHaveValue('pirate',{timeout:30000});
  // One Agent's write is not kept: it is named, applying again is still offered, and the other Agent holds the new value.
  fake.settings.configWriteFail.add(co);

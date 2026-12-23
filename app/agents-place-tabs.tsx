@@ -3,14 +3,15 @@ import { useEffect, useRef, type KeyboardEvent as KeyEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { agentPageTabs, agentPageHref, agentPageTabLabels as labels, type AgentPageTab } from '@/lib/agent-page.mjs';
+import { agentPageTabs, agentPageHref, agentPageTabLabels as labels, legacyAgentAnchors, type AgentPageTab } from '@/lib/agent-page.mjs';
 import { holdLeave } from './settings-draft';
 
 
 // The nine tabs of an Agent's page (#3707; design-reference-layout: app/agents.js, .ag-tabs). Each is a link to its own
 // address, so a reload, a link or a test opens the same tab; the arrow keys, Home and End move between them and leave the
 // focus on the one chosen, as the design's tablist does. Leaving the Settings tab while its draft differs is held, as
-// every way out of a settings page is (app/settings-draft).
+// every way out of a settings page is (app/settings-draft). An old Settings address at #set-h-skills or #set-h-tools
+// opens the Learning or Tools tab (#4130).
 // The tab a key chose: the page is drawn again at the tab's address, so the focus is given back once it is there.
 let focusOn: string | null = null;
 
@@ -22,6 +23,28 @@ export function AgentPageTabs({ slug, agent, tab, name }: { slug: string, agent:
   const row = strip.current, open = row?.querySelector<HTMLElement>('[aria-selected="true"]'); if (!row || !open) return;
   row.scrollLeft += open.getBoundingClientRect().left + open.offsetWidth / 2 - row.getBoundingClientRect().left - row.clientWidth / 2;
  }, [tab]);
+ // An old address whose fragment named the Settings group now lands on the tab that holds that part (#4130), and a
+ // fragment of the page takes the focus and scrolls there once it is drawn, as Settings' frame gave one (#2063).
+ useEffect(() => {
+  let anchor = '';
+  try { anchor = decodeURIComponent(location.hash.slice(1)); } catch { return; }
+  const target = legacyAgentAnchors[anchor];
+  if (target && target !== tab) { location.replace(`${agentPageHref(slug, agent, target)}#${anchor}`); return; }
+  if (!anchor) return;
+  let watcher: MutationObserver | null = null;
+  const take = () => {
+   const element = document.getElementById(anchor);
+   if (!element) return false;
+   element.focus({ preventScroll: true });
+   element.scrollIntoView({ block: 'start' });
+   return true;
+  };
+  if (take()) return;
+  watcher = new MutationObserver(() => { if (take()) { watcher?.disconnect(); watcher = null; } });
+  watcher.observe(document.body, { childList: true, subtree: true });
+  const timer = setTimeout(() => { watcher?.disconnect(); watcher = null; }, 3000);
+  return () => { watcher?.disconnect(); clearTimeout(timer); };
+ }, [slug, agent, tab]);
  useEffect(() => { if (focusOn !== tab) return; focusOn = null; document.getElementById(`agt-${tab}`)?.focus(); }, [tab]);
  const move = (event: KeyEvent<HTMLAnchorElement>) => {
   const at = agentPageTabs.indexOf(tab), last = agentPageTabs.length - 1;

@@ -28,7 +28,7 @@ test('beside the chat the details start open, named for the Agent; the title pil
  await expect.element(details).toBeVisible();
  await expect.element(pill).toHaveAttribute('aria-expanded', 'true');
  expect(details.element().textContent).toContain('MonaMainMarketing\u00a0·\u00a0Idle');
- await expect.element(details.getByRole('link', { name: 'Settings for Mona' })).toHaveAttribute('href', '/c/rs-learning/settings?agent=ag-1');
+ await expect.element(details.getByRole('link', { name: 'Settings for Mona' })).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/settings');
  // Memory opens now that it shows the Agent's own notes (#350).
  await expect.element(details.getByRole('tab', { name: 'Memory', exact: true })).toHaveAttribute('aria-selected', 'false');
  await pill.click();
@@ -58,7 +58,7 @@ test('below 1024px the details start closed and open over the chat with the focu
 test('the gear is a link to the Agent\'s page in Settings, with no dialog to open', async () => {
  const screen = await chat(1440);
  const gear = panel(screen).getByRole('link', { name: 'Settings for Mona' });
- await expect.element(gear).toHaveAttribute('href', '/c/rs-learning/settings?agent=ag-1');
+ await expect.element(gear).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/settings');
  await expect.element(gear).not.toHaveAttribute('aria-haspopup');
 });
 

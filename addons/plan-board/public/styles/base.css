@@ -10,7 +10,8 @@ a { color: inherit; }
 a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
 .note, .role, .empty, .hint, .back { color: var(--pb-text-2); }
 .note, .role { margin: 0 0 var(--pb-space-md); }
-.back { display: inline-block; margin-block-end: var(--pb-space-sm); font-size: var(--pb-fs-sm); }
+/* the link back at a page's top; a pop-up's back button is its head's */
+a.back { display: inline-block; margin-block-end: var(--pb-space-sm); font-size: var(--pb-fs-sm); }
 .boards { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--pb-space-sm); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .boards a { display: block; padding: var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); text-decoration: none; font-weight: var(--pb-fw-medium); overflow-wrap: anywhere; }
 .boards a:hover { background: var(--pb-hover); }
@@ -34,6 +35,7 @@ button:hover { background: var(--pb-hover); }
 button.primary { background: var(--pb-primary); color: var(--pb-on-primary); border-color: transparent; font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-semibold); }
 button.primary:hover { background: var(--pb-primary-hover); }
 input, textarea { font: inherit; color: inherit; background: var(--pb-pane); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); padding: 6px var(--pb-space-sm); width: 100%; }
+input:is([type="checkbox"], [type="radio"]) { padding: 0; accent-color: var(--pb-primary); }
 textarea { resize: none; display: block; }
 .row { display: flex; align-items: center; gap: var(--pb-space-sm); margin-block-start: var(--pb-space-sm); }
 

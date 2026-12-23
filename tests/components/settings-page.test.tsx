@@ -1,9 +1,9 @@
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { Fragment, type ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 import { SettingsChrome } from '@/app/settings-page-chrome';
-import { BackLink, FocusReturn, SettingsFrame } from '@/app/settings-page-frame';
+import { SettingsFrame } from '@/app/settings-page-frame';
 import { AboutSection } from '@/app/settings-about';
 import { whatsNew } from './whats-new';
 import { i18n } from '@/lib/i18n.mjs';
@@ -93,46 +93,32 @@ test('Settings are a page: the main landmark named Settings fills the place the 
  await expect.poll(() => { const box = screen.getByRole('main', { name: 'Settings' }).element().getBoundingClientRect(); return [box.left, box.top, box.width, box.height]; }).toEqual([64, 84, 1376, 816]);
 });
 
-// An Agent's page as the server draws its focus targets: the Settings tab and "All agents".
-const agentFrame = (key = 0) => <Fragment key={key}><SettingsFrame label="Settings" initialFocus="sov-tab-settings">
- <BackLink className="link-btn sov-back" id="sov-back" slug="rs-learning" agent="ag-2">All agents</BackLink>
- <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>
-</SettingsFrame></Fragment>;
-const agentPage = () => render(agentFrame());
+// The Settings frame as the server draws a page's focus targets: its named element and the ways out.
+const settingsFrame = () => <SettingsFrame label="Settings" initialFocus="sov-skill-back">
+ <a className="link-btn sov-back" id="sov-skill-back" href="#learning">Learning</a>
+ <p>Settings</p>
+</SettingsFrame>;
 
-test('an Agent\'s page opens with the focus on its Settings tab', async () => {
- const screen = await agentPage();
- await expect.element(screen.getByRole('tab', { name: 'Settings' })).toHaveFocus();
+test('a Settings page opens with the focus on the element it names', async () => {
+ const screen = await render(settingsFrame());
+ await expect.element(screen.getByRole('link', { name: 'Learning' })).toHaveFocus();
 });
 
-// #2063: an address at a fragment of the page (the search box opens an Agent's Tools and skills group) keeps the
-// fragment's focus; the Settings tab is the page's fallback when the address has none.
-test('an address at a fragment keeps the fragment\'s focus over the page\'s Settings tab', async () => {
+// #2063: an address at a fragment of the page keeps the fragment's focus over the page's named element.
+test('an address at a fragment keeps the fragment\'s focus over the page\'s named element', async () => {
  const start = location.href;
  onTestFinished(() => history.replaceState(history.state, '', start));
- history.replaceState(history.state, '', '#set-h-tools');
- const screen = await render(<><SettingsFrame label="Settings" initialFocus="sov-tab-settings">
-  <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>
-  <h4 id="set-h-tools" tabIndex={-1}>Tools and skills</h4>
+ history.replaceState(history.state, '', '#out');
+ const screen = await render(<><SettingsFrame label="Settings" initialFocus="sov-skill-back">
+  <a className="link-btn sov-back" id="sov-skill-back" href="#learning">Learning</a>
+  <h4 id="out" tabIndex={-1}>A fragment</h4>
  </SettingsFrame></>);
- await expect.element(screen.getByRole('heading', { name: 'Tools and skills' })).toHaveFocus();
-});
-
-test('a row of the Agents list opens that Agent\'s page with the focus on its Settings tab, in the page already drawn', async () => {
- const list = <a href="#ag-2" id="sov-ag-ag-2">SEO</a>;
- const agent = <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>;
- const screen = await render(<><SettingsFrame label="Settings">{list}</SettingsFrame></>);
- const row = screen.getByRole('link', { name: 'SEO' });
- row.element().addEventListener('click', event => event.preventDefault());
- await row.click();
- await expect.element(row).toHaveFocus();
- await screen.rerender(<><SettingsFrame label="Settings" initialFocus="sov-tab-settings">{agent}</SettingsFrame></>);
- await expect.element(screen.getByRole('tab', { name: 'Settings' })).toHaveFocus();
+ await expect.element(screen.getByRole('heading', { name: 'A fragment' })).toHaveFocus();
 });
 
 // #3812: the reference's Settings page steps back inside on Escape and never leaves (app/r5-pages.js, P.escape).
 test('Escape never leaves the Settings page', async () => {
- const screen = await agentPage();
+ const screen = await render(settingsFrame());
  await userEvent.keyboard('{Escape}');
  await twoFrames();
  expect(push).not.toHaveBeenCalled();
@@ -141,26 +127,11 @@ test('Escape never leaves the Settings page', async () => {
 
 // #3812: with no draft a link out of Settings (the rail, the top bar) moves the page as it always does.
 test('with no draft a link out of the Settings page is followed as the link says', async () => {
- const screen = await render(<><a href="#out">Chats</a>{agentFrame()}</>);
+ const screen = await render(<><a href="#out">Chats</a>{settingsFrame()}</>);
  const start = location.href;
  onTestFinished(() => history.replaceState(history.state, '', start));
  (screen.getByRole('link', { name: 'Chats' }).element() as HTMLAnchorElement).click();
  await expect.poll(() => location.hash).toBe('#out');
-});
-
-test('"All agents" goes to the Agents list, where that Agent\'s row takes the focus once', async () => {
- const screen = await agentPage();
- const link = screen.getByRole('link', { name: 'All agents', exact: true });
- await expect.element(link).toHaveAttribute('href', '/c/rs-learning/settings?section=agents');
- link.element().addEventListener('click', event => event.preventDefault());
- await link.click();
- expect(sessionStorage.getItem('gw-return-focus')).toBe('sov-ag-ag-2');
- const list = await render(<div><a href="#1" id="sov-ag-ag-1">Lead</a><a href="#2" id="sov-ag-ag-2">SEO</a><FocusReturn/></div>);
- await expect.element(list.getByRole('link', { name: 'SEO' })).toHaveFocus();
- expect(sessionStorage.getItem('gw-return-focus')).toBeNull();
- (document.activeElement as HTMLElement).blur();
- await list.rerender(<div><a href="#1" id="sov-ag-ag-1">Lead</a><a href="#2" id="sov-ag-ag-2">SEO</a><FocusReturn key="again"/></div>);
- await expect.element(list.getByRole('link', { name: 'SEO' })).not.toHaveFocus();
 });
 
 // #616: About names the installed version, lists What's new from the shipped release notes,

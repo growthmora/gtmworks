@@ -255,11 +255,11 @@ test('an App, Routine, Agent setting and Member line open it, and a gone thing h
   ['“Nour”', `/c/rs-learning/settings?section=members#member-${member}`],
  ]);
  expect([...document.querySelectorAll<HTMLAnchorElement>('.lg-act a')].map(link => [link.textContent, link.getAttribute('href')]))
-  .toEqual([['Lead', `/c/rs-learning/settings?agent=${agent}&tab=advanced`]]);
+  .toEqual([['Lead', `/c/rs-learning/agents/${agent}/settings?view=advanced`]]);
  await screen.unmount();
  await render(view('viewer'));
  expect([...document.querySelectorAll('.lg-obj a')].map(link => link.getAttribute('href'))).toEqual([`/c/rs-learning/settings?section=members#member-${member}`]);
- expect([...document.querySelectorAll<HTMLAnchorElement>('.lg-act a')].map(link => link.getAttribute('href'))).toEqual([`/c/rs-learning/settings?agent=${agent}`]);
+ expect([...document.querySelectorAll<HTMLAnchorElement>('.lg-act a')].map(link => link.getAttribute('href'))).toEqual([`/c/rs-learning/agents/${agent}/settings`]);
 });
 
 // #3370: an automatic line says what happened and whether the reader must act, in the words of the language it draws in;

@@ -7,7 +7,7 @@ import { saved } from './changes.js';
 import { day } from './activity-words.js';
 import { shown } from './filter.js';
 import { held } from './state.js';
-import { scrollNearEdges, whenHeld } from './touch-drag.js';
+import { carriedCopy, scrollNearEdges, whenHeld } from './touch-drag.js';
 import { focusNext, viewBar, viewBarButton, viewClose, viewIcon, viewSelect, viewStep } from './views.js';
 
 // The Calendar view (#1387, spec #1365 story 70; Trello's look from spec #2350): the board's Plan cards the filter shows
@@ -119,12 +119,7 @@ function carryToDay(event, card, chip, touch, seen) {
     if (moved.pointerId !== event.pointerId) return;
     if (!ghost) {
       if ((!touch && Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) || !chip.isConnected) return;
-      const box = chip.getBoundingClientRect();
-      ghost = chip.cloneNode(true);
-      ghost.removeAttribute('data-key');
-      ghost.classList.add('ghost');
-      ghost.style.width = `${box.width}px`;
-      document.body.append(ghost);
+      ghost = carriedCopy(chip);
       chip.classList.add('is-drag-src');
       document.body.classList.add('dragging');
       held.dragging = true;
@@ -194,7 +189,11 @@ function drawComposer(key) {
     else if (event.key === 'Escape') { event.preventDefault(); close(); }
   });
   // Opened by its day's button, the composer takes the keyboard; drawn again for anyone's change, it keeps it where it is.
-  if (held.calendar.focusComposer) { held.calendar.focusComposer = false; queueMicrotask(() => name.focus()); }
+  if (held.calendar.focusComposer) {
+    held.calendar.focusComposer = false; queueMicrotask(() => name.focus());
+    // The whole of it is seen: a day at the foot of the view showed its field alone, its Add card below the fold.
+    requestAnimationFrame(() => name.form?.scrollIntoView({ block: 'nearest' }));
+  }
   return el('form', { class: 'day-composer', onsubmit: event => { event.preventDefault(); add(); } }, name, lists,
     el('div', { class: 'row' }, el('button', { type: 'submit', class: 'primary', 'data-key': `add-button-${key}`, text: t('addCardButton') }),
       el('button', { type: 'button', class: 'day-composer-close', 'aria-label': t('cancel'), title: t('cancel'), onclick: close }, viewIcon('close'))));
