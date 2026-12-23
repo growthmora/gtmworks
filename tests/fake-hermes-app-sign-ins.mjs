@@ -1,0 +1,33 @@
+// The fake Engine's shared App sign-ins (#4449), as gtmworks's plugin keeps them (gtmworks-plugin/app_sign_ins.py): one
+// sign-in of an App for the profiles picked. `settings.appTokens` holds `<profile>:<App>` for a profile whose sign-in works,
+// as the Engine's own files say it; `settings.appSharers` the profiles that share each App's one sign-in, one that waits for
+// it included.
+/** @param {any} settings @param {string} app */
+const sharers=(settings,app)=>{ if(!settings.appSharers.has(app)) settings.appSharers.set(app,new Set()); return settings.appSharers.get(app); };
+/** @param {any} settings @param {string} app */
+const holding=(settings,app)=>[...settings.profiles].filter(([name,home])=>settings.appTokens.has(`${name}:${app}`)&&home.config?.mcp_servers?.[app]&&home.config.mcp_servers[app].enabled!==false).map(([name])=>name);
+/** @param {any} settings */
+export const pruneSharers=settings=>{ for(const names of settings.appSharers.values()) for(const name of [...names]) if(!settings.profiles.has(name)) names.delete(name); };
+
+/** A management call for shared sign-ins, answered; false when it is none. @param {any} settings @param {{url:URL,method:string|undefined,body:any,send:(status:number,body:any)=>void}} call */
+export function answerAppSignIns(settings,{url,method,body,send}) {
+ const step=url.pathname.match(/^\/api\/plugins\/gtmworks\/app-sign-ins\/(join|share|leave|prune)$/)?.[1];
+ if(!step||method!=='POST') return false;
+ if(step==='prune') { pruneSharers(settings); send(200,{ok:true}); return true; }
+ const app=body?.app, profiles=body?.profiles;
+ if(typeof app!=='string'||!/^[a-z][a-z0-9_-]{0,63}$/.test(app)||!Array.isArray(profiles)||!profiles.length||!profiles.every(name=>/^(co|ag)-[0-9a-f]{32}$/.test(name))) { send(422,{detail:'app'}); return true; }
+ if(settings.appSignInFail.has(step)) { send(500,{detail:'Internal Server Error'}); return true; }
+ const names=sharers(settings,app); const token=(/** @type {string} */ name)=>`${name}:${app}`;
+ if(step==='leave') {
+  for(const name of profiles) { names.delete(name); settings.appTokens.delete(token(name)); }
+  send(200,{ok:true,profiles}); return true;
+ }
+ if(!profiles.every(name=>{ const entry=settings.profiles.get(name)?.config?.mcp_servers?.[app]; return entry&&entry.enabled!==false; })) { send(422,{detail:'the App is not on in the profile'}); return true; }
+ const having=holding(settings,app);
+ if(step==='join') { for(const name of profiles) names.add(name); if(having.length&&![...names].some(name=>having.includes(name))) names.add(having[0]); }
+ else if(having.includes(profiles[0])) for(const name of having) names.add(name);
+ const shared=step==='join'?having.length>0:having.includes(profiles[0]);
+ if(shared) for(const name of names) settings.appTokens.add(token(name));
+ send(200,{ok:true,shared,profiles:step==='join'?profiles:[...names]});
+ return true;
+}

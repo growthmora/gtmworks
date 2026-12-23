@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { answerAppSignIns } from './fake-hermes-app-sign-ins.mjs';
 import { answerWebhooks, webhookListener } from './fake-hermes-webhooks.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { servedEnvs } from '../lib/served-models.mjs';
@@ -1030,7 +1031,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   catalog:['klaviyo','canva','notion','airtable','webflow','wordpress-com','amplitude','mixpanel','attio','close','calendly','figma','gamma','intercom'],
   catalogAuth:/** @type {Record<string,'oauth'|'none'>} */({}),catalogEnv:/** @type {Record<string,{name:string,prompt:string,required:boolean}[]>} */({}),
   serverTokens:/** @type {Map<string,string>} */(new Map()),
-  appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),approveApps:true,
+  appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),appSharers:/** @type {Map<string,Set<string>>} */(new Map()),appSignInFail:/** @type {Set<string>} */(new Set()),approveApps:true,
   // #1363: `appTestPause` holds every server test, as the Engine's probe takes time: that many ms, or until a promise it
   // is settles. The Engine probes on one event loop and one probe ending cancels another under way, so a test begun while
   // another is held fails with it (500), and `appTestsAtOnce` is the most tests it held at once.
@@ -2572,6 +2573,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     settings.serverRestarts.set(named,[...(settings.serverRestarts.get(named)??[]),{server:body.server,entry:entry?JSON.parse(JSON.stringify(entry)):null}]);
     return send(response,200,{ok:true,server:body.server,asked:Date.now()/1000});
    }
+   if(url.pathname.startsWith('/api/plugins/gtmworks/app-sign-ins/')&&!pluginLoaded(settings,'default')) return send(response,404,{detail:'Plugin not found'});
+   if(answerAppSignIns(settings,{url,method:request.method,body,send:(status,answer)=>send(response,status,answer)})) return;
    // #1133: the plugin's relay route, as the plugin serves it (lib/engine/gtmworks-plugin/dashboard/plugin_api.py): the
    // person's answer goes to the flow waiting in the gateway's loopback receiver, which checks the state itself and saves
    // the App's token. Only `found` and the receiver's status leave it.
