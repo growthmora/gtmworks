@@ -1,0 +1,8 @@
+{
+ "issue": 4199,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Numbers shows your leads, sales and what each one cost",
+  "body": "Numbers reads leads, sales and revenue from your connected Odoo app, beside the ad spend, and works out the cost per sale and per lead; an Administrator sets what counts as a sale, and Administrators and Managers see it."
+ }
+}

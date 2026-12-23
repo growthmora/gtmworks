@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 // call is docs/engine-probes/app-read.md.
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
 const script=String.raw`
-import contextlib, datetime, importlib.util, json, os, pathlib, sqlite3, sys, threading, time, types
+import asyncio, contextlib, datetime, importlib, json, os, pathlib, sqlite3, sys, threading, time, types
 
 root = pathlib.Path(sys.argv[2])
 home = {'value': None}
@@ -24,9 +24,10 @@ def plugin_db(name):
 storage.plugin_db = plugin_db
 sys.modules['plugins'] = types.ModuleType('plugins')
 sys.modules['plugins.plugin_storage'] = storage
-spec = importlib.util.spec_from_file_location('ad_spend', pathlib.Path(sys.argv[1]) / 'ad_spend.py')
-ads = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ads)
+package = types.ModuleType('gtmworks_plugin')
+package.__path__ = [sys.argv[1]]
+sys.modules['gtmworks_plugin'] = package
+ads = importlib.import_module('gtmworks_plugin.ad_spend')
 
 @contextlib.contextmanager
 def scope(profile):
@@ -71,7 +72,7 @@ def company(main, apps, holders=None, seconds=50.0):
     def call(server, tool, arguments, timeout):
         return apps[home['value']](server, tool, arguments, timeout)
     return ads.Company(main, list(apps) if holders is None else holders, scope, call, clock=lambda: now['at'],
-                       today=lambda: datetime.date(2026, 12, 23), until=time.monotonic() + seconds)
+                       now=lambda: datetime.datetime(2026, 12, 23, 9), seconds=seconds)
 out = {}
 A, B = 'co-' + 'a' * 32, 'co-' + 'b' * 32
 
@@ -83,11 +84,11 @@ out['refused'] = []
 for server, tool in [('meta-ads', 'ads_activate_entity'), ('meta-ads', 'ads_update_entity'), ('meta-ads', 'ads_create_campaign'),
                      ('meta-ads', 'ads_get_creatives'), ('meta-ads', ''), ('odoo', 'ads_get_ad_accounts')]:
     try:
-        ads.read_tool(reaching, server, tool, {})
-    except ads.Refused:
+        ads.app_read.read_tool(reaching, server, tool, {})
+    except ads.app_read.Refused:
         out['refused'].append(tool)
 out['reached'] = list(reached)
-ads.read_tool(reaching, 'meta-ads', 'ads_get_ad_accounts', {})
+ads.app_read.read_tool(reaching, 'meta-ads', 'ads_get_ad_accounts', {})
 out['allowed'] = reached
 
 # No app, then none picked: no spend is read.
@@ -117,7 +118,7 @@ now['at'] += 60
 out['again'] = [company(A, {A: app}).spend(7, False) == first, len(app.calls)]
 fresh = company(A, {A: app}).spend(7, True)
 out['fresh'] = [fresh['current']['at'] - first['current']['at'], len(app.calls)]
-now['at'] += ads.KEPT_FOR + 1
+now['at'] += ads.app_read.KEPT_FOR + 1
 company(A, {A: app}).spend(7, False)
 out['later'] = len(app.calls)
 
@@ -195,18 +196,19 @@ out['taken_off'] = [both().pick(['1']), both().spend(7, False)['current']['spend
 # The App turned off for the Agent whose sign-in made a reading, on still for another that cannot see the account.
 G = 'co-' + 'e' * 32
 sees, blind = Meta([account(1)], {('1', now7): ('10', 'EGP')}), Meta([account(2)])
-company(G, {'ag-1': sees, 'ag-2': blind}).pick(['1'])
-company(G, {'ag-1': sees, 'ag-2': blind}).spend(7, False)
-out['turned_off'] = company(G, {'ag-1': sees, 'ag-2': blind}, holders=['ag-2']).spend(7, False)['current']['state']
+pair = lambda **more: company(G, {'ag-1': sees, 'ag-2': blind}, **more)
+pair().pick(['1'])
+pair().spend(7, False)
+out['turned_off'] = pair(holders=['ag-2']).spend(7, False)['current']['state']
 
 # A save whose time ran out, waiting for a worker or on the App, changes nothing: its caller was told it was not saved.
-late = company(G, {'ag-1': sees, 'ag-2': blind})
+late = pair()
 def ends(tool, arguments):
     late.until = 0
 blind.change = ends
-out['late_save'] = [company(G, {'ag-1': sees, 'ag-2': blind}, seconds=0).pick([]), late.pick(['2']), None]
+out['late_save'] = [pair(seconds=0).pick([]), late.pick(['2'])]
 blind.change = None
-out['late_save'][2] = company(G, {'ag-1': sees, 'ag-2': blind}).accounts()['picked']
+out['late_save'].append(pair().accounts()['picked'])
 
 # A read that ran out of time goes on from what it kept.
 D = 'co-' + 'd' * 32
@@ -222,13 +224,13 @@ out['goes_on'] = [company(D, {D: many}).spend(7, False)['current']['spend'], len
 
 # Two people at once ask the app once.
 slow = threading.Event(); app.calls.clear()
-now['at'] += ads.KEPT_FOR + 1
+now['at'] += ads.app_read.KEPT_FOR + 1
 def hold(tool, arguments):
     slow.wait(0.05)
 app.change = hold
 got = []
 lock = threading.local()
-threads = [threading.Thread(target=lambda: got.append(ads.Company(A, [A], fixed, lambda s, t, a, x: app(s, t, a, x), clock=lambda: now['at'], today=lambda: datetime.date(2026, 12, 23), until=time.monotonic() + 50).spend(7, False))) for _ in range(2)]
+threads = [threading.Thread(target=lambda: got.append(ads.Company(A, [A], fixed, lambda s, t, a, x: app(s, t, a, x), clock=lambda: now['at'], now=lambda: datetime.datetime(2026, 12, 23, 9)).spend(7, False))) for _ in range(2)]
 @contextlib.contextmanager
 def fixed(profile):
     yield
@@ -252,43 +254,39 @@ for act, body in [('spend', {}), ('spend', {'company': A, 'profiles': [], 'days'
 out['made'] = list(made)
 out['routed'] = ads.answer({'company': A, 'profiles': [A, 'ag-1'], 'days': 7}, 'spend', company_of)['state']
 
-# The routes as the gateway is given them: its own key check first, and the work on threads of the plugin's own.
-import asyncio, importlib
-package = types.ModuleType('gp'); package.__path__ = [sys.argv[1]]; sys.modules['gp'] = package
-web = types.ModuleType('aiohttp.web'); web.json_response = lambda body, status=200: [status, body]
-sys.modules['aiohttp'] = types.ModuleType('aiohttp'); sys.modules['aiohttp'].web = web; sys.modules['aiohttp.web'] = web
-module = importlib.import_module('gp.ad_spend')
+# The routes as the gateway is given them (app_read.py serve): its own key check first, then the work on threads of the App's
+# own, its time counted from when the request arrived.
+def stand_in(name, **has):
+    module = types.ModuleType(name); vars(module).update(has); sys.modules[name] = module
+    return module
+web = stand_in('aiohttp.web', json_response=lambda body, status=200: [status, body])
+stand_in('aiohttp', web=web)
+stand_in('gateway'); stand_in('gateway.run', _profile_runtime_scope=None)
+stand_in('hermes_cli'); stand_in('hermes_cli.profiles', get_profile_dir=lambda name: '/')
+importlib.import_module('gtmworks_plugin.apps').held = lambda home: []
 factories, routes, ran = [], {}, []
 class Ctx:
     call_mcp = None
-    def register_platform_handler(self, platform, factory): factories.append([platform, factory])
-module.register(Ctx())
+    def register_platform_handler(self, platform, factory): factories.append(factory)
 class Router:
     def add_post(self, path, handler): routes[path] = handler
 class Adapter:
     def _check_auth(self, request): return None if request.key else [401, None]
-budget = {}
-module.Company = lambda *args, until, **kwargs: budget.update(until=until)
-gateway = types.ModuleType('gateway.run'); gateway._profile_runtime_scope = None
-profiles = types.ModuleType('hermes_cli.profiles'); profiles.get_profile_dir = lambda name: '/'
-apps = types.ModuleType('gp.apps'); apps.held = lambda home: []
-sys.modules.update({'gateway': types.ModuleType('gateway'), 'gateway.run': gateway, 'hermes_cli': types.ModuleType('hermes_cli'), 'hermes_cli.profiles': profiles})
-importlib.import_module('gp.apps').held = apps.held
+class Kept:
+    APP = 'meta-ads'
+    def __init__(self, *args, seconds): self.seconds = seconds
 def answered(body, act, company_of):
-    if body == 'slow':
-        started = time.monotonic(); time.sleep(0.2); company_of('a', ['a'])
-        out['from_arrival'] = budget['until'] - started <= module.SECONDS
-        return {}
     ran.append([act, threading.current_thread().name.rsplit('_', 1)[0]])
     if body == 'bad': raise ValueError('days')
+    if body == 'slow':
+        time.sleep(0.2); out['from_arrival'] = company_of('a', ['a']).seconds <= ads.app_read.SECONDS - 0.2
     return {'state': 'pick'}
-module.answer = answered
-factories[0][1](types.SimpleNamespace(router=Router()), Adapter())
+ads.app_read.serve(Ctx(), Kept, ads.ROUTES, answered)
+factories[0](types.SimpleNamespace(router=Router()), Adapter())
 class Asked:
     def __init__(self, key, body): self.key, self.body = key, body
     async def json(self): return self.body
-out['routes'] = [factories[0][0], sorted(routes), [asyncio.run(routes['/gtmworks/ad-spend'](Asked(*one))) for one in ((False, {}), (True, {}), (True, 'bad'))], ran]
-asyncio.run(routes['/gtmworks/ad-spend'](Asked(True, 'slow')))
+out['routes'] = [sorted(routes), [asyncio.run(routes['/gtmworks/ad-spend'](Asked(*one))) for one in ((False, {}), (True, {}), (True, 'bad'), (True, 'slow'))], ran]
 print(json.dumps(out))
 `;
 const folder=mkdtempSync(join(tmpdir(),'ad-spend-'));
@@ -379,8 +377,9 @@ test('a reading is not given again once the App is off for the Agent whose sign-
 });
 
 test('the routes check the Engine\'s key first and work on threads of their own, never the gateway\'s',()=>{
- assert.deepEqual(said().routes,['api_server',['/gtmworks/ad-accounts','/gtmworks/ad-accounts/pick','/gtmworks/ad-spend'],
-  [[401,null],[200,{state:'pick'}],[422,{detail:'days'}]],[['spend','gtmworks-ad-spend'],['spend','gtmworks-ad-spend']]]);
+ const own=['spend','gtmworks-meta-ads'];
+ assert.deepEqual(said().routes,[['/gtmworks/ad-accounts','/gtmworks/ad-accounts/pick','/gtmworks/ad-spend'],
+  [[401,null],[200,{state:'pick'}],[422,{detail:'days'}],[200,{state:'pick'}]],[own,own,own]]);
 });
 
 test('a request\'s time runs from its arrival, and a save whose time is over changes nothing',()=>{
