@@ -14,6 +14,7 @@ import { useReplyWait } from '@/lib/waits';
 import { isAside, isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
 import { keepsEnd, type Asked, type Seen } from '@/lib/conversation-moves';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer } from '@/app/conversation-composer';
+import { steerSender } from './steer-send';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';
 import { retryNotCancelled } from '@/app/conversation/notes';
 import { ConversationTurns } from '@/app/conversation/turns';
@@ -81,8 +82,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const [handedHere]=useState(()=>sentHere(conversation.id));
  // A steer the Engine runs as the next Turn (#1499) is drawn as a message sent, kept under that Turn, which is named by
  // the steer; one let go with a stopped Turn goes back into the box, so the words are not lost. Each once.
- const steerKey=useRef<{text:string,turn:string,key:string}|null>(null);
- const steersMoved=useRef(new Set<string>());
+ const [steerSend]=useState(steerSender); const steersMoved=useRef(new Set<string>());
  const steerMoved=(steer:MovedSteer)=>{
   // Refused after its Turn's end carried it on (#1837, #1847): the Turn it named never begins, so the message drawn for it
   // goes, on every page that drew it: from the list as it is now, as it may have been drawn in this same moment (#1855).
@@ -355,21 +355,9 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    ...(run.working&&run.view&&!run.view.background&&!run.retry?{steer:async(text:string,named?:string)=>{
     // eslint-disable-next-line react-hooks/memo-dependencies -- the Steer is rebuilt on the page's own signals, listed below
     run.steerAsking();
-    // One key for the same words into the same Turn until an answer comes (#4235): asked again after a lost answer, by this page
-    // or by the person's own press, the server answers with the steer it already took.
-    const held=steerKey.current; const sendKey=named??(held?.text===text&&held.turn===followed?held.key:crypto.randomUUID());
-    if(!named) steerKey.current={text,turn:followed,key:sendKey};
-    let said:Awaited<ReturnType<typeof postMessageAnswer>>;
-    for(let tries=0;;tries++) {
-     said=await postMessageAnswer({company,conversation:conversation.id,run:followed,intent:'steer',text,sendKey});
-     if(!said.lost||tries>=2) break;
-     await new Promise(resolve=>setTimeout(resolve,1000*2**tries));
-    }
-    const {answer}=said; const failure=said.lost?'steerMaybeSent':said.failure;
-    if(!said.lost&&!named) steerKey.current=null;
+    const {failure,answer}=await steerSend({company,conversation:conversation.id,run:followed,text},named);
     // Let go by a Stop before this answer came (#1847): its words go back into the box once it is free.
-    const steered=(answer as {steered?:unknown}|null)?.steered;
-    const back=run.steerSent(typeof steered==='string'?steered:null);
+    const steered=(answer as {steered?:unknown}|null)?.steered; const back=run.steerSent(typeof steered==='string'?steered:null);
     if(back!==null&&writer&&!steersMoved.current.has(steered as string)) { steersMoved.current.add(steered as string); suggest(back,true); }
     return failure;
    }}:{}),
