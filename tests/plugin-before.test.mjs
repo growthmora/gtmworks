@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 import { example, judge, pluginRoutes, withoutRoute } from '../scripts/plugin-before.mjs';
-import { saysOlder, steps } from '../scripts/plugin-walk.mjs';
+import { partPaths, saysOlder, steps } from '../scripts/plugin-walk.mjs';
+import { readPath } from '../lib/engine/read-paths.mjs';
 
 // #4491: the check that runs the app with the plugin of the main build before a change (scripts/plugin-before.mjs). The
 // walk itself runs on the pinned Engine, in CI's `plugin-before` job; here is what it judges, what it must cover, and what a
@@ -35,6 +36,15 @@ test('every route of the plugin is taken by a step of the walk, and the controll
  assert.ok(routes.length>40&&routes.includes('POST /gtmworks/work-faults'));
  assert.deepEqual(routes.filter(route=>!taken.has(route)),[],'add a step for it to scripts/plugin-walk.mjs');
  assert.ok(steps[example.step].routes.includes(example.route));
+});
+
+// #4585: a read that takes more than a profile was asked with `since=NaN`, seen only on the pull requests after its own.
+test('the walk asks for each kind of read a Settings part does with all it takes, and refuses by name one it does not know',()=>{
+ const paths=partPaths(readPath,'ag-1');
+ assert.deepEqual(Object.keys(readPath).filter(name=>!(name in paths)),['skillContent']);
+ assert.equal(paths.routineWeek,'/api/plugins/gtmworks/routine-week?profile=ag-1&since=0');
+ assert.throws(()=>partPaths({...readPath,later:(/** @type {string} */ profile,/** @type {number} */ since)=>`/api/later?profile=${profile}&since=${Math.floor(since)}`},'ag-1'),/later.*since=NaN.*scripts\/plugin-walk\.mjs/);
+ assert.throws(()=>partPaths({named:(/** @type {string} */ profile,/** @type {string} */ name)=>`/api/named?profile=${profile}&name=${name}`},'ag-1'),/named.*name=undefined/);
 });
 
 test('the plugin without a route is the plugin but for that route',t=>{
