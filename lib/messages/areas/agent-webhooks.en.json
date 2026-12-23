@@ -36,5 +36,6 @@
   "webhooksLost": "No answer came, so this may be done: check the list. If you never saw a new webhook’s secret, delete it and make another.",
   "webhooksFailed": "The Engine did not answer. Try again.",
   "webhooksDeleteAsk": "Delete “{0}”? Calls to its address are refused now.",
-  "webhooksDeleteGo": "Delete webhook"
+  "webhooksDeleteGo": "Delete webhook",
+  "webhooksAny": "any event"
 }

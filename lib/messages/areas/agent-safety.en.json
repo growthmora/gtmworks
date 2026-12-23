@@ -18,7 +18,7 @@
   "safetyNeverRunNone": "None.",
   "safetyNeverRunAdd": "Command or pattern",
   "safetyNeverRunPlaceholder": "A command or pattern, e.g. git push --force*",
-  "safetyNeverRunBad": "Up to 200 characters, and not listed yet.",
+  "safetyNeverRunBad": "A command or pattern of up to 200 characters, not listed yet.",
   "safetyRemove": "Remove {0}",
   "safetyRoutine": "A Routine’s risky step with nobody there",
   "safetyRoutineDeny": "Refuse it; find another way",
@@ -41,5 +41,6 @@
   "safetyAdminOnly": "Only an Administrator changes this.",
   "safetyShared": "Shares a profile with another Agent, so this can’t change until it has its own.",
   "safetySaved": "Saved {1} for {0}. Applies from its next step.",
-  "safetyFailed": "That change was not saved. Try again."
+  "safetyFailed": "That change was not saved. Try again.",
+  "safetyModeSmartD": "A second model lets clear steps run."
 }

@@ -61,7 +61,7 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   // Tools names what is held for every Agent, with the decision that holds it.
   await tablist.getByRole('tab',{name:'Tools'}).click();
   const tools=page.getByRole('tabpanel',{name:'Tools'});
-  await expect(tools.getByText('Browser toolset: off. The Agent’s screen instead.')).toBeVisible();
+  await expect(tools.getByText('Browser toolset: off. Agents use their screen instead.')).toBeVisible();
   await expect(tools.getByText('Per-app tool filters: off. Every App gives all its tools.')).toBeVisible();
   // Log opens the activity log filtered to the Agent.
   await tablist.getByRole('tab',{name:'Log'}).click();

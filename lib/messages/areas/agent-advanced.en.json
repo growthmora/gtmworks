@@ -16,5 +16,6 @@
   "advancedShared": "Shares a profile with another Agent, so this can’t change yet.",
   "advancedError": "Couldn’t save that setting. Try again.",
   "advancedApplyEvery": "Apply to every Agent",
-  "advancedAppliedEvery": "{0} is now {1} for every Agent."
+  "advancedAppliedEvery": "{0} is now {1} for every Agent.",
+  "advancedHeld": "Held"
 }

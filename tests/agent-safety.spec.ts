@@ -73,7 +73,7 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
  await command.fill('rm -rf /'); await command.press('Enter');
  await expect.poll(()=>configOf(profile).approvals?.deny).toEqual(['git push --force*','rm -rf /']);
  await command.fill('rm -rf /'); await never.getByRole('button',{name:'Add'}).click();
- await expect(never.getByRole('alert')).toHaveText('Up to 200 characters, and not listed yet.');
+ await expect(never.getByRole('alert')).toHaveText('A command or pattern of up to 200 characters, not listed yet.');
  await expect(command).toHaveAttribute('aria-invalid','true');
  await never.getByRole('button',{name:'Remove rm -rf /'}).click();
  await expect.poll(()=>configOf(profile).approvals?.deny).toEqual(['git push --force*']);

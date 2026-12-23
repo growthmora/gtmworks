@@ -20,7 +20,7 @@
   "screenSleepNote": "Sleeps after 30 idle minutes, and wakes up when {0} has work.",
   "screenTake": "Take control",
   "screenTakeAsk": "Take control from {0}?",
-  "screenTakeBody": "It holds still while you use its mouse and keyboard. Closing the screen gives control back.",
+  "screenTakeBody": "It holds still while you use its mouse and keyboard. Closing the screen gives control back, and next time you’re asked again.",
   "screenAllow": "Allow for this session",
   "screenYouHaveControl": "You have control",
   "screenFootControl": "{0} holds still until you’re done. What you do is done in your name.",

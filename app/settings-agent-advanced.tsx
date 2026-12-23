@@ -124,7 +124,7 @@ export function AdvancedSettingsPart({company,agent,asked}:{company:string,agent
       {setting.description&&<span className="panel-row__d adv-desc" dir="ltr">{setting.description}</span>}
       {setting.choices&&<details className="adv-choices"><summary>{t('advancedChoices')} <span className="num">{setting.choices.length}</span></summary>
        <span className="panel-row__d" dir="ltr">{setting.choices.map(choice=>choice||'—').join(', ')}</span></details>}
-      {setting.held&&<span className="panel-row__d adv-held"><SettingsIcon name="shield"/><span>{t(setting.held)}</span></span>}
+      {setting.held&&<span className="panel-row__d adv-held"><SettingsIcon name="shield"/><span>{t('advancedHeld')}: {t(setting.held)}</span></span>}
       {setting.shape&&<span className="panel-row__d adv-shape">{t('advancedNotEditable')}</span>}
      </span>
      {setting.editable?<AdvancedValue company={company} agent={agent} setting={setting} readAt={read.readAt}/>

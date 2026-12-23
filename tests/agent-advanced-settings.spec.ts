@@ -94,7 +94,7 @@ test('an Administrator reads every setting the Engine publishes, the frame first
  await expect(row(page,'auxiliary.vision.api_key')).toHaveCount(0);
  expect(await page.content()).not.toContain('sk-playwright-never-drawn-1211');
  // A held key says why; a list says gtmworks cannot edit it yet.
- await expect(row(page,'bot_desktop.auto_start').locator('.adv-held')).toHaveText(en('heldScreen'));
+ await expect(row(page,'bot_desktop.auto_start').locator('.adv-held')).toHaveText(`${en('advancedHeld')}: ${en('heldScreen')}`);
  await expect(row(page,'fallback_providers').locator('.adv-shape')).toHaveText(en('advancedNotEditable'));
  await expect(row(page,'fallback_providers').locator('.adv-val')).toHaveText('["openrouter"]');
  // Nothing was written to any profile's settings.

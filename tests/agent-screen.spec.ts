@@ -229,7 +229,7 @@ test('a Member takes control of the Screen for this session, works it with their
 
  // Take control asks first, with the keyboard on "Allow for this session"; Cancel goes back to watching.
  await take.click();
- await expect(view.locator('.vw-mode')).toHaveText('Take control from Ads?It holds still while you use its mouse and keyboard. Closing the screen gives control back.');
+ await expect(view.locator('.vw-mode')).toHaveText('Take control from Ads?It holds still while you use its mouse and keyboard. Closing the screen gives control back, and next time you’re asked again.');
  const allow=view.getByRole('button',{name:'Allow for this session'});
  await expect(allow).toBeFocused();
  await view.getByRole('button',{name:'Cancel'}).click();

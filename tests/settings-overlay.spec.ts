@@ -283,7 +283,7 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
   await expect(overlay.locator('#set-make-main, #danger-delete')).toHaveCount(0);
   await overlay.locator('#set-g-advanced').click();
   await expect(overlay.locator('#danger-delete')).toHaveCount(0);
-  await expect(overlay.getByText('The main agent can’t be removed.',{exact:true})).toBeVisible();
+  await expect(overlay.getByText('The main agent is the company’s own agent. It can’t be removed.',{exact:true})).toBeVisible();
   // The database refuses it too, and the Company's own Agent stays main.
   const refused=await page.request.post('/api/hermes-agents',{data:{company,agent:lead}});
   expect(refused.status()).toBe(409); expect((await refused.json()).error).toBe('hermesMainAgent');

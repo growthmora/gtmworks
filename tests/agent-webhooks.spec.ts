@@ -53,14 +53,14 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
  const address = (await made.locator('code').first().textContent())!.trim();
  expect(new URL(address).pathname).toBe(`/api/agent-events/${lead}/new-lead`);
  await expect(made).toContainText('Shown once. Put it in the sender’s settings.');
- await expect(made).toContainText('X-Webhook-Signature-V2, the hex HMAC-SHA256 of that time, a dot and the body');
+ await expect(made).toContainText('X-Webhook-Signature-V2: the hex HMAC-SHA256 of that time, a dot and the body');
  expect(held()).toMatchObject({ events: ['form.submitted'], prompt: 'A new lead arrived: {name}. Sum it up.', deliver: 'log', enabled: true });
  await made.getByRole('button', { name: 'Done' }).click();
  await expect(made).toHaveCount(0);
  await expect(page.getByText(secret)).toHaveCount(0);
 
  const row = rowOf(page, 'new-lead');
- await expect(row).toContainText('On');
+ await expect(row.locator('.badge')).toHaveCount(0);
  await expect(row).toContainText(address);
  await expect(row).toContainText('form.submitted');
  await expect(row).toContainText('A new lead arrived: {name}. Sum it up.');
@@ -80,11 +80,11 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
  expect(fake.settings.events.map(event => [event.id, JSON.parse(event.body).name])).toEqual([['lead-1', 'Mona']]);
 
  await row.getByRole('button', { name: 'Turn off' }).click();
- await expect(rowOf(page, 'new-lead')).toContainText('Off');
+ await expect(rowOf(page, 'new-lead').locator('.badge')).toHaveText('Off');
  expect(held()?.enabled).toBe(false);
  expect(await post('lead-2'), 'a webhook switched off').toBe(401);
  await rowOf(page, 'new-lead').getByRole('button', { name: 'Turn on' }).click();
- await expect(rowOf(page, 'new-lead')).toContainText('On');
+ await expect(rowOf(page, 'new-lead').locator('.badge')).toHaveCount(0);
  expect(held()?.enabled).toBe(true);
 
  await rowOf(page, 'new-lead').getByRole('button', { name: 'Delete', exact: true }).click();

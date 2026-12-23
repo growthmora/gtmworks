@@ -78,7 +78,7 @@ function Safety({company,agent,name,settings,readAt,owner,own}:{company:string,a
    <div className="ag-choices" role="radiogroup" aria-label={t('safetyMode')} aria-busy={mode.saving||undefined}>
     {modes.map(([value,words])=><button key={value} type="button" role="radio" id={`sa-mode-${value}`} className={`ag-choice${value==='off'?' is-risk':''}`}
      aria-checked={mode.value===value} disabled={!canChange} onClick={()=>chooseMode(value)}>
-     <span className="ag-choice__t">{t(words)}</span>{value==='off'&&<span className="ag-choice__d">{t('safetyModeOffD')}</span>}</button>)}
+     <span className="ag-choice__t">{t(words)}</span>{value!=='manual'&&<span className="ag-choice__d">{t(`${words}D`)}</span>}</button>)}
    </div>
    {confirmOff&&<div className="panel-card danger-confirm" role="alertdialog" aria-labelledby="sa-off-q">
     <p id="sa-off-q">{t('safetyModeOffConfirm',name)}</p>

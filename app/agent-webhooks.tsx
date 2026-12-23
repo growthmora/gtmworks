@@ -72,7 +72,7 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
     {read.items.length?<ul className="ag-lines" aria-label={t('webhooksTitle')}>{read.items.map(hook=><li key={hook.name} className="panel-row" id={`ag-wh-${hook.name}`}>
      <span className="panel-row__text"><span className="panel-row__t"><bdi>{hook.name}</bdi>{!hook.enabled&&<> <span className="badge">{t('webhooksOffRow')}</span></>}</span>
       <span className="panel-row__d"><code dir="ltr">{hook.url}</code></span>
-      <span className="panel-row__d">{[hook.events.join(', '),hook.prompt].filter(Boolean).join(' · ')}</span></span>
+      <span className="panel-row__d">{[hook.events.join(', ')||t('webhooksAny'),hook.prompt].filter(Boolean).join(' · ')}</span></span>
      <span className="od-row ag-wrap">{copyButton(hook.url)}
       {owner&&<button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={()=>void toggle(hook)}>{hook.enabled?t('webhooksDisableRow'):t('webhooksEnableRow')}</button>}
       {owner&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>setConfirm(confirm===hook.name?null:hook.name)} aria-expanded={confirm===hook.name}>{t('webhooksDelete')}</button>}</span>

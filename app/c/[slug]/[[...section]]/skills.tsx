@@ -38,7 +38,7 @@ export default async function Skills({company,slug,agents,writers,owner=false,ma
   {/* `forward` draws the chevron that points left (components/shell-icon.tsx). */}
   <Link className="sk-back" href={`/c/${slug}/skills`}><ShellIcon name="forward"/>{s('backToSkills')}</Link>
   {own.length>0&&<section className="panel agents-panel section-title skills-controls"><h2>{s('uploadSkill')}</h2>{write(true)}</section>}
-  {own.length>0&&<section className="panel agents-panel section-title skills-controls"><h2>{s('mySkills')}</h2>{write(false)}</section>}
+  {own.length>0&&<section className="panel agents-panel section-title skills-controls"><h2>{s('writeSkill')}</h2>{write(false)}</section>}
   {owner&&<SkillHub company={company} text={hubWords(text)}/>}
  </div>;
  return agents===null?<p className="empty">{s('skillsNotRead')}</p>:agents.length===0?<p className="empty">{t('noSkillsYet')}</p>
