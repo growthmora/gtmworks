@@ -6,7 +6,7 @@
 // (scripts/ci-areas.mjs) passes only when it was skipped because the first job did not ask for it; one it asked for, or
 // whose need is unknown, must succeed. A pull request whose title or body alone is edited (#2407) runs no suite: `check`
 // reads the text again, and the fast job passes skipped there alone. The app image is one of them (#403): it runs when
-// the full browser suite or the install proof is asked for, and a failed or cancelled build is red, so nothing merges on
+// the full browser suite or the install proof is asked for, and the work sandbox's (#4182) when the install proof is, and a failed or cancelled build is red, so nothing merges on
 // a suite that never got its image. The install proof is one stage (#406): its job runs one matrix entry per area, so that one result is red when any area
 // failed or was cancelled — GitHub's own result for the matrix, with fail-fast off — and it is skipped only when the
 // install proof was not asked for. The chat's open time is one stage (#421): its job runs with a machine to itself
@@ -104,7 +104,7 @@ function supersededStep() {
 function verdict() {
   const env = process.env;
   // The navigation budgets are not a stage: they run on main only and never judge a pull request (#257, #805).
-  const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+  const stages = ['IMAGE', 'SANDBOX_IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
   const keys = ['CHANGES_RESULT', 'FAST_RESULT', 'NODE_RESULT', 'EDIT_ONLY', 'COMPONENTS_RUN', ...stages.flatMap(stage => [`${stage}_RUN`, `${stage}_RESULT`])];
   console.log(keys.map(key => `${key}=${env[key] ?? ''}`).join(' '));
   const fast = new Map((env.FAST_STEPS ?? '').split(' ').filter(Boolean).map(pair => pair.split('=')));

@@ -387,10 +387,10 @@ test('a host Docker with less free space than the floor, even after the lane fre
 
 test('a wait for a marker the lane can no longer write fails at once, naming how the lane ended and what it wrote (#3795)', async t => {
   const run = lane(t, { env: withFree(3) });
-  const started = Date.now();
   const error = await run.reached('proving').catch(error => error);
+  // The wait's own bound fails with another message, which names no end of the lane: however long a busy machine took over
+  // the lane, this one says the wait ended with it.
   assert.match(error.message, new RegExp(`^the lane ended \\(exit 1\\) before it reached proving: .*needs ${floor} GB free`, 's'));
-  assert.ok(Date.now() - started < 9000, `it failed in ${Date.now() - started} ms, before its 10 s bound`);
   cleanedUp(run.state);
 });
 

@@ -1,0 +1,5 @@
+{
+ "issue": 4249,
+ "date": "2026-12-23",
+ "en": { "title": "A long-used Kanban board shows every Task", "body": "A Task with no Agent stays on everyone’s Kanban board after a Company has made more than a thousand Tasks." }
+}
