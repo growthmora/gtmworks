@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { giveFile } from './composer-files';
+import { opensBeneath } from './opened-step';
 import { noCredentialsError } from './fake-hermes.mjs';
 import { connectOutsideAssistant, outsideAssistantTokens } from './outside-assistant';
 
@@ -128,12 +129,17 @@ test('while a Run is open the screen says the Agent is writing and draws its Ste
  // #2081: the Engine's one watch of the chat (ADR 0041) draws a Turn's Steps with the Conversation's own parts. The Turn is
  // held after its Steps and the first word of its reply, so the page is seen mid-Turn.
  fake.settings.writingHold=true;
- fake.settings.liveSteps=()=>[{tool:'skills_list'},{tool:'web_search'}];
+ // The second Step's output is one line longer than the column, so its panel takes its whole reading width (#4474).
+ const read='Two plans were read from the sheet, with the price of each, what it includes, who asked for it, and when it was last changed by the team that keeps it.';
+ fake.settings.liveSteps=()=>[{tool:'skills_list'},{tool:'terminal',args:{command:'cat plans.txt'},result:JSON.stringify({output:read,exit_code:0,error:null})}];
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'Held hello');
  // The Member's message is drawn at once, before the Engine's session holds it, and the Agent's Steps show as they happen.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Held hello'})).toBeVisible();
  await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 2 tools',{timeout:20000});
+ // A Step pressed here opens beneath its name, at every width (#4474).
+ await page.locator('li[data-live] .steps__toggle').click();
+ await opensBeneath(page,page.locator('li[data-live] .steps__list .step').nth(1));
  // A Member who may write has Stop while the Turn runs (#2082).
  await expect(page.locator('.composer__send.is-stop')).toBeVisible();
  // A question or a permission request is answered here now (#2083): no line says it cannot be, nor links away.

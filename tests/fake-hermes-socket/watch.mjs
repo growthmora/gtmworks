@@ -80,16 +80,16 @@ export function watchOf(ctx) {
    return {
     // A prompt the turn now waits on; a viewer holding `session:respond` answers it.
     prompt:(/** @type {'clarify'|'approval'} */ kind,/** @type {any} */ asking)=>publish(chat,`${kind}.request`,promptOf(chat,kind,asking)),
-    step:(/** @type {{tool:string,said?:string}} */ step,/** @type {string} */ call)=>{
+    step:(/** @type {{tool:string,said?:string,args?:object}} */ step,/** @type {string} */ call)=>{
      tools++;
      publish(chat,'tool.generating',{name:step.tool});
      if(step.said) publish(chat,'message.delta',{text:step.said});
      // Hermes's own label of a call to a connected app (#1329), sent beside the call as the session stream's `tool.start` does.
-     const labels=labelsOf(new Map(),step.tool,{});
-     publish(chat,'tool.start',{name:step.tool,tool_call_id:call,args:{},...(labels.length?{labels}:{})});
+     const labels=labelsOf(new Map(),step.tool,step.args??{});
+     publish(chat,'tool.start',{name:step.tool,tool_call_id:call,args:step.args??{},...(labels.length?{labels}:{})});
     },
-    stepDone:(/** @type {{tool:string,failed?:boolean}} */ step,/** @type {string} */ call)=>
-     publish(chat,'tool.complete',{name:step.tool,tool_call_id:call,result:'{"success": true}',is_error:step.failed===true}),
+    stepDone:(/** @type {{tool:string,failed?:boolean,result?:string}} */ step,/** @type {string} */ call)=>
+     publish(chat,'tool.complete',{name:step.tool,tool_call_id:call,result:step.result??'{"success": true}',is_error:step.failed===true}),
     // The model has its tools' answers and writes the reply.
     writing:()=>{ if(tools) { publish(chat,'agent.step',{step:2}); publish(chat,'session.usage',{...usage}); } },
     delta:(/** @type {string} */ text)=>publish(chat,'message.delta',{text}),
