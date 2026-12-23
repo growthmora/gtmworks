@@ -6,6 +6,8 @@ import { agentPageHref } from '@/lib/agent-page.mjs';
 import type { Routine } from '@/lib/engine.mjs';
 import type { ProfileUsage } from '@/lib/engine/sessions.mjs';
 import { partUrl, useSettingsPart } from './settings-part-read';
+import { AgentsOlder } from './agents-older';
+import { useState } from 'react';
 import { usePart } from './agent-details-parts';
 
 // One Agent's own usage on its page (#3996), read live from its Engine profile by the reader's session (agentUsage part):
@@ -13,8 +15,8 @@ import { usePart } from './agent-details-parts';
 // part read, so a hidden Agent has no row and a slow Engine never holds up the page.
 type UsageAnswer={state:string,usage:ProfileUsage|null};
 export function AgentUsagePart({company,agent,asked=0}:{company:string,agent:string,asked?:number}) {
- const {t,locale}=useI18n();
- const read=useSettingsPart<UsageAnswer>(partUrl(company,'agentUsage',{agent,period:'30'}),asked,data=>data?.state==='found');
+ const {t,locale}=useI18n(); const [updated,setUpdated]=useState(0);
+ const read=useSettingsPart<UsageAnswer>(partUrl(company,'agentUsage',{agent,period:'30'}),asked+updated,data=>data?.state==='found');
  const usage=read.data?.state==='found'&&read.data.usage?.state==='found'?read.data.usage:null;
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  const figure=(name:string,label:string,value:number|null,shown:string)=>{
@@ -34,7 +36,7 @@ export function AgentUsagePart({company,agent,asked=0}:{company:string,agent:str
     {figure('apiCalls',t('usageApiCalls'),usage.apiCalls,usage.apiCalls===null?t('unavailable'):count(usage.apiCalls))}
     {figure('cost',t('usageCost'),usage.cost,usage.cost===null?t('unavailable'):usageMoney(usage.cost,locale))}
     {figure('sessions',t('usageSessions'),usage.sessions,count(usage.sessions))}
-   </dl></div>}
+   </dl>{usage.older&&<p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setUpdated(count=>count+1)}/></p>}</div>}
  </section>;
 }
 

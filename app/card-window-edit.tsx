@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { AgentsOlder, agentsOlder } from './agents-older';
 import { ShellIcon } from '@/components/shell-icon';
 import { canMove, columnLabel, columnText, refusalKey } from '@/lib/board-columns.mjs';
 import { tickTodo } from '@/lib/card-description.mjs';
@@ -67,7 +68,7 @@ export function StatusMenu({company,board,card,column,lead,columns,manual,onBoar
 }
 
 /** The answer a refused save says, by the route's error. */
-const saveRefusal=(c:Say,error?:string)=>error==='cardChanged'?c('cwChanged'):error==='cardInvalid'?c('cwTitleMissing'):c('cwSaveFailed');
+const saveRefusal=(c:Say,error?:string)=>error===agentsOlder?agentsOlder:error==='cardChanged'?c('cwChanged'):error==='cardInvalid'?c('cwTitleMissing'):c('cwSaveFailed');
 
 /** A moment in this page's order of events: each Card read asked, and each save refused as changed, takes the next one. */
 let moments=0;
@@ -141,10 +142,10 @@ export function TitleEdit({company,board=boardChoice(company),card,title,person,
  return <div className="cw-title-edit">
   <h2 className="sr-only" id="cw-title" tabIndex={-1}>{title}</h2>
   <label className="sr-only" htmlFor="cw-title-in">{c('cwTitleLabel')}</label>
-  <input ref={field} type="text" className="set-input cw-title-in" id="cw-title-in" dir="auto" value={editing.value} maxLength={500} aria-describedby="cw-title-err" aria-invalid={!!said||undefined}
+  <input ref={field} type="text" className="set-input cw-title-in" id="cw-title-in" dir="auto" value={editing.value} maxLength={500} aria-describedby="cw-title-err" aria-invalid={!!said&&said!==agentsOlder||undefined}
    onChange={event=>{ setEditing({...editing,value:event.target.value}); kept.write(event.target.value,editing.from); }}
    onKeyDown={event=>{ if(event.key==='Enter'&&!event.nativeEvent.isComposing) { event.preventDefault(); void save(); } else if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); leave(); } }}/>
-  <span className="set-err" id="cw-title-err" role="alert" hidden={!said}>{said}</span>
+  {said===agentsOlder?<p className="cw-said" id="cw-title-err"><AgentsOlder company={company} onUpdated={()=>setSaid('')}/></p>:<span className="set-err" id="cw-title-err" role="alert" hidden={!said}>{said}</span>}
   {caught&&<p className="cw-now cw-now--title" data-now="title" dir="auto">{title}</p>}
   <div className="cw-edit-row"><button type="button" className="btn btn--secondary btn--sm" onClick={leave}>{c('cwCancel')}</button>
    <button type="button" className="btn btn--primary btn--sm" disabled={saving} onClick={()=>void save()}>{c('cwSave')}</button></div>
@@ -201,7 +202,7 @@ export function DescriptionEdit({company,board=boardChoice(company),card,body,pe
    onChange={event=>{ setEditing({...editing,value:event.target.value}); kept.write(event.target.value,editing.from); }}
    onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); leave(); } else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void save(); } }}/>
   <p className="cw-said" id="cw-desc-hint">{c('cwDescriptionHint')}</p>
-  <span className="set-err" id="cw-desc-err" role="alert" hidden={!said}>{said}</span>
+  {said===agentsOlder?<p className="cw-said" id="cw-desc-err"><AgentsOlder company={company} onUpdated={()=>setSaid('')}/></p>:<span className="set-err" id="cw-desc-err" role="alert" hidden={!said}>{said}</span>}
   <div className="cw-edit-row"><button type="button" className="btn btn--secondary btn--sm" onClick={leave}>{c('cwCancel')}</button>
    <button type="button" className="btn btn--primary btn--sm" disabled={saving} onClick={()=>void save()}>{c('cwDone')}</button></div>
   {caught&&<div className="cw-now" data-now="description">{body.trim()?<CardDescription body={body} c={c}/>:<p className="cw-said">{c('cwNoDescription')}</p>}</div>}
@@ -212,7 +213,7 @@ export function DescriptionEdit({company,board=boardChoice(company),card,body,pe
   {shown.trim()?<div className="cw-desc-row"><div className="de-host"><CardDescription body={shown} c={c} onTick={(index,text,done)=>void tick(index,text,done)}/></div>
    <button ref={pen} type="button" className="ib ib--sm cw-pen" aria-label={c('cwEditDescription')} title={c('cwEdit')} onClick={start}><ShellIcon name="pencil"/></button></div>
    :<button ref={pen} type="button" className="cw-empty cw-empty--btn" onClick={start}>{c('cwAddDescription')}</button>}
-  {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
+  {said===agentsOlder?<p className="cw-said"><AgentsOlder company={company} onUpdated={()=>setSaid('')}/></p>:said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </section>;
 }
 
@@ -247,7 +248,7 @@ export function WaitsFor({company,board=boardChoice(company),card,chips,choices,
     {chip.id&&<button type="button" className="cw-chip__x" aria-label={c(kind==='parent'?'cwStopWaiting':'cwRemoveChild',chip.title??'')} title={c('cwRemove')}
      onClick={()=>void send(kind==='parent'?{stopWaitingFor:chip.id!}:{stopChild:chip.id!})}><ShellIcon name="x"/></button>}</li>)}</ul>{add}</div>
    :<div className="cwp" data-label={word}>{add}</div>}
-  {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
+  {said===agentsOlder?<p className="cw-said"><AgentsOlder company={company} onUpdated={()=>setSaid('')}/></p>:said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </>;
 }
 
@@ -370,7 +371,7 @@ export function LineMenu({company,board=boardChoice(company),card,line,lines,rea
   setChosen({card,line:next}); setSaid('');
   const answer=await changeCard(company,card,{line:next.kind==='line'?next.slug:null},board);
   if(answer.ok) { setChosen(savedNow(one=>keyOf(one.line)===keyOf(next))); onSaved(answer); return; }
-  setChosen(null); setSaid(answer.error==='cardInvalid'?c('cwLineGone'):c('cwLineFailed')); onSaved({});
+  setChosen(null); setSaid(answer.error===agentsOlder?agentsOlder:answer.error==='cardInvalid'?c('cwLineGone'):c('cwLineFailed')); onSaved({});
  }
  const choices:CardLine[]=[...lines.map(one=>({kind:'line',slug:one.slug,name:one.name}) as CardLine),{kind:'whole'}];
  const item=(one:CardLine,current:boolean)=><button key={keyOf(one)} type="button" className="menu__item" role="menuitemradio" aria-checked={current}

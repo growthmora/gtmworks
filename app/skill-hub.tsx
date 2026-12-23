@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { send } from './settings-saved';
 import { toast } from './toast';
 import { counted } from '@/lib/i18n.mjs';
+import { AgentsOlder, agentsOlder } from './agents-older';
 
 // The Skills screen's hub (#1259), for an Administrator alone: search the agent engine's skills hub, read one Skill (what
 // it says it is, its whole SKILL.md, the files it brings and the engine's own install check of it) before anything is
@@ -13,7 +14,7 @@ type Listing={name:string,description:string,identifier:string,source:string,tru
 type Finding={severity:string,category:string,file:string,line:number|null,description:string};
 type HubSkill=Listing&{text:string,files:string[],scan:{verdict:string,policy:string,findings:Finding[]}|null};
 type Held={name:string,identifier:string,trust:string,update:boolean,edited:boolean,status:string};
-type Place={id:string,name:string|null,skills:Held[]|null};
+type Place={id:string,name:string|null,skills:Held[]|null,older?:boolean};
 const errors:Record<string,string>={skillHubExists:'hubErrorExists',skillHubRefused:'hubErrorRefused',skillHubShared:'hubErrorShared',skillHubNotAllowed:'hubErrorNotAllowed',
  skillHubNoEngine:'hubErrorNoEngine',skillHubEdited:'hubErrorEdited',skillHubCurrent:'hubErrorCurrent',skillHubAbsent:'hubErrorAbsent',skillHubNotOwn:'hubErrorNotOwn'};
 
@@ -75,7 +76,7 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
   setBusy('');
   // A change the Engine holds that could not ask the open Conversations to rebuild their prompt is said so (#2538).
   if(answer.ok) toast(done(String(answer.data?.name??''),answer.data?.openKept===true));
-  else setError(s(errors[answer.error]??'hubErrorFailed'));
+  else setError(answer.error===agentsOlder?agentsOlder:s(errors[answer.error]??'hubErrorFailed'));
   setAgain(value=>value+1);
  };
 
@@ -119,11 +120,12 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
     </form>}
    </div>
   </article>}
-  {error&&<p role="alert" id="skill-hub-error">{error}</p>}
+  {error&&error!==agentsOlder&&<p role="alert" id="skill-hub-error">{error}</p>}
   <h3>{s('hubInstalledTitle')}</h3>
+  {(error===agentsOlder||places?.some(one=>one.older))&&<p id="skill-hub-older"><AgentsOlder company={company} onUpdated={()=>{ setError(''); setAgain(value=>value+1); }}/></p>}
   {placesFailed&&!places&&<p role="status">{s('hubNotRead')}</p>}
   {places&&(places.every(one=>one.skills?.length===0)?<p className="empty" id="skill-hub-installed-none">{s('hubNone')}</p>
-   :<div className="detail-rows" id="skill-hub-installed">{places.filter(one=>one.skills===null||one.skills.length>0).map(one=>
+   :<div className="detail-rows" id="skill-hub-installed">{places.filter(one=>one.skills===null?!one.older:one.skills.length>0).map(one=>
     <div key={one.id} className="detail-row" role="group" aria-label={placeName(one.id)}><div className="agent-row-main">
      <strong dir="auto">{placeName(one.id)}</strong>
      {one.skills===null?<p>{s('hubPlaceNotRead')}</p>:<ul>{one.skills.map(held=>{

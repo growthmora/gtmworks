@@ -19,6 +19,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 function refused(state:string) {
  if(state==='missing') return reply({error:'routineNotFound'},404);
+ if(state==='older') return reply({error:'agentsOlder'},409);
  if(state==='invalid') return reply({error:'routineInvalid'},400);
  if(state==='zoneUnknown') return reply({error:'routineZoneUnknown'},400);
  if(state==='notAllowed') return reply({error:'routineNotAllowed'},403);
@@ -51,7 +52,7 @@ export async function GET(request:NextRequest) {
   if(!await routeAllowed(db,'app/api/agent-routines/route.ts','GET',company,user.id)) return reply({error:'routineNotAllowed'},403);
   if(week) {
    const read=await readCompanyRoutineWeek(db,{company,since:Math.floor(Date.now()/1000)-7*86400});
-   return read.state==='found'?reply({agents:read.agents,partial:read.partial}):refused(read.state);
+   return read.state==='found'?reply({agents:read.agents,partial:read.partial,...(read.older?{older:true}:{})}):refused(read.state);
   }
   // One run of one of the Agent's Routines, by its session and the job it names (#1825): its page reads it again while
   // it runs. Asked before `routine` alone, which is the last result: a run's read carries both.

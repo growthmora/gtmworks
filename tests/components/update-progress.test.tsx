@@ -216,3 +216,29 @@ test('the Reload choice appears only while the host confirms the new version, an
  await expect.element(failed.getByRole('heading', { name: 'The update failed' })).toBeVisible();
  await expect.element(failed.getByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
 });
+
+test('a nightly backup that failed is said in the updates window with the date of the last good one, until a full backup is made (#4493)', async () => {
+ const backup = { failedAt: '2026-12-23T03:20:00Z', lastGoodAt: '2026-12-21T03:19:00Z' };
+ const day = (when: string) => new Intl.DateTimeFormat('en', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(when));
+ answering([{ ...idle, backup }]);
+ const screen = await render(shown());
+ await expect.poll(itemText(screen)).toBe('The nightly backup failed (new)');
+ const window = await openWindow(screen, /^The nightly backup failed/);
+ await expect.element(window.getByRole('heading', { name: 'The nightly backup failed' })).toBeVisible();
+ const section = () => (window.element().querySelector('[aria-labelledby="upd-backup"]')?.textContent ?? '').replace(/[⁦-⁩]/g, '');
+ expect(section()).toContain(`It failed on ${day(backup.failedAt)}. The last good full backup is from ${day(backup.lastGoodAt)}.`);
+ expect(section()).toContain('gtmworks backup');
+ // Opening the window is seeing it: the dot goes, and the item stays while the failure stands.
+ await window.getByRole('button', { name: 'Close' }).click();
+ await expect.poll(itemText(screen)).toBe('The nightly backup failed');
+ // Another night that failed is news again, here with no good backup left.
+ answering([{ ...idle, backup: { failedAt: '2026-12-24T03:20:00Z', lastGoodAt: null } }]);
+ await screen.rerender(shown(1));
+ await expect.poll(itemText(screen)).toBe('The nightly backup failed (new)');
+ await openWindow(screen, /^The nightly backup failed/);
+ expect(section()).toContain('There is no good full backup on the server.');
+ // A good one since: nothing to say, so no item.
+ answering([{ ...idle, backup: null }]);
+ await screen.rerender(shown(2));
+ await expect.element(item(screen, /backup/)).not.toBeInTheDocument();
+});

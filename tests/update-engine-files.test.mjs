@@ -43,11 +43,11 @@ case "$*" in
   # The release's Engine that does not start restarts on its own, and Docker makes a bind source that is gone a folder.
   *'engine-first'*' up '*) if [ -n "\${RESTARTS:-}" ] && [ ! -e scripts/engine-listener-address.sh ]; then mkdir scripts/engine-listener-address.sh; fi
     # The release whose Engine does not start: the previous release's template starts its Engine again.
-    if grep -q '# next' scripts/engine-template.yml 2> /dev/null; then exit "\${ENGINE_EXIT:-0}"; fi;;
+    if grep -q '# next' scripts/engine-*.yml 2> /dev/null; then exit "\${ENGINE_EXIT:-0}"; fi;;
 esac
 `;
 
-function installFolder(t, mode, { before = 'engines' } = {}) {
+function installFolder(t, mode, { before = 'engines', previousFiles = previous } = {}) {
   const directory = mkdtempSync(join(tmpdir(), `gtmworks-engine-files-${mode}-`));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   for (const folder of ['scripts', 'bin', 'lib', 'supabase/migrations', '.engines/first']) mkdirSync(join(directory, folder), { recursive: true });
@@ -64,7 +64,7 @@ function installFolder(t, mode, { before = 'engines' } = {}) {
     writeFileSync(join(directory, '.engines/first/.env'), `ENGINE_KEY=${'k'.repeat(64)}\nENGINE_VOLUME=gtmworks-install_hermes\n`);
     writeFileSync(join(directory, '.work-sandbox-image'), 'gtmworks-work-sandbox:local\n');
   }
-  const kept = before === 'hermes' ? {} : previous;
+  const kept = before === 'hermes' ? {} : previousFiles;
   writeFileSync(join(directory, 'supabase/migrations/001_first.sql'), 'select 1;');
   writeFileSync(join(directory, 'bin/docker'), docker, { mode: 0o755 });
   // What the update copies in: the target release's Engine files over the previous release's.
@@ -208,4 +208,65 @@ test('a release update that fails before its Engines start records no release', 
   const failed = install.run({ MIGRATION_EXIT: '3' });
   assert.equal(failed.status, 3, failed.stderr);
   assert.equal(existsSync(join(install.directory, '.install-release')), false);
+});
+
+// #4499: Compose does not see that a mounted file's content changed, so each Engine's own file names a digest of the
+// files its template mounts, which the template puts in the Engine's environment, and Compose makes the Engine again.
+const mounting = 'services:\n  engine:\n    volumes:\n      - ./engine-managed.yml:/etc/hermes/config.yaml:ro\n';
+const settings = { 'engine-template.yml': mounting, 'engine-managed.yml': 'one: 1\n' };
+const filesRevision = (install, name) => /^ENGINE_FILES_REVISION=(.*)$/m.exec(readFileSync(join(install.directory, `.engines/${name}/.env`), 'utf8'))?.[1];
+const settingsInstall = (t, mode) => {
+  const install = installFolder(t, mode, { previousFiles: settings });
+  mkdirSync(join(install.directory, '.engines/second'));
+  writeFileSync(join(install.directory, '.engines/second/.env'), `ENGINE_KEY=${'s'.repeat(64)}\nENGINE_VOLUME=gtmworks-engine-second\n`);
+  return install;
+};
+
+for (const mode of ['source', 'release']) {
+  test(`a ${mode} update that changes only a mounted Engine file names another revision in every Engine's file, and a rollback the previous one`, t => {
+    const install = settingsInstall(t, mode);
+    // The release that runs, installed over itself: its Engines' files name its own files' revision.
+    writeFileSync(join(install.directory, 'bring-next.sh'), '');
+    const same = install.run();
+    assert.equal(same.status, 0, same.stderr);
+    const before = filesRevision(install, 'first');
+    assert.match(before, /^[0-9]+-[0-9]+$/);
+    assert.equal(filesRevision(install, 'second'), before);
+
+    writeFileSync(join(install.directory, 'bring-next.sh'), "printf 'one: 2 # next\\n' > scripts/engine-managed.yml\n");
+    const failed = install.run({ ENGINE_EXIT: '1', GTMWORKS_ENGINE_WAIT: '1' });
+    assert.notEqual(failed.status, 0);
+    assert.deepEqual(failed.files, settings);
+    for (const name of ['first', 'second']) assert.equal(filesRevision(install, name), before, `${name}'s file names the previous files again`);
+
+    const updated = install.run();
+    assert.equal(updated.status, 0, updated.stderr);
+    const after = filesRevision(install, 'first');
+    assert.match(after, /^[0-9]+-[0-9]+$/);
+    assert.notEqual(after, before, 'the same template and another setting is another revision');
+    assert.equal(filesRevision(install, 'second'), after);
+  });
+}
+
+test('every file the Engine template mounts from scripts/ is in the revision, which the Engine\'s environment holds', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'gtmworks-engine-revision-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  mkdirSync(join(directory, 'scripts'));
+  const names = readdirSync('scripts').filter(name => name.startsWith('engine-') && name !== 'engine-template.yml');
+  for (const name of [...names, 'engine-template.yml']) copyFileSync(join('scripts', name), join(directory, 'scripts', name));
+  const installer = readFileSync('scripts/install.sh', 'utf8');
+  const start = installer.indexOf('\nengine_files_revision() {');
+  const body = installer.slice(start, installer.indexOf('\n}\n', start) + 3);
+  const revision = () => {
+    const ran = spawnSync('sh', ['-c', `engine_template=scripts/engine-template.yml\n${body}engine_files_revision`], { cwd: directory, encoding: 'utf8' });
+    assert.equal(ran.status, 0, ran.stderr);
+    return ran.stdout.trim();
+  };
+  const seen = new Set([revision()]);
+  for (const name of names) {
+    writeFileSync(join(directory, 'scripts', name), `${readFileSync(join('scripts', name), 'utf8')}# another release\n`);
+    seen.add(revision());
+  }
+  assert.equal(seen.size, names.length + 1, `each of ${names.join(', ')} changes it`);
+  assert.match(readFileSync('scripts/engine-template.yml', 'utf8'), /^ {6}GTMWORKS_FILES_REVISION: \$\{ENGINE_FILES_REVISION:-none\}$/m);
 });

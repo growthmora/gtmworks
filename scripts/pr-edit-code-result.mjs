@@ -31,7 +31,7 @@ export const REPEAT_BY_HAND = 'CI, repeat by hand';
 // install proof's one job per area carry the matrix value. The jobs that only warm a cache or judge nothing are not here,
 // nor the two install jobs that measure and that `check` does not need: `install-measure`, and `install-lane`, run only
 // by hand (#3708), whose run of up to 300 minutes or failure would otherwise hold or redden an edit (#3709).
-const judged = name => /^(changes|fast|database|smoke|boot|(sandbox-)?image|chat-open|cloud-verify|(area-)?specs( \([^)]*\))?|node( \([^)]*\))?|integration( \([^)]*\))?)$/.test(name)
+const judged = name => /^(changes|fast|database|smoke|boot|plugin-before|(sandbox-)?image|chat-open|cloud-verify|(area-)?specs( \([^)]*\))?|node( \([^)]*\))?|integration( \([^)]*\))?)$/.test(name)
   || (name.startsWith('install-') && name !== 'install-measure' && name !== 'install-lane');
 
 // The run a check run belongs to, read from its link (`/runs/<id>/job/<id>`; a re-run attempt keeps the run's id).
@@ -79,12 +79,14 @@ export function judge(checks, runId, workflowRuns = []) {
       && run.some(check => check.name === 'fast') && run.every(check => check.name !== 'fast' || check.conclusion === 'skipped')
       // A judged job that ran beside the skipped `fast` means the run tested code and was cancelled as it started.
       && run.every(check => !judged(check.name) || check.name === 'changes' || check.conclusion === 'skipped'));
+  const owesResult = check => judged(check.name) && check.conclusion !== 'skipped';
   // A code run is final once its own `check` registered after each of its judged results (#2648): `check` needs every
-  // judged job and runs always, so it registers only when they have all finished, a re-run's included.
+  // judged job and runs always, so it registers only when they have all finished, a re-run's included. A skipped job owes
+  // no result and is left out: a skipped matrix registers beside `check` and can get the higher id (#4536).
   const isFinished = run => Math.max(...run.filter(check => check.name === 'check').map(check => check.id))
-    > Math.max(...run.filter(check => judged(check.name)).map(check => check.id));
+    > Math.max(...run.filter(owesResult).map(check => check.id));
   const runs = [...byRun].filter(([id, run]) => !testedNoCode(run, id))
-    .map(([id, run]) => ({ id, finished: isFinished(run), jobs: newest(run.filter(check => judged(check.name) && check.conclusion !== 'skipped')) }))
+    .map(([id, run]) => ({ id, finished: isFinished(run), jobs: newest(run.filter(owesResult)) }))
     .filter(run => run.jobs.size);
   const results = jobs => [...jobs.values()];
   // A run cancelled between two jobs leaves every job it registered green and the rest skipped, and its `check` still
