@@ -36,6 +36,8 @@ test.beforeAll(async({},testInfo)=>{
   await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values ('${chatId(n)}','${company}','${person}','${lead}','Lead','session-${made}-${n}',now()-interval '${5-n} hours')`);
   fake.settings.sessions.set(`session-${made}-${n}`,{profile:main,messages:[{role:'user',content:`Right-click plan ${n}`,timestamp:Math.floor(Date.now()/1000)-(5-n)*3600}]});
  }
+ // By day, as the test of a row that moves reads it (#4434: the list opens by status).
+ await laneRunAsync(`insert into public.sidebar_views(person_id,company_id,view,revision) values ('${omar}','${company}','{"conversations":{"group":"day"}}',1)`);
  fake.settings.chat.projects.clear();
  const work=`/opt/data/work/${miraProfile}`;
  fake.settings.files.set(work,[{name:'launch',isFolder:true}]);
@@ -233,10 +235,13 @@ test('a menu stays open, with the keyboard in it, while the sidebar\'s read move
  await expect(items.first()).toBeFocused();
  await page.keyboard.press('End'); await expect(items.last()).toBeFocused();
  await expect(inGroup('older')).toHaveCount(1);
- // Closed, the row goes where the read put it, and still has the keyboard.
+ // Closed, the row has the keyboard and keeps its place while it does (#4434), then goes where the read put it.
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
- await expect(inGroup('today')).toBeFocused();
+ await expect(inGroup('older')).toBeFocused();
+ await page.mouse.move(700,20);
+ await page.getByLabel('Message',{exact:true}).focus();
+ await expect(inGroup('today')).toBeVisible();
  await expect(inGroup('older')).toHaveCount(0);
  // A poll on its way as the page closes is not the test's.
  await page.unrouteAll({behavior:'ignoreErrors'});

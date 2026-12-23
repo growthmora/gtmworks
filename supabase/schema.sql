@@ -13456,10 +13456,10 @@ CREATE FUNCTION public.sidebar_view_kept(c uuid) RETURNS jsonb
     case when public.is_company_owner(c) or not (v.view ? 'conversations') then v.view
      else jsonb_set(v.view,'{conversations}', (
        (v.view->'conversations') - 'everyone' - 'people'
-       || case when v.view->'conversations'->>'group'='person' then '{"group":"day"}'::jsonb else '{}'::jsonb end
+       || case when v.view->'conversations'->>'group'='person' then '{"group":"status"}'::jsonb else '{}'::jsonb end
        || case when (v.view->'conversations') ? 'then' and (
             v.view->'conversations'->>'then'='person'
-            or v.view->'conversations'->>'then' = coalesce(case when v.view->'conversations'->>'group'='person' then 'day' else v.view->'conversations'->>'group' end, 'day')
+            or v.view->'conversations'->>'then' = coalesce(case when v.view->'conversations'->>'group'='person' then 'status' else v.view->'conversations'->>'group' end, 'status')
            ) then '{"then":"none"}'::jsonb else '{}'::jsonb end
       ))
     end,'revision',v.revision)

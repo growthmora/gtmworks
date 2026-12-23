@@ -1,8 +1,10 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import RecentChats from '@/app/recent-chats';
 import { markConversations } from '@/app/conversation-archive-actions';
+import { SidebarViewProvider } from '@/app/sidebar-view';
 import { ToastHost } from '@/app/toast';
 import { UnreadTitle } from '@/app/unread-count';
 
@@ -21,13 +23,17 @@ const chats = [
  { id: 'cv-mid', title: 'Launch-week emails', at: at(5), unread: true },
  { id: 'cv-old', title: 'Stockist outreach list', at: at(60 * 24 * 5), pinned: true },
 ];
-const draw = (current?: string) => render(<><RecentChats person="p-1" slug="rs-learning" company={company} chats={chats} current={current} lead="Lead"/><UnreadTitle/><ToastHost/></>);
+// By day, where the head counts what is unread; by status the groups carry their own counts (#4434).
+const list = (listed: typeof chats | { id: string, title: string, at: string, unread: boolean }[], current?: string) => <SidebarViewProvider company={company} person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
+ <RecentChats person="p-1" slug="rs-learning" company={company} chats={listed} current={current} lead="Lead"/><UnreadTitle/><ToastHost/>
+</SidebarViewProvider>;
+const draw = (current?: string) => render(list(chats, current));
 const mark = vi.mocked(markConversations);
 beforeEach(() => { mark.mockClear(); mark.mockImplementation(async (_company, _kind, chats) => ({ state: 'done', done: chats })); document.title = 'gtmworks'; });
 
 test('a pinned Conversation sits in Pinned above the days; an unread one has the dot, and the head and the title count them', async () => {
  const screen = await draw();
- const groups = [...document.querySelectorAll('.thread-group')].map(group => [group.querySelector('h2')?.textContent, [...group.querySelectorAll('a .od-truncate')].map(title => title.textContent)]);
+ const groups = [...document.querySelectorAll('.thread-group')].map(group => [group.querySelector('.sb-label')?.textContent, [...group.querySelectorAll('a .od-truncate')].map(title => title.textContent)]);
  expect(groups[0]).toEqual(['Pinned', ['Stockist outreach list']]);
  await expect.element(screen.getByText('2 unread', { exact: true })).toBeInTheDocument();
  await expect.element(screen.getByRole('button', { name: 'Mark all 2 as read' })).toBeVisible();
@@ -51,7 +57,7 @@ test('Pin, Mark as unread and Mark all as read change the list at once, each wit
  await screen.getByRole('button', { name: 'More: Launch-week emails' }).click();
  await screen.getByRole('menuitem', { name: /^Pin/ }).click();
  expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], true, {});
- await vi.waitFor(() => expect([...document.querySelectorAll('.thread-group--pin a')].map(link => link.getAttribute('href'))).toEqual(['/c/rs-learning/conversations/cv-mid', '/c/rs-learning/conversations/cv-old']));
+ await vi.waitFor(() => expect([...document.querySelectorAll('[data-group="pinned"] a')].map(link => link.getAttribute('href'))).toEqual(['/c/rs-learning/conversations/cv-mid', '/c/rs-learning/conversations/cv-old']));
  await expect.element(screen.getByText('Pinned', { exact: true }).last()).toBeInTheDocument();
  await screen.getByRole('button', { name: 'Undo' }).click();
  expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], false, {});
@@ -72,9 +78,21 @@ test('Pin, Mark as unread and Mark all as read change the list at once, each wit
  await expect.element(screen.getByText('3 unread', { exact: true })).toBeInTheDocument();
 });
 
+// #4434: while the keyboard is on the list its rows keep their places, but what the person did themselves shows at once, and
+// the focus goes with the row.
+test('a row pinned by the keyboard goes to Pinned at once with the focus on it', async () => {
+ const screen = await draw();
+ (screen.getByRole('link', { name: /^Ad copy/ }).element() as HTMLElement).focus();
+ await userEvent.keyboard('{Shift>}{F10}{/Shift}');
+ await expect.element(screen.getByRole('menuitem', { name: /^Pin/ })).toHaveFocus();
+ await userEvent.keyboard('{Enter}');
+ await vi.waitFor(() => expect([...document.querySelectorAll('[data-group="pinned"] a')].map(link => link.getAttribute('href'))).toEqual(['/c/rs-learning/conversations/cv-new', '/c/rs-learning/conversations/cv-old']));
+ await expect.element(screen.getByRole('link', { name: /^Ad copy/ })).toHaveFocus();
+});
+
 test('Mark all as read reads every unread Conversation the list shows, 500 at a time, and Undo puts back all of them', async () => {
  const many = Array.from({ length: 501 }, (_, n) => ({ id: `cv-${n}`, title: `Conversation ${n}`, at: at(n + 1), unread: true }));
- const screen = await render(<><RecentChats person="p-1" slug="rs-learning" company={company} chats={many} lead="Lead"/><ToastHost/></>);
+ const screen = await render(list(many));
  await screen.getByRole('button', { name: 'Mark all 501 as read' }).click();
  await expect.element(screen.getByText('501 marked as read')).toBeVisible();
  expect(mark.mock.calls.filter(call => call[1] === 'read' && call[3] === true).map(call => call[2].length)).toEqual([500, 1]);
@@ -84,7 +102,7 @@ test('Mark all as read reads every unread Conversation the list shows, 500 at a 
 test('when one part of Mark all as read fails, the line says how many changed, and Undo puts back those', async () => {
  const many = Array.from({ length: 501 }, (_, n) => ({ id: `cv-${n}`, title: `Conversation ${n}`, at: at(n + 1), unread: true }));
  mark.mockImplementation(async (_company, _kind, chats) => (chats.length === 1 ? { state: 'refused' } : { state: 'done', done: chats }));
- const screen = await render(<><RecentChats person="p-1" slug="rs-learning" company={company} chats={many} lead="Lead"/><ToastHost/></>);
+ const screen = await render(list(many));
  await screen.getByRole('button', { name: 'Mark all 501 as read' }).click();
  await expect.element(screen.getByText("500 changed; the rest didn't. Try again.")).toBeVisible();
  await expect.element(screen.getByText('1 unread', { exact: true })).toBeInTheDocument();

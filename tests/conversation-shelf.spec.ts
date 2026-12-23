@@ -169,7 +169,7 @@ test('the to-do list updates while the Agent works; hiding the shelf is remember
  await expect.poll(async()=>liveOf(await storedOf(conversation))?.running,{timeout:20000}).toBe(false);
  await query(`update public.conversations set read_at=now()-interval '1 hour' where id='${conversation}'`);
  const row=page.locator(`a[href$="/conversations/${conversation}"]`).first();
- await expect(row.locator('[data-tasks-done]')).toHaveText(', Tasks completed',{timeout:30000});
+ await expect(row.locator('[data-tasks-done]')).toHaveText('Tasks completed',{timeout:30000});
  // Opened, it is read: the row shows its time again.
  await row.click();
  await expect(box(page)).toBeVisible({timeout:20000});

@@ -105,7 +105,6 @@
   width: 56px; height: 56px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   background: var(--gw-bg-pane); color: var(--gw-text-2);
 }
-.gw .thread-group + .thread-group, .gw .thread-group + .sb-empty { margin-top: 16px; }
 .gw .thread-item { height: 36px; }
 .gw .sb-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .gw .sb-add {
@@ -120,20 +119,11 @@
    group so the two levels read apart. */
 .gw .thread-group--inner { margin-inline-start: 4px; padding-inline-start: 4px; border-inline-start: 1px solid var(--gw-border-3); }
 .gw .thread-group--inner + .thread-group--inner { margin-top: 8px; }
-.gw .thread-group--inner > .sb-label { display: flex; align-items: center; gap: 4px; padding-inline-start: 0; }
 .gw .thread-item .od-truncate { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* Two-line rows (#3906): the preview the Engine's session list gives sits under the title, muted and cut to one line.
-   The row grows to hold both lines, and keeps the density's minimum height (44px on a phone). */
 .gw .thread-item__txt { display: flex; flex: 1 1 0; align-items: center; min-width: 0; }
-.gw .thread-item--two { height: auto; min-height: var(--gw-row-now, 36px); padding-block: 4px; }
-.gw .thread-item--two .thread-item__txt { flex-direction: column; align-items: stretch; }
-.gw .thread-item--two .thread-item__txt .od-truncate { flex: none; }
-.gw .thread-item__line { font-size: var(--gw-fs-xs); line-height: 1.3; color: var(--gw-text-2); font-weight: var(--gw-fw-regular); }
 .gw .thread-item__time { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: none; }
-/* "Tasks completed" in the time's place (#1508, design-reference-conversation NOTES "List"); on a phone it stays in view. */
-.gw .thread-item__done { color: var(--gw-text-2); white-space: nowrap; }
 /* A recent chat's Done button and its own menu (#674, #3905; design-reference-card: .thread-row, .thread-more): they
-   take the time's place while the row is hovered or holds the keyboard, and stay on a touch screen. */
+   take its standing's place (rows.css) while the row is hovered or holds the keyboard, and stay on a touch screen. */
 .gw .thread-row { position: relative; display: flex; align-items: center; }
 .gw .thread-row > .thread-item { flex: 1 1 0; min-width: 0; }
 .gw .thread-acts { position: absolute; inset-block: 0; inset-inline-end: 4px; display: flex; align-items: center; gap: 4px; }
@@ -149,15 +139,13 @@
 .gw .thread-more .gw-icon { width: 16px; height: 16px; }
 .gw .thread-row:hover .thread-done, .gw .thread-row:focus-within .thread-done,
 .gw .thread-row:hover .thread-more, .gw .thread-row:focus-within .thread-more, .gw .thread-more[aria-expanded="true"] { opacity: 1; }
-.gw .thread-row:hover .thread-item__time, .gw .thread-row:focus-within .thread-item__time, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .thread-item__time { visibility: hidden; }
 @media (hover: hover) { .gw .thread-done:hover, .gw .thread-more:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
 /* The row's words end before the two, wherever they show: under the pointer, with the keyboard, and always on a touch
    screen, where the time gives them its place. */
 .gw .sidebar .thread-row:is(:hover, :focus-within, :has(.thread-more[aria-expanded="true"])):has(> .thread-acts) > .thread-item { padding-inline-end: 88px; }
-.gw .sidebar .thread-row:is(:hover, :focus-within, :has(.thread-more[aria-expanded="true"])):has(> .thread-acts) :is(.thread-item__time, .sb-unread--dot) { display: none; }
+.gw .sidebar .thread-row:is(:hover, :focus-within, :has(.thread-more[aria-expanded="true"])):has(> .thread-acts) .sb-unread--dot { display: none; }
 @media (hover: none) {
   .gw .thread-done, .gw .thread-more { opacity: 1; }
-  .gw .thread-row .thread-item__time { display: none; }
   .gw .sidebar .thread-row:has(> .thread-acts) > .thread-item { padding-inline-end: 108px; }
 }
 .gw .thread-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; max-width: 280px; }
@@ -210,10 +198,9 @@
 /* An unread private Conversation (#1479; design-reference: .thread-item.is-unread and .sb-unread, drawn as a dot: the mark
    says something arrived, not how many). */
 .gw .thread-item.is-unread .od-truncate { font-weight: var(--gw-fw-semibold); }
-.gw .thread-item.is-unread .thread-item__line { font-weight: var(--gw-fw-regular); }
 .gw .sb-unread--dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); }
 /* Pinned and unread private Conversations (#1479; design-reference-conversation/7-conversations-list.html: .lhead,
-   .lcount, .thread-group--pin, .mtop__dot). The head counts the unread ones beside "Conversations"; its tools (fold, "Mark
+   .lcount, .mtop__dot). The head counts the unread ones beside "Conversations"; its tools (fold, "Mark
    all as read", view options) stand at its end, in the Projects head's places; a row's dot hides under its ⋯ as its time
    does. */
 .gw #sb-recent .sb-all { margin-bottom: 8px; }
@@ -224,11 +211,8 @@
   display: inline-flex; align-items: center; height: 20px; margin-inline-start: 6px; padding-inline: 7px; flex: none; border-radius: var(--gw-r-full);
   background: var(--gw-bg-tertiary); color: var(--gw-text-1); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 1; white-space: nowrap;
 }
-.gw .thread-group--pin .sb-label { display: flex; align-items: center; gap: 6px; }
-.gw .thread-group--pin .sb-label .gw-icon { width: 12px; height: 12px; }
-/* Another person's Conversation, under their name and photo (#3904): the group's face and the row's owner face. */
-.gw .thread-group--person .sb-label { display: flex; align-items: center; gap: 6px; }
-.gw .thread-group--person .sb-label .me__av, .gw .thread-owner .me__av { width: 18px; height: 18px; font-size: var(--gw-fs-2xs); }
+/* Another person's Conversation, with their photo (#3904). */
+.gw .thread-owner .me__av { width: 18px; height: 18px; font-size: var(--gw-fs-2xs); }
 .gw .thread-owner { display: inline-flex; flex: none; }
 .gw .thread-item .sb-unread--dot { margin-inline-start: 8px; }
 .gw .thread-row:hover .sb-unread--dot, .gw .thread-row:focus-within .sb-unread--dot, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .sb-unread--dot { visibility: hidden; }
@@ -238,7 +222,6 @@
 /* A row dragged to link it in the open Conversation's message (#1505; design-reference-conversation: the row being
    dragged, faded to .5 with a dashed outline). */
 .gw .thread-item.is-dragged { opacity: .5; outline: 1.5px dashed var(--gw-text-3); outline-offset: -1.5px; }
-@media (hover: none) { .gw .thread-row .thread-item__done, .gw .thread-row:focus-within .thread-item__done, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .thread-item__done { visibility: visible; } }
 /* A row that opens its menu with a long press (app/more-menu.tsx, #2532): the phone's own callout and text selection
    would open over it. */
 .gw .thread-row, .gw .prj-row { -webkit-touch-callout: none; }

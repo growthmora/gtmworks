@@ -1,0 +1,8 @@
+{
+ "issue": 4434,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Your chats open on who waits for you",
+  "body": "The Conversations list now puts Waiting on you first, a question an agent ended on included, and every row says which agent it is and how it stands."
+ }
+}

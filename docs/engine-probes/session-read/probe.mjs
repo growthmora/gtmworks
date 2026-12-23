@@ -92,5 +92,49 @@ print('{}')
  answer(`${++line}`,'alone: the plugin\'s first page and the Engine\'s, every field of every row, equal',aloneEqual);
  const missing=await manage(pagePath('plugin','no-such-session',0));
  answer(`${++line}`,'a session the store does not hold, on the plugin\'s route',`${missing.status} ${JSON.stringify(missing.json)}`);
+
+ // Phase 3 (#4434): which sessions ended with a question to the person, for the side panel (session_reads.py last_words).
+ // Twenty sessions of the profile, one of 1,501 messages, on the Engine's own store and through the plugin's route.
+ const asked=store(`
+def say(sid, *rows, **kw):
+    session(sid, **kw)
+    for role, content, *kind in rows:
+        db.append_message(sid, role, content, **({'display_kind': kind[0]} if kind else {}))
+    return sid
+hi = ('user', 'Plan it')
+names = [
+    say('ask-english', hi, ('assistant', 'Which one first?')), say('ask-arabic', hi, ('assistant', 'أبدأ بأنهي واحد؟')),
+    say('ask-bold', hi, ('assistant', '**Which one first?**')), say('ask-bracket', hi, ('assistant', 'Ready (shall I send it?)')),
+    say('ask-parts', hi, ('assistant', [{'type': 'text', 'text': 'Is it right?'}])),
+    say('ask-said', hi, ('assistant', 'Which one? The second.')), say('ask-answered', hi, ('assistant', 'Which one?'), ('user', 'The second')),
+    say('ask-noted', hi, ('assistant', 'Which one?'), ('user', 'a nudge', 'hidden')), say('ask-silent', hi)]
+db.create_session('ask-long', 'tui'); at('ask-long')
+db.append_messages_batch('ask-long', [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'Line {n}. ' * 40} for n in range(1500)] + [{'role': 'assistant', 'content': 'Shall I go on?'}])
+say('ask-carried', hi, ('assistant', 'Working on it.'))
+db.publish_compression_child(parent_session_id='ask-carried', child_session_id='ask-carried-t', source='tui',
+    messages=[{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}, {'role': 'assistant', 'content': 'Which one first?'}], require_compression_lease=False)
+say('ask-helped', hi, ('assistant', 'It is done.')); say('ask-helped-c', ('assistant', 'Which file?'), source='subagent', parent='ask-helped')
+names += ['ask-long', 'ask-carried', 'ask-helped'] + [say(f'ask-more-{n}', hi, ('assistant', 'Done.')) for n in range(8)]
+print(json.dumps(names))
+`);
+ const last=body=>manage('/api/plugins/gtmworks/session-words',{method:'POST',body:{profile:PROFILE,...body}});
+ const told=await must('the last words',last({sessions:[...asked,'no-such-session']}));
+ for(const name of asked.filter(name=>!name.startsWith('ask-more'))) answer(`${line+1}`,`${name.slice(4)}: it ended with a question nobody answered`,told.sessions[name]?.asks);
+ answer(`${line+2}`,'a session the store does not hold is told of',Object.hasOwn(told.sessions,'no-such-session'));
+ const before=(await must('the list',manage(`/api/plugins/gtmworks/session-list?profile=${PROFILE}`))).mark;
+ await must('again',last({sessions:asked}));
+ answer(`${line+3}`,'the store is as it was before the read, by the mark the session list gives it',(await must('the list again',manage(`/api/plugins/gtmworks/session-list?profile=${PROFILE}&mark=${before}`))).unchanged===true);
+ const plans=store(`
+import importlib.util
+spec = importlib.util.spec_from_file_location('session_reads', '/opt/hermes/plugins/gtmworks/session_reads.py')
+reads = importlib.util.module_from_spec(spec); spec.loader.exec_module(reads)
+with db._read_ctx() as conn:
+    print(json.dumps([row[3] for row in conn.execute('EXPLAIN QUERY PLAN ' + reads.LAST, ('ask-long',))]))
+`);
+ answer(`${line+4}`,'how SQLite reads the last words',plans.join('; '));
+ // The one line two runs do not share.
+ const times=[]; for(let n=0;n<50;n++) { const from=performance.now(); await must('timed',last({sessions:asked})); times.push(performance.now()-from); }
+ times.sort((a,b)=>a-b);
+ answer('time',`the read of ${asked.length} sessions over HTTP, one of 1,501 messages, 50 times`,`median ${times[25].toFixed(1)} ms, slowest ${times[49].toFixed(1)} ms`);
 });
 process.exit(0);

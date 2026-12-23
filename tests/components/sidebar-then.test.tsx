@@ -55,10 +55,10 @@ test('Then by draws inner groups under each outer group and folds an inner group
  await userEvent.keyboard('{Escape}');
  // Folding Lead's Today group hides its rows, keeps Mira's/Ads's open, and saves the fold in the view.
  const lead = screen.container.querySelector('[data-group="agent:lead"]') as HTMLElement;
- const fold = lead.querySelector<HTMLButtonElement>('button[aria-label="Fold Today"]')!;
+ const fold = lead.querySelector<HTMLButtonElement>('[data-group="today"] .thread-head__fold')!;
  await userEvent.click(fold);
  await expect.poll(() => fold.getAttribute('aria-expanded')).toBe('false');
- expect(fold.getAttribute('aria-label')).toBe('Open Today');
+ expect(fold.textContent).toBe('Today 1');
  expect([...lead.querySelectorAll('.thread-group--inner')].map(inner => [inner.getAttribute('data-group'), [...inner.querySelectorAll('.thread-row .od-truncate')].map(row => row.textContent)])).toEqual([['today', []], ['yesterday', ['Lead yesterday']]]);
  expect([...screen.container.querySelectorAll('[data-group="agent:ads"] .thread-row .od-truncate')].map(row => row.textContent)).toEqual(['Ads today']);
  await expect.poll(() => (saved.at(-1) as { conversations?: { folded?: string[] } })?.conversations?.folded).toEqual(['agent:lead>today']);

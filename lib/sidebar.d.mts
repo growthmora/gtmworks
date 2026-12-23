@@ -6,7 +6,7 @@ export function conversationUnread(conversation: { at: string, readAt: string | 
 export function conversationAt(input: { session: string | null, heardAt: number | null, last: string }): string;
 export function snoozePresets(now?: Date, locale?: string): { key: 'laterToday' | 'tomorrow' | 'nextWeek', at: string }[];
 export function settleSnooze(input: { at: string, readAt: string | null, snoozedAt?: string | null, snoozedUntil?: string | null, archived: boolean }, now?: Date): { at: string, unread: boolean, snoozed: false } | { at: string, unread: false, snoozed: true, snoozedUntil: string };
-export function sidebarChats<T extends { archived: boolean, pinned: boolean, unread: boolean, snoozedUntil?: string, status?: 'running' | 'waiting' | 'idle' }>(chats: T[], newest?: number): T[];
+export function sidebarChats<T extends { archived: boolean, pinned: boolean, unread: boolean, asks?: boolean, snoozedUntil?: string, status?: 'running' | 'waiting' | 'idle' }>(chats: T[], newest?: number): T[];
 export type CompanyAgent = { id: string, connection_id: string, name: string, is_default: boolean, requested_by: string | null, requester_opened_at: string | null, template: string | null };
 export function isNewFor(agent: { is_default: boolean, requested_by?: string | null, requester_opened_at?: string | null }, person: string): boolean;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,6 +38,25 @@ export function projectsFiltered(view: SidebarView): boolean;
 export function moveTo<T>(list: T[], key: T, to: number): T[];
 export function moveBy<T>(list: T[], key: T, by: number): T[];
 export type ConversationGroup<T> = { key: string, name?: string, color?: string, items: T[], groups?: ConversationGroup<T>[] };
-export function arrangeConversations<T extends { id: string, at: string, created?: string, title?: string, agent?: string, owner?: string, ownerName?: string, pinned?: boolean, unread?: boolean, snoozedUntil?: string, status?: 'running' | 'waiting' | 'idle', labels?: readonly { id: string, name?: string, color?: string }[] }>(chats: T[], view: SidebarView,
+export type Standing = 'waiting' | 'working' | 'finished' | '';
+type Stands = { owner?: string, unread?: boolean, asks?: boolean, snoozedUntil?: string, status?: 'running' | 'waiting' | 'idle' };
+export const defaultGroup: 'status';
+export const defaultRows: 'two';
+export const quietFirst: number;
+export const quietMore: number;
+export function standingOf(chat: Stands, person?: string): Standing;
+export function waitsOnOwner(chat: Stands, person?: string): boolean;
+export function standingCounts(chats: readonly Stands[], person?: string): { waiting: number, finished: number };
+export function isQuiet(view: SidebarView, key: string, under?: string | null): boolean;
+export function groupFolded(view: SidebarView, key: string, under?: string | null): boolean;
+export function toggleGroup(view: SidebarView, key: string, under?: string | null): SidebarView;
+export function sinceMoved(at: string, now?: Date): [string, ...number[]];
+export function dayAhead(value: string, now?: Date): 'today' | 'tomorrow' | 'week' | 'later';
+export type GroupPlace = { key: string, name?: string, color?: string, ids: string[], groups?: GroupPlace[] };
+export function placesOf<T extends { id: string }>(groups: ConversationGroup<T>[]): GroupPlace[];
+export function isPlaced(places: GroupPlace[], id: string): boolean;
+export function drawPlaces<T extends { id: string }>(places: GroupPlace[], groups: ConversationGroup<T>[]): ConversationGroup<T>[];
+export function movePlaces<T extends { id: string }>(places: GroupPlace[], groups: ConversationGroup<T>[], ids: readonly string[]): GroupPlace[];
+export function arrangeConversations<T extends { id: string, at: string, created?: string, title?: string, agent?: string, owner?: string, ownerName?: string, pinned?: boolean, unread?: boolean, asks?: boolean, snoozedUntil?: string, status?: 'running' | 'waiting' | 'idle', labels?: readonly { id: string, name?: string, color?: string }[] }>(chats: T[], view: SidebarView,
  options?: { now?: Date, agents?: { id: string, name: string }[], people?: readonly { id: string, name: string }[], projects?: { key: string, name: string }[], projectOf?: (id: string) => { key: string } | null, person?: string, labels?: readonly { id: string, name: string, color?: string }[] }): { groups: ConversationGroup<T>[], snoozed: T[], hidden: number };
 export function arrangeProjects<T extends { key: string, agent: string, name: string }>(projects: T[], view: SidebarView, activity?: Record<string, string>): { shown: T[], hidden: number };

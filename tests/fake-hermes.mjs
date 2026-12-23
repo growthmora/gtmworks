@@ -1234,6 +1234,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   pluginReadStrays:false,
   pluginMessageReads:0,
   pluginRouteGone:false,
+  // What the plugin was asked each session ended with (#4434), and whether that read fails.
+  sessionWordAsks:/** @type {{profile:string,sessions:string[]}[]} */([]),pluginWordsFail:false,
   backlogLimit:1000,runSeconds:41,sessionDelay:0,memoryDelay:0,memoryInFlight:0,memoryAtOnce:0,
   // The folders the dashboard's file routes read (#194), by the Engine's own absolute path: each entry is the folder's
   // path to the entries `/api/files?path=` reports (a name, whether it is a folder, its size, its mtime, and `resolves`:
@@ -3169,6 +3171,26 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const marked=[];
     for(const [id,row] of settings.sessions) if(row.source==='subagent'&&!row.delegate_from&&walked.includes(row.parent_session_id)) { row.delegate_from=row.parent_session_id; marked.push(id); }
     return send(response,200,{ok:true,session_id:walkTip(settings,asked,{subagents:false}),marked});
+   }
+   // gtmworks's plugin says what each named session ended with (#4434, gtmworks-plugin/session_reads.py last_words): whether
+   // the Agent's newest message, where the next Turn would be written, asks something nobody answered, and its opening
+   // words. Each ask is kept (`sessionWordAsks`). `pluginWordsFail`: the store cannot be read.
+   if(url.pathname==='/api/plugins/gtmworks/session-words'&&request.method==='POST') {
+    const owner=typeof body?.profile==='string'?body.profile:''; const asked=Array.isArray(body?.sessions)?body.sessions:[];
+    settings.sessionWordAsks.push({profile:owner,sessions:asked});
+    if(settings.pluginRouteGone||!pluginLoaded(settings,owner)) return send(response,404,{detail:'Plugin not found'});
+    if(settings.pluginWordsFail) return send(response,503,{detail:'Session store is busy (disk I/O or lock).'});
+    const told={};
+    for(const id of asked) {
+     const named=settings.sessions.get(id); if(!named||named.profile!==owner) continue;
+     const rows=settings.sessions.get(walkTip(settings,id,{subagents:false}))?.messages??[];
+     const words=(/** @type {any} */ message)=>Array.isArray(message.content)?message.content.map((/** @type {any} */ part)=>part?.text??'').join(''):String(message.content??'');
+     const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
+     const last=at<0||rows[at].display_kind==='failed_turn'?'':words(rows[at]);
+     const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&!words(row).startsWith('[CONTEXT COMPACTION'));
+     told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last)&&!answered,words:last.trim().slice(0,400)};
+    }
+    return send(response,200,{sessions:told});
    }
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
    const pluginMessages=url.pathname==='/api/plugins/gtmworks/session-messages';

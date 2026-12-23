@@ -24,8 +24,9 @@ chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks li
 person stopped marked as theirs on the bare boundary the Engine closed it with (#3194, stops.py); and a page of a
 Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534,
 session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark, and that row's
-mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558); and, for one
-profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py), and its
+mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558), and which of a
+profile's sessions ended with a question to the person, with the Agent's last words (#4434), which the Engine's list never
+says; and, for one profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py), and its
 webhooks made to work on the Engine's one listener (#4203, webhooks.py); and, for one
 profile, its Routines that run only when something is new, with when each last looked, and the run history of one without
 the looks that woke nobody (#4204, look_store.py); and, for the
@@ -540,6 +541,25 @@ async def session_marks(asked: SessionMarks):
         raise HTTPException(status_code=404, detail="Session not found")
     landed, marked = done
     return {"ok": True, "session_id": landed, "marked": marked}
+
+
+class LastWords(BaseModel):
+    profile: str = Field(min_length=1, max_length=64)
+    sessions: list[str] = Field(min_length=1, max_length=session_reads.MOST_ASKED)
+
+
+# Which of the named sessions ended with a question to the person, and each one's last words (#4434, session_reads.py
+# last_words): one row a session, from the profile's store opened read-only. A POST only for the length of the list.
+@router.post("/session-words")
+async def session_words(asked: LastWords):
+    if not session_reads.PROFILE.match(asked.profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    try:
+        return {"sessions": await asyncio.to_thread(engine_sessions._with_db, asked.profile,
+                                                    lambda db: session_reads.last_words(db, asked.sessions), read_only=True)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
 
 
 # The profile's latest failed turn (#4041), read from its own store, for Settings › Usage's no-failed-run streak:

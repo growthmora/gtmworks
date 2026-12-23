@@ -1,0 +1,103 @@
+/* Pulled in by app/shell.css at its place in the cascade (#1753): the Conversations list's groups and rows (#4434; the
+   approved drawing, prototype/chats-list), and what the phone's menu button says of them. */
+/* ---------- a group: its head says its name and how many it holds, and folds it ---------- */
+.gw .thread-group + .thread-group, .gw .thread-group + .sb-empty { margin-top: 8px; }
+.gw .thread-head { margin: 0; font: inherit; letter-spacing: normal; }
+.gw .thread-head__fold {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 13px 0 8px; border: 0; border-radius: var(--gw-r-sm); background: none;
+  color: var(--gw-text-3); font-size: var(--gw-fs-xs); line-height: 20px; text-align: start; cursor: pointer;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .thread-head .sb-label { padding: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; font-weight: var(--gw-fw-semibold); line-height: inherit; color: inherit; }
+.gw .thread-head__n { flex: none; font-variant-numeric: tabular-nums; }
+.gw .thread-head .gw-icon { flex: none; width: 14px; height: 14px; margin-inline-start: auto; transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .thread-head__fold[aria-expanded="false"] .gw-icon { transform: rotate(-90deg); }
+.gw .thread-head .me__av { width: 18px; height: 18px; font-size: var(--gw-fs-2xs); }
+/* Orange says one thing in this list: it waits on you. */
+.gw .thread-group[data-group="waiting"] > .thread-head :is(.sb-label, .thread-head__n) { color: var(--gw-wait-text); }
+.gw .thread-showmore {
+  display: block; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--gw-r-sm); background: none; color: var(--gw-text-3);
+  font-size: var(--gw-fs-xs); line-height: 28px; text-align: start; cursor: pointer;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw :is(.thread-head__fold, .thread-showmore):focus-visible { outline-offset: -2px; }
+
+/* ---------- how a row stands, at its end ---------- */
+.gw .thread-end { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; font-size: var(--gw-fs-xs); font-variant-numeric: tabular-nums; color: var(--gw-text-3); }
+.gw .thread-end .gw-icon { flex: none; width: 14px; height: 14px; }
+.gw .thread-end .thread-item__time { color: inherit; }
+.gw .thread-end--waiting { color: var(--gw-wait-text); }
+.gw .thread-end--finished { color: var(--gw-accent); }
+.gw .thread-end--working { color: var(--gw-text-2); }
+.gw .thread-end .thread-end__pin { color: var(--gw-text-3); }
+.gw .thread-end--working .gw-icon:not(.thread-end__pin) { animation: gw-row-turn 3.2s linear infinite; }
+@keyframes gw-row-turn { to { transform: rotate(360deg); } }
+/* A long name gives way before the panel's edge does. */
+.gw .thread-end--other { flex: 0 1 auto; min-width: 0; }
+.gw .thread-end--other > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- two lines: the title's own, then who it is and how it stands ---------- */
+.gw .thread-item--two, .gw.has-rail .sidebar .thread-item--two { height: 44px; padding-block: 2px; }
+.gw .thread-item--two .thread-item__txt { flex-direction: column; align-items: stretch; }
+/* The title runs to 2px from the row's end, past the second line's edge. */
+.gw .thread-item--two .thread-item__txt > .od-truncate { flex: none; margin-inline-end: -6px; line-height: 20px; }
+.gw .thread-item__meta { display: flex; align-items: center; gap: 8px; height: 20px; color: var(--gw-text-3); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 20px; }
+.gw .thread-item__meta > :is(.fw, .thread-owner) { flex: none; margin-inline-end: -2px; }
+.gw .thread-item__meta .thread-owner .me__av { width: 16px; height: 16px; font-size: var(--gw-fs-2xs); }
+.gw .thread-item__meta > :is(.thread-item__who, .thread-item__line) { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; line-height: inherit; }
+.gw .thread-item__meta > .thread-item__line { text-align: left; }
+.gw .thread-group:is([data-group="older"], [data-group="snoozed"]) .thread-item--two .thread-item__txt > .od-truncate { color: var(--gw-text-2); }
+/* Done and ⋯ stand on the second line, where the standing was. */
+.gw .thread-row:has(> .thread-item--two) > .thread-acts { inset-block: auto 2px; gap: 2px; }
+.gw .thread-row:has(> .thread-item--two) :is(.thread-done, .thread-more) { position: relative; height: 20px; line-height: 20px; }
+.gw .thread-row:has(> .thread-item--two) .thread-done { padding: 0 6px; }
+.gw .thread-row:has(> .thread-item--two) .thread-more { width: 24px; }
+.gw .thread-row:has(> .thread-item--two) :is(.thread-done, .thread-more)::before { content: ""; position: absolute; inset: -2px 0; }
+/* Under the pointer or by the keyboard, never after a plain press: the open row still says how it stands. */
+@media (hover: hover) and (min-width: 768px) {
+  /* Out of sight only: a screen reader still hears how the row with the focus stands. */
+  .gw .thread-row:is(:hover, :has(:focus-visible), :has(.thread-more[aria-expanded="true"])) > .thread-item .thread-end { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .gw .thread-row:has(> .thread-item--two):not(:hover, :has(:focus-visible), :has(.thread-more[aria-expanded="true"])) > .thread-acts { opacity: 0; }
+  .gw .sidebar .thread-row:has(> .thread-acts):is(:hover, :focus-within, :has(.thread-more[aria-expanded="true"])) > .thread-item--two { padding-inline-end: 8px; }
+  .gw .thread-row:is(:hover, :has(:focus-visible), :has(.thread-more[aria-expanded="true"])) > .thread-item--two .thread-item__meta { padding-inline-end: 66px; }
+  .gw .thread-row:has(.thread-unsnooze):is(:hover, :has(:focus-visible), :has(.thread-more[aria-expanded="true"])) > .thread-item--two .thread-item__meta { padding-inline-end: 92px; }
+}
+/* With no pointer to show them, ⋯ stays beside the standing and holds Done (and Unsnooze), so the row can say both. */
+@media (hover: none), (max-width: 767px) {
+  .gw .thread-row:has(> .thread-item--two) .thread-done { display: none; }
+  .gw .thread-row:has(> .thread-item--two) .thread-more { opacity: 1; }
+  .gw .sidebar .thread-row:has(> .thread-acts) > .thread-item--two { padding-inline-end: 8px; }
+  .gw .thread-item--two .thread-item__meta { padding-inline-end: 24px; }
+  /* One line has no room for both: only what a finished to-do list says stays (#1508). */
+  .gw .thread-row > .thread-item:not(.thread-item--two) .thread-end:not(:has([data-tasks-done])) { display: none; }
+}
+@media (hover: hover) {
+  .gw :is(.thread-head__fold, .thread-showmore):hover { background: var(--gw-bg-hover); color: var(--gw-text-2); }
+}
+
+/* ---------- the phone ---------- */
+/* How many wait, on the closed drawer's button. */
+.gw .mobile-menu__count {
+  position: absolute; top: 3px; inset-inline-end: 1px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--gw-r-full); pointer-events: none;
+  background: linear-gradient(var(--gw-wait-bg), var(--gw-wait-bg)), var(--gw-bg-chrome); outline: 2px solid var(--gw-bg-chrome);
+  color: var(--gw-wait-text); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
+}
+@media (max-width: 767px) {
+  .gw .thread-group + .thread-group { margin-top: 0; }
+  .gw .thread-head__fold { height: 44px; padding-inline-end: 15px; }
+  .gw .thread-showmore { height: 44px; line-height: 44px; }
+  .gw .thread-item--two, .gw.has-rail .sidebar .thread-item--two { height: 56px; padding-block: 6px; }
+  .gw .thread-item__meta { height: 24px; }
+  .gw .thread-item__meta .thread-owner .me__av { width: 18px; height: 18px; }
+  /* The face draws itself at the size it is given, so a phone's larger one is set over it. */
+  .gw .thread-item__meta .face { --s: 18px !important; }
+  .gw .thread-item--two .thread-item__meta { padding-inline-end: 30px; }
+  /* 44 by 44, its dots on the second line. */
+  .gw .thread-row:has(> .thread-item--two) > .thread-acts { inset-block: auto 0; inset-inline-end: 0; }
+  .gw .thread-row:has(> .thread-item--two) .thread-more { width: 44px; height: 44px; padding-top: 8px; }
+  .gw .thread-row:has(> .thread-item--two) .thread-more::before { content: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gw .thread-end--working .gw-icon { animation: none; }
+  .gw .thread-head .gw-icon { transition: none; }
+}

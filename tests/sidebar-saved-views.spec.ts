@@ -60,7 +60,7 @@ test('a person saves two views, switches between them, reloads and sees them kep
   await signIn(page, 'omar@example.com', '/c/rs-learning/home');
   await openNavigation(page);
   await expect(sidebar(page).getByRole('link', { name: 'Charlie notes' })).toBeVisible({ timeout: 20000 });
-  await expect.poll(() => rowsShown(page)).toEqual(['Charlie notes', 'Bravo draft', 'Alpha plan']);
+  await expect.poll(() => rowsShown(page)).toEqual(['Bravo draft', 'Charlie notes', 'Alpha plan']);
 
   // Save one view: Name, None, Unread only.
   let menu = await openMenu(page);

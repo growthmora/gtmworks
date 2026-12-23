@@ -2,8 +2,9 @@ import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import RecentChats from '@/app/recent-chats';
+import RecentChats, { type Chat } from '@/app/recent-chats';
 import { agentRenamed, agentsRead } from '@/app/agent-renames';
+import { SidebarViewProvider } from '@/app/sidebar-view';
 import '@/app/globals.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
@@ -64,38 +65,49 @@ test('an empty list tells a writer where a chat will show, and a Viewer only tha
 });
 
 // #4138: a chat that answers while its menu is open moves up, or from Yesterday to Today. The row took the menu with it.
-test('the list holds still while a chat\'s menu is open, and is drawn as it is now once the menu closes', async () => {
- const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
- const chats = (at: Date) => [{ id: 'c-1', title: 'Plan the launch week', at: at.toISOString() }, { id: 'c-2', title: 'Ad copy', at: yesterday.toISOString() }];
- const screen = await render(drawn('co-m', chats(yesterday)));
- await expect.element(screen.getByRole('heading', { name: 'Yesterday' })).toBeVisible();
- (screen.getByRole('link', { name: /^Plan the launch week/ }).element() as HTMLElement).focus();
- await userEvent.keyboard('{Shift>}{F10}{/Shift}{End}');
- await expect.element(screen.getByRole('menuitem', { name: 'Done' })).toHaveFocus();
- await screen.rerender(drawn('co-m', chats(new Date())));
- await expect.element(screen.getByRole('menuitem', { name: 'Done' })).toHaveFocus();
- await expect.element(screen.getByRole('heading', { name: 'Today' })).not.toBeInTheDocument();
- await userEvent.keyboard('{Escape}');
- await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
- await expect.element(screen.getByRole('heading', { name: 'Today' })).toBeVisible();
- await screen.unmount();
-});
+// #4434: its rows keep their places while the pointer or the keyboard is on the list too, and settle when it leaves; what a
+// row says of itself is drawn at once.
+const byDay = (chats: Chat[]) => <SidebarViewProvider company="co-m" person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
+ <button type="button">Elsewhere</button><RecentChats person="p-1" slug="rs" company="co-m" chats={chats} lead="Lead"/>
+</SidebarViewProvider>;
+const chatsAt = (at: Date, extra: Partial<Chat> = {}): Chat[] => [{ id: 'c-1', title: 'Plan the launch week', at: at.toISOString(), ...extra }, { id: 'c-2', title: 'Ad copy', at: yesterday().toISOString() }];
+const yesterday = () => { const day = new Date(); day.setDate(day.getDate() - 1); return day; };
+const heads = () => [...document.querySelectorAll('.thread-head .sb-label')].map(head => head.textContent);
 
-// #4162: the row drawn again under Today is a new one, and the focus its menu gave back was on the old one.
-test('a row that moved while its menu was open has the focus once the menu closes, by Escape or by a press outside', async () => {
- const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
- const chats = (at: Date) => [{ id: 'c-1', title: 'Plan the launch week', at: at.toISOString() }, { id: 'c-2', title: 'Ad copy', at: yesterday.toISOString() }];
+test('the list holds still while a chat\'s menu is open and while the keyboard is on it, and settles once it leaves', async () => {
  for (const close of [() => userEvent.keyboard('{Escape}'), (heading: Element) => userEvent.click(heading)]) {
-  const screen = await render(drawn('co-n', chats(yesterday)));
+  const screen = await render(byDay(chatsAt(yesterday())));
+  await expect.poll(heads).toEqual(['Yesterday']);
   const link = screen.getByRole('link', { name: /^Plan the launch week/ });
-  await expect.element(link).toBeVisible();
   (link.element() as HTMLElement).focus();
-  await userEvent.keyboard('{Shift>}{F10}{/Shift}');
-  await expect.element(screen.getByRole('menu')).toBeVisible();
-  await screen.rerender(drawn('co-n', chats(new Date())));
+  await userEvent.keyboard('{Shift>}{F10}{/Shift}{End}');
+  await expect.element(screen.getByRole('menuitem', { name: 'Done' })).toHaveFocus();
+  await screen.rerender(byDay(chatsAt(new Date())));
+  await expect.element(screen.getByRole('menuitem', { name: 'Done' })).toHaveFocus();
+  expect(heads()).toEqual(['Yesterday']);
   await close(screen.getByRole('heading', { name: 'Conversations' }).element());
-  await expect.element(screen.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+  // The menu gave the focus back to its row, so the keyboard is still on the list.
   await expect.element(link).toHaveFocus();
+  expect(heads()).toEqual(['Yesterday']);
+  (screen.getByRole('button', { name: 'Elsewhere' }).element() as HTMLElement).focus();
+  await expect.poll(heads).toEqual(['Today', 'Yesterday']);
   await screen.unmount();
  }
+});
+
+test('the rows keep their places while the pointer is on the list, each still says how it stands, and they settle when it leaves', async () => {
+ const screen = await render(byDay(chatsAt(yesterday())));
+ await expect.poll(heads).toEqual(['Yesterday']);
+ await userEvent.hover(screen.getByRole('link', { name: /^Ad copy/ }));
+ await screen.rerender(byDay(chatsAt(new Date(), { asks: true })));
+ await expect.element(screen.getByRole('link', { name: /^Plan the launch week.*Waiting on you/ })).toBeVisible();
+ expect(heads()).toEqual(['Yesterday']);
+ await userEvent.hover(screen.getByRole('button', { name: 'Elsewhere' }));
+ await expect.poll(heads).toEqual(['Today', 'Yesterday']);
+ // A row that leaves the list while the pointer is on it leaves its place.
+ await userEvent.hover(screen.getByRole('link', { name: /^Ad copy/ }));
+ await screen.rerender(byDay(chatsAt(new Date()).slice(0, 1)));
+ await expect.poll(heads).toEqual(['Today']);
+ await screen.unmount();
 });
