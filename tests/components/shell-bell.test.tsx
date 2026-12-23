@@ -143,7 +143,7 @@ test('a new notification heard from the Plan board reaches the bell at once, and
 });
 
 // #4438: an Administrator's alerts, from gtmworks's own route, in the same bell.
-const stoppedAlert = { id: 'a1', kind: 'ai_account', reason: 'signed_out', names: ['ChatGPT', 'ChatGPT 2'], raised_at: at, read: false };
+const stoppedAlert = { id: 'a1', kind: 'ai_account', subject: 'openai-codex', reason: 'signed_out', names: ['ChatGPT', 'ChatGPT 2'], raised_at: at, read: false };
 let alerts = [stoppedAlert];
 const three = [cash, email, email].map((card, index) => ({ id: index + 1, kind: 'addedToCard', at, read: false, board, card, actor: mona, about: {} }));
 function administrator(withPlan: boolean) {
@@ -153,7 +153,8 @@ function administrator(withPlan: boolean) {
   if (pathname !== '/api/company-alerts') return plan(url, init);
   const body = init.body ? JSON.parse(String(init.body)) : undefined;
   asked.push({ method: init.method ?? 'GET', path: pathname, body: body ?? searchParams.get('company') });
-  if (body) alerts = alerts.map(alert => body.alert === null || body.alert === alert.id ? { ...alert, read: body.read } : alert);
+  if (body?.handled) alerts = alerts.filter(alert => alert.id !== body.alert);
+  else if (body) alerts = alerts.map(alert => body.alert === null || body.alert === alert.id ? { ...alert, read: body.read } : alert);
   return json({ alerts });
  }));
  return render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell={withPlan ? 'plan' : undefined} alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
@@ -188,6 +189,29 @@ test('in a Company without the Plan board an Administrator has the bell, which h
  await screen.getByRole('button', { name: 'Notifications', exact: true }).click();
  await expect.element(alert).not.toBeInTheDocument();
  await expect.element(panel.getByText('No notifications.')).toBeVisible();
+});
+
+test('an App, a Routine and a request from outside each open where they are put right, and a request alone can be marked handled (#4440)', async () => {
+ await page.viewport(1440, 900);
+ alerts = [
+  { ...stoppedAlert, id: 'p1', kind: 'app', subject: 'notion', reason: 'disconnected', names: ['Notion'] },
+  { ...stoppedAlert, id: 'r1', kind: 'routine', subject: 'agent-1/0a1b2c', reason: 'failed', names: ['Weekly report', 'Lead'] },
+  { ...stoppedAlert, id: 'q1', kind: 'request', subject: `agent-1/new-leads/${'1'.repeat(32)}`, reason: 'failed', names: ['new-leads', 'Lead'] },
+ ];
+ const screen = await administrator(false);
+ await screen.getByRole('button', { name: 'Notifications, 3 unread' }).click({ timeout: 5000 });
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ await expect.element(panel.getByRole('link', { name: /Disconnected: Notion/ })).toHaveAttribute('href', '/c/acme/settings?section=apps&app=notion');
+ await expect.element(panel.getByRole('link', { name: /Routine failed: Weekly report \(Lead\)/ })).toHaveAttribute('href', '/c/acme/settings?section=routines&agent=agent-1&routine=0a1b2c');
+ const request = panel.getByRole('link', { name: /Request from outside failed: new-leads \(Lead\)/ });
+ await expect.element(request).toHaveAttribute('href', '/c/acme/agents/agent-1/tools#ag-wh-new-leads');
+ expect(panel.getByRole('button', { name: /^Mark handled/ }).elements()).toHaveLength(1);
+ await panel.getByRole('button', { name: 'Mark handled: new-leads' }).click();
+ expect(asked.at(-1)).toEqual({ method: 'POST', path: '/api/company-alerts', body: { company: 'company-1', alert: 'q1', handled: true } });
+ await expect.element(request).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeVisible();
+ // The button left with its alert, and the panel keeps the focus.
+ await expect.poll(() => panel.element().contains(document.activeElement)).toBe(true);
 });
 
 test('with the Plan board on there is one bell: the alert stands above the notifications, whatever the filter (#4438)', async () => {

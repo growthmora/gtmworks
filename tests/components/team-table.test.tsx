@@ -84,13 +84,21 @@ test('a pending Invite link shows its label, Role, maker and end, and Cancel sto
  const cancelLink=vi.fn<CancelLink>(async () => ({outcome:'cancelled'}));
  const screen=await render(tableWithLinks(cancelLink));
  const row=screen.getByRole('row').filter({hasText:'Nour Salah'});
- await expect.element(row.getByText('Viewer · Agents: SEO · Made by Omar · Ends Dec 4')).toBeVisible();
- await expect.element(row.getByText('Invite link', {exact:true})).toBeVisible();
+ await expect.element(row.getByText('Viewer · Agents: SEO · Ends Dec 4')).toBeVisible();
+ await expect.element(screen.getByRole('row', {name:'Invite links · Made by Omar'})).toBeVisible();
  await screen.getByRole('button', {name:'Cancel Nour Salah’s invite link'}).click();
  expect(cancelLink).toHaveBeenCalledWith('l-1');
  await expect.element(screen.getByText('The invite link for Nour Salah was cancelled.')).toBeVisible();
  await screen.rerender(tableWithLinks(cancelLink, []));
  await expect.element(screen.getByText('Nour Salah')).not.toBeInTheDocument();
+});
+
+// #4462: what is the same on every row is said once above them; who made a link goes back on its row when they differ.
+test('links made by two Administrators each say who made them, and the heading names neither', async () => {
+ const screen=await render(tableWithLinks(async () => ({outcome:'cancelled'}), [link, {...link,id:'l-2',label:'Karim Adel',made_by_name:'Mona'}]));
+ await expect.element(screen.getByRole('row', {name:'Invite links', exact:true})).toBeVisible();
+ await expect.element(screen.getByText('Viewer · Agents: SEO · Made by Omar · Ends Dec 4')).toBeVisible();
+ await expect.element(screen.getByText('Viewer · Agents: SEO · Made by Mona · Ends Dec 4')).toBeVisible();
 });
 
 test('a cancel the database refuses says why and keeps the link in the table', async () => {
@@ -133,7 +141,7 @@ test('an Administrator makes a password link for another Member and sees it once
  expect(make).toHaveBeenCalledWith('p-1');
  await expect.element(screen.getByRole('heading', { name: /^Password link for Nour/ })).toBeVisible();
  await expect.element(screen.getByRole('textbox')).toHaveValue('https://app.example.test/password#code=abc');
- await expect.element(screen.getByText('It works once, for 24 hours, and is shown only now. A newer link for the same Member ends this one.')).toBeVisible();
+ await expect.element(screen.getByText('Works once, for 24 hours. Shown only now; a newer link replaces it.')).toBeVisible();
  await screen.getByRole('button', { name: 'Done' }).click();
  expect(document.querySelector('#pwl-link')).toBeNull();
 });
@@ -144,7 +152,7 @@ test('a Manager gets no password link for an Administrator, and a refusal says w
  expect(document.querySelector('[aria-label="Make a password link for Omar"]')).toBeNull();
  expect(document.querySelector('[aria-label="Make a password link for Mona"]')).toBeNull();
  await screen.getByRole('button', { name: 'Make a password link for Nour' }).click();
- await expect.element(screen.getByRole('row').filter({ hasText: 'Nour' }).getByRole('alert')).toHaveTextContent('You can’t make a password link for this Member: it opens every Company they are in, so it takes an Administrator of each one (or a Manager where they are not an Administrator).');
+ await expect.element(screen.getByRole('row').filter({ hasText: 'Nour' }).getByRole('alert')).toHaveTextContent('You can’t make this link: it opens every Company they’re in, so it takes an Administrator of each one, or a Manager where they aren’t an Administrator.');
  expect(document.querySelector('#pwl-link')).toBeNull();
 });
 
@@ -157,7 +165,7 @@ test('an ended email invitation shows the name made from its email, its Role and
  </>);
  const row=screen.getByRole('row').filter({hasText:'Nour'});
  await expect.element(row.getByText('Viewer · nour.salah@example.test')).toBeVisible();
- await expect.element(row.getByText('Email invite ended', {exact:true})).toBeVisible();
+ await expect.element(screen.getByRole('row', {name:'Email invite ended'})).toBeVisible();
  expect(document.querySelector('.switch')).toBeNull();
 });
 
@@ -210,7 +218,7 @@ test('a change the database refuses says why on the row: the last Administrator 
  const screen = await render(tableWithChanges('p-0', true, async () => 'theLastOwnerCannotBeRemovedOrHave'));
  await screen.getByRole('button', { name: 'Remove · Omar' }).click();
  await screen.getByRole('button', { name: 'Remove Omar', exact: true }).click();
- await expect.element(screen.getByRole('row').filter({ hasText: 'Omar' }).getByRole('alert')).toHaveTextContent('The last Administrator cannot be removed or have their role changed.');
+ await expect.element(screen.getByRole('row').filter({ hasText: 'Omar' }).getByRole('alert')).toHaveTextContent('The last Administrator can’t be removed or given another Role.');
 });
 
 // #3465: a Manager's own row draws which Agents they see as words, no switch, as an Administrator's row does: one tap no
@@ -230,9 +238,9 @@ test('a Manager\'s own row shows its Agents as words, with no switch; another Me
 // #3465: a refusal on a stale row says what happened, names the Member and draws the table again; a lost connection says
 // there is no connection, not "check permissions".
 for (const [answer, line] of [
- ['memberGone', 'Nour is no longer in the team. The list now shows the team as it is.'],
+ ['memberGone', 'Nour is no longer in the team. The list is up to date now.'],
  ['memberNotAllowedNow', 'Your Role no longer lets you change Nour. Ask an Administrator.'],
- ['memberRowChanged', 'Nour was changed meanwhile. The list now shows it as it is.'],
+ ['memberRowChanged', 'Nour was changed meanwhile. The list is up to date now.'],
 ] as const) test(`a Save, a switch and a password link answered ${answer} each say so and draw the table again`, async () => {
  const make = vi.fn<MakePasswordLink>(async () => ({ error: answer }));
  const screen = await render(<><ToastHost/>
