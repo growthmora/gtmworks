@@ -79,12 +79,14 @@ export function judge(checks, runId, workflowRuns = []) {
       && run.some(check => check.name === 'fast') && run.every(check => check.name !== 'fast' || check.conclusion === 'skipped')
       // A judged job that ran beside the skipped `fast` means the run tested code and was cancelled as it started.
       && run.every(check => !judged(check.name) || check.name === 'changes' || check.conclusion === 'skipped'));
+  const owesResult = check => judged(check.name) && check.conclusion !== 'skipped';
   // A code run is final once its own `check` registered after each of its judged results (#2648): `check` needs every
-  // judged job and runs always, so it registers only when they have all finished, a re-run's included.
+  // judged job and runs always, so it registers only when they have all finished, a re-run's included. A skipped job owes
+  // no result and is left out: a skipped matrix registers beside `check` and can get the higher id (#4536).
   const isFinished = run => Math.max(...run.filter(check => check.name === 'check').map(check => check.id))
-    > Math.max(...run.filter(check => judged(check.name)).map(check => check.id));
+    > Math.max(...run.filter(owesResult).map(check => check.id));
   const runs = [...byRun].filter(([id, run]) => !testedNoCode(run, id))
-    .map(([id, run]) => ({ id, finished: isFinished(run), jobs: newest(run.filter(check => judged(check.name) && check.conclusion !== 'skipped')) }))
+    .map(([id, run]) => ({ id, finished: isFinished(run), jobs: newest(run.filter(owesResult)) }))
     .filter(run => run.jobs.size);
   const results = jobs => [...jobs.values()];
   // A run cancelled between two jobs leaves every job it registered green and the rest skipped, and its `check` still
