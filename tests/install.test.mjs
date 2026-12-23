@@ -1016,7 +1016,7 @@ esac
 // run again during the copy, so the writers stop instead, as before #3079; a .install-paused that cannot be written
 // stops the backup with nothing held; a staging volume an earlier run left that cannot be removed is never reused.
 test('a backup holds every writer running at the hold, stops the writers for a restarting one, waits for no health a writer lacked before, and refuses an unwritable or unresolved pause record, a pause it cannot verify or a staging volume it cannot remove', t => {
- const backup=(name,{fake='',prepare=()=>{}}={})=>{
+ const backup=(name,{fake='',prepare=()=>{},env={}}={})=>{
   const directory=mkdtempSync(join(tmpdir(),`gtmworks-backup-${name}-`));
   t.after(()=>rmSync(directory,{recursive:true,force:true}));
   for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder));
@@ -1042,13 +1042,18 @@ esac
 `,{mode:0o755});
   const commands=join(directory,'commands');
   const result=spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,
-   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands},encoding:'utf8'});
+   env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,...env},encoding:'utf8'});
   return {directory,result,ran:readFileSync(commands,'utf8'),paused:existsSync(commands+'.paused')?readFileSync(commands+'.paused','utf8'):''};
  };
  const restarting=backup('restarting',{fake:" *'ps -q --status restarting storage') echo storage-id;;"});
  assert.match(restarting.result.stdout,/Docker could not pause every container the backup holds, so gtmworks, every Engine and work sandbox stop/);
  assert.doesNotMatch(restarting.ran,/^pause /m,'nothing paused');
  assert.match(restarting.ran,/BACKUP_PASS=live[\s\S]*\ncompose [^\n]* stop\n[\s\S]*BACKUP_PASS=held[\s\S]*\ncompose [^\n]* start\n/);
+ // #4493: the nightly backup stops nothing where Docker cannot hold a container still, so it fails and an Agent works on.
+ const never=backup('never-stops',{fake:" *'ps -q --status restarting storage') echo storage-id;;",env:{GTMWORKS_BACKUP_NEVER_STOPS:'yes'}});
+ assert.notEqual(never.result.status,0);
+ assert.match(never.result.stderr,/the nightly backup never stops an Agent, so nothing was archived\. gtmworks backup takes one/);
+ assert.doesNotMatch(never.ran,/^stop | stop$|BACKUP_PASS=held|^pause /m,'nothing stopped or paused');
  // #3084: an Engine in its restart backoff when the backup begins is stopped with the others, so the backup starts it
  // again after the held copy, names it, and does not wait for a health it did not have. #3168: the container is listed
  // once, with the state it is in, so it cannot move between two listings and be stopped unrecorded.

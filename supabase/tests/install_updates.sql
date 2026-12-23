@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(38);
 -- Update now (#443, #917): the install owner asks for an update and reads its state; an Owner of a second Company who is
 -- not the install owner, a Manager, a Viewer and anyone signed out are refused and read nothing; the button the install
 -- owner turned off refuses even them; and no role of the app reaches the row itself, so the switches and the state are
@@ -94,6 +94,17 @@ reset role;
 select ok((select used_at < now() - interval '20 seconds' from public.install_updates),'within a minute of the last mark the row is not written again');
 set local role anon;
 select throws_ok($$select public.note_install_use()$$,'42501',null,'a signed-out caller cannot mark the install used');
+reset role;
+-- #4493: a nightly backup that failed is read by the install owner with when the last good one was taken, and by nobody
+-- else; with no failure there is nothing to read.
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select ok(json_typeof(public.install_update()->'backup') = 'null','no failed nightly backup, nothing to read');
+update public.install_updates set backup_failed_at='2026-12-23 03:20+00', backup_good_at='20261221T031900Z'::timestamptz;
+set local role authenticated;
+select is((public.install_update()->'backup'->>'failedAt')::timestamptz||' '||(public.install_update()->'backup'->>'lastGoodAt')::timestamptz,
+ '2026-12-23 03:20+00'::timestamptz||' '||'2026-12-21 03:19+00'::timestamptz,'the install owner reads when the nightly backup failed and the last good one');
+select set_config('request.jwt.claim.sub','a9170000-0000-0000-0000-000000000001',true);
+select ok(public.install_update() is null,'an Owner of another Company who is not the install owner reads none of it');
 reset role;
 select * from finish();
 rollback;
