@@ -76,12 +76,13 @@ async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,compa
   if(item.asked_by) return <PersonFace name={item.asked_by} className="lg-av"/>;
   return <SystemMark/>;
  };
+ const asked=pageReadAt();
  const agents=<>
   {/* The Agents' own figures for the period (#3369): from the board's read and Settings' Usage read, for the Roles that
       may open Usage. */}
-  <AgentsFigures company={company} slug={slug} period={period} canUsage={seesMoney}/>
+  <AgentsFigures company={company} slug={slug} period={period} canUsage={seesMoney} asked={asked}/>
   <div className="dash-row">
-   <AgentsWeek company={company} slug={slug} role={role} asked={pageReadAt()} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
+   <AgentsWeek company={company} slug={slug} role={role} asked={asked} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
    <WaitingPanel company={company} slug={slug} writer={writer} count={items.length}>{items.map(item=><WaitingRow key={`${item.kind}:${item.id}`} t={t} slug={slug} writer={writer} item={item} face={waitFace(item)}/>)}</WaitingPanel>
   </div>
  </>;

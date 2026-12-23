@@ -1,9 +1,11 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
 import { useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board-read';
+import { useBack } from '@/app/use-back';
 import { cardAddress } from '@/app/board-card';
 import { AgentFace } from '@/components/agent-face';
 import { agentCounts, agentsWeek, type RoutineWeek } from '@/lib/numbers.mjs';
@@ -53,9 +55,9 @@ function WaitingCard({card,slug,writer}:{card:BoardCard,slug:string,writer:boole
 // Task's or a Routine's Run as well as a Conversation, so it is never called Conversations, and the note says so) (app/settings-part-read.tsx, the `usage` part). A reader who may not open
 // Usage is shown none of it, as #32 keeps that screen to the Owner and the Managers; every figure unknown to its read is
 // drawn as unavailable, never as a zero. The link opens Usage for the same period.
-export function AgentsFigures({company,slug,period,canUsage}:{company:string,slug:string,period:'7'|'30',canUsage:boolean}) {
+export function AgentsFigures({company,slug,period,canUsage,asked=0}:{company:string,slug:string,period:'7'|'30',canUsage:boolean,asked?:number}) {
  const {t,locale}=useI18n();
- const read=useSettingsPart<UsageRow[]>(canUsage?partUrl(company,'usage',{period:String(period)}):null,0,usageRead);
+ const read=useSettingsPart<UsageRow[]>(canUsage?partUrl(company,'usage',{period:String(period)}):null,asked,usageRead);
  const every=useEveryBoardCards(company,true);
  // A figure waits blank while its read is on its way, and reads unavailable when the read failed with nothing kept.
  const usageWaiting=read.state==='reading'&&!read.data;
@@ -88,6 +90,8 @@ export function AgentsFigures({company,slug,period,canUsage}:{company:string,slu
 
 // How many lines the agents' week shows, as before it read the board.
 const weekShown=6;
+// How long a drawn page stands before coming back to it draws it again.
+const drawnFor=60000;
 const weekLineKey={finished:'numbersAgentFinished',failed:'numbersAgentGaveUp',asks:'numbersAgentBlocked'} as const;
 
 // What every Agent's Routines the reader sees did in the last seven days (#3402), read from the Engine through the
@@ -120,7 +124,10 @@ function useRoutineWeek(company:string,asked:number) {
 // finished it: a person may have moved it to Done while the Agent stays assigned. The week is seven days whatever
 // period the page shows.
 export function AgentsWeek({company,slug,role,asked=0,logged}:{company:string,slug:string,role:string,asked?:number,logged:{id:number,at:string,node:ReactNode}[]}) {
- const {t}=useI18n();
+ const {t}=useI18n(); const router=useRouter();
+ // A page left open overnight has the night's Routines and log lines in it when it is come back to: the server draws it again,
+ // as it does after a Routine run from Settings.
+ useBack(()=>router.refresh(),drawnFor);
  // The week's own read of every board: only this part asks for each stop's time and the archived finished Tasks.
  const every=useEveryBoardCards(company,true);
  // One line a Task: an archive landing between the read's own lists never draws it twice, a live Card's newer data wins,
