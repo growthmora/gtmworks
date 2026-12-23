@@ -4040,7 +4040,7 @@ test('the nightly backup never runs beside an update, and Update now goes first'
  m.tick(60);
  // A person's own update holds the update lock: the backup waits for the next run.
  const lock=join(m.home,'.local/state/gtmworks/update.lock');
- const during=spawnSync('flock',[lock,'/bin/sh',join(m.home,'.local/bin/gtmworks'),'updater'],{env:{...m.env,TZ:'UTC'},encoding:'utf8'});
+ const during=spawnSync('/bin/sh',['-c',`flock '${lock}' '${join(m.home,'.local/bin/gtmworks')}' updater`],{env:{...m.env,TZ:'UTC'},encoding:'utf8'});
  ok(during);
  assert.deepEqual(m.steps(),[]);
  // While it runs, an update by hand is refused by the same lock.
