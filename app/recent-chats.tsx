@@ -249,7 +249,16 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
  // While a row's menu is open the list is drawn as it was (#4138): a Conversation that answers moves to the top, or from
  // Yesterday to Today, and its row would take the open menu with it.
  const [menu,setMenu]=useState<{of:string,listed:Chat[]|null}|null>(null);
- const menuOpen=(of:string,on:boolean)=>setMenu(was=>on?{of,listed:was?was.listed:listed}:was?.of===of?null:was);
+ // Each row's link as this list draws it now, and the one whose menu closed last: the held list let go may draw that row again
+ // in another group, and the focus its menu gave back would be gone with the old one (#4162).
+ const links=useRef(new Map<string,HTMLAnchorElement>()); const closed=useRef<{of:string,link?:HTMLAnchorElement}|null>(null);
+ const menuOpen=(of:string,on:boolean)=>{ closed.current=on?null:{of,link:links.current.get(of)}; setMenu(was=>on?{of,listed:was?was.listed:listed}:was?.of===of?null:was); };
+ useEffect(()=>{
+  const last=closed.current; if(menu||!last) return;
+  closed.current=null;
+  // After the press that closed it: one on something that takes the focus keeps it there.
+  window.setTimeout(()=>{ const link=links.current.get(last.of); if(link!==last.link&&document.activeElement===document.body) link?.focus(); });
+ },[menu]);
  const chats=(menu?menu.listed:listed)?.map(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; const mine=ownsChat(chat,person);
   const labels=(marks[chat.id]??[]).flatMap(id=>{ const label=allLabels.find(one=>one.id===id); return label?[label]:[]; });
   const snoozedUntil=held&&'snoozedUntil' in held?held.snoozedUntil:chat.snoozedUntil;
@@ -301,7 +310,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
    {key:'snooze',icon:'clock',label:t(snoozed?'conversationSnoozeChange':'conversationSnoozeMenu'),run:()=>setSnoozing(chat)},
    ...(snoozed?[{key:'unsnooze',icon:'clock' as const,label:t('conversationUnsnooze'),run:()=>void unsnooze(chat)}]:[])];
   return <>
-  <ChatRowLink chat={chat} here={here} href={`/c/${slug}/conversations/${chat.id}`} two={two}>
+  <ChatRowLink chat={chat} drawn={link=>{ if(link) links.current.set(chat.id,link); }} here={here} href={`/c/${slug}/conversations/${chat.id}`} two={two}>
    {!mine&&chat.owner&&<span className="thread-owner" title={chat.ownerName}><PersonFace person={chat.owner} name={chat.ownerName||''} photo={chat.ownerPhoto} size={18}/></span>}
    <span className="thread-item__txt"><span className="od-truncate" dir="auto">{chat.title}</span>
     {two&&chat.line&&<span className="thread-item__line od-truncate" dir="auto">{chat.line}</span>}</span>
