@@ -44,6 +44,15 @@ test('only the last reply is read, only a chat is told, and a work folder that c
  assert.deepEqual(notes([said(gone)],join(base,'not-mounted')),['']);
 });
 
+test('a file tagged beside a call of the last turn is read with its reply, and a path the Agent only worked on, or an older turn, is not', () => {
+ const call=content=>({role:'assistant',content,tool_calls:[{id:'c',function:{name:'terminal',arguments:'{}'}}]});
+ const turn=[{role:'user',content:'before'},call(`MEDIA:${at('older.pdf')}`),{role:'tool',content:'ok'},{role:'assistant',content:'ok'},
+  {role:'user',content:'the chart'},call(`MEDIA:${at('gone.png')} then I read ${at('data.csv')}`),{role:'tool',content:'ok'},{role:'assistant',content:'Done.'},{role:'user',content:'thanks'}];
+ const [told]=notes([[turn,'cli']]);
+ assert.match(told,/gone\.png: it is not there/);
+ assert.doesNotMatch(told,/older\.pdf|data\.csv/);
+});
+
 test('the plugin and the pages read the same files from one reply', () => {
  const own=spawnSync('python3',['-c',"import json, sys\nsys.path.insert(0, 'lib/engine/gtmworks-plugin')\nimport handed\nprint(json.dumps([handed.named(one) for one in json.loads(sys.stdin.read())]))"],{encoding:'utf8',input:JSON.stringify(forms())});
  assert.equal(own.status,0,own.stderr);

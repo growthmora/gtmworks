@@ -100,15 +100,25 @@ def fault(path: str, home: str, spaces: list[str], work: str | None = None) -> s
 
 
 def _last_reply(history) -> str:
-    """The words of the reply before this turn: the last thing the Agent said, before the person's new message."""
+    """The words of the reply before this turn, after the ``MEDIA:`` tags the same turn wrote beside its calls: the chat
+    draws those files with the reply (lib/reply-message-files.ts earlierFiles)."""
+    reply, tags = None, []
     for row in reversed(history if isinstance(history, list) else []):
-        if not isinstance(row, dict) or row.get("role") != "assistant":
+        if not isinstance(row, dict):
+            continue
+        if row.get("role") == "user" and reply is not None:
+            break
+        if row.get("role") != "assistant":
             continue
         said = row.get("content")
         if isinstance(said, list):
             said = "\n".join(str(part.get("text") or "") for part in said if isinstance(part, dict))
-        return said if isinstance(said, str) else ""
-    return ""
+        said = said if isinstance(said, str) else ""
+        if reply is None:
+            reply = said
+        elif row.get("tool_calls"):
+            tags[:0] = [match.group(0) for match in TAG.finditer(said)]
+    return "\n".join([*tags, reply or ""])
 
 
 def note(history, platform: str, home: str, work: str | None = None) -> str:
@@ -123,6 +133,6 @@ def note(history, platform: str, home: str, work: str | None = None) -> str:
     if not told:
         return ""
     lines = "\n".join(f"- {path}: {why}" for path, why in told[:MOST])
-    return (f"[From gtmworks, not from the person: the chat could not hand over what your last reply named, and the person "
-            f"saw why.\n{lines}\nWhen it is still wanted, save it in your own folder, {WORK}/{Path(home).name}/, check that "
+    return (f"[From gtmworks, not from the person: the chat could not hand over what your last reply named, so the "
+            f"person does not have it.\n{lines}\nWhen it is still wanted, save it in your own folder, {WORK}/{Path(home).name}/, check that "
             f"it is there, and hand it over again.]")
