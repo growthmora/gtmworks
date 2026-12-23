@@ -1,0 +1,8 @@
+{
+ "issue": 4240,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A message that arrived no longer reads as not sent",
+  "body": "When the connection dropped just as you sent a message, the chat said it could not be sent while the agent was already answering. It now checks by itself, and never sends the message twice."
+ }
+}
