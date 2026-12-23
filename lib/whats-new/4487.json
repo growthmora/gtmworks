@@ -2,7 +2,7 @@
  "issue": 4487,
  "date": "2026-12-23",
  "en": {
-  "title": "Connecting an app from a chat opens no empty window",
-  "body": "When another agent is already signed in to the app, pressing Sign in under a reply connects it at once. The app’s own window opens only when it needs you to sign in again."
+  "title": "Connecting an app an agent already uses opens no empty window",
+  "body": "When another agent is already signed in to the app, Sign in under a reply and Connect in an agent’s Connected tools connect it at once. The app’s own window opens only when it needs you to sign in again."
  }
 }
