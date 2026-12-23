@@ -29,6 +29,21 @@ test('a Screen reads asleep, awake, awake under a person\'s control, and none wh
  } finally { await fake.close(); }
 });
 
+test('an asleep Screen says which other profile holds the one display, over one socket however many are asked (#4510)',async()=>{
+ const fake=await engineWith({seo:{running:true}});
+ try {
+  assert.deepEqual(await engineFor(connection(fake)).screen(['gone','ads','seo']),{state:'found',screen:{state:'asleep',control:'agent',refusal:null},holder:'seo'});
+  assert.deepEqual(fake.settings.screenCalls.map(call=>call.params.profile),['writer','gone','ads','seo']);
+  assert.equal(fake.settings.screenSockets,1);
+  // Awake, or with something missing, nothing else is asked: no other Screen is in its way.
+  fake.settings.screenCalls.length=0;
+  assert.deepEqual(await engineFor(connection(fake,'seo')).screen(['writer','ads']),{state:'found',screen:{state:'awake',control:'agent',refusal:null}});
+  assert.deepEqual(fake.settings.screenCalls.map(call=>call.params.profile),['seo']);
+  fake.settings.screens.set('seo',{});
+  assert.deepEqual(await engineFor(connection(fake)).screen(['ads','seo']),{state:'found',screen:{state:'asleep',control:'agent',refusal:null}});
+ } finally { await fake.close(); }
+});
+
 test('a Screen whose sandbox lacks what it needs reads asleep with the reason a start would be refused',async()=>{
  const fake=await engineWith({writer:{missing:['Xvnc']}});
  try {
