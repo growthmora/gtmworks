@@ -1,0 +1,5 @@
+{
+ "issue": 4372,
+ "date": "2026-12-23",
+ "en": { "title": "Notifications keep coming when the browser changes its address", "body": "A phone or computer whose browser is given a new push address goes on getting your notifications, where it went quiet before." }
+}
