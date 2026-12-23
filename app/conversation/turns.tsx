@@ -172,7 +172,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const newest=messages.findLast(message=>message.author==='agent'&&!isAsked(message))?.id??null;
  // The open Run's steps are its own live read's (#876), which the Conversation's view follows.
  const steps=engineLive.view;
- const landing=useLanding({working,live:steps,newest,reply:engineLive?.reply});
+ const landing=useLanding({working,live:steps,newest});
  // Read replies aloud (#1482): the newest reply that can be read, read as it lands while the person's switch is on.
  const readable=messages.findLast(readAloudable);
  // The newest reply whose turn has ended: the Agent is done, or a later turn has started (a message that waited its turn).
@@ -301,7 +301,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>row.tap(event,drawn[index].element)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
     {editing===message.id&&rerun?<EditBox c={c} message={message} time={clock(message.created_at)} agent={conversation.agent_name}
       later={messages.slice(index+1).some(later=>later.author!=='engine')} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
-    :!!words.trim()&&<Bubble className="bubble bubble--user" c={c} dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} withDay className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}><Words text={words}/></Bubble>}
+    :!!words.trim()&&<Bubble className="bubble bubble--user" dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} withDay className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}><Words text={words}/></Bubble>}
    </>; })()}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=>/^https?:\/\//i.test(file.name)
@@ -346,9 +346,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)} opening={names?undefined:{load:stepOf(message.id)}}
     knowledge={knowledgeLine&&message.id===newest?cb('conversationKnowledge',conversation.agent_name,knowledgeLine):undefined}/>}
-   {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133); a long one
-       folds, unless it landed while its person watched it being written. */}
-   {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)||landing.kept(message.id)} before={artifacts[index]} agent={message.author_name}/>}
+   {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133). */}
+   {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} before={artifacts[index]} agent={message.author_name}/>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* The cards the Turn left (#1488): the sub-agents it handed work to, then the files it changed. */}
    {(!!message.subagents?.length||!!message.changed?.length)&&<div className="tcards">

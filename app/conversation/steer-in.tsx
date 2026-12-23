@@ -19,11 +19,10 @@ export function SteerTag({waiting=false}:{waiting?:boolean}) {
 
 // A steer of the open Turn, drawn as the person's own message.
 export function SteerIn({steer}:{steer:ShownSteer}) {
- const {c}=useConversationText();
  const waiting=steer.state==='waiting';
  return <li className={`turn turn--user msg steer-in${waiting?' is-pending':''}`} data-author="person" data-kind="steer" data-steer={steer.state}>
   <SteerTag waiting={waiting}/>
-  <Bubble className="bubble bubble--user" c={c} dir={ownDirection(steer.text)}><Words text={steer.text}/></Bubble>
+  <Bubble className="bubble bubble--user" dir={ownDirection(steer.text)}><Words text={steer.text}/></Bubble>
  </li>;
 }
 

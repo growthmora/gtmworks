@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import { ConversationTurns } from '@/app/conversation-thread';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1440, 900); document.documentElement.dir = 'ltr'; document.documentElement.lang = 'en'; });
 
-// #1474: a reply is drawn as Markdown, and a long message folds, in a private Conversation and in the Team chat: both
+// #4169: a reply is drawn as Markdown, whole whatever its length, in a private Conversation and in the Team chat: both
 // draw their messages with ConversationTurns, the Team chat naming each sender (`names`).
 const at = '2026-06-10T09:41:00Z';
 type Messages = ConversationRecord['messages'];
@@ -203,62 +203,39 @@ test('a person\'s own message is shown as they wrote it', async () => {
  expect(screen.container.querySelector('.turn--user :is(h2,h3,ul,strong)')).toBeNull();
 });
 
-test('a reply over the fold\'s length shows folded with Expand message, and expands; a short one does not fold', async () => {
+// #4169: a long reply and a long message of the person's own are drawn whole, never cut, faded or with a fold button,
+// in a Conversation and the Team chat, at a computer's width and a phone's in both directions.
+test('a 30-line reply and a 30-line message of the person\'s own are drawn whole at full height, with no Expand or Collapse message button, everywhere', async () => {
  const long = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of the plan.`).join('\n');
- const screen = await render(transcript(talk([{ ...sent, body: long }, reply(long, { id: 3 }), reply('Short.', { id: 4 })])));
- const expand = screen.getByRole('button', { name: 'Expand message' });
- await expect.element(expand.first()).toHaveAttribute('aria-expanded', 'false');
- expect(screen.getByRole('button', { name: 'Expand message' }).all()).toHaveLength(2);
- const bubble = screen.container.querySelector<HTMLElement>('.turn--agent .bubble.is-folded')!;
- expect(bubble.clientHeight).toBeLessThan(bubble.scrollHeight);
- await screen.getByRole('button', { name: 'Expand message' }).last().click();
- const collapse = screen.getByRole('button', { name: 'Collapse message' });
- await expect.element(collapse).toHaveAttribute('aria-expanded', 'true');
- expect(bubble.classList.contains('is-folded')).toBe(false);
- expect(bubble.clientHeight).toBe(bubble.scrollHeight);
- await collapse.click();
- await expect.element(screen.getByRole('button', { name: 'Expand message' }).last()).toBeVisible();
+ for (const team of [false, true]) for (const dir of ['ltr', 'rtl'] as const) for (const width of [1440, 390]) {
+  await page.viewport(width, 844);
+  document.documentElement.dir = dir;
+  const screen = await render(transcript(talk([{ ...sent, body: long }, reply(long, { id: 3 })]), { team }));
+  const bubbles = screen.container.querySelectorAll<HTMLElement>('.turn--user .bubble, .turn--agent .bubble');
+  expect(bubbles.length, `${team ? 'Team chat' : 'Conversation'} draws the person's message and the reply`).toBe(2);
+  for (const bubble of bubbles) expect(bubble.clientHeight, `whole at ${width}px, ${dir}`).toBe(bubble.scrollHeight);
+  expect(screen.getByRole('button', { name: /^(Expand|Collapse) message$/ }).all(), 'no fold button').toHaveLength(0);
+  expect(screen.container.textContent).not.toMatch(/Expand message|Collapse message/);
+  document.body.replaceChildren();
+ }
+ document.documentElement.dir = 'ltr';
 });
 
-// Codex on #1573: a link or Copy under the fold is reached by Tab; the folded reply opens to show it, and one in sight
-// leaves it folded.
-test('Tab onto a link under the fold opens the reply; a link in sight leaves it folded', async () => {
- const lines = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of the plan.`);
- const body = ['[First](https://example.com/first)', ...lines, '[Last](https://example.com/last)'].join('\n\n');
- const screen = await render(transcript(talk([sent, reply(body)])));
- await expect.element(screen.getByRole('button', { name: 'Expand message' })).toBeVisible();
- const bubble = screen.container.querySelector<HTMLElement>('.turn--agent .bubble')!;
- screen.getByRole('link', { name: 'First' }).element().focus();
- expect(bubble.classList.contains('is-folded'), 'a link in sight').toBe(true);
- await userEvent.keyboard('{Tab}');
- await expect.element(screen.getByRole('link', { name: 'Last' })).toHaveFocus();
- await expect.element(screen.getByRole('button', { name: 'Collapse message' })).toHaveAttribute('aria-expanded', 'true');
- expect(bubble.classList.contains('is-folded')).toBe(false);
-});
-
-// Codex on #1573: a long reply the person watched being written, with no tool step, stays open once it lands.
-test('a long reply that streamed with no step stays open when it lands, and one read later folds', async () => {
+test('a long reply is drawn whole while it is written, when it lands and after a reload', async () => {
  const long = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of the plan.`).join('\n');
+ const whole = async (screen: Awaited<ReturnType<typeof render>>) => {
+  const bubble = screen.container.querySelector<HTMLElement>('.turn--agent .bubble')!;
+  expect(bubble.clientHeight, 'whole').toBe(bubble.scrollHeight);
+  expect(screen.container.textContent).not.toMatch(/Expand message|Collapse message/);
+ };
  const screen = await render(transcript(talk([sent], { pending: true }), { live: { view: null, reply: long, working: true } }));
  await expect.element(screen.getByText(/Line 30 of the plan\./)).toBeVisible();
+ await whole(screen);
  await screen.rerender(transcript(talk([sent, reply(long)])));
- await expect.element(screen.getByRole('button', { name: 'Collapse message' })).toHaveAttribute('aria-expanded', 'true');
+ await whole(screen);
  document.body.replaceChildren();
- const later = await render(transcript(talk([sent, reply(long)])));
- await expect.element(later.getByRole('button', { name: 'Expand message' })).toBeVisible();
-});
-
-// CodeRabbit on #1573: the next reply landing does not fold the one before it under its person.
-test('a reply kept open when it landed stays open when the next one lands', async () => {
- const long = (word: string) => Array.from({ length: 30 }, (_, line) => `${word} ${line + 1}.`).join('\n');
- const first = reply(long('First')), second = { ...reply(long('Second')), id: 4 }, again = { ...sent, id: 3, body: 'And the next?' };
- const screen = await render(transcript(talk([sent], { pending: true }), { live: { view: null, reply: first.body, working: true } }));
- await screen.rerender(transcript(talk([sent, first])));
- await expect.element(screen.getByRole('button', { name: 'Collapse message' })).toBeVisible();
- await screen.rerender(transcript(talk([sent, first, again], { pending: true }), { live: { view: null, reply: second.body, working: true } }));
- await screen.rerender(transcript(talk([sent, first, again, second])));
- await expect.poll(() => screen.getByRole('button', { name: 'Collapse message' }).all().length).toBe(2);
- expect(screen.getByRole('button', { name: 'Expand message' }).all()).toHaveLength(0);
+ const reloaded = await render(transcript(talk([sent, reply(long)])));
+ await whole(reloaded);
 });
 
 
