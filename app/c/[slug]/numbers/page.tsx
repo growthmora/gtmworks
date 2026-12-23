@@ -51,7 +51,7 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
    <div className="dash">
     <DashPlace/>
     <Suspense key={period} fallback={<>{roleAtLeast(role,'manager')&&<NumbersHead/>}<NumbersPlaceholder/></>}>
-     <Figures db={db} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} role={role} queue={queue} t={t}/>
+     <Figures db={db} person={user.id} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} role={role} queue={queue} t={t}/>
     </Suspense>
    </div>
   </main>
@@ -60,9 +60,9 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 type I18n=import('@/lib/i18n.mjs').I18n;
-async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,company:string,slug:string,period:'7'|'30',writer:boolean,role:string,queue:ReturnType<typeof approvalQueue>,t:I18n['t']}) {
+async function Figures({db,person,company,slug,period,writer,role,queue,t}:{db:Db,person:string,company:string,slug:string,period:'7'|'30',writer:boolean,role:string,queue:ReturnType<typeof approvalQueue>,t:I18n['t']}) {
  const seesMoney=roleAtLeast(role,'manager');
- const [{data:agentRows},{items},kept]=await Promise.all([
+ const [{data:agentRows,error:logUnread},{items,available},kept]=await Promise.all([
   db.from('company_log').select(logColumns).eq('company_id',company).eq('actor_kind','agent').gte('created_at',feedSince()).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(500),
   queue,
   // Unread, the first layout is drawn, older than any answer a change is given.
@@ -81,11 +81,11 @@ async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,compa
       may open Usage. */}
   <AgentsFigures company={company} slug={slug} period={period} canUsage={seesMoney}/>
   <div className="dash-row">
-   <AgentsWeek company={company} slug={slug} role={role} asked={pageReadAt()} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
-   <WaitingPanel company={company} slug={slug} writer={writer} count={items.length}>{items.map(item=><WaitingRow key={`${item.kind}:${item.id}`} t={t} slug={slug} writer={writer} item={item} face={waitFace(item)}/>)}</WaitingPanel>
+   <AgentsWeek company={company} slug={slug} role={role} asked={pageReadAt()} logUnread={!!logUnread} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
+   <WaitingPanel company={company} slug={slug} writer={writer} count={items.length} listUnread={!available}>{items.map(item=><WaitingRow key={`${item.kind}:${item.id}`} t={t} slug={slug} writer={writer} item={item} face={waitFace(item)}/>)}</WaitingPanel>
   </div>
  </>;
  if(!kept) return <div className="dash__inner">{agents}</div>;
- return <NumbersTiles company={company} period={period} owner={roleAtLeast(role,'owner')} drawn={kept}
+ return <NumbersTiles company={company} person={person} period={period} owner={roleAtLeast(role,'owner')} drawn={kept}
   noApp={<NoApp t={t} slug={slug} apps={visibleSections(role).some(([key])=>key==='apps')}/>}>{agents}</NumbersTiles>;
 }

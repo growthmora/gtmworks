@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { NumbersTiles } from '@/app/c/[slug]/numbers/tiles';
 import { changed, layoutOf, numbersTiles, type KeptLayout, type TilesChange } from '@/lib/numbers-tiles.mjs';
+import { motionEnded } from '../settled';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -11,13 +12,13 @@ import '@/app/numbers.css';
 
 // #4202: the tiles of Numbers added, taken off and ordered, over the page's own routes. The layout's route is stood in for by one
 // that makes each change on what it keeps, as the real one does (tests/numbers-tiles.test.mjs).
-vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs-learning/numbers', useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs-learning/numbers', useRouter: () => ({ push: vi.fn(), refresh: () => { said.push('read again'); }, replace: vi.fn(), prefetch: vi.fn() }) }));
 const said = vi.hoisted(() => [] as string[]);
 vi.mock('@/app/toast', () => ({ toast: (text: string) => { said.push(text); } }));
 afterEach(() => { vi.unstubAllGlobals(); said.length = 0; });
 const day = { since: '2026-12-16', until: '2026-12-22' }, before = { since: '2026-12-09', until: '2026-12-15' };
 let companies = 0;
-const numbers = async ({ apps = true, fails = false }: { apps?: boolean, fails?: boolean } = {}) => {
+const numbers = async ({ apps = true, fails = false, held }: { apps?: boolean, fails?: boolean, held?: Promise<void> } = {}) => {
  const company = `c${++companies}`, at = Math.floor(Date.now() / 1000), asked: string[] = [], changes: TilesChange[] = [];
  const kept: { now: KeptLayout } = { now: { ...layoutOf(), revision: 0 } };
  const chart = { state: 'read', at, series: [{ unit: null, total: 4, days: [4, 0, 0, 0, 0, 0, 0], channels: [{ name: 'Facebook', value: 4 }] }] };
@@ -26,6 +27,7 @@ const numbers = async ({ apps = true, fails = false }: { apps?: boolean, fails?:
   if (url === '/api/numbers/layout') {
    if (fails) return Response.json({ error: 'numbersNotSaved' }, { status: 503 });
    const { change } = JSON.parse(String(init!.body)); changes.push(change);
+   if (changes.length === 1) await held;
    kept.now = { ...changed(kept.now, change), revision: kept.now.revision + 1 };
    return Response.json({ state: 'kept', ...kept.now });
   }
@@ -36,8 +38,8 @@ const numbers = async ({ apps = true, fails = false }: { apps?: boolean, fails?:
    current: { ...day, sales: { state: 'read', at, count: 4, revenue: [{ currency: 'EGP', value: '600' }] }, leads: { state: 'read', at, count: 4 } } });
   return Response.json({ state: 'unread' });
  });
- const drawn = kept.now, tree = (from: KeptLayout) => <div className="gw"><main className="numbers-page"><div className="dash">
-  <NumbersTiles company={company} period="7" owner drawn={from} noApp={<p>No app reports figures here yet</p>}><section className="panel after">The Agents’ work</section></NumbersTiles></div></main></div>;
+ const drawn = kept.now, tree = (from: KeptLayout, person = 'omar') => <div className="gw"><main className="numbers-page"><div className="dash">
+  <NumbersTiles company={company} person={person} period="7" owner drawn={from} noApp={<p>No app reports figures here yet</p>}><section className="panel after">The Agents’ work</section></NumbersTiles></div></main></div>;
  const screen = await render(tree(drawn));
  return { screen, asked, changes, kept, drawn, tree };
 };
@@ -113,6 +115,10 @@ test('on a phone every control of the dialog can be tapped, and a tap moves a ti
  expect(edit.element().getBoundingClientRect().right).toBeLessThanOrEqual(390);
  await edit.click();
  const dialog = screen.getByRole('dialog', { name: 'Tiles on Numbers' });
+ await expect.element(dialog).toBeVisible();
+ // While the dialog rises into place a 44px button reads a hair under 44 (#4362), so it is measured at rest.
+ await motionEnded(dialog.element(), 'the tiles dialog');
+ expect([document.querySelectorAll('[data-row]').length, document.querySelectorAll('.sbc-moves button').length]).toEqual([9, 18]);
  for (const row of document.querySelectorAll('[data-row]')) expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
  for (const button of document.querySelectorAll('.sbc-moves button')) { const { width, height } = button.getBoundingClientRect(); expect(Math.min(width, height)).toBeGreaterThanOrEqual(44); }
  expect(dialog.element().scrollWidth).toBeLessThanOrEqual(390);
@@ -157,13 +163,49 @@ test('a page the browser kept from before the change is drawn with the change', 
  expect(tiles()).toEqual(without('leads'));
 });
 
+// CodeRabbit on #4333: a change of period draws the page anew, from a layout read before the change on its way is kept.
+test('a change still on its way when the period changes is drawn on the new page, and one made there waits for it', async () => {
+ let letGo = () => {};
+ const { screen, changes, drawn, tree } = await numbers({ held: new Promise<void>(resolve => { letGo = resolve; }) });
+ await screen.getByRole('button', { name: 'Edit tiles' }).click();
+ await screen.getByRole('checkbox', { name: 'Show Leads' }).click();
+ await expect.poll(() => changes.length).toBe(1);
+ await screen.unmount(); const next = await render(tree(drawn));
+ expect(tiles()).toEqual(without('leads'));
+ await next.getByRole('button', { name: 'Edit tiles' }).click();
+ await next.getByRole('checkbox', { name: 'Show Sales' }).click();
+ await expect.poll(tiles).toEqual(without('leads', 'sales'));
+ expect(changes).toHaveLength(1);
+ letGo();
+ await expect.poll(() => changes).toEqual([{ tile: 'leads', shown: false }, { tile: 'sales', shown: false }]);
+ await next.unmount(); await render(tree(drawn));
+ await expect.poll(tiles).toEqual(without('leads', 'sales'));
+ expect(said).toEqual([]);
+});
+
+test('a change still on its way is not drawn for another person who signs in, whose own does not wait for it', async () => {
+ let letGo = () => {};
+ const { screen, changes, drawn, tree } = await numbers({ held: new Promise<void>(resolve => { letGo = resolve; }) });
+ await screen.getByRole('button', { name: 'Edit tiles' }).click();
+ await screen.getByRole('checkbox', { name: 'Show Leads' }).click();
+ await expect.poll(() => changes.length).toBe(1);
+ await screen.unmount(); const next = await render(tree(drawn, 'sara'));
+ expect(tiles()).toEqual(first);
+ await next.getByRole('button', { name: 'Edit tiles' }).click();
+ await next.getByRole('checkbox', { name: 'Show Sales' }).click();
+ await expect.poll(() => changes.length).toBe(2);
+ // Omar's is kept after Sara's, so theirs is the one told of another person.
+ letGo();
+ await expect.poll(() => said).toEqual(['Someone else changed the tiles too. This is the page now.']);
+});
+
 test('a change that was not kept goes back', async () => {
  const { screen } = await numbers({ fails: true });
  await screen.getByRole('button', { name: 'Edit tiles' }).click();
  await screen.getByRole('checkbox', { name: 'Show Leads' }).click();
  await expect.poll(tiles).toEqual(first);
  await expect.element(screen.getByRole('checkbox', { name: 'Show Leads' })).toBeChecked();
- expect(said).toEqual(['Your change was not saved. Try again.']);
+ expect(said).toEqual(['Your change may not be saved. Check the tiles, then try again.', 'read again']);
 });
 
 test('with no app the empty state stands once, where the first panel is, and every tile can be off', async () => {
