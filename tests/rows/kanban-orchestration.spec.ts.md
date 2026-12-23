@@ -11,7 +11,7 @@ decision, extended (#2984)
 
 ## Cases
 
-| `kanban-orchestration.spec.ts` "an Administrator opens the settings and every choice is a Company Agent by name and face, never a profile" | stays | Added with #2163. Only the whole app draws the settings from the Engine’s roster: the Agent faces, the resolved Agent, the two switches, the descriptions, and no profile or key in the answer. |
+| `kanban-orchestration.spec.ts` "an Administrator opens the settings and every choice is a Company Agent by name, never a profile" | stays | Added with #2163. Only the whole app draws the settings from the Engine’s roster: the Agent faces, the resolved Agent, the two switches, the descriptions, and no profile or key in the answer. |
 | `kanban-orchestration.spec.ts` "each change is saved as it is made, and the description is written by hand and by the Engine's own describer" | stays | Added with #2163. Each knob’s own field reaches the Engine, and the description is the Agent’s About, replaced by the Engine’s describer only when asked to overwrite. |
 | `kanban-orchestration.spec.ts` "every change is in the Activity log under the Administrator's name, and only an Administrator reads it" | stays | Added with #2163. The row's actor and its words on the page, and a Manager’s log that does not hold the owner-only rows. |
 | `kanban-orchestration.spec.ts` "a Manager, a Contributor and a Viewer are offered no settings, and the server refuses every write before the Engine" | stays | Added with #2163. The screen’s gate and the server’s: no button for a Role below Administrator, three 403s with no Engine write, and a 404 for a person who is no Member. |

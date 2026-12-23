@@ -138,7 +138,6 @@ test('an act chosen from the menu does what it does from the Task window, with t
  await menuOf(page).getByRole('menuitem',{name:'Complete',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Complete'});
  await expect(dialog).toBeVisible();
- await expect(dialog.getByRole('textbox',{name:'Completion summary'})).toHaveAccessibleDescription('Kept as the task’s result and shown in its Activity.');
  await dialog.getByRole('textbox',{name:'Completion summary'}).fill('Sent to 1,200 people.');
  await dialog.getByRole('button',{name:'Complete the task'}).click();
  await expect(inColumn(page,'done',cards.email)).toBeVisible();

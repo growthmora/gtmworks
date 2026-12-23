@@ -197,13 +197,12 @@ export function DescriptionEdit({company,board=boardChoice(company),card,body,pe
  const h=<h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3>;
  if(editing) return <section className="cw-sec cw-desc-sec is-edit" aria-labelledby="cw-h-desc">{h}
   <label className="sr-only" htmlFor="cw-desc-in">{c('cwDescription')}</label>
-  <textarea ref={field} className="set-input set-textarea cw-desc-in" id="cw-desc-in" dir="auto" rows={8} value={editing.value} maxLength={20000} aria-describedby="cw-desc-err cw-desc-hint"
+  <textarea ref={field} className="set-input set-textarea cw-desc-in" id="cw-desc-in" dir="auto" rows={8} value={editing.value} maxLength={20000} aria-describedby="cw-desc-err"
    onChange={event=>{ setEditing({...editing,value:event.target.value}); kept.write(event.target.value,editing.from); }}
    onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); leave(); } else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void save(); } }}/>
-  <p className="cw-said" id="cw-desc-hint">{c('cwDescriptionHint')}</p>
   <span className="set-err" id="cw-desc-err" role="alert" hidden={!said}>{said}</span>
-  <div className="cw-edit-row"><button type="button" className="btn btn--secondary btn--sm" onClick={leave}>{c('cwCancel')}</button>
-   <button type="button" className="btn btn--primary btn--sm" disabled={saving} onClick={()=>void save()}>{c('cwDone')}</button></div>
+  <div className="cw-edit-row"><button type="button" className="btn btn--secondary btn--sm" title={c('cwCancelTip')} onClick={leave}>{c('cwCancel')}</button>
+   <button type="button" className="btn btn--primary btn--sm" title={c('cwDoneTip')} disabled={saving} onClick={()=>void save()}>{c('cwDone')}</button></div>
   {caught&&<div className="cw-now" data-now="description">{body.trim()?<CardDescription body={body} c={c}/>:<p className="cw-said">{c('cwNoDescription')}</p>}</div>}
  </section>;
  const shown=ticked?.body??body;

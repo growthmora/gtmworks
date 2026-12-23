@@ -109,9 +109,7 @@ function CompleteDialog({many,count,send,cancel}:{many:boolean,count:number,send
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="tm-title">{heading}</h2></div></header>
    <div className="modal__body">
     <label className="sr-only" htmlFor="tm-summary">{say(key('bulkCompleteSummary','cwCompleteSummary'))}</label>
-    <textarea id="tm-summary" className="set-input set-textarea" rows={3} dir="auto" autoFocus value={summary} maxLength={20000} placeholder={say(key('bulkCompleteHint','cwCompleteHint'))}
-     aria-describedby="tm-hint" onChange={event=>setSummary(event.target.value)}/>
-    <p className="bbar__hint" id="tm-hint">{say(key('bulkCompleteStored','cwCompleteStored'))}</p>
+    <textarea id="tm-summary" className="set-input set-textarea" rows={3} dir="auto" autoFocus value={summary} maxLength={20000} placeholder={say(key('bulkCompleteHint','cwCompleteHint'))} onChange={event=>setSummary(event.target.value)}/>
    </div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" onClick={()=>box.current?.close()}>{say(key('bulkCancel','cwCancel'))}</button>

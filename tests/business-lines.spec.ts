@@ -74,15 +74,14 @@ test('an Administrator adds a line: the Engine holds the business-lines Skill wi
  const overlay=section(page);
  await expect(overlay.getByRole('heading',{name:'Business lines',exact:true})).toBeVisible();
  await expect(overlay.locator('#sov-h-info')).toHaveText('The parts of the Company’s business; every task sits under one.');
- await expect(overlay.locator('#bl-none')).toHaveText('No business lines yet. Every task is work for the whole company.');
+ await expect(overlay.locator('#bl-none')).toHaveText('No business lines yet.');
  await expect(overlay.locator('.ro-note')).toHaveCount(0);
 
- const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),add(page,'  RS Learning ',' The online platform: courses on demand. ','“RS Learning” is added. Every agent reads it from its next job.')]);
+ const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),add(page,'  RS Learning ',' The online platform: courses on demand. ','“RS Learning” added.')]);
  action={url:request.url(),headers:sentByAnyone(request.headers())};
  const row=overlay.locator('#bl-rs-learning');
  await expect(row.locator('.panel-row__t')).toHaveText('RS Learning');
  await expect(row).toContainText('The online platform: courses on demand.');
- await expect(row).toContainText('Its tasks carry rs-learning');
  await expect(overlay.locator('#bl-name')).toHaveValue('');
  const line=linesAbove[0];
  expect(withoutInstances(skill('business-lines'))).toBe(businessLinesSkill([line]));
@@ -91,14 +90,14 @@ test('an Administrator adds a line: the Engine holds the business-lines Skill wi
  expect(fake.settings.skillLocks.has(`${space}:line-rs-learning`)).toBe(false);
 
  // A name whose slug another line holds is numbered, and says so; the same name again is refused.
- await add(page,'RS-Learning!','The same platform, by mistake.','“RS-Learning!” is added. Another line already has its short name, so its tasks carry rs-learning-2.');
- await expect(overlay.locator('#bl-rs-learning-2')).toContainText('Its tasks carry rs-learning-2');
+ await add(page,'RS-Learning!','The same platform, by mistake.','“RS-Learning!” added with the short name rs-learning-2, as its own is taken.');
+ await expect(overlay.locator('#bl-rs-learning-2')).toBeVisible();
  await add(page,'rs learning','Again.','A line with this name already exists.');
  // Empty, too long, or holding a secret: refused with the text kept to put right.
  await add(page,'Courses','   ','Give the line a name and a short description.');
  await expect(overlay.locator('#bl-name')).toHaveValue('Courses');
- await add(page,'x'.repeat(41),'Offline and live courses.','Keep the name within 40 characters and the description within 160.');
- await add(page,'Courses','Our key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every agent reads the lines, so keep secrets out of them.');
+ await add(page,'x'.repeat(41),'Offline and live courses.','At most 40 characters for the name and 160 for the description.');
+ await add(page,'Courses','Our key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every Agent reads the lines.');
  expect(linesOf(skill('business-lines')!).map(made=>made.slug)).toEqual(['rs-learning','rs-learning-2']);
  const made=await logged();
  expect(made.map(entry=>entry.details)).toEqual([{slug:'rs-learning',name:'RS Learning'},{slug:'rs-learning-2',name:'RS-Learning!'}]);
@@ -112,12 +111,12 @@ test('an Administrator adds a line: the Engine holds the business-lines Skill wi
 test('an Administrator adds a line with an Arabic name: its tasks carry line, and Arabic text is counted and compared as written',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
  const overlay=section(page);
- await expect(overlay.locator('#bl-rs-learning')).toContainText('Its tasks carry rs-learning');
- await add(page,'الكورسات الأوفلاين واللايف','ورش في القاهرة ودورات لايف.','“الكورسات الأوفلاين واللايف” is added. Every agent reads it from its next job.');
- await expect(overlay.locator('#bl-line')).toContainText('Its tasks carry line');
+ await expect(overlay.locator('#bl-rs-learning')).toBeVisible();
+ await add(page,'الكورسات الأوفلاين واللايف','ورش في القاهرة ودورات لايف.','“الكورسات الأوفلاين واللايف” added.');
+ await expect(overlay.locator('#bl-line')).toBeVisible();
  await add(page,'دورات','','Give the line a name and a short description.');
- await add(page,'دورات',`وصف ${'و'.repeat(160)}`,'Keep the name within 40 characters and the description within 160.');
- await add(page,'دورات','sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every agent reads the lines, so keep secrets out of them.');
+ await add(page,'دورات',`وصف ${'و'.repeat(160)}`,'At most 40 characters for the name and 160 for the description.');
+ await add(page,'دورات','sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every Agent reads the lines.');
  await add(page,'الكورسات  الأوفلاين واللايف','تاني.','A line with this name already exists.');
  expect(linesOf(skill('business-lines')!).map(made=>made.name)).toEqual(['RS Learning','RS-Learning!','الكورسات الأوفلاين واللايف']);
 });
@@ -171,11 +170,10 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  await expect(row.locator('#bl-rs-learning-edit')).toHaveAccessibleName('Edit RS Learning');
 
  const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),
-  edit(page,'rs-learning',' RS Platform ','Courses on demand, for working accountants.','“RS Platform” is saved. Its tasks still carry rs-learning, so none of them moves.')]);
+  edit(page,'rs-learning',' RS Platform ','Courses on demand, for working accountants.','“RS Platform” saved.')]);
  editAction={url:request.url(),headers:sentByAnyone(request.headers())};
  await expect(row.locator('.panel-row__t')).toHaveText('RS Platform');
  await expect(row).toContainText('Courses on demand, for working accountants.');
- await expect(row).toContainText('Its tasks carry rs-learning');
  await expect(row.locator('#bl-rs-learning-form')).toHaveCount(0);
  const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand, for working accountants.'};
  const lines=linesOf(skill('business-lines')!);
@@ -188,8 +186,8 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  // The same refusals as making a line, with the text kept to put right; a name another line has is refused.
  await edit(page,'rs-learning','RS Platform','   ','Give the line a name and a short description.');
  await expect(row.locator('#bl-rs-learning-name')).toHaveValue('RS Platform');
- await edit(page,'rs-learning','x'.repeat(41),'Platform.','Keep the name within 40 characters and the description within 160.');
- await edit(page,'rs-learning','RS Platform','Our key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every agent reads the lines, so keep secrets out of them.');
+ await edit(page,'rs-learning','x'.repeat(41),'Platform.','At most 40 characters for the name and 160 for the description.');
+ await edit(page,'rs-learning','RS Platform','Our key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every Agent reads the lines.');
  await edit(page,'rs-learning','rs-learning!','Platform.','A line with this name already exists.');
  await edit(page,'rs-learning','RS Platform','Courses on demand, for working accountants.','Nothing changed.');
  expect(linesOf(skill('business-lines')!)[0]).toEqual({...line,...(made?{instance:made}:{})});
@@ -201,7 +199,7 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  const all=skill('business-lines')!;
  const theirs={...linesOf(all)[0],description:'Courses and live rounds.'};
  fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(linesOf(all).map(one=>one.slug==='rs-learning'?theirs:one)));
- await edit(page,'rs-learning','RS Courses','Live rounds.','Someone changed this line while you were editing. Your words are still here, and the line as it is now is below: check it, then save again.');
+ await edit(page,'rs-learning','RS Courses','Live rounds.','Someone changed this line meanwhile. Check it below, then save yours again.');
  await expect(row.locator('#bl-rs-learning-name')).toHaveValue('RS Courses');
  await expect(row.locator('#bl-rs-learning-description')).toHaveValue('Live rounds.');
  await expect(row.locator('#bl-rs-learning-now')).toContainText('Courses and live rounds.');
@@ -247,7 +245,7 @@ test('an Administrator removes a line: told how many Cards carry it, refused whi
 
  // An open Card carries it: the count says so, and no removal is offered.
  const [counted]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),
-  openRemoval(page,'rs-learning-2','One open task carries this line, so it can’t be removed. Move it under another line or archive it first.')]);
+  openRemoval(page,'rs-learning-2','Can’t be removed: one open task is under it. Move or archive it first.')]);
  countAction={url:counted.url(),headers:sentByAnyone(counted.headers())};
  await expect(row.locator('#bl-rs-learning-2-remove-go')).toHaveCount(0);
  await row.locator('#bl-rs-learning-2-remove-cancel').click();
@@ -256,11 +254,11 @@ test('an Administrator removes a line: told how many Cards carry it, refused whi
  // Archived, it leaves an archived Card, which keeps the slug; an open Card made meanwhile makes the server refuse, with
  // how many.
  open.status='archived';
- await openRemoval(page,'rs-learning-2','Two archived tasks carry this line. They keep its short name and show it marked as not a line.');
+ await openRemoval(page,'rs-learning-2','Two archived tasks keep its short name, marked “not a line”.');
  const late=fake.settings.kanban.create({title:'Late promo',tenant:'rs-learning-2',assignee:profile});
  const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),row.locator('#bl-rs-learning-2-remove-go').click()]);
  removeAction={url:request.url(),headers:sentByAnyone(request.headers())};
- await expect(row.locator('#bl-rs-learning-2-remove-err')).toHaveText('Not removed: one open task carries this line. Move it under another line or archive it first.');
+ await expect(row.locator('#bl-rs-learning-2-remove-err')).toHaveText('Not removed: one open task is under it. Move or archive it first.');
  await expect(row.locator('#bl-rs-learning-2-remove-go')).toHaveCount(0);
  expect(skill('line-rs-learning-2')).toBe(own);
  expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['rs-learning','rs-learning-2','line']);
@@ -269,9 +267,9 @@ test('an Administrator removes a line: told how many Cards carry it, refused whi
  // With no open Card the line leaves the list, business-lines and its own Skill, and the removal is logged.
  late.status='archived';
  await row.locator('#bl-rs-learning-2-remove-cancel').click();
- await openRemoval(page,'rs-learning-2','3 archived tasks carry this line.');
+ await openRemoval(page,'rs-learning-2','3 archived tasks keep its short name');
  await row.locator('#bl-rs-learning-2-remove-go').click();
- await expect(page.locator('.toast').filter({hasText:'“RS-Learning!” is removed. No agent reads it from its next job.'})).toBeVisible();
+ await expect(page.locator('.toast').filter({hasText:'“RS-Learning!” removed.'})).toBeVisible();
  await expect(overlay.locator('#bl-rs-learning-2')).toHaveCount(0);
  await expect(overlay.locator('#bl-list .panel-row')).toHaveCount(2);
  expect(skill('line-rs-learning-2')).toBeUndefined();
@@ -312,15 +310,15 @@ test('an edit and a removal opened on a line made again at its slug in another t
   }).toPass({timeout:30000});
   await editRow.locator('#bl-webinars-name').fill('Webinars and talks');
   await removing.goto('/c/rs-learning/settings?section=lines');
-  await openRemoval(removing,'webinars','No task carries this line.');
+  await openRemoval(removing,'webinars','No task is under this line.');
 
   // Another tab removes the line and makes it again under the same name, so at the same slug.
   await other.goto('/c/rs-learning/settings?section=lines');
-  await openRemoval(other,'webinars','No task carries this line.');
+  await openRemoval(other,'webinars','No task is under this line.');
   await other.locator('.sov #bl-webinars-remove-go').click();
-  await expect(other.locator('.toast').filter({hasText:'“Webinars” is removed.'})).toBeVisible();
+  await expect(other.locator('.toast').filter({hasText:'“Webinars” removed.'})).toBeVisible();
   // Made again with the same name and description, so the old edit's opened text matches the new line.
-  await add(other,'Webinars','Live sessions.','“Webinars” is added.');
+  await add(other,'Webinars','Live sessions.','“Webinars” added.');
   const made=linesOf(skill('business-lines')!).find(line=>line.slug==='webinars')!;
   expect(made).toMatchObject({name:'Webinars',description:'Live sessions.'});
   expect(made.instance).toBeTruthy(); expect(made.instance).not.toBe(old.instance);
@@ -349,7 +347,7 @@ test('a line with an Arabic name an open task carries cannot be removed, and the
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
   const row=section(page).locator('#bl-line');
   await expect(row.locator('#bl-line-remove')).toHaveText('Remove');
-  await openRemoval(page,'line','One open task carries this line, so it can’t be removed. Move it under another line or archive it first.');
+  await openRemoval(page,'line','Can’t be removed: one open task is under it. Move or archive it first.');
   await expect(row.locator('#bl-line-remove-go')).toHaveCount(0);
   // Sent as the confirmation would be, naming the line's instance (#3482).
   const instance=linesOf(skill('business-lines')!).find(line=>line.slug==='line')?.instance;
@@ -365,10 +363,9 @@ for(const view of [{role:'Manager',email:'manager@example.com'},{role:'Contribut
   await signIn(page,view.email,'/c/rs-learning/settings?section=lines');
   const overlay=section(page);
   await expect(overlay.getByRole('heading',{name:'Business lines',exact:true})).toBeVisible();
-  await expect(overlay.locator('.ro-note')).toHaveText('Only an Administrator adds, edits or removes a business line. You see them read only.');
+  await expect(overlay.locator('.ro-note')).toHaveText('Read only: an Administrator changes the lines.');
   await expect(overlay.locator('#bl-list .panel-row')).toHaveCount(2);
   await expect(overlay.locator('#bl-rs-learning .panel-row__t')).toHaveText('RS Platform');
-  await expect(overlay.locator('#bl-rs-learning')).toContainText('Its tasks carry rs-learning');
   await expect(overlay.locator('#bl-line .panel-row__t')).toHaveText('الكورسات الأوفلاين واللايف');
   await expect(overlay.locator('#bl-new, #bl-name, #bl-add')).toHaveCount(0);
   const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'Taken over','By someone who may not.'])});

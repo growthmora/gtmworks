@@ -72,7 +72,8 @@ test('a Card moved on the Engine moves on an open board within a second, and a c
  // check of the membership it made before sending it is still on its way.
  await expect.poll(()=>said(seen.frames().slice(beforeRunning),message=>message.changed?.includes(card.id)===true)).toBe(true);
  expect(Date.now()-moved).toBeLessThan(1000);
- await expect(inColumn(page,'running',card.id).getByRole('img',{name:'Working on it now'})).toBeVisible();
+ // Working is what the Running column says (#4457): the tile's name keeps it, and no symbol repeats it.
+ await expect(inColumn(page,'running',card.id)).toHaveAccessibleName(/Working on it now/);
  // Another Member comments on it.
  kanban.comment(card.id,'Mona','Use the new price.');
  await expect(inColumn(page,'running',card.id).locator('.kt-m')).toHaveText('1',{timeout:1000});

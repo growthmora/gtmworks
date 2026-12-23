@@ -14,6 +14,8 @@ import Link from '@/lib/link';
 // asked. Deleting asks once, and says what goes with the board.
 type Board={slug:string,name:string,total:number};
 type Mode='list'|'new'|'rename'|'delete'|'import';
+// The dialog's one heading names the step it is on (#4457); a deletion's names its board.
+const heads={list:'boardSwitcher',new:'boardNew',rename:'boardRename',delete:'boardDelete',import:'boardImport'} as const;
 const slugOf=(name:string)=>name.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64);
 
 // `plan`: the Plan board's address where the Company has the Add-on on; the list ends with where work for a Member goes
@@ -122,7 +124,7 @@ export default function BoardSwitcher({company,manage,onChanged,plan=null}:{comp
  const row=(board:Board)=><li key={board.slug} className={`bsw__row${board.slug===choice?' is-current':''}`}>
   <button type="button" className="bsw__pick" aria-current={board.slug===choice?'true':undefined} onClick={()=>{ chooseBoard(company,board.slug); close(); }}>
    <span className="bsw__mark">{board.slug===choice?<ShellIcon name="check"/>:<ShellIcon name="board"/>}</span>
-   <span className="bsw__name">{board.name}</span><span className="bsw__n num">{tasks(board)}</span>
+   <span className="bsw__name">{board.name}</span><span className="bsw__n num" aria-label={tasks(board)} title={tasks(board)}>{board.total}</span>
   </button>
   {manage&&<span className="bsw__acts">
    <button type="button" className="ib ib--sm" aria-label={t('boardRenameAsk',board.name)} title={t('boardRename')} onClick={()=>{ setTarget(board); setName(board.name); setMode('rename'); }}><ShellIcon name="pencil"/></button>
@@ -135,7 +137,7 @@ export default function BoardSwitcher({company,manage,onChanged,plan=null}:{comp
    <ShellIcon name="board"/><span className="bsw__label">{current?.name??t('boardSwitcher')}</span>{current&&<span className="bsw__n num">{current.total}</span>}<ShellIcon name="chevronDown"/>
   </button>
   {open&&<dialog ref={box} className="gw modal modal--sm cf-dlg bsw" aria-labelledby={titleId} onClose={close} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
-   <div className="bsw__head"><h2 id={titleId}>{t('boardSwitcher')}</h2><button type="button" className="ib" aria-label={t('close')} title={t('close')} onClick={close}><ShellIcon name="x"/></button></div>
+   <div className="bsw__head"><h2 id={titleId}>{mode==='delete'&&target?t('boardDeleteTitle',target.name):t(heads[mode])}</h2><button type="button" className="ib" aria-label={t('close')} title={t('close')} onClick={close}><ShellIcon name="x"/></button></div>
    {mode==='list'&&<>
     {boards===null&&<p role="status" className="bsw__note">{t('boardReadingList')}</p>}
     {failed&&<p role="alert" className="bsw__note">{t('boardListFailed')} <button type="button" className="link-btn" onClick={()=>void readList()}>{t('tryAgain')}</button></p>}
@@ -148,36 +150,30 @@ export default function BoardSwitcher({company,manage,onChanged,plan=null}:{comp
     {plan&&<PlanLine href={plan}/>}
    </>}
    {mode==='new'&&<form className="bsw__form" onSubmit={make}>
-    <h3>{t('boardNew')}</h3>
     <label htmlFor="bsw-name">{t('boardName')}</label>
     <input ref={first} id="bsw-name" name="name" value={name} maxLength={80} required onChange={event=>{ setName(event.target.value); if(!touchedSlug) setSlug(slugOf(event.target.value)); }}/>
     <label htmlFor="bsw-slug">{t('boardAddress')}</label>
     <input id="bsw-slug" name="slug" value={slug} maxLength={64} required pattern="[a-z0-9][a-z0-9_\-]{0,63}" onChange={event=>{ setTouchedSlug(true); setSlug(event.target.value.toLowerCase()); }}/>
-    <p className="bsw__hint">{t('boardAddressHint')}</p>
     {said&&<p role="alert" className="bsw__note">{said}</p>}
     <div className="bsw__buttons"><button type="button" className="btn btn--secondary btn--sm" onClick={reset}>{t('cancel')}</button>
      <button type="submit" className="btn btn--primary btn--sm" disabled={busy||!name.trim()||!slug}>{t('boardMake')}</button></div>
    </form>}
    {mode==='rename'&&target&&<form className="bsw__form" onSubmit={rename}>
-    <h3>{t('boardRename')}</h3>
     <label htmlFor="bsw-rename">{t('boardName')}</label>
     <input ref={first} id="bsw-rename" value={name} maxLength={80} required onChange={event=>setName(event.target.value)}/>
     {said&&<p role="alert" className="bsw__note">{said}</p>}
     <div className="bsw__buttons"><button type="button" className="btn btn--secondary btn--sm" onClick={reset}>{t('cancel')}</button>
      <button type="submit" className="btn btn--primary btn--sm" disabled={busy||!name.trim()}>{t('boardRenameGo')}</button></div>
    </form>}
-   {mode==='delete'&&target&&<div className="bsw__form" role="alertdialog" aria-labelledby="bsw-del">
-    <h3 id="bsw-del">{t('boardDeleteTitle',target.name)}</h3>
-    <p>{t('boardDeleteWhat',target.name)}</p>
+   {mode==='delete'&&target&&<div className="bsw__form" role="alertdialog" aria-labelledby={titleId}>
+    <p>{t('boardDeleteWhat')}</p>
     {said&&<p role="alert" className="bsw__note">{said}</p>}
     <div className="bsw__buttons"><button type="button" className="btn btn--secondary btn--sm" onClick={reset}>{t('cancel')}</button>
      <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={()=>void remove()}>{t('boardDeleteGo')}</button></div>
    </div>}
    {mode==='import'&&<form className="bsw__form" onSubmit={importBoard}>
-    <h3>{t('boardImport')}</h3>
     <label htmlFor="bsw-file">{t('boardFile')}</label>
     <input ref={first} id="bsw-file" type="file" accept=".tar.gz,.tgz,application/gzip" onChange={event=>setFile(event.target.files?.[0]??null)}/>
-    <p className="bsw__hint">{t('boardImportHint')}</p>
     {said&&<p role="alert" className="bsw__note">{said}</p>}
     <div className="bsw__buttons"><button type="button" className="btn btn--secondary btn--sm" onClick={reset}>{t('cancel')}</button>
      <button type="submit" className="btn btn--primary btn--sm" disabled={busy||!file}>{t('boardImportGo')}</button></div>

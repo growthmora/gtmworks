@@ -70,15 +70,16 @@ test('a Member sees the Engine\'s eight columns in its order and labels, and eve
  const placed:Record<string,string>={idea:'triage',planned:'ready',running:'running',question:'blocked',review:'review',done:'done'};
  for(const [name,where] of Object.entries(placed)) await expect(column(page,where).locator(`[data-card="${cards[name]}"]`),name).toHaveCount(1);
  await expect(column(page,'blocked').locator('.col__count')).toHaveText('1');
- // Its Agent: the face with the Agent's name, which the Task's name also says.
+ // Its Agent: the lane's head, which the Task's name also says.
  const running=card(page,'Meta campaign for the course');
- await expect(running.locator('.kt-face')).toHaveAttribute('title','Ads');
+ await expect(column(page,'running').locator('.lane__name')).toHaveText('Ads');
  await expect(running).toHaveAccessibleName(/Assignee: Ads/);
  await expect(card(page,'Reel: a day in an accountant’s life')).toHaveAccessibleName(/Assignee: No one/);
  // Its symbol, named for assistive technology and in a tooltip.
- await expect(running.getByRole('img',{name:'Working on it now'})).toHaveAttribute('title','Working on it now');
- await expect(card(page,'Google Ads numbers for October').getByRole('img',{name:'Has a question'})).toBeVisible();
- await expect(card(page,'SEO article: online accounting course').getByRole('img',{name:'Needs review'})).toBeVisible();
+ await expect(running).toHaveAccessibleName(/Working on it now/);
+ await expect(running.locator('[data-sym]')).toHaveCount(0);
+ await expect(card(page,'Google Ads numbers for October').getByRole('img',{name:'Waiting on your answer'})).toBeVisible();
+ await expect(card(page,'SEO article: online accounting course').getByRole('img',{name:'Waiting on your review'})).toBeVisible();
  await expect(card(page,'December ad copy').getByRole('img')).toHaveCount(0);
  // An archived Task is on no column, and "Show archived" shows it.
  await expect(board(page).getByText('Old webinar campaign')).toHaveCount(0);
