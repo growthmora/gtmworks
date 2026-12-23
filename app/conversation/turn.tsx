@@ -20,6 +20,8 @@ import { StepsList } from '@/app/run-steps';
 import { ThinkingBlock } from '@/app/thinking-block';
 import { MadeCard } from '@/app/agent-card';
 import { AgentMadeToast, ReaderTime, clockOf } from '@/app/agent-made';
+import { ModelLine } from '@/app/model-line';
+import { modelOutcome } from '@/lib/model-causes';
 import { MessageActions } from '@/app/message-actions';
 import { ReactionRow } from '@/app/message-reactions';
 import { ReplyCard } from '@/app/reply-card';
@@ -160,8 +162,10 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
   {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
   {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
   {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
-  {/* A team chat turn of the reader's that ended with no reply (#3250): said under the message it was, never the newest. */}
-  {message.unanswered&&<p className="note" role="alert" data-outcome="not-answered">{t('teamChatNotAnswered')}</p>}
+  {/* A team chat turn of the reader's that ended with no reply (#3250): said under the message it was, never the newest,
+      with why and where it is fixed when the Engine named a cause a retry cannot fix (#4397). */}
+  {message.unanswered&&(message.unanswered===true?<p className="note" role="alert" data-outcome="not-answered">{t('teamChatNotAnswered')}</p>
+   :<p className="note" role="alert" data-outcome={modelOutcome(message.unanswered.cause)}><ModelLine cause={message.unanswered.cause} agent={agentName} slug={slug} owner={message.unanswered.owner} resets={message.unanswered.resets}/></p>)}
   {message.unsent&&<UnsentLine agent={agentName} again={canSendAgain?()=>sendAgain(message.id):undefined} busy={sendAgainBusy}/>}
  </li>;
  }

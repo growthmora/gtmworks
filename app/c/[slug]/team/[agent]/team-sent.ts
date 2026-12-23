@@ -1,0 +1,39 @@
+import type { ConversationMessage } from '@/lib/conversations';
+import type { ModelCause } from '@/lib/model-causes';
+
+// The messages this page sent to a Team chat, until the Engine's session holds them (#1027). A Run that fails before its
+// model call never stores the message it carried (#4397), so that one stays the page's own, marked as not answered with
+// the Run's cause. As a private Conversation's sends are (lib/sending.ts), what the Engine accepted is kept in this tab's
+// sessionStorage, for its person alone, and goes once the session holds it: a reload shows the words the Engine dropped.
+
+/** Why a Run ended with no reply, when the Engine named a cause a retry cannot fix. */
+export type NotAnswered={cause?:ModelCause,resets?:string};
+/** `known`: the messages on the page as it was sent, so an older one in the same words is never taken for it, and it keeps
+ * its place after them. `run`: the Run that carries it, once the send is answered. `end`: that Run ended, the message never stored. */
+export type SentMessage={message:ConversationMessage,known:number[],run?:string,end?:NotAnswered};
+
+/** A message marked as not answered: with the cause, and whether its reader is who can fix it, or with neither. */
+export const notAnswered=(message:ConversationMessage,{cause,resets}:NotAnswered,owner:boolean):ConversationMessage=>({...message,unanswered:cause?{cause,owner,...(resets?{resets}:{})}:true});
+
+/** The stored messages with this page's own among them: one never stored right after those it was sent under, so a newer
+ * message of another Member's stays below it, and one still on its way last. */
+export function withSent(stored:ConversationMessage[],sent:readonly SentMessage[],owner:boolean):ConversationMessage[] {
+ if(!sent.length) return stored;
+ const messages=[...stored];
+ for(const {message,known,end} of sent) if(end) messages.splice(messages.findLastIndex(each=>known.includes(each.id))+1,0,notAnswered({...message,kind:undefined},end,owner));
+ return [...messages,...sent.flatMap(each=>each.end?[]:[each.message])];
+}
+
+/** Where one person's sends to one Team chat are kept in this tab. */
+export const sentPlace=(person:string,company:string,agent:string)=>`gw-team-sending:${person}:${company}:${agent}`;
+export function readSent(place:string):SentMessage[] {
+ try {
+  const held=JSON.parse(sessionStorage.getItem(place)??'[]') as SentMessage[];
+  return Array.isArray(held)?held.filter(each=>Number.isSafeInteger(each?.message?.id)&&typeof each.message.body==='string'&&typeof each.run==='string'&&Array.isArray(each.known)):[];
+ } catch { return []; }
+}
+export function keepSent(place:string,sent:readonly SentMessage[]) {
+ // One still being sent is the message box's to keep (#4176).
+ const accepted=sent.filter(each=>each.run);
+ try { if(accepted.length) sessionStorage.setItem(place,JSON.stringify(accepted)); else sessionStorage.removeItem(place); } catch { /* The list stays in memory. */ }
+}

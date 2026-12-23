@@ -25,6 +25,9 @@ export const noProviderError='⚠️ Provider authentication failed: Hermes is n
 // (gateway/run_turn_runner.py _resolution_failure_reply, locales/en.yaml gateway.errors.no_credentials): the cause's own
 // words ride on the run.failed event's error alone, which is where gtmworks reads no_provider_configured (#1101).
 export const noProviderCopy='⚠️ I couldn\'t connect to the AI model service, so this message wasn\'t processed. Use /login to sign in again, or /model to pick a different model. If it keeps failing, run `hermes doctor` on the host.';
+// #4397: the same end when every account the Agent could use lost its sign-in (hermes_cli/runtime_provider.py
+// _NO_ANTHROPIC_CREDENTIALS_MSG): the record holds the plain line above, and only the event names the cause.
+export const noCredentialsError='⚠️ Provider authentication failed: No Anthropic credentials found. Run \'hermes auth add anthropic\' to sign in, or set ANTHROPIC_TOKEN / ANTHROPIC_API_KEY.';
 // #457: the pinned release's lines for a Run whose model call cannot succeed on a retry, in the Run record's output
 // (agent/turn_failure_copy.py, agent/turn_recovery.py). A failed Run carries no error code, only that English text.
 export const creditExhaustedError='Billing or credits exhausted: HTTP 400: Your credit balance is too low to access the Anthropic API. Add credits in the Anthropic Console, then retry.';
@@ -1658,6 +1661,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   run.output=made.success?'I answered on the card.':null;
   return made.success?null:'failed';
  };
+ // The failures found at model resolution, before the turn begins: the record names none of them, the event does.
+ const failsBeforeTurn=()=>[noProviderError,noCredentialsError].includes(settings.failure??'');
  const playTurn=async run=>{
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const found=settings.sessions.get(run.sessionId)??{profile:run.profile,messages:[]};
@@ -1665,7 +1670,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   const at=()=>Date.now()/1000;
   // A Run that fails at model resolution ends before its turn begins: the pinned release stores no user row at all
   // (gateway/run_turn_runner.py returns before _prepare_turn_message), and only the run.failed event names the cause.
-  if(settings.ending==='failed'&&settings.failure===noProviderError) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',{error:noProviderError}); return; }
+  if(settings.ending==='failed'&&failsBeforeTurn()) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',{error:settings.failure}); return; }
   run.turnStarted=true;
   // The person's message as the Engine stores a Run's input (#876): its words and its images as the Engine keeps them
   // (#1316, settings.storedInput), marked as the API's arrival, with the Run that submitted it
@@ -1739,7 +1744,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
-  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { watched?.failed(settings.watchFailure); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
+  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { watched?.failed(settings.watchFailure); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&failsBeforeTurn()?{error:settings.failure}:{}); return; }
   // A viewer's `session.interrupt` ends the turn as the Engine does (the probe's question 2): the Run reads cancelled and the
   // session keeps the Engine's own line. (The Run's own stop never reaches here for a Bot Chat: it only ends the Run.)
   if(run.stopped) { closeStopped(found,{waiting,stepped,written}); watched?.cut(); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
@@ -2170,7 +2175,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
       pending_controls:question?[{kind:'clarify',prompt_id:question.prompt_id,execution_generation:1,question:`${question.question}\nReply "skip" to skip this question.`,choices:question.choices.map((choice,index)=>index===0&&question.choices.length>=2?`${choice} (Recommended)`:choice),multi_select:question.multi_select}]:approval?[approvalControl(approval)]:[],
       // The pair that answered a finished Run (api_server_runs.py _served_runtime), as on a Run with no session.
       ...(run.liveDone&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),
-      ...(run.liveDone?{output:run.output??settings.reply(inputText(run.input),[],[])}:{}),...(run.liveFailed&&run.outOfAccounts?{output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText}:run.liveFailed&&settings.failure?{output:settings.failure===noProviderError?noProviderCopy:settings.failure}:{})});
+      ...(run.liveDone?{output:run.output??settings.reply(inputText(run.input),[],[])}:{}),...(run.liveFailed&&run.outOfAccounts?{output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText}:run.liveFailed&&settings.failure?{output:failsBeforeTurn()?noProviderCopy:settings.failure}:{})});
     }
     if(run.stopped||run.cancelled) { endEvents(run.id,'run.cancelled'); return send(response,200,{object:'hermes.run',run_id:run.id,status:'cancelled',session_id:run.session,pending_controls:[],...times}); }
     // As measured on the pinned release: the skip hint is appended to the question, and the first of two or more
@@ -2189,8 +2194,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const done=run.reads++>=settings.pendingReads;
     if(done&&run.outOfAccounts) { endEvents(run.id,'run.failed'); return send(response,200,{object:'hermes.run',run_id:run.id,status:'failed',session_id:run.session,...times,
      output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText,pending_controls:[]}); }
-    if(done) endEvents(run.id,settings.ending==='completed'?'run.completed':'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{});
-    return send(response,200,{object:'hermes.run',run_id:run.id,status:done?settings.ending:'running',session_id:run.session,...times,...(done&&settings.ending==='completed'&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),...(done&&settings.ending==='completed'?{output:settings.reply(inputText(run.input),(run.asked||[]).map(asked=>asked.answer??null),(run.approvals||[]).map(asking=>asking.choice??null))}:{}),...(done&&settings.ending==='failed'&&settings.failure?{output:settings.failure===noProviderError?noProviderCopy:settings.failure}:{}),...(done&&settings.usage?{usage:settings.usage}:{}),pending_controls:[]});
+    if(done) endEvents(run.id,settings.ending==='completed'?'run.completed':'run.failed',settings.ending==='failed'&&failsBeforeTurn()?{error:settings.failure}:{});
+    return send(response,200,{object:'hermes.run',run_id:run.id,status:done?settings.ending:'running',session_id:run.session,...times,...(done&&settings.ending==='completed'&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),...(done&&settings.ending==='completed'?{output:settings.reply(inputText(run.input),(run.asked||[]).map(asked=>asked.answer??null),(run.approvals||[]).map(asking=>asking.choice??null))}:{}),...(done&&settings.ending==='failed'&&settings.failure?{output:failsBeforeTurn()?noProviderCopy:settings.failure}:{}),...(done&&settings.usage?{usage:settings.usage}:{}),pending_controls:[]});
    }
    // The run's own routes (api_server_runs.py): stop, the answer to the question it waits for, which takes exactly
    // request_id, execution_generation and answer, and the choice for the request it waits on, which takes exactly
