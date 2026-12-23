@@ -1,5 +1,5 @@
 'use client';
-import type { AnchorHTMLAttributes, CSSProperties, MouseEvent } from 'react';
+import { useEffect, useState, type AnchorHTMLAttributes, type CSSProperties, type MouseEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -65,6 +65,25 @@ export function useWarningWords() {
  };
 }
 
+// Each minute that goes by, told to every Task's age on the page (#4216): one timer while any is drawn. An age worked out from
+// the Task alone is kept for as long as the Task is drawn, and would say "10 sec. ago" all day.
+const everyMinute=60000;
+const minuteFollowers=new Set<()=>void>();
+let minuteTimer:ReturnType<typeof setInterval>|undefined;
+function followMinute(listener:()=>void) {
+ minuteFollowers.add(listener);
+ minuteTimer??=setInterval(()=>minuteFollowers.forEach(one=>one()),everyMinute);
+ return ()=>{ minuteFollowers.delete(listener); if(!minuteFollowers.size) { clearInterval(minuteTimer); minuteTimer=undefined; } };
+}
+/** How long ago a Task was made, counted on while it is drawn; nothing when the Engine gave no time. */
+function TaskAge({at}:{at:number|null|undefined}) {
+ const {t,locale}=useI18n();
+ const [now,setNow]=useState(()=>Date.now());
+ useEffect(()=>followMinute(()=>setNow(Date.now())),[]);
+ const age=ageWords(at,locale,now);
+ return age?<span className="kt-age" title={t('boardCardAge',age)}>{age}</span>:null;
+}
+
 /**
  * What a tile of the Engine's board draws inside it (spec #831, #834, #2156; the Engine's own page: TaskCard; in the new
  * layout, design-reference-layout: Work › Kanban's task tile, #3705): its title, which opens it, the symbol of what it is
@@ -78,14 +97,13 @@ export function useWarningWords() {
  * moves need (#837).
  */
 export function BoardCardBody({card,href,open,pick=null,link}:{card:BoardCard,href:string,open?:(event:MouseEvent<HTMLAnchorElement>)=>void,pick?:Pick,link?:LinkProps}) {
- const {t,locale}=useI18n();
+ const {t}=useI18n();
  const warned=useWarningWords();
  const who=card.agent?.name||t('boardCardNoOne');
  const comments=t(...counted('boardCardComments',card.comments));
  const shown=(card.symbol?[card.symbol]:[]) as CardSymbol[];
  const {warnings,progress}=card;
  const priority=card.priority??0; const linked=card.linked??0;
- const age=ageWords(card.createdAt,locale);
  const waits=card.waits;
  const waitTag=waits?.mine?<span className="kt-tag kt-tag--wait" data-sym="onYou" title={t('symOnYou')}>{t(card.symbol?.kind==='question'?'boardTileWaitingAnswer':'boardTileWaitingYou')}</span>
   :waits?.person?<span className="kt-tag kt-tag--on">{t('boardWaitingOn',waits.person.name.trim().split(/\s+/)[0]||waits.person.name)}</span>:null;
@@ -109,7 +127,7 @@ export function BoardCardBody({card,href,open,pick=null,link}:{card:BoardCard,hr
    {card.comments>0&&<span className="kt-m kt-comments" title={comments}><ShellIcon name="chat"/><span className="num">{card.comments}</span></span>}
    {linked>0&&<span className="kt-m kt-links" title={t(...counted('boardCardLinks',linked))}><ShellIcon name="link"/><span className="num">{linked}</span></span>}
    <span className="kt-id num" title={t('boardCardIdHint')}>{card.id}</span>
-   {age&&<span className="kt-age" title={t('boardCardAge',age)}>{age}</span>}
+   <TaskAge at={card.createdAt}/>
   </span>
   {progress&&<span className="kt-progress"><span className="kt-bar" aria-hidden="true"><i style={{'--p':progress.total?progress.done/progress.total:0} as CSSProperties}/></span>
    <span className={`kt-prog num${progress.done===progress.total?' kt-prog--full':''}`} title={t('boardCardProgress',progress.done,progress.total)}>{progress.done}/{progress.total}</span></span>}

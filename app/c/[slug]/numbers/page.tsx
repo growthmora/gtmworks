@@ -17,7 +17,7 @@ import { AgentFace } from '@/components/agent-face';
 import { NoApp, WaitingRow } from './parts';
 import { DashPlace, NumbersPlaceholder, PeriodSwitch } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
-import { AppFigures } from './figures';
+import { AppNumbers } from './campaigns';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { PersonFace } from '@/app/person-face';
 import { pageReadAt, visibleSections } from '@/lib/settings-sections.mjs';
@@ -75,7 +75,7 @@ async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,compa
   return <SystemMark/>;
  };
  return <div className="dash__inner">
-  {roleAtLeast(role,'manager')&&<AppFigures company={company} period={period} owner={roleAtLeast(role,'owner')}/>}
+  {roleAtLeast(role,'manager')&&<AppNumbers company={company} period={period} owner={roleAtLeast(role,'owner')}/>}
   {/* The Agents' own figures for the period (#3369): from the board's read and Settings' Usage read, for the Roles that
       may open Usage. */}
   <AgentsFigures company={company} slug={slug} period={period} canUsage={roleAtLeast(role,'manager')}/>

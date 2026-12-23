@@ -14,7 +14,7 @@ import { CardFileChips, CardFilesRow } from './card-files';
 import { useCardChanges } from './board-live';
 import { opensHere } from '@/lib/opens-here';
 import { ownDirection } from '@/lib/bidi';
-import { DescriptionEdit, LineMenu, ModelEdit, PriorityEdit, StatusMenu, TitleEdit, WaitsFor, nextMoment } from './card-window-edit';
+import { DescriptionEdit, LineMenu, ModelEdit, PriorityEdit, StatusMenu, TitleEdit, WaitsFor, letGo, nextMoment, savedNow, type Chosen } from './card-window-edit';
 import { StatusActions } from './card-window-actions';
 import { EndRun, TaskNotifications, TaskWarnings } from './card-window-recovery';
 import { ArchivedCallout, CardMore } from './board-archive';
@@ -157,15 +157,15 @@ const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=
 // assignee row, openCwPop 'asg', cwAssign): the row is a button that opens the menu of the Agents the reader sees, then
 // nobody. Arrow keys move and wrap, Escape closes it back to the button without closing the Task. The choice shows at
 // once and is given on the Engine (PATCH /api/board/cards); a refusal puts the Task's Assignee back and says why.
-function AssigneeMenu({company,board=boardChoice(company),card,agent,c,onAssigned,control}:{company:string,board?:string,card:string,agent:{id:string,name:string}|null,
+function AssigneeMenu({company,board=boardChoice(company),card,agent,readAt,c,onAssigned,control}:{company:string,board?:string,card:string,agent:{id:string,name:string}|null,readAt:number,
  c:(key:string,...values:unknown[])=>string,onAssigned:(answer:BoardAnswer)=>void,control?:ReactNode}) {
  const {t}=useI18n(); const menuId=useId();
  const [open,setOpen]=useState(false); const [choices,setChoices]=useState<Choices|null>(null);
- const [chosen,setChosen]=useState<{card:string,value:string}|null>(null); const [said,setSaid]=useState('');
+ const [chosen,setChosen]=useState<Chosen&{value:string}|null>(null); const [said,setSaid]=useState('');
  const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const current=agent?`agent:${agent.id}`:'';
- // A choice shows at once, until the Card's own read says the same.
- if(chosen&&(chosen.card!==card||chosen.value===current)) setChosen(null);
+ // A choice shows at once, until the Card's own read says the same, or is one asked after the choice was saved (#4210).
+ if(chosen&&(chosen.value===current||letGo(chosen,card,readAt))) setChosen(null);
  const value=chosen?.card===card?chosen.value:current;
  useEffect(()=>{
   if(!open||choices) return;
@@ -192,7 +192,8 @@ function AssigneeMenu({company,board=boardChoice(company),card,agent,c,onAssigne
   let answer:Response|null=null;
   try { answer=await fetch(`/api/board/cards?${boardQuery(company,board)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,assignee:next})}); } catch { answer=null; }
   const body=await answer?.json().catch(()=>null) as (BoardAnswer&{error?:string})|null;
-  if(answer?.ok) { if(body) onAssigned(body); return; }
+  // Taken now, before the read again the answer asks, not when React runs the update.
+  if(answer?.ok) { setChosen(savedNow(one=>one.value===next)); if(body) onAssigned(body); return; }
   setChosen(null);
   setSaid(body?.error==='cardBusy'?c('cwAssignBusy'):body?.error==='cardAssigneeInvalid'?t('ncAssigneeGone'):c('cwAssignFailed'));
  }
@@ -294,7 +295,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const waitChoices=card?board.filter(other=>other.id!==card.id&&other.column!=='done'&&!card.waitsFor.some(link=>link.id===other.id)&&!card.waitedBy.some(link=>link.id===other.id)):[];
  const childChoices=card?board.filter(other=>other.id!==card.id&&other.column!=='done'&&!card.waitsFor.some(link=>link.id===other.id)&&!card.waitedBy.some(link=>link.id===other.id)):[];
  const side=<aside className="cw-side" aria-label={c('cwDetails')}><div className="cwp-list">
-  {writer&&card&&!card.archived?<AssigneeMenu company={company} board={cardOn} card={card.id} agent={agent} c={c} onAssigned={talked}
+  {writer&&card&&!card.archived?<AssigneeMenu company={company} board={cardOn} card={card.id} agent={agent} readAt={read.at} c={c} onAssigned={talked}
    control={<RunControl company={company} board={cardOn} card={card} c={c} onDone={talked} onSaid={text=>setRunSaid({id,text})}/>}/>
    :row(agent?<AgentFace agent={agent.id} size={20}/>:<NoOne size={20}/>,c('cwAssignee'),<bdi className="od-truncate">{agent?.name||c('cwNoOne')}</bdi>)}
   {runSaid.id===id&&runSaid.text&&<p className="cw-said is-bad" role="alert">{runSaid.text}</p>}
@@ -302,7 +303,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
   {card&&!card.fieldsRead&&row(<ShellIcon name="alert"/>,c('cwDetails'),<span className="cw-said">{c('cwFieldsUnread')}</span>)}
   {card?.fieldsRead&&<PriorityEdit key={`priority:${card.id}`} company={company} board={cardOn} card={card.id} priority={card.priority} editable={editable} c={c} onSaved={saved}/>}
   {card?.fieldsRead&&<ModelEdit key={`model:${card.id}`} company={company} board={cardOn} card={card.id} model={card.modelOverride} provider={card.providerOverride} editable={editable} c={c} onSaved={saved}/>}
-  {editable&&card?.line&&lines.length>0?<LineMenu company={company} board={cardOn} card={card.id} line={card.line} lines={lines} c={c} label={t('businessLine')} onSaved={saved}/>
+  {editable&&card?.line&&lines.length>0?<LineMenu company={company} board={cardOn} card={card.id} line={card.line} lines={lines} readAt={read.at} c={c} label={t('businessLine')} onSaved={saved}/>
    :card?.line&&row(<ShellIcon name="folder"/>,t('businessLine'),<CardLineName line={card.line} icon={false}/>)}
   {card?.fieldsRead&&card.workspaceKind&&row(<ShellIcon name="branch"/>,c('cwWorkspace'),<span className="od-truncate" dir="auto">{workspaceWords[card.workspaceKind]?c(workspaceWords[card.workspaceKind]):card.workspaceKind}{card.workspacePath?`: ${card.workspacePath}`:''}</span>)}
   {card?.fieldsRead&&card.skills.length>0&&row(<ShellIcon name="book"/>,c('cwSkills'),<span dir="auto">{card.skills.join(', ')}</span>)}

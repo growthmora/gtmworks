@@ -559,31 +559,71 @@ test('a vX.Y.Z tag only requests a release; the publishing workflow runs from ma
  }
  assert.equal(workflow.jobs.image.if,"${{ needs.provenance.outputs.tag != '' }}");
  assert.equal(workflow.jobs['install-test'].if,"${{ needs.provenance.outputs.release != '' }}");
- const build=workflow.jobs.image.steps.find(step=>step.id==='build');
- assert.equal(build.with.tags,'${{ env.IMAGE }}:${{ needs.provenance.outputs.tag }}');
+ const build=workflow.jobs['app-build'].steps.find(step=>step.id==='build');
+ assert.equal(build.with.outputs,'type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true');
  // The image carries the version it is published as, which Update ready compares with the newest (#442), and the work
  // sandbox image built before it from the same commit, by tag and digest, which a main build's install files pin (#392).
  assert.deepEqual(build.with['build-args'].trim().split('\n'),['GTMWORKS_VERSION=${{ needs.provenance.outputs.tag }}',
-  'GTMWORKS_SANDBOX_IMAGE=${{ env.IMAGE }}-sandbox:${{ needs.provenance.outputs.tag }}@${{ steps.sandbox.outputs.digest }}',
-  'GTMWORKS_PLAN_BOARD_IMAGE=${{ steps.plan-board.outputs.image }}']);
+  'GTMWORKS_SANDBOX_IMAGE=${{ env.IMAGE }}-sandbox:${{ needs.provenance.outputs.tag }}@${{ needs.sandbox-index.outputs.digest }}',
+  'GTMWORKS_PLAN_BOARD_IMAGE=${{ needs.plan-board-pin.outputs.image }}']);
  assert.match(readFileSync('Dockerfile','utf8'),/ARG GTMWORKS_VERSION=\n.*GTMWORKS_VERSION=\$GTMWORKS_VERSION/);
- assert.equal(build.with.platforms,'linux/amd64,linux/arm64');
- assert.equal(build.with.push,true);
+ assert.equal(build.with.platforms,'${{ matrix.platform }}');
  // The work sandbox image of the same release is built and pushed beside it (#392, ADR 0059), from its one build file.
  // It is built first, so the app image can record its digest.
- const builds=workflow.jobs.image.steps.filter(step=>step.uses?.startsWith('docker/build-push-action@'));
- // A main build's own Plan board Add-on is built before both (#3410).
- assert.deepEqual(builds.map(step=>step.id),['plan-board-build','sandbox','build']);
- const sandboxBuild=builds[1];
+ const sandboxBuild=workflow.jobs['sandbox-build'].steps.find(step=>step.id==='sandbox');
  assert.equal(sandboxBuild.with.context,'sandbox');
  assert.equal(sandboxBuild.with.file,'sandbox/Dockerfile');
- assert.equal(sandboxBuild.with.tags,'${{ env.IMAGE }}-sandbox:${{ needs.provenance.outputs.tag }}');
- assert.equal(sandboxBuild.with.platforms,'linux/amd64,linux/arm64');
- assert.equal(sandboxBuild.with.push,true);
- assert.equal(workflow.jobs.image.outputs['sandbox-digest'],'${{ steps.sandbox.outputs.digest }}');
+ assert.equal(sandboxBuild.with.outputs,'type=image,name=${{ env.IMAGE }}-sandbox,push-by-digest=true,name-canonical=true,push=true');
+ assert.equal(sandboxBuild.with.platforms,'${{ matrix.platform }}');
+ assert.equal(workflow.jobs.image.outputs['sandbox-digest'],'${{ needs.sandbox-index.outputs.digest }}');
+ assert.equal(workflow.jobs.image.outputs['plan-board-image'],'${{ needs.plan-board-pin.outputs.image }}');
  assert.match(runs('image'),/docker manifest inspect "\$IMAGE:\$TAG"/);
  assert.match(runs('image'),/docker manifest inspect "\$IMAGE-sandbox:\$TAG"/);
  for(const arch of ['amd64','arm64']) assert.match(runs('image'),new RegExp(arch));
+});
+
+// The main image takes over an hour under emulation (arm64 was 55 of the 62.6 minutes of run 51239758834): each
+// platform now builds on a runner of its own kind, side by side, pushed by digest with its own cache scope, and a last
+// job joins the digests under the tag only once both are pushed.
+test('each release image builds each platform on its own kind of runner, and moves its tag only after both digests', () => {
+ const platformMatrix=[{arch:'amd64',platform:'linux/amd64',runner:'ubuntu-latest'},
+  {arch:'arm64',platform:'linux/arm64',runner:'ubuntu-24.04-arm'}];
+ const builds={ 'plan-board-build':{id:'build',name:'${{ env.IMAGE }}-plan-board'},
+  'plan-board-main-build':{id:'plan-board-build',name:'${{ env.IMAGE }}-plan-board'},
+  'sandbox-build':{id:'sandbox',name:'${{ env.IMAGE }}-sandbox'},
+  'app-build':{id:'build',name:'${{ env.IMAGE }}'} };
+ for(const [name,{id,name:image}] of Object.entries(builds)) {
+  const job=workflow.jobs[name];
+  assert.equal(job['runs-on'],'${{ matrix.runner }}',name);
+  assert.deepEqual(job.strategy.matrix.include,platformMatrix,name);
+  const step=job.steps.find(step=>step.id===id);
+  assert.equal(step.uses,'docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8',name);
+  assert.equal(step.with.platforms,'${{ matrix.platform }}',name);
+  assert.equal(step.with.outputs,`type=image,name=${image},push-by-digest=true,name-canonical=true,push=true`,name);
+  assert.equal(step.with.tags,undefined,`${name} moves no tag before the join`);
+  assert.equal(step.with.push,undefined,`${name} pushes only by digest`);
+  assert.match(step.with['cache-from'],/^type=gha,scope=release(?:-plan-board|-sandbox)?-\$\{\{ matrix\.arch \}\}$/,name);
+  assert.match(step.with['cache-to'],/^type=gha,mode=max,scope=release(?:-plan-board|-sandbox)?-\$\{\{ matrix\.arch \}\}$/,name);
+  assert.equal(step.with['cache-to'].replace('mode=max,',''),step.with['cache-from'],name);
+ }
+ // The joins need both platform builds (the matrix job succeeds only when both do), and are the only steps that tag.
+ const joins={ 'plan-board':{built:'plan-board-build',ref:'ref="$IMAGE-plan-board:$VERSION"',image:'$IMAGE-plan-board'},
+  'sandbox-index':{built:'sandbox-build',ref:'ref="$IMAGE-sandbox:$TAG"',image:'$IMAGE-sandbox'},
+  'image':{built:'app-build',ref:'ref="$IMAGE:$TAG"',image:'$IMAGE'} };
+ for(const [join,{built,ref,image}] of Object.entries(joins)) {
+  assert.ok([workflow.jobs[join].needs].flat().includes(built),join);
+  assert.ok(runs(join).includes(ref),join);
+  assert.ok(runs(join).includes('docker buildx imagetools create'),join);
+  assert.ok(runs(join).includes('-t "$ref"'),join);
+  assert.ok(runs(join).includes(`"${image}@$amd64" "${image}@$arm64"`),join);
+ }
+ assert.match(runs('plan-board'),/--annotation "index:org\.opencontainers\.image\.revision=\$SHA"/);
+ assert.match(runs('plan-board-pin'),/--annotation "index:org\.opencontainers\.image\.revision=\$SHA"/);
+ assert.match(runs('plan-board-pin'),/--annotation "index:io\.gtmworks\.plan-board\.tree=\$TREE"/);
+ assert.match(runs('image'),/--annotation "index:org\.opencontainers\.image\.revision=\$SHA"/);
+ assert.match(runs('image'),/--annotation "index:io\.gtmworks\.plan-board\.image=\$PLAN_BOARD_IMAGE"/);
+ assert.ok(runs('plan-board-pin').includes('ref="$IMAGE-plan-board:main"'));
+ assert.ok(runs('plan-board-pin').includes('-t "$ref"'));
 });
 
 test('the install test pulls with no login and stable moves only afterwards, to the same digest', () => {
@@ -803,7 +843,7 @@ test('a release published after its run started, or a releases list that cannot 
 
 // Decides which release jobs GitHub runs from provenance's outputs and the jobs that fail. A job whose condition has
 // no status function runs only when every job it needs succeeded, as on GitHub.
-const laterJobs=['plan-board','main-again','image','install-test','release','promote'];
+const laterJobs=['plan-board-build','plan-board','main-again','plan-board-main','plan-board-main-build','plan-board-pin','sandbox-build','sandbox-index','app-build','image','install-test','release','promote'];
 function schedule({outputs,fail=[],cancelled=false}) {
  const results={provenance:fail.includes('provenance')?'failure':'success'};
  const jobOutputs={provenance:results.provenance==='success'?outputs:{}};
@@ -833,17 +873,17 @@ test('a published release builds and tags nothing on a re-run, and still promote
  const all=(result,changes={})=>({...Object.fromEntries(laterJobs.map(name=>[name,result])),...changes});
  assert.deepEqual(schedule({outputs:published}),all('skipped',{promote:'success'}));
  // A new or interrupted (draft) release builds, tests, publishes and promotes; main only builds.
- assert.deepEqual(schedule({outputs:tag}),all('success',{'plan-board':'skipped','main-again':'skipped'}));
+ assert.deepEqual(schedule({outputs:tag}),all('success',{'plan-board-build':'skipped','plan-board':'skipped','main-again':'skipped','plan-board-main-build':'skipped'}));
  // A Plan board Add-on tag builds its image alone (#1546), then runs the newest refused main release again (#2895); a
  // re-run of a published version builds nothing, and a failed build runs nothing again.
- assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:'0.1.0'}}),all('skipped',{'plan-board':'success','main-again':'success'}));
- assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:'0.1.0'},fail:['plan-board']}),all('skipped',{'plan-board':'failure'}));
+ assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:'0.1.0'}}),all('skipped',{'plan-board-build':'success','plan-board':'success','main-again':'success'}));
+ assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:'0.1.0'},fail:['plan-board']}),all('skipped',{'plan-board-build':'success','plan-board':'failure'}));
  assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:''}}),all('skipped'));
- assert.deepEqual(schedule({outputs:main}),all('skipped',{image:'success'}));
+ assert.deepEqual(schedule({outputs:main}),all('skipped',{'plan-board-main':'success','plan-board-pin':'success','sandbox-build':'success','sandbox-index':'success','app-build':'success',image:'success'}));
  // Every failure, cancellation or empty answer stops promotion.
- assert.deepEqual(schedule({outputs:tag,fail:['image']}),all('skipped',{image:'failure'}));
- assert.deepEqual(schedule({outputs:tag,fail:['install-test']}),all('skipped',{image:'success','install-test':'failure'}));
- assert.deepEqual(schedule({outputs:tag,fail:['release']}),all('success',{'plan-board':'skipped','main-again':'skipped',release:'failure',promote:'skipped'}));
+ assert.deepEqual(schedule({outputs:tag,fail:['image']}),all('success',{'plan-board-build':'skipped','plan-board':'skipped','main-again':'skipped','plan-board-main-build':'skipped',image:'failure','install-test':'skipped','release':'skipped',promote:'skipped'}));
+ assert.deepEqual(schedule({outputs:tag,fail:['install-test']}),all('success',{'plan-board-build':'skipped','plan-board':'skipped','main-again':'skipped','plan-board-main-build':'skipped','install-test':'failure','release':'skipped',promote:'skipped'}));
+ assert.deepEqual(schedule({outputs:tag,fail:['release']}),all('success',{'plan-board-build':'skipped','plan-board':'skipped','main-again':'skipped','plan-board-main-build':'skipped',release:'failure',promote:'skipped'}));
  for(const outputs of [published,tag,{}]) assert.deepEqual(schedule({outputs,fail:['provenance']}),all('skipped'));
  assert.deepEqual(schedule({outputs:published,cancelled:true}),all('skipped'));
  assert.deepEqual(schedule({outputs:{sha:'',tag:'',release:'',addon:''}}),all('skipped'));
@@ -1045,10 +1085,12 @@ test('main publishes the newest commit whose required CI check passed, even afte
 });
 
 test('the main image records its commit, which the next main release reads back (#448)', () => {
- const build=workflow.jobs.image.steps.find(step=>step.id==='build');
+ const image=workflow.jobs.image,join=image.steps.find(step=>step.id==='index');
  // And the Plan board Add-on it pins, which Update ready compares with the install's own (#3410).
- assert.deepEqual(build.with.annotations.trim().split('\n'),['index:org.opencontainers.image.revision=${{ needs.provenance.outputs.sha }}',
-  'index:io.gtmworks.plan-board.image=${{ steps.plan-board.outputs.image }}']);
+ assert.equal(join.env.SHA,'${{ needs.provenance.outputs.sha }}');
+ assert.equal(join.env.PLAN_BOARD_IMAGE,'${{ needs.plan-board-pin.outputs.image }}');
+ assert.match(join.run,/--annotation "index:org\.opencontainers\.image\.revision=\$SHA"/);
+ assert.match(join.run,/--annotation "index:io\.gtmworks\.plan-board\.image=\$PLAN_BOARD_IMAGE"/);
  // Provenance reads the published main image, so it logs in to read packages and nothing more.
  assert.deepEqual(workflow.jobs.provenance.permissions,{contents:'read',actions:'read',packages:'read'});
  assert.ok(workflow.jobs.provenance.steps.some(step=>step.uses?.startsWith('docker/login-action@')));
@@ -1115,7 +1157,13 @@ test('the release workflow writes packages with the job token only and runs on s
  assert.deepEqual(workflow.jobs.image.permissions,{contents:'read',packages:'write'});
  const secrets=workflowText.split('\n').filter(line=>/\bsecrets\./.test(line)&&!/\bsecrets\.GITHUB_TOKEN\b/.test(line));
  assert.deepEqual(secrets,[]);
- for(const [name,job] of Object.entries(workflow.jobs)) assert.equal(job['runs-on'],'ubuntu-latest',name);
+ const platformJobs=['plan-board-build','plan-board-main-build','sandbox-build','app-build'];
+ for(const [name,job] of Object.entries(workflow.jobs)) {
+  if(platformJobs.includes(name)) {
+   assert.equal(job['runs-on'],'${{ matrix.runner }}',name);
+   for(const entry of job.strategy.matrix.include) assert.equal(entry.runner,entry.arch==='arm64'?'ubuntu-24.04-arm':'ubuntu-latest',`${name} ${entry.arch}`);
+  } else assert.equal(job['runs-on'],'ubuntu-latest',name);
+ }
 });
 
 test('every action the release runs is pinned to a reviewed commit, named by its exact release tag', () => {
@@ -1127,7 +1175,6 @@ test('every action the release runs is pinned to a reviewed commit, named by its
   'actions/setup-node':['49933ea5288caeca8642d1e84afbd3f7d6820020','v4.4.0'],
   'actions/upload-artifact':['ea165f8d65b6e75b540449e92b4886f43607fa02','v4.6.2'],
   'actions/download-artifact':['d3f86a106a0bac45b974a628896c90dbdf5c8093','v4.3.0'],
-  'docker/setup-qemu-action':['c7c53464625b32c7a7e944ae62b3e17d2b600130','v3.7.0'],
   'docker/setup-buildx-action':['8d2750c68a42422c14e847fe6c8ac0403b4cbd6f','v3.12.0'],
   'docker/login-action':['c94ce9fb468520275223c153574b00df6fe4bcc9','v3.7.0'],
   'docker/build-push-action':['10e90e3645eae34f1e60eeb005ba3a3d33f178e8','v6.19.2'],
@@ -1173,23 +1220,28 @@ test('a plan-board-vX.Y.Z tag is proven as a release tag is, and names only the 
 });
 
 test('the Plan board job builds addons/plan-board for both platforms as ghcr.io/<repo>-plan-board:X.Y.Z, at the version its package says', t => {
- const job=workflow.jobs['plan-board'];
- assert.deepEqual(job.needs,'provenance');
- assert.equal(job.if,"${{ needs.provenance.outputs.addon != '' }}");
- assert.deepEqual(job.permissions,{contents:'read',packages:'write'});
- const builds=job.steps.filter(step=>step.uses?.startsWith('docker/build-push-action@'));
+ const buildJob=workflow.jobs['plan-board-build'],joinJob=workflow.jobs['plan-board'];
+ assert.deepEqual(buildJob.needs,'provenance');
+ assert.equal(buildJob.if,"${{ needs.provenance.outputs.addon != '' }}");
+ assert.deepEqual(buildJob.permissions,{contents:'read',packages:'write'});
+ const builds=buildJob.steps.filter(step=>step.uses?.startsWith('docker/build-push-action@'));
  assert.equal(builds.length,1);
  assert.equal(builds[0].with.context,'addons/plan-board');
  assert.equal(builds[0].with.file,'addons/plan-board/Dockerfile');
- assert.equal(builds[0].with.platforms,'linux/amd64,linux/arm64');
- assert.equal(builds[0].with.push,true);
- assert.equal(builds[0].with.tags,'${{ env.IMAGE }}-plan-board:${{ needs.provenance.outputs.addon }}');
- assert.equal(builds[0].with.annotations,'index:org.opencontainers.image.revision=${{ needs.provenance.outputs.sha }}');
+ assert.equal(builds[0].with.platforms,'${{ matrix.platform }}');
+ assert.equal(builds[0].with.outputs,'type=image,name=${{ env.IMAGE }}-plan-board,push-by-digest=true,name-canonical=true,push=true');
+ assert.equal(builds[0].with.tags,undefined);
+ assert.deepEqual(joinJob.needs,['provenance','plan-board-build']);
+ assert.equal(joinJob.if,"${{ needs.provenance.outputs.addon != '' }}");
+ assert.deepEqual(joinJob.permissions,{contents:'read',packages:'write'});
+ assert.match(runs('plan-board'),/ref="\$IMAGE-plan-board:\$VERSION"/);
+ assert.match(runs('plan-board'),/--annotation "index:org\.opencontainers\.image\.revision=\$SHA"/);
+ assert.match(runs('plan-board'),/docker buildx imagetools create[^]*?-t "\$ref"[^]*?"\$IMAGE-plan-board@\$amd64" "\$IMAGE-plan-board@\$arm64"/);
  assert.match(runs('plan-board'),/docker manifest inspect "\$IMAGE-plan-board:\$VERSION"/);
  for(const arch of ['amd64','arm64']) assert.match(runs('plan-board'),new RegExp(arch));
  // The tag names the version the Add-on's own package says, and the catalogue offers that same one (tests/addons.test.mjs).
- const check=job.steps.find(step=>/package\.json/.test(step.run||''));
- assert.ok(job.steps.indexOf(check)<job.steps.indexOf(builds[0]));
+ const check=buildJob.steps.find(step=>/package\.json/.test(step.run||''));
+ assert.ok(buildJob.steps.indexOf(check)<buildJob.steps.indexOf(builds[0]));
  const own=JSON.parse(readFileSync('addons/plan-board/package.json','utf8')).version;
  const at=version=>spawnSync('bash',['-c',`set -eo pipefail\n${check.run}`],{encoding:'utf8',env:{...process.env,VERSION:version}});
  assert.equal(at(own).status,0,at(own).stderr);
@@ -1198,7 +1250,7 @@ test('the Plan board job builds addons/plan-board for both platforms as ghcr.io/
  assert.match(wrong.stderr,new RegExp(`::error::plan-board-v9\\.9\\.9 names a commit whose Plan board Add-on is version ${own.replace(/\./g,'\\.')}`));
 });
 
-// Runs the image job's Add-on check with docker and gh replaced: the registry's tag and index, main's compare, and the
+// Runs the pin job's Add-on check with docker and gh replaced: the registry's tag and index, main's compare, and the
 // contract.mjs at the pinned image's commit.
 function addonPin(t,{digest='sha256:'+'c'.repeat(64),index,compare='ahead',missing=false,private:hidden=false,
  imageContract=readFileSync('addons/plan-board/contract.mjs','utf8'),tag='1.2.3',release='d'.repeat(40),revision=sha,mainDigest=''}={}) {
@@ -1217,7 +1269,7 @@ case "$*" in
  *) exit 1;;
 esac
 `,{mode:0o755});
- const step=workflow.jobs.image.steps.find(step=>step.id==='plan-board');
+ const step=workflow.jobs['plan-board-pin'].steps.find(step=>step.id==='plan-board');
  const manifests=index??{manifests:['amd64','arm64'].map(architecture=>({platform:{os:'linux',architecture}})),annotations:{'org.opencontainers.image.revision':revision}};
  writeFileSync(join(directory,'index'),JSON.stringify(manifests));
  // The step runs as GitHub runs a step with no shell, bash -e alone, so it must set pipefail itself.
@@ -1243,7 +1295,7 @@ ${step.run}`;
 
 test('a gtmworks release pins the catalogue\'s Plan board Add-on version by digest, and fails before building when it is not published or its pinned image holds another contract.mjs', t => {
  const version=addonCatalogue.find(addon=>addon.key==='plan-board').version;
- const image=workflow.jobs.image;
+ const pin=workflow.jobs['plan-board-pin'],image=workflow.jobs.image;
  // Written in one place: the catalogue (lib/addons.mjs), which the step reads; the workflow names no version of its own.
  assert.doesNotMatch(workflowText,new RegExp(`plan-board:${version.replace(/\./g,'\\.')}`));
  const pinned=addonPin(t);
@@ -1252,8 +1304,8 @@ test('a gtmworks release pins the catalogue\'s Plan board Add-on version by dige
  assert.match(pinned.calls,new RegExp(`imagetools inspect ghcr\\.io/${repository}-plan-board:${version.replace(/\./g,'\\.')} --format`));
  assert.match(pinned.calls,new RegExp(`imagetools inspect --raw ghcr\\.io/${repository}-plan-board@sha256:c{64}`),'every later read is by digest');
  assert.match(pinned.calls,new RegExp(`contents/addons/plan-board/contract\\.mjs\\?ref=${sha}`),'the contract is read at the pinned image\'s commit');
- assert.match(image.steps.find(step=>step.id==='plan-board').run,/node scripts\/check-plan-board-pair\.mjs "\$version" "\$revision" "\$SHA"/);
- assert.equal(image.steps.find(step=>step.id==='plan-board').env.SHA,'${{ needs.provenance.outputs.sha }}');
+ assert.match(pin.steps.find(step=>step.id==='plan-board').run,/node scripts\/check-plan-board-pair\.mjs "\$version" "\$revision" "\$SHA"/);
+ assert.equal(pin.steps.find(step=>step.id==='plan-board').env.SHA,'${{ needs.provenance.outputs.sha }}');
  const refused=(name,options,message)=>{
   const run=addonPin(t,options);
   assert.notEqual(run.result.status,0,name);
@@ -1269,11 +1321,14 @@ test('a gtmworks release pins the catalogue\'s Plan board Add-on version by dige
  refused('another contract',{imageContract:'// another release\n'},/::error::the pinned Plan board Add-on [\d.]+ was built from [0-9a-f]{40}, whose addons\/plan-board\/contract\.mjs differs from this release's.*raise the Add-on's version/);
  // Main's image pins it too, and no install has an account: a package still private stops main as it stops a tag.
  refused('private',{private:true},/::error::ghcr\.io\/[\w./-]+-plan-board cannot be read without an account\..*packages\/container\/[\w-]+-plan-board\/settings, Change visibility/);
- // Before anything of the release is built or pushed, and handed to the image and the release files.
- const at=id=>image.steps.findIndex(step=>step.id===id);
- assert.ok(at('plan-board')>=0&&at('plan-board')<at('sandbox')&&at('plan-board')<at('build'));
- assert.ok(image.steps.findIndex(step=>step.uses?.startsWith('docker/login-action@'))<at('plan-board'),'a private package is read with the job token');
- assert.equal(image.outputs['plan-board-image'],'${{ steps.plan-board.outputs.image }}');
+ // Before anything of the app is built or pushed, and handed to the image and the release files.
+ const at=id=>pin.steps.findIndex(step=>step.id===id);
+ assert.ok(at('plan-board')>=0&&at('plan-board-main-index')<at('plan-board'));
+ assert.ok(pin.steps.findIndex(step=>step.uses?.startsWith('docker/login-action@'))<at('plan-board'),'a private package is read with the job token');
+ assert.ok([workflow.jobs['app-build'].needs].flat().includes('plan-board-pin'));
+ assert.ok([workflow.jobs['app-build'].needs].flat().includes('sandbox-index'));
+ assert.equal(pin.outputs.image,'${{ steps.plan-board.outputs.image }}');
+ assert.equal(image.outputs['plan-board-image'],'${{ needs.plan-board-pin.outputs.image }}');
  const install=workflow.jobs['install-test'];
  assert.match(runs('install-test'),/release-assets\.mjs "\$IMAGE:\$TAG@\$DIGEST" release "\$IMAGE-sandbox:\$TAG@\$SANDBOX_DIGEST" "\$PLAN_BOARD_IMAGE"/);
  for(const step of install.steps.filter(step=>/PLAN_BOARD_IMAGE/.test(step.run||''))) assert.equal(step.env.PLAN_BOARD_IMAGE,'${{ needs.image.outputs.plan-board-image }}',step.name);
@@ -1292,7 +1347,7 @@ function mainAddon(t,{published,error}={}) {
  const output=join(directory,'output');
  writeFileSync(output,'');
  if(published) writeFileSync(join(directory,'published'),JSON.stringify(published));
- const step=workflow.jobs.image.steps.find(step=>step.id==='plan-board-main');
+ const step=workflow.jobs['plan-board-main'].steps.find(step=>step.id==='plan-board-main');
  const script=`set -e
 docker() {
  printf '%s\\n' "$*" >> "$STUB/calls"
@@ -1310,10 +1365,11 @@ ${step.run}`;
 }
 
 test('a main build builds the Plan board Add-on from its own commit, unless the published main Add-on holds the same folder (#3410)', t => {
- const image=workflow.jobs.image;
+ const main=workflow.jobs['plan-board-main'],buildJob=workflow.jobs['plan-board-main-build'],pin=workflow.jobs['plan-board-pin'];
  const tree=spawnSync('git',['rev-parse','HEAD:addons/plan-board'],{encoding:'utf8'}).stdout.trim();
- const judge=image.steps.find(step=>step.id==='plan-board-main');
+ const judge=main.steps.find(step=>step.id==='plan-board-main');
  assert.equal(judge.if,"${{ needs.provenance.outputs.tag == 'main' }}");
+ assert.equal(main.if,"${{ needs.provenance.outputs.tag != '' }}");
  // The folder changed since the published main Add-on (or none is published yet): it is built.
  for(const [name,options] of [['changed',{published:{annotations:{'io.gtmworks.plan-board.tree':'f'.repeat(40)}}}],['none yet',{}],
   ['first, as ghcr answers',{error:'ERROR: denied: denied'}],['recorded no tree',{published:{annotations:{}}}]]) {
@@ -1331,24 +1387,33 @@ test('a main build builds the Plan board Add-on from its own commit, unless the 
  assert.notEqual(unreadable.result.status,0);
  assert.match(unreadable.result.stderr,/::error::the published main Plan board Add-on cannot be read/);
  // Built for both platforms from the folder, under the moving tag main, recording its commit and tree, and marked with the
- // build the install prints after the version; the versioned Add-on's build cache is shared.
- const build=image.steps.find(step=>step.id==='plan-board-build');
- assert.equal(build.if,"${{ steps.plan-board-main.outputs.build == 'true' }}");
+ // build the install prints after the version; the versioned Add-on's build cache is shared per platform.
+ assert.equal(buildJob.if,"${{ needs.provenance.outputs.tag == 'main' && needs.plan-board-main.outputs.build == 'true' }}");
+ assert.ok(buildJob.needs.includes('plan-board-main'));
+ const build=buildJob.steps.find(step=>step.id==='plan-board-build');
  assert.equal(build.with.context,'addons/plan-board');
  assert.equal(build.with.file,'addons/plan-board/Dockerfile');
- assert.equal(build.with.platforms,'linux/amd64,linux/arm64');
- assert.equal(build.with.push,true);
- assert.equal(build.with.tags,'${{ env.IMAGE }}-plan-board:main');
- assert.deepEqual(build.with.annotations.trim().split('\n'),['index:org.opencontainers.image.revision=${{ needs.provenance.outputs.sha }}',
-  'index:io.gtmworks.plan-board.tree=${{ steps.plan-board-main.outputs.tree }}']);
- assert.equal(build.with['build-args'],'PLAN_BOARD_BUILD=${{ steps.plan-board-main.outputs.mark }}');
+ assert.equal(build.with.platforms,'${{ matrix.platform }}');
+ assert.equal(build.with.outputs,'type=image,name=${{ env.IMAGE }}-plan-board,push-by-digest=true,name-canonical=true,push=true');
+ assert.equal(build.with.tags,undefined);
+ assert.equal(build.with['build-args'],'PLAN_BOARD_BUILD=${{ needs.plan-board-main.outputs.mark }}');
  assert.match(readFileSync('addons/plan-board/Dockerfile','utf8'),/ARG PLAN_BOARD_BUILD=\nENV PLAN_BOARD_BUILD=\$PLAN_BOARD_BUILD/);
- assert.equal(build.with['cache-from'],'type=gha,scope=release-plan-board');
+ assert.equal(build.with['cache-from'],'type=gha,scope=release-plan-board-${{ matrix.arch }}');
+ // The join in the pin job records the commit and tree on the index under main, only after both platform digests.
+ const join=pin.steps.find(step=>step.id==='plan-board-main-index');
+ assert.equal(join.if,"${{ needs.plan-board-main.outputs.build == 'true' }}");
+ assert.equal(join.env.TREE,'${{ needs.plan-board-main.outputs.tree }}');
+ assert.equal(join.env.SHA,'${{ needs.provenance.outputs.sha }}');
+ assert.match(join.run,/ref="\$IMAGE-plan-board:main"/);
+ assert.match(join.run,/--annotation "index:org\.opencontainers\.image\.revision=\$SHA"/);
+ assert.match(join.run,/--annotation "index:io\.gtmworks\.plan-board\.tree=\$TREE"/);
+ assert.match(join.run,/docker buildx imagetools create[^]*?-t "\$ref"[^]*?"\$IMAGE-plan-board@\$amd64" "\$IMAGE-plan-board@\$arm64"/);
+ assert.ok(pin.needs.includes('plan-board-main-build'));
  // Then pinned by the check every release's Add-on meets: the digest just built, or the one pinned again.
- assert.equal(image.steps.find(step=>step.id==='plan-board').env.MAIN_DIGEST,'${{ steps.plan-board-build.outputs.digest || steps.plan-board-main.outputs.digest }}');
- const at=id=>image.steps.findIndex(step=>step.id===id);
- assert.ok(at('plan-board-main')<at('plan-board-build')&&at('plan-board-build')<at('plan-board'));
- assert.ok(image.steps.findIndex(step=>step.uses?.startsWith('docker/login-action@'))<at('plan-board-main'));
+ assert.equal(pin.steps.find(step=>step.id==='plan-board').env.MAIN_DIGEST,'${{ steps.plan-board-main-index.outputs.digest || needs.plan-board-main.outputs.digest }}');
+ assert.ok(main.steps.findIndex(step=>step.uses?.startsWith('docker/login-action@'))<main.steps.indexOf(judge));
+ assert.ok(pin.steps.findIndex(step=>step.uses?.startsWith('docker/login-action@'))<pin.steps.indexOf(join));
+ assert.ok([workflow.jobs['app-build'].needs].flat().includes('plan-board-pin'));
 });
 
 test('a main build pins its own Plan board Add-on by digest, and a changed contract.mjs no longer freezes main (#3410, #2888)', t => {
@@ -1450,8 +1515,8 @@ test('once a plan-board-vX.Y.Z tag publishes its image, the newest refused main 
  assert.notEqual(refused.result.status,0);
  assert.match(refused.result.stderr,/::error::main Release run 12 cannot run again/);
  // The pin check and the pair gate are what the run meets again, unchanged.
- assert.match(runs('image'),/node scripts\/check-plan-board-pair\.mjs "\$version" "\$revision" "\$SHA"/);
- assert.match(runs('image'),/and \$ref cannot be read: its tag plan-board-v\$version publishes it first/);
+ assert.match(runs('plan-board-pin'),/node scripts\/check-plan-board-pair\.mjs "\$version" "\$revision" "\$SHA"/);
+ assert.match(runs('plan-board-pin'),/and \$ref cannot be read: its tag plan-board-v\$version publishes it first/);
 });
 
 // GitHub reports main as the branch of every Release run (a workflow_run run carries the default branch), so main-again

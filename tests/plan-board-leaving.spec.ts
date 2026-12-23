@@ -96,3 +96,28 @@ test('the Kanban tab waits for a change on its way, and closing or reloading the
   expect(await saved()).toEqual({done:['Post','Story'],files:[]});
  } finally { await context.close(); }
 });
+
+test('the browser is asked to hold the page back only while something is unsaved (#4301)',async({browser})=>{
+ const {context,page,board,cards,saved}=await opened(browser);
+ try {
+  // How many listeners gtmworks's own page has for its end, counted as they are put on and taken off.
+  await page.addInitScript(()=>{
+   if(window!==window.top) return;
+   const held=new Set<unknown>(); Object.assign(window,{holdingBack:()=>held.size});
+   const {addEventListener:add,removeEventListener:remove}=window;
+   const counted=(own:typeof add,count:(listener:unknown)=>void)=>function(this:Window,...asked:unknown[]) { if(asked[0]==='beforeunload') count(asked[1]); return Reflect.apply(own,this??window,asked) as void; };
+   window.addEventListener=counted(add,listener=>{ held.add(listener); }) as typeof add;
+   window.removeEventListener=counted(remove as typeof add,listener=>{ held.delete(listener); }) as typeof remove;
+  });
+  const holdingBack=()=>page.evaluate(()=>(window as unknown as {holdingBack:()=>number}).holdingBack());
+  const inside=await drawn(page,board,cards[0]);
+  await expect.poll(holdingBack).toBe(0);
+  const line=await held(page);
+  await completed(inside,cards[0]);
+  await completed(inside,cards[1]);
+  await expect.poll(holdingBack).toBe(1);
+  line.letGo();
+  await expect.poll(holdingBack,{timeout:15000}).toBe(0);
+  expect(await saved()).toEqual({done:['Post','Story'],files:[]});
+ } finally { await context.close(); }
+});

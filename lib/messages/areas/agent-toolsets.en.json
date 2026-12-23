@@ -6,5 +6,6 @@
   "heldSkills": "The Company knowledge and Business lines load in every Agent’s sessions.",
   "heldLearning": "Every Agent saves its notes and skills by itself.",
   "heldReactions": "Every Agent hears of a reaction to its message at the start of its next Turn.",
+  "heldWebhooks": "Every Agent’s webhooks are answered at one address, set for the whole install.",
   "heldPlugin": "gtmworks’s own plugin is on for every Agent."
 }
