@@ -6,6 +6,8 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
 
+vi.mock('next/navigation',()=>({useRouter:()=>({push:()=>{}}),usePathname:()=>'/join'}));
+
 // #950, #952: the link's page offers making an account and, for a Person who has one, signing in. A failed signed-in join
 // comes back in sign-in mode, so its error sits under the sign-in form and never under the new-account one.
 const secret='a'.repeat(64);

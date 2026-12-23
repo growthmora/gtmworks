@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import Link from '@/lib/link';
 import { setupCodeFromHash } from '@/lib/setup-link.mjs';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
@@ -70,7 +71,7 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
  if(checked?.state==='unchecked') return <LinkUnchecked again={()=>{ setChecked(undefined); setAsked(now=>now+1); }}/>;
  if(!code || checked?.state!=='open') return <div className="mt-6 space-y-4"><p role="alert">{t('inviteLinkNeedsNew')}</p><BackToSignIn/></div>;
  // Their own Company opens from here; a link meant for another Person who uses this browser needs them signed out first.
- if(checked.member) return <div className="mt-6 space-y-4"><p role="status">{t('inviteLinkAlreadyMember')}</p><Button asChild className="w-full max-md:min-h-11"><a href="/">{t('home')}</a></Button><SignOutHere className="link text-sm"/></div>;
+ if(checked.member) return <div className="mt-6 space-y-4"><p role="status">{t('inviteLinkAlreadyMember')}</p><Button asChild className="w-full max-md:min-h-11"><Link href="/">{t('home')}</Link></Button><SignOutHere className="link text-sm"/></div>;
  // The signed-in form sends the link's own form, never the password: the password goes only to the auth service, and the
  // session the browser just made goes with the next request. The server reads the link's hash and spends it in
  // claim_invite_link's one transaction.
