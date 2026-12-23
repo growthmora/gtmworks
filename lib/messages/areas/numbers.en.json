@@ -101,6 +101,7 @@
   "numbersRuleCounting": "Counting in Odoo",
   "numbersRuleSaved": "Saved. In the last {0} days this counts:",
   "numbersRuleChange": "Change",
+  "numbersRuleChanged": "Another person changed the rule since you opened it. Save again to put yours in its place. The rule now:",
   "numbersRuleUnread": "Odoo could not be read, so nothing was saved. Try again.",
   "numbersRuleNotFilter": "This is not an Odoo filter. A filter looks like {0}",
   "numbersRuleNoField": "Odoo has no field {0} on an order.",

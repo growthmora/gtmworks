@@ -2,7 +2,8 @@
 app_read.py:
 
 - ``POST /gtmworks/ad-accounts`` ``{company, profiles}``: the ad accounts the app's sign-in sees, and those picked;
-- ``POST /gtmworks/ad-accounts/pick`` ``{company, profiles, accounts}``: the accounts that are the Company's, replaced;
+- ``POST /gtmworks/ad-accounts/pick`` ``{company, profiles, accounts, was}``: the accounts that are the Company's. ``was`` is
+  those its writer was shown as picked: what they ticked and unticked is what changes, and another person's stay;
 - ``POST /gtmworks/ad-spend`` ``{company, profiles, days, fresh}``: what they spent in the last `days` whole days and in
   as many days before those;
 - ``POST /gtmworks/ad-spend/charts`` ``{company, profiles, days}``: the same period's spend by day and by channel (#4201);
@@ -275,9 +276,12 @@ def picked() -> list[dict]:
                 for row in db.execute("SELECT id, name, currency, profile FROM ad_accounts WHERE app = ? ORDER BY name, id", (APP,))]
 
 
-def _keep_picked(accounts: list[dict]) -> None:
+def _keep_picked(accounts: list[dict], taken_off: list[str] | None) -> None:
+    """`accounts` picked and those of `taken_off` no more, or every other one with None."""
     with contextlib.closing(_db()) as db, db:
-        db.execute("DELETE FROM ad_accounts WHERE app = ?", (APP,))
+        db.execute("BEGIN IMMEDIATE")
+        off = [(row[0],) for row in db.execute("SELECT id FROM ad_accounts WHERE app = ?", (APP,))] if taken_off is None else [(one,) for one in taken_off]
+        db.executemany(f"DELETE FROM ad_accounts WHERE app = '{APP}' AND id = ?", [*off, *[(one["id"],) for one in accounts]])
         db.executemany("INSERT INTO ad_accounts VALUES (?, ?, ?, ?, ?)",
                        [(APP, one["id"], one["name"], one["currency"], one["profile"]) for one in accounts])
 
@@ -318,10 +322,12 @@ class Company(app_read.Company):
         gone = [{**one, "business": "", "usable": False, "reason": None} for one in chosen if one["id"] not in known]
         return {"state": "read", "partial": partial, "accounts": listed + gone, "picked": [one["id"] for one in chosen]}
 
-    def pick(self, ids: list[str]) -> dict:
+    def pick(self, ids: list[str], was: list[str] | None = None) -> dict:
         """The Company's accounts replaced by `ids`, each one that can be read now or was picked before; none takes them
-        all off."""
-        chosen = []
+        all off. With `was`, those its writer was shown as picked, only what they changed of them changes."""
+        chosen, taken_off = [], None
+        if was is not None:
+            ids, taken_off = [one for one in ids if one not in was], [one for one in was if one not in ids]
         if ids:
             read = self.accounts()
             if read["state"] != "read":
@@ -335,7 +341,7 @@ class Company(app_read.Company):
         except Unread:
             return {"state": "unread"}
         with self.scope(self.main):
-            _keep_picked(chosen)
+            _keep_picked(chosen, taken_off)
         return {"state": "saved"}
 
     def spend(self, days: int, fresh: bool) -> dict:
@@ -518,10 +524,11 @@ def answer(body, act: str, company_of) -> dict:
     if act == "accounts":
         return company_of(main, profiles).accounts()
     if act == "pick":
-        ids = body.get("accounts")
-        if not isinstance(ids, list) or len(ids) > 500 or not all(isinstance(one, str) and ACCOUNT.match(one) for one in ids):
-            raise ValueError("accounts")
-        return company_of(main, profiles).pick(ids)
+        ids, was = body.get("accounts"), body.get("was")
+        for listed in (ids, [] if was is None else was):
+            if not isinstance(listed, list) or len(listed) > 500 or not all(isinstance(one, str) and ACCOUNT.match(one) for one in listed):
+                raise ValueError("accounts")
+        return company_of(main, profiles).pick(ids, was)
     days = days_of(body)
     if act == "charts":
         return company_of(main, profiles).charts(days)

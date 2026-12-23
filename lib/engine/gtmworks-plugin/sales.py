@@ -6,8 +6,10 @@ app_read.py:
 - ``POST /gtmworks/sales/charts`` ``{company, profiles, days}``: the same sales and leads of the last `days` by day and by channel
   (#4201);
 - ``POST /gtmworks/sales/campaigns`` ``{company, profiles, days}``: the same of the last `days`, for each campaign (#4200);
-- ``POST /gtmworks/sales/rule`` ``{company, profiles, sales, leads}``: the rule replaced, once Odoo has counted by it.
-  ``sales`` is ``{filter, date}`` and ``leads`` ``{filter}``; null for either is the rule a Company starts with.
+- ``POST /gtmworks/sales/rule`` ``{company, profiles, sales, leads, was}``: the rule replaced, once Odoo has counted by it.
+  ``sales`` is ``{filter, date}`` and ``leads`` ``{filter}``; null for either is the rule a Company starts with. ``was`` is
+  the rule its writer was shown: a part they left as it was stays as it is now, and one that another person changed since
+  is not written over but answered as ``changed`` with the rule there is.
 
 Every total is Odoo's own: ``aggregate_records`` counts and adds inside Odoo and answers one row a currency, so no order is
 read and none is missed. An order's amount is its total, tax included, in its own currency. A period's campaigns are those
@@ -346,16 +348,25 @@ def _db():
     return db
 
 
+FIRST_RULE = {"profile": None, "sales": None, "leads": None}
+
+
 def kept_rule() -> dict:
     """The rule of the Company whose main profile's scope is entered: ``{profile, sales, leads}``, null for the first ones."""
     with contextlib.closing(_db()) as db:
         row = db.execute("SELECT profile, rule FROM app_rules WHERE app = ?", (APP,)).fetchone()
-    return {"profile": row[0], **json.loads(row[1])} if row else {"profile": None, "sales": None, "leads": None}
+    return {"profile": row[0], **json.loads(row[1])} if row else FIRST_RULE
 
 
-def _keep_rule(profile: str, sales, leads) -> None:
+def _keep_rule(before: dict, profile: str, sales, leads) -> bool:
+    """The rule kept over `before`, the one it was made on; False when another was kept meanwhile."""
     with contextlib.closing(_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT profile, rule FROM app_rules WHERE app = ?", (APP,)).fetchone()
+        if ({"profile": row[0], **json.loads(row[1])} if row else FIRST_RULE) != before:
+            return False
         db.execute("INSERT OR REPLACE INTO app_rules VALUES (?, ?, ?)", (APP, profile, json.dumps({"sales": sales, "leads": leads})))
+    return True
 
 
 def shown(rule: dict) -> dict:
@@ -485,24 +496,30 @@ class Company(app_read.Company):
         key = _key(profile, campaign_names, [])
         return self._kept(key, asked, False) or self._keep(key, self._through(profile, campaign_names))
 
-    def save(self, sales: dict | None, leads: dict | None) -> dict:
+    def save(self, sales: dict | None, leads: dict | None, was: dict | None = None) -> dict:
         """The rule replaced once Odoo has counted by it, with what it counts in the last 30 days; what Odoo refuses is
-        said and nothing is kept. A part left as a Company starts with holds nothing back: an Odoo with no CRM has no leads."""
+        said and nothing is kept. A part left as a Company starts with holds nothing back: an Odoo with no CRM has no leads.
+        A part its writer left as they were shown it (`was`) is the one kept now, and one changed since by another is theirs."""
         if not self.holders:
             return {"state": "no_app"}
         with self.scope(self.main):
             before, here = kept_rule(), self.now()
         span, asked = periods(here.date(), TRIED_DAYS)["current"], self.clock()
+        there, mine = shown(before), {"sales": sales, "leads": leads}
+        left = {name for name in mine if was is not None and mine[name] == was[name]}
+        if was is not None and any(name not in left and there[name] not in (was[name], mine[name]) for name in mine):
+            return {"state": "changed", "rule": there}
         part = "sales"
         try:
-            new_sales = sales and {"text": sales["filter"], "filter": filter_of(sales["filter"])}
+            new_sales = None if "sales" in left else sales and {"text": sales["filter"], "filter": filter_of(sales["filter"])}
             part = "leads"
-            new_leads = leads and {"text": leads["filter"], "filter": filter_of(leads["filter"])}
+            new_leads = before["leads"] if "leads" in left else leads and {"text": leads["filter"], "filter": filter_of(leads["filter"])}
             for profile in sorted(self.holders, key=lambda name: name != self._reader(before)):
                 found = {}
                 try:
                     part = "sales"
-                    tried = new_sales and {**new_sales, **self._through(profile, lambda call: date_field(call, sales["date"]))}
+                    tried = before["sales"] if "sales" in left else new_sales and {
+                        **new_sales, **self._through(profile, lambda call: date_field(call, sales["date"]))}
                     for part, own, read in (("sales", tried, self._sales), ("leads", new_leads, self._leads)):
                         try:
                             found[part] = read(profile, own, span, here.tzinfo, asked, True)["count"]
@@ -519,7 +536,10 @@ class Company(app_read.Company):
                 if found == {"sales": None, "leads": None}:
                     continue
                 with self.scope(self.main):
-                    _keep_rule(profile, tried, new_leads)
+                    kept = _keep_rule(before, profile, tried, new_leads)
+                if not kept:
+                    # Another's rule was kept while Odoo counted by this one: it is asked again over theirs.
+                    return self.save(sales, leads, was if was is not None else there)
                 return {"state": "saved", "days": TRIED_DAYS, **found}
         except Wrong as wrong:
             return {"state": "refused", "part": part, **wrong.answer}
@@ -539,8 +559,13 @@ def answer(body, act: str, company_of) -> dict:
     """One route's answer; ValueError when the request is not one it answers. `company_of(main, profiles)` is a Company."""
     main, profiles = named(body)
     if act == "rule":
-        sales, leads = _part(body, "sales", ("filter", "date")), _part(body, "leads", ("filter",))
-        return company_of(main, profiles).save(sales, leads)
+        def rule(asked: dict) -> dict:
+            return {"sales": _part(asked, "sales", ("filter", "date")), "leads": _part(asked, "leads", ("filter",))}
+        was = body.get("was")
+        if was is not None and not isinstance(was, dict):
+            raise ValueError("was")
+        asked, shown_as = rule(body), None if was is None else rule(was)
+        return company_of(main, profiles).save(**asked, was=shown_as)
     days = days_of(body)
     if act == "charts":
         return company_of(main, profiles).charts(days)

@@ -233,7 +233,7 @@ later = crm().campaigns(7)
 out['kept'] += [comes_to(later, crm().sales(7, False)['current']), crm().sales(7, False)['current']['sales']['count'] - top['sales']['count']]
 # The rule an Administrator set is the one the campaigns are counted by.
 with scope('co-a'):
-    sales._keep_rule('co-a', {'text': 'x', 'filter': [['state', '=', 'sent']], 'path': [['date_order', False]], 'type': 'date'}, {'text': 'y', 'filter': [['type', '=', 'lead']]})
+    sales._keep_rule(sales.kept_rule(), 'co-a', {'text': 'x', 'filter': [['state', '=', 'sent']], 'path': [['date_order', False]], 'type': 'date'}, {'text': 'y', 'filter': [['type', '=', 'lead']]})
 odoo.calls.clear(); crm().campaigns(7)
 out['rule'] = [one['domain'] for tool, one in odoo.calls if one['model'] != 'utm.campaign' and not one.get('offset')]
 
