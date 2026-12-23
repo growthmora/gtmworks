@@ -8,8 +8,8 @@ import { dirname, join } from 'node:path';
 // #2081: the plugin's route that watches an Agent's Team chat (ADR 0041 items 4 and 8). The module that decides what it
 // attaches to and what it lets a caller ask (team_watch.py) is run alone, with stand-ins for the socket and the Engine's
 // own gateway client; the route's own glue (the Engine's key checked before it accepts, the profile's chat named by the
-// Engine) is read in plugin_api.py, and its closes are run with stand-ins too (#4502). The real route, on the pinned Engine, is the probe's question 5
-// (docs/engine-probes/team-chat-viewer.md).
+// Engine) is read in plugin_api.py, and its closes are run with stand-ins too (#4502). The real
+// route, on the pinned Engine, is the probe's question 5 (docs/engine-probes/team-chat-viewer.md).
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
 const script=String.raw`
 import asyncio, importlib.util, json, pathlib, sys
