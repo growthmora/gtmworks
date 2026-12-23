@@ -2425,7 +2425,8 @@ backup_before_drop() {
     echo "The backup $archive.failed-check did not pass its check (above), so this update stopped before any migration: nothing was dropped, and the release you run keeps serving. That archive cannot be restored; remove it, then run the update again." >&2
     return 1
   fi
-  rm -f .install-lock/backup.tgz
+  # What the check took out holds the install's keys: it does not wait for the rest of the update.
+  rm -rf "$checked"
   echo "Backup: $archive"
   echo 'The backup passed its check.'
 }
@@ -2503,48 +2504,47 @@ stop_listed() {
 # it, each of them present, and every Company's Engine with its data and a usable key (#378, T4). It sets engines_layout,
 # hermes_data and engine_keys for the restore that follows. get.sh runs it as `check-restore`, so a restore --version asks
 # the same questions of the target release's own installer.
+# The archive is read once (#4340), however many Engines it holds: a gzip archive has no index, so every question asked of
+# it apart would read all of it again. read_backup leaves what the check and the restore need in $checked.
+checked=.install-lock/checked
 check_backup() {
-  # The archive is copied and listed under `.install-lock`, and this function runs left of `||`, where errexit is off: a
-  # copy or a listing that fails is reported and refused here, never read as an empty or a half archive (#378, C12).
-  cp "$1" .install-lock/backup.tgz || { echo 'Could not read the backup.' >&2; return 1; }
-  docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-    tar -tzf /backup/backup.tgz > .install-lock/entries || { echo 'Could not read the backup.' >&2; return 1; }
-  # `tar -tzf` names entries and no member type. A symbolic or hard link member could make a restore write outside the
-  # volumes it replaces, so the archive is listed with its modes and any link member is refused (#378, C15).
-  docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-    tar -tvzf /backup/backup.tgz > .install-lock/listing || { echo 'Could not read the backup.' >&2; return 1; }
+  # This function runs left of `||`, where errexit is off: a read that fails is reported and refused here, never read as
+  # an empty or a half archive (#378, C12).
+  read_backup "$1" || { echo 'Could not read the backup.' >&2; return 1; }
+  # `entries` names entries and no member type. A symbolic or hard link member could make a restore write outside the
+  # volumes it replaces, so `listing` holds each entry's mode too, and any link member is refused (#378, C15).
   # BusyBox (Alpine 3.21) lists a symbolic link as `l... name -> target` and a hard link as a regular `-...` member with
   # ` -> target`; GNU tar marks a hard link `h` or `link to`. Any of these is refused, and the first is named, so a
   # refusal reads without opening the archive (#1803).
-  if refused=$(grep -Em1 '^(l|h)| -> | link to ' .install-lock/listing); then
+  if refused=$(grep -Em1 '^(l|h)| -> | link to ' "$checked/listing"); then
     echo "Unsafe backup path. The first refused entry: $refused" >&2; return 1
   fi
   while IFS= read -r entry; do
     case "$entry" in /*|*../*|../*|*/..) echo "Unsafe backup path. The first refused entry: $entry" >&2; return 1;; esac
     case "$entry" in .env.install|engines.list|var/lib/postgresql/data/*|etc/postgresql-custom/*|var/lib/storage/*|opt/data|opt/data/*|engines|engines/*|.engines|.engines/*|work|work/*) ;; *) echo 'Unrecognised backup.' >&2; return 1;; esac
-  done < .install-lock/entries
+  done < "$checked/entries"
   for entry in var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install; do
-    grep -Fx "$entry" .install-lock/entries >/dev/null || { echo 'Incomplete backup.' >&2; return 1; }
+    grep -Fx "$entry" "$checked/entries" >/dev/null || { echo 'Incomplete backup.' >&2; return 1; }
   done
+  [ -f "$checked/env.install" ] || { echo 'Could not read the backup.' >&2; return 1; }
   # A backup of this release names in engines.list every Engine its Companies name (#378, C4): each must be in the archive
   # with its data and its key, or a Company would come back without its own Engine. An archive without that list was made
   # by a release before it, and keeps the rules below.
   # Only this release writes the per-Engine layout, and it always writes engines.list with it: such an archive without its
   # list has lost part of itself and is refused. The one-Engine layout of earlier releases has no list.
-  if grep -q '^engines/' .install-lock/entries && ! grep -Fxq 'engines.list' .install-lock/entries; then
+  if grep -q '^engines/' "$checked/entries" && ! grep -Fxq 'engines.list' "$checked/entries"; then
     echo 'Incomplete backup.' >&2; return 1
   fi
-  if grep -Fxq 'engines.list' .install-lock/entries; then
-    docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-      tar -xOzf /backup/backup.tgz engines.list > .install-lock/engines.list || { echo 'Could not read the backup.' >&2; return 1; }
+  if grep -Fxq 'engines.list' "$checked/entries"; then
+    [ -f "$checked/engines.list" ] || { echo 'Could not read the backup.' >&2; return 1; }
     while IFS= read -r name; do
       [ -n "$name" ] || continue
       printf '%s\n' "$name" | grep -Eq '^[a-z0-9-]+$' \
         || { echo "The backup names an Engine folder that is not usable: $name" >&2; return 1; }
-      grep -Fxq "engines/$name/" .install-lock/entries \
-        && grep -Fxq ".engines/$name/.env" .install-lock/entries \
+      grep -Fxq "engines/$name/" "$checked/entries" \
+        && grep -Fxq ".engines/$name/.env" "$checked/entries" \
         || { echo 'The backup does not hold an Engine for every Company.' >&2; return 1; }
-    done < .install-lock/engines.list
+    done < "$checked/engines.list"
   fi
   # Every Company runs on its own Engine (ADR 0018), so an archive made by this release holds one data folder per Engine
   # under engines/, named as its folder under .engines/ (where its key is). An archive made before that holds the first
@@ -2552,16 +2552,16 @@ check_backup() {
   # Engine without its data, data without its key, or both layouts at once cannot be fully restored: say so here, before
   # anything stops or changes.
   engines_layout=no
-  if grep -Eq '^engines/' .install-lock/entries; then engines_layout=yes; fi
-  engine_data=$(sed -n 's#^engines/\([^/][^/]*\)/.*#\1#p' .install-lock/entries | sort -u)
-  engine_key_folders=$(sed -n 's#^\.engines/\([^/][^/]*\)/\.env$#\1#p' .install-lock/entries | sort -u)
+  if grep -Eq '^engines/' "$checked/entries"; then engines_layout=yes; fi
+  engine_data=$(sed -n 's#^engines/\([^/][^/]*\)/.*#\1#p' "$checked/entries" | sort -u)
+  engine_key_folders=$(sed -n 's#^\.engines/\([^/][^/]*\)/\.env$#\1#p' "$checked/entries" | sort -u)
   # An archive from before #349 holds no Engine data: the install restores as it did, and says what the backup left out.
   hermes_data=no
-  if grep -Eq '^opt/data/?$' .install-lock/entries; then hermes_data=yes; fi
+  if grep -Eq '^opt/data/?$' "$checked/entries"; then hermes_data=yes; fi
   # An archive from before #385 holds no .engines/: its key is in .env.install, and this installer moves it into the
   # Engine's own file below, as an update does.
   engine_keys=no
-  if grep -Eq '^\.engines/first/\.env$' .install-lock/entries; then engine_keys=yes; fi
+  if grep -Eq '^\.engines/first/\.env$' "$checked/entries"; then engine_keys=yes; fi
   if [ "$engines_layout" = yes ]; then
     if [ "$hermes_data" = yes ]; then echo 'Unrecognised backup.' >&2; return 1; fi
     test "$engine_data" = "$engine_key_folders" || { echo 'The backup does not hold an Engine for every Company.' >&2; return 1; }
@@ -2578,10 +2578,10 @@ check_backup() {
   # folders. One that holds work folders for some Engines and not others, or one without its Engine, or work folders in
   # the one-Engine layout, cannot be fully restored.
   work_folders=no
-  if grep -Eq '^work/' .install-lock/entries; then
+  if grep -Eq '^work/' "$checked/entries"; then
     work_folders=yes
     test "$engines_layout" = yes || { echo 'Unrecognised backup.' >&2; return 1; }
-    work_names=$(sed -n 's#^work/\([^/][^/]*\)/.*#\1#p' .install-lock/entries | sort -u)
+    work_names=$(sed -n 's#^work/\([^/][^/]*\)/.*#\1#p' "$checked/entries" | sort -u)
     test "$work_names" = "$engine_data" || { echo "The backup does not hold a work folder for every Company's Engine." >&2; return 1; }
   fi
   # An archive is not trusted with an Engine folder's name or its whole file (#378, X2): each Engine folder is named like
@@ -2592,8 +2592,7 @@ check_backup() {
   for name in $engine_key_folders; do
     printf '%s\n' "$name" | grep -Eq '^[a-z0-9-]+$' \
       || { echo "The backup names an Engine folder that is not usable: $name" >&2; return 1; }
-    engine_file=$(docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-      tar -xOzf /backup/backup.tgz ".engines/$name/.env") || return 1
+    engine_file=$(cat "$checked/engine.$name" 2> /dev/null) || { echo 'Could not read the backup.' >&2; return 1; }
     printf '%s\n' "$engine_file" | sed -n 's/^ENGINE_KEY=//p' | grep -Eqx '[a-f0-9]{64}' \
       || { echo "The backup's Engine $name has no usable key." >&2; return 1; }
     check_limits "$(printf '%s\n' "$engine_file" | sed -n 's/^SANDBOX_MEMORY=//p')" "$(printf '%s\n' "$engine_file" | sed -n 's/^SANDBOX_CPUS=//p')" \
@@ -2601,6 +2600,45 @@ check_backup() {
       || { echo "The backup's Engine $name names sandbox limits that are not usable." >&2; return 1; }
   done
   return 0
+}
+
+# One pass over the archive $1, in one helper that decompresses it once and hands the same bytes to three readers. It
+# leaves in $checked: `entries`, every entry's name; `listing`, every entry with its mode and member type; and the small
+# files the check and a restore read, `engines.list`, `env.install` and one `engine.<folder>` for each Engine's .env.
+#
+# The archive is not trusted, and nothing is known to be safe until the listing is whole. So only those files are
+# unpacked, into an empty folder of the helper's own that goes with it, and only a regular file at one of those exact
+# paths is copied out, under a name written here: a link in the archive can neither place a file on this machine nor bring one of its files back. The
+# archive comes in on standard input, as get.sh hands it over, so it needs no second copy on the disk.
+read_backup() {
+  rm -rf "$checked" && mkdir "$checked" || return 1
+  docker run --rm -i -v "$PWD/$checked:/checked" "$alpine_image" sh -ec '
+    mkdir /tmp/members
+    mkfifo /tmp/listed /tmp/unpacked
+    # Each reader takes the stream to its end even where its tar gave up, so none holds the others up.
+    { tar -tvf - > /checked/listing || : > /tmp/unread; cat > /dev/null; } < /tmp/listed &
+    {
+      # tar fails for a name the archive does not hold, which an older archive may not. Any other failure takes nothing
+      # out, and the check above, which reads the listing first, says why the archive is refused.
+      tar -xf - -C /tmp/members .env.install engines.list ".engines/*/.env" 2> /tmp/failed \
+        || grep -Eqix "tar: ([.]env[.]install|engines[.]list|[.]engines/[*]/[.]env): not found in archive" /tmp/failed \
+        || { cat /tmp/failed >&2; : > /tmp/untaken; }
+      cat > /dev/null
+    } < /tmp/unpacked &
+    { gzip -dc || : > /tmp/unread; } | tee /tmp/listed /tmp/unpacked | { tar -tf - > /checked/entries || : > /tmp/unread; cat > /dev/null; }
+    wait
+    [ ! -e /tmp/unread ]
+    [ ! -e /tmp/untaken ] || exit 0
+    take() { if [ -f "$1" ] && [ ! -L "$1" ]; then cat "$1" > "/checked/$2"; fi; }
+    take /tmp/members/.env.install env.install
+    take /tmp/members/engines.list engines.list
+    for file in /tmp/members/.engines/*/.env; do
+      name=${file%/.env}
+      name=${name##*/}
+      case "$name" in *[!a-z0-9-]*) continue;; esac
+      take "$file" "engine.$name"
+    done
+  ' < "$1"
 }
 
 operation=${1:-install}
@@ -2654,9 +2692,11 @@ if [ "$operation" = backup ]; then
 elif [ "$operation" = restore ]; then
   test -f .env.install && test -f "${2:-}" || { echo 'Usage: sh scripts/install.sh restore <archive> (into an empty install)' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
-  check_backup "$2" || exit 1
-  docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-    tar -xOzf /backup/backup.tgz .env.install > .env.install.tmp
+  # The restore checks and unpacks one copy of its own, so what goes back is what passed the check whatever happens to
+  # the archive meanwhile.
+  cp "$2" .install-lock/backup.tgz || { echo 'Could not read the backup.' >&2; exit 1; }
+  check_backup .install-lock/backup.tgz || exit 1
+  cat "$checked/env.install" > .env.install.tmp
   complete_env "$PWD/.env.install.tmp"
   docker run --rm --env-file .env.install.tmp -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
   resume=yes
@@ -2675,13 +2715,10 @@ elif [ "$operation" = restore ]; then
   # Engine's data goes back into the volume its own folder names.
   rm -rf .engines
   if [ "$engine_keys" = yes ]; then
-   # Only each Engine's key comes from the archive (checked above), read out of it as the archive's .env.install is, never
-   # extracted: its own file is written here with this release's standard names, so a restored Engine always gets its own
-   # container, volume and network (#378, X2). Reading as the container's root also works under rootless Docker, where
-   # the invoking user's own files are root's inside a container.
+   # Only each Engine's key and limits come from the archive, as the check above read them: its own file is written here
+   # with this release's standard names, so a restored Engine always gets its own container, volume and network (#378, X2).
    for name in $engine_key_folders; do
-     engine_file=$(docker run --rm -v "$PWD/.install-lock:/backup:ro" "$alpine_image" \
-       tar -xOzf /backup/backup.tgz ".engines/$name/.env") || exit 1
+     engine_file=$(cat "$checked/engine.$name") || exit 1
      key=$(printf '%s\n' "$engine_file" | sed -n 's/^ENGINE_KEY=//p')
      if [ "$name" = first ]; then
        write_engine_env first "$key" "$engine_volume" "$(engine_project first)"
