@@ -1448,9 +1448,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   return {offer:await boardOfferShown(boardTab),reloaded:boardLoads.count!==1,modal:(await visibleModals(boardTab))>boardModalsBefore,kept:kept.marker&&kept.draft,shift:rectShift(boardRectBefore,await canvasRect(boardTab))};
  };
  const refreshBefore=await boardPhase('',false);
- const refreshNewer=await boardPhase('0.11.0',true);
- const refreshRollback=await boardPhase('0.10.0',false);
- const refreshOlder=await boardPhase('0.9.0',false);
+ const refreshNewer=await boardPhase('0.12.0',true);
+ const refreshRollback=await boardPhase('0.11.0',false);
+ const refreshOlder=await boardPhase('0.10.0',false);
  const boardSaidBefore=boardHellos; boardSaid.version=''; for(const drop of boardDrops.splice(0)) drop(); await waitUntil(()=>boardHellos>boardSaidBefore);
  const boardRefreshObserved={before:refreshBefore,newer:refreshNewer,rollback:refreshRollback,older:refreshOlder};
  note(`board tab refresh choice: before ${refreshBefore.offer}, newer ${refreshNewer.offer}, rollback ${refreshRollback.offer}, older ${refreshOlder.offer}; reloads ${boardLoads.count-1}, work kept ${refreshNewer.kept&&refreshRollback.kept&&refreshOlder.kept}`);
