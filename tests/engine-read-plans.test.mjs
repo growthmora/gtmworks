@@ -13,6 +13,8 @@ import { readCompanyModels } from '../lib/engine-settings.mjs';
 import { readCompanySpeech } from '../lib/company-speech.mjs';
 import { readAgentUsage, readCompaniesUsage, readCompanyApps } from '../lib/company-apps.mjs';
 import { readCompanyWebSearch } from '../lib/web-search.mjs';
+import { readCompanyRoutineWeek } from '../lib/agent-routines.mjs';
+import { createRoutine } from '../lib/engine/routines.mjs';
 import { readCompanyMoa } from '../lib/moa-preset.mjs';
 import { readCompanyVideo } from '../lib/video-provider.mjs';
 import { readToolKeys } from '../lib/tool-keys.mjs';
@@ -252,6 +254,12 @@ test(`the keys, the web search and the video backend of Settings › Tools are o
   for(const read of [web,video]) { assert.equal(read.state,'found'); assert.equal(read.agents.length,AGENTS); }
   // The Mixture of Agents of Settings › Models, asked one call for each Agent until #4510.
   assert.equal((await once(()=>readCompanyMoa(db,{company}))).agents.length,AGENTS);
+  // What every Agent's Routines did this week, on Numbers: a call for each Routine beside it until #4510.
+  const {routine}=await createRoutine({address:fake.address,managementAddress:fake.managementAddress,key:'test-only-key',profile:people[1].profile},{name:'Leads',prompt:'Check the leads',schedule:'0 9 * * *'});
+  const ran=Math.floor(Date.now()/1000)-3600;
+  fake.settings.sessions.set(`cron_${routine.id}_${ran}`,{profile:people[1].profile,started_at:ran,ended_at:ran+60,active:false,messages:[]});
+  const week=await once(()=>readCompanyRoutineWeek(db,{company,since:ran-7*86400}));
+  assert.deepEqual([week.partial,week.agents.map(row=>[row.agent.name,row.routines.map(one=>[one.name,one.runs.length])])],[false,[[people[1].name,[['Leads',1]]]]]);
   const keys=await once(()=>readToolKeys(db,service,{company}));
   assert.deepEqual(keys.keys.find(key=>key.name==='FIRECRAWL_API_KEY').leftover.map(row=>row.name),[people[2].name],'each Agent\'s own keys are told apart');
   assert.deepEqual(keys.unknown,[]);

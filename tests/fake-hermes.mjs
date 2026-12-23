@@ -87,7 +87,7 @@ const pluginTurn=async(settings,path,work)=>{
  finally { const next=held.waiting.shift()??held.last.shift(); if(next) next(); else held.open--; }
 };
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
-const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/(?:options|moa)|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|analytics/usage\\?${batchableProfile}&days=(?:7|30|90)|plugins/gtmworks/usage-(?:sessions\\?${batchableProfile}&days=(?:7|30|90)|outcomes\\?${batchableProfile})|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/(?:subscription-accounts|account-states)(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/(?:options|moa)|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|analytics/usage\\?${batchableProfile}&days=(?:7|30|90)|plugins/gtmworks/routine-week\\?${batchableProfile}&since=\\d{1,11}|plugins/gtmworks/usage-(?:sessions\\?${batchableProfile}&days=(?:7|30|90)|outcomes\\?${batchableProfile})|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/(?:subscription-accounts|account-states)(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
 // The credential pool a profile reads: the root's, its own entries in place of the root's, and its ANTHROPIC_API_KEY last.
 const poolOf=(/** @type {any} */ settings,/** @type {string} */ named)=>{
  const pool={...settings.defaultPool,...(named!=='default'?settings.profilePools.get(named):null)};
@@ -2548,6 +2548,19 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const looks=url.searchParams.get('looks')!=='false';
    // Each run with how it ended in the Engine's own ledger (`endedAs`), null for one going or forgotten there.
    return send(response,200,{runs:cronRuns(owner,id).filter(run=>!looks||!settings.sessions.get(run.id)?.asleep).slice(0,limit).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null})),limit});
+  }
+  // #4510: what every Routine of the profile did since a time, in one answer (gtmworks-plugin/routine_week.py).
+  if(url.pathname==='/api/plugins/gtmworks/routine-week'&&request.method==='GET') {
+   const owner=url.searchParams.get('profile'); const since=Number(url.searchParams.get('since'));
+   if(settings.pluginRouteGone) return send(response,404,{detail:'Not Found'});
+   if(!profileOf(owner)) return send(response,404,{detail:`Profile '${owner}' does not exist.`});
+   const histories=Object.fromEntries(cronStore(owner).map(job=>{
+    if(settings.cronRunsMalformed) return [job.id,null];
+    const rows=cronRuns(owner,job.id).filter(run=>job.script!==`gtmworks-look-${job.id}.py`||!settings.sessions.get(run.id)?.asleep).slice(0,100).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null}));
+    const older=rows.findIndex(run=>run.started_at<since&&run.ended_as!=='missed');
+    return [job.id,{listed:rows.length,runs:older<0?rows:rows.slice(0,older+1)}];
+   }));
+   return send(response,200,{jobs:cronStore(owner),histories});
   }
   if(url.pathname==='/api/plugins/gtmworks/quick-commands') {
    const named=url.searchParams.get('profile')||'default';
