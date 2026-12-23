@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { agentEngine, companyEngine, followSubagents, turnEnded, turnRows, withShelf } from '@/lib/engine/handle.mjs';
+import { agentEngine, companyEngine, followSubagents, turnEnded, turnMessages, turnRows, withShelf } from '@/lib/engine/handle.mjs';
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
@@ -119,11 +119,11 @@ function sessionHooks(db:Database,{company,conversation,person,engine,session}:{
   const added=[...new Set([...made,...acts.added])];
   return added.length||acts.removed.length?{made:added,...(acts.removed.length?{removed:acts.removed}:{})}:null;
  };
- // `rows`: the Engine's rows of the messages of the Turns to read (#1473), each read from its own message on.
- const signIns=async(rows?:number[]):Promise<void>=>{
+ // `turns`: the messages of the Turns to read (#1473), each read from its own message on.
+ const signIns=async(turns:ReturnType<typeof turnMessages>):Promise<void>=>{
   if(!session) return;
-  const writer=rows?.length?await writerOf(rows.at(-1)):person;
-  await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person:writer,on:engine,...(rows?.length?{rows}:{})}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
+  const writer=turns.length?await writerOf(turns.at(-1)!.row):person;
+  await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person:writer,on:engine,turns}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
  };
  return {adopted,signIns};
 }
@@ -174,7 +174,7 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
  const hooks=engine?sessionHooks(db,{company,conversation,person,engine,session}):null;
  const kept=async(controller:ReadableStreamDefaultController,row?:number)=>{
   if(!hooks) return;
-  await hooks.signIns(turnRows(conversation));
+  await hooks.signIns(turnMessages(conversation));
   const made=main?await hooks.adopted(row):null;
   if(made) controller.enqueue(line(made));
  };
@@ -198,7 +198,7 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
      const done=value.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;
      const signs=value.steps.filter(step=>step.tool===connectionsTool&&step.state==='done').length;
      if(done>doneCalls) { doneCalls=done; const made=main?await hooks.adopted(turnRows(conversation).at(-1)):null; if(made) controller.enqueue(line(made)); }
-     if(signs>doneSignIns) { doneSignIns=signs; await hooks.signIns(turnRows(conversation)); }
+     if(signs>doneSignIns) { doneSignIns=signs; await hooks.signIns(turnMessages(conversation)); }
     }
     controller.enqueue(line(await named(db,company,profile,value)));
    } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }

@@ -26,6 +26,7 @@ import { teamChatSender } from './team-chat-sends.mjs';
 import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import { delegationRow } from './turn-cards.mjs';
+import { engineNote } from './engine-notes.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import { refusalCause, type NotAnswered } from './model-causes';
 
@@ -202,8 +203,9 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   if(message?.role==='user') {
    // What the Engine hides is its own bookkeeping (a compaction summary), never a turn: the Conversation's reader hides it
    // the same way. The wake gtmworks started is its own words, never a turn of a person's. The row a background delegation's
-   // result comes back in is the Engine's instructions and the sub-agents' raw results, never a turn either (#3332, #1488).
-   if(message.display_kind==='hidden'||isWakeTurn(message)||delegationRow(message)) return [];
+   // result comes back in is the Engine's instructions and the sub-agents' raw results, never a turn either (#3332, #1488);
+   // nor is a note the Engine wrote for the Agent of a model or a personality switched (#4477).
+   if(message.display_kind==='hidden'||engineNote(message)||isWakeTurn(message)||delegationRow(message)) return [];
    const raw=textOf(message?.content).toWellFormed();
    const routine=routineWrapper.exec(raw);
    if(routine) {
@@ -274,6 +276,8 @@ export function delegationOpen(stored:SessionMessage[]):boolean {
    const at=Date.parse(atOf(last));
    return !Number.isFinite(at)||Date.now()-at<openSeconds;
   }
+  // The Engine's own note ends nothing (#4477).
+  if(engineNote(message)) continue;
   // A call and its result are the Turn going on; anything else (the Agent's reply, a person's message) ends the walk.
   if(message?.role==='tool'||message?.role==='assistant'&&(message.finish_reason==='tool_calls'||Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop')) continue;
   return false;

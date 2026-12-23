@@ -47,7 +47,7 @@ import pathlib
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request, WebSocket
+from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
@@ -593,6 +593,24 @@ async def session_words(asked: LastWords):
         raise HTTPException(status_code=422, detail=str(error)) from None
 
 
+# What each of these rows of a session's messages is now (#4477, session_reads.py rows_now): the message's own uid, and the row
+# that holds it once the Engine wrote the session's rows again. 404 for a session the store does not hold.
+@router.get("/session-rows")
+async def session_rows(profile: str = Query(min_length=1, max_length=64), session: str = Query(min_length=1, max_length=200),
+                       row: list[int] = Query(min_length=1, max_length=session_reads.MOST_ROWS)):
+    if not session_reads.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    try:
+        told = await asyncio.to_thread(engine_sessions._with_db, profile,
+                                       lambda db: session_reads.rows_now(db, session, row), read_only=True)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    if told is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"rows": told}
+
+
 # The profile's latest failed turn (#4041), read from its own store, for Settings › Usage's no-failed-run streak:
 # `{lastFailedAt}` is the epoch second of the Engine's newest failed-turn boundary not marked by a person's stop, or null.
 @router.get("/usage-outcomes")
@@ -853,6 +871,15 @@ async def _gateway(profile: str):
         yield client
 
 
+async def _close(websocket: WebSocket, code: int = 1000, reason: Optional[str] = None) -> None:
+    """Close an accepted socket. A page that is already gone (WebSocketDisconnect) or a socket already closed (Starlette's
+    RuntimeError) is closed, not a fault: raised, the server writes its whole traceback to the Engine's log (#4502)."""
+    try:
+        await websocket.close(code=code, reason=reason)
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+
+
 @router.websocket("/team-chat-watch")
 async def team_chat_watch(websocket: WebSocket, profile: str = Query(default="", max_length=64), token: str = Query(default="", max_length=512)):
     key = os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN", "")
@@ -867,9 +894,9 @@ async def team_chat_watch(websocket: WebSocket, profile: str = Query(default="",
     try:
         await team_watch.watch(websocket, profile, chat_of=chat_of, connect=_gateway)
     except team_watch.Refused as refused:
-        await websocket.close(code=4004, reason=refused.reason)
+        await _close(websocket, code=4004, reason=refused.reason)
         return
     except Exception:  # noqa: BLE001 - a gateway that cannot be reached or drops ends the watch; gtmworks attaches again
-        await websocket.close(code=1011, reason="gateway")
+        await _close(websocket, code=1011, reason="gateway")
         return
-    await websocket.close()
+    await _close(websocket)

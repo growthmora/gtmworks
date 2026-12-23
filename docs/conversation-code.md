@@ -14,6 +14,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The session's model when a provider stops serving it: moved to the Agent's current model before a Turn, or the send refused (#2103) | `turns/model.mjs` |
 | A Conversation's own options and context gauge (#3707), read by its Agent's Activity Conversations section (#4042): its session's model, fast mode, reasoning display and context count, read with `session.usage` and changed with `config.set` on the session alone | `turns/options.mjs` |
 | Sending and queueing a message, the Engine's row of it, a send whose answer was lost | `send.mjs` |
+| The person's message of each Turn, by the Engine's row and by its own uid, asked of gtmworks's plugin (`session-rows`, `lib/engine/gtmworks-plugin/session_reads.py` `rows_now`), and the row that holds it now: the Engine writes a session's rows again in the middle of a Turn (#4477) | `message-rows.mjs` |
 | The live steps: the Engine's events read into gtmworks's (a Turn began, its thinking, the Engine's wait line (#2520), Steps, words, its end), kept for readers | `events.mjs` |
 | Reading a Conversation's Turns with no Engine call: the one open, the session held, the events as they come | `read.mjs` |
 | Stop | `stop.mjs` |
@@ -56,6 +57,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 |---|---|
 | A private Conversation's newest messages read as its page is opened and drawn with it, before the browser's own read (#3028) | `lib/conversation-messages/first.ts` |
 | A Conversation's files: one read by its key, and the Files tab's list | `lib/conversation-messages/files.ts` |
+| The Engine's own `user` rows no person wrote (a model or a personality switched, a Turn it began again): read as its notes, never drawn, counted as a message or found by search (#4477) | `lib/engine-notes.mjs` |
+| Whether two readings name one message of the person's: by its uid, else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |
 | The files an Agent's message hands over, for a private Conversation and a Team chat: their numbers and kinds, the folders listed for a name written alone, and what a stopped work sandbox says of them (#4445) | `lib/reply-message-files.ts` |
 | A Team chat's files: each message read with the folder of the Agent that wrote it, and nothing of `attachments/` (#4445); one read by its key is `readTeamChatFile` in `lib/team-chat.ts`, its message found by its number however old (`findSessionMessage`, `gtmworks-plugin/session_reads.py` `find`, #4414), behind `app/c/[slug]/files/team/[agent]/[file]/route.ts` | `lib/team-chat-files.ts` |
 | The answer of both file routes: headers, `Range`, the ETag and the refusals | `lib/reply-file-answer.mjs` |
@@ -168,6 +171,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | The Agent's work and the served model | `conversation-turns-served.test.mjs` |
 | Reactions, branch and import | `conversation-turns-react-branch-import.test.mjs` |
 | Regenerate and edit | `conversation-turns-rerun.test.mjs` |
+| A session's rows written again in the middle of a Turn (#4477) | `conversation-turns-rows.test.mjs` |
 | The shelf: background processes, the goal, the to-do list | `conversation-turns-shelf.test.mjs` |
 | Staged images and "@" references, and an image's copy in the work folder (#3558) | `conversation-turns-attachments.test.mjs` |
 

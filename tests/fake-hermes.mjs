@@ -2530,7 +2530,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.pluginRouteGone) return send(response,404,{detail:'Not Found'});
     if(settings.poolFail||settings.poolFailAt.has(named)) return send(response,500,{detail:'Internal Server Error'});
     return send(response,200,{accounts:[...Object.entries(poolOf(settings,named)).flatMap(([provider,entries])=>entries.map((/** @type {any} */ entry)=>({provider,account:entry.id,
-     kind:entry.auth_type==='api_key'?'key':'subscription',cooled:entry.cooled??[],
+     kind:entry.auth_type==='api_key'?'key':'subscription',cooled:entry.cooled??Object.keys(settings.profileCooldowns.get(named)?.[provider]??{}),
      state:!['dead','exhausted'].includes(entry.last_status??'')?'working':entry.last_status==='dead'||entry.errorCode===401?entry.auth_type==='api_key'?'key_refused':'signed_out':entry.resetAt<=Date.now()/1000?'working':'quota'}))),
      ...[...settings.lostSignIns].map(provider=>({provider,account:null,kind:'subscription',state:'signed_out',cooled:[]}))]});
    }
@@ -2755,8 +2755,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     // The stopped Turn's closing row: the last before the next person's message after `after`; none without one.
     let closing;
     // Rows after `after` by their place: the Engine's ids rise with it, and a row the fake's Run path writes carries none.
-    const from=after===null?-1:rows.findIndex(row=>row.id===after);
-    if(from>=0) for(const row of rows.slice(from+1)) { if(row.role==='user') break; closing=row; }
+    // Its message may be on another row by now (#4477), and a note of the Engine's is no person's message.
+    const uid=found?.dropped?.find(row=>row.id===after)?.message_uid;
+    const from=after===null?-1:rows.findIndex(row=>row.id===after||uid&&row.message_uid===uid);
+    if(from>=0) for(const row of rows.slice(from+1)) { if(row.role==='user') { if(['model_switch','personality_switch','auto_continue'].includes(row.display_kind)) continue; break; } closing=row; }
     const bare=closing?.role==='assistant'&&closing.display_kind==='failed_turn'&&!closing.display_metadata;
     if(bare) closing.display_metadata={interrupted:true};
     return send(response,200,{ok:true,marked:bare});
@@ -3233,6 +3235,21 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400)};
     }
     return send(response,200,{sessions:told});
+   }
+   // gtmworks's plugin says what each of these rows' messages is now (#4477, gtmworks-plugin/session_reads.py rows_now): its uid,
+   // and the row that holds it once the Engine wrote the session's rows again (`dropped`), null once a cut took it. Each ask is
+   // kept (`sessionRowAsks`). `pluginRowsGone`: a dashboard whose plugin serves no such route.
+   if(url.pathname==='/api/plugins/gtmworks/session-rows'&&request.method==='GET') {
+    const owner=url.searchParams.get('profile')||'default'; const asked=url.searchParams.get('session')??''; const rows=url.searchParams.getAll('row').map(Number);
+    (settings.sessionRowAsks??=[]).push(rows);
+    if(settings.pluginRouteGone||settings.pluginRowsGone||!pluginLoaded(settings,owner)) return send(response,404,{detail:'Not Found'});
+    const named=settings.sessions.get(asked);
+    if(!named||named.profile!==owner) return send(response,404,{detail:'Session not found'});
+    const found=settings.sessions.get(walkTip(settings,asked,{subagents:false}))??named;
+    return send(response,200,{rows:Object.fromEntries(rows.flatMap(row=>{
+     const uid=[...found.messages,...found.dropped??[]].find(message=>message.id===row)?.message_uid;
+     return uid?[[row,{uid,row:found.messages.findLast(message=>message.message_uid===uid)?.id??null}]]:[];
+    }))});
    }
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
    // One message by its number or its row, of the same rows (#4414, gtmworks-plugin/session_reads.py find). `pluginFindGone`: a

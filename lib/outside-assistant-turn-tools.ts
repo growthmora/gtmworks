@@ -55,7 +55,7 @@ async function openRun(db:PersonDb,found:Owned):Promise<string|undefined> {
  * as the browser's page reads them. With `of` (the Turn that ended: its Run and the row of the message it took), the reply of
  * that Turn alone, found by the person's message it answered; `unbound` when that message is not in the page, so no reply can
  * be told to be that Turn's. Without it, the newest reply. Null when the Conversation cannot be read now. */
-async function latestReply(db:PersonDb,found:Owned,of?:{run:string,row?:number}):Promise<{reply:{body:string,files:ReturnType<typeof filesOf>}|null,stopped:boolean,cut:boolean,unbound?:true,awaiting?:true}|null> {
+async function latestReply(db:PersonDb,found:Owned,of?:{run:string,row?:number,uid?:string}):Promise<{reply:{body:string,files:ReturnType<typeof filesOf>}|null,stopped:boolean,cut:boolean,unbound?:true,awaiting?:true}|null> {
  const read=await conversationMessagesPage(db,found.company_id,found,{offset:0,limit:20}).catch(()=>null);
  if(!read) return null;
  const none={reply:null,stopped:false,cut:false};
@@ -95,7 +95,7 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
  let steps=0; let now:string|null=null; let said='';
  // A Turn that handed work to a background sub-agent (#3400): the Turn whose reply is awaited (undefined: the newest reply),
  // null while nothing is awaited. Set in the follow below.
- let awaited:{run:string,row?:number}|undefined|null=null;
+ let awaited:{run:string,row?:number,uid?:string}|undefined|null=null;
  // The Agent is working: what the call knows of the Turn when its time is up.
  const working=()=>{
   // While a sub-agent's answer is awaited, only a Turn the Engine began itself is named: a Turn of another message of the
@@ -135,10 +135,10 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
     if(line.end==='none'||line.end==='ended') {
      // The reply of the Turn that ended alone; the newest reply only when no Turn was followed, or the Turn followed is one the
      // Engine began itself, which took no message of the person's (its answer to a sub-agent's result, a Card's notice).
-     const row='row' in line?line.row:undefined;
+     const row='row' in line?line.row:undefined; const uid='uid' in line?line.uid:undefined;
      const ran=line.end==='ended'&&'run' in line&&line.run?line.run:null;
      const self=!!ran&&begunBySelf(found.id,ran);
-     const of:{run:string,row?:number}|undefined=awaited!==null?awaited:ran&&!self?{run:ran,...(row!==undefined?{row}:{})}:undefined;
+     const of:{run:string,row?:number,uid?:string}|undefined=awaited!==null?awaited:ran&&!self?{run:ran,...(row!==undefined?{row}:{}),...(uid?{uid}:{})}:undefined;
      // Where the holder's events stand at this end (the followed Turn's own end): a Turn begun after it answers what is awaited.
      const events=turnEvents(found.id,0);
      const mark=(ran?events.findLast(event=>event.kind==='end'&&event.turn===ran)?.n:undefined)??events.at(-1)?.n??0;
@@ -178,7 +178,7 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
    const end=turnEvents(found.id,0).findLast(event=>event.kind==='end'&&event.turn===run);
    const outcome=end?.kind==='end'?end.outcome:'done';
    // Past an awaited answer the Turn followed is the Engine's own, which took no message: the reply is the awaited Turn's.
-   const read=await within(latestReply(db,found,awaited!==null?awaited:{run,...(end?.kind==='end'&&end.row!==undefined?{row:end.row}:{})}));
+   const read=await within(latestReply(db,found,awaited!==null?awaited:{run,...(end?.kind==='end'&&end.row!==undefined?{row:end.row,...(end.uid?{uid:end.uid}:{})}:{})}));
    if(read&&read!==late&&read.reply&&!read.awaiting&&(outcome==='done'||read.stopped||read.cut)) return {state:'ended' as const,run:awaited?.run??run,outcome,reply:read.reply};
    if(end&&outcome!=='done') return {state:'ended' as const,run,outcome,next:'The Turn did not finish. Call send_message to ask again.'};
   }

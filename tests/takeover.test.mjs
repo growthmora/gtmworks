@@ -140,6 +140,8 @@ test('a reply being written goes on in the new process: whole, once and in order
   assert.ok(first&&each.drawn.reply.startsWith(first));
   assert.deepEqual(each.drawn.runs,[on.turn],'the Turn keeps its name');
   assert.equal(each.drawn.ends[0].run,on.turn);
+  // The message is known by the Engine's own uid of it, before and after (#4477).
+  const uids=each.drawn.lines.flatMap(line=>line.sent?.uid?[line.sent.uid]:[]); assert.ok(uids.length>1,JSON.stringify(each.drawn.lines)); assert.equal(new Set(uids).size,1);
   assert.ok(each.drawn.longest<2000,`a page waited ${each.drawn.longest} ms`);
  }
  t.diagnostic(`reading a reply: the page waited ${Math.round(reading.drawn.longest)} ms for its stream`);
