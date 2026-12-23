@@ -12,13 +12,13 @@ import { AgentNeeds, AgentUsagePart } from '@/app/agent-usage';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); document.cookie = 'gw-details=; max-age=0; path=/'; });
 
 const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: true };
 const tabs = { activity: <p>Nothing yet</p>, tasks: <p>No cards</p>, files: <p>No files</p>, memory: <p>No notes</p>, log: <p>No log</p> };
 const panel = (screen: Awaited<ReturnType<typeof render>>) => screen.getByRole('complementary', { includeHidden: true, name: 'Details: Mona' });
-const chat = (width: number) => page.viewport(width, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={{ 'ag-1': 'Marketing' }}>
- <AgentChat slug="rs-learning" company="co-1" agent={mona} details={{ status: 'idle', tab: 'activity', tabs }} writer/>
+const chat = (width: number, detailsOpen = true) => page.viewport(width, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={{ 'ag-1': 'Marketing' }}>
+ <AgentChat slug="rs-learning" company="co-1" agent={mona} details={{ status: 'idle', tab: 'activity', tabs }} writer detailsOpen={detailsOpen}/>
 </AgentAboutsValue></></div>));
 
 test('beside the chat the details start open, named for the Agent; the title pill hides and shows them, and Close gives the focus back to it', async () => {
@@ -39,6 +39,57 @@ test('beside the chat the details start open, named for the Agent; the title pil
  await details.getByRole('button', { name: 'Close details' }).click();
  await expect.element(details).not.toBeVisible();
  await expect.element(pill).toHaveFocus();
+});
+
+test('the chat head has a visible details button that shows and hides the panel, says what it does, and keeps the wide choice in a cookie', async () => {
+ document.cookie = 'gw-details=; max-age=0; path=/';
+ const screen = await chat(1440);
+ const details = panel(screen);
+ const toggle = screen.getByRole('button', { name: 'Hide details', exact: true });
+ expect(toggle.element().id).toBe('btn-details');
+ await expect.element(toggle).toHaveAttribute('aria-controls', 'details');
+ await expect.element(toggle).toHaveAttribute('aria-expanded', 'true');
+ await expect.element(toggle).toHaveAttribute('title', 'Hide details');
+ expect(toggle.element().querySelector('[data-icon="panel"]')).not.toBeNull();
+ await toggle.click();
+ await expect.element(details).not.toBeVisible();
+ expect(document.cookie).toContain('gw-details=0');
+ const show = screen.getByRole('button', { name: 'Show details', exact: true });
+ await expect.element(show).toHaveAttribute('aria-expanded', 'false');
+ await show.click();
+ await expect.element(details).toBeVisible();
+ expect(document.cookie).toContain('gw-details=1');
+ // Closing from the panel returns the focus to the control that opened it, not the chat's title.
+ await details.getByRole('button', { name: 'Close details' }).click();
+ await expect.element(details).not.toBeVisible();
+ await expect.element(show).toHaveFocus();
+});
+
+test('a chat the server drew with the kept choice closed starts closed, and opening it keeps the choice', async () => {
+ document.cookie = 'gw-details=0; path=/';
+ const screen = await chat(1440, false);
+ const details = panel(screen);
+ await expect.element(details).not.toBeVisible();
+ const show = screen.getByRole('button', { name: 'Show details', exact: true });
+ await expect.element(show).toHaveAttribute('aria-expanded', 'false');
+ await show.click();
+ await expect.element(details).toBeVisible();
+ expect(document.cookie).toContain('gw-details=1');
+});
+
+test('below 1024px opening the panel over the chat leaves the kept wide choice alone', async () => {
+ document.cookie = 'gw-details=1; path=/';
+ const screen = await chat(900);
+ const details = panel(screen);
+ await expect.element(details).not.toBeVisible();
+ const show = screen.getByRole('button', { name: 'Show details', exact: true });
+ await show.click();
+ await expect.element(details).toBeVisible();
+ expect(document.cookie).toContain('gw-details=1');
+ expect(document.cookie).not.toContain('gw-details=0');
+ await userEvent.keyboard('{Escape}');
+ await expect.element(details).not.toBeVisible();
+ await expect.element(show).toHaveFocus();
 });
 
 test('below 1024px the details start closed and open over the chat with the focus on Close; Escape closes them', async () => {
