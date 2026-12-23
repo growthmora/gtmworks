@@ -45,6 +45,10 @@ services:
       GOTRUE_DB_MAX_POOL_SIZE: "10"
       GOTRUE_DB_MAX_IDLE_POOL_SIZE: "10"
       GOTRUE_JWT_SECRET: ${SUPABASE_JWT_SECRET}
+      # The install's own ES256 key, which signs every token, an OpenID ID token included, with the secret above kept as a
+      # key that only verifies (#4456, lib/install-env.mjs). Not `:?`: an update's first commands read this file before the
+      # installer adds the keys (complete_env), and an empty list is Auth signing with the secret, as before them.
+      GOTRUE_JWT_KEYS: ${SUPABASE_JWT_SIGNING_KEYS:-[]}
       GOTRUE_JWT_ADMIN_ROLES: service_role
       GOTRUE_JWT_AUD: authenticated
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
@@ -90,7 +94,9 @@ services:
       PGRST_DB_SCHEMAS: public
       PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
       PGRST_DB_ANON_ROLE: anon
-      PGRST_JWT_SECRET: ${SUPABASE_JWT_SECRET}
+      # The public part of Auth's key and the secret, so a token signed by either passes (#4456); the secret alone until
+      # the installer has added the keys.
+      PGRST_JWT_SECRET: ${SUPABASE_JWT_VERIFY_KEYS:-${SUPABASE_JWT_SECRET}}
   storage:
     image: supabase/storage-api:v1.89.12@sha256:8526956cb462e9f7d392e9848ec77133b2769982ed614e9753cc687e8e4339a6
     restart: unless-stopped
@@ -100,6 +106,8 @@ services:
       ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
       SERVICE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
       AUTH_JWT_SECRET: ${SUPABASE_JWT_SECRET}
+      # The keys the database's API checks a token with (#4456). Storage signs its own links with the secret, as before.
+      JWT_JWKS: ${SUPABASE_JWT_VERIFY_KEYS:-}
       POSTGREST_URL: http://rest:3000
       DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/postgres
       STORAGE_BACKEND: file
