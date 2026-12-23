@@ -18,8 +18,8 @@ const at = Math.floor(Date.now() / 1000) - 60;
 const spent = (value = '1234.50', when = at): AdSpend => ({ state: 'read', current: { ...span, state: 'read', at: when, spend: [{ currency: 'EGP', value }] }, previous: { ...before, state: 'unread' } });
 const sold = (sales = 6, when = at): SalesRead => ({ state: 'read', rule: { sales: null, leads: null }, previous: { ...before, sales: { state: 'unread' }, leads: { state: 'unread' } },
  current: { ...span, sales: { state: 'read', at: when, count: sales, revenue: [{ currency: 'EGP', value: '600' }] }, leads: { state: 'read', at: when, count: 9 } } });
-const chart = (series: Partial<Series>[], when = at): Charted => ({ state: 'read', at: when, series: series.map(one => ({ unit: null, days: [0, 0, 0, 0, 0, 0, 0], channels: [], ...one })) });
-const spend: Partial<Series> = { unit: 'EGP', days: [1000, 0, 0, 34.5, 200, 0, 0], channels: [{ name: 'audience_network', value: 1200 }, { name: 'facebook', value: 34.5 }] };
+const chart = (series: Partial<Series>[], when = at): Charted => ({ state: 'read', at: when, series: series.map(one => ({ unit: null, total: (one.days ?? []).reduce((sum: number, day) => sum + (day ?? 0), 0), days: [0, 0, 0, 0, 0, 0, 0], channels: [], ...one })) });
+const spend: Partial<Series> = { unit: 'EGP', total: 1234.5, days: [1000, 0, 0, 34.5, 200, 0, 0], channels: [{ name: 'audience_network', value: 1200 }, { name: 'facebook', value: 34.5 }] };
 const leads: Partial<Series> = { days: [4, 0, null, 0, 5, null, 0], channels: [{ name: 'صفحة الحجز', value: 5 }, { name: null, value: 4 }] };
 const sales: Partial<Series> = { days: [1, 0, 2, 0, 0, 3, 0], channels: [{ name: null, value: 6 }] };
 const ofSpend = (...series: Partial<Series>[]): Charts => ({ state: 'read', ...span, spend: chart(series.length ? series : [spend]) });
@@ -106,6 +106,21 @@ test('a chart whose days the ad account cuts elsewhere says in which time zone, 
  }
 });
 
+test('one ad account read anew with the charts brings the figure to their amount, though its oldest reading is the same', async () => {
+ const asked = stub({ spend: [spent('1000'), spent('1234.50')] });
+ await figures();
+ await expect.poll(() => document.querySelector('.kpi[data-figure="spend"] .kpi__final')?.textContent).toBe('1,235');
+ expect(asked.filter(name => name.toLowerCase().includes('spend'))).toEqual(['spend', 'ofSpend', 'spend']);
+});
+
+test('over midnight each app\'s days stand in their own rows, and none reads as unread', async () => {
+ const next = { since: '2026-12-17', until: '2026-12-23' };
+ stub({ ofSales: [{ state: 'read', ...next, leads: chart([sales]), sales: chart([sales]) }] });
+ await figures();
+ await expect.poll(() => rows().length).toBe(10);
+ expect([rows()[1], rows()[2], rows()[8]]).toEqual([['Dec 16', '1,000', '', ''], ['Dec 17', '0', '1', '1'], ['Dec 23', '', '0', '0']]);
+});
+
 test('two currencies are two charts, never one sum', async () => {
  stub({ ofSpend: [ofSpend(spend, { unit: 'USD', days: [0, 5, 0, 0, 0, 0, 0], channels: [{ name: 'facebook', value: 5 }] })] });
  await figures();
@@ -126,17 +141,21 @@ test('the charts are asked for after the figure is read, and a figure that has c
 
 test('an Engine whose every reading is a new one is not asked without end', async () => {
  let when = at; const next = () => ++when; const asked: string[] = [];
- vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return Response.json(!url.includes('/charts?') ? url.includes('/spend?') ? spent('1234.50', next()) : sold(6, next())
-  : url.includes('of=spend') ? { ...ofSpend(), spend: chart([spend], next()) } : ofSales({ leads: chart([leads], next()), sales: chart([sales], next()) })); });
+ vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return Response.json(!url.includes('/charts?') ? url.includes('/spend?') ? spent(String(1000 + next() % 1000), next()) : sold(next() % 1000, next())
+  : url.includes('of=spend') ? { ...ofSpend(), spend: chart([{ ...spend, total: next() % 1000 }], next()) } : ofSales({ leads: chart([leads], next()), sales: chart([sales], next()) })); });
+ const waits = vi.spyOn(window, 'setTimeout');
  await figures();
  await expect.poll(() => asked.length).toBe(8);
  await new Promise(resolve => setTimeout(resolve, 300));
  expect(asked).toHaveLength(8);
+ // The next one is put off, not dropped.
+ expect(waits.mock.calls.filter(([, wait]) => Number(wait) > 14000 && Number(wait) <= 15000).length).toBeGreaterThan(0);
+ waits.mockRestore();
  expect(cells('h-days').map(cell => bars(cell).length)).toEqual([7, 7, 7]);
 });
 
 test('a figure or a part that could not be read says so with a way to try again, and leaves the rest', async () => {
- const asked = stub({ sales: [{ state: 'unread' }, sold()], ofSpend: [ofSpend({ ...spend, channels: null }), ofSpend()] });
+ const asked = stub({ sales: [{ state: 'unread' }, sold()], spend: [spent(), spent('1234.50', at + 5)], ofSpend: [ofSpend({ ...spend, channels: null }), { ...ofSpend(), spend: chart([spend], at + 5) }] });
  const screen = await figures();
  await expect.poll(() => cells('h-channels').map(cell => cell.textContent!.includes('Could not be read'))).toEqual([true, true, true]);
  expect(cells('h-days').map(cell => cell.textContent!.includes('Could not be read'))).toEqual([false, true, true]);

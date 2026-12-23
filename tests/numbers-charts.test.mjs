@@ -20,8 +20,8 @@ const company='10000000-0000-4000-8000-000000004201',other='20000000-0000-4000-8
 const profiles={[company]:[`co-${company.replaceAll('-','')}`,`ag-${'1'.repeat(32)}`],[other]:[`co-${other.replaceAll('-','')}`]};
 const span={since:'2026-12-16',until:'2026-12-22'};
 const chart=(series,at=1766455200.5)=>({state:'read',at,series});
-const spend={...chart([{unit:'EGP',days:['0','12.50',null,'0','0','0','7'],channels:[{name:'facebook',value:'19.50'}]}]),zones:['America/Los_Angeles',null]};
-const leads=chart([{unit:null,days:[1,0,0,0,0,0,2],channels:[{name:'مجموعة',value:2},{name:null,value:1}]}]);
+const spend={...chart([{unit:'EGP',total:'19.50',days:['0','12.50',null,'0','0','0','7'],channels:[{name:'facebook',value:'19.50'}]}]),zones:['America/Los_Angeles',null]};
+const leads=chart([{unit:null,total:3,days:[1,0,0,0,0,0,2],channels:[{name:'مجموعة',value:2},{name:null,value:1}]}]);
 const fakes={[company]:await engineServing(company),[other]:await engineServing(other)};
 after(async()=>{ for(const fake of Object.values(fakes)) await fake.close(); });
 const {settings}=fakes[company];
@@ -47,7 +47,7 @@ test('a Contributor, a Viewer and a person not signed in are given no chart, and
 
 test('an Administrator and a Manager are given each App\'s charts as numbers, a day that could not be read as none',async()=>{
  for(const role of ['owner','manager']) {
-  assert.deepEqual(await get(role),[200,{state:'read',...span,spend:{...chart([{unit:'EGP',days:[0,12.5,null,0,0,0,7],channels:[{name:'facebook',value:19.5}]}]),zones:['America/Los_Angeles',null]}}]);
+  assert.deepEqual(await get(role),[200,{state:'read',...span,spend:{...chart([{unit:'EGP',total:19.5,days:[0,12.5,null,0,0,0,7],channels:[{name:'facebook',value:19.5}]}]),zones:['America/Los_Angeles',null]}}]);
   assert.deepEqual(await get(role,`company=${company}&of=sales&period=30`),[200,{state:'read',...span,leads,sales:{state:'unread'}}]);
  }
  assert.deepEqual(settings.adAsked.at(-1),{path:'/gtmworks/sales/charts',body:{company:profiles[company][0],profiles:profiles[company],days:30}});
@@ -61,7 +61,7 @@ test('an answer that is not whole, or an Engine that is not there, is unread and
  try {
   for(const answer of [{},{state:'odd'},{state:'read',spend},'text']) assert.deepEqual(await say(answer),{state:'unread'},JSON.stringify(answer));
   for(const state of ['no_app','pick']) assert.deepEqual(await say({state}),{state});
-  for(const part of [null,{state:'unread'},chart([]),chart([null]),chart([{...series,unit:'pounds'}]),{...spend,at:null}]) assert.deepEqual((await say({state:'read',...span,spend:part})).spend,{state:'unread'},JSON.stringify(part));
+  for(const part of [null,{state:'unread'},chart([]),chart([null]),chart([{...series,unit:'pounds'}]),chart([{...series,total:null}]),{...spend,at:null}]) assert.deepEqual((await say({state:'read',...span,spend:part})).spend,{state:'unread'},JSON.stringify(part));
   const becomes=async more=>(await say({state:'read',...span,spend:chart([{...series,...more}])})).spend.series[0];
   for(const days of [null,[1,2],Array(7).fill(null),Array(7).fill('x')]) assert.equal((await becomes({days})).days,null,JSON.stringify(days));
   for(const channels of [null,[{name:'x'}],[{name:'x',value:'1,5'}]]) assert.equal((await becomes({channels})).channels,null,JSON.stringify(channels));

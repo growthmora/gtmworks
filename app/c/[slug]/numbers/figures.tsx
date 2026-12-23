@@ -9,13 +9,12 @@ import { Charts } from './charts';
 import { FigureRow } from './numbers-client';
 import { SalesRuleDialog } from './sales-rule';
 import { metaAds, SpendTile } from './spend';
-import { FigureTile, oldest, type Value } from './tile';
+import { FigureTile, odoo, oldest, type Value } from './tile';
 
 // The top of Numbers (#4198, #4199): the spend from the Company's Meta Ads app, its leads, sales and revenue from its Odoo
 // app, and what one sale and one lead cost, worked out from the two. Administrators and Managers alone are drawn them, and
 // the routes give them to nobody else. An Administrator sets what counts as a sale and as a lead; the tiles say which rule
 // is in use. Under them, the spend, the leads and the sales by day and by channel (charts.tsx, #4201).
-const odoo='Odoo';
 const count=(value:number):Value[]=>[{value,digits:0}];
 // An order's total, one amount a currency; nothing sold is 0 in no currency.
 const money=(sums:Amount[]):Value[]=>sums.length?sums.map(({currency,value})=>({currency,value:Number(value),digits:moneyDigits(Number(value))})):count(0);

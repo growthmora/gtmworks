@@ -370,7 +370,7 @@ class Company(app_read.Company):
                     {"days": daily, "channels": lambda *_: self._through(profile, lambda call: counts_by(call, model, domain, CHANNEL))})
             except Unread:
                 return {"state": "unread"}
-            return {"state": "read", "at": total["at"], "series": [{"unit": None, "days": by_day(*parts["days"], span), "channels": by_channel(*parts["channels"])}]}
+            return {"state": "read", "at": total["at"], "series": [{"unit": None, "total": total["count"], "days": by_day(*parts["days"], span), "channels": by_channel(*parts["channels"])}]}
         try:
             with self._alone(" charts"):
                 return {"state": "read", "app": APP, **span,

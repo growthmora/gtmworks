@@ -263,6 +263,16 @@ def zones(name, **more):
     return own.charts(7)['spend']['zones']
 out['zones'] = [zones('Africa/Cairo'), zones('America/Los_Angeles'), zones('Nowhere/Here'), zones(None),
                 zones('x', change=lambda tool, asked: Meta.said([], additional_info={'unsupported_fields': 'timezone_name'}) if 'timezone_name' in asked['fields'] else None)]
+# Two accounts, one of them spent on since the figure: only it is read again, and the chart says what the two now come to.
+app = Meta({'1': {'2026-12-16': {'facebook': 1000}}, '2': {'2026-12-16': {'facebook': 2000}}}); both = spender(app); before = both.spend(7, False)['current']
+app.spent['2']['2026-12-17'] = {'facebook': 500}
+said = both.charts(7)['spend']; after = both.spend(7, False)['current']
+out['one_changed'] = [before['spend'][0]['value'], said['series'][0]['total'], said['series'][0]['days'][:2], after['spend'][0]['value'], before['at'] == said['at'] == after['at']]
+# Channels that never come to the total are not asked for each time the page opens.
+app = lone(); lone_company = spender(app)
+app.change = lambda tool, asked: Meta.said([{'id': '1', 'publisher_platform': 'facebook', **amount('20')}]) if asked.get('breakdowns') else None
+once = lone_company.charts(7); calls = len(app.calls)
+out['never_whole'] = [first(once)['channels'], lone_company.charts(7) == once, len(app.calls) - calls]
 out['pick'] = company(ads.Company, lone()).charts(7)
 
 out['tools'] = sorted({tool for app in (two, many, paid) for tool, _ in app.calls})
@@ -320,8 +330,8 @@ test('leads or sales that could not be split leave the rest, and rows that are n
 test('the spend by day and by channel is the whole of the spend, one chart a currency, added to the cent',()=>{
  const out=said();
  assert.deepEqual(out.spend,{state:'read',app:'meta-ads',since:'2026-12-16',until:'2026-12-22',spend:{state:'read',at:out.spend.spend.at,zones:[],series:[
-  {...egp('0.57','0','0','1000','0','0','0'),channels:[{name:'facebook',value:'1000.1'},{name:'instagram',value:'0.4'},{name:null,value:'0.07'}]},
-  {unit:'USD',days:['0','0','0','0','0','0','5.5'],channels:[{name:'facebook',value:'5.5'}]}]}});
+  {total:'1000.57',...egp('0.57','0','0','1000','0','0','0'),channels:[{name:'facebook',value:'1000.1'},{name:'instagram',value:'0.4'},{name:null,value:'0.07'}]},
+  {unit:'USD',total:'5.5',days:['0','0','0','0','0','0','5.5'],channels:[{name:'facebook',value:'5.5'}]}]}});
  assert.deepEqual(out.spend_top,[[{currency:'EGP',value:'1000.57'},{currency:'USD',value:'5.5'}],true]);
  const asked={level:'ad_account',fields:['id','name','amount_spent'],time_range:'{"since": "2026-12-16", "until": "2026-12-22"}',time_increment:null,breakdowns:null};
  assert.deepEqual(out.spend_asked,[{...asked,time_increment:'1'},{...asked,breakdowns:['publisher_platform']}]);
@@ -337,6 +347,12 @@ test('a day Meta Ads left out is a zero only when the rest add up to the spend; 
  assert.deepEqual(out.short,{'a hair':[['facebook','29.99'],[null,'0.01']],'too much':null,over:null});
  assert.deepEqual(out.one_of_two,[['EGP',['11',null,null,null,null,null,null]],['USD',['1','0','0','0','0','0','0']]]);
  assert.deepEqual([out.spend_unread,out.pick],[{state:'unread'},{state:'pick'}]);
+});
+
+test('an account spent on since the figure is read again with the chart, which then says what the figure is now',()=>{
+ const out=said();
+ assert.deepEqual(out.one_changed,['30','35',['30','5'],'35',true],'the oldest reading is still the other account\'s');
+ assert.deepEqual(out.never_whole,[null,true,0]);
 });
 
 test('a time zone that cuts the ad account\'s days elsewhere is named, and one that could not be read is none',()=>{

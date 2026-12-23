@@ -9,6 +9,8 @@ import { FigureCount, figureStart, forgetFigure } from './numbers-client';
 // before it and when it was read. An amount in another currency is an amount of its own.
 export type Value={currency?:string,value:number,digits:number};
 
+/** The App the leads, the sales and the revenue are read from. */
+export const odoo='Odoo';
 /** The whole days read, in the App's own days: "Dec 16 – Dec 22". */
 export const dateRange=({since,until}:{since:string,until:string},locale:string)=>{
  const name=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',timeZone:'UTC'});

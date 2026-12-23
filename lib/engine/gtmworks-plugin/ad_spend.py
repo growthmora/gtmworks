@@ -159,6 +159,7 @@ def account_channels(call, account: dict, said: dict, since: str, until: str, co
         name = None if name == NO_CHANNEL else name
         channels[name] = channels.get(name, Decimal(0)) + Decimal(_part(row, said["currency"]))
     total = Decimal(said["value"])
+    # Channels over the total have nothing to be put under, so they are not the whole of it (none were seen).
     short = total - sum(channels.values())
     if 0 < short <= total * SHORT:
         channels[None] = channels.get(None, Decimal(0)) + short
@@ -190,17 +191,17 @@ def total(readings: list[dict]) -> list[dict]:
     return [{"currency": currency, "value": format(value, "f")} for currency, value in sums.items()]
 
 
-def series(accounts: list[tuple[str, list | None, list | None]]) -> list[dict]:
-    """Every account's `(currency, days, channels)` as one chart a currency. A day one account could not give is no day of
+def series(accounts: list[tuple[str, str, list | None, list | None]]) -> list[dict]:
+    """Every account's `(currency, total, days, channels)` as one chart a currency. A day one account could not give is no day of
     its currency's chart, and one account's missing days or channels leave its currency without them."""
     made = []
     for currency in dict.fromkeys(one[0] for one in accounts):
-        days, channels = zip(*[one[1:] for one in accounts if one[0] == currency])
+        totals, days, channels = zip(*[one[1:] for one in accounts if one[0] == currency])
         added = None if None in days else [None if None in day else format(sum(map(Decimal, day)), "f") for day in zip(*days)]
         sums: dict = {}
         for one in (channel for each in channels if each for channel in each):
             sums[one["name"]] = sums.get(one["name"], Decimal(0)) + Decimal(one["value"])
-        made.append({"unit": currency, "days": added if added and any(day is not None for day in added) else None,
+        made.append({"unit": currency, "total": format(sum(map(Decimal, totals)), "f"), "days": added if added and any(day is not None for day in added) else None,
                      "channels": None if None in channels else by_channel([[name, format(value, "f")] for name, value in sums.items()], True)})
     return made
 
@@ -343,7 +344,7 @@ class Company(app_read.Company):
                 "|".join([account["id"], *whole[:2]]), "value", lambda asked, fresh: self._account(account, span, asked, fresh, conversation),
                 {"days": lambda said, *_: self._through(said["profile"], lambda call: account_days(call, account, said["currency"], *whole)),
                  "channels": lambda said, *_: self._through(said["profile"], lambda call: account_channels(call, account, said, *whole))})
-            return total["at"], (total["currency"], by_day(*parts["days"], span), by_channel(*parts["channels"])), self._zone(account, total["profile"], whole)
+            return total["at"], (total["currency"], total["value"], by_day(*parts["days"], span), by_channel(*parts["channels"])), self._zone(account, total["profile"], whole)
         try:
             with self._alone(" charts"):
                 read = [account_charts(one) for one in accounts]

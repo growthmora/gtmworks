@@ -242,12 +242,12 @@ test('an Administrator sets what counts as a sale and reads the cost of one; a M
 test('the charts by day and by channel are drawn for an Administrator and a Manager, and a Contributor and a Viewer are given none of them',async({page,browser})=>{
  const at=Date.now()/1000, span={since:'2026-12-16',until:'2026-12-22'}, before={since:'2026-12-09',until:'2026-12-15',state:'unread'};
  const unread={since:before.since,until:before.until,sales:{state:'unread'},leads:{state:'unread'}};
- const chart=(unit:string|null,days:(string|number)[],channels:{name:string|null,value:string|number}[])=>({state:'read',at,series:[{unit,days,channels}]});
+ const chart=(unit:string|null,total:string|number,days:(string|number)[],channels:{name:string|null,value:string|number}[])=>({state:'read',at,series:[{unit,total,days,channels}]});
  fake.settings.adAnswers={
   '/gtmworks/ad-spend':()=>({state:'read',app:'meta-ads',current:{...span,state:'read',at,spend:[{currency:'EGP',value:'1200'}]},previous:before}),
   '/gtmworks/sales':()=>({state:'read',app:'odoo',rule:{sales:null,leads:null},current:{...span,sales:{state:'read',at,count:4,revenue:[{currency:'EGP',value:'9000'}]},leads:{state:'read',at,count:30}},previous:unread}),
-  '/gtmworks/ad-spend/charts':()=>({state:'read',app:'meta-ads',...span,spend:{...chart('EGP',['0','0','1200','0','0','0','0'],[{name:'instagram',value:'1200'}]),zones:['America/Los_Angeles']}}),
-  '/gtmworks/sales/charts':()=>({state:'read',app:'odoo',...span,leads:chart(null,[10,20,0,0,0,0,0],[{name:'صفحة الحجز',value:20},{name:null,value:10}]),sales:chart(null,[0,0,0,4,0,0,0],[{name:null,value:4}])}),
+  '/gtmworks/ad-spend/charts':()=>({state:'read',app:'meta-ads',...span,spend:{...chart('EGP','1200',['0','0','1200','0','0','0','0'],[{name:'instagram',value:'1200'}]),zones:['America/Los_Angeles']}}),
+  '/gtmworks/sales/charts':()=>({state:'read',app:'odoo',...span,leads:chart(null,30,[10,20,0,0,0,0,0],[{name:'صفحة الحجز',value:20},{name:null,value:10}]),sales:chart(null,4,[0,0,0,4,0,0,0],[{name:null,value:4}])}),
  };
  try {
   await page.setViewportSize({width:1440,height:900});

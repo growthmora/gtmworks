@@ -215,7 +215,8 @@ class Company:
         """A period's total, `total(asked, fresh)`, with what it is made of: for each of `reads`, the rows `read(total, asked,
         fresh)` gives (a day's or a channel's name and its value, None for one that could not be read) and whether they are
         the whole of the total. The total is the very reading the figure shows, kept a while, and the App may have
-        changed since: when any rows are not the whole of it, all of it is read afresh once."""
+        changed since: when any rows are not the whole of it, all of it is read afresh once. Rows that still are not are
+        kept too, so that the App is not asked again each time the page opens."""
         for again in (False, True):
             asked = self.clock()
             said = total(asked, again)
@@ -228,9 +229,9 @@ class Company:
                     logger.info("gtmworks: %s's %s could not be read: %s %s", self.APP, name, unread, unread.said or "")
                 known = rows is not None and all(one is not None for _, one in rows)
                 whole = known and sum(Decimal(one) for _, one in rows) == Decimal(said[value])
-                if whole and not kept:
+                if known and not kept and (whole or again):
                     self._keep(f"{key}|{name}|{said['at']}", {"rows": rows})
-                parts[name], settled = (rows, whole), settled and (whole or not known)
+                parts[name], settled = (rows, whole), settled and (whole or not known or kept is not None)
             if settled:
                 break
         return said, parts

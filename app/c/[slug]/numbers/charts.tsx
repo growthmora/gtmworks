@@ -8,7 +8,7 @@ import type { SalesRead } from '@/lib/engine/sales.mjs';
 import { FeedWhen } from '../log/log-client';
 import { useAppRead, type AppRead } from './app-read';
 import { metaAds } from './spend';
-import { dateRange } from './tile';
+import { dateRange, odoo } from './tile';
 
 // The spend, the leads and the sales by day and by channel (#4201), each from its figure's own App and adding up to it.
 // The charts are asked for once the figures are there, and again when a figure is read anew. The plugin adds them up to the
@@ -17,15 +17,21 @@ import { dateRange } from './tile';
 // currency nor a day that could not be read, so these are drawn here, after the approved reference (design-reference:
 // chartSVG). The colour says nothing the words do not: every figure is in the table under the days or beside its channel.
 type Name='spend'|'leads'|'sales';
-/** One figure's charts: `charted` null while they are read, `why` when there are none to read. */
-type Figure={name:Name,label:string,app:string,span:{since:string,until:string}|null,charted:Charted|null,why:string|null,late:boolean,again:()=>void,busy:boolean};
+/** One figure's charts: `charted` null while they are read, `why` when there are none to read, which `unread` says is worth
+ * trying again. */
+type Figure={name:Name,label:string,app:string,span:{since:string,until:string}|null,charted:Charted|null,why:string|null,unread:boolean,late:boolean,again:()=>void,busy:boolean};
 const shownChannels=6;
 
-// A figure takes the newer reading its charts were made from: once a minute at most, so that an Engine whose every reading
-// is a new one never has the figure and its charts read each other without end.
+// A figure takes the newer reading its charts were made from, a quarter of a minute after the last time at the soonest, so
+// that an Engine whose every reading is a new one never has the figure and its charts chase each other.
+const followEvery=15000;
 function useFollow(newer:boolean,again:(fresh:boolean)=>void) {
  const last=useRef(0);
- useEffect(()=>{ if(!newer||Date.now()-last.current<60000) return; last.current=Date.now(); again(false); },[newer,again]);
+ useEffect(()=>{
+  if(!newer) return;
+  const timer=setTimeout(()=>{ last.current=Date.now(); again(false); },Math.max(0,last.current+followEvery-Date.now()));
+  return ()=>clearTimeout(timer);
+ },[newer,again]);
 }
 
 export function Charts({company,period,owner,spend,sales,noApp}:{company:string,period:Period,owner:boolean,spend:AppRead<AdSpend>,sales:AppRead<SalesRead>,noApp?:ReactNode}) {
@@ -36,18 +42,21 @@ export function Charts({company,period,owner,spend,sales,noApp}:{company:string,
  const salesCharts=useAppRead<ChartsRead>('/api/numbers/charts?of=sales',company,period,at.leads||at.sales?`${at.leads}|${at.sales}`:null);
  const chartsOf=(name:Name)=>(name==='spend'?spendCharts:salesCharts).read;
  const chartedOf=(name:Name):Charted|null=>{ const read=chartsOf(name); return !read?null:read.state==='read'&&read[name]||{state:'unread'}; };
- const newer=(name:Name)=>{ const charted=chartedOf(name); return charted?.state==='read'&&charted.at>at[name]; };
+ // A spend is read at its oldest account's reading, so one account read anew shows in the amount alone.
+ const shown=(name:Name,unit:string|null)=>name==='spend'?spent?.state==='read'?Number(spent.spend.find(one=>one.currency===unit)?.value):null:sold?.[name].state==='read'?sold[name].count:null;
+ const newer=(name:Name)=>{ const charted=chartedOf(name); return charted?.state==='read'&&charted.at>=at[name]&&charted.series.some(one=>one.total!==shown(name,one.unit)); };
  useFollow(newer('spend'),spend.again);
  useFollow(newer('leads')||newer('sales'),sales.again);
  if(spend.read?.state==='no_app'&&sales.read?.state==='no_app') return noApp;
  const figure=(name:Name,label:string,app:string):Figure=>{
   const [top,charts]:[AppRead<AdSpend>|AppRead<SalesRead>,AppRead<ChartsRead>]=name==='spend'?[spend,spendCharts]:[sales,salesCharts];
   const state=top.read?.state, missing=state==='read'&&!at[name], read=chartsOf(name), charted=missing?{state:'unread' as const}:state==='read'?chartedOf(name):null;
-  return {name,label,app,charted,span:read?.state==='read'?read:null,late:charted?.state==='read'&&charted.at<at[name],
-   why:state==='no_app'?t('numbersNoSource'):state==='pick'?t(owner?'numbersSpendPick':'numbersSpendPickAsk'):state==='unread'||charted?.state==='unread'?t('numbersUnread'):null,
-   busy:top.reading||state==='read'&&!missing&&charts.reading,again:()=>(state==='unread'||missing?top:charts).again(false)};
+  const unread=state==='unread'||charted?.state==='unread';
+  return {name,label,app,charted,unread,span:read?.state==='read'?read:null,late:charted?.state==='read'&&charted.at<at[name],
+   why:state==='no_app'?t('numbersNoSource'):state==='pick'?t(owner?'numbersSpendPick':'numbersSpendPickAsk'):unread?t('numbersUnread'):null,
+   busy:top.reading||state==='read'&&!missing&&charts.reading,again:()=>{ if(charted?.state==='read') top.again(true); else (state==='unread'||missing?top:charts).again(false); }};
  };
- const figures=[figure('spend',t('numbersSpend'),metaAds),figure('leads',t('numbersLeads'),'Odoo'),figure('sales',t('numbersSales'),'Odoo')];
+ const figures=[figure('spend',t('numbersSpend'),metaAds),figure('leads',t('numbersLeads'),odoo),figure('sales',t('numbersSales'),odoo)];
  return <>
   <section className="panel" aria-labelledby="h-days"><div className="panel__h"><h2 id="h-days">{t('numbersByDay')}</h2></div>
    <div className="charts">{figures.map(one=><Drawn key={one.name} figure={one} part="days">{(series,span)=><Days label={one.label} series={series} span={span}/>}</Drawn>)}</div>
@@ -58,15 +67,14 @@ export function Charts({company,period,owner,spend,sales,noApp}:{company:string,
 }
 
 // A figure's place in a panel: its charts, one a currency, or why there are none, then its App, its days and when it was read.
-function Drawn({figure:{label,app,span,charted,why,late,again,busy},part,children}:{figure:Figure,part:'days'|'channels',children:(series:Series,span:{since:string,until:string})=>ReactNode}) {
+function Drawn({figure:{label,app,span,charted,why,unread,late,again,busy},part,children}:{figure:Figure,part:'days'|'channels',children:(series:Series,span:{since:string,until:string})=>ReactNode}) {
  const {t,locale}=useI18n();
- const read=charted?.state==='read'?charted:null, unread=why??(read?.series.some(one=>!one[part])?t('numbersUnread'):null);
- const canTry=charted?.state==='unread'||why===t('numbersUnread')||unread!==null&&why===null;
+ const read=charted?.state==='read'?charted:null, short=read?.series.some(one=>!one[part])===true;
  return <div className="chart" aria-busy={busy||late}>
   {read&&span?read.series.map(one=>one[part]?<div key={one.unit??''}>{children(one,span)}</div>:<h3 key={one.unit??''} className="chart__h">{label}{one.unit&&<span>{one.unit}</span>}</h3>)
    :<><h3 className="chart__h">{label}</h3>{!why&&<div className="sk chart__wait"><span className="sr-only">{t('numbersReading')}</span></div>}</>}
   {part==='days'&&read?.zones?.map(zone=><p key={zone??''} className="chart__note">{zone?t('numbersZone',app,zone.replaceAll('_',' ')):t('numbersZoneUnread',app)}</p>)}
-  {unread&&<p className="chart__note">{unread} {canTry&&<button type="button" className="link-btn" disabled={busy} onClick={again}>{t('tryAgain')}</button>}</p>}
+  {(why||short)&&<p className="chart__note">{why??t('numbersUnread')} {(unread||short)&&<button type="button" className="link-btn" disabled={busy} onClick={again}>{t('tryAgain')}</button>}</p>}
   {read&&span&&<p className="chart__from">{t('numbersSource',app,dateRange(span,locale))} · {t('numbersReadAt')} <FeedWhen value={new Date(read.at*1000).toISOString()} className="kpi__when"/></p>}
  </div>;
 }
@@ -83,7 +91,7 @@ function Days({label,series:{unit,days},span}:{label:string,series:Series,span:{
  return <><h3 className="chart__h">{label}{unit&&<span>{unit}</span>}
    <span className="chart__on num" aria-hidden="true">{on!==null&&on<all.length&&<>{dayName(span.since,on,locale)} · {all[on]===null?t('numbersUnread'):written(all[on],unit,locale)}</>}</span></h3>
   <div className="chart__plot" role="img" aria-label={t('numbersDaysLabel',unit?`${label} ${unit}`:label,dateRange(span,locale))}>
-   <div className="chart__y num"><span>{tick(top)}</span><span>{tick(top/2)}</span><span>0</span></div>
+   <div className="chart__y num"><span>{tick(top)}</span><span>{tick(top/2)}</span><span>{tick(0)}</span></div>
    <div className="chart__bars" style={{'--days':all.length} as CSSProperties} onPointerMove={event=>point(event.target)} onPointerDown={event=>point(event.target)} onPointerLeave={event=>{ if(event.pointerType!=='touch') setOn(null); }}>
     {all.map((day,at)=><span key={at} data-day={at} data-gap={day===null||undefined} data-on={at===on||undefined}>{day!==null&&<i style={{blockSize:`${100*day/top}%`}}/>}</span>)}</div>
    <div className="chart__x num"><span>{dayName(span.since,0,locale)}</span><span>{dayName(span.since,all.length-1,locale)}</span></div>
@@ -96,12 +104,13 @@ function DaysTable({figures}:{figures:Figure[]}) {
  const {t,locale}=useI18n();
  const columns=figures.flatMap(({name,label,span,charted})=>charted?.state==='read'&&span?charted.series.flatMap(({unit,days})=>days?[{key:`${name}${unit??''}`,label,unit,days,since:span.since}]:[]):[]);
  if(!columns.length) return null;
- // The two Apps' days are the same, but for the moment after midnight when one was read before it and one after.
- const [{since,days}]=columns; const cell=(column:typeof columns[number],at:number)=>column.since===since?column.days[at]:undefined;
+ // The two Apps' days are the same, but for a page open over midnight whose one App was read before it and the other after.
+ const day=(since:string)=>Date.parse(since)/86400000, first=Math.min(...columns.map(one=>day(one.since))), past=Math.max(...columns.map(one=>day(one.since)+one.days.length));
+ const since=new Date(first*86400000).toISOString().slice(0,10), rows=Array.from({length:past-first},(_,at)=>at);
  return <details className="chart-table"><summary>{t('numbersAsTable')}</summary><div className="chart-table__box" tabIndex={0} role="group" aria-label={t('numbersByDay')}><table>
   <thead><tr><th scope="col">{t('numbersDay')}</th>{columns.map(({key,label,unit})=><th scope="col" key={key}>{label}{unit&&` ${unit}`}</th>)}</tr></thead>
-  <tbody>{days.map((_,at)=><tr key={at}><th scope="row">{dayName(since,at,locale)}</th>
-   {columns.map(column=>{ const value=cell(column,at); return <td key={column.key} className="num">{typeof value==='number'?written(value,column.unit,locale):t('numbersUnread')}</td>; })}</tr>)}</tbody>
+  <tbody>{rows.map(at=><tr key={at}><th scope="row">{dayName(since,at,locale)}</th>
+   {columns.map(column=>{ const value=column.days[at+first-day(column.since)]; return <td key={column.key} className="num">{value===undefined?'':value===null?t('numbersUnread'):written(value,column.unit,locale)}</td>; })}</tr>)}</tbody>
   <tfoot><tr><th scope="row">{t('numbersTotal')}</th>{columns.map(({key,unit,days})=>{ const whole=days.every(day=>day!==null);
    return <td key={key} className="num" aria-label={whole?undefined:t('unavailable')}>{whole?written(days.reduce((sum:number,day)=>sum+(day??0),0),unit,locale):'—'}</td>; })}</tr></tfoot>
  </table></div></details>;

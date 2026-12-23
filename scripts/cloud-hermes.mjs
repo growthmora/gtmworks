@@ -25,8 +25,8 @@ const readAt=Date.now()/1000;
 // A total cut into its days, one of them with nothing, and into its channels (#4201), to the last unit.
 const split=(total,shares)=>{ const all=shares.reduce((sum,one)=>sum+one,0); const cut=shares.map(one=>Math.floor(total*one/all)); cut[0]+=total-cut.reduce((sum,one)=>sum+one,0); return cut; };
 const daily=(total,days)=>split(total,Array.from({length:days},(_,at)=>at%7===3?0:3+at*5%7));
-const channels=(total,names)=>split(total,names.map((_,at)=>names.length-at)).map((value,at)=>({name:names[at],value}));
-const drawn=(total,days,names)=>({state:'read',at:readAt,series:[{unit:null,days:daily(total,days),channels:channels(total,names)}]});
+const byChannel=(total,names)=>split(total,names.map((_,at)=>names.length-at)).map((value,at)=>({name:names[at],value}));
+const drawn=(total,days,names)=>({state:'read',at:readAt,series:[{unit:null,total,days:daily(total,days),channels:byChannel(total,names)}]});
 fake.settings.adAnswers={
  '/gtmworks/ad-accounts':({company})=>({state:'read',partial:false,accounts,picked:picked.get(company)??[]}),
  '/gtmworks/ad-accounts/pick':body=>{ picked.set(body.company,body.accounts); return {state:'saved'}; },
@@ -37,8 +37,8 @@ fake.settings.adAnswers={
  },
  '/gtmworks/ad-spend/charts':({company,days})=>{
   const own=accounts.filter(one=>picked.get(company)?.includes(one.id)); const money=cents=>(cents/100).toFixed(2);
-  return own.length?{state:'read',app:'meta-ads',since:day(days),until:day(1),spend:{state:'read',at:readAt,zones:['America/Los_Angeles'],series:own.map(({currency})=>({unit:currency,days:daily(1234567,days).map(money),
-   channels:channels(1234567,['facebook','instagram','audience_network']).map(one=>({...one,value:money(one.value)}))}))}}:{state:'pick'};
+  return own.length?{state:'read',app:'meta-ads',since:day(days),until:day(1),spend:{state:'read',at:readAt,zones:['America/Los_Angeles'],series:own.map(({currency})=>({unit:currency,total:'12345.67',days:daily(1234567,days).map(money),
+   channels:byChannel(1234567,['facebook','instagram','audience_network']).map(one=>({...one,value:money(one.value)}))}))}}:{state:'pick'};
  },
  // Its Odoo app (#4199, sales.py): a rule is taken as it is written, but for a filter on a field named "wrong".
  '/gtmworks/sales':({company,days})=>{
