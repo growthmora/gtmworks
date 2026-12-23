@@ -27,6 +27,12 @@ type Entry={person:string,drafts:Record<string,KeptDraft>};
 const entryKey='gtmworks:unsent';
 const database='gtmworks-unsent'; const shelf='files';
 
+// The person the page was drawn for, once it has claimed the browser's drafts for them as it loaded (pageDrafts). Drafts
+// that are another's after that are of someone who signed in since, in another tab: this page, left open, reads none of
+// them and empties none.
+let pagePerson:string|null=null;
+/** The page as a whole is this person's (app/sidebar-live.tsx): the browser's drafts are theirs from its first drawing. */
+export function pageDrafts(person:string) { pagePerson=null; readEntry(person); pagePerson=person; }
 function readEntry(person:string):Entry {
  let entry:Entry|null=null;
  try {
@@ -34,6 +40,7 @@ function readEntry(person:string):Entry {
   const parsed=raw?JSON.parse(raw) as Entry:null;
   if(parsed&&typeof parsed.person==='string'&&parsed.drafts&&typeof parsed.drafts==='object') entry=parsed;
  } catch { return {person,drafts:{}}; }
+ if(entry&&entry.person!==person&&pagePerson===person) return {person,drafts:{}};
  if(entry?.person===person) return entry;
  // Someone else's, or nothing: theirs goes before this person writes a word, and the entry names this person from now
  // on, drafts or none, so a late write from a box of the person before them finds it is not theirs (Codex on #1575).
