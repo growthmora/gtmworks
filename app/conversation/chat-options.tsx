@@ -1,33 +1,66 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 
 // A Conversation's context gauge and own options (#3707, #4042; design-reference-layout/app/agent-settings.js AG.gauge
 // and "This chat's options"), drawn in its Agent's Activity Conversations section (app/agent-conversations.tsx): the
 // Engine's context count and token use, the chat's own model, fast mode and whether its reasoning shows, and a press
 // that opens the chat with /plan in its box. The choices stay on the Engine's session (`config.set`;
 // app/api/conversation-options, lib/engine/turns/options.mjs), never on the Agent's profile.
+// Each read resumes that chat's session on the Engine, and the list holds every chat its reader has with the Agent: read all
+// at once, beside every chat opened, 58 of them were 50 resumes and 49 lists of the Agent's models (0.8 s of the Engine's own
+// work each), which held the chat's own reads and every other call to that Engine for 12 s and marked it slow. So a row is
+// read once it is on the screen, one at a time and behind every read that has nothing to show yet; it shows what this tab
+// last read of it meanwhile; and the models, which only the open options draw, are asked for when they are opened.
 type Options={model:string|null,provider:string|null,fast:boolean,showReasoning:boolean,reasoningEffort?:string};
 type Usage={input?:number,output?:number,context?:{used:number,max:number,percent:number}};
 type Model={provider:string,providerName:string,model:string};
 type Read={state:'reading'|'found'|'gone'|'failed',options:Options|null,usage:Usage,models:Model[]};
 const compact=(value:number)=>value>=1_000_000?`${(value/1_000_000).toFixed(1).replace(/\.0$/,'')}M`:value>=1000?`${(value/1000).toFixed(value>=100000?0:1).replace(/\.0$/,'')}k`:String(value);
 const keyOf=(model:string|null,provider:string|null)=>model&&provider?`${provider}/${model}`:model??'';
-async function fetchOptions(company:string,conversation:string):Promise<Read>{
+const optionReads=partQueue(1,{after:settingsReads});
+// What this tab last read of each chat, the oldest let go past `mostKept`.
+const last=new Map<string,Read>(); const mostKept=200;
+async function fetchOptions(company:string,conversation:string,models:boolean,signal:AbortSignal):Promise<Read>{
  try {
-  const response=await fetch(`/api/conversation-options?${new URLSearchParams({company,conversation})}`,{cache:'no-store'});
+  const response=await fetch(`/api/conversation-options?${new URLSearchParams({company,conversation,...(models?{models:'1'}:{})})}`,{cache:'no-store',signal});
   const body=await response.json().catch(()=>({})) as {state?:string,options?:Options,usage?:Usage,models?:Model[]};
   if(!response.ok) return {state:'failed',options:null,usage:{},models:[]};
   if(body.state!=='found'||!body.options) return {state:'gone',options:null,usage:{},models:[]};
   return {state:'found',options:body.options,usage:body.usage??{},models:Array.isArray(body.models)?body.models:[]};
- } catch { return {state:'failed',options:null,usage:{},models:[]}; }
+ } catch(error) { if(signal.aborted) throw error; return {state:'failed',options:null,usage:{},models:[]}; }
 }
 
 export function ChatOptions({company,conversation,writer,onPlan,refresh}:{company:string;conversation:string;writer:boolean;onPlan?:()=>void;refresh:string}) {
  const {t}=useI18n();
- const [read,setRead]=useState<Read>({state:'reading',options:null,usage:{},models:[]});
+ const id=`${company}|${conversation}`;
+ const [read,setShown]=useState<Read>(()=>last.get(id)??{state:'reading',options:null,usage:{},models:[]});
  const [open,setOpen]=useState(false); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
- useEffect(()=>{ if(!refresh) return; let live=true; void (async()=>{ const found=await fetchOptions(company,conversation); if(live) setRead(found); })(); return ()=>{ live=false; }; },[company,conversation,refresh]);
+ const place=useRef<HTMLDivElement>(null); const [onScreen,setOnScreen]=useState(false);
+ const setRead=(next:(was:Read)=>Read)=>setShown(was=>{ const now=next(was); if(now.state==='found') { last.delete(id); last.set(id,now); if(last.size>mostKept) last.delete(last.keys().next().value!); } return now; });
+ useEffect(()=>{
+  if(onScreen||!place.current) return;
+  const seen=new IntersectionObserver(entries=>{ if(entries.some(entry=>entry.isIntersecting)) setOnScreen(true); });
+  seen.observe(place.current);
+  return ()=>seen.disconnect();
+ },[onScreen]);
+ useEffect(()=>{
+  if(!refresh||!onScreen) return;
+  const stop=new AbortController();
+  // A read that failed, or found the session gone, never takes away what is shown; the models an open panel read stay.
+  void optionReads(()=>fetchOptions(company,conversation,false,stop.signal),stop.signal).then(found=>{
+   if(!stop.signal.aborted) setRead(was=>found.state==='found'?{...found,models:was.models}:was.state==='found'?was:found);
+  },()=>{ /* The row left the screen before its turn. */ });
+  return ()=>stop.abort();
+ },[company,conversation,refresh,onScreen]); // eslint-disable-line react-hooks/exhaustive-deps
+ // The person is waiting on these: asked at once, in no queue.
+ useEffect(()=>{
+  if(!open) return;
+  const stop=new AbortController();
+  void fetchOptions(company,conversation,true,stop.signal).then(found=>{ if(!stop.signal.aborted&&found.state==='found') setRead(()=>found); },()=>{ /* Closed before it answered. */ });
+  return ()=>stop.abort();
+ },[company,conversation,open]); // eslint-disable-line react-hooks/exhaustive-deps
  const change=async(key:'model'|'fast'|'reasoning',value:unknown)=>{
   if(!writer||busy) return;
   setBusy(true); setError('');
@@ -39,15 +72,15 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
   } catch { setError('chatOptionFailed'); }
   finally { setBusy(false); }
  };
- if(read.state==='reading'||read.state==='gone') return <div className="chat-options" aria-hidden="true"/>;
- if(read.state==='failed') return <div className="chat-options"><p className="chat-usage" role="status">{t('chatOptionNoEngine')}</p></div>;
+ if(read.state==='reading'||read.state==='gone') return <div className="chat-options" ref={place} aria-hidden="true"/>;
+ if(read.state==='failed') return <div className="chat-options" ref={place}><p className="chat-usage" role="status">{t('chatOptionNoEngine')}</p></div>;
  const {options,usage,models}=read;
  if(!options) return null;
  const context=usage.context;
  const current=keyOf(options.model,options.provider);
  const choices=[...models];
  if(options.model&&!choices.some(row=>keyOf(row.model,row.provider)===current)) choices.push({provider:options.provider??'',providerName:options.provider??'',model:options.model});
- return <div className="chat-options">
+ return <div className="chat-options" ref={place}>
   {context&&<div className="chat-gauge" role="group" aria-label={t('chatContextGauge')}>
    <p className="chat-gauge__t">{t('chatContextPercent',context.percent)} · {t('chatContextTokens',compact(context.used),compact(context.max))}</p>
    <div className="chat-gauge__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={context.percent} aria-label={t('chatContextGauge')}><span style={{width:`${Math.max(2,context.percent)}%`}}/></div>
