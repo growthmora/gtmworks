@@ -60,8 +60,8 @@ const BoardOrchestration=lazy(()=>import('@/app/board-orchestration'));
 //
 // The Engine's own page, above and on the columns (#2156): the attention strip of the Tasks the Engine flags, search by id,
 // title, description, result, latest summary, Agent or Business line (#2941, app/board-filters.tsx matchesSearch), the Agent
-// and Business line filters, "Lanes by profile" (the Running column grouped by Agent), Clear filters, Refresh and, for a
-// Member who may write, "Nudge dispatcher" (one dispatcher tick now). A Task's face and
+// and Business line filters, "Running by Agent" (the Running column grouped by Agent), Clear filters, Refresh and, for a
+// Member who may write, "Start ready tasks" (one dispatcher tick now). A Task's face and
 // its amber or red border come from the Engine's own read (app/board-card.tsx).
 //
 // A Member who may write moves a Task (#837; design-reference-card: boardMove, dragEnd, the Shift and arrow keys): carried
@@ -130,7 +130,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // Clear filters, as the Engine's own page does it: the search words, the Agent, the Business line and the archived list.
  const cleared=filter.who==='all'&&filter.line==='all'&&!query&&!showArchived;
  const clearAll=()=>{ setFilter(everything); setQuery(''); setSearching(false); if(showArchived) { setShowArchived(false); setSelected(new Set()); archiving.clearLeft(); deleting.clearLeft(); } };
- // Nudge dispatcher: one dispatcher tick on the Engine now (POST /api/board/dispatch), on the board chosen at the press
+ // Start ready tasks: one dispatcher tick on the Engine now (POST /api/board/dispatch), on the board chosen at the press
  // (#3103): the board is read when the button is pressed, never when the answer comes, and the answer reads that board
  // again only, so an answer after a switch neither moves the choice nor draws the old board. One press at a time on each board.
  const [attentionHidden,setAttentionHidden]=useState(false);
@@ -184,7 +184,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const trashed=(id:string)=>deleting.ask(selected.size>1&&selected.has(id)?[...selected]:[id],removed);
  // Choosing (#2160): a Task's box or Ctrl with a press adds or takes off that Task, Shift with a press adds every Task between
  // the last one chosen and this one, in the order the columns draw them, and a column's box chooses or takes off the whole column.
- // With "Lanes by profile" the Running column draws its Tasks by Agent, so a range runs in the order they are drawn.
+ // With "Running by Agent" the Running column draws its Tasks by Agent, so a range runs in the order they are drawn.
  const order=()=>(workflow?.columns??[]).flatMap(column=>{ const list=drawn.filter(card=>card.column===column.key);
   return (lanes&&column.key==='running'?laneViews(list).flatMap(lane=>lane.cards):list).map(card=>card.id); });
  const toggle=(id:string)=>{ setSelected(now=>{ const next=new Set(now); if(next.has(id)) next.delete(id); else next.add(id); return next; }); setAnchor(id); };
@@ -226,7 +226,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   event.preventDefault();
   const to=moveTarget(workflow,card.column,event.key); if(to) void move(card.id,to);
  };
- // "Lanes by profile" (the Engine's own page: lanes): the Running column's Tasks grouped by their Agent, the Agents in name order
+ // "Running by Agent" (the Engine's own page: lanes): the Running column's Tasks grouped by their Agent, the Agents in name order
  // and the Tasks with no Agent last; each Task keeps the Engine's order inside its lane.
  const laneViews=(list:BoardCard[])=>{
   const byAgent=new Map<string,{key:string,agent:BoardCard['agent'],cards:BoardCard[]}>();
@@ -234,9 +234,9 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   return [...byAgent.values()].sort((a,b)=>!a.agent?1:!b.agent?-1:a.agent.name.localeCompare(b.agent.name));
  };
  // A tile on the board (app/board-card.tsx) inside the board's own drag and keyboard moves (#837).
- const cardView=(card:BoardCard,isOverlay=false)=>{ const carriedAll=isOverlay&&selected.size>1&&selected.has(card.id); return <KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer} blocked={to=>!canDrop(workflow,card.column,to)} role={isOverlay?undefined:'article'}
+ const cardView=(card:BoardCard,isOverlay=false,inLane=false)=>{ const carriedAll=isOverlay&&selected.size>1&&selected.has(card.id); return <KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer} blocked={to=>!canDrop(workflow,card.column,to)} role={isOverlay?undefined:'article'}
   className={`${made===card.id?'is-flash':''}${isOverlay&&carriedAll?' kcard--multi':''}`} data-card={isOverlay?undefined:card.id} data-mine={card.waits?.mine||undefined} data-stale={card.stale||undefined} aria-label={isOverlay?undefined:labelOf(card)}>
-  {carriedAll?<span>{b(...counted('bulkGhost',selected.size,selected.size))}</span>:<BoardCardBody card={card} href={cardHref(card.id)} open={event=>openCard(event,card.id)} pick={writer&&!isOverlay?{chosen:selected.has(card.id),label:b('bulkPick',card.title),flip:flipFor(card.id)}:null}
+  {carriedAll?<span>{b(...counted('bulkGhost',selected.size,selected.size))}</span>:<BoardCardBody card={card} inLane={inLane} href={cardHref(card.id)} open={event=>openCard(event,card.id)} pick={writer&&!isOverlay?{chosen:selected.has(card.id),label:b('bulkPick',card.title),flip:flipFor(card.id)}:null}
    link={{draggable:false,'data-more-focus':'',tabIndex:isOverlay?-1:undefined,'aria-describedby':writer?'board-drag-hint':undefined,'aria-keyshortcuts':writer?'Shift+ArrowLeft Shift+ArrowRight':undefined,onKeyDown:isOverlay?undefined:keys(card)}}/>}
  </KanbanCard>; };
  // New task while it is open (#836), drawn under the board and under the removal line alike, so a removal that a later read
@@ -258,28 +258,28 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
       (app/board.css). The board has one row of tools (design-reference-card: renderBoard). */}
   <h1 className="board-h1">{t('kanbanBoard')}</h1>
   {/* The board's tools sit in the Work page's head, beside its tabs (#3705; design-reference-layout: Work › Kanban's
-      head): the board switcher and its docs after the tabs, then the filters, search, Show archived, Lanes by profile,
-      Refresh, Nudge dispatcher, the orchestration settings and New task at the end. On a phone the filters and toggles
+      head): the board switcher and its docs after the tabs, then the filters, search, Show archived, Running by Agent,
+      Refresh, Start ready tasks, the orchestration settings and New task at the end. On a phone the filters and toggles
       are one menu (BoardFilterMenu). The head holds their place (app/c/[slug]/[[...section]]/page.tsx `#work-head-tools`);
       the board draws them there once its script runs, as their buttons wait for it anyway. */}
   <HeadTools>
   <div className="board-tools">
    <span className="bt-lead">
     <BoardSwitcher company={company} manage={manager} plan={plan} onChanged={()=>rereadBoard(company)}/>
-    <a className="ib board-docs" href={kanbanDocs} target="_blank" rel="noopener noreferrer" aria-label={t('boardDocs')} title={`${t('boardAbout')} · ${t('boardDocsHint')}`}><ShellIcon name="help"/></a>
+    <a className="ib board-docs" href={kanbanDocs} target="_blank" rel="noopener noreferrer" aria-label={t('boardDocs')} title={t('boardDocs')}><ShellIcon name="help"/></a>
    </span>
-   {!writer&&<span className="board-tools__summary" role="note" title={t('boardReadOnly')}><BoardIcon name="eye"/><span className="bt-summary__t">{t('boardReadOnly')}</span></span>}
+   {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/><span className="bt-summary__t">{t('boardReadOnly')}</span></span>}
    <span className="bt-desk bt-filters">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} onClear={clearAll} cleared={cleared}/>}
     {showArchived&&!cleared&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={clearAll}><ShellIcon name="x"/></button>}</span>
    {searching||query?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="bf-q">{t(showArchived?'boardSearchArchived':'boardSearch')}</label>
-    <input ref={searchField} type="search" id="bf-q" autoComplete="off" dir="auto" placeholder={t(showArchived?'boardSearchArchived':'boardSearchHint')} value={query} maxLength={200} onChange={event=>setQuery(event.target.value)}
+    <input ref={searchField} type="search" id="bf-q" autoComplete="off" dir="auto" placeholder={t(showArchived?'boardSearchArchived':'boardSearch')} value={query} maxLength={200} onChange={event=>setQuery(event.target.value)}
      onBlur={()=>{ if(!query) setSearching(false); }} onKeyDown={event=>{ if(event.key==='Escape'&&!query) { event.preventDefault(); setSearching(false); } }}/></div>
-    :<button type="button" className="ib" aria-label={t(showArchived?'boardSearchArchived':'boardSearch')} title={t(showArchived?'boardSearchArchived':'boardSearchHint')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>}
+    :<button type="button" className="ib" aria-label={t(showArchived?'boardSearchArchived':'boardSearch')} title={t(showArchived?'boardSearchArchived':'boardSearch')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>}
    <span className="vsep bt-desk" aria-hidden="true"/>
    <label className={`bt-check bt-desk${showArchived?' is-on':''}`} title={t('showArchived')}><input type="checkbox" checked={showArchived} onChange={toggleArchived}/><ShellIcon name="archive"/><span>{t('showArchived')}</span>{showArchived&&archivedTotal!=null&&<span className="num">{archivedTotal}</span>}</label>
-   {!showArchived&&<label className={`bt-check bt-desk${lanes?' is-on':''}`} title={t('boardLanesHint')}><input type="checkbox" checked={lanes} onChange={()=>setLanes(!lanes)}/><ShellIcon name="team"/><span>{t('boardLanes')}</span></label>}
-   <button type="button" className="ib bt-desk" aria-label={t('boardRefresh')} title={t('boardRefreshHint')} onClick={refresh}><ShellIcon name="regen"/></button>
-   {writer&&<button type="button" className="ib bt-nudge bt-desk" title={t('boardNudgeHint')} onClick={()=>void nudge()}><ShellIcon name="bolt"/><span className="ib__l">{t('boardNudge')}</span></button>}
+   {!showArchived&&<label className={`bt-check bt-desk${lanes?' is-on':''}`}><input type="checkbox" checked={lanes} onChange={()=>setLanes(!lanes)}/><ShellIcon name="team"/><span>{t('boardLanes')}</span></label>}
+   <button type="button" className="ib bt-desk" aria-label={t('boardRefresh')} title={t('boardRefresh')} onClick={refresh}><ShellIcon name="regen"/></button>
+   {writer&&<button type="button" className="ib bt-nudge bt-desk" onClick={()=>void nudge()}><ShellIcon name="bolt"/><span className="ib__l">{t('boardNudge')}</span></button>}
    {admin&&<button ref={orchOpener} type="button" className="ib bt-desk" aria-label={t('orchestration')} title={t('orchestration')} aria-haspopup="dialog" onClick={()=>setOrchestrating(true)}><ShellIcon name="gear"/></button>}
    <BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:showArchived,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
     refresh={refresh} nudge={writer?()=>void nudge():undefined} orchestrate={admin?()=>setOrchestrating(true):undefined} onClear={clearAll} cleared={cleared}/>
@@ -301,7 +301,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   {!showArchived&&cards&&!cards.length&&main&&<div className="board-bare" role="note"><span aria-hidden="true"><AgentFace agent={main.id} size={32}/></span><p>{writer?t('boardEmpty',main.name):t('boardEmptyReader')}</p>{writer&&<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat`}><BoardIcon name="chat"/><span>{t('boardTalkTo',main.name)}</span></Link>}</div>}
   {!showArchived&&cards&&<WaitsStrip cards={cards} onOpen={showCard}/>}
   {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard} dismissed={attentionHidden} onDismiss={()=>setAttentionHidden(true)}/>}
-  {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('cardDragHint')}</p>}
+  {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('boardDragHint')}</p>}
   {!showArchived&&<div className="board-pager"><BoardPager/></div>}
   {!showArchived&&<KanbanBoard label={t('workBoard')} busy={read.state==='reading'} cards={drawn.map(card=>({id:card.id,title:card.title,column:card.column}))} columnName={columnName}
    renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to)=>move(id,to)} onTrash={manager?trashed:undefined} trash={{label:dl('deleteTrash'),hint:dl('deleteTrashHint'),drop:dl('deleteDropHint')}}
@@ -315,7 +315,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
       {writer&&<button type="button" className="ib ib--sm col__act col__add" aria-haspopup="dialog" aria-label={t('ncNewIn',columnName(column.key))} title={t('ncNewIn',columnName(column.key))}
        disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({column:column.key}); }}><ShellIcon name="plus"/></button>}
      </>}>
-     {lanes&&column.key==='running'?laneViews(list).map(lane=><div key={lane.key} className="lane" data-lane={lane.key}><h3 className="lane__head">{lane.agent?<AgentFace agent={lane.agent.id} size={16}/>:<span className="cw-noone" style={{'--av':'16px'} as CSSProperties} aria-hidden="true"/>}<span className="lane__name od-truncate" dir="auto">{lane.agent?.name??t('boardNoAgent')}</span><span className="lane__n num">{lane.cards.length}</span></h3>{lane.cards.map(card=>cardView(card))}</div>)
+     {lanes&&column.key==='running'?laneViews(list).map(lane=><div key={lane.key} className="lane" data-lane={lane.key}><h3 className="lane__head">{lane.agent?<AgentFace agent={lane.agent.id} size={16}/>:<span className="cw-noone" style={{'--av':'16px'} as CSSProperties} aria-hidden="true"/>}<span className="lane__name od-truncate" dir="auto">{lane.agent?.name??t('boardNoAgent')}</span><span className="lane__n num">{lane.cards.length}</span></h3>{lane.cards.map(card=>cardView(card,false,true))}</div>)
       :list.map(card=>cardView(card))}{cards&&!list.length&&<div className="col-empty"><b>{t(filtered?'boardNoMatch':'boardEmptyColumn')}</b></div>}
     </KanbanColumn>;
    })}

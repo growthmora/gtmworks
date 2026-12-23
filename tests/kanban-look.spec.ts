@@ -99,7 +99,7 @@ test('the Engine oracle names a task a press changed, red first',async()=>{
 test('an Agent\'s question: "Waiting on your answer" on its tile, the strip, and directly under the title in the waiting colour',async({browser})=>{
  const {page,close}=await opened(browser,'reviewer',sizes[0]);
  try {
-  await expect(tile(page,cards.asks).getByText('Waiting on your answer',{exact:true})).toBeVisible();
+  await expect(tile(page,cards.asks).getByRole('img',{name:'Waiting on your answer',exact:true})).toBeVisible();
   await expect(tile(page,cards.asks).getByText('Stale',{exact:true})).toHaveCount(0);
   // The strip says what waits on the reader: the question, and the failed task waits on the Administrators only.
   const strip=page.getByRole('region',{name:'1 task waits on you'});
@@ -170,7 +170,7 @@ test('each act of the task window is told with Undo, which puts the task back',a
   await expect(toast(page)).toContainText('Moved to Blocked.');
   fake.settings.kanban.move(cards.email,'triage');
   await toast(page).getByRole('button',{name:'Undo'}).click();
-  await expect(page.getByText('It has changed since, so Undo left it as it is.')).toBeVisible();
+  await expect(page.getByText('It has changed since, so it was not undone.')).toBeVisible();
   expect(status()).toBe('triage');
   fake.settings.kanban.move(cards.email,'ready');
  } finally { await close(); }

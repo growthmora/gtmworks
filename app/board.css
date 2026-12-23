@@ -224,7 +224,7 @@
   .gw .board--enter .kcard .bar__fill { animation: none; }
 }
 @media (pointer: coarse) { .gw .kcard[data-card-id] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } .gw .kcard a { -webkit-user-drag: none; } }
-/* Below 1600px the tools fill the row (Boards, the two checks, Refresh, Nudge dispatcher, Orchestration, the pager and New
+/* Below 1600px the tools fill the row (Boards, the two checks, Refresh, Start ready tasks, Orchestration, the pager and New
    task), so the pager keeps its arrows and their names and leaves out its "Columns 1–3 of 8", as on a phone; New task
    stays at the row's end (#3700, found when the tests' sans face resolved). */
 @media (max-width: 1599px) { .gw .board-view .board-nav__pos { display: none; } }
@@ -333,6 +333,10 @@
 @media (hover: hover) { .gw .board-view .ib:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .board-view .arch { overflow-y: auto; padding: 0 var(--s8) var(--s8); }
 .gw .board-view .arch-list { display: flex; flex-direction: column; max-width: 880px; margin: 0; padding: 4px; list-style: none; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); }
+.gw .board-view .arch-list ul { margin: 0; padding: 0; list-style: none; }
+.gw .board-view .arch-head { margin: 0; padding: 6px var(--s3) 2px; text-align: end; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .board-view .arch-list:has(.arch-row > .ib) .arch-head { padding-inline-end: 56px; }
+.gw .board-view .arch-made { flex: none; margin-inline-start: auto; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .board-view .arch-row { display: flex; align-items: center; gap: var(--s2); min-height: 56px; padding: 4px; }
 .gw .board-view .arch-row + .arch-row { border-top: 0.5px solid var(--gw-border-2); }
 .gw .board-view .arch-open { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--s3); padding: 6px var(--s2); border-radius: var(--gw-r-sm); text-align: start; color: inherit; text-decoration: none; }
@@ -388,11 +392,9 @@
 .gw .kt-m { display: inline-flex; align-items: center; gap: 3px; }
 .gw .kt-m .gw-icon { width: 13px; height: 13px; }
 .gw .kt-line { flex: 0 1 auto; }
-/* A Task's face (#2156; the Engine's own page: TaskCard): above its title its id, its warning badge, its priority, its
-   Business line, its children done of all and "Needs assignee"; below it its Agent's name beside the face and the counts, the
-   links and its age at the end. The Engine's own amber and red borders mark a Task that sat too long (lib/board-stale.mjs). */
+/* A Task's face (#2156; the Engine's own page: TaskCard): its title and priority; below, its Agent's name beside the face or "Needs
+   an Agent", its warning badge, its Business line, the counts, the links and its age; its children done of all at the end. The Engine's own amber and red borders mark a Task that sat too long (lib/board-stale.mjs). */
 .gw .kcard > .kt-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; margin-bottom: 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-.gw .kt-id { font-family: var(--gw-font-mono); direction: ltr; unicode-bidi: isolate; color: var(--gw-text-3); }
 /* The board a Card of Waiting on you is on (#3338), named above its title: those places read every board of the Company. */
 .gw .kt-board { display: inline-flex; align-items: center; gap: 3px; min-width: 0; max-width: 100%; height: 18px; padding: 0 6px; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); color: var(--gw-text-2); white-space: nowrap; overflow: hidden; }
 .gw .kt-board .gw-icon { width: 13px; height: 13px; flex: none; }
@@ -405,11 +407,10 @@
 .gw .kt-pri, .gw .kt-prog, .gw .kt-needs { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-weight: var(--gw-fw-semibold); white-space: nowrap; }
 .gw .kt-prog--full { background: var(--gw-accent); color: var(--gw-on-primary); }
 .gw .kt-needs { background: var(--gw-wait-bg); color: var(--gw-wait-text); }
-.gw .kt-who { flex: 0 1 auto; min-width: 0; color: var(--gw-text-2); }
 .gw .kt-age { white-space: nowrap; }
 .gw .kcard[data-stale="amber"] { outline: 2px solid var(--gw-wait); outline-offset: -2px; }
 .gw .kcard[data-stale="red"] { outline: 2px solid var(--gw-danger-text); outline-offset: -2px; }
-/* "Lanes by profile": the Running column's Tasks under one head for each Agent. */
+/* "Running by Agent": the Running column's Tasks under one head for each Agent. */
 .gw .lane { display: grid; gap: var(--s2, 8px); }
 .gw .lane + .lane { margin-top: var(--s3, 12px); }
 .gw .lane__head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); }
@@ -423,9 +424,12 @@
 .gw .board-view .attn--error .attn__icon, .gw .board-view .attn--critical .attn__icon { color: var(--gw-danger-text); }
 .gw .board-view .attn__text { flex: 1 1 auto; min-width: 0; font-weight: var(--gw-fw-semibold); }
 .gw .board-view .attn__list { list-style: none; margin: 0; padding: 0 var(--s4) var(--s3); display: grid; gap: var(--s2); max-height: 40vh; overflow-y: auto; }
-.gw .board-view .attn__row { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; min-width: 0; }
-.gw .board-view .attn__id { color: var(--gw-text-3); direction: ltr; unicode-bidi: isolate; }
-.gw .board-view .attn__title { flex: 1 1 160px; min-width: 0; font-weight: var(--gw-fw-semibold); overflow-wrap: anywhere; }
+.gw .board-view .attn__row { display: flex; align-items: flex-start; gap: var(--s2); min-width: 0; line-height: 1.5; }
+.gw .board-view .attn__what { display: flex; flex-wrap: wrap; gap: 0 var(--s2); flex: 1 1 0; min-width: 0; }
+.gw .board-view .attn__row .kt-warn { margin-top: 3px; }
+.gw .board-view .attn__title { max-width: 100%; min-width: 0; padding: 0; border: 0; border-radius: var(--gw-r-sm); background: transparent; color: var(--gw-text-1); font: inherit; line-height: inherit; font-weight: var(--gw-fw-semibold); text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.gw .board-view .attn__title:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+@media (hover: hover) { .gw .board-view .attn__title:hover { text-decoration: underline; } }
 .gw .board-view .attn__meta { color: var(--gw-text-3); min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 1023px) { .gw .board-view .attn { margin-inline: var(--s5); } }
 @media (max-width: 767px) { .gw .board-view .attn { margin-inline: var(--s4); } }
@@ -467,15 +471,14 @@
 .gw .board-view .bsw__row.is-current { background: var(--gw-bg-active); }
 .gw .board-view .bsw__pick { display: flex; align-items: center; gap: var(--s2); flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--gw-r-md); background: transparent; color: var(--gw-text-1); font: inherit; text-align: start; }
 .gw .board-view .bsw__pick .gw-icon { --b-icon: 18px; color: var(--gw-text-2); }
-.gw .board-view .bsw__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .board-view .bsw__name { flex: 1 1 auto; min-width: 0; padding-block: 6px; line-height: 1.4; overflow-wrap: anywhere; }
 .gw .board-view .bsw__acts { display: flex; align-items: center; gap: 2px; padding-inline-end: var(--s1); }
 .gw .board-view .bsw__more { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s4); }
 .gw .board-view .bsw__form { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s3); }
-.gw .board-view .bsw__form h3 { margin: 0 0 var(--s1); font-size: var(--gw-fs-base); }
 .gw .board-view .bsw__form label { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw .board-view .bsw__form input { min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline); color: var(--gw-text-1); font: inherit; }
 .gw .board-view .bsw__form input[type="file"] { padding: var(--s2); }
-.gw .board-view .bsw__hint, .gw .board-view .bsw__note { margin: 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw .board-view .bsw__note { margin: 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw .board-view .bsw__plan { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s2) 0; }
 .gw .board-view .bsw__plan .gw-icon { --b-icon: 16px; flex: none; }
 .gw .board-view .bsw__buttons { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s2); }

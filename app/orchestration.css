@@ -1,6 +1,6 @@
 /* The board's orchestration settings (spec #2118, #2163; design-reference-card: OrchestrationPanel, ProfileDescriptionRow,
-   the mode pill): a dialog over the board for an Administrator. The Engine's settings are radios of the Company's Agents
-   by name and face, its two switches are ticks, and each Agent's description is a field with Save and Generate beside it.
+   the mode pill): a dialog over the board for an Administrator. The Engine's settings are menus of the Company's Agents
+   by name, its two switches are ticks, and each Agent's description is a field with Generate, and Save once it is changed.
    The reference's native dialog and modal parts are the board's own (app/new-card.css); only this screen's parts live
    here. */
 .gw.modal.orch-dlg {
@@ -12,25 +12,13 @@
 .gw.modal.orch-dlg .modal__inner { display: flex; flex-direction: column; max-height: inherit; }
 .gw.modal.orch-dlg .modal__inner > * { flex: none; }
 .gw.modal.orch-dlg .modal__body { display: grid; gap: var(--s5); padding: var(--s2) var(--s6) var(--s4); overflow-y: auto; flex: 1 1 auto; min-height: 0; }
-.gw.orch-dlg .orch-lead { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 .gw.orch-dlg .orch-loading { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw.orch-dlg .orch-section { display: grid; gap: var(--s3); }
 .gw.orch-dlg .orch-heading { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
-.gw.orch-dlg .orch-choice-set { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; min-width: 0; }
-.gw.orch-dlg .orch-choice-set:disabled { opacity: 1; }
-.gw.orch-dlg .orch-legend { padding: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); color: var(--gw-text-1); }
+.gw.orch-dlg .orch-choice { display: grid; gap: 6px; min-width: 0; }
+.gw.orch-dlg .orch-choice .set-input { height: 36px; }
+.gw.orch-dlg .orch-legend { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); color: var(--gw-text-1); }
 .gw.orch-dlg .orch-hint { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
-.gw.orch-dlg .orch-choices { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.gw.orch-dlg .orch-choice {
-  display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; min-height: 34px; padding: 0 var(--s3) 0 var(--s2); border-radius: var(--gw-r-full);
-  border: 0.5px solid var(--gw-border-2); background: var(--gw-bg-pane); font-size: var(--gw-fs-sm); color: var(--gw-text-1); cursor: pointer;
-}
-.gw.orch-dlg .orch-choice input { accent-color: var(--gw-primary); margin: 0; }
-.gw.orch-dlg .orch-choice:has(input:checked) { background: var(--gw-bg-tertiary); border-color: var(--gw-border-1); }
-.gw.orch-dlg .orch-choice:has(input:focus-visible) { outline: 3px solid var(--gw-bg-active); outline-offset: 0; }
-.gw.orch-dlg .orch-choice:has(input:disabled) { cursor: default; color: var(--gw-text-3); }
-.gw.orch-dlg .orch-choice__face { display: inline-flex; flex: none; }
-.gw.orch-dlg .orch-resolved { font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
 .gw.orch-dlg .orch-check { display: flex; align-items: center; gap: var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-1); cursor: pointer; }
 .gw.orch-dlg .orch-check input { accent-color: var(--gw-primary); margin: 0; width: 16px; height: 16px; }
 .gw.orch-dlg .orch-roster { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
@@ -55,7 +43,6 @@
 .gw.orch-dlg .set-err { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
 .gw.orch-dlg .btn { height: 32px; padding: 0 var(--s3); font-size: var(--gw-fs-sm); }
 .gw.orch-dlg .btn:disabled { color: var(--gw-text-4); }
-@media (hover: hover) { .gw.orch-dlg .orch-choice:hover:not(:has(input:disabled)) { background: var(--gw-bg-active); } }
 @media (max-width: 599px) {
   .gw.modal.orch-dlg .modal__body { padding-inline: var(--s4); }
   .gw.orch-dlg .orch-agent { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "face who" "text text" "acts acts"; }

@@ -41,7 +41,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await laneRunAsync(`update public.people set language='en' where id='${omar}'`); await fake?.close(); });
 
 const dialog=(page:Page)=>page.getByRole('dialog');
-const group=(page:Page,name:string)=>dialog(page).getByRole('group',{name,exact:true});
+const choice=(page:Page,name:string)=>dialog(page).getByRole('combobox',{name:new RegExp(`^${name}:`)});
 const agentRow=(page:Page,name:string)=>dialog(page).locator('.orch-agent').filter({hasText:name});
 const openSettings=async(page:Page,email='omar@example.com')=>{
  await page.setViewportSize({width:1440,height:900});
@@ -50,20 +50,15 @@ const openSettings=async(page:Page,email='omar@example.com')=>{
  await expect(dialog(page).getByRole('heading',{name:'Orchestration settings'})).toBeVisible();
 };
 
-test('an Administrator opens the settings and every choice is a Company Agent by name and face, never a profile',async({page})=>{
+test('an Administrator opens the settings and every choice is a Company Agent by name, never a profile',async({page})=>{
  await openSettings(page);
- const orchestrator=group(page,'Orchestrator Agent');
- await expect(orchestrator.getByRole('radio',{name:'No override'})).toBeChecked();
- for(const name of ['Lead','Ads']) {
-  const choice=orchestrator.getByRole('radio',{name:new RegExp(`^${name}`)});
-  await expect(choice).toBeVisible();
-  await expect(orchestrator.locator('label').filter({hasText:name}).locator('.fw')).toBeVisible();
- }
- await expect(orchestrator.getByText('Uses Lead now')).toBeVisible();
- await expect(group(page,'Default Agent').getByText('Uses Lead now')).toBeVisible();
+ // Left to the Engine, the choice itself names the Agent it takes now (#4457).
+ await expect(choice(page,'Orchestrator')).toHaveValue('');
+ await expect(choice(page,'Orchestrator').locator('option')).toHaveText(['Engine’s choice: Lead','Lead','Ads']);
+ await expect(choice(page,'Default Agent').locator('option').first()).toHaveText('Engine’s choice: Lead');
  // The mode's two switches, as the Engine holds them.
  await expect(dialog(page).getByRole('checkbox',{name:'Break up new triage tasks automatically'})).toBeChecked();
- await expect(dialog(page).getByRole('checkbox',{name:'Promote children when their parent finishes'})).toBeChecked();
+ await expect(dialog(page).getByRole('checkbox',{name:'Make a child task Ready when its parent finishes'})).toBeChecked();
  // The roster the orchestrator reads: each Company Agent with its description, and a face.
  await expect(agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'})).toHaveValue('Runs the Meta ads.');
  await expect(agentRow(page,'Ads').locator('.fw')).toBeVisible();
@@ -75,9 +70,9 @@ test('an Administrator opens the settings and every choice is a Company Agent by
 
 test('each change is saved as it is made, and the description is written by hand and by the Engine\'s own describer',async({page})=>{
  await openSettings(page);
- await group(page,'Orchestrator Agent').getByRole('radio',{name:'Ads'}).check();
+ await choice(page,'Orchestrator').selectOption('Ads');
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
- await expect(group(page,'Orchestrator Agent').getByText('Uses Ads now')).toBeVisible();
+ await expect(choice(page,'Orchestrator')).toHaveValue(ads);
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({orchestrator_profile:adsProfile});
  // #2474: the screen reads the settings again after each change. A change made while that read is on its way is kept:
  // the read's answer, from before the change and landing after it, does not put back the tick the person took off. The
@@ -91,7 +86,7 @@ test('each change is saved as it is made, and the description is written by hand
   if(route.request().method()!=='PUT'||!route.request().postData()?.includes('autoDecompose')) return route.fallback();
   await letWriteGo.promise; await route.continue();
  });
- await group(page,'Default Agent').getByRole('radio',{name:'Ads'}).check();
+ await choice(page,'Default Agent').selectOption('Ads');
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({default_assignee:adsProfile});
  await readAnswered.promise;
@@ -104,12 +99,11 @@ test('each change is saved as it is made, and the description is written by hand
  // is read once, as nothing on the page marks a read it dropped.
  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
  expect(await decompose.isChecked()).toBe(false);
- await expect(dialog(page).getByText('Triage tasks wait until someone breaks one up.')).toBeVisible();
  letWriteGo.resolve();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  await page.unrouteAll({behavior:'wait'});
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({auto_decompose:false});
- await dialog(page).getByRole('checkbox',{name:'Promote children when their parent finishes'}).uncheck();
+ await dialog(page).getByRole('checkbox',{name:'Make a child task Ready when its parent finishes'}).uncheck();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  expect(fake.settings.kanban.orchestrationWrites).toContainEqual({auto_promote_children:false});
  expect(fake.settings.kanban.orchestration).toMatchObject({orchestrator_profile:adsProfile,default_assignee:adsProfile,auto_decompose:false,auto_promote_children:false});
@@ -139,19 +133,19 @@ test('each change is saved as it is made, and the description is written by hand
  // The describe's answer lost (#2474): the screen says it failed and reads again, and the field the person had not
  // written in takes the Engine's new description, so Save does not offer the old one.
  await agentRow(page,'Ads').getByRole('button',{name:'Generate'}).click();
- await expect(dialog(page).getByRole('alert').filter({hasText:'Couldn’t generate a description: Try again'})).toBeVisible();
+ await expect(dialog(page).getByRole('alert').filter({hasText:'Couldn’t generate it: Try again'})).toBeVisible();
  await expect(agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'})).toHaveValue(`Auto-described ${adsProfile}`);
- await expect(agentRow(page,'Ads').getByRole('button',{name:'Save',exact:true})).toBeDisabled();
+ await expect(agentRow(page,'Ads').getByRole('button',{name:'Save',exact:true})).toHaveCount(0);
  await page.unrouteAll({behavior:'wait'});
  // Written by hand again, so the describer below replaces a description of the person's own.
  await agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'}).fill('Runs the Meta and Google ads.');
  await agentRow(page,'Ads').getByRole('button',{name:'Save',exact:true}).click();
  await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible();
  expect(fake.settings.profiles.get(adsProfile)).toMatchObject({description:'Runs the Meta and Google ads.',description_auto:false});
- await expect(agentRow(page,'Ads').getByText('Automatic — review')).toHaveCount(0);
+ await expect(agentRow(page,'Ads').getByText('Generated: check it')).toHaveCount(0);
  // The Engine's own describer: its description replaces that one (the button asks to overwrite), marked automatic.
  await agentRow(page,'Ads').getByRole('button',{name:'Generate'}).click();
- await expect(agentRow(page,'Ads').getByText('Automatic — review')).toBeVisible();
+ await expect(agentRow(page,'Ads').getByText('Generated: check it')).toBeVisible();
  expect(fake.settings.profiles.get(adsProfile)).toMatchObject({description:`Auto-described ${adsProfile}`,description_auto:true});
  await expect(agentRow(page,'Ads').getByRole('textbox',{name:'Description for Ads'})).toHaveValue(`Auto-described ${adsProfile}`);
 });
@@ -212,7 +206,7 @@ test('a Manager, a Contributor and a Viewer are offered no settings, and the ser
 test('a change whose save and whose read after it both fail is drawn as not confirmed until the settings are read again',async({page})=>{
  const writes=fake.settings.kanban.orchestrationWrites.length;
  await openSettings(page);
- const promote=dialog(page).getByRole('checkbox',{name:'Promote children when their parent finishes'});
+ const promote=dialog(page).getByRole('checkbox',{name:'Make a child task Ready when its parent finishes'});
  await expect(promote).not.toBeChecked();
  let refusedRead=false;
  await page.route(url=>url.pathname==='/api/board/orchestration',async route=>{
@@ -224,13 +218,11 @@ test('a change whose save and whose read after it both fail is drawn as not conf
  await expect(dialog(page).getByRole('alert').filter({hasText:'Couldn’t save. Try again.'})).toBeVisible();
  await expect(dialog(page).getByRole('alert').filter({hasText:'Couldn’t read the orchestration settings.'})).toBeVisible();
  await expect(promote).toBeChecked({indeterminate:true});
- await expect(promote).toHaveAccessibleDescription('Not confirmed: the Engine may or may not hold this change. Don’t trust this setting until the settings are read again.');
- await expect(dialog(page).getByText('A child that waited for its parent becomes ready.')).toHaveCount(0);
- await expect(dialog(page).getByText('A child that waited for its parent stays where it is.')).toHaveCount(0);
+ await expect(promote).toHaveAccessibleDescription('Not confirmed: the Engine may or may not hold this change.');
  // A read that succeeds draws what the Engine holds: the refused change never reached it.
  await dialog(page).getByRole('button',{name:'Read again'}).click();
  await expect(promote).not.toBeChecked();
- await expect(promote).toHaveAccessibleDescription('A child that waited for its parent stays where it is.');
+ await expect(promote).toHaveAccessibleDescription('');
  await expect(dialog(page).getByRole('alert').filter({hasText:'Couldn’t read the orchestration settings.'})).toHaveCount(0);
  await page.unrouteAll({behavior:'wait'});
  expect(fake.settings.kanban.orchestrationWrites).toHaveLength(writes);
