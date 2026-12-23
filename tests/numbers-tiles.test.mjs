@@ -29,11 +29,11 @@ function server({between=()=>{},down=false}={}) {
    if((state.row?.revision??0)!==was) return {data:null,error:null};
    state.row={tiles:[...tiles],hidden:[...hidden],revision:was+1}; state.writes++; return {data:was+1,error:null};
   }});
- const as=(role,headers={})=>async(change,at=company)=>{
+ const as=(role,headers={})=>async(change,at=company,person=role)=>{
   const {NextRequest}=require('next/server');
   const route=load({'@/lib/supabase':{supabase:async()=>db(role)},
    '@/lib/route-permissions.mjs':{routeAllowed:async(_,asked,method)=>roleAtLeast(role,routePermissions[asked][method])}});
-  const answer=await route.POST(new NextRequest('http://app.test/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify({company:at,change})}));
+  const answer=await route.POST(new NextRequest('http://app.test/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify({company:at,person,change})}));
   return {status:answer.status,...await answer.json()};
  };
  return {state,as};
@@ -56,6 +56,12 @@ test('a Contributor, a Viewer, a stranger and a signed-out request change nothin
  for(const role of ['contributor','viewer','nobody']) assert.deepEqual(await as(role)(change),{status:403,error:'numbersNotAllowed'},role);
  assert.equal((await as(null)(change)).status,401);
  assert.equal((await as('owner',{Origin:'https://elsewhere.test','Sec-Fetch-Site':'cross-site'})(change)).status,403);
+ assert.equal(state.row,null);
+});
+
+test('a page drawn for one person changes nothing once another has signed in',async()=>{
+ const {as,state}=server();
+ assert.deepEqual(await as('manager')({tile:'spend',shown:false},company,'owner'),{status:409,error:'readerChanged'});
  assert.equal(state.row,null);
 });
 

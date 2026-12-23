@@ -5,6 +5,7 @@ import { SpendTile } from '@/app/c/[slug]/numbers/spend';
 import { useAppRead } from '@/app/c/[slug]/numbers/app-read';
 import type { Period } from '@/lib/numbers.mjs';
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
+import { motionEnded } from '../settled';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -109,6 +110,8 @@ for (const width of [390, 1440]) test(`an Administrator picks the accounts that 
  await expect.element(box).not.toBeChecked();
  await expect.element(dialog.getByRole('checkbox', { name: /Old/ })).toBeDisabled();
  await expect.element(dialog.getByText('Can’t be read: The account is closed.')).toBeVisible();
+ // Measured at rest: while the dialog rises into place a box reads a hair under its size (#4362).
+ await motionEnded(dialog.element(), 'the ad accounts dialog');
  const row = document.querySelector('.ad-row')!.getBoundingClientRect(), frame = document.querySelector('dialog')!.getBoundingClientRect();
  expect(row.height).toBeGreaterThanOrEqual(44);
  expect(row.right).toBeLessThanOrEqual(frame.right);
