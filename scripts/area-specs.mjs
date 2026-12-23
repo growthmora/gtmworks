@@ -21,6 +21,7 @@
 //                                        reads git diff --name-only -z on stdin, and the `specs` stage's list (NUL-separated,
 //                                        from scripts/pr-specs.sh) from the file <repeated>; without one, nothing is left
 //                                        out for it. Writes `area-specs-run=true|false`,
+//                                        `area-specs-shards=[1,…]` (one for each runner of the job's matrix),
 //                                        `area-specs=<spec files>` (space separated) and `area-specs-left=<spec files>` to
 //                                        GITHUB_OUTPUT (stdout without it), and says which specs it left to the full suite.
 //                                        A run that never plans (the queue, main, an edit) has no output: `false` to `check`.
@@ -496,12 +497,16 @@ export const NO_BROWSER_SPECS = [
   'lib/zip-stored.mjs',
 ];
 
-/** The minutes of tests the stage plans for (#3536): `area-specs` in ci.yml stops at 45, its setup (the images, four lanes,
- * the build) takes about 8, and a file's measured time varies by half between runs (scripts/ci-repeat.mjs), so 20 planned
- * minutes on four lanes stay inside it at half again plus the setup. Specs past it are left to `Full suite after merge`. */
+/** The minutes of tests the stage plans for (#3536), on one runner's four lanes. Specs past it are left to `Full suite after
+ * merge`. */
 export const BUDGET_SECONDS = 20 * 60;
-/** The browser test lanes the job runs (its GTMWORKS_TEST_LANES). */
+/** The browser test lanes a runner of the job has (its GTMWORKS_TEST_LANES). */
 export const LANES = 4;
+/** The minutes of tests one runner of the stage is given (#4182). On one runner alone the stage took 23.6 minutes at the
+ * median of 80 green pull request runs of 2026-12-21 and 22, and was the last to end on most of them: about 4 minutes of
+ * setup (the images, four lanes, the build), then all of its specs. So the specs are split over as many runners as give
+ * each about as long to test as it took to set up, four at most (the budget above): fewer specs take fewer runners. */
+export const RUNNER_SECONDS = 5 * 60;
 
 /** Every area of the app, from its folders: the ones the map names and every folder under `app/c/[slug]/` and `app/api/`
  * that is not a route group, a slot or a dynamic segment. */
@@ -568,7 +573,7 @@ export function specsOf(area, specs) {
  * change touches (the app's folders and the ones its paths name, a deleted folder's included) but the `repeated` ones,
  * which the `specs` stage runs ten times; when they plan past `budget` seconds on `lanes` lanes, `run` is the
  * first shard of the fewest shards whose first one fits (scripts/browser-shards.mjs's split by measured time) and `left`
- * the specs the full suite runs after the merge.
+ * the specs the full suite runs after the merge. `runners` is how many runners share `run`, one for each RUNNER_SECONDS of it.
  */
 export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = browserSpecs(), times = shardTimes(), budget = BUDGET_SECONDS, lanes = LANES } = {}) {
   const skip = new Set(repeated);
@@ -583,7 +588,8 @@ export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = 
   let run = all;
   for (let count = 2; planned(run) > budget && count <= all.length; count += 1) run = shardFiles(all, times, count, lanes)[0];
   const kept = new Set(run);
-  return { run: run.map(spec => `tests/${spec}`), left: all.filter(spec => !kept.has(spec)).map(spec => `tests/${spec}`) };
+  const runners = Math.min(Math.ceil(planned(run) / RUNNER_SECONDS), run.length);
+  return { runners, run: run.map(spec => `tests/${spec}`), left: all.filter(spec => !kept.has(spec)).map(spec => `tests/${spec}`) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -594,10 +600,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const list = text => text.replace(/\0$/, '').split('\0').filter(Boolean);
   const paths = list(readFileSync(0, 'utf8'));
   const repeated = process.argv[3] ? list(readFileSync(process.argv[3], 'utf8')) : [];
-  const { run, left } = selectSpecs(paths, { repeated });
-  console.log(run.length ? `The areas this change touches run ${run.length} browser spec file(s) once: ${run.join(' ')}` : 'This change touches no app area with browser specs.');
+  const { run, left, runners } = selectSpecs(paths, { repeated });
+  console.log(run.length ? `The areas this change touches run ${run.length} browser spec file(s) once, on ${runners} runner(s): ${run.join(' ')}` : 'This change touches no app area with browser specs.');
   if (left.length) console.log(`Past the stage's ${BUDGET_SECONDS / 60} minutes, left to Full suite after merge: ${left.join(' ')}`);
-  const lines = `area-specs-run=${run.length > 0}\narea-specs=${run.join(' ')}\narea-specs-left=${left.join(' ')}\n`;
+  const lines = `area-specs-run=${run.length > 0}\narea-specs-shards=${JSON.stringify(Array.from({ length: runners }, (_, n) => n + 1))}\narea-specs=${run.join(' ')}\narea-specs-left=${left.join(' ')}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines);
   else process.stdout.write(lines);
 }
