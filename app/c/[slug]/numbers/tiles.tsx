@@ -35,7 +35,7 @@ export function AppNumbers({company,period,owner,noApp,tiles=numbersTiles}:{comp
  };
  return <><span className="sr-only" role="status">{states.length?'':t('numbersReading')}</span>
   <FigureRow period={period}>{tileWidths([...tiles]).map(({tile,span,alone})=><div key={tile} data-tile={tile} style={{'--span':span} as CSSProperties}
-   className={`tile${isFigure(tile)?'':' tile--panel'}${alone?' tile--alone':''}`}>{drawn(tile)}</div>)}</FigureRow></>;
+   className={`tile${isFigure(tile)?'':' tile--row'}${alone?' tile--alone':''}`}>{drawn(tile)}</div>)}</FigureRow></>;
 }
 
 /** The line above the tiles; it stands while they load too. */

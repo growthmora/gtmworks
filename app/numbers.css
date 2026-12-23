@@ -16,9 +16,9 @@
 .gw .numbers-page .kpis > * { grid-column: span var(--span, 3); }
 .gw .numbers-page .tile { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .gw .numbers-page .tile:empty { display: none; }
-.gw .numbers-page .tile--panel { margin-block: calc(var(--s4) - var(--s3)); }
-.gw .numbers-page .tile--panel + .tile--panel, .gw .numbers-page .tile--panel:nth-child(1 of :not(:empty)) { margin-top: 0; }
-.gw .numbers-page .tile--panel:nth-last-child(1 of :not(:empty)) { margin-bottom: 0; }
+.gw .numbers-page .tile--row { margin-block: calc(var(--s4) - var(--s3)); }
+.gw .numbers-page .tile--row + .tile--row, .gw .numbers-page .tile--row:nth-child(1 of :not(:empty)) { margin-top: 0; }
+.gw .numbers-page .tile--row:nth-last-child(1 of :not(:empty)) { margin-bottom: 0; }
 /* The line above the tiles, and the way to lay them out. */
 .gw .numbers-page .tiles-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); max-width: 1240px; padding: var(--s6) var(--s8) var(--s4); }
 .gw .numbers-page .tiles-head .page-sub { padding: 0; }
