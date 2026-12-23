@@ -1115,6 +1115,8 @@ test('an Add for several Agents goes on past a failing one and says what happene
   // #2696: the outcome is focused, so it is where the person looks.
   await expect.poll(() => document.activeElement?.id).toBe('own-results');
   expect(screen.getByRole('alert').elements()).toHaveLength(0);
+  // The page is drawn again once the Apps are read, after the outcome shows (#4361): the App opens after that.
+  await expect.poll(redrawn).toBe(1);
   await screen.getByRole('button', { name: 'Open my-crm' }).click();
   expect(asked()).toEqual([here(), ...moved('/c/rs-learning/settings?section=apps&app=my-crm')]);
 });
@@ -1133,7 +1135,8 @@ test('an Add whose Activity line was not written says added with its line missin
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered' + 'Its line in the Activity log wasn’t written. Press Write the line to write it for Lead. Write the line');
-  expect(redrawn(), 'the Apps are read again').toBe(1);
+  // The page is drawn again once the Apps are read, after the outcome shows (#4361).
+  await expect.poll(redrawn, { message: 'the Apps are read again' }).toBe(1);
   expect(asked(), 'the App\'s page does not open over the outcome').toEqual([here()]);
   expect(toast).not.toHaveBeenCalled();
   await screen.getByRole('button', { name: 'Add' }).click();
