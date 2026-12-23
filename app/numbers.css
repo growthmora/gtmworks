@@ -27,11 +27,13 @@
 .gw .numbers-page .kpi__unit--pre { margin-inline-start: 0; margin-inline-end: 4px; }
 .gw .numbers-page .kpi__delta { display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 /* The spend's own tile (#4198): its lines wrap, and what a person may do stands under them. */
-.gw .numbers-page .kpi[data-figure="spend"] { align-content: start; }
+.gw .numbers-page .kpi { align-content: start; }
+/* A reader who is shown no figures has no line above the panels either: they keep their distance from the bar. */
+.gw .numbers-page .dash:not(:has(.page-sub)) .dash__inner { padding-top: var(--s6); }
 .gw .numbers-page .kpi[data-figure="spend"] .kpi__val--none { min-height: 1.25em; }
 .gw .numbers-page .kpi__act { justify-self: start; margin-top: var(--s1); }
 .gw .numbers-page .kpi__acts { display: flex; flex-wrap: wrap; gap: 4px var(--s3); }
-.gw .numbers-page .kpi__acts .link-btn { position: relative; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw .numbers-page .kpi__acts .link-btn { position: relative; padding-inline: 0; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
 .gw.ad-dlg .ad-note { margin: 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw.ad-dlg .ad-list { list-style: none; margin: 0; padding: 0; display: grid; max-height: 50vh; overflow-y: auto; }
 .gw.ad-dlg .ad-row { display: flex; align-items: flex-start; gap: var(--s3); min-height: 44px; padding: 8px 4px; cursor: pointer; }
