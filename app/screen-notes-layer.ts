@@ -27,7 +27,7 @@ type Draft = {
  unavailable: boolean; micChecked: boolean; savedEdited: boolean;
 };
 type Drag = { x: number; y: number; moved: boolean; rect: Rect | null };
-type View = { win: Window; frame: HTMLIFrameElement | null; parent: View | null; observer: MutationObserver | null; doc: Document | null };
+type View = { win: Window; frame: HTMLIFrameElement | null; parent: View | null; observer: MutationObserver | null; doc: Document | null; listening: AbortController | null };
 
 const words: Record<string, string> = messages;
 const say = (key: string, ...values: string[]) => (words[key] ?? key).replace(/\{(\d)\}/g, (_, at: string) => values[Number(at)] ?? '');
@@ -157,6 +157,11 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const shellMenu = (event: Event) => event.target instanceof Element && !!event.target.closest('.mobile-menu');
  const attachView = (view: View) => {
   const win = view.win;
+  // A frame's window keeps its name but not its listeners when another page opens in it: they are the page's own, and are
+  // taken off and put on again with each page (#4145).
+  view.listening?.abort();
+  view.listening = new AbortController();
+  const own = AbortSignal.any([signal, view.listening.signal]);
   const inView = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-layer');
   const isShield = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-shield');
   const block = (event: Event) => {
@@ -241,15 +246,19 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   };
   const keys = (event: KeyboardEvent) => onKey(event, view);
 
-  win.addEventListener('pointermove', move, { capture: true, signal });
-  win.addEventListener('pointerdown', down, { capture: true, signal });
-  win.addEventListener('pointerup', up, { capture: true, signal });
+  win.addEventListener('pointermove', move, { capture: true, signal: own });
+  win.addEventListener('pointerdown', down, { capture: true, signal: own });
+  win.addEventListener('pointerup', up, { capture: true, signal: own });
   for (const type of ['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchmove', 'touchend', 'dragstart']) {
-   win.addEventListener(type, blockOther, { capture: true, passive: false, signal });
+   win.addEventListener(type, blockOther, { capture: true, passive: false, signal: own });
   }
-  win.addEventListener('keydown', keys, { capture: true, signal });
+  win.addEventListener('keydown', keys, { capture: true, signal: own });
+  const { frame, doc } = view;
+  if (!frame || !doc) return;
+  win.addEventListener('pagehide', () => follow(frame, doc), { signal: own });
+  if (doc.URL === 'about:blank' && frame.src) follow(frame, doc);
  };
- const topView: View = { win: window, frame: null, parent: null, observer: null, doc: document };
+ const topView: View = { win: window, frame: null, parent: null, observer: null, doc: document, listening: null };
  const addView = (win: Window, frame: HTMLIFrameElement | null, parent: View, doc: Document) => {
   const watch = (viewDoc: Document) => {
    const observer = new MutationObserver(list => {
@@ -264,31 +273,44 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   };
   const existing = views.get(win);
   if (existing) {
+   const moved = existing.doc !== doc;
    existing.parent = parent; existing.frame = frame; existing.doc = doc;
    existing.observer?.disconnect();
    existing.observer = watch(doc);
+   if (moved) attachView(existing);
    return existing;
   }
-  const view: View = { win, frame, parent, observer: null, doc };
+  const view: View = { win, frame, parent, observer: null, doc, listening: null };
   views.set(win, view);
   view.observer = watch(doc);
   attachView(view);
   return view;
  };
  const frameLoads = new WeakSet<HTMLIFrameElement>();
+ // The page that opens next in a frame is listened to as soon as it is there, and not only once all of it has loaded.
+ const follow = (frame: HTMLIFrameElement, was: Document, tries = 100) => {
+  if (signal.aborted || !frame.isConnected || !tries) return;
+  let now: Document | null = null;
+  try { now = frame.contentDocument; } catch { /* another site's page: its load draws the shield */ }
+  if (now !== was) scheduleSync(); else window.setTimeout(() => follow(frame, was, tries - 1), 50);
+ };
  const collectFrames = (rootDoc: Document = document, parent: View = topView) => {
   let frames: HTMLIFrameElement[] = [];
   try { frames = [...rootDoc.querySelectorAll('iframe')]; } catch { return; }
   for (const frame of frames) {
    let doc: Document | null = null;
    try { doc = frame.contentDocument; } catch { doc = null; }
+   if (!frameLoads.has(frame)) {
+    frameLoads.add(frame);
+    frame.addEventListener('load', () => { scheduleSync(); }, { signal });
+   }
    if (doc && doc.documentElement) {
+    shieldsByFrame.get(frame)?.remove(); shieldsByFrame.delete(frame);
     const child = addView(frame.contentWindow || window, frame, parent, doc);
-    if (!frameLoads.has(frame)) {
-     frameLoads.add(frame);
-     frame.addEventListener('load', () => { scheduleSync(); }, { signal });
-    }
     collectFrames(doc, child);
+   } else if (doc) {
+    // A page that has begun to open and holds nothing yet is no other site's: it is looked at again in a moment.
+    window.setTimeout(scheduleSync, 50);
    } else {
     if (!shieldsByFrame.has(frame)) {
      const shield = document.createElement('div'); shield.className = 'sn-shield'; shield.dataset.frame = '1'; shields.append(shield); shieldsByFrame.set(frame, shield);
