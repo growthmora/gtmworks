@@ -26,7 +26,7 @@ const sheetStateOf=(held:AppItem[]|null|undefined,agent:string,key:string):AppSt
  held?.find(item=>item.key===key)?.agents.find(one=>one.id===agent)?.state;
 type State=AgentToolItem['state']|'connecting';
 
-export function ConnectedTools({company,agent,name,owner,tools:given,tests=true,slug,canOpen=false}:{company:string,agent:string,name:string,owner:boolean,tools?:AgentToolItem[]|null,tests?:boolean,slug?:string,canOpen?:boolean}) {
+export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,canOpen=false}:{company:string,agent:string,owner:boolean,tools?:AgentToolItem[]|null,tests?:boolean,slug?:string,canOpen?:boolean}) {
  const {t}=useI18n(); const openSheet=useAppsSheet(); const reader=useAppsReader(company);
  const [managing,setManaging]=useState(false); const [states,setStates]=useState<Record<string,State>>({}); const [error,setError]=useState('');
  const manage=useRef<HTMLButtonElement>(null);

@@ -1,7 +1,6 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import type { WebSocketRoute } from '@playwright/test';
 import WebSocket from 'ws';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -14,8 +13,6 @@ import { framesDrawn, pageRequests } from './page-quiet';
 // keyboard back to the card. A refused start says why in one line and stays asleep. A Viewer watches but never wakes; a
 // Member the Agent is hidden from finds nothing; a wake is one row of the Company log. No page and no answer names the
 // Engine or its address, and every picture comes from gtmworks's own address.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
 const ads=randomUUID(); const adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -30,7 +27,7 @@ test.beforeAll(async({},testInfo)=>{
  for(const name of [adsProfile,seoProfile]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // A start takes a moment on the Engine, as the desktop comes up.
  fake.settings.screenStartDelay=1200;
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}'),('${seo}','${company}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${company}','Ads',false,'${adsProfile}'),
     ('${seo}','${company}','Seo',false,'${seoProfile}');
@@ -77,7 +74,7 @@ test('the Owner wakes an Agent\'s Screen from its card, watches it refresh in th
  await expect(card.locator('img.scr__shot')).toBeVisible();
  expect(fake.settings.screenCalls.filter(call=>call.method==='display.start').map(call=>call.params.profile)).toEqual([adsProfile]);
  // The wake is one row of the Company log, with the person and the Agent.
- const woke=rows(`select actor_id,details->>'agent_name' as agent from public.company_log where agent_id='${ads}' and action='agent_screen_woken'`);
+ const woke=await laneRowsAsync(`select actor_id,details->>'agent_name' as agent from public.company_log where agent_id='${ads}' and action='agent_screen_woken'`);
  expect(woke).toEqual([{actor_id:'20000000-0000-0000-0000-000000000001',agent:'Ads'}]);
 
  // The card's picture refreshes without a reload: a later grab replaces the first.
@@ -137,7 +134,7 @@ test('a Screen that falls asleep while watched is woken from the view\'s asleep 
  await expect(view.getByRole('button',{name:'Close the screen'})).toBeFocused();
  await expect(card.locator('.scr-st')).toHaveText('Awake');
  await expect(page.locator('.toast')).toContainText('Ads’s screen is awake');
- expect(rows(`select count(*)::int as n from public.company_log where agent_id='${ads}' and action='agent_screen_woken'`)[0].n).toBe(2);
+ expect((await laneRowsAsync(`select count(*)::int as n from public.company_log where agent_id='${ads}' and action='agent_screen_woken'`))[0].n).toBe(2);
 });
 
 test('a start that is refused says why in one line and the Screen stays asleep',async({page})=>{
@@ -154,7 +151,7 @@ test('a start that is refused says why in one line and the Screen stays asleep',
  await expect(card.locator('.scr-err')).toHaveText('The work sandbox lacks what the screen needs. Ask the install owner to update gtmworks.');
  await expect(card.locator('.scr-st')).toHaveText('Asleep');
  expect(fake.settings.screenCalls.filter(call=>call.method==='display.start'&&call.params.profile===seoProfile)).toEqual([]);
- expect(rows(`select count(*)::int as n from public.company_log where agent_id='${seo}' and action='agent_screen_woken'`)[0].n).toBe(0);
+ expect((await laneRowsAsync(`select count(*)::int as n from public.company_log where agent_id='${seo}' and action='agent_screen_woken'`))[0].n).toBe(0);
 });
 
 test('a Viewer watches a Screen but cannot wake it, and the server refuses a Viewer\'s wake',async({page})=>{
@@ -187,12 +184,12 @@ test('the server answers the Screen per Role, and finds nothing of an Agent hidd
  // A Contributor who sees it wakes it; one already awake is woken again with nothing more logged.
  await page.context().clearCookies();
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
- const before=rows(`select count(*)::int as n from public.company_log where agent_id='${ads}' and action='agent_screen_woken'`)[0].n;
+ const before=(await laneRowsAsync(`select count(*)::int as n from public.company_log where agent_id='${ads}' and action='agent_screen_woken'`))[0].n;
  const woken=await page.request.post('/api/agent-screen',{data:{company,agent:ads}});
  expect([woken.status(),await woken.json()]).toEqual([200,{screen:'awake'}]);
  const again=await page.request.post('/api/agent-screen',{data:{company,agent:ads}});
  expect([again.status(),await again.json()]).toEqual([200,{screen:'awake'}]);
- expect(rows(`select count(*)::int as n from public.company_log where agent_id='${ads}' and action='agent_screen_woken'`)[0].n).toBe(Number(before)+1);
+ expect((await laneRowsAsync(`select count(*)::int as n from public.company_log where agent_id='${ads}' and action='agent_screen_woken'`))[0].n).toBe(Number(before)+1);
  // A person controls it: the state says so, and there is no picture.
  fake.settings.screens.set(adsProfile,{running:true,holder:'human'});
  expect(await (await page.request.get(`/api/agent-screen?company=${company}&agent=${ads}`)).json()).toEqual({screen:{state:'awake',control:'person',refusal:null}});
@@ -218,7 +215,7 @@ async function stream(page:Page,{agent=ads,origin}:{agent?:string,origin?:string
 // The fake Engine's open sockets: each viewer of a Screen holds one, closed when gtmworks is done with that viewer.
 const engineSockets=()=>fake.settings.chat.sockets.size;
 const released=()=>fake.settings.screenCalls.filter(call=>call.method==='display.lease.release'&&call.params.profile===adsProfile).length;
-const controlRows=(action:string)=>rows(`select actor_id from public.company_log where agent_id='${ads}' and action='${action}' order by created_at,source_id`).map(row=>row.actor_id);
+const controlRows=async(action:string)=>(await laneRowsAsync(`select actor_id from public.company_log where agent_id='${ads}' and action='${action}' order by created_at,source_id`)).map(row=>row.actor_id);
 const owner='20000000-0000-0000-0000-000000000001';
 
 test('a Member takes control of the Screen for this session, works it with their own mouse and keyboard, and every way out gives it back',async({page})=>{
@@ -258,7 +255,7 @@ test('a Member takes control of the Screen for this session, works it with their
  await page.keyboard.press('b');
  await expect.poll(()=>fake.settings.screenInputs.map(input=>input.kind)).toEqual(expect.arrayContaining(['pointer','key']));
  expect(fake.settings.screenInputs.every(input=>input.profile===adsProfile)).toBe(true);
- expect(controlRows('agent_screen_taken')).toEqual([owner]);
+ expect(await controlRows('agent_screen_taken')).toEqual([owner]);
 
  // Done gives it back: Watching only, the reference's toast, and the Engine's lease back with the Agent.
  await done.click();
@@ -267,7 +264,7 @@ test('a Member takes control of the Screen for this session, works it with their
  await expect(take).toBeFocused();
  expect(fake.settings.screens.get(adsProfile)?.holder).toBe('agent');
  expect(released()).toBe(1);
- expect(controlRows('agent_screen_given_back')).toEqual([owner]);
+ expect(await controlRows('agent_screen_given_back')).toEqual([owner]);
 
  // Closing the view in control gives it back, with the reference's toast.
  await take.click(); await allow.click();
@@ -295,8 +292,8 @@ test('a Member takes control of the Screen for this session, works it with their
  lost.socket.terminate();
  await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('agent');
  await expect.poll(released).toBe(4);
- await expect.poll(()=>controlRows('agent_screen_given_back').length).toBe(4);
- expect(controlRows('agent_screen_taken')).toEqual([owner,owner,owner,owner]);
+ await expect.poll(async()=>(await controlRows('agent_screen_given_back')).length).toBe(4);
+ expect(await controlRows('agent_screen_taken')).toEqual([owner,owner,owner,owner]);
  // Nothing of it went to the Engine from the browser, and the stream is gtmworks's own.
  await expect.poll(()=>fake.settings.screenStreams).toBe(0);
 });
@@ -318,7 +315,7 @@ test('a page that loses its connection while in control has it again on reconnec
   socket.onClose(()=>{}); server.onClose(()=>{});
   sockets.push({page:socket,server,heard});
  });
- const taken=controlRows('agent_screen_taken').length, given=controlRows('agent_screen_given_back').length;
+ const taken=(await controlRows('agent_screen_taken')).length, given=(await controlRows('agent_screen_given_back')).length;
  const {card}=await openScreen(page,'omar@example.com');
  await card.getByRole('button',{name:'Watch',exact:true}).click();
  const view=page.getByRole('dialog',{name:'Ads’s screen'});
@@ -344,15 +341,15 @@ test('a page that loses its connection while in control has it again on reconnec
  await expect(done).toBeVisible();
  expect(fake.settings.screens.get(adsProfile)?.holder).toBe('human');
  await expect(page.locator('.toast').filter({hasText:'Control went back'})).toHaveCount(0);
- expect(controlRows('agent_screen_taken').length).toBe(taken+1);
- expect(controlRows('agent_screen_given_back').length).toBe(given);
+ expect((await controlRows('agent_screen_taken')).length).toBe(taken+1);
+ expect((await controlRows('agent_screen_given_back')).length).toBe(given);
 
  // The server finds the socket dead and gives control back before the page reconnects: the page says so once its
  // next socket reads it. (A page that reconnects first is handed control again, as above.)
  const last=sockets.at(-1);
  await last?.server.close();
  await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('agent');
- await expect.poll(()=>controlRows('agent_screen_given_back').length).toBe(given+1);
+ await expect.poll(async()=>(await controlRows('agent_screen_given_back')).length).toBe(given+1);
  // The page has not reconnected yet: it learns the connection is gone only now.
  expect(sockets.at(-1)).toBe(last);
  await last?.page.close({code:1011,reason:'lost'});
@@ -416,7 +413,7 @@ test(`a view torn down while its page is regaining control says control went bac
 // control in it stay, so a page that then loses its connection still says control went back.
 test('a state read that fails while the view is open keeps the view and the control in it',async({page})=>{
  fake.settings.screens.set(adsProfile,{running:true}); fake.settings.screens.set(seoProfile,{});
- const taken=controlRows('agent_screen_taken').length, given=controlRows('agent_screen_given_back').length;
+ const taken=(await controlRows('agent_screen_taken')).length, given=(await controlRows('agent_screen_given_back')).length;
  const {card}=await openScreen(page,'omar@example.com');
  await card.getByRole('button',{name:'Watch',exact:true}).click();
  const view=page.getByRole('dialog',{name:'Ads’s screen'});
@@ -435,8 +432,8 @@ test('a state read that fails while the view is open keeps the view and the cont
  await expect(view.getByText('You have control').first()).toBeVisible();
  await expect(card.getByRole('heading',{level:3})).toHaveText('Agent’s screenAwake');
  expect(fake.settings.screens.get(adsProfile)?.holder).toBe('human');
- expect(controlRows('agent_screen_taken').length).toBe(taken+1);
- expect(controlRows('agent_screen_given_back').length).toBe(given);
+ expect((await controlRows('agent_screen_taken')).length).toBe(taken+1);
+ expect((await controlRows('agent_screen_given_back')).length).toBe(given);
  await page.unroute(stateRead);
 
  await done.click();
@@ -481,7 +478,7 @@ test('while one person holds the Screen, another sees Watching only with who has
   await expect(otherView.locator('.vw-mode')).toHaveText('Watching only');
   await expect(otherView.locator('.scr__live:not(.is-waiting) canvas')).toBeVisible();
   await expect(otherView.getByRole('button',{name:'Take control'})).toBeVisible();
-  expect(controlRows('agent_screen_taken').at(-1)).toBe(owner);
+  expect((await controlRows('agent_screen_taken')).at(-1)).toBe(owner);
  } finally { await second.close(); }
 });
 
