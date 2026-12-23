@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import { LIMIT, ROUNDS, componentStep, copiesOf, copyNames, nodeStep, repeat } from '../scripts/repeat-tests.mjs';
 
 // #4182: a node or component test ran once on the pull request that wrote it, so one that failed one run in ten was merged
@@ -22,9 +24,10 @@ test('component tests are repeated as copies side by side, each beside its file,
   assert.equal([node, componentStep(['tests/components/c.test.tsx'])].some(({ command }) => /retry|retries/.test(command)), false, 'no retry');
   // The busy processes run beside the tests and go with them, and the tests' own result is the step's.
   const busy = nodeStep([], 2).command.replace(/ nice -n 10 .*$/, ''), counted = ` pgrep -c -s 0 -f '^node -e for'`;
-  const beside = spawnSync('setsid', ['--wait', 'bash', '-c', `${busy} sleep 0.2;${counted}; echo $$; exit 3`], { encoding: 'utf8' });
-  assert.deepEqual([beside.status, beside.stdout.split('\n')[0]], [3, '2'], beside.stderr);
-  const gone = () => spawnSync('pgrep', ['-s', beside.stdout.split('\n')[1]]).status === 1;
+  const beside = spawn('bash', ['-c', `${busy} sleep 0.2;${counted}; exit 3`], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+  const [said, [status]] = await Promise.all([text(beside.stdout), once(beside, 'close')]);
+  assert.deepEqual([status, said.trim()], [3, '2']);
+  const gone = () => spawnSync('pgrep', ['-s', String(beside.pid)]).status === 1;
   for (const end = Date.now() + 10_000; !gone(); await new Promise(resolve => setTimeout(resolve, 5))) assert.ok(Date.now() < end, 'the busy processes are gone');
 });
 
