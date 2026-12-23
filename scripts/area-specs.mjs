@@ -387,6 +387,7 @@ export const NO_BROWSER_SPECS = [
   'lib/live-beat.mjs',
   'lib/live-runs.ts',
   'lib/live-steps.mjs',
+  'lib/look-sources.mjs',
   'lib/made-agents.mjs',
   'lib/media-tags.mjs',
   'lib/member-activity.mjs',
