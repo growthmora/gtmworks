@@ -548,12 +548,30 @@ test.describe('on a phone', () => {
   await page.touchscreen.tap(link.x, link.y);
   await expect(page.locator('.sn-box textarea')).toHaveValue('Half a note');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
+  const menu = await middle(page.locator('.mobile-menu'));
+  await page.touchscreen.tap(menu.x, menu.y);
+  await expect(page.locator('.sn-box textarea')).toHaveValue('Half a note');
+  await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
   await page.locator('.sn-box [data-sn="cancel"]').tap();
-  // Paused, the page is used as before: the same tap opens its menu.
-  await page.locator('.sn-bar [data-sn="pick"]').tap();
+  // Nor one beside the list, a sheet over the page.
+  await page.locator('.sn-bar [data-sn="list"]').tap();
+  await expect(page.locator('.sn-list .sn-item').first()).toBeVisible();
+  await page.touchscreen.tap(link.x, link.y);
+  await expect(page.locator('.sn-list .sn-item').first()).toBeVisible();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await page.locator('.sn-list [data-sn="closelist"]').tap();
+  // Paused, the page is used as before, and the notes go on to the next page, where Back closes them and stays.
   await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Paused');
-  await page.locator('#tab-more').tap();
-  await expect(page.locator('.shell-tabbar [role="menu"]')).toBeVisible();
+  await page.locator('.shell-tabbar').getByRole('link', { name: 'Inbox' }).tap();
+  await expect(page).not.toHaveURL(here);
+  await expect(page.locator('.page-title, .m-title').first()).toContainText('Inbox');
+  const there = page.url();
+  await expect(page.locator('.sn-bar')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.sn-bar')).toBeHidden();
+  expect(page.url()).toBe(there);
+  await page.goBack();
+  await expect(page).toHaveURL(here);
  });
  test('a tap inside the Plan board picks the card under the finger and does not open it', async ({ page }) => {
   test.setTimeout(120000);
@@ -563,7 +581,7 @@ test.describe('on a phone', () => {
    insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values (gen_random_uuid(),'${company}','${board}','${list}','Point at this card',1,1,'20000000-0000-0000-0000-000000000001');`);
   await signIn(page, 'omar@example.com', `/c/rs-learning/plan/b/${board}`);
   await layerShown(page);
-  const inner = page.frameLocator('iframe');
+  const inner = page.frameLocator('iframe[name="gw-plan"]');
   const card = inner.locator('.card', { hasText: 'Point at this card' }).locator('.card-name');
   await expect(card).toBeVisible();
   await start(page);

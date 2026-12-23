@@ -279,7 +279,7 @@ test('on a phone the drawer and the dock are one overlay: opening one closes the
 });
 
 // Screen notes are in the same one state, but hide nothing (#4399): the page is what the person points at, so it stays
-// live and scrolls, and only an overlay that hides it makes it inert.
+// live, and only an overlay that hides it makes it inert.
 test('on a phone Screen notes close the drawer or the dock and leave the page, its top bar and its tab bar live', async () => {
  route.pathname = '/c/rs-learning/home'; await page.viewport(390, 844);
  const screen = await render(<Frame sidebar={<nav aria-label="Navigation"/>} tabbar={<nav className="shell-tabbar" aria-label="Places"/>}
