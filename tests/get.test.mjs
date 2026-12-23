@@ -3436,7 +3436,7 @@ test('gtmworks update-button and auto-update write the switch, gtmworks status s
  const on=m.gtmworks(['auto-update','on']);
  ok(on);
  assert.match(on.stdout,/^Automatic updates are on:/m);
- assert.match(on.stdout,/once an hour has passed with no one using gtmworks and no Agent working; while it stays quiet, each newer version goes in the minute it is out\. An update that finds no quiet hour for 24 hours runs at 04:00, once no Agent is working\.$/m);
+ assert.match(on.stdout,/once an hour has passed with no one using gtmworks and no Agent working; while it stays quiet, each newer version goes in the minute it is out\. An update that finds no quiet hour for 24 hours runs at 04:00, once no Agent is working\. On the main channel a working Agent holds only its own Company's Agents, which take the version by themselves once they have finished\.$/m);
  assert.equal(m.row(),'button=f auto=t state=idle used=');
  assert.match(m.gtmworks(['status']).stdout,/^Update now button: off\. Automatic updates: on\.$/m);
  ok(m.gtmworks(['update-button','on'])); ok(m.gtmworks(['auto-update','off']));
