@@ -1,6 +1,6 @@
 #!/bin/sh
 # The probe of #4204: prints docs/engine-probes/routine-look.md's answers again on a throwaway Engine of the pinned image
-# with this release's managed configuration and gtmworks's plugin, then removes it. About six minutes: it waits for the
+# with this release's managed configuration and gtmworks's plugin, then removes it. About twelve minutes: it waits for the
 # Engine's own scheduler, which ticks once a minute.
 #
 #   sh docs/engine-probes/routine-look/run.sh
