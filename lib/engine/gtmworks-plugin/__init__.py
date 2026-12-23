@@ -93,7 +93,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, app_sign_ins, apps, auto_load, board, connections, generated, image_fallback, marks, plan, prompts, removals, routine_looks, routines, sales, saves, servers, surface, teamchat, webhooks, work_faults, zips
+from . import acts, ad_spend, app_box, app_sign_ins, apps, auto_load, board, connections, generated, image_fallback, marks, plan, prompts, removals, routine_looks, routines, sales, saves, servers, surface, teamchat, webhooks, work_faults, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1231,17 +1231,14 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     if tool_name != HANDLED_TOOL:
         return None
     try:
-        refused = connections.refusal(args, _home())
+        box = app_box.opened(args, _home(), session_id=str(session_id or ""), tool_call_id=str(kwargs.get("tool_call_id") or ""))
+        refused = box.get("message") if box else connections.refusal(args, _home())
     except Exception:  # noqa: BLE001 - a call that cannot be read is refused: the Engine goes on after a hook's fault
-        refused = connections.NOT_HERE
-    if refused:
-        return {"action": "block", "message": refused}
-    try:
-        if marks.allows(marks.read(str(session_id or "")), "connections"):
-            return None
-    except Exception:  # noqa: BLE001 - a mark that cannot be read is no Owner mark: the Engine goes on after a hook's fault
-        pass
-    return {"action": "block", "message": connections.NOT_OWNER}
+        app_box.logger.warning("gtmworks: a connection box was not opened", exc_info=True)
+        box, refused = None, connections.NOT_HERE
+    if refused or not box:
+        return {"action": "block", "message": refused or connections.NOT_HERE}
+    return {"action": "modify", "args": box["args"]}
 
 
 def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwargs) -> None:
@@ -1250,6 +1247,7 @@ def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwarg
     skill_manage and memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile
     for the Activity log (#1568, saves.py)."""
     if tool_name == HANDLED_TOOL:
+        app_box.ended(str(session_id or ""), str(kwargs.get("tool_call_id") or ""))
         connections.keep(_home())
     elif tool_name in saves.TOOLS:
         try:
@@ -1271,7 +1269,7 @@ def _transform_tool_result(tool_name="", result=None, **kwargs):
     if tool_name != HANDLED_TOOL:
         return None
     try:
-        return connections.with_links(result, _home())
+        return app_box.told(result)
     except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
         return None
 
