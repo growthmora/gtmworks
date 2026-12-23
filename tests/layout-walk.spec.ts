@@ -45,10 +45,8 @@ test.beforeAll(async({},testInfo)=>{
  await new Promise<void>(resolve=>library.listen(8645,photosHostOf(),()=>resolve()));
  // The Company's main Agent, whose Team chat the app opens on and Lead's dock shows.
  fake=await laneHermes();
- // Its quick commands alias (#3707 closing slice), and one incoming webhook, on the profiles the Tool and Settings tabs
- // read: the walk measures the rows and, for an Administrator, the forms.
+ // Its quick commands alias (#3707 closing slice): the walk measures the rows and, for an Administrator, the forms.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{quick_commands:{weekly:{type:'alias',target:'/goal Write the weekly report'}}},credentials:{}});
- giveWebhook(fake.settings,profile,'weekly-lead-from-the-website-form',{events:['form.submitted','lead.created'],prompt:'A new lead arrived: add it to Triage and tell the account manager in the team chat.'});
  // Usage's Insights (#3707 closing slice): one session with tokens and the Engine's ranked tools and Skills.
  fake.settings.sessions.set('walk-usage',{profile,messages:[{role:'assistant',tool_calls:[
   {function:{name:'web_search',arguments:'{"query":"weekly report"}'}},
@@ -116,6 +114,8 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.envRows=[...fake.settings.envRows,{env:'TAVILY_API_KEY',provider:'',label:'',primary:false,password:true,category:'tool',
   description:'Tavily API key for AI-native web search and extract (optional — keyless works when Tavily is selected)',url:'https://app.tavily.com/home',tools:['web_search','web_extract']}];
  fake.settings.learnedSkills.set(scoutProfile,new Set(['weekly-report-for-the-board-and-the-team']));
+ // One incoming webhook, on the Agent whose Tools tab the walk opens (#4203).
+ giveWebhook(fake.settings,scoutProfile,'weekly-lead-from-the-website-form',{events:['form.submitted','lead.created'],prompt:'A new lead arrived: add it to Triage and tell the account manager in the team chat.'});
  fake.settings.memory.set(scoutProfile,{memory:['Drafts go to Mona by 4 PM, and the board pack goes out on the last Thursday of the month.'],profile:['Karim prefers short replies.']});
  fake.settings.learnedAt.set(`${scoutProfile}:memory:memory:0`,Date.UTC(2026,11,1,9)/1000);
  // Its Routines (#3707, the Routines slice): one with every run option set, the longest words each may hold, and one it
