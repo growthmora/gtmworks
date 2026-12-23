@@ -152,20 +152,35 @@ function LinkCardBody({url,host}:{url:string,host:string}) {
 }
 const address=(url:string)=>url.replace(/^https?:\/\//i,'').replace(/\/$/,'');
 
-// A video or a link from another site. Before its person agrees, nothing loads from there: the card says where it comes
-// from, keeps the content's shape, and has Load, with "Open link" as the other way. Agreeing is kept for that site in
-// their browser, so its other embeds load at once, now and when they come back.
+// A link nobody loaded yet: one quiet row, its address, "Load preview" and "Open link" (#4398 changed it: the approved
+// design's box, still in design-reference-conversation/, took a third of a phone for one title and one line). What a yes
+// means is the button's tooltip and description. Nothing is asked of the site, by the browser or the server, before it.
+function LinkRow({url,host,onLoad,c}:{url:string,host:string,onLoad:()=>void,c:Text}) {
+ return <section className="tcard" aria-label={address(url)} data-card="embed-link">
+  <div className="linkrow"><ShellIcon name="link"/><bdi className="linkrow__at" dir="ltr" title={url}>{address(url)}</bdi>
+   <button type="button" className="tcard__btn" aria-label={c('embedLoadLinkFrom',host)} title={c('embedLoadLinkNote',host)} onClick={onLoad}>{c('embedLoadLink')}</button>
+   <a className="tcard__link" href={url} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer" aria-label={c('embedOpenLinkAt',host)}><ShellIcon name="external"/><span>{c('embedOpenLink')}</span></a></div>
+ </section>;
+}
+
+// A video or a link from another site. Before its person agrees, nothing loads from there: a video's card says where it
+// comes from, keeps the content's shape, and has Load, with "Open link" as the other way; a link is one row (LinkRow).
+// Agreeing is kept for that site in their browser, so its other embeds load at once, now and when they come back.
 function EmbedCard({card,c}:{card:Extract<Card,{kind:'embed'}>,c:Text}) {
  const [agreed,agree]=useSiteConsent(card.host);
+ const opens=useRef<HTMLAnchorElement>(null); const asked=useRef(false);
+ // The button a keyboard pressed is gone once the preview takes the row's place: the focus goes on to the same link.
+ useEffect(()=>{ if(agreed&&asked.current) { asked.current=false; opens.current?.focus({preventScroll:true}); } },[agreed]);
  const video=card.type==='video';
+ if(!video&&!agreed) return <LinkRow url={card.url} host={card.host} onLoad={()=>{ asked.current=true; agree(); }} c={c}/>;
  const host=<b><bdi>{card.host}</bdi></b>;
- const title=video?(agreed?c('embedVideoTitle'):c('embedVideoFrom',card.host)):agreed?c('embedLinkTitle'):address(card.url);
- const open=<a className="tcard__link" href={card.url} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer"><ShellIcon name="external"/><span>{c('embedOpenLink')}</span></a>;
+ const title=video?(agreed?c('embedVideoTitle'):c('embedVideoFrom',card.host)):c('embedLinkTitle');
+ const open=<a ref={opens} className="tcard__link" href={card.url} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer"><ShellIcon name="external"/><span>{c('embedOpenLink')}</span></a>;
  return <Frame icon={video?'video':'link'} title={<bdi>{title}</bdi>} meta={agreed?<bdi>{c('embedLoadedFrom',card.host)}</bdi>:c('embedNotLoaded')} end={open} label={title} kind={`embed-${card.type}`}>
-  {!agreed?<div className={`gate gate--${card.type}`}>
+  {!agreed?<div className="gate gate--video">
    <span className="gate__ic"><ShellIcon name="lock"/></span>
-   <p className="gate__t">{around(c,video?'embedVideoGate':'embedLinkGate',host)}</p>
-   <div className="gate__acts"><button type="button" className="tcard__btn" onClick={agree}>{video&&<ShellIcon name="play"/>}<span>{c(video?'embedLoadVideo':'embedLoadLink')}</span></button></div>
+   <p className="gate__t">{around(c,'embedVideoGate',host)}</p>
+   <div className="gate__acts"><button type="button" className="tcard__btn" onClick={agree}><ShellIcon name="play"/><span>{c('embedLoadVideo')}</span></button></div>
    <p className="gate__kept">{around(c,'embedKept',host)}</p>
   </div>
   :video&&card.play?<div className="vid">{card.play.via==='file'

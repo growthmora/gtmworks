@@ -1236,6 +1236,90 @@ test('a Send pressed for one recording is never taken by a later recording stopp
  expect(send).not.toHaveBeenCalled();
 });
 
+// Spoken words are the person's, as typed ones are: nothing that happens between the recording and its answer takes
+// them, or what was typed meanwhile.
+const heldAnswers = () => {
+ const answers: ((text: string) => void)[] = [];
+ vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => init?.method === 'POST' ? new Promise<Response>(resolve => { answers.push(text => resolve(Response.json({ text }))); }) : Promise.resolve(Response.json({ language: 'en' }))));
+ return answers;
+};
+const click = async (element: HTMLElement) => { await pointer(element, 'pointerdown'); await pointer(element, 'pointerup'); await act(async () => { element.click(); }); await flush(); };
+
+test('what is typed while a dictation is being written stays, and the words join it', async () => {
+ vi.useFakeTimers(); mic(); const answers = heldAnswers();
+ const screen = await voiced({ send: async () => null }); const message = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(message, 'Plan');
+ await hold(boxOf(screen)); await expect.poll(() => answers.length).toBe(1);
+ await userEvent.type(message, ' for March:');
+ await act(async () => { answers[0]('three shops'); });
+ await expect.element(message).toHaveValue('Plan for March: three shops');
+});
+
+test('words dictated while a message is on its way are in the box once it has gone', async () => {
+ vi.useFakeTimers(); mic(); const answers = heldAnswers(); let sent = () => {};
+ const send = vi.fn<Send>(() => new Promise(resolve => { sent = () => resolve(null); }));
+ const screen = await render(<MessageBox placeholder="Write" voice={voice} drawn send={send}/>); const message = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(message, 'First'); await userEvent.keyboard('{Enter}');
+ await hold(boxOf(screen)); await expect.poll(() => answers.length).toBe(1);
+ await act(async () => { answers[0]('and a second thing'); });
+ await act(async () => { sent(); });
+ await expect.element(message).toHaveValue('and a second thing');
+ expect(send).toHaveBeenCalledTimes(1);
+});
+
+test('a scroll by touch ends no recording, and a hold the browser takes away keeps its words', async () => {
+ vi.useFakeTimers(); mic(); const answers = heldAnswers();
+ const screen = await voiced({ send: async () => null }); const button = boxOf(screen);
+ await click(button);
+ await pointer(document.body, 'pointercancel');
+ await expect.element(screen.getByRole('button', { name: 'Finish recording' })).toBeVisible();
+ await click(button); await expect.poll(() => answers.length).toBe(1);
+ await act(async () => { answers[0]('clicked'); });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('clicked');
+ await pointer(button, 'pointerdown'); await flush(); await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+ await pointer(button, 'pointercancel'); await expect.poll(() => answers.length).toBe(2);
+ await act(async () => { answers[1]('held'); });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('clicked held');
+});
+
+test('a microphone that goes away ends the recording and keeps what it heard', async () => {
+ vi.useFakeTimers(); mic(); const answers = heldAnswers();
+ const screen = await voiced({ send: async () => null });
+ await click(boxOf(screen));
+ // The browser stops a recorder whose microphone has ended.
+ await act(async () => { FakeRecorder.made[0].stop(); });
+ await expect.poll(() => answers.length).toBe(1);
+ await act(async () => { answers[0]('heard before it went'); });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('heard before it went');
+ expect(boxOf(screen).getAttribute('aria-pressed')).toBe('false');
+});
+
+test('a second recording begun while the first is being written costs the first none of its words', async () => {
+ vi.useFakeTimers(); mic(); const answers = heldAnswers();
+ const screen = await voiced({ send: async () => null }); const button = boxOf(screen);
+ await click(button); await click(button); await expect.poll(() => answers.length).toBe(1);
+ await click(button);
+ await act(async () => { answers[0]('one'); });
+ await expect.element(screen.getByRole('button', { name: 'Finish recording' })).toBeVisible();
+ await click(button); await expect.poll(() => answers.length).toBe(2);
+ await act(async () => { answers[1]('two'); });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('one two');
+});
+
+test('words that come after the chat was left are in its box when it is opened again', async () => {
+ vi.useFakeTimers(); mic(); const answers = heldAnswers(); localStorage.clear();
+ const open = () => render(<ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}><MessageBox placeholder="Write" voice={voice} draft="chat-1" send={async () => null}/></ComposerPlaceProvider>);
+ const screen = await open();
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Plan');
+ await hold(boxOf(screen)); await expect.poll(() => answers.length).toBe(1);
+ await screen.unmount();
+ await act(async () => { answers[0]('three shops'); });
+ await expect.poll(() => localStorage.getItem('gtmworks:unsent')).toContain('three shops');
+ const again = await open();
+ await expect.element(again.getByRole('textbox', { name: 'Message' })).toHaveValue('Plan\nthree shops');
+ localStorage.clear();
+});
+
 test('words dictated with Send that make the message too long stay in the box, with the line that says so', async () => {
  const send = vi.fn<Send>(async () => null);
  const screen = await voiced({ send });
