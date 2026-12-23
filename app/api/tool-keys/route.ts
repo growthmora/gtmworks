@@ -4,27 +4,15 @@ import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { changeToolKey, readToolKeys } from '@/lib/tool-keys.mjs';
+import { changeToolKey } from '@/lib/tool-keys.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
-// The keys a Company's tools use (#1132): an Administrator reads the Engine's list of them and whether each is set, and
-// enters, replaces or removes one, which lib/tool-keys.mjs checks again on the server and passes straight to the Engine.
-// The request carries a key, so nothing from the request, the Engine or an error is logged or answered back. The read
-// answers in the shape a Settings part does (app/settings-part-read.tsx): its data and when the read started.
+// The keys a Company's tools use (#1132): an Administrator enters, replaces or removes one (the list
+// is read with the Settings parts, app/api/settings-parts), which lib/tool-keys.mjs checks again on the server and passes straight to the Engine.
+// The request carries a key, so nothing from the request, the Engine or an error is logged or answered back.
 const file='app/api/tool-keys/route.ts';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false}});
-export async function GET(request:NextRequest) {
- try {
-  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return reply({error:'toolKeyNotAllowed'},401);
-  const company=request.nextUrl.searchParams.get('company');
-  if(!isUuid(company)) return reply({error:'toolKeyInvalid'},400);
-  if(!await routeAllowed(db,file,'GET',company,user.id)) return reply({error:'toolKeyNotAllowed'},403);
-  const readAt=Date.now();
-  return reply({data:await readToolKeys(db,service(),{company}),readAt});
- } catch { return reply({error:'toolKeyFailed'},502); }
-}
 export async function POST(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();

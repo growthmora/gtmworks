@@ -160,7 +160,7 @@ export async function send(company:string,agent:string,action:RoutineAction,fiel
  if(response.ok) return {error:null,unlogged:body?.logged===false,routine:body?.routine??null};
  // A model or a Skill the Agent may not use, and a change the Engine answered without, say so in their own words (#1258).
  // A toolset or a channel the Agent cannot use, and a change the Engine refused (#3707), likewise.
- const said=['routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineToolsetUnknown','routineTargetUnknown','routineRefused','routineLookNoApp','routineLookOwnScript','routineLookWatchesPage','routineLookBadValue','routineLookUnread'];
+ const said=['routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineTextChanged','routineToolsetUnknown','routineTargetUnknown','routineRefused','routineLookNoApp','routineLookOwnScript','routineLookWatchesPage','routineLookBadValue','routineLookUnread'];
  return {error:body?.error&&said.includes(body.error)?body.error:'routineFailed',unlogged:false,routine:body?.routine??null};
 }
 // An Agent's Routines by their id, for the ones a Routine follows (#3707).
@@ -181,7 +181,8 @@ function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:
  const from=result.at?t('routineLastResultFrom',whenOf(t,locale,result.at,timezone,new Date(now))):null;
  return <span className="rt-result" id={id} data-outcome={result.outcome}>
   {from&&<span className="rt-result__at">{from}</span>}
-  {result.outcome==='text'&&result.text?<span className="rt-result__text" dir="auto">{result.text}</span>:<span className="rt-result__text">{t(said[result.outcome as keyof typeof said])}</span>}
+  {result.outcome==='failed'&&result.text&&<span className="rt-result__text">{t('routineLastResultCut')}</span>}
+  {(result.outcome==='text'||result.outcome==='failed')&&result.text?<span className="rt-result__text" dir="auto">{result.text}</span>:<span className="rt-result__text">{t(said[result.outcome as keyof typeof said])}</span>}
   {result.session&&<Link className="link-btn rt-result__open" href={`/c/${slug}/routines/${agent}/runs/${encodeURIComponent(result.session)}?routine=${encodeURIComponent(routine)}`}>{t('routineOpenRun')}</Link>}
  </span>;
 }
@@ -293,7 +294,9 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
    if(onChanged) onChanged(); else redraw.inPlace();
   });
  };
- const next=!routine.on?t('routinePausedNext'):routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
+ // One that made its last run is over (the Engine's `completed`), and the Engine turns none of those on again.
+ const done=routine.state==='completed';
+ const next=done?t('routineDoneNext'):!routine.on?t('routinePausedNext'):routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
  const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <span className="panel-row__text"><span className="panel-row__t" id={id}><bdi>{title}</bdi></span>
@@ -327,8 +330,8 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
     onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
   </span>
-  {canManage?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} {...whileSaving(pending)} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
-   :<span className="panel-row__meta">{routine.on?t('routineOn'):t('routineOff')}</span>}
+  {canManage&&!done?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} {...whileSaving(pending)} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
+   :<span className="panel-row__meta">{done?t('routineDone'):routine.on?t('routineOn'):t('routineOff')}</span>}
  </li>;
 }
 
@@ -440,6 +443,8 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const opened=useRef({name:routine.name,prompt:routine.prompt,model:modelText(routine.model),skills:routine.skills});
  const [empty,setEmpty]=useState(false);
  const [failed,setFailed]=useState<string[]>([]);
+ // The text another person saved while this one was being written: nothing was written over it, and the next Save is over it.
+ const [theirs,setTheirs]=useState<string|null>(null);
  const [choices,setChoices]=useState<Choices>({state:'loading'});
  useEffect(()=>{
   let live=true;
@@ -472,9 +477,9 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
   const finalSkills=found?skills:routine.skills;
   if(text.trim()!==base.prompt&&!text.trim()&&!finalSkills.length) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
   startTransition(async()=>{
-   setFailed([]);
+   setFailed([]); setTheirs(null);
    // Only the part the person changed is sent: a name saved alone leaves the text another person wrote meanwhile.
-   const textChange:[RoutineAction,Record<string,unknown>][]=textChanged?[['edit',{...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim()}:{})}]]:[];
+   const textChange:[RoutineAction,Record<string,unknown>][]=textChanged?[['edit',{...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim(),was:base.prompt}:{})}]]:[];
    const skillsChange:[RoutineAction,Record<string,unknown>][]=skillsChanged?[['skills',{skills}]]:[];
    const modelChange:[RoutineAction,Record<string,unknown>][]=found&&model!==base.model?[['model',{model:model||null}]]:[];
    // In the order the Engine accepts each step: text given before Skills are taken away, Skills given before the text is.
@@ -482,6 +487,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
    const errors:string[]=[]; let done=0; let unlogged=false;
    for(const [action,fields] of changes) {
     const answer=await send(company,agent,action,{routine:routine.id,...fields});
+    if(answer.error==='routineTextChanged'&&answer.routine) { const {prompt}=answer.routine; opened.current={...opened.current,prompt}; setTheirs(prompt); }
     if(answer.error) { errors.push(answer.error); continue; }
     done++; unlogged||=answer.unlogged;
     if(action==='edit') opened.current={...opened.current,...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim()}:{})};
@@ -520,6 +526,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
    </fieldset>
   </>}
   {failed.map(error=><span key={error} className="set-err" role="alert">{t(error)}</span>)}
+  {theirs!==null&&<span className="rt-result__text" dir="auto">{theirs}</span>}
   <div className="panel-form__row panel-form__row--end">
    <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) onClose(); }}>{t('routineCancel')}</button>
    <button type="submit" className="btn btn--primary btn--sm" {...whileSaving(pending)}>{t('routineSave')}</button></div>

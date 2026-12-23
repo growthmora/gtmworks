@@ -8,7 +8,8 @@ import { AgentFace } from '@/components/agent-face';
 import { faceStateWords, type AgentFaceState, type FailurePlace } from '@/lib/agent-face-states';
 import { endedAgents, forgetEnded, onWatchedRunEnded, shownState, useChatKnows } from '@/lib/live-runs';
 import type { FaceState } from '@/components/face-life';
-import { sessionWatch } from '@/app/session-lost';
+import { sessionWatch, writesAre } from '@/app/session-lost';
+import { pageDrafts } from '@/lib/unsent-draft';
 import { useShellPlace } from '@/app/shell-place';
 import type { SidebarChat } from '@/lib/sidebar-chats';
 
@@ -64,6 +65,8 @@ function useLive<T>(pick:(live:Live)=>T,outside:T):T {
 export function SidebarLive({company,person,agents,states,children}:{company:string,person:string,agents:string[],states:Record<string,AgentFaceState>,children:ReactNode}) {
  const {t}=useI18n(); const words=useRef(t); useEffect(()=>{ words.current=t; });
  const [session]=useState(sessionWatch);
+ // The page is this person's from its first drawing: what it writes says so, and the browser's unsent drafts are theirs.
+ useLayoutEffect(()=>{ pageDrafts(person); return writesAre(person); },[person]);
  const [polled,setPolled]=useState<{basis:SidebarNow,now:SidebarNow}|null>(null);
  // The polls out, counted for the regions' `aria-busy` (#2752).
  const [asking,setAsking]=useState(0);

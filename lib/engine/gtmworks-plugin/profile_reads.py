@@ -84,7 +84,7 @@ ALLOWED = re.compile(
     r"|config/defaults"
     rf"|env(?:\?{_PROFILE})?"
     rf"|model/options(?:\?{_PROFILE})?"
-    rf"|tools/toolsets/image_gen/config(?:\?{_PROFILE})?"
+    rf"|tools/toolsets/(?:image_gen|video_gen|web)/config(?:\?{_PROFILE})?"
     rf"|providers/oauth(?:\?{_PROFILE})?"
     rf"|credentials/pool(?:\?{_PROFILE})?"
     rf"|mcp/catalog(?:\?{_PROFILE})?"

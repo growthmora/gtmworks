@@ -562,6 +562,7 @@ test('a run that failed or was cut off is told as failed everywhere, however lon
   assert.deepEqual((await readRoutineWeek(at(fake,adsProfile),{since:now-7*86400})).routines.map(week=>[week.runs.length,week.failed]),[[4,true]]);
   const page=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:last,routine:routine.id});
   assert.deepEqual([page.run.outcome,page.run.text],['failed','Half of 4'],'what it wrote before it failed is no result');
+  const shown=(await readLastResult(at(fake,adsProfile),{id:routine.id})).result; assert.deepEqual([shown.outcome,shown.text],['failed','Half of 4']);
   // An Engine whose ledger forgot them, or an older plugin: the newest is still the job's last status, the others are not guessed.
   for(const [id,found] of fake.settings.sessions) if(id.startsWith(`cron_${routine.id}`)) found.endedAs=null;
   assert.deepEqual(await outcomes(),['failed','finished','finished','finished']);
@@ -844,6 +845,12 @@ test('a Routine\'s text, model and Skills are changed as the reader, checked aga
   assert.deepEqual([job().name,job().prompt],['Weekly ads','Send the weekly ads report']);
   assert.equal(plain(logged.at(-1)).value,'text');
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,access})).state,'invalid','an edit names a part');
+  // #4391: a text written over another than the one its writer opened is not saved, and the answer holds theirs.
+  const rowsLogged=logged.length; job().prompt='Another person\'s report';
+  const over=await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,prompt:'My report',was:'Send the weekly ads report',access});
+  assert.deepEqual([over.state,over.routine.prompt,job().prompt,logged.length],['textChanged','Another person\'s report','Another person\'s report',rowsLogged]);
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Renamed',was:'Send the weekly ads report',access})).state,'done','a name is not a text');
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'Send the weekly ads report',was:over.routine.prompt,access})).state,'done');
   const model=await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:'anthropic/claude-haiku',access});
   assert.equal(model.state,'done'); assert.deepEqual(model.routine.model,{provider:'anthropic',model:'claude-haiku'});
   assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_model_changed',routine:'Weekly ads',value:'anthropic/claude-haiku',stored:true,routine_id:routine.id});

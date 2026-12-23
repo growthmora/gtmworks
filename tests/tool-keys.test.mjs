@@ -213,7 +213,7 @@ test('only an Administrator reads or changes the tools\' keys, checked on the se
   for(const request of [{name:'fal_key',intent:'set',value},{name:'FAL_KEY',intent:'set'},{name:'FAL_KEY',intent:'drop'},{name:42,intent:'remove'}])
    assert.deepEqual(await changeToolKey(manager.db,manager.service,{company:first,...request}),{status:400,body:{error:'toolKeyInvalid'}});
   assert.ok(fake.settings.managementRequests.every(request=>request.method==='GET'),'nothing reached the Engine as a write');
-  assert.deepEqual(routePermissions['app/api/tool-keys/route.ts'],{GET:'owner',POST:'owner'});
+  assert.deepEqual(routePermissions['app/api/tool-keys/route.ts'],{POST:'owner'});
   for(const role of ['manager','contributor','viewer']) assert.ok(!visibleSections(role).some(([key])=>key==='tools'),role);
   assert.ok(visibleSections('owner').some(([key])=>key==='tools'));
  } finally { await fake.close(); }
