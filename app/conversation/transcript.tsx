@@ -30,6 +30,7 @@ import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce, type Engi
 import { repliedInRead, sessionAheadOfLive, useEngineRun, useLimitElsewhere, type MovedSteer } from '@/app/conversation/engine-run';
 import type { LiveStore } from '@/app/conversation/live-store';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
+import { useTypedRetry } from '@/app/conversation/typed-retry';
 import { placeIn, toEnd, type Held, type Sizes } from '@/app/conversation/scroll-place';
 
 // The transcript once its record is read, in place of the placeholder.
@@ -310,24 +311,15 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // Stop and a typed answer go to the Run the page follows (#878): only its person writes here (`writer`).
  const followed=run.view?.run??run.asking?.card.run??null;
  const waiting=run.asking&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,run.openRow)?run.asking.card:null;
- // Typed /retry and /undo (#1509): /retry runs Regenerate on the person's last message, which the Engine wrote (`row`);
- // one sent here it has not written yet waits for the reply. /undo cut the session, so it is read again, and the messages
- // sent here that it still draws on their own are let go, as a rerun's cut lets them go.
- const lastAsked=[...drawnRecord.messages].reverse().find(message=>message.author==='person');
+ // Typed /retry (typed-retry.ts) and /undo (#1509): /undo cut the session, so it is read again, and the messages sent here
+ // that it still draws on their own are let go, as a rerun's cut lets them go.
+ const typedRetry=useTypedRetry({working:run.working,shown:!!run.view||run.noConnection,replied:drawnRecord.messages.at(-1)?.author==='agent',
+  asked:drawnRecord.messages.findLast(message=>message.author==='person'),rerunning:!!rerunning.rerunning},rerunning.retry);
  const session=useMemo(():Steer|undefined=>writer?{
-  retry:async()=>{
-   // A typed /retry waits for the running Turn, as the Engine refuses one then (docs/engine-probes/conversation-socket.md,
-   // line 21.19): also before its stream is followed, where no Stop is offered yet (#1918).
-   if(run.working) return 'busy';
-   if(!lastAsked) return 'nothing';
-   // One sent here the Engine has not written yet, or a Regenerate still on its way, waits for the reply.
-   if(lastAsked.row===undefined||rerunning.rerunning) return 'busy';
-   await rerunning.retry(lastAsked);
-   return null;
-  },
-   // eslint-disable-next-line react-hooks/memo-dependencies -- the reads the retry and the cut take, listed below
+  retry:typedRetry,
+   // eslint-disable-next-line react-hooks/memo-dependencies -- the read the cut takes, listed below
   undone:()=>{ release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[])); void engine.cut(); },
- }:undefined,[writer,lastAsked,rerunning.retry,rerunning.rerunning,record.messages,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
+ }:undefined,[writer,typedRetry,record.messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const viewShown=!!run.view; const viewBackground=run.view?.background; const retryWaiting=!!run.retry; const waitingParts=waiting?.kind==='question'?waiting.parts?.length??0:0;
  const steer=useMemo(():Steer|undefined=>{
   if(!writer||!followed) return session;
