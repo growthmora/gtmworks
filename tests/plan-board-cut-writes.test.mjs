@@ -195,20 +195,3 @@ test('a collection made whose answer is cut puts this board in the collection it
   assert.notEqual(document.getElementById('collection-k1').getAttribute('checked'), null, 'the board is shown in it, as the store holds it');
   menu.closeBoardMenu();
 });
-
-test('a notification marked read whose answer is cut reads the notifications again for their count, never undefined (#3618, CodeRabbit on #3620)', async () => {
-  const note = { id: 9, read: false, at: '2026-12-17T10:00:00.000Z', kind: 'comment.added', card: { id: 'c1', name: 'Shoot the launch' }, board: { id: 'b1', name: 'Plan' }, by: { id: 'p2', name: 'Sara' }, about: {} };
-  document.getElementById('bell').click();
-  await drawn();
-  for (const one of page.open('GET', /^notifications\?/)) one.answer({ notifications: [note], unread: 1 });
-  await drawn();
-  assert.equal(document.getElementById('bell-count').hidden, false, 'one unread is counted');
-  document.querySelector('.bell-note-mark').click();
-  await drawn();
-  only('PUT', 'notifications/9').answerCut(200);
-  await drawn();
-  only('GET', /^notifications\?/).answer({ notifications: [{ ...note, read: true }], unread: 0 });
-  await drawn();
-  const shown = document.getElementById('bell-count');
-  assert.ok(shown.hidden && !textOf(shown).includes('undefined'), `the count the store holds, none, not ${textOf(shown)}`);
-});

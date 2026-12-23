@@ -26,6 +26,21 @@
 .gw .numbers-page .kpi__unit { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); margin-inline-start: 4px; }
 .gw .numbers-page .kpi__unit--pre { margin-inline-start: 0; margin-inline-end: 4px; }
 .gw .numbers-page .kpi__delta { display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+/* The spend's own tile (#4198): its lines wrap, and what a person may do stands under them. */
+.gw .numbers-page .kpi { align-content: start; }
+/* A reader who is shown no figures has no line above the panels either: they keep their distance from the bar. */
+.gw .numbers-page .dash:not(:has(.page-sub)) .dash__inner { padding-top: var(--s6); }
+.gw .numbers-page .kpi[data-figure="spend"] .kpi__val--none { min-height: 1.25em; }
+.gw .numbers-page .kpi__act { justify-self: start; margin-top: var(--s1); }
+.gw .numbers-page .kpi__acts { display: flex; flex-wrap: wrap; gap: 4px var(--s3); }
+.gw .numbers-page .kpi__acts .link-btn { position: relative; padding-inline: 0; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw.ad-dlg .ad-note { margin: 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw.ad-dlg .ad-list { list-style: none; margin: 0; padding: 0; display: grid; max-height: 50vh; overflow-y: auto; }
+.gw.ad-dlg .ad-row { display: flex; align-items: flex-start; gap: var(--s3); min-height: 44px; padding: 8px 4px; cursor: pointer; }
+.gw.ad-dlg .ad-row[data-closed] { cursor: default; color: var(--gw-text-3); }
+.gw.ad-dlg .ad-row input { flex: none; width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--gw-primary); }
+.gw.ad-dlg .ad-row__text { display: grid; min-width: 0; font-size: var(--gw-fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.gw.ad-dlg .ad-row__sub { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 
 .gw .numbers-page .panel { padding: var(--s5); border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); min-width: 0; color: var(--gw-text-1); }
 .gw .numbers-page .panel__h { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
@@ -89,6 +104,7 @@
      and an invisible ring around each makes its tap area 44px without making the bar taller. */
   .gw .frame-head .topbar__actions .segmented a { position: relative; min-height: 0; }
   .gw .frame-head .segmented a::before { content: ""; position: absolute; inset: -9px 0; }
+  .gw .numbers-page .kpi__acts .link-btn::before { content: ""; position: absolute; inset: -14px -4px; }
   .gw .numbers-page .panel__h .agents-link { position: relative; }
   .gw .numbers-page .panel__h .agents-link::before { content: ""; position: absolute; inset: -11px 0; }
   .gw .numbers-page .dash-empty .btn { position: relative; }

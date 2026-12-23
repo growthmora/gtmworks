@@ -76,6 +76,9 @@ test('a stopped Engine and unread model choices are good reads that are still as
  assert.equal(goodInShape('models',unread),true);
  assert.equal(waitingInShape('models',unread),true);
  assert.equal(waitingInShape('models',{models:{default:{options:[]},agents:[]}}),false,'no choice offered is a read, not an unread one');
+ // #4163: a replaced account's usage being read is a good Models read, asked again until the new account's number lands.
+ assert.equal(waitingInShape('models',{models:{default:{options:[]},agents:[],usage:{providers:{'openai-codex':'reading'},accounts:{}}}}),true);
+ assert.equal(waitingInShape('models',{models:{default:{options:[]},agents:[],usage:{providers:{'openai-codex':[]},accounts:{}}}}),false);
  assert.equal(waitingInShape('models',{models:null}),false,'an unread part is a failed read, asked again as one');
  assert.equal(waitingInShape('agentModel',{models:{default:{options:[]},agents:[{options:null}]}}),true);
  assert.equal(waitingInShape('agentModel',{models:{default:{options:[]},agents:[{options:[]}]}}),false);
