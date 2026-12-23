@@ -7,7 +7,7 @@ import { fakeHermes } from '../tests/fake-hermes.mjs';
 import { hermesHostOf } from '../tests/lane.mjs';
 
 const host=hermesHostOf(0);
-const fake=await fakeHermes({host,port:8642,managementPort:9119});
+const fake=await fakeHermes({host,port:8642,managementPort:9119,webhookPort:8644});
 // gtmworks's plugin is loaded for every profile, as an install's Engine loads it (#1056): an Agent mentioned on a Plan
 // card reads its card and comments through it (#1384).
 fake.settings.bundledPlugin=true;
