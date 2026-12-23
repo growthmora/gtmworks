@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(38);
 -- #4104 (ADR 0077): a person reads their own Screen notes, an Administrator their Company's, nobody else any; the
 -- picture is private in the same folders; a Guest writes none; a Member's notes wait for an Administrator, an
 -- Administrator's go on, and the state changes keep the times.
@@ -64,5 +64,18 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002'
 select lives_ok($$select public.send_back_screen_note(current_setting('test.ready')::uuid,'More.')$$,'and sends theirs back');
 reset role;
 select is((select count(*) from public.screen_notes where state='sent'),2::bigint,'and both go on');
+-- #4594: each writing holds 5,000 characters, the note's own and every "Still not fixed" after it.
+update public.screen_notes set state='live',sent_back_count=0,words=repeat('a',5000) where id=current_setting('test.ready')::uuid;
+set local role authenticated;
+select lives_ok($$select public.send_back_screen_note(current_setting('test.ready')::uuid,repeat('b',5000))$$,'a note as long as one may be is sent back with as much again');
+reset role;
+select ok((select words=repeat('a',5000)||E'\n'||repeat('b',5000) from public.screen_notes where id=current_setting('test.ready')::uuid),'and keeps both whole');
+-- One removed since neither edits nor deletes the note they had saved.
+update public.screen_notes set state='saved',sent_back_count=0,words='Mine.' where id=current_setting('test.ready')::uuid;
+update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000002';
+set local role authenticated;
+select throws_ok($$select public.edit_screen_note(current_setting('test.ready')::uuid,'Changed.')$$,'P0002','screenNoteNotFound','one removed since edits no note');
+select throws_ok($$select public.delete_screen_note(current_setting('test.ready')::uuid)$$,'P0002','screenNoteNotFound','and deletes none');
+reset role;
 select * from finish();
 rollback;
