@@ -34,7 +34,6 @@ A message keeps its `message_uid` for its life, and its row number only until th
 inactive and writes the message on a new one, with the same uid. The Engine's socket names a message by its row alone, so
 `rows_now` says, of rows gtmworks was told, each one's uid and the row that holds that message now.
 
-
 A file a message names is opened by the message's number (#4414), however long ago it was written: `find` answers the message
 that has it, and how many are newer, in one answer, where the pages of `page` were walked over HTTP and only the newest
 1,000 messages were.
