@@ -35,12 +35,12 @@ export function useCompanyAlerts(slug:string,company:string|undefined) {
   setDevice(answered.device);
  },[company]);
  // A read that failed leaves what is shown: an alert is taken away only by an answer that lacks it.
- // The first read also renews this browser when it has notifications on, as a page of the Plan board does: a Company
+ // The first read in each Company also renews this browser when it has notifications on, as a page of the Plan board does: a Company
  // without the Plan board opens none.
- const renewed=useRef(false);
+ const renewed=useRef('');
  const read=useCallback(()=>{
   if(!company) return;
-  if(!renewed.current) { renewed.current=true; void refreshPush(`/c/${slug}/plan/addon/`); }
+  if(renewed.current!==slug) { renewed.current=slug; void refreshPush(`/c/${slug}/plan/addon/`); }
   void ask().catch(()=>{});
  },[ask,company,slug]);
  /** One alert, or every one (null), marked read or unread. */

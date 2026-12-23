@@ -117,7 +117,11 @@ await Promise.all([
  // The Administrators are told in the bell when an AI account stops and no other can take over, and the alert ends with
  // the fault: nobody need be on a page (#4438, lib/company-alerts.mjs). Each new one is then sent once to the browsers they
  // turned notifications on in (#4439, lib/company-alert-push.mjs), also when an Engine could not be asked this time.
- loop('Company alerts',async()=>{ try { await keepCompanyAlerts(db,{memory:alerts}); } finally { await pushCompanyAlerts(db,{sent:alertsSent}); } },60000),
+ loop('Company alerts',async()=>{
+  const failed=[];
+  for(const pass of [()=>keepCompanyAlerts(db,{memory:alerts}),()=>pushCompanyAlerts(db,{sent:alertsSent})]) try { await pass(); } catch(error) { failed.push(error); }
+  if(failed.length) throw failed.length>1?new Error(failed.map(error=>error.message).join('; ')):failed[0];
+ },60000),
  // A memory or skill change whose log the app could not write is logged once by this pass (#370).
  loop('Held changes',()=>logHeldAgentChanges(db),60000),
  // Plan board files a row names are written to the install's storage when they wait to be (a description image's copy,

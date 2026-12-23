@@ -58,5 +58,5 @@
   "accountPushPhoneFailed": "Notifications couldn’t be turned on on this phone. Try again.",
   "accountPushReading": "Checking this browser…",
   "accountNotifications": "Notifications",
-  "accountNotificationsAlerts": "If your Agents stop, you’re told here too, even while gtmworks is closed."
+  "accountNotificationsAlerts": "When this is on, you’re also told if your Agents stop, even while gtmworks is closed."
 }

@@ -15,7 +15,7 @@ Omar's decision of 2026-12-04 (vault decisions 0121, 0122 and 0123, a grill of f
 
 > Amended by #1821 (2026-12-06): item 2's tables are registered in the Add-on's own migrations, each with its reason as the table's comment (`comment on table`), which `scripts/register.mjs` reads and `tests/register.test.mjs` checks, no longer on `supabase/register.json`: a feature that makes a table edits no shared register.
 
-> Amended by #4439 (2026-12-23): the browsers a person turned notifications on in are gtmworks's own (`public.push_subscriptions`), no longer the Add-on's: they are about the person, and an Administrator's alerts go to them in a Company, or on an install, without the Plan board. gtmworks's gate answers `sw.js` and `api/push` under the Add-on's address itself (`lib/push-devices.mjs`); the Add-on reads its Company's browsers to send its notifications, and forgets one that is gone.
+> Amended by #4439 (2026-12-23): the browsers a person turned notifications on in are gtmworks's own (`public.push_subscriptions`), no longer the Add-on's: they are about the person, and an Administrator's alerts go to them in a Company, or on an install, without the Plan board. gtmworks's gate answers `sw.js` and `api/push` under the Add-on's address itself (`lib/push-devices.mjs`); the Add-on's database role reaches this table of gtmworks's as it does the few others it hands work over in: it reads its Company's browsers to send its notifications, and deletes one that is gone, and writes none.
 
 ## Context
 

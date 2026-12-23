@@ -1,5 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -20,7 +22,8 @@ const token='codex-token-playwright-company-alerts-0123';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
-test.use({actionTimeout:15000});
+// The headless shell refuses every notification; the browser's new headless mode shows them (as plan-board-notifications.spec.ts).
+test.use({actionTimeout:15000,channel:'chromium'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
@@ -37,6 +40,11 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const kept=()=>laneRowsAsync<{company_id:string,subject:string,reason:string,names:string[],ended_at:string|null}>('select company_id,subject,reason,names,ended_at from public.company_alerts');
+/** The text the worker sends an alert's first browser, written by its own module in a Node of its own, as the worker loads
+ * it: Playwright has some of what it imports already loaded through its transform. */
+const written=async(alert:import('../lib/company-alert-push.mjs').Alert)=>(await promisify(execFile)(process.execPath,['--input-type=module','-e',
+ `const {alertMessage}=await import('./lib/company-alert-push.mjs'),{pushInstall}=await import('./lib/push-devices.mjs');
+  const alert=JSON.parse(process.env.ALERT); process.stdout.write(alertMessage(alert,alert.browsers[0],pushInstall()));`],{env:{...process.env,ALERT:JSON.stringify(alert),PLAN_BOARD_KEY:planBoardKey},timeout:30000})).stdout;
 /** What the route answers a person signed in on a browser of their own, and whether a bell is drawn for them. */
 async function asPerson(browser:Browser,email:string) {
  const context=await browser.newContext(); const page=await context.newPage();
@@ -81,9 +89,7 @@ test('an account signed out with nobody on a page is one alert within five minut
  // browser as its push service would (headless Chromium has none): shown as the bell says it, and pressed, the page.
  const [toSend]=await laneRowsAsync<import('../lib/company-alert-push.mjs').Alert>('select * from public.company_alerts_to_send()');
  expect(toSend.browsers).toHaveLength(1);
- // The product's own module is loaded here: Playwright compiles this file for require, which a static import of it is not.
- const { alertMessage }=await import('../lib/company-alert-push.mjs'); const { pushInstall }=await import('../lib/push-devices.mjs');
- const text=alertMessage(toSend,toSend.browsers[0],pushInstall({PLAN_BOARD_KEY:planBoardKey} as unknown as NodeJS.ProcessEnv)!)!;
+ const text=await written(toSend);
  expect(text).not.toMatch(/someone@example\.com|codex-token|401|exhausted/);
  await theirs.goto('/c/rs-learning/home');
  const addon='/c/rs-learning/plan/addon';

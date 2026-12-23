@@ -224,7 +224,7 @@ services:
         condition: service_healthy
     # Not `:?`: compose reads this file for every command, and an install made before the key existed runs an update's
     # first checks before the installer adds it (complete_env). The Add-on itself refuses to start without the key. Its
-    # database role reaches its own schema alone (ADR 0045 item 2).
+    # database role reaches its own schema and the few tables of gtmworks's granted to it (ADR 0045 item 2).
     environment:
       PLAN_BOARD_KEY: ${PLAN_BOARD_KEY:-}
       PLAN_BOARD_DATABASE_URL: postgresql://plan_board:${PLAN_BOARD_DATABASE_PASSWORD:-}@db:5432/postgres
