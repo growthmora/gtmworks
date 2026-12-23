@@ -35,6 +35,30 @@ function judged(/** @type {Journey} */ journey,/** @type {number} */ status,/** 
  return {ok:status===200,status};
 }
 
+/** Sends each journey's requests on its cadence until `running` says no, and resolves once the last is answered. A
+ * journey's sends start a share of the cadence after the one before it, and keep that place. `clock` is what it paces by,
+ * the thread's own (tests/pair-probes.test.mjs gives it one that moves by hand, so its pace is judged and not the
+ * machine's).
+ * @param {Journey[]} list @param {{cadence:number,inFlight:number}} pace
+ * @param {{now:()=>number,sleep:(ms:number)=>Promise<unknown>}} clock @param {()=>boolean} running
+ * @param {(journey:Journey)=>Promise<void>} send */
+export async function paced(list,{cadence,inFlight},{now,sleep},running,send) {
+ await Promise.all(list.map(async(journey,index)=>{
+  /** @type {Set<Promise<void>>} */ const pending=new Set();
+  let next=now()+cadence*index/list.length;
+  while(running()) {
+   const wait=next-now();
+   if(wait>0) await sleep(wait);
+   if(!running()) break;
+   if(pending.size<inFlight) { const sent=send(journey).finally(()=>pending.delete(sent)); pending.add(sent); }
+   else if(inFlight===1) await Promise.race(pending);
+   // A send the thread was too late for is never made up for by a burst: the next is a cadence from now.
+   next=Math.max(next+cadence,now());
+  }
+  await Promise.all(pending);
+ }));
+}
+
 /** Starts the probes on their own thread; each sample is pushed onto `journeys[name]` as it arrives, in the order its
  * answer came. `builds(next)` names the builds again; `stop()` ends every journey and resolves once its last sample is
  * in `journeys`, each journey's samples then in the order they were sent (again: at once), or rejects when the thread
@@ -81,21 +105,7 @@ if(!isMainThread&&workerData?.pairProbes) {
   catch(error) { const message=String(error?.cause?.code??error?.message??error); sample={at,end:now(),ok:false,error:message.slice(0,120),closed:/RESET|SOCKET|closed|terminated/i.test(message)}; }
   parentPort?.postMessage({name:journey.name,sample});
  };
- const loops=list.map(async(/** @type {Journey} */ journey,/** @type {number} */ index)=>{
-  /** @type {Set<Promise<void>>} */ const pending=new Set();
-  // Each journey's sends start a share of the cadence after the one before it, and keep that place.
-  let next=now()+cadence*index/list.length;
-  while(running) {
-   const wait=next-now();
-   if(wait>0) await sleep(wait);
-   if(!running) break;
-   if(pending.size<inFlight) { const sent=once(journey).finally(()=>pending.delete(sent)); pending.add(sent); }
-   else if(inFlight===1) await Promise.race(pending);
-   // A send the thread was too late for is never made up for by a burst: the next is a cadence from now.
-   next=Math.max(next+cadence,now());
-  }
-  await Promise.all(pending);
- });
+ const loops=paced(list,{cadence,inFlight},{now,sleep},()=>running,once);
  // The thread's own loop, every second (#3755): how late it ran its timers and read its answers, and how busy it was.
  const delay=monitorEventLoopDelay({resolution:10}); delay.enable();
  let busySince=performance.eventLoopUtilization(), since=performance.now();
@@ -107,6 +117,6 @@ if(!isMainThread&&workerData?.pairProbes) {
  },1000);
  parentPort?.on('message',message=>{
   if(message.builds) builds=message.builds;
-  if(message.stop) { running=false; clearInterval(watch); delay.disable(); Promise.all(loops).then(()=>parentPort?.postMessage({stopped:true})); }
+  if(message.stop) { running=false; clearInterval(watch); delay.disable(); loops.then(()=>parentPort?.postMessage({stopped:true})); }
  });
 }

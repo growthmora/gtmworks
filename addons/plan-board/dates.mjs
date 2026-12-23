@@ -56,6 +56,20 @@ export function nextDue(due,repeat,zone='UTC') {
  return instantOf({...clock,year,month,day:Math.min(clock.day,daysIn(year,month))},zone);
 }
 
+/**
+ * Where a card's start goes when its due date moves from one day to another (#4173): as many days of the zone's calendar on,
+ * at its own time of day, never after the due date. Moved by the hours between the two due dates it would start on the day
+ * before, once a change of the clocks lies between them.
+ * @param {Date} start @param {Date} from the due date it had @param {Date} to the due date it has now @param {string} [zone]
+ */
+export function startAlongside(start,from,to,zone='UTC') {
+ const clock=wallClock(start,zone), was=wallClock(from,zone), is=wallClock(to,zone);
+ const days=Math.round((Date.UTC(is.year,is.month-1,is.day)-Date.UTC(was.year,was.month-1,was.day))/86400_000);
+ const day=dayAhead(clock,days);
+ const moved=instantOf({...clock,year:day.year,month:day.month,day:day.day},zone);
+ return moved>to?new Date(to.getTime()):moved;
+}
+
 /** A day of the calendar `ahead` days from a wall clock's, with its weekday. @param {{year:number,month:number,day:number}} from @param {number} ahead */
 const dayAhead=(from,ahead)=>{
  const date=new Date(Date.UTC(from.year,from.month-1,from.day+ahead));

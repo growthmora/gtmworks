@@ -1,7 +1,6 @@
 /* Bringing a board in from another product's export (#1398): its link on Home beside the Guests', the matching screen (a
    row per person of the export), the key and token, and the report's counts and lists. */
 .import-link { font-size: var(--pb-fs-sm); margin-inline-start: var(--pb-space-md); }
-.import-page { max-width: 760px; }
 .import-page form { display: grid; gap: var(--pb-space-sm); margin-block-start: var(--pb-space-md); }
 .import-page form > button, .import-page .button { justify-self: start; }
 .import-people { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pb-space-sm); }
