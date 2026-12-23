@@ -25,7 +25,7 @@ beforeEach(async () => {
   if (url !== '/api/conversation-snooze') return Response.json({});
   const body = JSON.parse(String(init?.body)) as Snoozed; snoozes.push(body); return answer(body);
  }));
- vi.mocked(archiveConversations).mockReset().mockImplementation(async (_company, intent, chats) => intent === 'stops' ? { state: 'stops', stops: [] } : { state: 'done', done: chats });
+ vi.mocked(archiveConversations).mockReset().mockImplementation(async (_company, intent, chats) => intent === 'stops' ? { state: 'stops', stops: [] } : { state: 'done', done: chats, ...(intent === 'archive' ? { pinned: chats.filter(id => list.find(chat => chat.id === id)?.pinned) } : {}) });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
