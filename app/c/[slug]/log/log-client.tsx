@@ -6,14 +6,14 @@ import { counted } from '@/lib/i18n.mjs';
 import { dayOf, daysBack, groupByDay, logKindLabels, logKinds } from '@/lib/activity-log.mjs';
 import { workDate } from '@/lib/work-date.mjs';
 import Link from '@/lib/link';
-import { clockOf, useZone } from '@/app/agent-made';
+import { clockOf, useToday, useZone } from '@/app/agent-made';
 
 // The days are grouped and named in the reader's own zone, by the one reader-zone rule (app/agent-made.tsx useZone): in
 // UTC and hidden on the server and the first browser render (log.css, globals.css), the reader's zone once hydrated.
 // Today, Yesterday, then the weekday and date (design-reference: dayName).
 function useDayName() {
  const {t}=useI18n(); const zone=useZone();
- const today=dayOf(new Date().toISOString(),zone);
+ const today=useToday(zone);
  return {zone,name:(day:string)=>{
   const back=daysBack(day,today);
   if(back===0) return t('logToday');

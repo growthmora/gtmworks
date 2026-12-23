@@ -30,7 +30,7 @@ function CompanyArchiveControl({company,owner,agents,readAt}:{company:string,own
  // A Member who is not an Administrator reads the Company's value as a fact (#3986, ADR 0073): no disabled select that
  // looks like a choice they could make.
  if(!owner) return <div className="panel-card set-card">
-  <FactRow id="co-archive" label={t('settingsCompanyArchiveLabel')} value={shown} hint={t('settingsCompanyArchiveHint')}/>
+  <FactRow id="co-archive" label={t('settingsCompanyArchiveLabel')} value={shown}/>
   {apply.differ>0&&<p className="set-hint" id="co-archive-differ" role="status">{t(...counted('settingsCompanyArchiveDiffer',apply.differ))}</p>}
   {apply.unread.length>0&&<p className="set-hint" id="co-archive-unread">{t('settingsCompanyArchiveUnreadAgents',apply.unread.join(', '))}</p>}
   <p className="set-hint" id="co-archive-readonly">{t('settingsCompanyArchiveReadOnly')}</p>
@@ -39,13 +39,12 @@ function CompanyArchiveControl({company,owner,agents,readAt}:{company:string,own
   <label className="set-label" htmlFor="co-archive">{t('settingsCompanyArchiveLabel')}</label>
   <div className="vc-row">
    <select className="set-input" id="co-archive" value={chosen} disabled={apply.applying} aria-busy={apply.applying||undefined}
-    aria-describedby="co-archive-hint" onChange={event=>{ if(event.target.value!==chosen) apply.pick(event.target.value); }}>
+    onChange={event=>{ if(event.target.value!==chosen) apply.pick(event.target.value); }}>
     {choices.map(([value,label])=><option key={value} value={value}>{t(label)}</option>)}
     {extra&&<option value={extra}>{t('settingsCompanyArchiveOther',extra)}</option>}
    </select>
    {apply.saved&&<span className="md-saved" id="co-archive-saved" role="status">{t('settingsSavedTick')}</span>}
   </div>
-  <span className="set-hint" id="co-archive-hint">{t('settingsCompanyArchiveHint')}</span>
   {apply.differ>0&&<p className="set-hint" id="co-archive-differ" role="status">{t(...counted('settingsCompanyArchiveDiffer',apply.differ))}</p>}
   {apply.unread.length>0&&<p className="set-hint" id="co-archive-unread">{t('settingsCompanyArchiveUnreadAgents',apply.unread.join(', '))}</p>}
   {apply.error&&<p className="set-err" role="alert">{t(apply.error==='settingNotAllowed'?'settingsCompanyArchiveReadOnly':'settingsCompanyArchiveError')}</p>}

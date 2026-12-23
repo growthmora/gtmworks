@@ -97,8 +97,7 @@ test('the Owner opens the Agent\'s Library above its files, its generated images
  await expect(briefRow.locator('.panel-row__d')).toContainText(fileSize(Buffer.byteLength(brief)));
  await expect(briefRow.locator('time')).toHaveAttribute('datetime',new Date(at*1000).toISOString());
  // The hint, and the line that says the work folder is the Company's: every Agent of it can read and change it (#395).
- await expect(library.locator('.lib-hint')).toHaveText(['Files in Librarian’s folder in the company’s work folder, and the images and videos it generated, show here. You can view, download, upload and delete them, and ask for edits in the chat.',
-  'Every agent of the company can read and change these files.']);
+ await expect(library.locator('.lib-hint')).toHaveText(['Every agent of the company can read and change these files.']);
 
  // A folder opens in place with its own count of files, the focus on the way back to the Library (the reference's
  // lib-open focuses #lib-root), and the way back puts the focus on that folder's row; a folder inside a folder opens
@@ -204,7 +203,7 @@ test('the shared-folder line and an empty Library',async({page})=>{
  const {panel}=await openFiles(page,'omar@example.com',{id:idle,name:'Archivist'});
  const library=panel.locator('.dp-library');
  await expect(library.locator('.lib-empty')).toHaveText('Nothing here yet. Files Archivist makes in its folder of the company’s work folder, and the images and videos it generates, will show here.');
- await expect(library.locator('.lib-hint').nth(1)).toHaveText('Every agent of the company can read and change these files.');
+ await expect(library.locator('.lib-hint')).toHaveText('Every agent of the company can read and change these files.');
  await expect(library).not.toContainText(/card/i);
 });
 
@@ -221,7 +220,7 @@ test('the Owner deletes a generated image after saying yes, and the Activity log
  await library.getByRole('button',{name:/^Generated images/}).click();
  await expect(library.getByRole('heading',{name:'Generated images 2'})).toBeVisible();
  await library.getByRole('button',{name:'Delete old.png',exact:true}).click();
- await expect(library.getByText('Delete “old.png”? It is deleted from Librarian’s Library for good.')).toBeVisible();
+ await expect(library.getByText('Delete “old.png” from Librarian’s Library? It can’t be brought back.')).toBeVisible();
  await expect(library.getByRole('button',{name:'Cancel'})).toBeFocused();
  expect(fake.settings.deleted.length).toBe(asked);
  await library.getByRole('button',{name:'Delete',exact:true}).click();
@@ -279,7 +278,7 @@ test('the Owner uploads to the work folder, makes a folder and deletes a file, a
  await expect(library.getByRole('heading',{name:'launch 1'})).toBeVisible();
  // Deleting asks first.
  await library.getByRole('button',{name:'Delete plan.txt',exact:true}).click();
- await expect(library.getByText('Delete “plan.txt”? It is deleted from Librarian’s Library for good.')).toBeVisible();
+ await expect(library.getByText('Delete “plan.txt” from Librarian’s Library? It can’t be brought back.')).toBeVisible();
  await expect(library.getByRole('button',{name:'Cancel'})).toBeFocused();
  await library.getByRole('button',{name:'Delete',exact:true}).click();
  await expect(library.getByRole('heading',{name:'launch 0'})).toBeVisible();

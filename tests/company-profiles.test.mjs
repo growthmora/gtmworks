@@ -421,6 +421,10 @@ test('a second ChatGPT account is added beside the first, each subscription keep
   // The Engine finds an account out of quota: the read says so for that account only.
   fake.settings.defaultPool['openai-codex'][0].last_status='exhausted';
   assert.deepEqual((await read()).accounts.map(row=>row.exhausted),[true,false]);
+  // #4360: one whose provider ended its sign-in, which the Engine never tries again, is neither out for a while nor working.
+  fake.settings.defaultPool['openai-codex'][0].last_status='dead';
+  assert.deepEqual((await read()).accounts.map(row=>[row.exhausted,row.dead]),[[false,true],[false,undefined]]);
+  fake.settings.defaultPool['openai-codex'][0].last_status='exhausted';
  } finally { await fake.close(); }
 });
 

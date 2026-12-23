@@ -10,6 +10,7 @@
   "loadFailed": "Couldn’t load this. Reload the page to try again.",
   "saveFailed": "Couldn’t save that change. The board shows what was saved.",
   "saveFailedAway": "Couldn’t save that change. The board goes back to what was saved once the connection is back.",
+  "signedOutHere": "You are signed out, so that wasn’t saved. Sign in again in another tab, then save it here: what you wrote is kept.",
   "boardBehind": "Couldn’t read the board again. It keeps trying, and shows what changed once it can.",
   "nameMissing": "Write a name first.",
   "nameTooLong": "That name is too long.",

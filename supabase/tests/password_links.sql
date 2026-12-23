@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(44);
 -- #954, ADR 0019: an Administrator or a Manager makes a password link for a Member of their Company; a Manager never for
 -- an Administrator. Only its secret's hash is kept, in the table no Member reads; it ends after 24 hours and works once.
 -- Sending its form claims it in one transaction that ends every session of the Member. Making and using it are written
@@ -65,6 +65,7 @@ select lives_ok($$select public.make_password_link('10000000-0000-0000-0000-0000
 reset role;
 update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000001';
 select throws_ok($$select * from public.claim_password_link(encode(extensions.digest(repeat('7',64),'sha256'),'hex'))$$,'55000','passwordLinkEnded','a link whose maker no longer holds every Company of the Member is refused');
+select is((select count(*)::int from public.password_link_open(encode(extensions.digest(repeat('7',64),'sha256'),'hex'))),0,'nor does its page open');
 set local role authenticated;
 reset role;
 
@@ -85,9 +86,11 @@ insert into public.company_links(company_id,kind,secret_hash,made_by,person_id,e
  ('10000000-0000-0000-0000-000000000001','password',encode(extensions.digest(repeat('e',64),'sha256'),'hex'),'20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003',now()+interval '1 day');
 update public.members set role='owner' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000003';
 select throws_ok($$select * from public.claim_password_link(encode(extensions.digest(repeat('e',64),'sha256'),'hex'))$$,'55000','passwordLinkEnded','a Manager''s link never sets an Administrator''s password');
+select is((select count(*)::int from public.password_link_open(encode(extensions.digest(repeat('e',64),'sha256'),'hex'))),0,'nor does its page open');
 insert into public.company_links(company_id,kind,secret_hash,made_by,person_id,ends_at) values
  ('10000000-0000-0000-0000-000000000003','password',encode(extensions.digest(repeat('6',64),'sha256'),'hex'),'a9540000-0000-0000-0000-000000000010','20000000-0000-0000-0000-000000000001',now()+interval '1 day');
 select throws_ok($$select * from public.claim_password_link(encode(extensions.digest(repeat('6',64),'sha256'),'hex'))$$,'55000','passwordLinkEnded','nor is one, however it was written, ever spent on the install owner''s account');
+select is((select count(*)::int from public.password_link_open(encode(extensions.digest(repeat('6',64),'sha256'),'hex'))),0,'and none of these opens its page');
 update public.members set role='contributor' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000003';
 
 -- Sending the form spends it, ends every session of the Member, and writes the log.

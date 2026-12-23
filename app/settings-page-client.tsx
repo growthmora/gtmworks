@@ -74,6 +74,6 @@ export function SettingsTeamTable({company,members,ended,links,joined,agents,all
   if(!failure) redraw.inPlace();
   return failure;
  };
- return <TeamTable company={company} members={members} ended={ended} links={links} agents={agents} allowed={allowed} userId={userId} owner={owner} hint={false}
+ return <TeamTable company={company} members={members} ended={ended} links={links} agents={agents} allowed={allowed} userId={userId} owner={owner}
   save={setAgentVisible} makeLink={makeLink} cancelLink={cancelLink} add={(person,role,chosen)=>addMemberFromCompany(company,person,role,chosen)} candidates={candidates} makePasswordLink={person=>makePasswordLink(company,person)} change={change}/>;
 }

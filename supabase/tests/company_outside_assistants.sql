@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(35);
 -- #2140, ADR 0051: an Administrator lists the Outside assistants of their Company's active Members and ends one, on
 -- Supabase Auth's own grant row and the sessions it opened. The list holds only an Administrator's own Company's
 -- Members, and Revoke ends one Member's grant for one client, leaving another Member's grant for the same client and the
@@ -100,6 +100,14 @@ select is((select count(*)::int from auth.sessions where user_id='20000000-0000-
 select ok((select revoked_at is null from auth.oauth_consents where user_id='20000000-0000-0000-0000-000000000005' and client_id='c2140000-0000-4000-8000-000000000001'),'and their grant is not revoked');
 select is((select count(*)::int from auth.oauth_authorizations where user_id='20000000-0000-0000-0000-000000000003' and client_id='c2140000-0000-4000-8000-000000000001' and status='approved'),0,'the approved but unexchanged code is deleted');
 select is((select count(*)::int from auth.oauth_authorizations where user_id='20000000-0000-0000-0000-000000000003' and client_id='c2140000-0000-4000-8000-000000000001' and status='pending'),1,'while a pending authorization stays');
+select results_eq($$select actor_id,person_id,details->>'person_name',details->>'assistant' from public.company_log where action='assistant_ended'$$,
+ $$select '20000000-0000-0000-0000-000000000001'::uuid,p.id,p.name,'Claude' from public.people p where p.id='20000000-0000-0000-0000-000000000003'$$,'the log says who ended whose assistant, once: a stale page and a Manager wrote nothing');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+select is((select count(*)::int from public.company_log where action='assistant_ended'),1,'the Member it was ended for reads it');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+select is((select count(*)::int from public.company_log where action='assistant_ended'),0,'another Member does not');
+reset role;
 
 -- A person who is no Member of the Company is no row to end, and a second press ends nothing twice.
 set local role authenticated;

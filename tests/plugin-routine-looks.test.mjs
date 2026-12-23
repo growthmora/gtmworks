@@ -162,6 +162,12 @@ scheduled('u6'); out['undone_then'] = ask()['say'] == looks.ASLEEP
 app.put(163, '2026-12-23 11:03:00'); scheduled('u7'); said = ask()['say']; out['undone_over'] = said.startswith('New in'); store.began(JOB, 'u7'); engine.ended['u7'] = 'cancelled'
 scheduled('u8'); out['stopped'] = ask()['say'] == looks.ASLEEP
 
+# #4388: Hermes's ledger holds a profile's last thousand fires. What it said of a Run that did not finish is kept past that.
+store.keep_ends({'v1': 'failed', 'v2': 'unknown'}); store.keep_ends({'v1': 'cancelled', 'v3': 'cancelled'})
+out['kept_ends'] = [store.ended_as(run) for run in ('v1', 'v2', 'v3', 'v4')]
+was = store.time.time; store.time.time = lambda: was() + 91 * 86400
+store.keep_ends({'v5': 'failed'}); store.time.time = was; out['old_ends'] = [store.ended_as('v1'), store.ended_as('v5')]
+
 # More than one look names: the first 200, then the rest, none twice. All in one second, as an import is.
 for n in range(1000, 1460): app.put(n, '2026-12-23 12:00:00.123456')
 got = []
@@ -295,6 +301,9 @@ test('the looks of a Routine that runs only when something is new',async t=>{
  await t.test('what was seen moves forward only once the Run it woke started',()=>{
   assert.deepEqual(out.again,out.new); assert.deepEqual(out.another_run,out.new);
   assert.deepEqual(out.began,[true,false]); assert.deepEqual(out.ran_as,['failed',null],'how that Run ended is the Engine\'s ledger\'s to say'); assert.equal(out.then,asleep); assert.equal(out.saved,2);
+ });
+ await t.test('how a Run that did not finish ended is kept after the Engine\'s ledger forgot it, for ninety days',()=>{
+  assert.deepEqual(out.kept_ends,['failed','unknown','cancelled',null]); assert.deepEqual(out.old_ends,[null,'failed']);
  });
  await t.test('what a Run that did not finish was told is told once more, and never a third time',()=>{
   assert.deepEqual(out.undone,[[160],[160,161],[160,161],[161,162]]); assert.equal(out.undone_then,true);

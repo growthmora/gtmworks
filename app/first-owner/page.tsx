@@ -4,6 +4,6 @@ import SignInScreen from '@/app/sign-in/screen';
 // link is open and which Company waits behind it, and that check uses nothing up.
 export default async function FirstOwner({searchParams}:{searchParams:Promise<{invalid?:string}>}) {
  const {invalid}=await searchParams;
- const problem=invalid==='passwordTooShort'||invalid==='passwordsDoNotMatch'?invalid:invalid==='emailTaken'?'firstOwnerEmailTaken':invalid==='1'?'setupInvalid':undefined;
+ const problem=invalid==='passwordTooShort'||invalid==='passwordTooLong'||invalid==='passwordsDoNotMatch'?invalid:invalid==='emailTaken'?'firstOwnerEmailTaken':invalid==='1'?'setupInvalid':undefined;
  return <SignInScreen mode="first-owner" invalid={problem} next="/" wordmark={<div className="brand">gtm<span>works</span></div>}/>;
 }

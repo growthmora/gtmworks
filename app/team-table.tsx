@@ -12,7 +12,7 @@ import { toast } from './toast';
 import type { CancelAnswer } from '@/lib/invite-link-cancel';
 import { AgentSwitch, type SaveSwitch } from './agent-switch';
 export type { SaveSwitch } from './agent-switch';
-import { roleDescription, roleOrder, type Role } from '@/lib/member-roles.mjs';
+import { roleOrder, type Role } from '@/lib/member-roles.mjs';
 import type { MemberRefusal } from '@/lib/member-refusal.mjs';
 import { useStaleRow } from './member-row-answer';
 import { useMembersList } from './settings-members-list';
@@ -76,7 +76,7 @@ function MemberControls({member,name,owner,change}:{member:TeamMember,name:strin
   if(asked.op==='update') { focusNext.current='select'; focusRoleAfterRedraw(member.person_id); }
   toast(done,{icon:asked.op==='remove'?'x':'check'});
  });
- const label=`${t('role')} · ${name}`; const roleHint=`role-hint-${member.person_id}`;
+ const label=`${t('role')} · ${name}`;
  return <span className="ta-change">
   {confirming?<span className="ta-confirm" role="group" aria-label={t('memberRemoveTitle',name)}>
    <span className="ta-confirm__p">{t('memberRemoveConfirm',name)}</span>
@@ -84,11 +84,11 @@ function MemberControls({member,name,owner,change}:{member:TeamMember,name:strin
     <button type="button" className="btn btn--primary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) run({op:'remove'},t('memberRemoved',name)); }}>{t('memberRemoveGo',name)}</button></span>
   </span>
   :<><span className="ta-change__row">
-   <select className="set-input" ref={roleSelect} aria-label={label} aria-describedby={roleHint} value={role} {...whileSaving(pending)} onChange={event=>{ if(pending) return; setRole(event.target.value as Role); setError(''); }}>{roles.map(key=><option key={key} value={key}>{t(key)}</option>)}</select>
+   <select className="set-input" ref={roleSelect} aria-label={label} value={role} {...whileSaving(pending)} onChange={event=>{ if(pending) return; setRole(event.target.value as Role); setError(''); }}>{roles.map(key=><option key={key} value={key}>{t(key)}</option>)}</select>
    {/* Disabled only while there is no change to save: Save is the control pressed, and keeps the focus while it saves. */}
    <button type="button" className="btn btn--secondary btn--sm" aria-label={`${t('save')} · ${name}`} disabled={!pending&&role===member.role} {...whileSaving(pending)} onClick={()=>{ if(!pending) run({op:'update',role,from:member.role as Role},t('memberRoleChanged',name,t(role))); }}>{t('save')}</button>
    <button type="button" className="link-btn" ref={removeButton} aria-label={`${t('remove')} · ${name}`} {...whileSaving(pending)} onClick={()=>{ if(pending) return; focusNext.current='cancel'; setConfirming(true); setError(''); }}>{t('remove')}</button>
-  </span><span className={`set-hint ta-role-d${role===member.role?' sr-only':''}`} id={roleHint}>{t(roleDescription[role])}</span></>}
+  </span></>}
   {error&&<span className="set-err" role="alert">{t(error,name)}</span>}
  </span>;
 }
@@ -163,7 +163,7 @@ export function PendingLinks({links,cancelLink}:{links:TeamLink[],cancelLink:Can
 // under their name, so a Company with many Agents grows down instead of off the side. The switch says the name itself.
 const AgentName=({agent}:{agent:TeamAgent})=><span className="ta-ag" aria-hidden="true"><AgentFace agent={agent.id} size={20}/><bdi>{agent.name}</bdi></span>;
 
-export function TeamTable({company,members,ended,links=[],agents,allowed,userId,owner,save,makeLink,cancelLink,add,candidates,makePasswordLink,change,hint=true}:{company:string,members:TeamMember[],ended:TeamEndedInvitation[],links?:TeamLink[],agents:TeamAgent[],allowed:ReadonlySet<string>,userId:string,owner:boolean,save:SaveSwitch,makeLink?:MakeLink,cancelLink?:CancelLink,add?:AddMember,candidates?:TeamCandidate[],makePasswordLink?:MakePasswordLink,change?:ChangeMember,hint?:boolean}) {
+export function TeamTable({company,members,ended,links=[],agents,allowed,userId,owner,save,makeLink,cancelLink,add,candidates,makePasswordLink,change}:{company:string,members:TeamMember[],ended:TeamEndedInvitation[],links?:TeamLink[],agents:TeamAgent[],allowed:ReadonlySet<string>,userId:string,owner:boolean,save:SaveSwitch,makeLink?:MakeLink,cancelLink?:CancelLink,add?:AddMember,candidates?:TeamCandidate[],makePasswordLink?:MakePasswordLink,change?:ChangeMember}) {
  const {t}=useI18n();
  const [passwordLink,setPasswordLink]=useState<MadePasswordLink|null>(null);
  // A password link (#954): an Administrator makes one for any other Member, a Manager for any but an Administrator.
@@ -197,7 +197,6 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
   </tbody></table></div>
  {none}
  {passwordLink&&<PasswordLinkMade key={passwordLink.link} made={passwordLink} close={()=>setPasswordLink(null)}/>}
- {hint&&<p className="set-hint ta-hint">{t('settingsTeamHint')}</p>}
  {/* An Invite link (#950): the Administrator's way in for a new Person, with the Agents they will see. */}
  {owner&&makeLink&&<InviteLinkSection company={company} agents={others} make={makeLink}/>}
  {/* A Person from another Company the Administrator administers, with a Role and Agents and no link (#952). */}

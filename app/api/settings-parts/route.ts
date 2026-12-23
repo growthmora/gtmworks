@@ -16,6 +16,9 @@ import { readCompanyModels } from '@/lib/engine-settings.mjs';
 import { readCompanyKeys } from '@/lib/provider-keys.mjs';
 import { readProviderModels } from '@/lib/provider-models.mjs';
 import { readCompanySpeech } from '@/lib/company-speech.mjs';
+import { readToolKeys } from '@/lib/tool-keys.mjs';
+import { readCompanyWebSearch } from '@/lib/web-search.mjs';
+import { readCompanyVideo } from '@/lib/video-provider.mjs';
 import { managedUsage, usageView } from '@/lib/company-app-items';
 import { readAgentUsage } from '@/lib/company-apps.mjs';
 import { readCompanyLearning } from '@/lib/company-learning.mjs';
@@ -40,7 +43,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 
 // One part a screen draws from the Engine (#791, #898, ADR 0030), read by the browser after its page is drawn, so no
 // screen waits on the Engine: Models' sign-ins, model choices, provider keys, each Provider's models and
-// speech-to-text; the work sandbox, usage, learning, a learned Skill's page, Routines, the Company knowledge text and the Business lines; and
+// speech-to-text; the tools' keys and backends; the work sandbox, usage, learning, a learned Skill's page, Routines, the Company knowledge text and the Business lines; and
 // on an Agent's page its About, Skills, How it works, voice, standing permissions, model choices. The Agents' presence and
 // About are read on any screen that shows the Shell. Each
 // part is its own request, so one the Engine is slow to answer holds up no other, and the browser sends at most four at
@@ -80,6 +83,14 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  keys:{read:({db,company})=>readCompanyKeys(db,service(),{company})},
  providers:{read:({db,company})=>readProviderModels(db,{company})},
  speech:{read:({db,company})=>readCompanySpeech(db,{company})},
+ // Settings › Tools (#1132, #3707): the keys the Engine's tools use and whether each is set, and what every Agent searches
+ // the web and makes videos with. Each was a route of its own that kept nothing and asked the Engine once an Agent (#4405);
+ // the changes stay on those routes. `readAt` is the picker's own, for what it applied since. A video backend is its row's
+ // own name, which is also its key in the picker.
+ toolKeys:{role:'owner',read:({db,company})=>readToolKeys(db,service(),{company})},
+ webSearch:{role:'owner',read:async({db,company})=>{ const readAt=Date.now(); return {...await readCompanyWebSearch(db,{company}),readAt}; }},
+ videoBackend:{role:'owner',read:async({db,company})=>{ const readAt=Date.now(); const read=await readCompanyVideo(db,{company});
+  return read.state==='found'?{state:read.state,options:read.options.map((name:string)=>({key:name,name})),agents:read.agents,readAt}:{state:read.state}; }},
  // Whether the Company's work sandbox answers (#398), from its own Engine's ssh backend.
  sandbox:{read:async({company})=>{ try { return await (await companyEngine(company))?.on('default')?.files.sandbox()??{state:'unreachable'}; } catch { return {state:'unreachable'}; } }},
  // The Company's auto-archive choice (#3912), read from every Agent's profile: every Role that opens Company reads it,

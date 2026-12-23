@@ -22,7 +22,6 @@ export function EditorsAndApi({engineApi}:{engineApi:string|null}) {
  return <>
   <section className="dp-sec" aria-labelledby="ap-h-editors">
    <h4 className="dp-label" id="ap-h-editors"><span>{t('editorsTitle')}</span></h4>
-   <p className="set-hint">{t('editorsIntro')}</p>
    <div className="panel-card">
     <div className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('editorsApi')}</span>
      <span className="panel-row__d">{engineApi?<code dir="ltr">{engineApi}</code>:t('editorsApiNone')}</span></span>

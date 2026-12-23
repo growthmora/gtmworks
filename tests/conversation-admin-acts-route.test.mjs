@@ -15,6 +15,7 @@ const root=process.cwd();
 const engineStub=`
 export const agentEngine=async()=>globalThis.__act.agentEngine();
 export const companyEngine=async()=>null;
+export const inReadScope=work=>work();
 export const sendOpening=(_c,fn)=>Promise.resolve().then(fn);
 export const turnSettled=async()=>null;
 export const openTurn=(c)=>globalThis.__act.openTurns.get(c)??null;
@@ -44,7 +45,7 @@ const stubs=new Map(Object.entries({
   export const routePermission=async(_db,file,method,company,person)=>(await globalThis.__act.routeAllowed(file,method,company,person))?'allowed':'denied';
   export const actionAllowed=async()=>globalThis.__act.actionAllowed?.()??true;`,
  'lib/app-origin.mjs':`export const crossSiteWrite=()=>false;`,
- 'lib/diagnostics.mjs':`export const withActionLog=(_name,fn)=>fn; export const logActionFailure=()=>{};`,
+ 'lib/diagnostics.mjs':`export const withActionLog=(_name,fn)=>fn; export const logActionFailure=()=>{}; export const messageSentLine=()=>'';`,
  'lib/provider-models.mjs':`
   export const modelOffered=()=>false;
   export const readModelAccess=async()=>({entries:[]});

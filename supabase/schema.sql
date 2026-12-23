@@ -3904,9 +3904,11 @@ CREATE FUNCTION public.company_key_profiles(c uuid) RETURNS TABLE(profile text, 
   select s.profile,'space' as kind,null::uuid as agent,null::text as name,0 as rank from public.company_shared_spaces s where s.company_id=c
   union all
   select p.profile,'company',k.id,k.name,1 from public.company_profiles p
-   left join public.hermes_agents k on k.company_id=c and k.id=public.company_profile_keeper(c) where p.company_id=c
+   left join public.hermes_agents k on k.company_id=c and k.id=public.company_profile_keeper(c) and public.can_see_agent(c,k.id)
+    where p.company_id=c
   union all
-  select o.profile,'agent',a.id,a.name,2 from public.hermes_agents a cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
+  select o.profile,'agent',case when s.seen then a.id end,case when s.seen then a.name end,2 from public.hermes_agents a cross join lateral (select public.can_see_agent(c,a.id) as seen) s
+   cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
    where a.company_id=c and o.profile is not null
  ) x
  where public.is_member(c) and exists(select 1 from public.company_profiles p where p.company_id=c)
@@ -9080,7 +9082,9 @@ CREATE FUNCTION public.password_link_open(link_hash text) RETURNS TABLE(company 
   join public.people p on p.id=l.person_id
   join auth.users u on u.id=l.person_id
   join public.members m on m.company_id=l.company_id and m.person_id=l.person_id and m.removed_at is null
- where l.secret_hash=link_hash and l.kind='password' and l.used_at is null and l.cancelled_at is null and l.ends_at>now();
+ where l.secret_hash=link_hash and l.kind='password' and l.used_at is null and l.cancelled_at is null and l.ends_at>now()
+  and case when l.made_on_server then m.role='owner'
+   else not exists(select 1 from public.install_owner o where o.person_id=l.person_id) and public.password_link_allowed(l.made_by,l.person_id) end;
 $$;
 
 ALTER FUNCTION public.password_link_open(link_hash text) OWNER TO postgres;
@@ -12158,6 +12162,10 @@ begin
  delete from auth.oauth_authorizations
   where user_id=person and client_id=client and status='approved' and authorization_code is not null;
  delete from public.outside_assistant_uses where person_id=person and client_id=client;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
+  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),'member',person,'assistant_ended',
+   jsonb_build_object('person_name',(select name from public.people where id=person),'assistant',(select left(client_name,120) from auth.oauth_clients where id=client),'private','owners','teller',person),
+   'company_links',nextval('public.company_link_log_seq'),now());
 end $$;
 
 ALTER FUNCTION public.revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone) OWNER TO postgres;

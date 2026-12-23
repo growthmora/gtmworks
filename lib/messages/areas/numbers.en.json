@@ -51,6 +51,8 @@
   "numbersRoutineTimesMany": "{0} times",
   "numbersRoutineFailed": "Its last run failed",
   "numbersRoutineTimesAtLeast": "at least {0} times",
+  "numbersWaitingUnread": "What waits for you couldn’t be read. Reload the page to try again.",
+  "numbersLogUnread": "The agents’ own acts couldn’t be read, so this week may show less than they did. Reload the page to try again.",
   "numbersRoutinesUnread": "Some routines couldn’t be read, so this week may show less than the agents did.",
   "numbersWeekMore": "{0} more this week",
   "numbersWeekShowRest": "Show the rest",

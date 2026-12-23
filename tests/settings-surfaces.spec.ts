@@ -61,13 +61,12 @@ test('Settings › Providers lists the Engine\'s sub-agent backends read-only an
   await expect(head, role).toContainText('Default', { timeout: 30000 });
   await head.click();
   const row = main(page).getByRole('region', { name: /^Send sub-tasks to/ });
-  await expect(row.getByText('Where the agent engine sends the work it hands to sub-agents.'), role).toBeVisible();
   const backends = row.getByRole('list', { name: 'Sub-agent backends' });
   await expect(backends.getByRole('listitem'), role).toContainText([
    /Default[\s\S]*Runs each sub-agent on the delegation model or the parent model\.[\s\S]*Available/,
    /Sandbox[\s\S]*Runs each sub-agent in the Company work sandbox\.[\s\S]*Not built in this Engine\.[\s\S]*Unavailable/,
   ]);
-  await expect(row.getByText('Sending sub-tasks to another model or Agent profile is held: the pinned Engine ships only its default backend (ADR 0076).'), role).toBeVisible();
+  await expect(row.getByText('Routing sub-tasks to another model or profile is held (ADR 0076).'), role).toBeVisible();
   for (const kind of ['button', 'combobox', 'switch', 'textbox'] as const) await expect(row.getByRole(kind), `${role} ${kind}`).toHaveCount(0);
   const read = await page.request.get(`/api/subagent-routing?company=${company}`);
   expect(read.ok(), role).toBe(true);
@@ -90,8 +89,8 @@ test('Settings › Apps has the editor, API and MCP rows with Copy buttons and t
   await expect(editors.getByRole('button', { name: 'Copy address' }), role).toHaveCount(2);
   await expect(editors.getByRole('button', { name: 'Copy command' }), role).toHaveCount(1);
   await expect(editors.getByText(`${origin}/mcp`, { exact: true }), role).toBeVisible();
-  await expect(editors.getByText(/Zed and other ACP editors: run the ACP command in the work sandbox/), role).toBeVisible();
-  await expect(main(page).getByRole('region', { name: 'Plugins' }).getByText(/Plugins are held to gtmworks’s own plugin for every Agent \(ADR 0040\)\./), role).toBeVisible();
+  await expect(editors.getByText(/Zed and other ACP editors: run in the work sandbox/), role).toBeVisible();
+  await expect(main(page).getByRole('region', { name: 'Plugins' }).getByText(/Plugins are held to gtmworks’s own plugin \(ADR 0040\)\./), role).toBeVisible();
   if (role === 'Administrator') {
    const copies = editors.getByRole('button', { name: 'Copy address' });
    await copies.first().click();

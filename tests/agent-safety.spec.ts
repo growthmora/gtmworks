@@ -50,7 +50,7 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
  await expect(panel.getByLabel('When a Routine meets a risky step and nobody is there')).toHaveValue('deny');
  await expect(panel.getByLabel('After this many refusals in a row, stop and ask what to do')).toHaveValue('3');
  await expect(panel.getByRole('switch',{name:'Hide secrets in what it writes'})).toHaveAttribute('aria-checked','true');
- await expect(panel.getByText('Working with nobody watching')).toBeVisible();
+ await expect(panel.getByText('Unattended Runs and board cards run without per-call approval (ADR 0040).')).toBeVisible();
 
  await modes.getByRole('radio',{name:/Ask every time/}).click();
  await expect.poll(()=>configOf(profile).approvals?.mode).toBe('manual');

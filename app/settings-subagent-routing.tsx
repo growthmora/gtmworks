@@ -23,7 +23,6 @@ export function SubagentRouting({company}:{company:string}) {
  },[company]);
  const chosen=read.backends.find(backend=>backend.name===read.configured);
  return <SettingRow id="md-routing" title={t('settingsSubagentRouting')} value={read.state==='found'?chosen?.label??read.configured:read.state==='failed'?t('settingsSubagentRoutingUnread'):'—'}>
-  <p className="set-hint">{t('settingsSubagentRoutingHint')}</p>
   {read.state==='found'?<ul className="panel-card" aria-label={t('settingsSubagentRoutingList')}>
    {read.backends.map(backend=><li key={backend.name} className="panel-row">
     <span className="panel-row__text"><span className="panel-row__t"><bdi>{backend.label}</bdi></span>

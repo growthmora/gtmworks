@@ -1,4 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import type { Browser, Page } from '@playwright/test';
 import en from '../addons/plan-board/messages/board.en.json' with { type: 'json' };
 import comments from '../addons/plan-board/messages/comments.en.json' with { type: 'json' };
@@ -93,4 +93,52 @@ test('a board whose settings change under someone writing keeps their words unti
   await expect(theirs.locator('body')).not.toHaveAttribute('data-drawn-before','yes');
   await expect(theirs.locator('.comments, .card-history, .card-window').first()).toContainText('Shot at nine');
  } finally { await Promise.all([admin.context.close(),member.context.close()]); }
+});
+
+test('a board stays, with its open card and what is being written on it, when the person\'s session ends, and goes on once they sign in again',async({browser})=>{
+ const [admin,member,elsewhere]=await Promise.all([signedIn(browser,'reviewer@example.com'),signedIn(browser,'manager@example.com'),signedIn(browser,'manager@example.com')]);
+ try {
+  const {board,card}=await boardWith(admin);
+  const theirs=await drawn(member.page,board);
+  await theirs.locator(`[data-card="${card}"] .card-name`).click();
+  const open=theirs.getByRole('dialog',{name:'Launch post'});
+  await open.getByRole('button',{name:comments.writeComment}).click();
+  const box=open.getByRole('textbox',{name:comments.writeComment});
+  await box.fill('Shot at nine');
+  // Signed out on every device, from another one.
+  expect((await elsewhere.page.request.post('/api/account/sign-out',{data:{all:true},headers:{'content-type':'application/json'}})).status()).toBe(200);
+  await box.press('Control+Enter');
+  await expect(theirs.locator('body')).toContainText(en.signedOutHere);
+  // The board was read again since, without a session: nothing of it went.
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','reconnecting');
+  await expect(theirs.locator('body')).not.toContainText(en.boardMissing);
+  await expect(box).toHaveValue('Shot at nine');
+  // Signed in again in another tab, the board goes on by itself and the words are saved from where they were.
+  const tab=await member.context.newPage();
+  await signIn(tab,'manager@example.com',frame);
+  await expect(theirs.locator('#live')).toHaveAttribute('data-live','open',{timeout:40000});
+  await expect(box).toHaveValue('Shot at nine');
+  await box.press('Control+Enter');
+  // Drawn at once, and in the store once saved: one comment, though it was pressed twice.
+  const saved=async()=>((await admin.call('GET',`cards/${card}/history`)).body.comments as {body:string}[]).map(one=>one.body);
+  await expect.poll(saved,{timeout:15000}).toEqual(['Shot at nine']);
+ } finally { await Promise.all([admin,member,elsewhere].map(one=>one.context.close())); }
+});
+
+test('one removed from the Company is no more in the list of a board\'s members, and is again once they are back',async({browser})=>{
+ const [owner,admin]=await Promise.all([signedIn(browser,'omar@example.com'),signedIn(browser,'reviewer@example.com')]);
+ const company='10000000-0000-0000-0000-000000000001', viewer='20000000-0000-0000-0000-000000000004';
+ const standing=(gone:boolean)=>laneRunAsync(`update public.members set removed_at=${gone?'now()':'null'} where company_id='${company}' and person_id='${viewer}'`);
+ try {
+  const {board}=await boardWith(admin);
+  expect((await admin.call('POST',`boards/${board}/members`,{person:viewer,role:'observer'})).status).toBe(201);
+  const listed=async()=>((await owner.call('GET',`boards/${board}/members`)).body.members as {id:string,name:string}[]);
+  expect((await listed()).map(one=>one.id)).toContain(viewer);
+  await standing(true);
+  const without=await listed();
+  expect(without.map(one=>one.id)).not.toContain(viewer);
+  expect(without.every(one=>one.name)).toBe(true);
+  await standing(false);
+  expect((await listed()).map(one=>one.id)).toContain(viewer);
+ } finally { await standing(false); await Promise.all([owner,admin].map(one=>one.context.close())); }
 });

@@ -40,7 +40,6 @@ export function AgentMemoryWorks({company,agent,name,owner,toolKeysHref}:{compan
   </section>
   <section className="dp-sec" aria-labelledby="lm-h">
    <h3 className="dp-label" id="lm-h"><span>{t('memoryLongTerm')}</span></h3>
-   <p className="ag-note">{t('memoryLongTermIntro')}</p>
    {loaded.provider?<Providers company={company} agent={agent} provider={loaded.provider} canChange={canChange} toolKeysHref={toolKeysHref} reread={reread}/>
     :<div className="panel-card"><p className="panel-empty">{t('memoryLongTermUnread')}</p></div>}
   </section>
@@ -62,9 +61,9 @@ function Works({company,agent,name,works,readAt,canChange}:{company:string,agent
   if(answer.newest&&answer.ok) savedToast(t,answer,t('memoryWorksSaved',name,label));
   if(answer.newest&&!answer.ok) toast(t(refusalWords(answer.error)),{icon:'shield'});
  };
- const flag=(saved:ReturnType<typeof useSave<boolean|null>>,key:'on'|'peopleOn',title:string,hint:string)=><li className="panel-row">
-  <span className="panel-row__text"><span className="panel-row__t" id={`mw-${key}-t`}>{t(title)}</span><span className="panel-row__d" id={`mw-${key}-d`}>{t(hint)}</span></span>
-  <button type="button" className="switch" role="switch" id={`mw-${key}`} aria-checked={saved.value===true} aria-labelledby={`mw-${key}-t`} aria-describedby={`mw-${key}-d`}
+ const flag=(saved:ReturnType<typeof useSave<boolean|null>>,key:'on'|'peopleOn',title:string)=><li className="panel-row">
+  <span className="panel-row__text"><span className="panel-row__t" id={`mw-${key}-t`}>{t(title)}</span></span>
+  <button type="button" className="switch" role="switch" id={`mw-${key}`} aria-checked={saved.value===true} aria-labelledby={`mw-${key}-t`}
    aria-busy={saved.saving||undefined} disabled={!canChange||saved.value===null} onClick={()=>write(saved,key,saved.value!==true,t(title))}/>
  </li>;
  const size=(saved:ReturnType<typeof useSave<number|null>>,key:'limit'|'peopleLimit',title:string,sizes:number[])=>{
@@ -81,8 +80,8 @@ function Works({company,agent,name,works,readAt,canChange}:{company:string,agent
  const nudgeValue=nudge.value; const nudgeChoices=nudgeValue!==null&&!nudges.includes(nudgeValue)?[...nudges,nudgeValue]:nudges;
  return <>
   <ul className="panel-card">
-   {flag(on,'on','memoryKeepNotes','memoryKeepNotesD')}
-   {flag(peopleOn,'peopleOn','memoryRememberPeople','memoryRememberPeopleD')}
+   {flag(on,'on','memoryKeepNotes')}
+   {flag(peopleOn,'peopleOn','memoryRememberPeople')}
    {size(limit,'limit','memoryNotesSpace',noteSizes)}
    {size(peopleLimit,'peopleLimit','memoryPeopleSpace',peopleSizes)}
    <li className="panel-row">
@@ -94,7 +93,7 @@ function Works({company,agent,name,works,readAt,canChange}:{company:string,agent
     </select>
    </li>
   </ul>
-  <p className="ag-note">{t('memorySizeHint')}</p>
+  <p className="set-hint">{t('memorySizeHint')}</p>
  </>;
 }
 

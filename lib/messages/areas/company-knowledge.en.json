@@ -12,7 +12,7 @@
   "knowPages": "Company knowledge pages",
   "knowEdit": "Edit",
   "knowEditPart": "Edit “{0}”",
-  "knowEditHint": "Each line starting with “•” becomes a bullet. Every agent reads the new version from its next job, and the edit goes into the log. Save it empty to clear the page.",
+  "knowEditHint": "Each “•” line is a bullet. Agents read the new version from their next job; edits go in the log. Save empty to clear.",
   "knowLastEdited": "Last edited by",
   "knowReadBy": "Read by every agent",
   "knowEmptyManage": "Nothing is written here yet. Write it once, and every agent reads it from its next job.",

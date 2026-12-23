@@ -1,0 +1,5 @@
+{
+ "issue": 4360,
+ "date": "2026-12-23",
+ "en": { "title": "A signed-out subscription says so", "body": "When a provider ends an account's sign-in, Settings › Providers says that it is signed out and which agents aren't answering, where it said Working before." }
+}
