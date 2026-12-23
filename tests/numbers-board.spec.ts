@@ -94,21 +94,34 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
 
 // #3384: Numbers keeps its place in its own scroller: a Task opened from the agents' week returns to the week at 390,
 // never to the page head.
+// The figures and the charts above the week are read once the page is drawn, and stand taller while they wait (#4201): the
+// way back is walked with that read held until the line is back, and let go after.
 test('back from a Task opened in the agents\' week returns to the week, not the page head',async({page})=>{
- await page.setViewportSize({width:390,height:844});
- const main=await open(page);
- const week=main.locator('section[aria-labelledby="h-feed"]');
- const link=week.locator(`a[data-card="${cards.done}"]`);
- await link.scrollIntoViewIfNeeded();
- const dash=page.locator('.numbers-page .dash');
- const at=await dash.evaluate(box=>box.scrollTop);
- expect(at).toBeGreaterThan(500);
- await link.click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cards.done}`));
- await page.goBack();
- await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
- await expect.poll(()=>dash.evaluate(box=>box.scrollTop)).toBeGreaterThan(at-120);
- await expect(link).toBeInViewport();
+ fake.settings.adAnswers={'/gtmworks/ad-spend':()=>({state:'pick'})};
+ let letGo=()=>{}; let held=Promise.resolve();
+ try {
+  await page.setViewportSize({width:390,height:844});
+  await page.route('**/api/numbers/**',async route=>{ await held; await route.continue().catch(()=>{}); });
+  const main=await open(page);
+  const week=main.locator('section[aria-labelledby="h-feed"]');
+  const link=week.locator(`a[data-card="${cards.done}"]`);
+  await expect(main.locator('.chart__note')).toHaveCount(6);
+  await link.scrollIntoViewIfNeeded();
+  const dash=page.locator('.numbers-page .dash');
+  expect(await dash.evaluate(box=>box.scrollTop)).toBeGreaterThan(500);
+  const place=async()=>(await link.boundingBox())?.y??-1; const left=await place();
+  held=new Promise<void>(resolve=>{ letGo=resolve; });
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cards.done}`));
+  await page.goBack();
+  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
+  await expect(main.locator('.chart__wait')).toHaveCount(6);
+  await expect.poll(async()=>Math.abs(await place()-left),'the line stands where the person left it').toBeLessThanOrEqual(2);
+  letGo();
+  await expect(main.locator('.chart__note')).toHaveCount(6);
+  await expect.poll(async()=>Math.abs(await place()-left),'and still does once the figures came').toBeLessThanOrEqual(2);
+  await expect(link).toBeInViewport();
+ } finally { letGo(); fake.settings.adAnswers={}; }
 });
 
 // #3339: the end-of-week cleanup must not erase the week. A Task the Engine finished two days ago and a person has since
