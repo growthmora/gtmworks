@@ -776,7 +776,8 @@ test('the install job updates two Companies to a release pinning another Engine 
 // helper by id and start time, then to one that changes the plugin.
 test('the install job proves a pages-only update leaves every Engine, work sandbox and helper running, and a changed plugin does not', () => {
  const run=installJob().steps.find(step=>step.env?.INSTALL_REF).run;
- const at=text=>{ const index=run.indexOf(text); assert.ok(index>0,text); return index; };
+ const start=run.indexOf('\nengines_update() {'),area=run.slice(start,run.indexOf('\n}\n\n# one-line:',start));
+ const at=text=>{ const index=area.indexOf(text); assert.ok(index>0,text); return index; };
  const order=["second_company install.sh || fail 'company add before the update'",'agents_containers > agents-before',"fail 'update to the release that changes only the pages'",
   'diff agents-before agents-after ||',"fail 'update to the release that changes the plugin'",': > engines-before',"sh install.sh update || fail 'update every Company Engine'"].map(at);
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
