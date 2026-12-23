@@ -165,7 +165,8 @@ test('A person archives several Conversations from All conversations and one fro
  // once every list read it began has its answer: the test before this one left its Conversation on a profile this test's
  // Engine does not know, which drops out of the counts only once that profile's own read is answered, however late a
  // disorderly Engine lets it go (#3814).
- const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/sessions\?(?=.*[?&]limit=100(&|$))/.test(String(request.path)));
+ // The lists read an Agent's newest 100 in the plugin's one answer (#4302); the worker's own reads ask for 20.
+ const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/plugins\/gtmworks\/session-list\?(?=.*[?&]limit=100(&|$))/.test(String(request.path)));
  const readsBefore=listReads().length;
  await moveServerClockOn(16000); await page.reload();
  await expect.poll(()=>{ const since=listReads().slice(readsBefore); return since.length>0&&since.every(read=>read.answered); },{message:'every list read begun past the window is answered'}).toBe(true);
