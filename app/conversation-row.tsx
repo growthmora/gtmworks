@@ -25,6 +25,16 @@ export function useNow(every=30000):Date {
 
 const marks:Record<Exclude<Standing,''>,{icon:ShellIconName,word:string}>={waiting:{icon:'hand',word:'sbViewStatusWaiting'},finished:{icon:'passed',word:'sbViewStatusFinished'},working:{icon:'todoNow',word:'sbViewStatusWorking'}};
 const clock=(date:Date)=>date.toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'});
+type Translate=(key:string,...values:unknown[])=>string;
+// "Tomorrow, 9:00 AM" on its own; "tomorrow, 9:00 AM" after "Snoozed until".
+function timeAhead(t:Translate,value:string,now:Date,inside=false):string {
+ const until=new Date(value), day=dayAhead(value,now);
+ return day==='today'?clock(until):day==='tomorrow'?t(inside?'sbRowTomorrowInside':'sbRowTomorrow',clock(until)):t('sbRowDayAt',until.toLocaleDateString(locale,day==='week'?{weekday:'long'}:{day:'numeric',month:'short'}),clock(until));
+}
+/** "Snoozed until tomorrow, 9:00 AM", as the message after a snooze and a row's card say it. */
+export const snoozedUntil=(t:Translate,value:string,now:Date)=>t('sbRowSnoozedUntil',timeAhead(t,value,now,true));
+// Its Agent finished its whole to-do list (#1508, B12): the row says that much of it.
+const wholeList=(chat:Chat,stands:Standing)=>stands==='finished'&&!!chat.tasksDone;
 
 /** How a Conversation stands, at its row's end. */
 export function RowStanding({chat,place,person,now}:{chat:Chat,place:RowPlace,person?:string,now:Date}) {
@@ -32,15 +42,12 @@ export function RowStanding({chat,place,person,now}:{chat:Chat,place:RowPlace,pe
  const pin=chat.pinned&&!said(place,'pinned')?<ShellIcon name="pin" className="thread-end__pin"/>:null;
  const end=(tone:string,children:ReactNode)=><span className={`thread-end${tone?` thread-end--${tone}`:''}`} data-stands={stands||undefined}>{pin}{children}</span>;
  if(chat.snoozedUntil) {
-  const until=new Date(chat.snoozedUntil), day=dayAhead(chat.snoozedUntil,now);
-  const words=day==='today'?clock(until):day==='tomorrow'?t('sbRowTomorrow',clock(until)):t('sbRowDayAt',until.toLocaleDateString(locale,day==='week'?{weekday:'long'}:{day:'numeric',month:'short'}),clock(until));
-  return end('',<time className="thread-item__time" dateTime={chat.snoozedUntil}>{words}</time>);
+  return end('',<time className="thread-item__time" dateTime={chat.snoozedUntil}>{timeAhead(t,chat.snoozedUntil,now)}</time>);
  }
  if(waitsOnOwner(chat,person)) return end('other',<bdi>{t('sbRowWaitingOn',chat.ownerName||'')}</bdi>);
  if(stands) {
   const {icon,word}=marks[stands];
-  // Its Agent finished its whole to-do list (#1508, B12): the row says that much of it.
-  const whole=stands==='finished'&&chat.tasksDone;
+  const whole=wholeList(chat,stands);
   if(!whole&&said(place,stands)) return end(stands,<><span className="sr-only">{t(word)}, </span><ShellIcon name={icon}/><time className="thread-item__time" dateTime={chat.at}>{t(...sinceMoved(chat.at,now))}</time></>);
   return end(stands,<><ShellIcon name={icon}/><span data-tasks-done={whole||undefined}>{t(whole?'conversationTasksDone':word)}</span></>);
  }
@@ -49,9 +56,22 @@ export function RowStanding({chat,place,person,now}:{chat:Chat,place:RowPlace,pe
  return end('',<time className="thread-item__time" dateTime={chat.at}>{day==='today'||said(place,'yesterday')?clock(at):day==='yesterday'?t('yesterday'):at.toLocaleDateString(locale,{day:'numeric',month:'short'})}</time>);
 }
 
+/** How a Conversation stands and since when, in full, as its card and its sheet say it whatever its row's group has said (#4435). */
+export function RowStands({chat,person,now}:{chat:Chat,person?:string,now:Date}) {
+ const {t}=useI18n(); const stands=standingOf(chat,person);
+ if(chat.snoozedUntil) return <span className="thread-end">{snoozedUntil(t,chat.snoozedUntil,now)}</span>;
+ const since=<> · <time dateTime={chat.at}>{t(...sinceMoved(chat.at,now))}</time></>;
+ if(waitsOnOwner(chat,person)) return <span className="thread-end thread-end--other"><bdi>{t('sbRowWaitingOn',chat.ownerName||'')}</bdi>{since}</span>;
+ if(!stands) return <RowStanding chat={{...chat,pinned:false}} place={{key:''}} person={person} now={now}/>;
+ return <span className={`thread-end thread-end--${stands}`}><ShellIcon name={marks[stands].icon}/><span>{t(wholeList(chat,stands)?'conversationTasksDone':marks[stands].word)}{since}</span></span>;
+}
+
+/** The Agent's last words, where a two-line row says them in the Agent's place: under that Agent's own head. */
+export const rowWords=(chat:Chat,place:RowPlace)=>said(place,`agent:${chat.agent}`)?chat.last||chat.line:undefined;
+
 /** Who a Conversation is with: whose it is when not the reader's, and its Agent, or the Agent's last words under its head. */
 export function RowWho({chat,agent,place,person}:{chat:Chat,agent?:string,place:RowPlace,person?:string}) {
- const words=said(place,`agent:${chat.agent}`)?chat.last||chat.line:undefined;
+ const words=rowWords(chat,place);
  return <>
   <RowOwner chat={chat} place={place} person={person} size={16}/>
   {words?<span className="thread-item__line" dir="auto">{words}</span>

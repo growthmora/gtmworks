@@ -152,3 +152,40 @@ test('Screen notes join the phone shell\'s one overlay owner: opening them close
  await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
  await expect(page.locator('.sn-bar')).toBeHidden();
 });
+
+// #4435: the ⋯ of a row in the drawer's list opens a sheet, which is an overlay of the shell like the others.
+test('a row\'s sheet joins the one overlay owner: the drawer gives way to it, the dock and the drawer close it, and Back goes back one at a time',async({page})=>{
+ const chat=id(21);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at,last_message_at,read_at) values ('${chat}','${company}','20000000-0000-0000-0000-000000000001','${lead}','Lead',now(),now(),now()) on conflict do nothing`);
+ await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+ await page.goto(`/c/rs-learning/chat/${lead}`);
+ const here=page.url();
+ const all=async()=>({...await overlays(page),sheet:await page.locator('dialog.thread-sheet').count()});
+ const button=page.locator('#sb-recent .thread-row').first().locator('.thread-more');
+ const openSheet=async()=>{ await button.click(); await expect.poll(all).toEqual({drawer:0,dock:0,sheet:1}); };
+ await page.getByRole('button',{name:/^Open menu/}).click();
+ await openSheet();
+ // Nothing of the drawer is beside it: its head and its acts meet no footer.
+ await expect(page.locator('.drawer-foot')).toBeHidden();
+ await expect(page.locator('.app-layout')).toHaveAttribute('data-overlay','sheet');
+ await page.goBack();
+ await expect.poll(all).toEqual({drawer:1,dock:0,sheet:0});
+ await expect(button).toBeFocused();
+ await openSheet();
+ await page.keyboard.press('Escape');
+ await expect.poll(all).toEqual({drawer:1,dock:0,sheet:0});
+ await openSheet();
+ await page.locator('.m-lead').dispatchEvent('click');
+ await expect.poll(all).toEqual({drawer:0,dock:1,sheet:0});
+ await page.locator('.mobile-menu').dispatchEvent('click');
+ await expect.poll(all).toEqual({drawer:1,dock:0,sheet:0});
+ await openSheet();
+ await page.locator('.mobile-menu').dispatchEvent('click');
+ await expect.poll(all).toEqual({drawer:1,dock:0,sheet:0});
+ await page.goBack();
+ await expect.poll(all).toEqual({drawer:0,dock:0,sheet:0});
+ expect(page.url()).toBe(here);
+ await expect.poll(()=>page.evaluate(()=>!!(history.state as {gwOverlay?:number}|null)?.gwOverlay)).toBe(false);
+ await page.goBack();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/approvals/);
+});

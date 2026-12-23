@@ -68,8 +68,12 @@ function keepsBrowserMenu(target:EventTarget|null,x:number,y:number) {
  * the row is the nearest ancestor of the spot that matches `row`, which `of` names while the menu is open; a spot on no
  * row keeps the browser's menu. `longPress: false` is for a row a finger already drags by: the finger's long press then
  * opens nothing, and the browser's own menu does not come over the drag either.
+ *
+ * `instead`: a row that shows its items another way (a phone's sheet, app/conversation-sheet.tsx): every door calls it, and no
+ * menu opens here.
  */
-export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,keep}:{area?:string,across?:boolean,row?:string,longPress?:boolean,keep?:string}={}) {
+export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,keep,instead}:{area?:string,across?:boolean,row?:string,longPress?:boolean,keep?:string,instead?:()=>void}={}) {
+ const other=useRef(instead); useEffect(()=>{ other.current=instead; });
  const [open,setOpen]=useState(false); const [at,setAt]=useState<Box|null>(null); const [of,setOf]=useState<HTMLElement|null>(null);
  const box=useRef<HTMLDivElement>(null); const button=useRef<HTMLButtonElement>(null); const pop=useRef<HTMLDivElement>(null);
  const row=useRef<HTMLElement|null>(null); const back=useRef<HTMLElement|null>(null); const opened=useRef(false);
@@ -102,6 +106,7 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,ke
   // `keep` is a part of the row that has its own menu in the browser (a link or an image in a reply's words): the row has no ⋯ item for its acts.
   const inKept=(target:EventTarget|null)=>!!keep&&target instanceof Element&&!!target.closest(keep)&&element.contains(target.closest(keep));
   const show=(where:Box,target:EventTarget|null,found:HTMLElement)=>{
+   if(other.current) { other.current(); return; }
    row.current=found; setOf(found);
    back.current=target instanceof Element?target.closest<HTMLElement>(focusable):null;
    if(!back.current||!found.contains(back.current)) back.current=null;
@@ -240,14 +245,15 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,ke
   list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
  };
  // The ⋯ button opens the menu under itself, or moves one opened at the pointer there.
- const toggle=()=>{ if(open&&!at) { setOpen(false); return; } setAt(null); setOpens(was=>was+1); setOpen(true); };
+ const toggle=()=>{ if(instead) { instead(); return; } if(open&&!at) { setOpen(false); return; } setAt(null); setOpens(was=>was+1); setOpen(true); };
  const under=open&&!at;
  return {open,box,button,pop,close,keys,toggle,under,of};
 }
 
-/** The items of a "More" menu, as every menu of a row draws them: choosing one closes the menu, then runs it. */
-export function MoreMenuItems({items,close}:{items:MoreMenuItem[],close:()=>void}) {
- return <>{items.map(item=><Fragment key={item.key}>{item.apart&&<div className="menu__sep" role="separator"/>}<button type="button" className={`menu__item${item.danger?' is-danger':''}`} role="menuitem" aria-disabled={item.off||undefined} onClick={()=>{ if(item.off) return; close(); item.run(); }}><ShellIcon name={item.icon}/><span className="menu__t">{item.note?<><span>{item.label}</span><span className="menu__d">{item.note}</span></>:item.label}</span></button></Fragment>)}</>;
+/** The items of a "More" menu, as every menu of a row draws them: choosing one closes the menu, then runs it. `plain`: in a
+ * sheet they are buttons of its dialog, not a menu's items. */
+export function MoreMenuItems({items,close,plain=false}:{items:MoreMenuItem[],close:()=>void,plain?:boolean}) {
+ return <>{items.map(item=><Fragment key={item.key}>{item.apart&&<div className="menu__sep" role="separator"/>}<button type="button" className={`menu__item${item.danger?' is-danger':''}`} role={plain?undefined:'menuitem'} aria-disabled={item.off||undefined} onClick={()=>{ if(item.off) return; close(); item.run(); }}><ShellIcon name={item.icon}/><span className="menu__t">{item.note?<><span>{item.label}</span><span className="menu__d">{item.note}</span></>:item.label}</span></button></Fragment>)}</>;
 }
 
 // A "More" menu of a row or a sheet (design-reference-card: #cw-more, popHTML 'more'): the Card sheet's head (#670), a

@@ -91,6 +91,9 @@
   "sbRowDays": "{0}d",
   "sbRowTomorrow": "Tomorrow, {0}",
   "sbRowDayAt": "{0}, {1}",
+  "sbRowTomorrowInside": "tomorrow, {0}",
+  "sbRowSnoozedUntil": "Snoozed until {0}",
+  "sbRowRestoredUnpinned": "Restored, but not pinned. Pin it again from its menu.",
   "openMenuWaiting": "Open menu, {0} waiting on you",
   "openMenuFinished": "Open menu, {0} finished"
 }

@@ -42,9 +42,12 @@ function place() {
 // the page (startClock): 2.8 seconds, or 6 with an action, before it leaves. A toast raised as its page opens another
 // (`opensPage`: a drop the board refuses opens the Card it is about) starts its clock once that page is shown, so a page
 // that takes longer to arrive than the toast's time still shows it there (#746).
+// A toast with an action stays while the pointer or the focus is on it (#4435), and has its whole time again once both
+// have left; one whose raiser gave it a time (what its action takes back is timed too) keeps to that time.
 export const toastTime={plain:2800,action:6000};
+const on=new Set<'pointer'|'focus'>();
 export function toast(text:string,{icon='check',action,opensPage=false,time}:{icon?:ShellIconName,action?:ToastAction,opensPage?:boolean,time?:number}={}) {
- place(); stop(); stop=()=>{};
+ place(); stop(); stop=()=>{}; on.clear();
  show({toast:{id:++count,text,icon,action,from:opensPage?location.pathname:undefined,time},leaving:false});
 }
 
@@ -60,7 +63,8 @@ export function afterDrawn(ms:number,run:()=>void):()=>void {
 // A clock it replaces is stopped first: a toast's effect can run after the next toast was raised (or twice, in
 // development), and a clock left running would bring the old toast back over the new one.
 function startClock(current:Toast) {
- stop();
+ stop(); stop=()=>{};
+ if(on.size) return;
  stop=afterDrawn(current.time??(current.action?toastTime.action:toastTime.plain),()=>{ stop=leave(140,()=>show({toast:current,leaving:true}),()=>show(null)); });
 }
 
@@ -85,7 +89,11 @@ export function ToastHost() {
  },[]);
  if(!state) return null;
  const {toast:current,leaving}=state;
- return createPortal(<div key={current.id} className={`toast${leaving?' is-leaving':''}`}>
+ const waits=!!current.action&&current.time===undefined&&!leaving;
+ const come=(what:'pointer'|'focus')=>{ on.add(what); stop(); stop=()=>{}; };
+ const gone=(what:'pointer'|'focus')=>{ if(on.delete(what)) startClock(current); };
+ return createPortal(<div key={current.id} className={`toast${leaving?' is-leaving':''}`}
+  {...(waits?{onPointerEnter:()=>come('pointer'),onPointerLeave:()=>gone('pointer'),onFocus:()=>come('focus'),onBlur:()=>gone('focus')}:{})}>
   <ShellIcon name={current.icon}/><span>{isolate(current.text,false)}</span>
   {current.action&&<button type="button" className="toast__act" onClick={current.action.run}>{current.action.label}</button>}
  </div>,liveRegion());
