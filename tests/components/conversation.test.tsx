@@ -30,7 +30,7 @@ const sessions = new Map<string, Messages>();
 const found = (messages: Messages) => Response.json({ state: 'found', messages, nextOffset: messages.length, hasMore: false });
 const never = () => new Promise<Response>(() => {});
 const conversationOf = (url: string) => new URLSearchParams(url.slice(url.indexOf('?'))).get('conversation') ?? '';
-beforeEach(() => vi.stubGlobal('fetch', async (url: string) => { console.log('FETCH', url, 'HAS', [...sessions.keys()], 'GET', conversationOf(url), JSON.stringify(sessions.get(conversationOf(url)))); return url.includes('&intent=read') ? found(sessions.get(conversationOf(url)) ?? []) : url.includes('&intent=usage') ? Response.json({}) : never(); }));
+beforeEach(() => vi.stubGlobal('fetch', async (url: string) => url.includes('&intent=read') ? found(sessions.get(conversationOf(url)) ?? []) : url.includes('&intent=usage') ? Response.json({}) : never()));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); sessions.clear(); agentsRead(['ag-rename']); });
 
 const at = '2026-06-10T09:41:00Z';

@@ -30,7 +30,7 @@ export const companyAppItems=cache(async(company:string):Promise<AppItem[]|null>
    // (Open Design) keeps the preset's words.
    const style=entry.source==='custom'&&!(entry.auth==='command'&&presetOf(entry.key))?entry.auth==='command'?'command':'custom':entry.key;
    const name=entry.source==='own'&&!entry.preset?text.ownName:entry.name;
-   const use=text[`use.${style}`], can=text[`can.${style}`];
+   const use=text[`use.${style}`], can=text[`can.${style}`]??text['can.app'];
    // A command server's command, arguments and key names (#459, #1021) reach the Owner's browser only: an argument or a
    // name can hold what the Owner would not show every Member, as a token never is. So can a server's address, whose path
    // or query is a key to some: a Member who is not an Owner is told the server alone.

@@ -339,3 +339,37 @@ test('portable settings leaves out a key gtmworks owns or a private family and k
   telegram: { allowed_users: '123456 MARKER_PERSON' }, slack: { allowed_channels: 'C123 MARKER_PERSON' },
  }, wide), { timezone: 'UTC', custom: { note: 'hello' } });
 });
+
+// The Agent `about` describes, exported from one Company and imported into another, as the two screens do it.
+async function copied({ about = {}, files = [], prepare = () => {} }, check) {
+ const source = await engineServing(companyA);
+ const target = await engineServing(companyB);
+ try {
+  for (const fake of [source, target]) fake.settings.configSchema = schema;
+  profileOn(source, mainA);
+  profileOn(source, writerProfile, { soul: 'You write.', display_name: 'Writer', ...about });
+  source.settings.profileFiles.set(writerProfile, new Map(files));
+  profileOn(target, mainB, { display_name: 'Lead' });
+  prepare(source, target);
+  const exported = await exportAgentFile(database({ company: companyA }), { company: companyA, agent: writerId });
+  const imported = exported.state === 'exported' ? await importAgentFile(database({ company: companyB, agents: [] }), { company: companyB, file: { body: exported.body } }) : null;
+  const profile = imported?.state === 'imported' ? `ag-${imported.agent.id.replaceAll('-', '')}` : '';
+  await check({ exported, imported, target, profile, held: target.settings.profiles.get(profile), files: target.settings.profileFiles.get(profile) });
+ } finally { await source.close(); await target.close(); }
+}
+
+test('a key inside any file of a Skill is masked in the file and the rest of that file travels', () => {
+ const key = `ghp_${'a1B2'.repeat(9)}`;
+ const pem = '-----BEGIN OPENSSH PRIVATE KEY-----\nMARKERBODY\nMARKERBODY2\n-----END OPENSSH PRIVATE KEY-----';
+ return copied({ about: { soul: `Post with ${key}.` }, files: [
+  ['skills/kit/SKILL.md', 'Kit.'], ['skills/kit/publish.rb', `TOKEN = "${key}"\nputs "نشر"\n`], ['skills/kit/id_rsa', `${pem}\n`],
+  ['skills/kit/logo.png', Buffer.from([0x89, 0x50, 0xff, 0x00, 0xfe])],
+ ] }, ({ exported, files }) => {
+  const sent = filesOf(exported.body);
+  assert.equal(contains(sent, key), false);
+  assert.equal(contains(sent, 'MARKERBODY'), false, 'the whole private key block goes');
+  assert.equal(Buffer.from(files.get('SOUL.md')).toString(), 'Post with ***.');
+  assert.equal(Buffer.from(files.get('skills/kit/publish.rb')).toString(), 'TOKEN = "***"\nputs "نشر"\n');
+  assert.deepEqual([...files.get('skills/kit/logo.png')], [0x89, 0x50, 0xff, 0x00, 0xfe], 'a picture is left as it is');
+ });
+});

@@ -101,10 +101,11 @@ test('a server key is the name’s own words, and a known app is found by its na
  assert.equal(appByKey('own')?.source,'own','the form is a card, never a server');
 });
 
-// #458: every offered app says what it is for, what it can do and its search words.
-test('every catalogue key has use, can and alias lines', () => {
+// #458: every offered app says what it is for and its search words; what it can do is one line (#4458), its own only where it
+// differs from the rest.
+test('every catalogue key has use and alias lines, and one line says what an app can do', () => {
  const en=JSON.parse(readFileSync(new URL('../lib/messages/apps.en.json',import.meta.url),'utf8'));
- for (const app of apps) for (const key of [`use.${app.key}`,`can.${app.key}`,`alias.${app.key}`]) {
+ for (const app of apps) for (const key of ['can.app',`use.${app.key}`,`alias.${app.key}`]) {
   assert.equal(typeof en[key],'string',key);
   assert.ok(en[key].trim(),key);
  }
@@ -169,14 +170,13 @@ test('Odoo, Google Analytics and Meta Page are presets of the command card, link
   }
 });
 
-// #3236: the Connect apps search reads each App's own words at word starts, never the "Can" line every App shares.
-test('searching the apps for "ads" finds the ad apps alone, and "reads" only the apps whose own line says it', () => {
+// #3236: the Connect apps search reads each App's own words at word starts, never the "Access" line Apps share.
+test('searching the apps for "ads" finds the ad apps alone, and "reads" finds none by the access line apps share', () => {
  const listed=[...apps.map(app=>({key:app.key,words:appSearchWords({name:app.name,style:app.key,category:app.category},[en])})),
   {key:'ads-tracker',words:appSearchWords({name:'Ads tracker',style:'custom',category:'more'},[en])}];
  const found=query=>listed.filter(app=>startsWords(app.words,query)).map(app=>app.key);
  assert.deepEqual(found('ads'),['meta-ads','tiktok-ads','ads-tracker']);
- // Their own use line says "… reads the company's …"; no App is found by the shared "reads and writes".
- assert.deepEqual(found('reads'),['google-analytics','meta-page']);
+ assert.deepEqual(found('reads'),[]);
  assert.deepEqual(found('tiktok'),['tiktok-ads']);
  // An App's alias holds the names a person may type in Arabic (ADR 0070 keeps what people write searchable).
  assert.deepEqual(found('اعلانات'),['meta-ads','tiktok-ads']);

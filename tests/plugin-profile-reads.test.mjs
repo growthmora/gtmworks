@@ -32,7 +32,7 @@ good = [
     f'/api/env?profile={profile}', f'/api/model/options?profile={profile}', f'/api/model/moa?profile={profile}', f'/api/tools/toolsets/image_gen/config?profile={profile}',
     f'/api/providers/oauth?profile={profile}', f'/api/mcp/catalog?profile={profile}',
     f'/api/skills?profile={profile}', f'/api/skills/content?profile={profile}&name=social-post-copy', f'/api/learning/graph?profile={profile}', f'/api/cron/jobs?profile={profile}',
-    f'/api/analytics/usage?profile={profile}&days=30', f'/api/plugins/gtmworks/usage-sessions?profile={profile}&days=7', f'/api/plugins/gtmworks/usage-outcomes?profile={profile}',
+    f'/api/analytics/usage?profile={profile}&days=30', f'/api/plugins/gtmworks/usage-sessions?profile={profile}&days=7', f'/api/plugins/gtmworks/usage-outcomes?profile={profile}', f'/api/plugins/gtmworks/routine-week?profile={profile}&since=1766448000',
 ] + [f'/api/env/reveal?profile={profile}&key={name}' for name in reads.REVEALED]
 out['good'] = reads.check(good) == good
 out['revealed'] = list(reads.REVEALED)
@@ -44,7 +44,7 @@ bad = [
     '/api/env/reveal?profile=x&key=API_SERVER_KEY', '/api/env/reveal?profile=x&key=OPENROUTER_API_KEY', '/api/env/reveal?profile=x&key=',
     '/api/env/reveal?key=OPENCODE_GO_API_KEY', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY&x=1', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY_2',
     '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY;rm', '/api/env/reveal', '/api/env/reveal?profile=x', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY\n',
-    '/api/mcp/servers?profile=x', '/api/skills/content?profile=x', '/api/skills/content?profile=x&name=../etc', '/api/skills/content?profile=x&name=a&x=1', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', '/api/analytics/usage?profile=x', '/api/analytics/usage?profile=x&days=365', '/api/plugins/gtmworks/usage-sessions?profile=x', 7, None,
+    '/api/mcp/servers?profile=x', '/api/skills/content?profile=x', '/api/skills/content?profile=x&name=../etc', '/api/skills/content?profile=x&name=a&x=1', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', '/api/analytics/usage?profile=x', '/api/plugins/gtmworks/routine-week?profile=x', '/api/plugins/gtmworks/routine-week?profile=x&since=a', '/api/analytics/usage?profile=x&days=365', '/api/plugins/gtmworks/usage-sessions?profile=x', 7, None,
 ]
 out['bad'] = []
 for path in bad:
@@ -244,6 +244,39 @@ def settled():
     return seen
 out['settled'] = settled()
 
+# #4510: a profile's week of Routines. A history is read only for one that can have run since, down to the runs of the week and
+# the first before it; one that cannot be read is its own; and an answer with a run going is not held.
+def week():
+    spec = importlib.util.spec_from_file_location('routine_week', pathlib.Path(sys.argv[1]) / 'routine_week.py')
+    of = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(of)
+    since = 1_000_000
+    stamp = lambda at: __import__('datetime').datetime.fromtimestamp(at, __import__('datetime').timezone.utc).isoformat()
+    row = lambda at, **more: {'id': f's{at}', 'started_at': at, 'is_active': False, 'scheduler_owned': False, 'title': 'The words of a run', 'preview': 'words', 'ended_as': 'completed', **more}
+    jobs = [{'id': 'never', 'last_run_at': None}, {'id': 'before', 'last_run_at': stamp(since - 5)}, {'id': 'ran', 'last_run_at': stamp(since + 50)},
+            {'id': 'going', 'last_run_at': stamp(since - 5)}, {'id': 'broken', 'last_run_at': 'soon'}]
+    rows = {'ran': [row(since + 40), row(since + 30, title='FAILED · words', ended_as=None), row(since - 1, title='MISSED · words', ended_as=None), row(since - 10), row(since - 20)],
+            'going': [row(since + 9, scheduler_owned=True, ended_as='running')]}
+    asked = []
+    def history(job):
+        asked.append(job['id'])
+        return rows[job['id']]
+    said = of.read(jobs, [{'job_id': 'going', 'claimed_at': stamp(since + 9)}, {'job_id': 'before', 'claimed_at': stamp(since - 9)}], history, since)
+    told = said['histories']
+    full = [{'job_id': 'going', 'claimed_at': stamp(since + 9)}] * of.LEDGER
+    return {'asked': asked, 'jobs': said['jobs'] == jobs, 'none': [told['never'], told['before']], 'broken': told['broken'],
+            'ran': [told['ran']['listed'], [[run['started_at'] - since, run['title']] for run in told['ran']['runs']]], 'words': 'words' in json.dumps(told),
+            'going': [of.going(said), of.going(json.dumps(said)), of.going({'histories': {'ran': told['ran'], 'broken': None}})],
+            'part': len(of.ran_since(jobs, full, since))}
+out['week'] = week()
+marked = reads.Unchanged(reads.Unchanged.USAGE, lambda name, route: 1, lambda: 0.0, stands=lambda path, body: body != 'going')
+async def held():
+    async def going(path): return (200, 'going')
+    async def done(path): return (200, 'done')
+    path = '/api/plugins/gtmworks/routine-week?profile=a&since=0'
+    return [(await marked.answer(path, call))[1] for call in (going, done, going)]
+out['week_held'] = asyncio.run(held())
+
 # The answers come as they land, a JSON line each, the Engine's own JSON text passed on as it is.
 async def landing():
     first = asyncio.Event()
@@ -313,6 +346,9 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
  assert.deepEqual(out.settled,{first:true,unwritten:true,settings:ofA,variables:ofA.map(route=>route.replace(' a',' b')),'same size':true,
   accounts:['image_gen/config a'],'root accounts':['image_gen/config a','image_gen/config b'],managed:10,'just written':[5,5],'no place':200},
   'what a profile\'s settings files say is worked out again once one of them is written, for that profile alone, and never while one was only just written (#4510)');
+ assert.deepEqual(out.week,{asked:['ran','going','broken'],jobs:true,none:[{listed:0,runs:[]},{listed:0,runs:[]}],broken:null,
+  ran:[5,[[40,null],[30,'FAILED ·'],[-1,'MISSED ·'],[-10,null]]],words:false,going:[true,true,false],part:5},'a week asks only the Routines that can have run, and says only what it is worked out from (#4510)');
+ assert.deepEqual(out.week_held,['going','done','done'],'a week with a run going is asked again, one with none is held');
  assert.equal(out.revealed_all,true,'every key and address of 19 profiles is answered, the value or the route\'s own 404, none refused as too many (#2478)');
  assert.equal(out.revealed_reads,38,'each from the profile\'s own .env');
  assert.equal(out.reveal_other,'refused','a variable that is no provider\'s key or address is never revealed');
