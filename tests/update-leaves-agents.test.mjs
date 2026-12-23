@@ -18,7 +18,7 @@ const fn = name => {
   return line.trimEnd().endsWith('}') ? line : install.slice(start + 1, install.indexOf('\n}\n', start) + 3);
 };
 const real = ['engine_project', 'engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'engine_names', 'image_id_of',
-  'sandbox_reachable', 'template_lines', 'engine_unchanged', 'engines_unchanged', 'agents_state', 'say_agents', 'engine_start', 'first_engine_up', 'engines_up'].map(fn).join('');
+  'sandbox_reachable', 'template_lines', 'engine_unchanged', 'no_engine_changes', 'agents_state', 'say_agents', 'engine_start', 'first_engine_up', 'engines_up'].map(fn).join('');
 
 // What the start does besides is stubbed, each part writing its name to the log; `up` makes a container again when its
 // definition or its image moved on, and starts the one-off helper again whatever changed, as Compose does.
@@ -133,14 +133,14 @@ test('a release with another plugin starts every Engine again, the worker stoppe
 
 test('a release with another work sandbox starts every sandbox again and leaves the Engines', t => {
   const run = update(t, ({ write }) => write('hashes', 'engine engine-hash\nsandbox another\nexit another\nscreen-driver another\n'));
-  assert.deepEqual(run.log, ['stop worker', 'up first', 'up second']);
+  assert.deepEqual(run.log, ['up first', 'up second'], 'no Engine is replaced, so the worker runs on');
   assert.deepEqual(run.again.filter(id => id.startsWith('engine')), []);
   assert.equal(run.said, replaced(0, 2));
 });
 
 test('a source install whose work sandbox was built again under the same name starts every sandbox again', t => {
   const run = update(t, ({ write }) => write('images/sandbox', 'another-id\n'));
-  assert.deepEqual(run.log, ['stop worker', 'up first', 'up second']);
+  assert.deepEqual(run.log, ['up first', 'up second']);
   assert.equal(run.said, replaced(0, 2));
 });
 
@@ -157,9 +157,7 @@ const unsure = {
   'the previous release\'s template was not kept': [({ remove }) => remove('.install-lock/previous-engine/engine-template.yml')],
   'Compose does not give the hashes': [undefined, { env: { HASHES_FAIL: '1' } }],
   'Compose gives no hash': [({ write }) => write('hashes', '')],
-  'the template has a service this installer does not know': [({ write }) => write('hashes', `${parts.map(part => `${part} ${part}-hash\n`).join('')}another hash\n`)],
   'the sandbox names no key': [undefined, { env: { KEY: '' } }],
-  'the Engine does not reach its sandbox': [undefined, { env: { SSH_FAILS: '1' } }],
   'an image is not on this server any more': [({ remove }) => remove('images/hermes')],
   'the run is not an update': [undefined, { operation: 'install' }],
 };
@@ -170,11 +168,25 @@ for (const [why, [change, options]] of Object.entries(unsure)) test(`the Agents 
 for (const [why, part, state] of [['an Engine is stopped', 'engine', 'exited 0 none'], ['an Engine is not healthy', 'engine', 'running 0 unhealthy'],
   ['a work sandbox is held still', 'sandbox', 'paused 0 healthy'], ['a sandbox\'s exit is stopped', 'exit', 'exited 1 none'],
   ['the screen\'s helper did not finish', 'screen-driver', 'exited 1 none']]) test(`that Company is started as before when ${why}`, t => {
-  assert.deepEqual(update(t, ({ container }) => container(part, 'second', { state })).log, ['stop worker', 'up second']);
+  assert.deepEqual(update(t, ({ container }) => container(part, 'second', { state })).log, [...part === 'engine' ? ['stop worker'] : [], 'up second']);
 });
 
 test('a container that is gone is a change', t => {
-  assert.deepEqual(update(t, ({ remove }) => remove('containers/gtmworks-exit-second')).log, ['stop worker', 'up second']);
+  assert.deepEqual(update(t, ({ remove }) => remove('containers/gtmworks-exit-second')).log, ['up second']);
+});
+
+test('an Engine that does not reach its sandbox gets its sandbox\'s start, which makes their keys whole', t => {
+  assert.deepEqual(update(t, undefined, { env: { SSH_FAILS: '1' } }).log, ['up first', 'up second']);
+});
+
+test('a service of the template this installer does not know is a change', t => {
+  const run = update(t, ({ write }) => write('hashes', `${parts.map(part => `${part} ${part}-hash\n`).join('')}another hash\n`));
+  assert.deepEqual(run.log, ['up first', 'up second']);
+});
+
+test('containers that cannot be read once the Engines run are never said to be left running', t => {
+  const run = update(t, ({ remove }) => remove('containers/gtmworks-exit-second'));
+  assert.equal(run.said, 'Whether the Agents were left running or replaced could not be read from their containers.');
 });
 
 // The words come from the containers, so they hold whatever the update meant to do; they are said once the Engines run.

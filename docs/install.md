@@ -454,8 +454,8 @@ the install command again on an updated install keeps every sandbox and its work
 folder, and copies no old file again.
 
 An update whose release changes nothing of the Agents (the plugin, the Engine, the work
-sandbox) leaves every Company's Engine and work sandbox running, and stops the worker only
-to replace it. The update says which it was: `The Agents were left running`, or `The Agents
+sandbox) leaves every Company's Engine and work sandbox running. One that replaces no Engine
+stops the worker only to replace it. The update says which it was: `The Agents were left running`, or `The Agents
 were replaced` with how many Engines and work sandboxes it started again.
 
 When a release pins another work sandbox image, the update pulls it and makes every

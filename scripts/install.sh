@@ -1000,7 +1000,8 @@ join_started_engine_networks() {
 # the images and the limits are in them), by the images' own bytes and by the rest of the template, and each is in the
 # state a finished start leaves it in. Compose is asked for the hashes only: its `up` runs the screen's one-off helper
 # again though nothing changed. Whatever cannot be read, and any run but an update, is a change: the start then goes as
-# it always did.
+# it always did. With `engine` as the second argument, the Engine alone is asked about. It leaves sandbox_key, which every
+# start reads again, as the key the sandbox was made with.
 template_lines() { sed -e '/^ *#/d' -e '/^ *$/d' "$1"; }
 engine_unchanged() {
   [ "${operation:-}" = update ] || return 1
@@ -1012,6 +1013,7 @@ engine_unchanged() {
   [ -n "$sandbox_key" ] || return 1
   eu_hashes=$(engine "$1" config --hash '*' 2> /dev/null) && [ -n "$eu_hashes" ] || return 1
   while read -r eu_service eu_hash; do
+    [ -z "${2:-}" ] || [ "$eu_service" = "$2" ] || continue
     eu_state='running 0 healthy'
     case "$eu_service" in
       engine) eu_container=$(engine_project "$1");;
@@ -1026,25 +1028,31 @@ engine_unchanged() {
   done <<EOF
 $eu_hashes
 EOF
-  sandbox_reachable "$1"
+  [ -n "${2:-}" ] || sandbox_reachable "$1"
 }
-# Whether it leaves every Company's as they are, the first Engine's included.
-engines_unchanged() {
-  engine_unchanged first || return 1
+# Whether it replaces no Company's Engine, the first one included, whatever it does to their work sandboxes.
+no_engine_changes() {
+  engine_unchanged first engine || return 1
   for name in $(engine_names); do
-    [ "$name" = first ] || engine_unchanged "$name" || return 1
+    [ "$name" = first ] || engine_unchanged "$name" engine || return 1
   done
 }
 # What the update did to the Agents, in its own words (#4490): read from the containers before the Engines' start and
-# after it, never from what the update meant to do. A work sandbox counts with its exit.
+# after it, never from what the update meant to do. A work sandbox counts with its exit. A container that cannot be read
+# once the Engines run leaves the update saying so, never that the Agents were left running.
 agents_state() {
   for name in $(engine_names); do
-    printf '%s engine %s\n' "$name" "$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(engine_project "$name")" 2> /dev/null)"
-    printf '%s sandbox %s\n' "$name" "$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(sandbox_container "$name")" "$(exit_container "$name")" 2> /dev/null | tr '\n' ' ')"
+    as_engine=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(engine_project "$name")" 2> /dev/null) || as_engine=unread
+    as_sandbox=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(sandbox_container "$name")" "$(exit_container "$name")" 2> /dev/null) || as_sandbox=unread
+    printf '%s engine %s\n%s sandbox %s\n' "$name" "$as_engine" "$name" "$(printf '%s' "$as_sandbox" | tr '\n' ' ')"
   done
 }
 say_agents() {
   sa_after=$(agents_state)
+  if printf '%s\n' "$sa_after" | grep -Eq ' (engine|sandbox) unread$'; then
+    echo 'Whether the Agents were left running or replaced could not be read from their containers.'
+    return 0
+  fi
   sa_total=0 sa_engines=0 sa_sandboxes=0
   for name in $(engine_names); do
     sa_total=$((sa_total+1))
@@ -1215,8 +1223,8 @@ engines_up() {
   report_stage start 0 "$engines_total" engines
   # A previous release's worker can still write the per-profile plugin copy this update removes before an Engine starts
   # (#1056): it is stopped for the Engines' start, and the app start below brings this release's worker back. A failed run
-  # starts it again in the exit handler. An update that touches no Engine leaves it running until then (#4490).
-  if ! engines_unchanged && [ -n "$(compose ps -q worker 2> /dev/null)" ]; then
+  # starts it again in the exit handler. An update that replaces no Engine leaves it running until then (#4490).
+  if ! no_engine_changes && [ -n "$(compose ps -q worker 2> /dev/null)" ]; then
     worker_stopped=yes
     compose stop worker || return 1
   fi
@@ -3126,9 +3134,9 @@ if [ -z "$release_image" ]; then
   fi
 fi
 # Every Engine is made from the template before the app and the worker start, recreated when the release pins a new
-# image, and left running otherwise, with its work sandbox (#4490). An update whose Engines or sandboxes do not all start puts the previous release's
-# Engines back and stops before its app or worker is replaced (ADR 0023), and the exit handler removes this release's
-# Engine files after its rollback.
+# image, and left running otherwise, with its work sandbox (#4490). An update whose Engines or sandboxes do not all start
+# puts the previous release's Engines back and stops before its app or worker is replaced (ADR 0023), and the exit handler
+# removes this release's Engine files after its rollback.
 if [ -n "$engine_files" ]; then engine_files=rollback; fi
 # The release's plugin revision reaches every Engine's file before its start, so a plugin-only release recreates the Engine
 # and Hermes loads it (#1056).
