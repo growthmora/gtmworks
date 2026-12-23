@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -13,7 +12,6 @@ import { signIn } from './sign-in';
 // person who is not a Member finds no such page and no such route. Company A's board never holds a Task of Company B,
 // each on its own Engine, and no answer to the browser holds the Engine's key or address. An old work/board link goes to
 // work/kanban.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -30,7 +28,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  other=await fakeHermes({host:`127.0.0.${130+lane}`,port:8642,managementPort:9119});
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    update public.company_engines set address='http://127.0.0.${130+lane}:8642' where id=(select engine_id from public.companies where id='${aleem}');
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),

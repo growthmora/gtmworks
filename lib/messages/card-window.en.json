@@ -79,6 +79,7 @@
   "cwSave": "Save",
   "cwCancel": "Cancel",
   "cwDone": "Done",
+  "cwDescriptionHint": "Markdown: “- [ ]” makes a step",
   "cwDoneTip": "Done (Ctrl+Enter)",
   "cwCancelTip": "Cancel (Esc)",
   "cwEdit": "Edit",

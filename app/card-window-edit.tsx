@@ -197,7 +197,7 @@ export function DescriptionEdit({company,board=boardChoice(company),card,body,pe
  const h=<h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3>;
  if(editing) return <section className="cw-sec cw-desc-sec is-edit" aria-labelledby="cw-h-desc">{h}
   <label className="sr-only" htmlFor="cw-desc-in">{c('cwDescription')}</label>
-  <textarea ref={field} className="set-input set-textarea cw-desc-in" id="cw-desc-in" dir="auto" rows={8} value={editing.value} maxLength={20000} aria-describedby="cw-desc-err"
+  <textarea ref={field} className="set-input set-textarea cw-desc-in" id="cw-desc-in" dir="auto" rows={8} value={editing.value} maxLength={20000} placeholder={c('cwDescriptionHint')} aria-describedby="cw-desc-err"
    onChange={event=>{ setEditing({...editing,value:event.target.value}); kept.write(event.target.value,editing.from); }}
    onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); leave(); } else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void save(); } }}/>
   <span className="set-err" id="cw-desc-err" role="alert" hidden={!said}>{said}</span>

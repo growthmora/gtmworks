@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -14,7 +13,6 @@ import { pageRequests } from './page-quiet';
 // holds the Engine's key or address. A board of Company A hears nothing of Company B's Engine. With the Engine's stream
 // cut the board reads again on its slow timer, and takes the stream up again when it returns. A person whose membership
 // ended stops receiving changes without reloading.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
 const viewer='20000000-0000-0000-0000-000000000004';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
@@ -28,7 +26,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  other=await fakeHermes({host:`127.0.0.${130+lane}`,port:8642,managementPort:9119});
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    update public.company_engines set address='http://127.0.0.${130+lane}:8642' where id=(select engine_id from public.companies where id='${aleem}');
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
@@ -152,7 +150,7 @@ test('a person whose membership ended stops receiving the board\'s changes witho
  // The server's own word of that change has come too (the page may have drawn it from a read of its own first), so no
  // check of the membership it made before sending it is still on its way.
  await expect.poll(()=>said(seen.frames().slice(beforeRunning),message=>message.changed?.includes(card.id)===true)).toBe(true);
- query(`update public.members set removed_at=now() where company_id='${rs}' and person_id='${viewer}';`);
+ await laneRunAsync(`update public.members set removed_at=now() where company_id='${rs}' and person_id='${viewer}';`);
  try {
   // Membership is asked again before a change is sent once two seconds passed on the server's clock.
   await moveServerClockOn(2500);
@@ -161,5 +159,5 @@ test('a person whose membership ended stops receiving the board\'s changes witho
   await expect.poll(()=>seen.boards().every(one=>one.closed)).toBe(true);
   expect(said(seen.frames().slice(after),message=>message.changed?.includes(card.id)===true)).toBe(false);
   await expect(inColumn(page,'done',card.id)).toHaveCount(0);
- } finally { query(`update public.members set removed_at=null where company_id='${rs}' and person_id='${viewer}';`); }
+ } finally { await laneRunAsync(`update public.members set removed_at=null where company_id='${rs}' and person_id='${viewer}';`); }
 });
