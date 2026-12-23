@@ -12,27 +12,27 @@ import '@/app/globals.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
 // #4214: what a Team chat says when its reads and sends go wrong: a send whose answer is lost, a chat that can no longer be
 // read, a refused send after an unanswered one, and answers that come late. The server is a script of answers.
 const at = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
 const person = (id: number, body: string, minutes = 1): ConversationMessage => ({ id, author: 'person', author_name: 'Laila', body, created_at: at(minutes) });
 const agent = (id: number, body: string, minutes = 1): ConversationMessage => ({ id, author: 'agent', author_name: 'Mona', body, created_at: at(minutes) });
-type Page = { messages: ConversationMessage[]; writing?: boolean; failedMessage?: number | null; more?: boolean };
-const page = ({ messages, writing = false, failedMessage = null, more = false }: Page) => Response.json({ messages, writing, failedMessage, more, nextOffset: messages.length });
-function server({ read, send, older }: { read: () => Response | Promise<Response>; send?: (body: Record<string, unknown>) => Response | Promise<Response>; older?: () => Response }) {
+type Page = { messages: ConversationMessage[]; writing?: boolean; failedMessage?: number | null; more?: boolean; runEnd?: { unstored: boolean; cause?: string; resets?: string } | null };
+const page = ({ messages, writing = false, failedMessage = null, more = false, runEnd = null }: Page) => Response.json({ messages, writing, failedMessage, more, runEnd, nextOffset: messages.length });
+function server({ read, send, older }: { read: (run: string | null) => Response | Promise<Response>; send?: (body: Record<string, unknown>) => Response | Promise<Response>; older?: () => Response }) {
  const sent: Record<string, unknown>[] = []; const reads = { count: 0 };
  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
   if (String(url).startsWith('/api/team-chat-live')) return new Promise<Response>(() => {});
   if (!String(url).startsWith('/api/team-chat')) return Response.json({});
   if (init?.method === 'POST') { const body = JSON.parse(String(init.body)) as Record<string, unknown>; sent.push(body); return send!(body); }
   if (String(url).includes('offset=')) return older!();
-  reads.count += 1; return read();
+  reads.count += 1; return read(new URL(String(url), location.origin).searchParams.get('run'));
  }));
  return { sent, reads };
 }
-const shown = (messages: ConversationMessage[], { writing = false, more = false } = {}) => render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
+const shown = (messages: ConversationMessage[], { writing = false, more = false, owner = false } = {}) => render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner, person: 'p-1' }}>
  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={writing} more={more} nextOffset={messages.length}
   record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
 const seen = () => document.body.textContent ?? '';
@@ -135,3 +135,109 @@ test('a read asked before one already drawn changes nothing when it answers late
  expect(drawn.at(-1)).toContain('Here is the plan');
  expect(seen()).not.toContain('Older still');
 });
+
+// #4397: a Run that fails before its model call never stores its message, so the page's own copy is all there is of it.
+const started = (run: string) => Response.json({ state: 'started', run }, { status: 202 });
+const working = (screen: Awaited<ReturnType<typeof shown>>) => screen.container.querySelector('.team-work, .composer__send.is-stop');
+const rows = (screen: Awaited<ReturnType<typeof shown>>) => [...screen.container.querySelectorAll('.msg')].map(row => row.textContent ?? '');
+
+test('two messages whose Runs both failed unstored each say so, and nobody is writing', async () => {
+ let sends = 0;
+ server({ read: run => page({ messages: [], runEnd: run && sends === 2 ? { unstored: true, cause: 'keyRefused' } : null }), send: () => started(`run-${++sends}`) });
+ const screen = await shown([], { owner: true });
+ await write(screen, 'First words'); await expect.poll(() => sends).toBe(1);
+ await write(screen, 'Second words');
+ await expect.poll(() => screen.container.querySelectorAll('[data-outcome=key-refused]').length, { timeout: 10000 }).toBe(2);
+ await expect.poll(() => working(screen), { timeout: 8000 }).toBeNull();
+ expect(rows(screen)[0]).toContain('First words'); expect(rows(screen)[1]).toContain('Second words');
+ expect(screen.container.querySelectorAll('[data-outcome=key-refused] a')).toHaveLength(2);
+}, 30000);
+
+test('a message never stored keeps its place above a newer one, also when the page is opened again', async () => {
+ const before = [agent(1, 'Here is the plan', 5)]; let now = before; let ended = false;
+ server({ read: run => page({ messages: now, writing: !run && now.length > 1, runEnd: run && ended ? { unstored: true } : null }), send: () => started('run-1') });
+ const first = await shown(before);
+ await write(first, 'Lost words'); now = [...before, { ...person(2, 'Newer words', 0), author_name: 'Nour' }]; ended = true;
+ const marked = (screen: typeof first) => async () => { await expect.poll(() => rows(screen).length, { timeout: 8000 }).toBe(3); await expect.poll(() => rows(screen)[1]).toContain('did not answer this turn'); };
+ await marked(first)();
+ expect(rows(first)[1]).toContain('Lost words'); expect(rows(first)[2]).toContain('Newer words'); expect(rows(first)[2]).not.toContain('did not answer');
+ await expect.poll(() => working(first), { message: 'the newer message goes on being answered', timeout: 8000 }).not.toBeNull();
+ await first.unmount();
+ const again = await shown(now);
+ await marked(again)();
+ expect(rows(again)[1]).toContain('Lost words');
+}, 30000);
+
+test('a reload before the Run was read as ended still follows it, and one whose message is stored lets the copy go', async () => {
+ let read = (_: string | null): Response => { void _; return page({ messages: [], writing: true }); }; let runs = 0;
+ server({ read: run => read(run), send: () => started(`run-${++runs}`) });
+ const first = await shown([]);
+ await write(first, 'Lost words'); await expect.poll(() => sessionStorage.length).toBe(1);
+ await first.unmount();
+ read = run => page({ messages: [], runEnd: run === 'run-1' ? { unstored: true, cause: 'noModel' } : null });
+ const again = await shown([]);
+ await expect.poll(() => rows(again)[0], { timeout: 8000 }).toContain('Ask an Administrator');
+ // The same words again are one message, and the session's copy takes the page's place.
+ read = () => page({ messages: [person(9, 'Lost words', 0), agent(10, 'Answered', 0)] });
+ await write(again, 'Lost words');
+ await expect.poll(() => rows(again).at(-1), { timeout: 8000 }).toContain('Answered');
+ expect(rows(again)).toHaveLength(2); await expect.poll(() => sessionStorage.length).toBe(0);
+}, 30000);
+
+test('a Run that could not be read says nothing of its message', async () => {
+ const { reads } = server({ read: () => page({ messages: [], writing: false, runEnd: null }), send: () => started('run-1') });
+ const screen = await shown([]);
+ await write(screen, 'Still on its way'); const before = reads.count;
+ await expect.poll(() => reads.count, { timeout: 10000 }).toBeGreaterThan(before + 2);
+ expect(screen.container.querySelector('.msg [role=alert]')).toBeNull();
+ expect(working(screen)).not.toBeNull();
+}, 20000);
+
+test('a message never stored after an unanswered one leaves nobody writing, though the older one is the newest stored', async () => {
+ const messages = [person(1, 'Out of credit', 1)]; let runs = 0;
+ // A read that names no Run guesses by the newest message's age that the Agent is writing.
+ server({ read: run => run === 'run-1' ? page({ messages, failedMessage: 1, runEnd: { unstored: false, cause: 'noCredit' } }) : run === 'run-2' ? page({ messages, runEnd: { unstored: true, cause: 'noCredit' } }) : page({ messages, writing: runs > 0 }),
+  send: () => started(`run-${++runs}`) });
+ const screen = await shown([]);
+ await write(screen, 'Out of credit');
+ await expect.poll(() => rows(screen)[0], { timeout: 8000 }).toContain('has no credit left');
+ await write(screen, 'Still out');
+ await expect.poll(() => rows(screen)[1], { timeout: 8000 }).toContain('has no credit left');
+ await expect.poll(() => working(screen), { timeout: 8000 }).toBeNull();
+ await new Promise(resolve => setTimeout(resolve, 6000));
+ expect(working(screen)).toBeNull();
+ // Nor on the page opened again, which the server drew by the same guess.
+ await screen.unmount();
+ const again = await shown(messages, { writing: true });
+ await expect.poll(() => rows(again)[1]).toContain('has no credit left');
+ await expect.poll(() => working(again), { timeout: 8000 }).toBeNull();
+}, 40000);
+
+test('a message never stored stays under the one sent just before it, and a refused try again leaves it marked', async () => {
+ let messages: ConversationMessage[] = []; let sends = 0; let refused = false;
+ server({ read: run => page({ messages, writing: run === 'run-1', runEnd: run === 'run-2' ? { unstored: true, cause: 'keyRefused' } : null }),
+  send: () => refused ? Response.json({ error: 'teamChatFailed' }, { status: 502 }) : started(`run-${++sends}`) });
+ const screen = await shown([]);
+ await write(screen, 'Sent first'); await expect.poll(() => sends).toBe(1);
+ await write(screen, 'Sent second'); await expect.poll(() => sends).toBe(2);
+ messages = [person(1, 'Sent first', 0), agent(2, 'First answer', 0)];
+ await expect.poll(() => rows(screen).at(-1), { timeout: 8000 }).toContain('refused the company');
+ expect(rows(screen).map(row => ['Sent first', 'First answer', 'Sent second'].find(words => row.includes(words)))).toEqual(['Sent first', 'First answer', 'Sent second']);
+ refused = true;
+ await write(screen, 'Sent second');
+ await expect.poll(() => screen.container.querySelector('.composer-error')?.textContent).toContain('The message was not sent.');
+ expect(rows(screen)).toHaveLength(3); expect(rows(screen)[2]).toContain('refused the company');
+}, 30000);
+
+test('a message stored after a reload, whose Run then failed, still says it was not answered', async () => {
+ let read = (_: string | null): Response => { void _; return page({ messages: [], writing: true }); };
+ server({ read: run => read(run), send: () => started('run-1') });
+ const first = await shown([]);
+ await write(first, 'Out of credit'); await expect.poll(() => sessionStorage.length).toBe(1);
+ await first.unmount();
+ const stored = [person(1, 'Out of credit', 0)]; let seenStored = false;
+ read = run => { const before = seenStored; seenStored = true; return page({ messages: stored, writing: !before || !run, ...(before && run === 'run-1' ? { failedMessage: 1, runEnd: { unstored: false, cause: 'noCredit' } } : {}) }); };
+ const again = await shown([]);
+ await expect.poll(() => rows(again)[0], { timeout: 8000 }).toContain('has no credit left');
+ expect(rows(again)).toHaveLength(1);
+}, 30000);

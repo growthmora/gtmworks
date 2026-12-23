@@ -4,6 +4,10 @@
 // A Conversation reads it from the outcome its Run closed with (lib/engine.mjs `endOf`), and says what to fix instead
 // of that the reply failed.
 export type ModelCause='noModel'|'noCredit'|'keyRefused'|'modelMissing'|'noAccess';
+/** Why a Run ended with no reply, when the Engine named a cause a retry cannot fix, and when a spent usage resets. */
+export type NotAnswered={cause?:ModelCause,resets?:string};
+// The cause of a model error a retry cannot fix (#457), as a Run's read names it.
+export const refusalCause={credit:'noCredit',key:'keyRefused',model:'modelMissing',access:'noAccess'} as const;
 // The `data-outcome` a line of that cause carries, as a Conversation's always has (#457).
 const outcomes:Record<ModelCause,string>={noModel:'no-model',noCredit:'no-credit',keyRefused:'key-refused',modelMissing:'model-missing',noAccess:'no-access'};
 export const modelOutcome=(cause:ModelCause)=>outcomes[cause];

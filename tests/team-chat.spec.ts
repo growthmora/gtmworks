@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { giveFile } from './composer-files';
+import { noCredentialsError } from './fake-hermes.mjs';
 
 // #1027 (spec #1017, ADR 0037): a Member opens an Agent's team chat, reads it and writes in it, and every person's name is
 // over their message. The chat is the Agent's profile's Bot Chat in the Engine and gtmworks keeps no message of it: the
@@ -38,7 +39,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{
- fake.settings.liveHold=false; fake.settings.writingHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.ending='completed';
+ fake.settings.liveHold=false; fake.settings.writingHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.ending='completed'; fake.settings.failure=undefined;
  fake.settings.questions=()=>[]; fake.settings.approvals=()=>[]; fake.settings.reply=greeting; fake.settings.teamCallDelay=0; fake.settings.teamCallGate=null;
  for(const run of fake.settings.runs) { fake.settings.releaseWriting(run.id); if(!run.released) fake.settings.release(run.id); }
 });
@@ -534,6 +535,59 @@ test('a read of the earlier Run answered after a newer send keeps following the 
  await page.unroute(chat);
 });
 
+// #4397: a Run that fails before its model call never stores the message it carried, so no stored message can be marked:
+// the server says so apart, with the cause, and the page marks its own copy, which a reload keeps.
+const lostHello=async(page:Page,words:string)=>{
+ await send(page,words);
+ const mine=page.locator('.msg[data-author=person]').filter({hasText:words});
+ const line=mine.locator('[data-outcome=key-refused]');
+ await expect(line).toContainText('Mona could not reply: the model provider refused the company’s key or sign-in.',{timeout:15000});
+ await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
+ await expect(page.locator('[data-shelf]')).toHaveCount(0);
+ await expect(page.locator('[data-live]')).toHaveCount(0);
+ expect(fake.settings.sessions.get(chatOf().id)!.messages.some(message=>String(message.content).includes(words)),'the Engine never stored it').toBe(false);
+ return {mine,line};
+};
+test('a message whose Run fails before the model is called says why under it at once, and a reload keeps it',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.ending='failed'; fake.settings.failure=noCredentialsError;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const {mine,line}=await lostHello(page,'Never stored hello');
+ await expect(line.getByRole('link',{name:'Check the agent’s model in Providers'})).toHaveAttribute('href',/\/c\/rs-learning\/settings/);
+ await page.reload();
+ await expect(mine).toHaveCount(1);
+ await expect(line).toBeVisible();
+ await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
+ // Sent again once the account is back: answered, and drawn once.
+ fake.settings.ending='completed'; fake.settings.failure=undefined;
+ await send(page,'Never stored hello');
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar',{timeout:20000});
+ await expect(mine).toHaveCount(1); await expect(line).toHaveCount(0);
+});
+
+test('a Member whose message was never stored is told to ask, and another Member\'s newer message is answered with no mark',async({page,browser})=>{
+ test.setTimeout(150000);
+ fake.settings.ending='failed'; fake.settings.failure=noCredentialsError;
+ await signIn(page,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ const {line}=await lostHello(page,'Nour never stored');
+ await expect(line).toContainText('Ask an Administrator of the company to check it in Settings.');
+ await expect(line.getByRole('link')).toHaveCount(0);
+ fake.settings.ending='completed'; fake.settings.failure=undefined; fake.settings.liveHold=true;
+ const second=await browser.newPage();
+ await signIn(second,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await send(second,'Omar after the loss');
+ const omars=page.locator('.msg[data-author=person]').filter({hasText:'Omar after the loss'});
+ await expect(omars).toBeVisible({timeout:20000});
+ // The Agent is seen working on it, below the message that was lost before it.
+ await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
+ await expect(omars.locator('[role=alert]')).toHaveCount(0);
+ await expect(line).toBeVisible();
+ await expect(page.locator('.msg[data-author=person]').last()).toContainText('Omar after the loss');
+ fake.settings.release(runsIn().find(run=>String(run.input).endsWith('Omar after the loss'))!.id);
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar',{timeout:20000});
+ await second.close();
+});
+
 test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'viewer@example.com',`/c/rs-learning/team/${lead}`);
@@ -671,18 +725,21 @@ test('the pen opens the Member\'s private Conversation with the Agent, which sti
 // draws the chat in the line's place with no reload.
 test('a team chat whose first read fails draws itself when the next read lands, with no reload',async({page})=>{
  test.setTimeout(60000);
- let reads=0;
- fake.settings.messagesFail=()=>reads++===0;
+ // Every read fails until the server's page is in: the worker's "Agent replies" pass and an earlier test's page read too, and
+ // one of theirs would take a failure kept for the first read alone.
+ let failing=true; let reads=0;
+ fake.settings.messagesFail=()=>{ reads++; return failing; };
  try {
   const loaded=page.waitForResponse(response=>response.request().resourceType()==='document'&&response.status()===200&&new URL(response.url()).pathname===`/c/rs-learning/team/${lead}`);
   await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
   const first=await loaded;
   expect(await first.text(),'the server drew the line for its failed first read').toContain('The team chat could not be read.');
+  failing=false; const before=reads;
   const documents:string[]=[];
   page.on('request',request=>{ if(request.resourceType()==='document') documents.push(request.url()); });
   await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible({timeout:15000});
   await expect(page.locator('.note[data-outcome="unread"]')).toHaveCount(0);
-  expect(reads,'the first read failed and the next one landed').toBeGreaterThanOrEqual(2);
+  expect(reads,'a read after the failed first one landed').toBeGreaterThan(before);
   expect(documents,'the chat took the line\'s place with no reload').toEqual([]);
  } finally { fake.settings.messagesFail=()=>false; }
 });

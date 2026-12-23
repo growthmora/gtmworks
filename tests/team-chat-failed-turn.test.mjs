@@ -16,7 +16,7 @@ registerHooks({resolve(specifier,context,next) {
  if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(file(url)) return {url:url.href,shortCircuit:true}; }
  return next(specifier,context);
 }});
-const {drawn,openTurn,unansweredMessageId}=await import('../lib/team-chat.ts');
+const {drawn,openTurn,runEndOf,unansweredMessageId}=await import('../lib/team-chat.ts');
 
 const start=Date.UTC(2026,11,13,10,0,0)/1000;
 let row=0;
@@ -78,4 +78,20 @@ test('another Agent\'s reply is no answer: the Run that failed after it is still
  const now=messages.map(message=>({...message,created_at:new Date().toISOString()}));
  assert.equal(openTurn(now),true);
  assert.equal(openTurn([...now,{id:99,author:'agent',author_name:'Mona',body:'Reach says 42.',created_at:new Date().toISOString()}]),false);
+});
+
+// #4397: a Run that failed before its model call never stored its message, so no stored message can be marked.
+test('a Run that ended with no reply and whose message the session never stored says so, with its cause',()=>{
+ const session=[person('Nour','my hello',nourDelivery,5)];
+ assert.deepEqual(runEndOf({state:'failed',delivery:omarDelivery,modelRefused:'key'},session),{unstored:true,cause:'keyRefused'});
+ assert.deepEqual(runEndOf({state:'failed',delivery:omarDelivery,noModel:true},session),{unstored:true,cause:'noModel'});
+ assert.deepEqual(runEndOf({state:'failed',delivery:omarDelivery,modelRefused:'access',resetsAt:'2026-12-24T10:00:00.000Z'},session),{unstored:true,cause:'noAccess',resets:'2026-12-24T10:00:00.000Z'});
+ for(const state of ['failed','stopped','lost']) assert.deepEqual(runEndOf({state},session),{unstored:true},state);
+ assert.deepEqual(runEndOf({state:'failed',delivery:nourDelivery,modelRefused:'credit'},session),{unstored:false,cause:'noCredit'});
+ assert.deepEqual(runEndOf({state:'completed',delivery:omarDelivery},session),{unstored:false});
+});
+
+test('a Run still open, paused or not read now, or none named, says nothing of its message',()=>{
+ for(const state of ['running','paused','unreachable']) assert.equal(runEndOf({state},[]),null,state);
+ assert.equal(runEndOf(null,[]),null);
 });

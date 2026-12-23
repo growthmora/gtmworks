@@ -22,7 +22,7 @@ import { useOpenRow, branchable } from '@/app/conversation/reply-row';
 import { useReactions } from '@/app/message-reactions';
 import { useSubagentRelay } from '@/app/turn-cards';
 import { ModelLine } from '@/app/model-line';
-import { modelOutcome } from '@/lib/model-causes';
+import { modelOutcome, refusalCause } from '@/lib/model-causes';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
@@ -33,9 +33,6 @@ import { Turn, arrivals, madeArrivals, profileLines, queuedBehind, type TurnProp
 
 const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(message=>message.cards?.flatMap(card=>card.kind==='reply'?[card.card.id]:[])??[]);
 // A team chat's line for a message to or from a profile that is no Agent of the Company (#1031), by its kind.
-
-// The cause of a model error a retry cannot fix (#457), as the record names it.
-const refusalCause={credit:'noCredit',key:'keyRefused',model:'modelMissing',access:'noAccess'} as const;
 
 // The messages as the reference draws them (design-reference: msgHTML): the Agent's turns on the start side, the
 // person's on the end side, with every card and line the Conversation has; then whether the Agent is working, and for
