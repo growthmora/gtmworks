@@ -29,12 +29,15 @@ const inSight = (line: Element, word: string) => {
 const keepsItsStart = (line: Element, words: string) => { const each = words.split(' '); return { first: inSight(line, each[0]), last: inSight(line, each.at(-1)!) }; };
 
 test.each([['Arabic', arabic], ['English', english]])('a long title, newest message or name in %s keeps its first word and loses its last', async (_, words) => {
- await page.viewport(1000, 800);
+ // Narrow enough for every line to be too long in the app's own fonts: at 1000 the newest message fitted once the Arabic one
+ // had loaded, and was cut only in the font the browser draws until then (#4182).
+ await page.viewport(800, 800);
  const at = new Date().toISOString();
  const { items, ...view } = conversationViewPage([{ id: 'cv-1', title: words, line: words, at, created: at, tokens: null, status: 'idle', archived: false, agent: 'a-mira', agentName: 'Mira', ownerId: 'p-nour', ownerName: 'Nour', ownerPhoto: null }], { me: 'p-nour' }, null, 50);
  const first: ConversationPage = { ...view, counts: { current: 1, archived: 0 }, items: items.map(({ agent, agentName, ownerId, ownerName, ownerPhoto, ...item }) => ({ ...item, owner: { id: ownerId ?? 'p-nour', name: ownerName ?? 'Nour', photo: ownerPhoto ?? null }, face: { id: agent, name: agentName } })) };
  await render(<div dir="ltr"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company="10000000-0000-0000-0000-000000000001" person="p-nour" tab="current" first={first} conversationListPage={async () => first}/></main>
   <div style={{ width: 220 }}><SidebarPerson slug="saltmarsh" person="p-nour" name={words} role="Manager"/></div></div></div>);
+ await document.fonts.ready;
  // The list draws again as it settles, so each line is read until it stands as it stays.
  for (const line of ['.cv-t', '.cv-d', '.me__name']) await vi.waitFor(() => expect([line, keepsItsStart(document.querySelector(line)!, words)]).toEqual([line, { first: true, last: false }]));
 });
