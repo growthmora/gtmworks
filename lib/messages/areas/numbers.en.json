@@ -135,5 +135,17 @@
   "numbersNotChosen": "No ad accounts chosen",
   "numbersNoSales": "No sales",
   "numbersTwoCurrencies": "Not in one currency",
-  "numbersNoCampaignNote": "No campaign is the leads and sales with no campaign in Odoo, so no spend can be told for them."
+  "numbersNoCampaignNote": "No campaign is the leads and sales with no campaign in Odoo, so no spend can be told for them.",
+  "numbersTilesEdit": "Edit tiles",
+  "numbersTiles": "Tiles on Numbers",
+  "numbersTilesSub": "Every Administrator and Manager sees the same tiles.",
+  "numbersTileShow": "Show {0}",
+  "numbersTileUp": "Move {0} up",
+  "numbersTileDown": "Move {0} down",
+  "numbersTileMoved": "{0} moved to place {1} of {2}",
+  "numbersTileDrag": "Drag to reorder",
+  "numbersTilesReset": "Reset tiles",
+  "numbersTilesResetDone": "The tiles are back to the first layout",
+  "numbersTilesNotSaved": "Your change was not saved. Try again.",
+  "numbersTilesOthers": "Someone else changed the tiles too. This is the page now."
 }

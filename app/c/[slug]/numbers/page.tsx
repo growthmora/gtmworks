@@ -17,7 +17,8 @@ import { AgentFace } from '@/components/agent-face';
 import { NoApp, WaitingRow } from './parts';
 import { DashPlace, NumbersPlaceholder, PeriodSwitch } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
-import { AppNumbers } from './campaigns';
+import { NumbersHead, NumbersTiles } from './tiles';
+import { layoutOf, readNumbersLayout } from '@/lib/numbers-tiles.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { PersonFace } from '@/app/person-face';
 import { pageReadAt, visibleSections } from '@/lib/settings-sections.mjs';
@@ -30,7 +31,7 @@ import { pageReadAt, visibleSections } from '@/lib/settings-sections.mjs';
 // the board, the Routines that ran that week in the Engine (#3402) and an Agent's own acts in the log (#3284): the board's
 // and the Routines' are read in the browser (numbers-board.tsx), as the
 // sidebar's count and Waiting on you read them. The figures are read in the browser from the Company's Meta Ads and Odoo
-// apps (campaigns.tsx, #4198, #4199, #4200); with neither, the empty state stands in the charts' place and says no app reports
+// apps (tiles.tsx, #4198, #4199, #4200), each a tile the Company puts where it likes (#4202); with neither, the empty state stands in the charts' place and says no app reports
 // figures here, never that none is connected (#3384). They are money, so an Administrator and a Manager alone are drawn
 // them, and their own routes refuse anyone else.
 // The page, its title and its period switch are drawn first; the figures follow, with the reference's placeholder in
@@ -49,8 +50,7 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
   <main className="numbers-page">
    <div className="dash">
     <DashPlace/>
-    {roleAtLeast(role,'manager')&&<p className="page-sub">{t('numbersSub')}</p>}
-    <Suspense key={period} fallback={<NumbersPlaceholder/>}>
+    <Suspense key={period} fallback={<>{roleAtLeast(role,'manager')&&<NumbersHead/>}<NumbersPlaceholder/></>}>
      <Figures db={db} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} role={role} queue={queue} t={t}/>
     </Suspense>
    </div>
@@ -61,9 +61,12 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
 type Db=Awaited<ReturnType<typeof supabase>>;
 type I18n=import('@/lib/i18n.mjs').I18n;
 async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,company:string,slug:string,period:'7'|'30',writer:boolean,role:string,queue:ReturnType<typeof approvalQueue>,t:I18n['t']}) {
- const [{data:agentRows},{items}]=await Promise.all([
+ const seesMoney=roleAtLeast(role,'manager');
+ const [{data:agentRows},{items},kept]=await Promise.all([
   db.from('company_log').select(logColumns).eq('company_id',company).eq('actor_kind','agent').gte('created_at',feedSince()).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(500),
   queue,
+  // Unread, the first layout is drawn, older than any answer a change is given.
+  seesMoney?readNumbersLayout(db,company).then(kept=>kept??{...layoutOf(),revision:-1}):null,
  ]);
  const feed=(agentRows||[]) as LogRow[];
  const people=await logPeople(db,company);
@@ -73,15 +76,16 @@ async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,compa
   if(item.asked_by) return <PersonFace name={item.asked_by} className="lg-av"/>;
   return <SystemMark/>;
  };
- return <div className="dash__inner">
-  {roleAtLeast(role,'manager')&&<AppNumbers company={company} period={period} owner={roleAtLeast(role,'owner')}
-   noApp={<NoApp t={t} slug={slug} apps={visibleSections(role).some(([key])=>key==='apps')}/>}/>}
+ const agents=<>
   {/* The Agents' own figures for the period (#3369): from the board's read and Settings' Usage read, for the Roles that
       may open Usage. */}
-  <AgentsFigures company={company} slug={slug} period={period} canUsage={roleAtLeast(role,'manager')}/>
+  <AgentsFigures company={company} slug={slug} period={period} canUsage={seesMoney}/>
   <div className="dash-row">
    <AgentsWeek company={company} slug={slug} role={role} asked={pageReadAt()} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
    <WaitingPanel company={company} slug={slug} writer={writer} count={items.length}>{items.map(item=><WaitingRow key={`${item.kind}:${item.id}`} t={t} slug={slug} writer={writer} item={item} face={waitFace(item)}/>)}</WaitingPanel>
   </div>
- </div>;
+ </>;
+ if(!kept) return <div className="dash__inner">{agents}</div>;
+ return <NumbersTiles company={company} period={period} owner={roleAtLeast(role,'owner')} drawn={kept}
+  noApp={<NoApp t={t} slug={slug} apps={visibleSections(role).some(([key])=>key==='apps')}/>}>{agents}</NumbersTiles>;
 }

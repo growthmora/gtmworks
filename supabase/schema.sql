@@ -12915,6 +12915,28 @@ end $_$;
 ALTER FUNCTION public.set_name(chosen_name text) OWNER TO postgres;
 
 --
+-- Name: set_numbers_layout(uuid, text[], text[], bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_numbers_layout(c uuid, tiles text[], hidden text[], was bigint) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+ kept bigint;
+begin
+ if c is null or not public.can_manage_company(c) then raise exception 'numbersNotAllowed' using errcode='42501'; end if;
+ -- A first change has a row to compare with: none kept is the revision 0.
+ insert into public.numbers_layouts(company_id) values (c) on conflict (company_id) do nothing;
+ -- Two changes over one revision: the row's lock makes the second wait, and it then finds the revision raised.
+ update public.numbers_layouts l set tiles=set_numbers_layout.tiles, hidden=set_numbers_layout.hidden, revision=l.revision+1
+  where l.company_id=c and l.revision=was returning l.revision into kept;
+ return kept;
+end $$;
+
+ALTER FUNCTION public.set_numbers_layout(c uuid, tiles text[], hidden text[], was bigint) OWNER TO postgres;
+
+--
 -- Name: set_photo(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -16304,6 +16326,26 @@ CREATE TABLE public.note_runs (
 ALTER TABLE public.note_runs OWNER TO postgres;
 
 --
+-- Name: numbers_layouts; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.numbers_layouts (
+    company_id uuid NOT NULL,
+    tiles text[] DEFAULT '{}'::text[] NOT NULL,
+    hidden text[] DEFAULT '{}'::text[] NOT NULL,
+    revision bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT numbers_layouts_known CHECK (((tiles <@ ARRAY['spend'::text, 'leads'::text, 'sales'::text, 'costPerSale'::text, 'revenue'::text, 'costPerLead'::text, 'days'::text, 'channels'::text, 'campaigns'::text]) AND (cardinality(tiles) <= 9) AND (hidden <@ ARRAY['spend'::text, 'leads'::text, 'sales'::text, 'costPerSale'::text, 'revenue'::text, 'costPerLead'::text, 'days'::text, 'channels'::text, 'campaigns'::text]) AND (cardinality(hidden) <= 9)))
+);
+
+ALTER TABLE public.numbers_layouts OWNER TO postgres;
+
+--
+-- Name: TABLE numbers_layouts; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.numbers_layouts IS 'How a Company lays out its Numbers page (#4202): its tiles in their order and those taken off it, with a revision each change raises.';
+
+--
 -- Name: outside_assistant_log_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
@@ -17726,6 +17768,13 @@ ALTER TABLE ONLY public.note_runs
 
 ALTER TABLE ONLY public.note_runs
     ADD CONSTRAINT note_runs_run_id_key UNIQUE (run_id);
+
+--
+-- Name: numbers_layouts numbers_layouts_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.numbers_layouts
+    ADD CONSTRAINT numbers_layouts_pkey PRIMARY KEY (company_id);
 
 --
 -- Name: outside_assistant_uses outside_assistant_uses_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -20004,6 +20053,13 @@ ALTER TABLE ONLY public.members
     ADD CONSTRAINT members_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id);
 
 --
+-- Name: numbers_layouts numbers_layouts_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.numbers_layouts
+    ADD CONSTRAINT numbers_layouts_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
 -- Name: outside_assistant_uses outside_assistant_uses_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -21221,6 +21277,18 @@ ALTER TABLE public.note_runs ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY note_runs_read ON public.note_runs FOR SELECT TO authenticated USING (public.can_see_agent(company_id, agent_id));
+
+--
+-- Name: numbers_layouts; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.numbers_layouts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: numbers_layouts numbers_layouts_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY numbers_layouts_read ON public.numbers_layouts FOR SELECT TO authenticated USING (public.can_manage_company(company_id));
 
 --
 -- Name: outside_assistant_uses; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -25480,6 +25548,13 @@ REVOKE ALL ON FUNCTION public.set_name(chosen_name text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_name(chosen_name text) TO authenticated;
 
 --
+-- Name: FUNCTION set_numbers_layout(c uuid, tiles text[], hidden text[], was bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_numbers_layout(c uuid, tiles text[], hidden text[], was bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_numbers_layout(c uuid, tiles text[], hidden text[], was bigint) TO authenticated;
+
+--
 -- Name: FUNCTION set_photo(chosen_photo text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -26486,6 +26561,12 @@ GRANT SELECT(created_at) ON TABLE public.note_runs TO authenticated;
 --
 
 GRANT SELECT(closed_at) ON TABLE public.note_runs TO authenticated;
+
+--
+-- Name: TABLE numbers_layouts; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.numbers_layouts TO authenticated;
 
 --
 -- Name: TABLE outside_assistant_uses; Type: ACL; Schema: public; Owner: postgres

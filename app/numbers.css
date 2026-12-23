@@ -10,7 +10,21 @@
 @media (hover: hover) { .gw .frame-head .segmented a:hover { color: var(--gw-text-1); } }
 .gw .frame-head .segmented a[aria-current="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
 
-.gw .numbers-page .kpis { display: grid; gap: var(--s3); grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.gw .numbers-page .kpis { display: grid; gap: var(--s3); grid-template-columns: repeat(12, minmax(0, 1fr)); }
+/* The tiles as the Company laid them out (#4202): the figures that stand together fill their rows (lib/numbers-tiles.mjs), and a
+   panel has a row of its own, as far from what is around it as the page's other parts. One with nothing to draw takes no place. */
+.gw .numbers-page .kpis > * { grid-column: span var(--span, 3); }
+.gw .numbers-page .tile { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.gw .numbers-page .tile:empty { display: none; }
+.gw .numbers-page .tile--panel { margin-block: calc(var(--s4) - var(--s3)); }
+.gw .numbers-page .tile--panel + .tile--panel, .gw .numbers-page .tile--panel:nth-child(1 of :not(:empty)) { margin-top: 0; }
+.gw .numbers-page .tile--panel:nth-last-child(1 of :not(:empty)) { margin-bottom: 0; }
+/* The line above the tiles, and the way to lay them out. */
+.gw .numbers-page .tiles-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); max-width: 1240px; padding: var(--s6) var(--s8) var(--s4); }
+.gw .numbers-page .tiles-head .page-sub { padding: 0; }
+.gw .numbers-page .tiles-head .btn { flex: none; margin-block: -6px; }
+.gw.modal.tiles-dlg .sbc-moves .ibtn[aria-disabled="true"] { opacity: .35; cursor: default; }
+.gw.modal.tiles-dlg .modal__foot { justify-content: space-between; }
 .gw .numbers-page .kpi { display: grid; gap: 6px; padding: var(--s5); border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); min-width: 0; }
 .gw .numbers-page .kpi > * { display: block; min-width: 0; }
 .gw .numbers-page .kpi__label { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
@@ -26,9 +40,7 @@
 .gw .numbers-page .kpi__unit { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); margin-inline-start: 4px; }
 .gw .numbers-page .kpi__unit--pre { margin-inline-start: 0; margin-inline-end: 4px; }
 .gw .numbers-page .kpi__delta { display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-/* A figure's tile (#4198): its lines wrap, and what a person may do stands under them. The row holds four; what a sale and a
-   lead bring and cost beyond them, the revenue and the cost per lead, share the row under it (#4199). */
-@media (min-width: 1280px) { .gw .numbers-page .kpi--wide { grid-column: span 2; } }
+/* A figure's tile (#4198): its lines wrap, and what a person may do stands under them. */
 .gw .numbers-page .kpi { align-content: start; }
 /* A reader who is shown no figures has no line above the panels either: they keep their distance from the bar. */
 .gw .numbers-page .dash:not(:has(.page-sub)) .dash__inner { padding-top: var(--s6); }
@@ -185,13 +197,16 @@
 .gw .numbers-page .feed__more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); margin: var(--s4) 0 0; padding-inline-start: 0; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .numbers-page .feed__more .link-btn { font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
 
-@media (max-width: 1279px) { .gw .numbers-page .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1279px) { .gw .numbers-page .kpis > * { grid-column: span 6; } .gw .numbers-page .kpis > .tile--alone { grid-column: span 12; } .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1023px) {
   .gw .numbers-page :is(.dash-row, .charts) { grid-template-columns: minmax(0, 1fr); }
-  .gw .numbers-page .dash__inner { padding-inline: var(--s5); }
+  .gw .numbers-page :is(.dash__inner, .tiles-head) { padding-inline: var(--s5); }
 }
 @media (max-width: 767px) {
-  .gw .numbers-page .kpis { grid-template-columns: minmax(0, 1fr); }
+  .gw .numbers-page .kpis > * { grid-column: 1 / -1; }
+  .gw .numbers-page .tiles-head { padding: var(--s4) var(--s4) var(--s3); }
+  .gw .numbers-page .tiles-head .btn { position: relative; }
+  .gw .numbers-page .tiles-head .btn::before { content: ""; position: absolute; inset: -7px 0; }
   .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gw .numbers-page .dash__inner { padding: 0 var(--s4) var(--s8); }
   /* 44px touch targets on a phone (PRODUCT.md): the period buttons keep the reference's 26px pill at the bar's end,
