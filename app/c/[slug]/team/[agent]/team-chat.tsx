@@ -21,7 +21,8 @@ import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useHydrated } from '@/lib/hydrated';
 import { useComposerPlace } from '@/app/composer-place';
 import type { TeamRunEnd } from '@/lib/team-chat';
-import { keepSent, notAnswered, readSent, sentPlace, withSent, type NotAnswered, type SentMessage } from './team-sent';
+import { keepSent, notAnswered, readSent, sentPlace, withSent, type SentMessage } from './team-sent';
+import type { NotAnswered } from '@/lib/model-causes';
 
 // The Team chat's starters (#3706; design-reference-layout: Team chat starters, "they fill the box"): what each says, and
 // the words it puts in the box for the person to change or send.
@@ -88,7 +89,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const [failedTurn,setFailedTurn]=useState<FailedTurn|null>(null);
  // Every one of them, whatever was sent since: while one is the chat's newest, the session's aged guess is not used for it.
  // Another Member's newer message is open.
- const over=useRef(new Set<number>());
+ const unansweredIds=useRef(new Set<number>());
  const transcript=useRef<HTMLDivElement>(null);
  // The replies the page held when the open Turn's first line was read: one the session holds beyond them is this Turn's own.
  const heldReplies=useRef(new Set<number>());
@@ -97,6 +98,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const seenReplies=useRef(new Set(repliesIn(first.messages)));
  const sentRef=useRef<SentMessage[]>([]);
  useEffect(()=>{ sentRef.current=sent; },[sent]);
+ // Changed here at once and drawn next, so the read that let a message go is the one that says nobody is writing (#4397).
+ const changeSent=(next:(list:SentMessage[])=>SentMessage[])=>{ sentRef.current=next(sentRef.current); setSent(sentRef.current); };
  const nextId=useRef(-1);
  // What this tab kept of the reader's sends is drawn once the page is the browser's, as the server drew it without them
  // (#4397). One whose Run was still open is followed on from here.
@@ -121,17 +124,18 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // or after the moment they were sent, with the same files (#2084), each matched by the name the Engine kept it under.
  const sentAs=(message:ConversationMessage)=>message.files?.length?`${message.files.map(file=>file.ref??'').join('\n')}\n\n${message.body}`:message.body;
  const covered=(stored:ConversationMessage[])=>{
-  setSent(list=>{
-   const free=[...stored];
+  changeSent(list=>{
+   const free=[...stored]; const held=new Map<number,number>();
    const left=list.filter(({message:mine,known,end})=>{
     if(end) return true;
     // The words as the session stores them, not a clock, and only a message this send put there: a browser a few seconds
     // fast no longer keeps its copy, and an older or another Member's identical words are not taken for it.
     const at=free.findIndex(one=>one.author==='person'&&sameSentWords(sentAs(one),sentAs(mine))&&!known.includes(one.id)&&(!one.author_name||one.author_name===mine.author_name));
     if(at<0) return true;
-    free.splice(at,1); return false;
+    held.set(mine.id,free[at].id); free.splice(at,1); return false;
    });
-   return left.length===list.length?list:left;
+   // One sent after it keeps its place after the stored message, whose id is another.
+   return held.size?left.map(one=>({...one,known:one.known.map(id=>held.get(id)??id)})):list;
   });
  };
 
@@ -141,6 +145,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // The Run this read names, if any: only its own answer speaks for it. A message still the page's own is followed to its
   // Run's end, the oldest first, so one sent right after it does not leave it on its way for ever (#4397).
   const named=sentRef.current.find(one=>one.run&&!one.end)?.run??run.current; const mine=++asked.current;
+  // After a reload the Run comes from the kept message alone, and is followed on once the session holds that message.
+  run.current??=named;
   const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store'}).catch(()=>null);
   const body=response?.ok?await response.json().catch(()=>null) as ChatRead|null:null;
   // A failed read asked before one already laid on the page says nothing of now either.
@@ -167,7 +173,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // The Run ended and the session never gave the page the message it carried: the page's copy is what there is of it, marked
   // with why (#4397). One whose message is stored, on a page older than this one, leaves the copy nothing to stand for.
   const {runEnd}=body;
-  if(named&&runEnd) setSent(list=>list.some(one=>one.run===named&&!one.end)?list.flatMap(one=>one.run!==named||one.end?[one]:runEnd.unstored?[{...one,end:{cause:runEnd.cause,resets:runEnd.resets}}]:[]):list);
+  if(named&&runEnd) changeSent(list=>list.some(one=>one.run===named&&!one.end)?list.flatMap(one=>one.run!==named||one.end?[one]:runEnd.unstored?[{...one,end:{cause:runEnd.cause,resets:runEnd.resets}}]:[]):list);
   // The Run this page started is its own answer: once a read sees it ended, the session speaks for the chat again, and a
   // Run that ended with no reply marks its own message as not answered. Whichever read sees it first (the poll's, or the live
   // Turn's end) records it, so a read after it, which no longer names the Run and gets the session's aged guess that the
@@ -176,7 +182,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // Run's end let the Run go before it was ever read (#2434, 1 of 50 repeats). The not-answered line is drawn under the
   // message the Run delivered, which the server names (#3250), never under another Member's newer one.
   if(named&&named===run.current&&!body.writing) {
-   if(body.failedMessage!==null) { setFailedTurn({id:body.failedMessage,cause:runEnd?.cause,resets:runEnd?.resets}); over.current.add(body.failedMessage); }
+   if(body.failedMessage!==null) { setFailedTurn({id:body.failedMessage,cause:runEnd?.cause,resets:runEnd?.resets}); unansweredIds.current.add(body.failedMessage); }
    run.current=null;
   }
   return body;
@@ -184,7 +190,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // The newest message is a turn of this reader's that ended with no reply: the session's guess that it is open is not used. Nor
  // is it for one that was there before a message the Engine never stored: it works a chat's messages in turn, so that one's Run
  // ended after it (#4397).
- const failedNewest=(messages:ConversationMessage[])=>{ const newest=messages.at(-1)?.id; return newest!==undefined&&(over.current.has(newest)||sentRef.current.some(one=>one.end&&one.known.includes(newest))); };
+ const failedNewest=(messages:ConversationMessage[])=>{ const newest=messages.at(-1)?.id; return newest!==undefined&&(unansweredIds.current.has(newest)||sentRef.current.some(one=>one.end&&one.known.includes(newest))); };
  const syncRef=useRef(sync); useEffect(()=>{ syncRef.current=sync; });
 
  // The session is read while the page is open: every couple of seconds while a turn is open, and every five seconds
@@ -303,7 +309,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued',...(named.length?{files:named}:{})};
   const known=[...record.messages,...sent.map(one=>one.message)].map(message=>message.id);
   // The same words sent again take the place of the copy that was never stored.
-  setSent(list=>[...list.filter(one=>!one.end||sentAs(one.message)!==sentAs(mine)),{message:mine,known}]); setOpen(true);
+  const replaced=sent.filter(one=>one.end&&sentAs(one.message)===sentAs(mine));
+  changeSent(list=>[...list.filter(one=>!replaced.some(old=>old.message.id===one.message.id)),{message:mine,known}]); setOpen(true);
   // A new message is the reader's try again: the turn that was not answered no longer stands over the chat (#3250). One that
   // does not go leaves the chat as it was, its last turn still not answered and nobody writing (#4214).
   const wasFailed=failedTurn; const wasOpen=open;
@@ -321,11 +328,11 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   if(response?.ok) {
    const body=await response.json().catch(()=>null) as {run?:string}|null;
    const started=body?.run;
-   if(typeof started==='string') { run.current=started; setSent(list=>list.map(one=>one.message.id===id?{...one,run:started}:one)); }
+   if(typeof started==='string') { run.current=started; changeSent(list=>list.map(one=>one.message.id===id?{...one,run:started}:one)); }
   }
   if(!response?.ok) {
-   setSent(list=>list.filter(one=>one.message.id!==id));
-   if(!sentRef.current.some(one=>one.message.id!==id&&!one.end)) setOpen(wasOpen);
+   changeSent(list=>[...replaced,...list.filter(one=>one.message.id!==id)]);
+   if(!sentRef.current.some(one=>!one.end)) setOpen(wasOpen);
    setFailedTurn(now=>now??wasFailed);
    const body=await response?.json().catch(()=>null) as {error?:string}|null;
    const key=typeof body?.error==='string'&&(/^(teamChat[A-Za-z]+|signedOut)$/.test(body.error)||/^attach[A-Za-z]+Refused$/.test(body.error)||body.error==='conversationTooLong')?body.error:response||offline?'teamChatFailed':'teamChatMaybeSent';

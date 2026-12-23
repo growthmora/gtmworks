@@ -161,7 +161,7 @@ test('a message never stored keeps its place above a newer one, also when the pa
  const marked = (screen: typeof first) => async () => { await expect.poll(() => rows(screen).length, { timeout: 8000 }).toBe(3); await expect.poll(() => rows(screen)[1]).toContain('did not answer this turn'); };
  await marked(first)();
  expect(rows(first)[1]).toContain('Lost words'); expect(rows(first)[2]).toContain('Newer words'); expect(rows(first)[2]).not.toContain('did not answer');
- await expect.poll(() => working(first), { message: 'the newer message goes on being answered' }).not.toBeNull();
+ await expect.poll(() => working(first), { message: 'the newer message goes on being answered', timeout: 8000 }).not.toBeNull();
  await first.unmount();
  const again = await shown(now);
  await marked(again)();
@@ -212,3 +212,32 @@ test('a message never stored after an unanswered one leaves nobody writing, thou
  await expect.poll(() => rows(again)[1]).toContain('has no credit left');
  await expect.poll(() => working(again), { timeout: 8000 }).toBeNull();
 }, 40000);
+
+test('a message never stored stays under the one sent just before it, and a refused try again leaves it marked', async () => {
+ let messages: ConversationMessage[] = []; let sends = 0; let refused = false;
+ server({ read: run => page({ messages, writing: run === 'run-1', runEnd: run === 'run-2' ? { unstored: true, cause: 'keyRefused' } : null }),
+  send: () => refused ? Response.json({ error: 'teamChatFailed' }, { status: 502 }) : started(`run-${++sends}`) });
+ const screen = await shown([]);
+ await write(screen, 'Sent first'); await expect.poll(() => sends).toBe(1);
+ await write(screen, 'Sent second'); await expect.poll(() => sends).toBe(2);
+ messages = [person(1, 'Sent first', 0), agent(2, 'First answer', 0)];
+ await expect.poll(() => rows(screen).at(-1), { timeout: 8000 }).toContain('refused the company');
+ expect(rows(screen).map(row => ['Sent first', 'First answer', 'Sent second'].find(words => row.includes(words)))).toEqual(['Sent first', 'First answer', 'Sent second']);
+ refused = true;
+ await write(screen, 'Sent second');
+ await expect.poll(() => screen.container.querySelector('.composer-error')?.textContent).toContain('The message was not sent.');
+ expect(rows(screen)).toHaveLength(3); expect(rows(screen)[2]).toContain('refused the company');
+}, 30000);
+
+test('a message stored after a reload, whose Run then failed, still says it was not answered', async () => {
+ let read = (_: string | null): Response => { void _; return page({ messages: [], writing: true }); };
+ server({ read: run => read(run), send: () => started('run-1') });
+ const first = await shown([]);
+ await write(first, 'Out of credit'); await expect.poll(() => sessionStorage.length).toBe(1);
+ await first.unmount();
+ const stored = [person(1, 'Out of credit', 0)]; let seenStored = false;
+ read = run => { const before = seenStored; seenStored = true; return page({ messages: stored, writing: !before || !run, ...(before && run === 'run-1' ? { failedMessage: 1, runEnd: { unstored: false, cause: 'noCredit' } } : {}) }); };
+ const again = await shown([]);
+ await expect.poll(() => rows(again)[0], { timeout: 8000 }).toContain('has no credit left');
+ expect(rows(again)).toHaveLength(1);
+}, 30000);

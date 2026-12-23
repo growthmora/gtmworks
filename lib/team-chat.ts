@@ -23,7 +23,7 @@ import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import { delegationRow } from './turn-cards.mjs';
 import type { PermissionChoice } from './engine.mjs';
-import { refusalCause, type ModelCause } from './model-causes';
+import { refusalCause, type NotAnswered } from './model-causes';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type AgentEngine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
@@ -293,7 +293,7 @@ export function unansweredMessageId(stored:SessionMessage[],messages:Conversatio
 /** The end of the Run a page names: `unstored` when it ended with no reply and the page holds no message it delivered, as a
  * Run that fails before its model call never stores the one it carried (#4397), with the cause when the Engine named one a
  * retry cannot fix. */
-export type TeamRunEnd={unstored:boolean,cause?:ModelCause,resets?:string};
+export type TeamRunEnd={unstored:boolean}&NotAnswered;
 /** Null while the Run is open, and for one that could not be read, which says nothing of its message (#4214).
  * shortcut: a Run whose record names no delivery, or whose message is older than the newest page, reads as unstored too; the
  * page marks only a copy the session never gave it, so upgrade if a stored message is ever seen marked twice. */
