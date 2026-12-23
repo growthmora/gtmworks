@@ -102,7 +102,8 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
  // another control forgets it.
  const focused=useRef<string|null>(null);
  useLayoutEffect(()=>{ const id=focused.current; if(id&&document.activeElement===document.body) document.getElementById(id)?.focus(); });
- // By name every app is in one list: a card says it is connected only while others there are not.
+ // By name every app is in one list, under one heading: when every app there is connected the heading says it, else each
+ // card that is says so.
  const mixed=sort==='name'&&shown.some(working)&&!shown.every(working);
  const card=(item:AppItem,told:boolean)=>{
   // An unchecked app is tried again (its page does it), never asked for a new sign-in: the Engine never judged it (#1025).
@@ -112,14 +113,16 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
   return <article key={item.key} className="app-card" aria-labelledby={`app-t-${item.key}`}>
    <div className="app__top"><AppTile app={item} size="lg"/><h5 className="app__name" id={`app-t-${item.key}`}><bdi>{item.name}</bdi></h5></div>
    {!added(item)&&<p className="app__use">{item.use}</p>}
-   {/* An Administrator reads the warning on the App's page, before connecting it; a reader with no button to that page, here. */}
-   {!owner&&item.care&&item.state!=='off'&&<p className="app__use">{say(item.care==='money'?'careMoney':'careCustomers')}</p>}
+   {/* What the App reaches stays on its card. An Administrator reads the whole warning on the App's page, before connecting
+       it; a reader with no button to that page reads it here. */}
+   {item.care&&<p className="app__use">{say(`${item.care==='money'?'careMoney':'careCustomers'}${owner?'Short':''}`)}</p>}
    <div className="app__foot">{!told&&<State app={item} alone={mixed} say={say}/>}
     {owner&&<To place={place} step={{open:item.key}} className="btn btn--secondary btn--sm" id={`app-btn-${item.key}`} aria-label={say(`${action}Label`,item.name)}>{say(action)}</To>}</div>
   </article>;
  };
  // Apps that all wait for the same thing say it once, in their heading.
- const same=groups.waiting.length>1&&groups.waiting.every(item=>item.state===groups.waiting[0].state)?stateWord[groups.waiting[0].state]:undefined;
+ const sameWait=(list:AppItem[])=>list.length>1&&list.every(item=>item.state===list[0].state)?stateWord[list[0].state]:undefined;
+ const same=sameWait(groups.waiting), sameShown=sameWait(shown);
  const group=(title:string,list:AppItem[],id:string,{counted=true,told=false}={})=>list.length>0&&<section className="apps-sec" aria-labelledby={id}><h4 className="apps-sec__h" id={id}>{title}{counted&&<> <span className="num muted">{list.length}</span></>}</h4><div className="apps-grid">{list.map(item=>card(item,told))}</div></section>;
  return <>
   <header className="apps-head" onPointerDown={()=>{ focused.current=null; }}>
@@ -142,7 +145,7 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
    onBlur={event=>{ if(event.relatedTarget) focused.current=null; }}>{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
    :read===null?<div className="panel-card"><p className="panel-empty">{say('unreadable')}</p></div>
    :!read.length?<div className="panel-card"><p className="panel-empty">{say('noneOffered')}</p></div>
-   :shown.length?sort==='name'?group(say('category.all'),shown,'apps-h-all')
+   :shown.length?sort==='name'?group(say(sameShown??(shown.every(working)?'groupOn':'category.all')),shown,'apps-h-all',{told:!!sameShown})
     :<>{group(say('groupOn'),groups.connected,'apps-h-on',{counted:!groups.connected.some(item=>item.state==='checking')})}{group(say(same??'groupWait'),groups.waiting,'apps-h-wait',{told:!!same})}{group(say('groupOff'),groups.off,'apps-h-off')}</>
    :<div className="tpl-empty"><b>{needle?say('noMatch',query.trim()):say('noneHere')}</b>
     {needle&&!items.some(item=>startsWords(item.words,needle))&&<Reaching place={place} company={company} owner={owner} items={items} query={query.trim()} say={say}/>}
@@ -269,11 +272,14 @@ function AddResultsPanel({results,setResults,company,nameOf,say,open}:{results:A
  };
  // Agents whose Add ended alike share one line (#4458); one whose Activity line has something to do or to say keeps its own.
  const lines=results.list.reduce<Outcome[][]>((all,one)=>{ const like=one.log?undefined:all.find(([first])=>!first.log&&resultWord(first)===resultWord(one)&&first.reason===one.reason); if(like) like.push(one); else all.push([one]); return all; },[]);
+ // When no Agent's line was written it is said once above them, and each keeps its button.
+ const noLine=Boolean(results.added)&&results.list.length>1&&results.list.every(one=>one.log==='missing');
  return <section ref={panel} className="apps-sec" id="own-results" tabIndex={-1} role="status" aria-labelledby="own-results-h"><h4 className="apps-sec__h" id="own-results-h">{say('ownResults')}</h4>
+  {noLine&&<p className="set-hint" id="own-results-log">{say('ownResultLogNone')}</p>}
   <ul className="panel-card own-results">{lines.map(([one,...alike])=><li key={one.agent} id={`own-result-${one.agent}`} className={one.state==='failed'||one.log==='missing'?'is-off':one.state==='connected'||one.state==='had'?undefined:'is-wait'}>
    {named(say(resultWord(one)),[one,...alike].map(each=>nameOf(each.agent)).join(say('namesSep')))}<Why said={one.reason}/>
-   {one.log==='missing'&&results.added&&<><br/><span id={`own-result-log-${one.agent}`}>{say('ownResultLogMissing')}</span>{' '}
-    <button type="button" className="btn btn--secondary btn--sm" id={`own-result-write-${one.agent}`} aria-describedby={`own-result-log-${one.agent}`} aria-disabled={writing!==null||undefined} aria-busy={writing===one.agent||undefined} onClick={()=>void write(one.agent)}>{say(writing===one.agent?'ownResultLogWriting':'ownResultLogWrite')}</button>
+   {one.log==='missing'&&results.added&&<>{noLine?' ':<><br/><span id={`own-result-log-${one.agent}`}>{say('ownResultLogMissing')}</span>{' '}</>}
+    <button type="button" className="btn btn--secondary btn--sm" id={`own-result-write-${one.agent}`} aria-describedby={noLine?`own-result-${one.agent}`:`own-result-log-${one.agent}`} aria-disabled={writing!==null||undefined} aria-busy={writing===one.agent||undefined} onClick={()=>void write(one.agent)}>{say(writing===one.agent?'ownResultLogWriting':'ownResultLogWrite')}</button>
     {refused[one.agent]&&<><br/><span className="set-err" role="alert" id={`own-result-write-err-${one.agent}`}>{named(say(refused[one.agent]),nameOf(one.agent))}</span></>}</>}
    {(one.log==='finished'||one.log==='present')&&<><br/><span id={`own-result-log-${one.agent}`}>{say(one.log==='finished'?'ownResultLogFinished':'ownResultLogPresent')}</span></>}</li>)}</ul>
   {open&&results.added&&<div><button type="button" className="btn btn--secondary btn--sm" id="own-results-open" onClick={()=>open(results.added)}><span>{named(say('takenOpen'),results.added)}</span></button></div>}</section>;
@@ -512,6 +518,17 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
  const reasons=new Set(having.map(agent=>agent.reason??'')); const oneReason=alike&&state==='attention'&&reasons.size===1?[...reasons][0]:'';
  // With no switch to read, "Who uses it" lists those that do.
  const users=owner?item.agents:item.agents.filter(agent=>agent.state!=='off');
+ // Agents with one line between them (they share another's apps, or can't be read) stand under it, said once.
+ const under=(list:AppAgent[],title:ReactNode)=>list.length>1?[{title,list}]:[];
+ const together=[...[...new Set(users.filter(agent=>!agent.own).map(sharedWith))].flatMap(name=>under(users.filter(agent=>!agent.own&&sharedWith(agent)===name),named(say('agentsShare'),name))),
+  ...under(users.filter(agent=>agent.own&&agent.state===null),say('agentsUnread'))];
+ const apart=users.filter(agent=>!together.some(each=>each.list.includes(agent)));
+ const row=(agent:AppAgent,told=false)=>{ const said=told?null:line(agent); return <li key={agent.id} className="panel-row">{face(agent)}
+  <span className="panel-row__text"><span className="panel-row__t" id={`app-ag-t-${agent.id}`}><bdi>{agent.name}</bdi></span>{said&&<span className="panel-row__d">{said}</span>}
+   {agent.state==='attention'&&agent.reason&&!oneReason&&<span className="panel-row__d" dir="auto">{agent.reason}</span>}</span>
+  {owner&&agent.own&&needsSignIn(agent.state)&&<button type="button" className="btn btn--secondary btn--sm" id={`app-ag-re-${agent.id}`} aria-label={say(agent.state==='waiting'?'signInFor':'reconnectFor',agent.name)} aria-disabled={busy} onClick={()=>{ if(!busy) connect([agent.id],true); }}>{say(agent.state==='waiting'?'signInDo':'reconnect')}</button>}
+  {owner&&agent.own&&agent.state!==null&&<button type="button" className="switch" role="switch" id={`app-ag-${agent.id}`} aria-checked={agent.state!=='off'} aria-labelledby={`app-ag-t-${agent.id}`} aria-disabled={busy}
+   onClick={()=>{ if(busy) return; if(agent.state==='off') connect([agent.id],true); else turnOff(agent); }}/>}</li>; };
  const back=<To place={place} step={{back:item.key}} stay={busy} className="btn btn--secondary" id="app-cancel">{say(owner&&state==='off'?'cancel':'done')}</To>;
  return <>
   <header className="apps-head">
@@ -548,7 +565,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
    {owner&&item.auth==='command'&&keyNames.length>0&&<section className="apps-sec" aria-labelledby="app-keys-h"><h4 className="apps-sec__h" id="app-keys-h">{say('keys')}</h4>
     <div className="panel-card own-form">{keyNames.map(name=><label key={name} className="set-field"><span><code dir="ltr">{name}</code>{fileNote[name]&&<span className="muted"> ({fileNote[name]})</span>}</span>
      <textarea id={`app-key-${name}`} rows={1} className="key-value" autoComplete="off" aria-label={`${say('keyValue')} ${name}`} aria-describedby="app-keys-hint" value={keys[name]??''} onChange={event=>setKeys({...keys,[name]:event.target.value})}/></label>)}
-     <p className="set-hint" id="app-keys-hint">{say('kept')}</p>
+     <p className="set-hint" id="app-keys-hint">{say(own.some(agent=>agent.state==='off')?'keysAgain':'kept')}</p>
      {holding.length>0&&<><p className="set-hint" id="app-keys-replace-hint">{say('keysReplaceHint')}</p>
       <div><button type="button" className="btn btn--secondary btn--sm" id="app-keys-replace" aria-describedby="app-keys-replace-hint" aria-disabled={busy} onClick={()=>{ if(!busy) rotate(); }}>{say('keysReplace')}</button></div></>}</div></section>}
    {owner&&item.auth==='header'&&<section className="apps-sec" aria-labelledby="app-token-h"><h4 className="apps-sec__h" id="app-token-h">{say('token')}</h4>
@@ -559,12 +576,9 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
     <div className="panel-card own-form">{item.fields!.map(field=><label key={field.name} className="set-field"><span>{field.prompt||field.name}{field.required&&<span aria-hidden="true"> *</span>}</span>
      <input id={`app-env-${field.name}`} type={/(SECRET|KEY|TOKEN)$/.test(field.name)?'password':'text'} autoComplete="off" value={values[field.name]??''} onChange={event=>setValues({...values,[field.name]:event.target.value})}/></label>)}</div></section>}
    {on?<section className="apps-sec" aria-labelledby="app-who-h"><h4 className="apps-sec__h" id="app-who-h">{say('whoUses')}</h4>
-     <ul className="panel-card">{users.map(agent=>{ const said=line(agent); return <li key={agent.id} className="panel-row">{face(agent)}
-      <span className="panel-row__text"><span className="panel-row__t" id={`app-ag-t-${agent.id}`}><bdi>{agent.name}</bdi></span>{said&&<span className="panel-row__d">{said}</span>}
-       {agent.state==='attention'&&agent.reason&&!oneReason&&<span className="panel-row__d" dir="auto">{agent.reason}</span>}</span>
-      {owner&&agent.own&&needsSignIn(agent.state)&&<button type="button" className="btn btn--secondary btn--sm" id={`app-ag-re-${agent.id}`} aria-label={say(agent.state==='waiting'?'signInFor':'reconnectFor',agent.name)} aria-disabled={busy} onClick={()=>{ if(!busy) connect([agent.id],true); }}>{say(agent.state==='waiting'?'signInDo':'reconnect')}</button>}
-      {owner&&agent.own&&agent.state!==null&&<button type="button" className="switch" role="switch" id={`app-ag-${agent.id}`} aria-checked={agent.state!=='off'} aria-labelledby={`app-ag-t-${agent.id}`} aria-disabled={busy}
-       onClick={()=>{ if(busy) return; if(agent.state==='off') connect([agent.id],true); else turnOff(agent); }}/>}</li>; })}</ul></section>
+     {apart.length>0&&<ul className="panel-card">{apart.map(agent=>row(agent))}</ul>}
+     {together.map((each,at)=><Fragment key={each.list[0].id}><p className="set-hint" id={`app-who-${at}`}>{each.title}</p>
+      <ul className="panel-card" aria-labelledby={`app-who-${at}`}>{each.list.map(agent=>row(agent,true))}</ul></Fragment>)}</section>
     :owner&&<section className="apps-sec" aria-labelledby="app-pick-h"><h4 className="apps-sec__h" id="app-pick-h">{say('whoGets')} <span className="num muted">{picks.length}</span></h4>
      <div className="panel-card" role="group" aria-labelledby="app-pick-h" aria-describedby="app-pick-err">{own.map(agent=>{ const picked=picks.includes(agent.id);
       return <button key={agent.id} type="button" className="panel-row tm-pick" role="checkbox" id={`app-pick-${agent.id}`} aria-checked={picked} aria-disabled={busy||undefined} onClick={()=>pick(agent.id)}>
