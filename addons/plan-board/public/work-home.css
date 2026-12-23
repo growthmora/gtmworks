@@ -43,6 +43,10 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .hm-side .hm-create-ws svg { width: 16px; height: 16px; color: var(--pb-text-3); }
 
 .hm-content { max-width: none; padding: 20px 24px 32px; }
+/* Guests, Reported content and Import, beside the same navigation: a column of words and rows from its edge. */
+.hm-content.hm-page { max-width: 808px; margin-inline: 0; }
+.hm-page > h1 { margin: 4px 0 8px; font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); color: var(--pb-text-1); }
+.hm-page p { max-width: 75ch; color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
 .hm-content > .st-lede { margin: 0 0 20px; color: var(--pb-text-3); font-size: var(--pb-fs-sm); }
 /* what the Plan board is for, at Home's foot: the layout has no line above Popular templates (#3798) */
 .hm-content > #boards-purpose { margin: 20px 0 0; color: var(--pb-text-3); }

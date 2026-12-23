@@ -10,7 +10,7 @@ lanes=${GTMWORKS_TEST_LANES:-1}
 # releases (#3710).
 install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]'
 usage() {
-  echo "usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
+  echo "usage: ./ci.sh check | fast | static | components | node | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
 }
 install_chromium() {
   # The navigation budgets' browser and its system packages, as they have always installed them (#224); the browser
@@ -80,15 +80,20 @@ case "${1:-check}" in
   bash ci.sh chat-open
   bash ci.sh cloud-verify
   ;;
- fast | static | components)
+ fast | static | components | node)
   # The fast layer's steps at the same time, each with its own result (scripts/ci-fast.mjs, #258): `static` leaves out
   # the component tests and `components` runs only them. CI restores the dependencies and the browser before this
-  # (.github/workflows/ci.yml), and COMPONENTS=false, the first job's answer, skips the component tests.
+  # (.github/workflows/ci.yml), and COMPONENTS=false, the first job's answer, skips the component tests. `node` runs only
+  # the node tests, a share of them with NODE_SHARD=<n>/<of>: CI's `node` job runs them so, and NODE_TESTS=false leaves
+  # them out of its `fast` job (#4182).
   dir=$(ledger_dir "$1")
   case $1 in
-   fast) if [[ ${COMPONENTS:-} == false ]]; then chosen=(--skip components); else chosen=(); fi;;
+   fast)
+    chosen=()
+    if [[ ${COMPONENTS:-} == false ]]; then chosen+=(--skip components); fi
+    if [[ ${NODE_TESTS:-} == false ]]; then chosen+=(--skip node); fi;;
    static) chosen=(--skip components);;
-   components) chosen=(--only components);;
+   components | node) chosen=(--only "$1");;
   esac
   node scripts/ci-fast.mjs "$dir" ${chosen[@]+"${chosen[@]}"}
   ;;

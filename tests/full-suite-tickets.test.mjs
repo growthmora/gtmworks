@@ -544,6 +544,27 @@ test('every page of the closed p0 list is read, and events past their page cap f
   assert.equal(pages(fakeGh({ events: { 70: noise } }).gh, 'repos/o/r/issues/70/events', 20).length, 2000, 'and so at the cap itself');
 });
 
+// #4182: the node tests run in shards of their own, and a failed shard names its tests from its own report.
+test('a failed shard of the node tests names its failing test, and one that named none is the incident\'s (#4182)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'full-suite-tickets-node-'));
+  try {
+    const jobsFile = join(dir, 'jobs.jsonl');
+    writeFileSync(jobsFile, ['node (1)', 'node (2)'].map(name => JSON.stringify({ name: `suite / ${name}`, conclusion: 'failure', html_url: `https://x/job/${name}`, step: 'the node tests' })).join('\n'));
+    for (const [shard, lines] of [['1', [{ file: 'tests/a.test.mjs', line: 3, name: 'a case', failure: 'boom' }]], ['2', []]]) {
+      mkdirSync(join(dir, 'reports', `node-tests-${shard}`), { recursive: true });
+      writeFileSync(join(dir, 'reports', `node-tests-${shard}`, 'node-failures.jsonl'), lines.map(line => JSON.stringify(line)).join('\n'));
+      writeFileSync(join(dir, 'reports', `node-tests-${shard}`, 'steps.json'), JSON.stringify([{ name: 'discovery', result: 'success' }, { name: 'node', result: 'failure' }]));
+    }
+    const printed = execFileSync(process.execPath, [resolve('scripts/full-suite-tickets.mjs'), jobsFile, join(dir, 'reports'), sha, runUrl], { encoding: 'utf8' })
+      .trim().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(printed.map(item => item.title), ['Full suite after merge fails: tests/a.test.mjs › a case', INCIDENT_TITLE]);
+    assert.match(printed[0].body, /job `node \(1\)`: `boom`/);
+    assert.deepEqual(printed[1].jobs.map(job => job.name), ['node (2)']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // The command lines the workflow's ticket job runs: the run's jobs and each shard's report in, one ticket a line out; and
 // the open issue that already holds a title, found by its title or its "## Also records" list as a flaky test's is.
 test('the command lines print each ticket and the open issue that holds a title', () => {
@@ -636,7 +657,7 @@ test('Full suite after merge runs the whole suite on a push to main, nightly and
   assert.match(run, /node scripts\/full-suite-tickets\.mjs file "\$RUNNER_TEMP\/jobs\.jsonl" "\$RUNNER_TEMP\/reports" "\$GITHUB_SHA" "\$RUN_URL"/);
   // Each shard's report and the fast job's failing tests (#3633) land in the folder the script reads.
   const downloads = tickets.steps.filter(step => (step.uses ?? '').startsWith('actions/download-artifact@'));
-  assert.deepEqual(downloads.map(step => [step.with.pattern, step.with.path]), [['browser-times-*', '${{ runner.temp }}/reports'], ['fast-tests', '${{ runner.temp }}/reports']]);
+  assert.deepEqual(downloads.map(step => [step.with.pattern, step.with.path]), [['browser-times-*', '${{ runner.temp }}/reports'], ['fast-tests', '${{ runner.temp }}/reports'], ['node-tests-*', '${{ runner.temp }}/reports']]);
   assert.doesNotMatch(run, /gh api "repos\/\$GITHUB_REPOSITORY\/issues"/, 'no ticket is opened beside it');
   // The CI workflow calls nothing back: its `full` input is the call's.
   const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
@@ -645,7 +666,11 @@ test('Full suite after merge runs the whole suite on a push to main, nightly and
   assert.equal(keep.uses, 'actions/upload-artifact@v4');
   assert.equal(keep.if, "${{ failure() && steps.fast.outcome == 'failure' }}");
   // With what the components step still ran when it was stopped at its limit (#3690).
-  assert.deepEqual(keep.with.path.trim().split('\n'), ['ci-ledger/fast/components.json', 'ci-ledger/fast/components-unfinished.json', 'ci-ledger/fast/node-failures.jsonl', 'ci-ledger/fast/steps.json']);
+  assert.deepEqual(keep.with.path.trim().split('\n'), ['ci-ledger/fast/components.json', 'ci-ledger/fast/components-unfinished.json', 'ci-ledger/fast/steps.json']);
+  // So does each shard of the node tests, which name theirs (#4182).
+  const keepNode = ci.jobs.node.steps.find(step => step.with?.name === 'node-tests-${{ matrix.shard }}');
+  assert.equal(keepNode.if, "${{ failure() && steps.tests.outcome == 'failure' }}");
+  assert.deepEqual(keepNode.with.path.trim().split('\n'), ['ci-ledger/node/node-failures.jsonl', 'ci-ledger/node/steps.json']);
   assert.equal(keep.with['if-no-files-found'], 'ignore');
   assert.deepEqual(ci.on.workflow_call.inputs.full, { type: 'boolean', default: false });
 });

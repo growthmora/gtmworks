@@ -21,8 +21,8 @@ stack's ports lie below the range the runner's kernel and Docker hand out, so no
 In the merge queue and on a push to `main`, "yes" means unless every changed file is a document; on a pull request a
 suite runs when its own files change, as the list below the table says.
 
-A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks, the node tests and the component
-tests), `database` when the database changed, the repeated `specs` stage when a browser spec changed, `area-specs` (the
+A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks and the component tests), `node` (the
+node tests, in shards, #4182), `database` when the database changed, the repeated `specs` stage when a browser spec changed, `area-specs` (the
 browser specs of the app areas it changes, once, #3536; a shared-shell change runs the cross-screen set, #3941) when it
 changes an app area with browser specs or a shared-shell or shared-component file, and `flaky-repeat`
 when the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. No
@@ -30,7 +30,7 @@ browser shard, image, chat's open time, cloud walk or install area runs on a pul
 or the install path included: the merge queue tests the pull request on the newest `main`, so a head's own full run is
 thrown away whenever `main` moves, and its result decides no merge. Until gtmworks has its first outside user (#2800, decision 0175,
 [ADR 0055](adr/0055-the-merge-queue-runs-a-fast-gate-and-the-whole-suite-runs-after-the-merge.md)), the merge queue and a
-push to `main` run a fast gate only: `changes`, `fast`, `database`, `boot` (the app image boots, `scripts/ci-image.sh`) and
+push to `main` run a fast gate only: `changes`, `fast`, `node`, `database`, `boot` (the app image boots, `scripts/ci-image.sh`) and
 `smoke` (the browser smoke set, below), so a group finishes in minutes and a flake elsewhere in the suite ejects no good
 work. The whole suite (every shard, the chat's open time, the cloud walk, every install area, the budgets and the profile
 measurement) runs after the merge in `Full suite after merge` (`full-suite.yml`), on each push to `main`, nightly and by
@@ -44,7 +44,8 @@ running full run holds such an edit.
 | Check | What it proves | Pull request | Merge queue | Push to `main` | Nightly | Release |
 |---|---|---|---|---|---|---|
 | `changes` | which suites a change needs | yes | yes | yes | | |
-| `fast` | lint, types, unused code, the catalogues, OpenAPI, the Engine probes' syntax, the node tests, the screens as components | yes; the component step when screens, `lib/`, the dependencies or their tests change | yes | yes | `Time zones`: the node and component tests in two zones; `Clock ahead`: the same with the clock 3 days ahead | |
+| `node` | the node tests (`tests/**/*.test.mjs`), in shards (#4182) | yes | yes | yes | `Time zones` and `Clock ahead`, as below | |
+| `fast` | lint, types, unused code, the catalogues, OpenAPI, the Engine probes' syntax, the screens as components | yes; the component step when screens, `lib/`, the dependencies or their tests change | yes | yes | `Time zones`: the node and component tests in two zones; `Clock ahead`: the same with the clock 3 days ahead | |
 | `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
 | `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | never | yes | yes | in `Full suite after merge` | |
 | `image` | the app image builds, once for the run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
@@ -121,7 +122,13 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `check` reads that job's answer, so its own ceiling stays short.
   It runs in a concurrency group of its own, so its quick re-run cancels no suite run, a bot's body edit
   included. An edit that retargets the pull request moves the diff, so it classifies as a push does.
-- `fast` runs on every change, as one job (#258): the `node --test` files, lint, types, the unused-code check (`knip`,
+- `node` runs on every change `fast` runs on: the `node --test` files, in the shards the workflow's matrix names, each on a
+  runner of its own (#4182). Until then they ran inside `fast`, where they shared four cores with lint, types and Chromium:
+  `fast` was nearly all of a queue group's time, and a test that met the crowded cores failed good pull requests. Each
+  shard runs `NODE_SHARD=<n>/<of> ./ci.sh node`; `./ci.sh node` alone runs them all, and `./ci.sh fast` still runs them
+  beside its other steps. Its failing tests are kept as the `node-tests-<n>` artifact, which names them in `Full suite after
+  merge`'s tickets.
+- `fast` runs on every change, as one job (#258): lint, types, the unused-code check (`knip`,
   `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, the `temporary` check (a line of `ci.sh` or
   `ci.yml` marked `TEMPORARY` fails it, so a proof hack never reaches `main`, #2566), a `node --check` of every `.mjs` under
   `docs/engine-probes/` (#2209), and the screens as components in headless
@@ -501,7 +508,7 @@ merge (decision 0175, [ADR 0055](adr/0055-the-merge-queue-runs-a-fast-gate-and-t
 On 2026-12-11 the queue merged 4 pull requests in 4 hours, and 17 of its last 51 group runs failed: each group ran the
 whole browser suite for about 25 minutes, and a flake anywhere in it ejected good work.
 
-- **The gate** is `check` on `merge_group` and on a push to `main`: `changes`, `fast`, `database`, `boot`, `smoke`, and
+- **The gate** is `check` on `merge_group` and on a push to `main`: `changes`, `fast`, `node`, `database`, `boot`, `smoke`, and
   `edit-code-result` for an edit alone. The ruleset and the required check (`check`, plus `review`) do not change. Its
   target is one group run in under 10 minutes, start to `check`.
 - **`boot`** builds the app image from the layer cache the whole suite's `image` job writes, while a stack starts
