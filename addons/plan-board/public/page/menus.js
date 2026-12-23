@@ -140,7 +140,7 @@ const infoPanel = () => ({
       separator(),
       el('button', { type: 'button', class: 'menu-item', onclick: () => { closeMenu(false); openShortcuts(); } }, icon('keyboard'), stackOf(t('shortcutsTitle'))),
       link('./templates', 'template', t('templates')),
-      el('div', { class: 'menu-footer-links' }, el('a', { href: '/support', target: '_top', id: 'menu-more', text: t('moreLink') })));
+      el('div', { class: 'menu-footer-links' }, el('a', { href: role === 'guest' ? '/support' : settingsAt('about'), target: '_top', id: 'menu-more', text: t('moreLink') })));
     return body;
   },
 });
