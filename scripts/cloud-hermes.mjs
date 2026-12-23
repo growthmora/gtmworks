@@ -28,10 +28,25 @@ fake.settings.adAnswers={
   const spent=(from,to,value)=>({since:day(from),until:day(to),state:'read',at:Date.now()/1000,spend:own.map(({currency})=>({currency,value}))});
   return own.length?{state:'read',app:'meta-ads',current:spent(days,1,'12345.67'),previous:spent(2*days,days+1,'9800.5')}:{state:'pick'};
  },
+ // Its campaigns and one campaign's ads (#4200), which come to the spend above and to the sales below.
+ '/gtmworks/ad-campaigns':({company,days})=>{
+  const own=accounts.filter(one=>picked.get(company)?.includes(one.id));
+  const rows=[['حملة الشتاء – خصم 20%','6200.5'],['Summer course','4100'],['Old offer','2000.17'],['Never ran','0']];
+  return own.length?{state:'read',app:'meta-ads',since:day(days),until:day(1),at:Date.now()/1000,other:own.map(({currency})=>({currency,value:'45'})),
+   rows:rows.map(([campaign,value])=>({campaign,spend:own.map(({currency})=>({currency,value}))}))}:{state:'pick'};
+ },
+ '/gtmworks/ad-campaigns/ads':({days,campaign})=>({state:'read',app:'meta-ads',since:day(days),until:day(1),at:Date.now()/1000,other:[],
+  ads:campaign==='Summer course'?[{id:'1',name:'Video 1',currency:'EGP',value:'3000'},{id:'2',name:'فيديو 2 – شهادة عميل',currency:'EGP',value:'1100'},{id:'3',name:'Static',currency:'EGP',value:'0'}]:[]}),
  // Its Odoo app (#4199, sales.py): a rule is taken as it is written, but for a filter on a field named "wrong".
  '/gtmworks/sales':({company,days})=>{
   const period=(from,to,leads,sales,value)=>({since:day(from),until:day(to),leads:{state:'read',at:Date.now()/1000,count:leads},sales:{state:'read',at:Date.now()/1000,count:sales,revenue:[{currency:'EGP',value}]}});
   return {state:'read',app:'odoo',rule:rules.get(company)??{sales:null,leads:null},current:period(days,1,412,57,'171000'),previous:period(2*days,days+1,390,49,'147500')};
+ },
+ '/gtmworks/sales/campaigns':({days})=>{
+  const at=Date.now()/1000,egp=value=>[{currency:'EGP',value}];
+  return {state:'read',app:'odoo',since:day(days),until:day(1),known:{state:'read',at,names:['حملة الشتاء – خصم 20%','Summer course','Referral week','Never ran']},
+   sales:{state:'read',at,rows:[{campaign:'حملة الشتاء – خصم 20%',count:31,revenue:egp('93000')},{campaign:'Referral week',count:4,revenue:egp('12000')},{campaign:null,count:22,revenue:egp('66000')}]},
+   leads:{state:'read',at,rows:[{campaign:'حملة الشتاء – خصم 20%',count:210},{campaign:'Summer course',count:88},{campaign:null,count:114}]}};
  },
  '/gtmworks/sales/rule':({company,sales,leads})=>{
   if(sales?.filter.includes('wrong')) return {state:'refused',part:'sales',why:'odoo',said:"Invalid field 'sale.order.wrong' in request"};
