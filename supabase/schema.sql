@@ -1362,7 +1362,7 @@ declare me uuid := auth.uid(); note public.screen_notes; said text := btrim(coal
 begin
  if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
  select * into note from public.screen_notes where id = n for update;
- if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if not found or note.person_id <> me or not public.is_member(note.company_id) then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
  if note.state <> 'needs_answer' then raise exception 'screenNoteNotWaiting' using errcode = '42501'; end if;
  if said = '' then raise exception 'screenNoteWordsRequired' using errcode = '22023'; end if;
  if char_length(said) > 5000 then raise exception 'screenNoteTooLong' using errcode = '22023'; end if;
@@ -2983,6 +2983,27 @@ begin
 end $$;
 
 ALTER FUNCTION public.check_memory_reset(c uuid, agent uuid) OWNER TO postgres;
+
+--
+-- Name: check_outside_assistant(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.check_outside_assistant() RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'client_id', '') = '' then return; end if;
+ -- When the token's own session began, the first thing /mcp asks: an update applies this before its new server starts, and
+ -- the earlier one, which sends no key, then answers its assistants "try again" and never "sign in again".
+ if current_setting('request.path', true) = '/rpc/outside_assistant_started' then return; end if;
+ if (nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-gtmworks-assistant-door')
+  is distinct from (select key from public.outside_assistant_door) then
+  raise exception 'outsideAssistantDoor' using errcode = '42501';
+ end if;
+end $$;
+
+ALTER FUNCTION public.check_outside_assistant() OWNER TO postgres;
 
 --
 -- Name: check_permission_revoke(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8913,6 +8934,19 @@ end $_$;
 ALTER FUNCTION public.order_providers(c uuid, entries jsonb) OWNER TO postgres;
 
 --
+-- Name: outside_assistant_door_key(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.outside_assistant_door_key() RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select key from public.outside_assistant_door;
+$$;
+
+ALTER FUNCTION public.outside_assistant_door_key() OWNER TO postgres;
+
+--
 -- Name: outside_assistant_name(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12441,7 +12475,7 @@ declare me uuid := auth.uid(); note public.screen_notes; said text := btrim(coal
 begin
  if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
  select * into note from public.screen_notes where id = n for update;
- if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if not found or note.person_id <> me or not public.is_member(note.company_id) then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
  if note.state not in ('ready','live') then raise exception 'screenNoteNotLive' using errcode = '42501'; end if;
  if said = '' then raise exception 'screenNoteWordsRequired' using errcode = '22023'; end if;
  if char_length(said) > 5000 then raise exception 'screenNoteTooLong' using errcode = '22023'; end if;
@@ -16374,6 +16408,25 @@ ALTER TABLE public.numbers_layouts OWNER TO postgres;
 COMMENT ON TABLE public.numbers_layouts IS 'How a Company lays out its Numbers page (#4202): its tiles in their order and those taken off it, with a revision each change raises.';
 
 --
+-- Name: outside_assistant_door; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.outside_assistant_door (
+    only_row boolean DEFAULT true NOT NULL,
+    key text NOT NULL,
+    CONSTRAINT outside_assistant_door_key_check CHECK ((key ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT outside_assistant_door_only_row_check CHECK (only_row)
+);
+
+ALTER TABLE public.outside_assistant_door OWNER TO postgres;
+
+--
+-- Name: TABLE outside_assistant_door; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.outside_assistant_door IS 'The key /mcp shows the database''s API with an Outside assistant''s token (ADR 0051); one row, made here, read by the server alone.';
+
+--
 -- Name: outside_assistant_log_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
@@ -17803,6 +17856,13 @@ ALTER TABLE ONLY public.note_runs
 
 ALTER TABLE ONLY public.numbers_layouts
     ADD CONSTRAINT numbers_layouts_pkey PRIMARY KEY (company_id);
+
+--
+-- Name: outside_assistant_door outside_assistant_door_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.outside_assistant_door
+    ADD CONSTRAINT outside_assistant_door_pkey PRIMARY KEY (only_row);
 
 --
 -- Name: outside_assistant_uses outside_assistant_uses_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -21262,7 +21322,7 @@ CREATE POLICY member_delete ON public.members FOR DELETE TO authenticated USING 
 -- Name: members member_insert; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY member_insert ON public.members FOR INSERT TO authenticated WITH CHECK (public.can_manage_company(company_id));
+CREATE POLICY member_insert ON public.members FOR INSERT TO authenticated WITH CHECK (public.is_company_owner(company_id));
 
 --
 -- Name: member_invitations; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -21323,6 +21383,12 @@ ALTER TABLE public.numbers_layouts ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY numbers_layouts_read ON public.numbers_layouts FOR SELECT TO authenticated USING (public.can_manage_company(company_id));
+
+--
+-- Name: outside_assistant_door; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.outside_assistant_door ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: outside_assistant_uses; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -22475,6 +22541,15 @@ GRANT ALL ON FUNCTION public.check_memory_forget(c uuid, agent uuid, note text) 
 
 REVOKE ALL ON FUNCTION public.check_memory_reset(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.check_memory_reset(c uuid, agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION check_outside_assistant(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.check_outside_assistant() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.check_outside_assistant() TO anon;
+GRANT ALL ON FUNCTION public.check_outside_assistant() TO authenticated;
+GRANT ALL ON FUNCTION public.check_outside_assistant() TO service_role;
 
 --
 -- Name: FUNCTION check_permission_revoke(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
@@ -24390,6 +24465,13 @@ GRANT ALL ON FUNCTION public.open_team_chat(c uuid, agent uuid, seen timestamp w
 
 REVOKE ALL ON FUNCTION public.order_providers(c uuid, entries jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.order_providers(c uuid, entries jsonb) TO authenticated;
+
+--
+-- Name: FUNCTION outside_assistant_door_key(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.outside_assistant_door_key() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.outside_assistant_door_key() TO service_role;
 
 --
 -- Name: FUNCTION outside_assistant_name(); Type: ACL; Schema: public; Owner: postgres

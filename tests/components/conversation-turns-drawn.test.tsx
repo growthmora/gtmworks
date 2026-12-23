@@ -36,3 +36,21 @@ test('a page of 50 landing above 500 messages draws those 50 and none of the 500
  await screen.rerender(show(all));
  expect(drawn).toEqual(all.slice(0, 50).map(message => message.body));
 });
+
+// #4350: a turn is drawn once, so its Send again is offered by the same draw that says it was not sent, never a later one.
+test('a message whose send is lost is offered Send again as it is drawn not sent, and the press sends that message', async () => {
+ const sent: number[] = [];
+ const message = { ...all[0], kind: 'sending' as const };
+ const lost = (unsent: boolean, busy = false) => <div className="chat">
+  <ConversationTurns slug="rs-learning" company="co-1" record={record([unsent ? { ...message, ended: true as const, unsent: true as const } : message])} writer asked={() => {}}
+   live={{ view: null, reply: '', working: false, sendAgain: { of: id => unsent ? () => { sent.push(id); } : undefined, busy } }}/>
+ </div>;
+ const screen = await render(lost(false));
+ await expect.element(screen.getByText('Message 1', { exact: true })).toBeVisible();
+ expect(screen.getByRole('button', { name: 'Send again' }).query()).toBeNull();
+ await screen.rerender(lost(true));
+ await screen.getByRole('button', { name: 'Send again' }).click();
+ expect(sent).toEqual([message.id]);
+ await screen.rerender(lost(true, true));
+ await expect.element(screen.getByRole('button', { name: 'Send again' })).toBeDisabled();
+});

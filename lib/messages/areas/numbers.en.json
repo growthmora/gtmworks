@@ -146,6 +146,6 @@
   "numbersTileDrag": "Drag to reorder",
   "numbersTilesReset": "Reset tiles",
   "numbersTilesResetDone": "The tiles are back to the first layout",
-  "numbersTilesNotSaved": "Your change was not saved. Try again.",
+  "numbersTilesNotSaved": "Your change may not be saved. Check the tiles, then try again.",
   "numbersTilesOthers": "Someone else changed the tiles too. This is the page now."
 }
