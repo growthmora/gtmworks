@@ -69,20 +69,21 @@ if(!(pluginRouteLimit>0)) throw new Error('profile_reads.py: LIMIT is no longer 
 // The plugin's one gate of each fake Engine (#3216): while `batchedCost` is set, each route of every batch holds one of
 // pluginRouteLimit places for its answer and that many milliseconds more, as the Engine's own route work holds the plugin's
 // places in its one Python process (a profile's model options took about 70 ms there, #2478). The batches asked together
-// then wait on each other as they do on an Engine: the routes run in the order they were asked, at most LIMIT at once.
-/** @type {WeakMap<object,{open:number,waiting:(()=>void)[]}>} */
+// then wait on each other as they do on an Engine: the routes run in the order they were asked, at most LIMIT at once, the
+// toolset pickers' own reads (profile_reads.py LAST, #4443) only while no other waits.
+/** @type {WeakMap<object,{open:number,waiting:(()=>void)[],last:(()=>void)[]}>} */
 const pluginGates=new WeakMap();
 // The id the fake Engine gives a stored row that has none of its own (#3301), the same on every read of it.
 const rowUids=new WeakMap(); let rowUidCount=0;
 const uidOf=(/** @type {object} */ message)=>{ if(!rowUids.has(message)) rowUids.set(message,`fake-row-${++rowUidCount}`); return rowUids.get(message); };
-/** @template T @param {object} settings @param {()=>Promise<T>} work @returns {Promise<T>} */
-const pluginTurn=async(settings,work)=>{
- let gate=pluginGates.get(settings); if(!gate) { gate={open:0,waiting:[]}; pluginGates.set(settings,gate); }
+/** @template T @param {object} settings @param {string} path @param {()=>Promise<T>} work @returns {Promise<T>} */
+const pluginTurn=async(settings,path,work)=>{
+ let gate=pluginGates.get(settings); if(!gate) { gate={open:0,waiting:[],last:[]}; pluginGates.set(settings,gate); }
  const held=gate;
- if(held.open>=pluginRouteLimit) await new Promise(resolve=>held.waiting.push(()=>resolve(undefined)));
+ if(held.open>=pluginRouteLimit) await new Promise(resolve=>held[/^\/api\/tools\/toolsets\/[a-z_]+\/config/.test(path)?'last':'waiting'].push(()=>resolve(undefined)));
  else held.open++;
  try { return await work(); }
- finally { const next=held.waiting.shift(); if(next) next(); else held.open--; }
+ finally { const next=held.waiting.shift()??held.last.shift(); if(next) next(); else held.open--; }
 };
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
 const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|analytics/usage\\?${batchableProfile}&days=(?:7|30|90)|plugins/gtmworks/usage-(?:sessions\\?${batchableProfile}&days=(?:7|30|90)|outcomes\\?${batchableProfile})|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/subscription-accounts(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
@@ -2409,7 +2410,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      } catch(error) { return {path,status:(/** @type {any} */(error))?.name==='TimeoutError'?504:502,body:null}; }
     };
     const cost=settings.batchedCost;
-    const turned=(/** @type {string} */ path)=>cost>0?pluginTurn(settings,async()=>{ const answer=await answerOne(path); await new Promise(done=>setTimeout(done,cost)); return answer; }):answerOne(path);
+    const turned=(/** @type {string} */ path)=>cost>0?pluginTurn(settings,path,async()=>{ const answer=await answerOne(path); await new Promise(done=>setTimeout(done,cost)); return answer; }):answerOne(path);
     // Each answer as it lands, a JSON line each, to a caller that accepts lines; all at once, in the order asked, to any other
     // (dashboard/plugin_api.py reads).
     const lines='application/x-ndjson';
