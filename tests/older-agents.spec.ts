@@ -51,6 +51,8 @@ const asks=():Asked[]=>[
  {name:'the sales rule',method:'POST',path:'/api/numbers/sales',body:{company,sales:null,leads:null}},
  {name:'what a Routine may look at',method:'GET',path:`/api/agent-routines/looks?${of({agent,source:'odoo'})}`},
  {name:'the routines\' week',method:'GET',path:`/api/agent-routines?${of({week:'7'})}`},
+ {name:'an Agent renamed',method:'POST',path:'/api/agent-page',body:{company,agent,changes:{name:'Scout'}}},
+ {name:'an App with a command added',method:'POST',path:'/api/company-servers',body:{company,agent,action:'add',name:'Notes',kind:'command',command:'npx',args:['notes']}},
  {name:'the Agents\' version',method:'GET',path:`/api/agents-older?${of()}`},
 ];
 const ask=async(page:Page,{method,path,body}:Asked)=>{

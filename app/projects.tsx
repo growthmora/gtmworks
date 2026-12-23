@@ -257,7 +257,7 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
    {state.ask&&<div className="idea__ask" role="group" aria-labelledby="idea-ask"><p id="idea-ask"><b>{t('projectIdeaReplace')}</b> {t('projectIdeaReplaceSay',project.agentName)}</p>
     <div className="idea__askacts"><button type="button" className="sbtn sbtn--quiet" autoFocus onClick={()=>setState({phase:'editing'})}>{t('projectIdeaKeep')}</button>
      <button type="button" className="sbtn sbtn--primary" onClick={()=>void generate()}><ShellIcon name="spark"/>{t('projectIdeaReplaceIt')}</button></div></div>}</>;
-  foot=<><p className="idea__st" role="status">{saved==='older'&&projects?<AgentsOlder company={projects.company} onUpdated={()=>{ setSaved('saving'); void save(text); }}/>:saved==='saving'?<span>{t('projectIdeaSaving')}</span>:saved==='failed'?<span>{t('projectIdeaNotSaved')}</span>:<><ShellIcon name="check"/><span>{t('projectIdeaSaved')}</span></>}</p>
+  foot=<><p className="idea__st" role={saved==='older'?undefined:'status'}>{saved==='older'&&projects?<AgentsOlder company={projects.company} onUpdated={()=>{ setSaved('saving'); void save(text); }}/>:saved==='saving'?<span>{t('projectIdeaSaving')}</span>:saved==='failed'?<span>{t('projectIdeaNotSaved')}</span>:<><ShellIcon name="check"/><span>{t('projectIdeaSaved')}</span></>}</p>
    <button type="button" className="sbtn" disabled={!!state.ask} onClick={()=>text.trim()?setState({phase:'editing',ask:true}):void generate()}><ShellIcon name="spark"/>{t('projectIdeaAgain')}</button></>;
  }
  return <dialog ref={box} className="gw idea" aria-labelledby="idea-h" aria-describedby="idea-m" onClose={close}

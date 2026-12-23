@@ -52,7 +52,7 @@ type Asking={name:string,at:string,pending:boolean,error:'notEmpty'|'stopped'|'o
 // The new folder's name being written, in the folder it was opened in, and why the last try did not make it.
 type Making={at:string,name:string,pending:boolean,error:'invalid'|'exists'|'stopped'|'older'|'failed'|null};
 // What the last upload in this folder could not do, one line a file: the file's name and why.
-type Refused={at:string,lines:string[]};
+type Refused={at:string,lines:string[],older:boolean};
 const newest=(entries:LibraryRow[])=>{ const times=entries.filter(entry=>!entry.isFolder&&typeof entry.time==='string').map(entry=>entry.time as string).sort(); return times.at(-1)??null; };
 
 export function AgentLibrary({company,slug,agent,name}:{company:string,slug:string;agent:string;name:string}) {
@@ -148,7 +148,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  // answer for a folder the reader has left changes nothing there but its toast.
  const limit=fileSize(libraryUploadLimit);
  const upload=async(files:File[])=>{
-  const at=key; const here=()=>!gone.current&&placeNow.current===at; const lines:string[]=[];
+  const at=key; const here=()=>!gone.current&&placeNow.current===at; const lines:string[]=[]; let older=false;
   setUploading(true); setRefused(null);
   for(const file of files) {
    // A file over the limit is refused here, with the limit named, before a byte of it is sent.
@@ -160,15 +160,15 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
     const response=await fetch(`/api/agent-files?${query}`,{method:'PUT',headers:{'content-type':'application/octet-stream'},cache:'no-store',body:file});
     if(response.ok) { toast(t('agentLibraryUploaded',file.name)); continue; }
     const body=await response.json().catch(()=>null) as {error?:string}|null;
+    // None of the rest can be taken either: said once.
+    if(body?.error===agentsOlder) { older=true; break; }
     lines.push(body?.error==='agentLibraryExists'?t('agentLibraryUploadExists',file.name):body?.error==='agentLibraryTooLarge'?t('agentLibraryUploadTooLarge',file.name,limit)
-     :body?.error==='agentLibrarySandboxStopped'?t('agentLibrarySandboxStopped'):body?.error===agentsOlder?t(agentsOlder):t('agentLibraryUploadFailed',file.name));
-    // No file of the rest can be taken either: said once.
-    if(body?.error===agentsOlder) break;
+     :body?.error==='agentLibrarySandboxStopped'?t('agentLibrarySandboxStopped'):t('agentLibraryUploadFailed',file.name));
    } catch { lines.push(t('agentLibraryUploadFailed',file.name)); }
   }
   setUploading(false);
-  if(!here()) { if(lines.length) sayAway(lines.join(' ')); return; }
-  setRefused(lines.length?{at,lines}:null);
+  if(!here()) { const said=[...lines,...older?[t(agentsOlder)]:[]]; if(said.length) sayAway(said.join(' ')); return; }
+  setRefused(lines.length||older?{at,lines,older}:null);
   setVersion(n=>n+1); uploadButton.current?.focus();
  };
  const picked=(event:React.ChangeEvent<HTMLInputElement>)=>{ const files=[...(event.target.files??[])]; event.target.value=''; if(files.length) void upload(files); };
@@ -201,7 +201,8 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
    onClick={()=>{ setAsking(null); setRefused(null); setMaking({at:key,name:'',pending:false,error:null}); }}>{t('agentLibraryNewFolder')}</button>
   <span className="lib-tools__hint">{t('agentLibraryUploadHint',limit)}</span>
  </div>:null;
- const refusedNow=refused&&refused.at===key?<div className="panel-card lib-confirm" role="alert">{refused.lines.map((line,n)=>line===t(agentsOlder)?<p key={n} className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setRefused(null)}/></p>:<p key={n} className="set-err">{line}</p>)}</div>:null;
+ const refusedNow=refused&&refused.at===key?<div className="panel-card lib-confirm">{refused.lines.length>0&&<div role="alert">{refused.lines.map((line,n)=><p key={n} className="set-err">{line}</p>)}</div>}
+  {refused.older&&<p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setRefused(null)}/></p>}</div>:null;
  const newFolder=writable&&making&&making.at===key?<form className="panel-card lib-confirm" onSubmit={event=>void makeFolder(event)}>
   <label className="lib-confirm__field"><span className="panel-empty">{t('agentLibraryNewFolderName')}</span>
    <input ref={folderName} className="set-input" type="text" maxLength={128} value={making.name} disabled={making.pending} aria-invalid={!!making.error&&making.error!=='older'}

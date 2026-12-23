@@ -138,7 +138,7 @@ export function AgentsWeek({company,slug,role,asked=0,logUnread=false,logged}:{c
  const weekCards=new Map([...(every.archivedDone??[]),...(every.cards??[])].map(card=>[`${card.board?.slug??''}:${card.id}`,card]));
  const routines=useRoutineWeek(company,asked);
  // A Routine read that failed or answered in part: the week may show less than the Agents did.
- const routinesUnread=routines===null||routines?.partial===true&&!routines.older;
+ const routinesUnread=routines===null||routines?.partial===true;
  const tasks=agentsWeek([...weekCards.values()],undefined,routines?.agents??[]).map(line=>{ const at=new Date(line.at*1000).toISOString();
   // A Routine that ran this week (#3402): its Agent, the Routine (opening its row in Settings › Routines for a Role that
   // has the section), how many times, and whether its last run failed.

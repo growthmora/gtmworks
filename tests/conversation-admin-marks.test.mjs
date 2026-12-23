@@ -117,5 +117,8 @@ test('a mark the Agents\' earlier plugin cannot clear never passes to a Contribu
    assert.deepEqual([started.state,started.state==='refused'&&started.error],['refused','agentsOlder'],JSON.stringify(earlier));
    assert.equal(fake.settings.sessions.get(session)?.messages.length,held,'nothing was sent');
   }
+  // A session no Administrator wrote in has no mark to clear: a Contributor's own Conversation goes on.
+  const own=`gtmworks-${crypto.randomUUID()}`; fake.settings.sessions.set(own,{profile:main,messages:[]});
+  await send(fake,contributor,own,'REPLY Hello.','k4');
  } finally { await fake.close(); }
 });

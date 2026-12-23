@@ -7,7 +7,7 @@ import { useI18n } from '@/lib/i18n-client';
 // updated while Agents work, and each Company's Agents when they have finished. It stands where the capability would be, in
 // place of an error or an empty part, and is no fault, so it is no alert. While it is drawn and the page is looked at, the page
 // asks whether the Agents were updated, and then `onUpdated` is called once: a part reads again, a refused write's line is
-// taken away. A part that still lacks something after that draws the line again, which asks anew.
+// taken away. A line still drawn after that goes on asking.
 export const agentsOlder='agentsOlder';
 /** How long between two asks (ms). */
 const askEvery=15000;
@@ -45,7 +45,11 @@ function startWatch(company:string) {
 export function AgentsOlder({company,onUpdated}:{company:string,onUpdated:()=>void}) {
  const {t}=useI18n(); const updated=useRef(onUpdated);
  useEffect(()=>{ updated.current=onUpdated; });
- useEffect(()=>whenUpdated(company,()=>updated.current()),[company]);
+ useEffect(()=>{
+  // Told of an update, it waits for the next one: a line still drawn after that has something to wait for.
+  let leave=()=>{}; const wait=()=>{ leave=whenUpdated(company,()=>{ updated.current(); wait(); }); };
+  wait(); return ()=>leave();
+ },[company]);
  return <span role="status" data-agents-older="">{t(agentsOlder)}</span>;
 }
 

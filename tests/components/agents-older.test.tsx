@@ -66,3 +66,15 @@ test('a refused write says the line under what is there, keeps the words, and th
  await expect.element(screen.getByText(line)).not.toBeInTheDocument();
  await expect.element(screen.getByLabelText('Quick command name')).toHaveValue('weekly');
 });
+
+function Kept() { const [reads, setReads] = useState(0); return <><AgentsOlder company="c2" onUpdated={() => setReads(count => count + 1)}/><output>{reads}</output></>; }
+test('a line still drawn after an update goes on asking, for the next one', async () => {
+ stub();
+ const screen = await render(<Kept/>);
+ await expect.poll(() => runs.asked).toBe(1);
+ runs.version = 'b'; look();
+ await expect.element(screen.getByText('1', { exact: true })).toBeVisible();
+ await expect.poll(() => runs.asked).toBeGreaterThanOrEqual(3);
+ runs.version = 'c'; look();
+ await expect.element(screen.getByText('2', { exact: true })).toBeVisible();
+});
