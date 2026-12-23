@@ -1202,3 +1202,50 @@ before the turn begins, told by one `error` event and no end (22.1). Read in cod
 comes when the session is taken by another owner before the turn (`prompt_turn.py` `_admit_prompt_turn`), while an `error`
 of a model switch (`model_switch.py`) says nothing of the turn, which goes on. So `lib/engine/turns/events.mjs` asks the
 Engine whether the session still runs before it takes an `error` for an end.
+
+## 23. A session two sockets hold, and the first closes (#4494)
+
+`sh docs/engine-probes/conversation-socket/takeover.sh` prints these, run on 2026-12-23 on the pinned image with the fake
+model. It asks what a new process of gtmworks finds when it takes over a session whose turn the old one started: does a
+permission request that is already open reach a second socket, and what becomes of it when the first one closes.
+
+| Asked | What the Engine answered |
+| --- | --- |
+| A second socket resumes a session with a turn running | The same live session. Both sockets are attached from then on: each later event goes to both, with one `seq` (23.1, 23.2). |
+| The first socket closes mid-turn | The turn goes on, and the second reads the rest of it, its end once (23.3). |
+| A permission request or a question is open as the second resumes | It is **not** sent to the second as a frame. It is in `open_requests`, on the answer of `session.resume` and of `session.events.since`, with the id and the params it was first sent with (23.4, 23.6). |
+| Then the first socket closes | Nothing is withdrawn: no `request.cancel`, and it is still in `open_requests` (23.4, 23.6). The same when no socket is attached for 5 seconds in between (23.8). |
+| It is answered on the second socket | The tool runs once. A second answer resolves nothing (`resolved: 0`), and a question's says `expired` (23.5, 23.7). |
+| Both sockets answer at once | One resolves it and the other gets `resolved: 0`; the tool runs once, and both sockets hear one `request.cancel`, reason `resolved` (23.9). |
+| Steer and stop from the second | Taken, as from the socket that sent the message (23.10, 23.11). |
+| A message the first queued behind the turn | It stays in the Engine's queue and runs after the turn, once (23.12). |
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+--- 23. a session two sockets hold, and the first closes
+23.1 a second socket reads the running session: active_list status working; session.resume answers the same live session: true, info.running true
+23.1 session.events.since 0 there holds the turn from its start: message.start 1, truncated false, open_requests 0
+23.2 with both sockets attached, each event after it goes to: both, with the same seq
+23.3 the first socket closes mid-turn: the second reads: "one two three four five", message.complete 1, status complete
+23.3 the session holds: user, assistant
+23.4 approval open, a second socket resumes the session: active_list status waiting; the request is sent to it as a frame: false; in session.resume's open_requests: true; in session.events.since's: true, the same params: true
+23.4 then the first socket closes: request.cancel: 0; still in open_requests: true
+23.5 answered on the second socket, then answered again: {"resolved":1}; {"resolved":0}
+23.5 the tool ran: 1 time(s): {"ran": true, "note": "", "session_id": "<id>"}
+23.6 clarify open, a second socket resumes the session: active_list status waiting; the request is sent to it as a frame: false; in session.resume's open_requests: true; in session.events.since's: true, the same params: true
+23.6 then the first socket closes: request.cancel: 0; still in open_requests: true
+23.7 answered on the second socket, then answered again: {"status":"ok","remaining":[]}; {"status":"expired"}
+23.7 the tool ran: 1 time(s): {"responses": [{"question": "Which channel?", "choices_offered": ["Email", "LinkedIn"], "status": "answered", "user_response": "LinkedIn"}], "outcome": "submitt
+23.8 the first socket closes 5 s before the second resumes: request.cancel 0; still in open_requests: true
+23.9 both sockets answer one approval at once: resolved 0 and 1; the tool ran 1 time(s); request.cancel reaches 2 sockets, reason resolved
+23.10 the second socket steers a turn the first one started: {"status":"queued","text":"REPLY steered"}
+23.10 the session holds: user, assistant (tool call), tool, user(steer), assistant
+23.11 a second socket stops a turn the first one started: {"status":"interrupted"}; the turn ends interrupted
+23.12 a message the first socket queued behind the turn, the first closed: {"status":"queued"}; turns ended on the second 2: "first", "second"
+23.12 the session holds: user, assistant, user, assistant
+```
+
+So the Engine lets two processes follow one session, and lets either act on it: which of them may act is gtmworks's to
+settle (ADR 0081). A request the Engine asked while neither socket was attached to hear it is read from `open_requests`
+alone, so the process that takes over also declines there the kinds gtmworks answers for nobody
+(`lib/engine/turns/resume.mjs`). Not run: a request of a kind other than an approval and a question across the two sockets.

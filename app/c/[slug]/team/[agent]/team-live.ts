@@ -54,10 +54,13 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
   const clear=()=>{ setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setWait(''); setWorking(false); setAsking([]); };
   const rest=(ms:number)=>new Promise<void>(resolve=>{ const timer=setTimeout(resolve,ms); stopped.signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(); },{once:true}); });
   const read=async()=>{
+   // `moved` (#4494): another process of gtmworks's server holds the chat from here on. It is read there at once, and what is
+   // drawn of the open Turn stays until that read has it.
+   let open=false; let moved=false;
    for(let failures=0;!stopped.signal.aborted;) {
-    let said=''; let thoughtSaid=''; let got=false; let unreachable=false; let open=false;
+    let said=''; let thoughtSaid=''; let got=false; let unreachable=false; const following=moved&&open; if(!moved) open=false; moved=false;
     try {
-     const response=await fetch(`/api/team-chat-live?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store',signal:stopped.signal});
+     const response=await fetch(`/api/team-chat-live?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}${following?'&following=1':''}`,{cache:'no-store',signal:stopped.signal});
      // Not allowed, or the Agent gone: no later read can answer. Signed out is asked again, slower each time (#4225): the person
      // may sign in again in another tab, and a card waiting on an answer comes back.
      if(response.status===403||response.status===404) { await response.arrayBuffer().catch(()=>{}); return; }
@@ -72,6 +75,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        const line=JSON.parse(buffer.slice(0,at)) as Line; buffer=buffer.slice(at+1);
        got=true;
        if('beat' in line) continue;
+       if('moved' in line) { moved=true; continue; }
        if(!open) { open=true; beganRef.current?.(); }
        if('end' in line) {
         open=false;
@@ -101,6 +105,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
      }
     } catch { if(stopped.signal.aborted) return; }
     if(stopped.signal.aborted) return;
+    if(moved) { failures=0; continue; }
     // A read that ended with the page still open begins again: at once after one that carried something, slower after
     // each that failed to, a read that only said the Engine is unreachable included.
     clear();

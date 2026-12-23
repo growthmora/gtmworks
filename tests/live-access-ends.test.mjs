@@ -8,6 +8,7 @@ import { sessionEnded } from '../lib/cookie-session.mjs';
 import { signedInPeople as screenPeople } from '../lib/screen-stream.mjs';
 import { signedInPeople as boardPeople } from '../lib/board-stream.mjs';
 import { whileAllowed } from '../lib/team-chat-live.mjs';
+import { untilMoved } from '../lib/holding.mjs';
 
 // What stays open while a person reads it ends with their right to read it: a private chat's live read asks again, while
 // it is open, what let the reader in, and every live read asks whether the session has ended, since the database's API
@@ -27,7 +28,7 @@ function liveRead(now) {
   '@/lib/conversation-access':{readableConversation:async()=>now.chat==='found'?{state:'found',row:{id:conversation,agent_id:agent,hermes_session_id:null,person_id:reader}}:{state:now.chat}},
   '@/lib/engine/handle.mjs':{agentEngine:async()=>now.agent==='found'?{state:'found',agent:{main:false,profile:'ag-1'},engine:{turns:{}}}:{state:now.agent},turnRows:()=>[],turnEnded:()=>false,withShelf:lines=>lines,followSubagents:(_conversation,signal)=>forever(signal)},
   '@/lib/conversation-live.mjs':{turnLines:(_conversation,signal)=>forever(signal)},'@/lib/live-beat.mjs':{withBeat:lines=>lines},
-  '@/lib/cookie-session.mjs':{sessionEnded},
+  '@/lib/cookie-session.mjs':{sessionEnded},'@/lib/holding.mjs':{untilMoved},
   // The real one, its check due on every line instead of every half minute.
   '@/lib/team-chat-live.mjs':{whileAllowed:(source,may,options)=>whileAllowed(source,may,{...options,every:0})},
  };

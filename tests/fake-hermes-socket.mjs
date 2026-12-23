@@ -64,9 +64,12 @@ export function chatSocket(settings,engine) {
  // A failure the Engine says of a session outside any turn (#4183): one `error` event with its words.
  state.error=(/** @type {any} */ chat,/** @type {string} */ message)=>ctx.emit(chat,'error',{message});
 
+ // Each socket's number, by which `heard` names it.
+ const numbers=new WeakMap(); let opened=0;
  // One call on a socket opened with the Engine key. Answers false when the method is not the chat's, for the Screen's
  // and the Bots editor's methods beside it.
  async function call(ws,method,params,ok,fail) {
+  if(numbers.has(ws)) state.heard.push({socket:numbers.get(ws),method,params});
   const chatOf=()=>{ const chat=state.live.get(String(params.session_id??'')); if(!chat) fail(4001,'session not found'); return chat; };
   // A call about a Bot Chat's stored id is the viewer's: the same method names as a private Conversation's, another wire.
   // A resume that names the profile is the management socket's (#2084): the Bot Chat resumed there answers a socket session
@@ -92,14 +95,15 @@ export function chatSocket(settings,engine) {
   // A socket opened with the Engine key: it answers no request until it says so, and its live sessions stay with the
   // Engine, their turns running on, when it closes (section 8).
   opened(ws) {
-   state.sockets.add(ws);
-   ws.on('close',()=>{ state.sockets.delete(ws); for(const chat of state.live.values()) if(chat.socket===ws) chat.socket=null; });
+   state.sockets.add(ws); numbers.set(ws,++opened);
+   ws.on('close',()=>{ state.sockets.delete(ws); for(const chat of state.live.values()) chat.sockets.delete(ws); });
   },
   call,
   // A frame that is the client's answer to one of the Engine's requests (by its srq- id): its result settles it, and an
   // error (a client with no handler) withdraws it. Answers false for any other frame.
-  answered(frame) {
+  answered(frame,ws=null) {
    if(typeof frame?.id!=='string'||frame.method!==undefined||!frame.id.startsWith(requestPrefix)) return false;
+   if(numbers.has(ws)) state.heard.push({socket:numbers.get(ws),method:'answer',params:{request_id:frame.id}});
    const found=findRequest(frame.id);
    if(found) {
     const result=frame.error?{withdrawn:true}:frame.result&&typeof frame.result==='object'?frame.result:{};

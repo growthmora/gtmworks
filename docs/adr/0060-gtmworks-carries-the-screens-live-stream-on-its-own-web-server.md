@@ -36,6 +36,6 @@ Issue #713 (spec #710). A Member who takes control of an Agent's Screen works it
 ## Consequences
 
 - The person is read from the access token in the session cookie, which must have a minute left when the socket opens; it is never refreshed on the socket, since a refresh would spend the browser's own refresh token. A socket therefore lives at most as long as that token: once it runs out the next check closes it (4401), the page refreshes the session and opens another, and control held then goes back. A take's log row needs that token to be still valid; a give-back logged after it expired is reported to the server log and not written.
-- Who holds control is kept in the web server's memory. The install runs one web server; a second one would need a shared place for it.
+- Who holds control is kept in the web server's memory. The install runs one web server; a second one would need a shared place for it. (Amended by [ADR 0081](0081-the-right-to-act-for-a-running-turn-passes-between-two-web-processes-that-both-follow-it.md): it is passed on with the Turns when another web process takes over.)
 - The release's compose file runs `node scripts/web-server.mjs` instead of `node server.js`; a release and its compose file come together, so an update and a rollback each run the command of their own release.
 - `ws` moves from a development dependency to a dependency.
