@@ -83,10 +83,10 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
  };
  if(state.step==='closed'&&!made) return <section className="inv-sec" aria-labelledby="lnk-h"><h3 className="sr-only" id="lnk-h">{t('inviteLinkMake')}</h3>
   <button type="button" className="btn btn--secondary inv-open" id="lnk-toggle" onClick={()=>go(fresh,'lnk-label')}><SettingsIcon name="plus"/><span>{t('inviteLinkMake')}</span></button></section>;
- const head=<h3 className="dp-label" id="lnk-h"><span>{t('inviteLinkMake')}</span><button type="button" className="link-btn" onClick={made?done:()=>go({step:'closed'},'lnk-toggle')}>{made?t('teamDone'):t('cancel')}</button></h3>;
+ const head=<h3 className="dp-label" id="lnk-h"><span>{made?t('inviteLinkFor',made.label):t('inviteLinkMake')}</span><button type="button" className="link-btn" onClick={made?done:()=>go({step:'closed'},'lnk-toggle')}>{made?t('teamDone'):t('cancel')}</button></h3>;
  if(made) return <section className="inv-sec" aria-labelledby="lnk-h">{head}
   <div className="inv">
-   <div className="set-field"><label className="set-label" htmlFor="lnk-link">{t('inviteLinkFor',made.label)}</label>
+   <div className="set-field"><label className="set-label sr-only" htmlFor="lnk-link">{t('inviteLinkFor',made.label)}</label>
     <div className="inv-row inv-row--link"><input className="set-input" id="lnk-link" type="text" dir="ltr" readOnly value={made.link} aria-describedby="lnk-link-d" onFocus={event=>event.currentTarget.select()}/>
      <span className="inv-actions">
       {canShare&&<button type="button" className="btn btn--secondary inv-go inv-go--flush" id="lnk-share" onClick={()=>void share()}><SettingsIcon name="share"/><span>{t('inviteLinkShare')}</span></button>}

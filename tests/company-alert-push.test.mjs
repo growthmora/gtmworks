@@ -27,7 +27,7 @@ const read=(body,{ecdh,secret})=>{
  return JSON.parse(text.subarray(0,text.lastIndexOf(2)).toString());
 };
 const raised=Date.parse('2026-12-20T03:00:00Z');
-const anAlert=(browsers,more={})=>({id:'44390000-0000-4000-8000-000000000001',company_id:company,slug:'acme',company:'Acme',kind:'ai_account',reason:'signed_out',names:['ChatGPT'],raised_at:new Date(raised).toISOString(),browsers,...more});
+const anAlert=(browsers,more={})=>({id:'44390000-0000-4000-8000-000000000001',company_id:company,slug:'acme',company:'Acme',kind:'ai_account',subject:'openai-codex',reason:'signed_out',names:['ChatGPT'],raised_at:new Date(raised).toISOString(),browsers,...more});
 /** The database: its open alerts, those already sent, and the browsers dropped. */
 const aDatabase=alerts=>{
  const sent=[], dropped=[], asked=[];
@@ -70,6 +70,11 @@ test('it says what the bell says and opens the page that puts it right, with no 
  // Every kind and reason has its words here, and a long name is cut to one push record.
  for(const [kind,{reasons}] of Object.entries(alertKinds)) for(const reason of Object.keys(reasons)) assert.ok(JSON.parse(alertMessage(anAlert([],{kind,reason}),phone,install)).body.includes('ChatGPT'),`${kind} ${reason}`);
  assert.ok(Buffer.byteLength(alertMessage(anAlert([],{names:['ح'.repeat(5000)]}),phone,install))<=largestMessage);
+ // What #4440 raises is sent as the bell says it, each opening what failed (lib/company-work-faults.mjs names the subjects).
+ const work=(kind,subject,reason,names)=>{ const {body,open}=JSON.parse(alertMessage(anAlert([],{kind,subject,reason,names}),phone,install)); return [body.split('\n')[0],open]; };
+ assert.deepEqual(work('app','notion','disconnected',['Notion']),['Disconnected: Notion','/c/acme/settings?section=apps&app=notion']);
+ assert.deepEqual(work('routine','a1/r1','failed',['Weekly report','Lead']),['Routine failed: Weekly report (Lead)','/c/acme/settings?section=routines&agent=a1&routine=r1']);
+ assert.deepEqual(work('request','a1/new-leads/4f','failed',['new-leads','Lead']),['Request from outside failed: new-leads (Lead)','/c/acme/agents/a1/tools#ag-wh-new-leads']);
  // One this version has no words for is not sent as something else, and is not asked about for ever.
  const strange=aDatabase([anAlert([phone],{kind:'something_new'})]);
  assert.equal(await pushCompanyAlerts(strange,{install,send,now:()=>raised}),0);

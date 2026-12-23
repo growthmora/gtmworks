@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(38);
+select plan(39);
 -- #4439: the browsers a person allowed to show their notifications, and an alert sent once to those of a Company's
 -- Administrators. Company 1: …01 is its Administrator, …02 a Manager, …04 a Viewer; …01 is Company 2's Administrator too.
 create function pg_temp.person(p uuid) returns void language plpgsql as $$
@@ -65,6 +65,7 @@ select public.keep_push_subscription('10000000-0000-0000-0000-000000000001','443
 select public.keep_company_alerts('10000000-0000-0000-0000-000000000001','ai_account','[{"subject":"openai-codex","reason":"quota","names":["ChatGPT"]}]','{}');
 create temp view going as select a.id,a.slug,a.reason,a.names,(select string_agg(split_part(b->>'endpoint','/',4),' ' order by b->>'endpoint') from jsonb_array_elements(a.browsers) b) browsers from public.company_alerts_to_send() a;
 select is((select browsers from going),'admin second','the browsers of its Administrators, not a Manager''s, a Guest''s or another Company''s');
+select is((select kind||' '||subject from public.company_alerts_to_send()),'ai_account openai-codex','with what stopped, which names the page it opens');
 select is((select array_agg(distinct key order by key) from public.company_alerts_to_send() a,jsonb_array_elements(a.browsers) b,jsonb_object_keys(b) key),'{auth,endpoint,made,p256dh,person}','each as a push needs it');
 select pg_temp.owner(); update public.members set role='manager' where person_id='4439aaaa-0000-4000-8000-000000000006'; select pg_temp.worker();
 select is((select browsers from going),'admin','one who is no longer an Administrator is sent nothing');

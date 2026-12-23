@@ -42,7 +42,7 @@ const firstCountAfter=1500;
 
 export function ShellBell({slug,plan,alertsOf,preferences=true}:{slug:string,plan?:string,alertsOf?:string,preferences?:boolean}) {
  const {t,locale}=useI18n(); const id=useId();
- const {alerts,device,read:readAlerts,mark:markAlerts}=useCompanyAlerts(slug,alertsOf);
+ const {alerts,device,read:readAlerts,mark:markAlerts,handle:handleAlert}=useCompanyAlerts(slug,alertsOf);
  const [unread,setUnread]=useState<number|null>(null);
  const [open,setOpen]=useState(false);
  const [onlyUnread,setOnlyUnread]=useState(false);
@@ -125,6 +125,8 @@ export function ShellBell({slug,plan,alertsOf,preferences=true}:{slug:string,pla
   } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
  };
  const markAlert=(alert:CompanyAlert|null,to:boolean)=>markAlerts(alert?.id??null,to).catch(()=>{ toast(t('bellFailed'),{icon:'x'}); readAlerts(); });
+ /** A request from outside marked handled leaves with its button, so the focus goes to the panel's first control. */
+ const endAlert=(alert:CompanyAlert)=>handleAlert(alert.id).then(()=>box.current?.querySelector<HTMLElement>('button,a[href]')?.focus(),()=>{ toast(t('bellFailed'),{icon:'x'}); readAlerts(); });
  /** Every notification marked read, or one card's. The Add-on answers the ids it marked, those the panel never read
   * included, and Undo marks exactly those back in one write (#3732). */
  const markAll=async(group?:Group)=>{
@@ -168,7 +170,7 @@ export function ShellBell({slug,plan,alertsOf,preferences=true}:{slug:string,pla
     {filters.map(([value,word])=><button key={value||'all'} type="button" className="bell-kind" aria-pressed={filter===value} onClick={()=>setFilter(value)}>{t(word)}</button>)}
    </div>}
    <div className="bell-pop__body">
-    {!!alerts?.length&&<BellAlerts slug={slug} alerts={alerts} onMark={(alert,to)=>void markAlert(alert,to)} onOpen={()=>setOpen(false)}/>}
+    {!!alerts?.length&&<BellAlerts slug={slug} alerts={alerts} onMark={(alert,to)=>void markAlert(alert,to)} onHandle={alert=>void endAlert(alert)} onOpen={()=>setOpen(false)}/>}
     {preferences&&device===false&&<BellNoDevice slug={slug} onOpen={()=>setOpen(false)}/>}
     {!board?!alerts?.length&&<p className="bell-pop__empty">{t('bellNone')}</p>
      :failed?<p className="bell-pop__empty" role="alert">{t('bellFailed')}</p>

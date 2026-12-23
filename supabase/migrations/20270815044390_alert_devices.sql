@@ -90,9 +90,9 @@ alter table public.company_alerts add column sent_at timestamptz;
 update public.company_alerts set sent_at=now();
 -- The open alerts still to send, each with the browsers its Company's Administrators have on now: who is one is asked each
 -- time, so a person who stopped being one is sent nothing.
-create function public.company_alerts_to_send() returns table(id uuid, company_id uuid, slug text, company text, kind text, reason text, names text[], raised_at timestamptz, browsers jsonb)
+create function public.company_alerts_to_send() returns table(id uuid, company_id uuid, slug text, company text, kind text, subject text, reason text, names text[], raised_at timestamptz, browsers jsonb)
  language sql stable security definer set search_path='' as $$
- select a.id,a.company_id,c.slug,c.name,a.kind,a.reason,a.names,a.raised_at,
+ select a.id,a.company_id,c.slug,c.name,a.kind,a.subject,a.reason,a.names,a.raised_at,
   coalesce((select jsonb_agg(jsonb_build_object('person',s.person_id,'endpoint',s.endpoint,'p256dh',s.p256dh,'auth',s.auth,
      'made',(extract(epoch from s.made_at)*1000000)::bigint::text) order by s.person_id,s.endpoint)
    from public.push_subscriptions s join public.members m on m.company_id=s.company_id and m.person_id=s.person_id

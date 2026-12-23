@@ -232,7 +232,7 @@
   },
   "company_alerts": {
    "group": "people",
-   "why": "That a Company's Administrators were told of a fault that stopped its Agents: which fault, in which words, when, and when it was over, one open row per fault (#4438). Whether an account works is read from the Engine each time and is not here."
+   "why": "That a Company's Administrators were told of a fault that stopped its Agents: which fault, in which words, when, and when it was over, one open row per fault (#4438), and who marked a failed request from outside handled (#4440). Whether an account works, and what an App, a Routine or a request did, is read from the Engine each time and is not here."
   },
   "push_subscriptions": {
    "group": "people",
