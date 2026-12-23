@@ -122,12 +122,12 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // A Conversation in a project the sidebar shows is listed under it (app/sidebar-projects.tsx), not here (#1497).
  const placed=useShownProjects();
  const {view,change:changeView,agents}=useSidebarView(); const acts=useViewActs(); const {folded}=useSectionFold('conversations');
- const {labels:allLabels}=useConversationLabels();
+ const {labels:allLabels,state:labelsState}=useConversationLabels();
  const [savingView,setSavingView]=useState(false); const [renamingView,setRenamingView]=useState<SavedView|null>(null);
  const newViewId=()=>typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'?crypto.randomUUID():`view-${Date.now()}-${Math.random().toString(36).slice(2)}`;
  const saveView=(name:string)=>changeView(was=>addSavedView(was,name,newViewId()));
  const renameView=(id:string,name:string)=>changeView(was=>renameSavedView(was,id,name));
- const applyView=(id:string)=>changeView(was=>applySavedView(was,id,{people:people.map(one=>one.id),labels:allLabels.map(one=>one.id)}));
+ const applyView=(id:string)=>changeView(was=>applySavedView(was,id,{people:people.map(one=>one.id),labels:labelsState==='read'?allLabels.map(one=>one.id):null}));
  const updateView=(saved:SavedView)=>{ changeView(was=>updateSavedView(was,saved.id)); toast(t('sbViewSavedUpdated',saved.name),{icon:'check'}); };
  const deleteView=(saved:SavedView)=>{ changeView(was=>removeSavedView(was,saved.id)); toast(t('sbViewSavedDeleted',saved.name),{icon:'trash'}); };
  const savedTop=(close:()=>void)=><SavedViewsMenu views={view.saved} close={close} save={()=>setSavingView(true)} apply={applyView} rename={setRenamingView} update={updateView} remove={deleteView}/>;
@@ -149,7 +149,9 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const grouped=new Set(underProjects.flatMap(project=>project.conversations));
  const inList=!chats?[]:conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id));
  const now=new Date();
- const arranged=arrangeConversations(inList,view,{now,agents,people,person,projects:placed,projectOf:(id:string)=>placed.find(project=>project.conversations.includes(id))??null,labels:allLabels});
+ // Labels that could not be read hide no Conversation and name no group (#4231): the list is arranged without them until they are.
+ const arrangedBy=labelsState!=='failed'?view:{...view,conversations:{...conversations,labels:[],group:conversations.group==='label'?'day' as const:conversations.group,then:conversations.then==='label'?'none' as const:conversations.then}};
+ const arranged=arrangeConversations(inList,arrangedBy,{now,agents,people,person,projects:placed,projectOf:(id:string)=>placed.find(project=>project.conversations.includes(id))??null,labels:allLabels});
  const filtered=conversationsFiltered(view);
  const togglePerson=(id:string,on:boolean)=>changeView(was=>{ const chosen=was.conversations.people; const next=on?[...chosen.filter(one=>one!==id),id]:chosen.filter(one=>one!==id);
   return {...was,conversations:{...was.conversations,everyone:false,people:next}}; });

@@ -14,61 +14,93 @@ import './conversation-labels.css';
 
 export type ConversationLabel = { id: string; name: string; color: string };
 type LabelsRead = { labels: ConversationLabel[]; marks: Record<string, string[]> };
+// Where the read stands (#4231): a list that could not be read is never told as one with no labels.
+type Held = LabelsRead & { state: 'reading' | 'read' | 'failed' };
 type ActAnswer = { ok: true } | { ok: false; error: string };
-type Place = { labels: ConversationLabel[]; marks: Record<string, string[]>; act: (body: Record<string, unknown>) => Promise<ActAnswer> };
+type Place = Held & { act: (body: Record<string, unknown>) => Promise<ActAnswer>; again: () => void };
 
-const empty: LabelsRead = { labels: [], marks: {} };
+const empty: Held = { labels: [], marks: {}, state: 'reading' };
 const failed = async (): Promise<ActAnswer> => ({ ok: false, error: 'conversationLabelsFailed' });
 // What the provider hands down changes only with the Company and person: the read reaches each reader through a store it
 // subscribes to, never through a new context value (#3966). The provider sits above every page of a Company, and a context
 // value that changes reaches every Suspense boundary under it; one whose content the server still holds in a segment
 // waiting for React's reveal (Settings → Your account's note) is then drawn again in the browser beside the server's copy,
 // every id of it twice, as projects.tsx and agent-abouts.tsx found before (#3535, #2564).
-type LabelsStore = { subscribe: (listener: () => void) => () => void; get: () => LabelsRead; act: Place['act'] };
+type LabelsStore = { subscribe: (listener: () => void) => () => void; get: () => Held; act: Place['act']; again: () => void };
 const LabelsContext = createContext<LabelsStore | null>(null);
 const unread = () => empty;
 /** The person's labels and marks for the Company, read through the provider; outside a Shell there are none. */
 export function useConversationLabels(): Place {
  const held = useContext(LabelsContext);
  const read = useSyncExternalStore(held?.subscribe ?? noChange, held?.get ?? unread, unread);
- const act = held?.act ?? failed;
- return useMemo(() => ({ labels: read.labels, marks: read.marks, act }), [read, act]);
+ const act = held?.act ?? failed; const again = held?.again ?? nothing;
+ return useMemo(() => ({ ...read, act, again }), [read, act, again]);
 }
+const nothing = () => {};
 const colourWord = (colour: string) => `lookColour${colour[0].toUpperCase()}${colour.slice(1)}`;
 
-/** Reads the signed-in person's labels and marks once the Shell shows, and offers the one act route for every change. */
+// Whether the labels, as read after an act whose own answer said nothing, hold what it asked for. A label made is a new one of its name.
+function holds(body: Record<string, unknown>, before: LabelsRead, now: LabelsRead) {
+ const label = now.labels.find(one => one.id === body.id);
+ if (body.act === 'make') return now.labels.some(one => one.name === body.name && one.color === body.color && !before.labels.some(was => was.id === one.id));
+ if (body.act === 'rename') return label?.name === body.name;
+ if (body.act === 'delete') return !label;
+ return !!label && (now.marks[String(body.conversation)] ?? []).includes(label.id) === body.marked;
+}
+
+/** Reads the signed-in person's labels and marks once the Shell shows, until they are read, and offers the one act route for every change. */
 export function ConversationLabelsProvider({ company, person, children }: { company: string; person: string; children: ReactNode }) {
- const [store] = useState(() => readStore<LabelsRead>(empty));
- const settle = useCallback((data: LabelsRead) => store.set({ labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {} }), [store]);
+ const [store] = useState(() => readStore<Held>(empty));
+ const settle = useCallback((data: LabelsRead) => store.set({ labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {}, state: 'read' }), [store]);
+ const again = useRef(nothing);
+ const read = useCallback(async () => {
+  const answer = await fetch(`/api/conversation-labels?${new URLSearchParams({ company, person })}`, { cache: 'no-store' }).catch(() => null);
+  const data = await answer?.json().catch(() => null) as LabelsRead | null;
+  return answer?.ok && data && Array.isArray(data.labels) ? { labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {} } : null;
+ }, [company, person]);
  useEffect(() => {
-  let stopped = false;
+  let stopped = false; let timer: ReturnType<typeof setTimeout> | undefined; let asked = 0; let failures = 0;
   // Another Company's or person's labels are never shown while this one's are read.
   store.set(empty);
-  const query = new URLSearchParams({ company, person });
-  void fetch(`/api/conversation-labels?${query}`, { cache: 'no-store' }).then(async answer => {
-   const data = await answer.json().catch(() => null) as LabelsRead | null;
-   if (stopped || !answer.ok || !data || !Array.isArray(data.labels)) return;
-   settle(data);
-  }).catch(() => {});
-  return () => { stopped = true; };
- }, [company, person, store, settle]);
+  // A read that failed is asked again, slower each time, and at once when the network is back or the person asks.
+  const ask = async () => {
+   clearTimeout(timer); const mine = ++asked;
+   const data = await read();
+   if (stopped || mine !== asked || store.get().state === 'read') return;
+   if (data) { settle(data); return; }
+   store.set({ ...store.get(), state: 'failed' });
+   timer = setTimeout(() => void ask(), Math.min(2000 * 2 ** failures++, 60000));
+  };
+  const now = () => { if (store.get().state === 'read') return; failures = 0; void ask(); };
+  again.current = now; window.addEventListener('online', now);
+  void ask();
+  return () => { stopped = true; clearTimeout(timer); again.current = nothing; window.removeEventListener('online', now); };
+ }, [store, read, settle]);
  const act = useCallback(async (body: Record<string, unknown>): Promise<ActAnswer> => {
+  const before = store.get();
   const answer = await fetch('/api/conversation-labels', {
    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company, person, ...body }),
   }).catch(() => null);
   const data = await answer?.json().catch(() => null) as (LabelsRead & { error?: string }) | null;
-  if (!answer?.ok || !data || !Array.isArray(data.labels)) return { ok: false, error: typeof data?.error === 'string' ? data.error : 'conversationLabelsFailed' };
-  settle(data);
-  return { ok: true };
- }, [company, person, settle]);
- const value = useMemo<LabelsStore>(() => ({ subscribe: store.subscribe, get: store.get, act }), [store, act]);
+  if (answer?.ok && data && Array.isArray(data.labels)) { settle(data); return { ok: true }; }
+  // An answer lost on the way, or a change saved whose read back failed: the labels say whether it was done, so pressing
+  // again never makes a second label of the name.
+  if (!answer || answer.ok || answer.status >= 500) {
+   const now = await read();
+   if (!now) { store.set({ ...store.get(), state: 'failed' }); again.current(); return { ok: false, error: 'conversationLabelsUnsure' }; }
+   settle(now);
+   if (before.state === 'read' && holds(body, before, now)) return { ok: true };
+  }
+  return { ok: false, error: typeof data?.error === 'string' ? data.error : 'conversationLabelsFailed' };
+ }, [company, person, settle, store, read]);
+ const value = useMemo<LabelsStore>(() => ({ subscribe: store.subscribe, get: store.get, act, again: () => again.current() }), [store, act]);
  return <LabelsContext.Provider value={value}>{children}</LabelsContext.Provider>;
 }
 
 /** The labels dialog: one Conversation's labels, with making, renaming and deleting the person's own labels. */
 export function ConversationLabelsDialog({ chat, close }: { chat: { id: string; title: string }; close: () => void }) {
  const { t } = useI18n();
- const { labels, marks, act } = useConversationLabels();
+ const { labels, marks, state, act, again } = useConversationLabels();
  const id = useId();
  const box = useRef<HTMLDialogElement>(null);
  const [name, setName] = useState('');
@@ -84,7 +116,7 @@ export function ConversationLabelsDialog({ chat, close }: { chat: { id: string; 
   setBusy(true); setError('');
   const answer = await act(body);
   setBusy(false);
-  if (!answer.ok) { setError(answer.error === 'conversationLabelInvalid' ? 'conversationLabelsInvalid' : 'conversationLabelsFailed'); return false; }
+  if (!answer.ok) { setError(answer.error === 'conversationLabelInvalid' ? 'conversationLabelsInvalid' : answer.error === 'conversationLabelsUnsure' ? answer.error : 'conversationLabelsFailed'); return false; }
   return true;
  };
  const make = async () => {
@@ -105,7 +137,7 @@ export function ConversationLabelsDialog({ chat, close }: { chat: { id: string; 
       const on = marked.includes(label.id);
       if (renaming === label.id) return <li key={label.id} className="lb-row lb-row--rename">
        <span className="lb-mark" style={markStyle(label.color)} aria-hidden="true"/>
-       <RenameLabel label={label} done={async next => { setRenaming(null); if (next && next !== label.name) await run({ act: 'rename', id: label.id, name: next }); }}/>
+       <RenameLabel label={label} busy={busy} done={async next => { if (!next || next === label.name || await run({ act: 'rename', id: label.id, name: next })) { setRenaming(null); return true; } return false; }}/>
       </li>;
       if (deleting === label.id) return <li key={label.id} className="lb-row lb-row--ask">
        <span className="lb-ask" dir="auto">{t('conversationLabelsDeleteAsk', label.name)}</span>
@@ -126,7 +158,9 @@ export function ConversationLabelsDialog({ chat, close }: { chat: { id: string; 
         onClick={() => { setRenaming(null); setDeleting(label.id); }}><ShellIcon name="trash"/></button>
       </li>;
      })}
-    </ul> : <p className="lb-none">{t('conversationLabelsNone')}</p>}
+    </ul> : state === 'read' ? <p className="lb-none">{t('conversationLabelsNone')}</p>
+     : state === 'failed' ? <p className="lb-none" role="alert">{t('conversationLabelsUnread')} <button type="button" className="link-btn" onClick={again}>{t('tryAgain')}</button></p>
+     : <p className="lb-none">{t('conversationLabelsReading')}</p>}
     <div className="lb-new">
      <label className="set-label" htmlFor={`${id}-new`}>{t('conversationLabelsNew')}</label>
      <input id={`${id}-new`} className="set-input" type="text" dir="auto" maxLength={60} placeholder={t('conversationLabelsName')} value={name} disabled={busy}
@@ -150,12 +184,13 @@ export function ConversationLabelsDialog({ chat, close }: { chat: { id: string; 
  </dialog>;
 }
 
-function RenameLabel({ label, done }: { label: ConversationLabel; done: (name: string | null) => void }) {
+function RenameLabel({ label, busy, done }: { label: ConversationLabel; busy: boolean; done: (name: string | null) => Promise<boolean> }) {
  const { t } = useI18n();
  const [value, setValue] = useState(label.name);
- const ended = useRef(false);
- const end = (name: string | null) => { if (ended.current) return; ended.current = true; done(name?.replace(/\s+/g, ' ').trim() || null); };
- return <input className="set-input lb-rename" autoFocus aria-label={t('conversationLabelsName')} maxLength={60} dir="auto" value={value}
-  onChange={event => setValue(event.target.value)} onBlur={() => end(value)}
-  onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); end(value); } else if (event.key === 'Escape') { event.preventDefault(); end(null); } }}/>;
+ // A name that did not save stays in its field, for Enter to save again.
+ const ending = useRef(false);
+ const end = async (name: string | null) => { if (ending.current) return; ending.current = true; if (!await done(name?.replace(/\s+/g, ' ').trim() || null)) ending.current = false; };
+ return <input className="set-input lb-rename" autoFocus readOnly={busy} aria-label={t('conversationLabelsName')} maxLength={60} dir="auto" value={value}
+  onChange={event => setValue(event.target.value)} onBlur={() => void end(value)}
+  onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void end(value); } else if (event.key === 'Escape') { event.preventDefault(); void end(null); } }}/>;
 }

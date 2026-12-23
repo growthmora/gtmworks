@@ -92,7 +92,7 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
 // a number: a Promise handed to a client component is drawn as its fallback while the page hydrates, and the server's
 // pill already holds the count (#2392).
 const waitingCount=cache(async(id:string|undefined,person:string)=>
- id?approvalQueue(await supabase(),id,person).then(({waiting})=>waiting,()=>undefined):0);
+ id?approvalQueue(await supabase(),id,person).then(({waiting,available})=>available?waiting:undefined,()=>undefined):0);
 // The items the person decided (#3997), shown as Inbox's Done count in its panel.
 const doneCount=cache(async(id:string|undefined,person:string)=>
  id?doneQueue(await supabase(),id,person).then(({items})=>items.length,()=>undefined):0);
