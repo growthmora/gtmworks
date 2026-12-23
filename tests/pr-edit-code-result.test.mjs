@@ -213,6 +213,21 @@ test('a re-run job newer than the run\'s verdict waits for the verdict to regist
   assert.equal(decide([...rerun, job(121, 'check', 'in_progress', null)]).state, 'green', 'a check registered after every job it needs');
 });
 
+// #4536: a skipped matrix registers one job under its unexpanded name at the same moment as the run's `check`, and either
+// can get the higher id. A skipped job owes no result, so it never holds a finished run open (seen on #4531's manual run).
+test('a skipped install job registered after a manual run\'s check does not hold the finished run open (#4536)', async () => {
+  const jobs = [runJob(70, 700, 'changes', 'completed', 'success'), runJob(70, 701, 'fast', 'completed', 'success'),
+    runJob(70, 702, 'image', 'completed', 'success'), runJob(70, 703, 'integration (1)', 'completed', 'success')];
+  const skipped = runJob(70, 705, 'install-${{ matrix.area }}', 'completed', 'skipped');
+  const manual = [{ id: 70, conclusion: 'success', display_title: 'CI, whole suite by hand', event: 'workflow_dispatch' }];
+  const finished = [...jobs, runJob(70, 704, 'check', 'completed', 'success'), skipped];
+  assert.equal(judge(finished, '99', manual).state, 'green');
+  assert.equal((await waitFor(() => finished, { runId: '99', fetchRuns: () => manual, ...clock() })).state, 'green');
+  // The skipped job is no finish of its own: without its `check`, or with a job re-run after it, the run still owes one.
+  assert.equal(judge([...jobs, skipped], '99', manual).state, 'open', 'its check has not registered yet');
+  assert.equal(judge([...finished, runJob(70, 706, 'fast', 'completed', 'success')], '99', manual).state, 'open', 'a re-run job waits for the check to register again');
+});
+
 // #2648: a run cancelled after `image` passed and before integration started leaves fast and image green, integration
 // skipped by `!cancelled()`, and its `check` registered all the same (`always()`). Only the workflow run's own conclusion
 // names the cancel, so the head's cancelled runs are read beside the check runs and such a run is no green.

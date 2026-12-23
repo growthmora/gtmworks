@@ -5,6 +5,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { sessionEnded } from '@/lib/cookie-session.mjs';
 import { withBeat, type LiveBeat } from '@/lib/live-beat.mjs';
+import { untilMoved } from '@/lib/holding.mjs';
 import { teamChatLines, whileAllowed } from '@/lib/team-chat-live.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { teamChatChoices } from '@/lib/team-chat';
@@ -16,6 +17,8 @@ import { teamChatChoices } from '@/lib/team-chat';
 // after the last goes (lib/engine/turns/watch.mjs). The page never opens the Engine's socket; no frame, method or session
 // name comes from it. A Turn's end is a line, after which the page reads the session, which holds the reply. Nothing is kept.
 // A beat is written every 20 s with nothing else written (#2512).
+// `{moved:true}` ends the stream when another web process holds the watch from here on (#4494): the page reads again, and says
+// with `following=1` that it draws an open Turn, whose end it is told if it ended meanwhile.
 // no-transform: the server's compression would hold the lines back until enough of them came.
 const headers={'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'};
 const refuse=(error:string,status:number)=>NextResponse.json({error},{status,headers:{'Cache-Control':'no-store'}});
@@ -62,7 +65,7 @@ export async function GET(request:NextRequest) {
     if(again.state==='found') again.engine.teamChat.follow(agent);
     return !(again.state==='missing'||again.state==='profileMissing'||again.state==='invalid');
    };
-   lines=whileAllowed(withBeat(teamChatLines(agent,ended.signal,((may as PermissionChoice[]|null)??[]).filter(choice=>teamChatChoices.includes(choice)))),allowed,{refused:finish})[Symbol.asyncIterator]();
+   lines=untilMoved(whileAllowed(withBeat(teamChatLines(agent,ended.signal,((may as PermissionChoice[]|null)??[]).filter(choice=>teamChatChoices.includes(choice)),params.get('following')==='1')),allowed,{refused:finish}));
   } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
    async pull(controller) {

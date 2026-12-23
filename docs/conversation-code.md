@@ -22,6 +22,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The rate limit's retry at its reset (#1493), sent only while the message's writer may still send (#4324, `lib/conversation-writers.mjs` writerMaySend), whose record goes with the message to its new row (`moveConversationWriter`, #4482), and the press that arms one a day or more away (#2520) | `retry.mjs` |
 | Restart and resume: attached again after a drop or the Engine's restart, played back; a Turn this process did not see begin (#1486) | `resume.mjs` |
 | The served model: which provider and model answered a finished Turn | `served.mjs` |
+| The Turns passed from one web process to another while they run (#4494, ADR 0081): what a Conversation's record carries, taken into the process that takes over, and what one that only follows lets go of. Which process may act is `lib/holding.mjs`, the asking between the two `lib/takeover.mjs`, and the web server's door that passes requests on `lib/holding-door.mjs`; a read here that ends with `{moved:true}` is asked again at once (`app/conversation/engine-run.ts`) | `handover.mjs` |
 | The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `turns/requests.mjs` |
 | A connection card a Turn's tool opens, answered with Continue at once since gtmworks draws none (#1511) | `turns/connections.mjs` |
 | Sub-agents (#1488) | `subagents.mjs` |
@@ -165,6 +166,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A session's model no provider serves, moved before its Turn (#2103) | `conversation-turns-model.test.mjs` |
 | The Engine's restart | `conversation-turns-restart.test.mjs` |
 | A Turn this process did not see begin, resumed at start | `conversation-turns-resume.test.mjs` |
+| The Turns, Screens, boards and Team chats passed between two web processes (#4494) | `takeover.test.mjs` (two processes, `takeover-web.mjs`), `takeover.spec.ts` (two whole web servers in a browser, `second-web.ts`) |
 | Commands, /btw, /bg and /agents | `conversation-turns-commands.test.mjs` |
 | The Agent's work and the served model | `conversation-turns-served.test.mjs` |
 | Reactions, branch and import | `conversation-turns-react-branch-import.test.mjs` |

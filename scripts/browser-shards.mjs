@@ -170,7 +170,7 @@ export function timesOf(paths) {
 // The specs of the `alone` project (chat-steps, message-drawn, face-frames and settings-engine-fanout) and of the `measured` one (navigation) run
 // in jobs of their own, so ci.sh integration leaves those projects empty (#346, #421): their files count nowhere the
 // shards run.
-const elsewhere = ['chat-steps.spec.ts', 'face-frames.spec.ts', 'message-drawn.spec.ts', 'navigation.spec.ts', 'settings-engine-fanout.spec.ts'];
+const elsewhere = ['chat-steps.spec.ts', 'face-frames.spec.ts', 'message-drawn.spec.ts', 'navigation.spec.ts', 'settings-engine-fanout.spec.ts', 'takeover.spec.ts'];
 
 /**
  * The browser suite's spec files as the shards run them, from their names alone: every spec directly in tests/, but the

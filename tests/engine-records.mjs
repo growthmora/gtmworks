@@ -16,6 +16,8 @@ const encryption=Buffer.alloc(32,11).toString('base64');
 /** @type {Map<string,{address:string,key:string}>} */
 const records=new Map();
 let reads=0;
+/** The database functions called since the file started, in order. @type {{name:string,args:any}[]} */
+export const rpcsAsked=[];
 const server=createServer((request,response)=>{
  const url=new URL(request.url??'/','http://records.test');
  const id=/^eq\.(.+)$/.exec(url.searchParams.get('id')??'')?.[1]??'';
@@ -24,6 +26,17 @@ const server=createServer((request,response)=>{
   response.writeHead(200,{'Content-Type':'application/json'});
   response.end(JSON.stringify(one?rows[0]??null:rows));
  };
+ // The takeover's own reads (#4494): every Company's id, and what is told to the database about people.
+ if(url.pathname==='/rest/v1/companies'&&!id) return send([...records.keys()].sort().map(key=>({id:key})));
+ if(url.pathname.startsWith('/rest/v1/rpc/')) {
+  let raw=''; request.on('data',chunk=>{ raw+=chunk; });
+  request.on('end',()=>{ rpcsAsked.push({name:url.pathname.slice('/rest/v1/rpc/'.length),args:JSON.parse(raw||'{}')});
+   // Whoever wrote a message may still send (#4324).
+   if(url.pathname.endsWith('/conversation_writer_may_send')) { response.writeHead(200,{'Content-Type':'application/json'}); response.end('true'); } else send([]);
+  });
+  return;
+ }
+ if(url.pathname==='/rest/v1/conversations') return send([]);
  if(url.pathname==='/rest/v1/companies') { reads++; return send(records.has(id)?[{engine_id:id}]:[]); }
  if(url.pathname==='/rest/v1/company_engines') {
   const found=records.get(id);

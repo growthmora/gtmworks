@@ -101,7 +101,7 @@ export function useSubagentRelay(company:string,conversation:string,cards:Subage
   const stopped=new AbortController();
   void (async()=>{
    for(let failures=0;!stopped.signal.aborted;) {
-    let end:string|null=null; let told=false;
+    let end:string|null=null; let told=false; let moved=false;
     try {
      const response=await fetch(`/api/conversation-live?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&subagents=1`,{cache:'no-store',signal:stopped.signal});
      if(response.status===401||response.status===403||response.status===404) return;
@@ -113,13 +113,16 @@ export function useSubagentRelay(company:string,conversation:string,cards:Subage
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as {relay?:View[],end?:string}; buffer=buffer.slice(at+1);
+       const line=JSON.parse(buffer.slice(0,at)) as {relay?:View[],end?:string,moved?:true}; buffer=buffer.slice(at+1);
        if(line.relay) { told=true; const now=line.relay; setViews(new Map(now.map(view=>[view.id,view]))); }
        else if(line.end) end=line.end;
+       else if(line.moved) moved=true;
       }
      }
     } catch { if(stopped.signal.aborted) return; }
     if(stopped.signal.aborted) return;
+    // Another process of gtmworks's server holds them from here on (#4494): read there at once.
+    if(moved) { failures=0; continue; }
     // None works here: the page reads its session again, which says how each ended. While a card still says one works
     // (its result not stored yet, or this process lost its view), both are read again, more slowly each time, until
     // the session says it ended.
