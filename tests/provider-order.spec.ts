@@ -76,7 +76,8 @@ test('the Owner moves the key first and switches a ChatGPT off; both stay after 
   {company_id:company,provider:'openai-codex',account:'c0dex2',place:2,enabled:true},{company_id:company,provider:'anthropic',account:'c1aude',place:3,enabled:true}]);
  await expect(first.getByRole('switch',{name:'Use ChatGPT'})).toHaveAttribute('aria-checked','false');
  // Still connected in the Engine: the switch moved no credential and asked for no sign-in.
- await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).not.toContainText('Not connected');
+ await expect(first).toBeVisible();
+ await expect(first.locator('#sub-openai-codex-c0dex1-state')).toHaveCount(0);
  expect(pool()).toEqual(engineBefore);
  const html=await page.content();
  // A longer tail than six letters: a hashed Next chunk name in the page can hold a short one by chance.

@@ -398,3 +398,20 @@ test('a Member\'s row says how many Agents they work with and opens to their swi
  await expect.element(row.getByText('Boards (2)')).toBeVisible();
  await expect.element(row.getByRole('switch', { name: 'Nour · Writer' })).toBeVisible();
 });
+
+// #4465: a refusal that comes back after the row was closed opens it, so it is read.
+test('a switch refused after its Member\'s row was closed opens the row with why', async () => {
+ const open = held<string>();
+ const screen = await render(<><ToastHost/>
+  <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
+   allowed={new Set()} userId="p-0" owner={false} save={() => open.saving}/>
+ </>);
+ await openRows();
+ await screen.getByRole('switch', { name: 'Nour · Meta Ads' }).click();
+ const opener = screen.getByRole('button', { name: /^Nour/ });
+ await opener.click();
+ await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
+ open.finish('agentVisibilityFailed');
+ await expect.element(opener).toHaveAttribute('aria-expanded', 'true');
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+});

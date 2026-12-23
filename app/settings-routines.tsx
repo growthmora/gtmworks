@@ -22,7 +22,7 @@ import { focusBack, whileSaving } from './while-saving';
 import { LookFact } from './routine-look';
 import { RoutineFacts, RoutineOptionsForm } from './routine-options';
 import { BlueprintPicker } from './routine-blueprints';
-import { RowOpener } from './row-opener';
+import { RowOpener, useOpenRow } from './row-opener';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
@@ -91,7 +91,7 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
   if(!row) return;
   justMade=null; setFlash(flashKey(owner.agent,id)); revealRoutine(row,true);
  },[company,agents,setFlash]);
- // A Routine an Activity log line opened (#3370): its own row is brought into view and marked, so the line lands on the
+ // A Routine an Activity log line opened (#3370): its own row is brought into view, open, and marked, so the line lands on the
  // thing it names. The row is found by the Engine's own id of the Routine (#3384), which a renamed Routine keeps and a
  // same-named one never takes; a Routine deleted since has no row.
  const revealed=useRef(false);
@@ -139,7 +139,7 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
    {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`} hidden={!anyShown(agent.agent)||undefined}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi> <span className="muted num">{agent.routines!.length}</span></span>
      {canManage&&adding===null&&<button type="button" className="link-btn rt-add-to" id={`rt-add-${agent.agent}`} aria-label={t('routineAdd')} title={t('routineAdd')} onClick={()=>open(agent.agent)}><SettingsIcon name="plus"/></button>}</h4>
-    <ul className="panel-card">{itemsOf(agent.agent).map(item=>({routine:item.routine,hidden:hides(item)})).map(({routine,hidden})=><RoutineRow key={routine.id} hidden={hidden} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===flashKey(agent.agent,routine.id)} names={routineNames(agent.routines!)}/>)}</ul>
+    <ul className="panel-card">{itemsOf(agent.agent).map(item=>({routine:item.routine,hidden:hides(item)})).map(({routine,hidden})=><RoutineRow key={routine.id} hidden={hidden} wanted={routine.id===wantedRoutine&&(!wantedAgent||wantedAgent===agent.agent)} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===flashKey(agent.agent,routine.id)} names={routineNames(agent.routines!)}/>)}</ul>
    </section>)}
    {!narrowed&&unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi></span></h4>
@@ -205,13 +205,13 @@ function EarlierRuns({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent
 // differs from the Engine's defaults, its last result and earlier runs, its three forms, and (#1029) the switch that sends
 // its result to the Agent's team chat, with the line that says what it costs, for those who change Routines (a reader sees
 // only that it does). A Routine switched off says so by its switch alone.
-export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onChanged,idPrefix='rt',flash=false,hidden=false,names={}}:{t:T,company:string,agent:string,agentName:string,routine:Routine,canManage:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean,hidden?:boolean,names?:Record<string,string>}) {
+export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onChanged,idPrefix='rt',flash=false,hidden=false,wanted=false,names={}}:{t:T,company:string,agent:string,agentName:string,routine:Routine,canManage:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean,hidden?:boolean,wanted?:boolean,names?:Record<string,string>}) {
  const {locale}=useI18n(); const redraw=useSettingsRedraw();
  const [pending,startTransition]=useTransition();
  const [running,setRunning]=useState(false);
  const [following,setFollowing]=useState(false);
  const [failed,setFailed]=useState<string|null>(null);
- const [shown,setShown]=useState(false);
+ const opened=useOpenRow<HTMLDivElement>(wanted);
  const [editing,setEditing]=useState(false);
  const [editingText,setEditingText]=useState(false);
  // How it runs beyond its schedule (#3707), one form of its own beside the text and the schedule.
@@ -305,13 +305,13 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const look=routine.look?.state==='unread'&&routine.look.older?<span className="rt-uses rt-facts rt-look"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>;
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <div className="panel-row__text">
-   <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</>} open={shown} onOpen={()=>setShown(!shown)} controls={`${id}-body`}/>
+   <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</>} open={opened.open} onOpen={opened.toggle} controls={`${id}-body`}/>
    {(next||running||canManage&&routine.on)&&<span className="rt-meta">{next&&<span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>}
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}</span>}
    {lookWrong&&look}
    {failed===agentsOlder?<span className="set-hint"><AgentsOlder company={company} onUpdated={()=>setFailed(null)}/></span>:failed&&<span className="set-err" role="alert">{t(failed)}</span>}
-   <div className="row-body" id={`${id}-body`} hidden={!shown}>
+   <div className="row-body" id={`${id}-body`} ref={opened.body} hidden={!opened.open}>
    {/* Its own model and Skills (#1258), as the Engine's job holds them; none is the Agent's own, and says nothing. */}
    {(routine.model||routine.skills.length>0)&&<span className="rt-uses">
     {routine.model&&<span className="rt-uses__model">{t('routineUsesModel')} <bdi dir="ltr">{modelText(routine.model)}</bdi></span>}

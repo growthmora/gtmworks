@@ -130,6 +130,7 @@ test('after a run the result is in the team chat as that Routine\'s, with the Ag
 test('with the switch off a run leaves nothing in the team chat',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+ await openRow(row(page,'Leads brief'));
  await chatSwitch(page).click();
  await expect(chatSwitch(page)).toHaveAttribute('aria-checked','false');
  expect(briefJob().deliver).toBe('local');

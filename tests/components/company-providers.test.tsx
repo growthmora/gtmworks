@@ -742,3 +742,17 @@ test('a state every account shares is said once, and the Agents on an account ar
   await expect.poll(seen).toBe(false);
   expect(document.querySelector('#pv-shared')).toBeNull();
 });
+
+// #4465: a reader who may change nothing gets no empty line where a healthy account's Status was, and an account only
+// partly connected still says so when the status part above is not sure the Agents answer.
+test('a healthy account draws no empty line for a Manager, and "partly connected" is never left unsaid', async () => {
+  const screen = await providers({ owner: false, signIns: signIns('connected', 'notConnected') });
+  await expect.poll(() => details().length).toBe(2);
+  expect([...document.querySelectorAll<HTMLElement>('.pv-detail .panel-row')].filter(row => row.checkVisibility() && !row.innerText.trim()).map(row => row.outerHTML)).toEqual([]);
+  await screen.unmount();
+  await render(<div className="gw"><div className="sov"><CompanyProviders company={company} companyName={companyName} owner keys={keys({ keys: [] })} unsureSaid
+    subscriptions={{ available: true, signIns: signIns('someAgentsOnly', 'notConnected'), accounts: null, keysOut: null, noEngine: false }}/></div></div>);
+  const state = () => [...document.querySelectorAll<HTMLElement>('#md-providers [id^="pv-row-"][id$="-state"]')];
+  await expect.poll(() => state().map(each => each.textContent)).toEqual([en.providersPartly]);
+  expect(state()[0].closest('.sr-only')).toBeNull();
+});

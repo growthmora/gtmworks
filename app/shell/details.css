@@ -177,6 +177,8 @@
   .gw :is(.sov, .details, .ag-panel, .ag-page) .row-body :is(.row-body__acts, .rt-meta) { row-gap: 0; }
   .gw :is(.sov, .details, .ag-panel, .ag-page) .row-body :is(.row-body__acts, .rt-meta) .link-btn { min-height: 44px; }
   .gw :is(.sov, .details, .ag-panel, .ag-page) .row-body :is(.row-body__acts, .rt-meta) .link-btn::before { content: none; }
+  /* Run now, right under the row's own button, takes its band from below so it does not reach into it. */
+  .gw :is(.sov, .details, .ag-panel, .ag-page) .rt-run::before { inset: -6px 0 -13px; }
   .gw :is(.sov, .details, .ag-panel, .ag-page) .rt-add-to { min-width: 44px; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details, .ag-panel, .ag-page) .row-open__chev > * { transition: none; } }

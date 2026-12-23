@@ -64,7 +64,7 @@ test('a key is named by its maker, as the Engine\'s sentence for it opens', () =
 });
 
 test('a key whose sentence names no maker, or names one another key has, is named by its variable\'s own words', () => {
- assert.deepEqual(toolKeyNames([{name:'NEW_SEARCH_API_KEY',description:''},{name:'OTHER_THING_KEY',description:'For the thing that needs one'},
+ assert.deepEqual(toolKeyNames([{name:'NEW_SEARCH_API_KEY',description:''},{name:'OTHER_THING_KEY',description:'For the thing that needs one'},{name:'PLAIN_API_KEY',description:'API key for images'},{name:'MINE_TOKEN',description:'Your Mine API key'},
   {name:'ACME_IMAGE_API_KEY',description:'Acme API key for images'},{name:'ACME_VOICE_API_KEY',description:'Acme API key for voices'}]),
-  {NEW_SEARCH_API_KEY:'New Search',OTHER_THING_KEY:'Other Thing',ACME_IMAGE_API_KEY:'Acme Image',ACME_VOICE_API_KEY:'Acme Voice'});
+  {NEW_SEARCH_API_KEY:'New Search',OTHER_THING_KEY:'Other Thing',PLAIN_API_KEY:'Plain',MINE_TOKEN:'Mine',ACME_IMAGE_API_KEY:'Acme Image',ACME_VOICE_API_KEY:'Acme Voice'});
 });

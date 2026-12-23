@@ -7,7 +7,7 @@ import { goodInShape } from '@/lib/settings-part-good.mjs';
 import { toast } from './toast';
 import { groupToolKeys, toolKeyNames, type ToolKeyGroup } from '@/lib/tool-key-groups.mjs';
 import { focusBack, whileSaving } from './while-saving';
-import { RowOpener } from './row-opener';
+import { RowOpener, useOpenRow } from './row-opener';
 import { VideosMadeWith, WebSearchUses } from './settings-tool-backends';
 
 // Settings → Tools' keys (#1132, spec #1126): the keys the Engine's tools can use, as the Engine lists them for the
@@ -76,7 +76,7 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
 // the Remove it asks for.
 function ToolKeyRow({company,row,maker,names,changed}:{company:string,row:ToolKey,maker:string,names:(list:Named[])=>string,changed:()=>void}) {
  const {t}=useI18n();
- const [open,setOpen]=useState(false); const [shown,setShown]=useState(false); const [value,setValue]=useState(''); const [busy,setBusy]=useState(false);
+ const [open,setOpen]=useState(false); const opened=useOpenRow<HTMLDivElement>(); const [value,setValue]=useState(''); const [busy,setBusy]=useState(false);
  const [error,setError]=useState(''); const [missed,setMissed]=useState<Named[]>([]);
  const id=`tk-${row.name.toLowerCase().replace(/_/g,'-')}`;
  const act=async(intent:'set'|'remove')=>{
@@ -101,14 +101,14 @@ function ToolKeyRow({company,row,maker,names,changed}:{company:string,row:ToolKe
  const remove=(row.set||left)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} {...whileSaving(busy)} aria-label={t('settingsModelsKeyRemoveLabel',maker)} onClick={()=>act('remove')}>{t('settingsModelsKeyRemove')}</button>;
  return <li className="panel-row tk-row" id={id}>
   <div className="panel-row__text">
-   <RowOpener id={`${id}-name`} title={<bdi dir="ltr" lang="en">{maker}</bdi>} line={row.set?<span id={`${id}-state`}>{t('settingsModelsKeySet')}</span>:undefined} open={shown} onOpen={()=>setShown(!shown)} controls={`${id}-body`}/>
+   <RowOpener id={`${id}-name`} title={<bdi dir="ltr" lang="en">{maker}</bdi>} line={row.set?<span id={`${id}-state`}>{t('settingsModelsKeySet')}</span>:undefined} open={opened.open} onOpen={opened.toggle} controls={`${id}-body`}/>
    {row.waiting.length>0&&<span className="panel-row__d" id={`${id}-waiting`}>{t('toolKeysWaiting',names(row.waiting))}</span>}
    {left&&<span className="panel-row__d" id={`${id}-leftover`}>{t('toolKeysLeftover',names(row.leftover))}</span>}
   </div>
   {left&&remove}
   <button type="button" className="link-btn" id={`${id}-open`} aria-expanded={open} aria-controls={`${id}-form`} aria-label={`${t(row.set?'settingsModelsKeyReplace':'settingsModelsKeyGive')} · ${maker}`}
-   onClick={()=>{ if(!open) setShown(true); setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'settingsModelsKeyReplace':'settingsModelsKeyGive')}</button>
-  <div className="row-body" id={`${id}-body`} hidden={!shown}>
+   onClick={()=>{ if(!open) opened.show(); setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'settingsModelsKeyReplace':'settingsModelsKeyGive')}</button>
+  <div className="row-body" id={`${id}-body`} ref={opened.body} hidden={!opened.open}>
    {row.description&&<span className="panel-row__d" dir="ltr" lang="en">{row.description}</span>}
    <span className="panel-row__d"><bdi dir="ltr"><code className="tk-name">{row.name}</code></bdi></span>
    {row.tools.length>0&&<span className="panel-row__d">{t('toolKeysTools')} <bdi dir="ltr">{row.tools.join(', ')}</bdi></span>}

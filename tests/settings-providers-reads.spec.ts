@@ -67,6 +67,8 @@ test('a ChatGPT account connected while the shared space\'s key pool fails shows
   await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toBeVisible({timeout:30000});
   // The account's details are inline with its row, without opening it.
   await expect(page.locator('#pv-d-sub-openai-codex-c0dex1')).toBeVisible();
+  // Connected, so it draws no Status of its own (#4465).
+  await expect(page.locator('#sub-openai-codex-c0dex1-state')).toHaveCount(0);
   await expect(page.locator('#pv-read-again')).toBeVisible();
   // The pool answers again: the quota is read, and the list stops saying it is read again.
   fake.settings.poolFailAt.delete(space); fake.settings.poolFailAt.delete(co);

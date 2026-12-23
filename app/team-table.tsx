@@ -17,7 +17,7 @@ import { useStaleRow } from './member-row-answer';
 import { useMembersList } from './settings-members-list';
 import { MemberMeta } from './member-meta';
 import { whileSaving } from './while-saving';
-import { RowChevron } from './row-opener';
+import { RowChevron, useOpenRow } from './row-opener';
 import { named } from '@/lib/bidi';
 
 // The Team table (#15, #185, #187; design-reference: teamTableHTML): one row per Member, which says how many of the
@@ -172,16 +172,16 @@ const AgentName=({agent}:{agent:TeamAgent})=><span className="ta-ag" aria-hidden
 // work with (every one for an Administrator; the main Agent counts, as it is shown to all). Opened: whatever the reader may
 // change of them. The opened part stays in the page while closed, so a save under way there outlives a close.
 function MemberRow({company,member,hidden,agents,allowed,self,owner,save,makeLink,made,change}:{company:string,member:TeamMember,hidden:boolean,agents:TeamAgent[],allowed:ReadonlySet<string>,self:boolean,owner:boolean,save:SaveSwitch,makeLink?:MakePasswordLink,made:(link:MadePasswordLink)=>void,change?:ChangeMember}) {
- const {t}=useI18n(); const [open,setOpen]=useState(false);
+ const {t}=useI18n(); const row=useOpenRow<HTMLTableCellElement>();
  const fullName=member.people?.name||t('member'), name=fullName.split(' ')[0], body=`member-${member.person_id}-body`;
  const others=agents.filter(agent=>!agent.is_default), administrator=member.role==='owner';
  const sees=(agent:TeamAgent)=>administrator||!!agent.is_default||allowed.has(`${member.person_id}:${agent.id}`);
  return <tr id={`member-${member.person_id}`} tabIndex={-1} className="ta-member" hidden={hidden||undefined}>
-  <th scope="row" className="ta-names"><button type="button" className="ta-open" aria-expanded={open} aria-controls={body} onClick={()=>setOpen(!open)}>
+  <th scope="row" className="ta-names"><button type="button" className="ta-open" aria-expanded={row.open} aria-controls={body} onClick={row.toggle}>
    <span className="ta-who"><PersonFace person={member.person_id} name={fullName} className="me__av pp-av"/><span className="od-field"><span className="ta-name" title={fullName}><bdi>{fullName}</bdi>{self&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span>
     <span className="ta-sub"><span className="ta-role">{t(member.role)}</span> · <MemberMeta member={member}/></span></span></span>
    <span className="ta-count num">{t('membersAgents',String(agents.filter(sees).length),String(agents.length))}</span><RowChevron/></button></th>
-  <td className="ta-body" id={body} hidden={!open}>
+  <td className="ta-body" id={body} ref={row.body} hidden={!row.open}>
    {(makeLink||change)&&<div className="ta-acts">{change&&<MemberControls key={member.role} member={member} name={fullName} owner={owner} change={change}/>}
     {makeLink&&<PasswordLinkButton person={member.person_id} name={fullName} make={makeLink} made={made}/>}</div>}
    {administrator&&others.length>0?<span className="ta-all">{t('settingsOwnerSeesAll')}</span>

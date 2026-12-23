@@ -197,9 +197,9 @@
 .gw :is(.sov, .ag-page) .ta-link .ta-who { min-width: 0; }
 .gw :is(.sov, .ag-page) .ta-link-act { display: inline-flex; align-items: center; gap: var(--s2); }
 .gw :is(.sov, .ag-page) .ta-link-act .link-btn { flex: none; }
-/* What went wrong with a Member's link takes a line of its own, so it never squeezes their name. */
+/* What went wrong with a link takes a line of its own, so it never squeezes a name or a Member's other controls. */
 .gw :is(.sov, .ag-page) .ta-link:has(.ta-link-act .set-err) { flex-wrap: wrap; }
-.gw :is(.sov, .ag-page) .ta-link .ta-link-act:has(.set-err) { flex: 1 0 100%; justify-content: flex-end; }
+.gw :is(.sov, .ag-page) :is(.ta-link, .ta-acts) > .ta-link-act:has(.set-err) { flex: 1 0 100%; justify-content: flex-end; }
 /* A Member is a block (design-reference-layout: Settings, Members): who they are on one line, and once it is
    opened their controls and their Agents in columns, each beside its switch. However many Agents a Company has, the rows grow down and
    nothing leaves the panel's side. */
@@ -224,16 +224,13 @@
 .gw :is(.sov, .ag-page) .ta-sub { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .ta-table .ta-ag { min-width: 0; font-size: var(--gw-fs-sm); }
 .gw :is(.sov, .ag-page) .ta-table .ta-ag bdi { min-width: 0; overflow-wrap: anywhere; }
-/* A Member's Role and removal (#1351): the Role select with Save and Remove at the line's end, or the line that asks
-   first; what a newly chosen Role may do is said under them before it is saved. */
+/* A Member's Role and removal (#1351): the Role select with Save and Remove, or the line that asks first. */
 .gw :is(.sov, .ag-page) .ta-change { display: grid; justify-items: start; gap: var(--s1); max-width: 100%; white-space: normal; }
 .gw :is(.sov, .ag-page) .ta-change:has(> .ta-confirm) { flex: 1 1 100%; }
-.gw :is(.sov, .ag-page) .ta-change .ta-role-d { margin: 0; max-width: 40ch; text-align: end; }
 @container (max-width: 559px) {
   .gw :is(.sov, .ag-page) .ta-agents { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s4); }
   .gw :is(.sov, .ag-page) .ta-agents > li { min-height: 44px; }
   .gw :is(.sov, .ag-page) .ta-table tbody .ta-body:not([hidden]) { padding-inline-start: 0; }
-  .gw :is(.sov, .ag-page) .ta-table .ta-change .ta-role-d { text-align: start; }
 }
 /* A control waiting for its save keeps the focus (whileSaving, #3485, #3518) and a disabled control's dimmed look, in every section. */
 .gw :is(.sov, .ag-page) [data-saving]:is(.switch, select, .link-btn, input) { opacity: .5; }

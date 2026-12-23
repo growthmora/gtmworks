@@ -110,7 +110,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  // (`unsureSaid`: it is not sure the Agents answer) is not said again; each row keeps its own for a screen reader.
  const rows=entries.map(entry=>{ const windows=usageOf(entry,entries,usage); return {entry,windows,older:entry.on&&!!entry.stateOlder,state:accountState(t,entry,limits,answeredAt,windows)}; });
  const shared=rows.length>0&&rows.every(row=>!row.older&&row.state.text===rows[0].state.text);
- const said=shared&&unsureSaid&&rows.every(row=>row.entry.on&&row.entry.out===null);
+ const said=shared&&unsureSaid&&rows.every(({entry})=>entry.on&&entry.out===null&&!entry.dead&&!partial(entry.state));
  const once=shared&&rows.length>1&&!said;
  return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span>{' '}<span className="pv-count">{entries.length}{once&&<> · <span className={`pv-dot${rows[0].state.dot?` pv-dot--${rows[0].state.dot}`:''}`} aria-hidden="true"/><span id="pv-shared">{rows[0].state.text}</span></>}</span></h4>
   <ul className="panel-card pv-list" aria-labelledby="md-h-pv">
@@ -145,7 +145,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
 // One account's row, inline: its facts, its switch and place, its name, its sign-in or key, its models and Remove.
 function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limits,usage,usageReadAt,refreshingUsage,onRefreshUsage,keyed,stops,models}:{company:string,companyName:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate,
  agents:AnsweringAgent[],limits:Record<string,string>|null,usage:UsageState|undefined,usageReadAt:number,refreshingUsage:boolean,onRefreshUsage?:()=>void,keyed:boolean,stops:()=>{id:string,name:string}[]|null,models:ProviderModelsData[string]|null}) {
- const {t}=useI18n(); 
+ const {t}=useI18n();
  const back=entry.out?limits?.[entry.provider]:undefined;
  // The Agents whose own model runs on this account now: those on its provider, given only to the account the Engine reaches
  // it through first (two ChatGPT accounts never both list one Agent).
@@ -489,14 +489,15 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,dead
  const connect=owner&&(row||state==='notConnected'||partial(state)||again);
  const command=`gtmworks sign-in claude --company ${quoted(companyName)}`;
  const startLabel=again?t('providersSignInAgainLabel',name):t(another?'providersConnectAnotherLabel':'signInConnectLabel',name);
+ // A connected account is under "Connected accounts" (#4465): its Status is drawn only when it is anything else.
+ const status=row||dead||state!=='connected';
  return <>
-  <div className="panel-row">{row&&<AppTile app={tileOf({kind:'subscription',provider,name})} label={name}/>}
-   {/* A connected account is under "Connected accounts" (#4465): its Status is drawn only when it is anything else. */}
-   {(row||dead||state!=='connected')&&<span className="panel-row__text"><span className={row?'panel-row__t':'panel-row__d'}>{row?<bdi>{name}</bdi>:t('providersStatus')}</span>
+  {(status||connect&&!started)&&<div className="panel-row">{row&&<AppTile app={tileOf({kind:'subscription',provider,name})} label={name}/>}
+   {status&&<span className="panel-row__text"><span className={row?'panel-row__t':'panel-row__d'}>{row?<bdi>{name}</bdi>:t('providersStatus')}</span>
     <span className={row?'panel-row__d':'panel-row__t'} id={`${row?'add-':''}sub-${account?`${provider}-${account}`:provider}-state`}>{t(dead?'providersSignedOut':stateText[state])}</span></span>}
    {connect&&provider==='openai-codex'&&!started&&<button type="button" className={`btn ${again?'btn--secondary':'btn--primary'} btn--sm`} disabled={pending} aria-label={startLabel} onClick={()=>act('start')}>{t(again?'providersSignInAgain':another?'providersConnectAnother':'signInConnect')}</button>}
    {again&&provider==='anthropic'&&<button type="button" className="btn btn--secondary btn--sm" aria-expanded={command_} aria-label={startLabel} onClick={()=>setCommand(!command_)}>{t('providersSignInAgain')}</button>}
-  </div>
+  </div>}
   {owner&&started&&<div className="sub-step" role="group" aria-label={startLabel}>
    <p><a className="link-btn" href={started.link} target="_blank" rel="noopener noreferrer">{t('signInOpenLink')}</a> {t('signInEnterCode')}</p>
    <code className="sub-code" dir="ltr" translate="no">{started.code}</code>
@@ -542,12 +543,12 @@ function KeyActions({company,owner,row,rowed=false,out=false,startOpen=false}:{c
  };
  const id=`mdl-key-${row.provider}`;
  return <>
-  <div className="panel-row">{rowed&&<AppTile app={tileOf({kind:'key',provider:row.provider,name:row.label})} label={row.label}/>}
+  {(rowed||!row.set||out||owner)&&<div className="panel-row">{rowed&&<AppTile app={tileOf({kind:'key',provider:row.provider,name:row.label})} label={row.label}/>}
    {(rowed||!row.set||out)&&<span className="panel-row__text"><span className={rowed?'panel-row__t':'panel-row__d'}>{rowed?<bdi>{row.label}</bdi>:t('providersStatus')}</span>
     <span className={rowed?'panel-row__d':'panel-row__t'} id={`${id}-state`}>{t(row.set?out?'providersKeyOut':'settingsModelsKeySet':'settingsModelsKeyUnset')}</span></span>}
    {owner&&<button type="button" className={row.set?'btn btn--secondary btn--sm':'link-btn'} aria-expanded={open} aria-controls={`${id}-form`} aria-label={row.set?t('providersChangeKeyLabel',row.label):undefined}
     onClick={()=>{ setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'providersChangeKey':'settingsModelsKeyGive')}</button>}
-  </div>
+  </div>}
   {owner&&open&&<div className="sub-step" id={`${id}-form`}>
    <label className="set-label" htmlFor={`${id}-value`}>{t('settingsModelsKeyValue')}</label>
    <input className="set-input" id={`${id}-value`} type="password" dir="ltr" autoComplete="new-password" spellCheck={false} value={value} disabled={busy} autoFocus={startOpen}
