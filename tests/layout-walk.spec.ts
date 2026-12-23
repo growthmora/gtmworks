@@ -88,7 +88,9 @@ test.beforeAll(async({},testInfo)=>{
  // Your cards, an entry in Your activity and unread notifications on the bell. The card walks before them used to leave
  // these behind, and a retry, which starts from the seed, walked the pages empty.
  await query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values('${company}','${planBoard}','${card}','${omar}','${omar}') on conflict do nothing;
-  insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,kind,after) values('${company}','${planBoard}','71000000-0000-4000-8000-000000003702','${card}','${omar}','card.created','{"name":"Brief the next reel"}');
+  insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,kind,after) values
+   ('${company}','${planBoard}','71000000-0000-4000-8000-000000003702','${card}','${omar}','card.created','{"name":"Brief the next reel"}'),
+   ('${company}','${planBoard}','71000000-0000-4000-8000-000000003703','72000000-0000-4000-8000-000000003703','${omar}','card.created','{"name":"Design the carousel"}');
   insert into plan_board.notifications(company_id,person_id,board_id,card_id,actor_id,kind) select '${company}','${omar}','${planBoard}','${card}',actor,'addedToCard'
    from unnest(array['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003']::uuid[]) actor`);
  lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
@@ -528,7 +530,7 @@ for(const [role,email] of roles) for(const size of sizes){
     const inner=page.frameLocator('iframe[name="gw-plan"]');
     if(['','home','templates','cards','activity','export'].includes(path)) await expect(page.locator('.top-bell .bell-count')).toBeVisible();
     if(path==='cards') await expect(inner.locator('.my-card-name',{hasText:'Brief the next reel'})).toBeVisible();
-    if(path==='activity') await expect(inner.locator('#my-activity a',{hasText:'Walked board'})).toBeVisible();
+    if(path==='activity') await expect(inner.locator('#my-activity a',{hasText:'Walked board'}).first()).toBeVisible();
    }
    await walk(`/${path}`);
   }
