@@ -12,7 +12,7 @@ Cost runs as the request ordered it: work lost, then something untrue, then a pe
 | 2 | **A message on its way was lost when the page closed**, its files too: in no chat, in no box, nothing said. | Fixed, #4229 |
 | 3 | **The first message of a new chat was lost** by a press on anything in the sidebar, a reload or a closed tab. It was the only box that kept nothing. | Fixed, #4319 |
 | 4 | **An Agent's instructions were written over** when a second Administrator, or a second tab, saved from a page opened earlier. The first one's text was gone, with no copy. Its About was the same. | Fixed, #4315 |
-| 5 | **An Agent's unsaved instructions were lost** when the tab was closed or reloaded: every link on the page asked first, the browser's own ways out did not. | Fix in review, #4339 |
+| 5 | **An Agent's unsaved instructions were lost** when the tab was closed or reloaded: every link on the page asked first, the browser's own ways out did not. | Fixed, #4339 |
 | 6 | **A new webhook replaced a live one** of the same name: the form using it stopped working, and nobody was told. | Fixed, #4244 |
 | 7 | **A command an Agent must never run was dropped** when a second Administrator, or a second tab, saved the list. The same for the sites it never opens. | Fixed, #4314 |
 | 8 | **Stop did nothing before a reply had begun.** The Agent went on to do the whole job, tools included. Archiving a chat and stopping an Agent had the same hole. | Fixed, #4211 |
@@ -20,7 +20,7 @@ Cost runs as the request ordered it: work lost, then something untrue, then a pe
 | 10 | **A reply waiting for a limit's reset was thrown away** by a later message the Engine refused. A deleted chat's reply was still sent at the reset. | Fixed, #4234 |
 | 11 | **A queued message was stuck** after the network dropped as the reply before it ended: "1 queued" until a reload. | Fixed, #4212 |
 | 12 | **"The message was not sent" when it was**, in a Team chat, while everyone could see it. A Team chat that could no longer be read said the Agent was writing for as long as the page stayed open. | Fixed, #4230 |
-| 13 | **"Could not send the message" while the Agent was answering it**, in a private chat and a new one. | Fix in review, #4330 |
+| 13 | **"Could not send the message" while the Agent was answering it**, in a private chat and a new one. | Fixed, #4330 |
 | 14 | **An Agent's save that failed part way said nothing was saved.** Some of it was, and Cancel then showed text the Agent no longer had. Cancel also worked while Save was on its way. | Fixed, #4255 |
 | 15 | **Delete, archive, restore and rename said nothing changed when it had**, and Delete pressed again was refused for good. One failed read emptied All conversations with nothing to press. A command in an archived chat left it archived. | Fixed, #4254 |
 | 16 | **A page left open after signing out said nothing**, and a message sent from it answered "Conversation or agent not found". Any single failed read of a person's Role told them their Role could not write, and stopped a Team chat following its Agent until a reload. | Fixed, #4316 |
