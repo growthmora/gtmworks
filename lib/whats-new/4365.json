@@ -1,0 +1,5 @@
+{
+ "issue": 4365,
+ "date": "2026-12-23",
+ "en": { "title": "A routine's times are its agent's own", "body": "A routine an agent made in a chat shows its next and last runs in the agent's time zone, where it showed them in UTC before." }
+}
