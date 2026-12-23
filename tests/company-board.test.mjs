@@ -363,3 +363,25 @@ test('each Task carries what the Engine\'s own face shows: priority, progress, l
   for(const secret of [fake.settings.key,companyProfile,profileOf(ads),fake.address,fake.managementAddress]) assert.ok(!sent.includes(secret),secret);
  } finally { await fake.close(); }
 });
+
+// #4249: the database answers a thousand rows at most, and a Company makes more Tasks than that in a year, its archived ones
+// counted: the rows past the first thousand are read too, so a new Task with no Agent is on a Manager's board and says who made it.
+test('a Task with no Agent made after a thousand others is on the board of a Member who is no Owner (#4249)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const late=fake.settings.kanban.task({title:'Ideas for spring',status:'todo'}).id;
+  const rows=[...Array.from({length:2300},(_,n)=>({task_id:`t_${n.toString(16).padStart(8,'0')}`,made_by:omar})),{task_id:late,made_by:sara}];
+  const session=reader(agents);
+  const capped={...session,from:table=>{
+   if(table!=='kanban_cards') return session.from(table);
+   let first=0,last=999,held=rows;
+   const read={select:()=>read,eq:()=>read,order:key=>{ held=[...held].sort((one,two)=>one[key]<two[key]?-1:1); return read; },
+    range:(from,to)=>{ first=from; last=Math.min(to,from+999); return read; },
+    then:(done,failed)=>Promise.resolve({data:held.slice(first,last+1),error:null}).then(done,failed)};
+   return read;
+  }};
+  const read=await readCompanyBoard(capped,{company,me:sara});
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.cards.map(card=>card.id),[late]);
+ } finally { await fake.close(); }
+});
