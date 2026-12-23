@@ -1,6 +1,6 @@
 {
   "consentTitle": "Connect {0}",
-  "consentBody": "{0} will act as you, {1}, with your Role in every Company.",
+  "consentBody": "{0} will act as you, {1}, with your Role in every Company you belong to.",
   "consentSendsBackTo": "Approving sends you back to {0}.",
   "consentClientSite": "Website: {0}",
   "consentNoRoles": "You’re in no Company yet, so it sees nothing until you join one.",

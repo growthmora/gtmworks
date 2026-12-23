@@ -152,7 +152,7 @@ test('a Manager gets no password link for an Administrator, and a refusal says w
  expect(document.querySelector('[aria-label="Make a password link for Omar"]')).toBeNull();
  expect(document.querySelector('[aria-label="Make a password link for Mona"]')).toBeNull();
  await screen.getByRole('button', { name: 'Make a password link for Nour' }).click();
- await expect.element(screen.getByRole('row').filter({ hasText: 'Nour' }).getByRole('alert')).toHaveTextContent('This link opens every Company they’re in. It takes an Administrator of each one, or a Manager where they aren’t an Administrator.');
+ await expect.element(screen.getByRole('row').filter({ hasText: 'Nour' }).getByRole('alert')).toHaveTextContent('You can’t make this link: it opens every Company they’re in, so it takes an Administrator of each one, or a Manager where they aren’t an Administrator.');
  expect(document.querySelector('#pwl-link')).toBeNull();
 });
 

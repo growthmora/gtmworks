@@ -183,13 +183,13 @@ test('an existing Member who opens a link keeps their Role and Agents, and the l
   await person.getByLabel('Password',{exact:true}).fill(seededPassword);
   await person.getByRole('button',{name:'Sign in and join'}).click();
   await expect(person).toHaveURL(/\/join#code=/);
-  await expect(person.getByText('You’re already a Member. Your Role and Agents stay as they are.')).toBeVisible();
+  await expect(person.getByText('You’re already a Member of this Company. Your Role and Agents stay as they are.')).toBeVisible();
   expect((await laneRowsAsync(`select role from public.members where company_id='${company}' and person_id='${manager}'`))).toEqual([{role:'manager'}]);
   expect((await laneRowsAsync(`select agent_id from public.member_agent_access where company_id='${company}' and person_id='${manager}'`))).toEqual([{agent_id:ads}]);
   expect((await laneRowsAsync(`select used_at is null unused from public.company_links where secret_hash='${hash(secret)}'`))).toEqual([{unused:true}]);
   // Signed in now, opening the same link says so at once and still spends nothing.
   await person.goto(`/join#code=${secret}`);
-  await expect(person.getByText('You’re already a Member. Your Role and Agents stay as they are.')).toBeVisible();
+  await expect(person.getByText('You’re already a Member of this Company. Your Role and Agents stay as they are.')).toBeVisible();
   await expect(person.getByLabel('Your name')).toHaveCount(0);
   expect((await laneRowsAsync(`select used_at is null unused from public.company_links where secret_hash='${hash(secret)}'`))).toEqual([{unused:true}]);
  } finally { await fresh.close(); }

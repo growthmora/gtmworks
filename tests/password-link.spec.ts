@@ -44,7 +44,7 @@ test('Forgot password sends no email and says whom to ask',async({page})=>{
  await page.goto('/sign-in');
  await page.getByRole('link',{name:'Forgot password?'}).click();
  await expect(page).toHaveURL(/\/forgot-password$/);
- await expect(page.getByRole('status').filter({hasText:'Ask an'})).toHaveText('Ask an Administrator or Manager of your Company for a password link (Settings › Members). gtmworks sends no email.');
+ await expect(page.getByRole('status').filter({hasText:'Ask an'})).toHaveText('Ask an Administrator or Manager of your Company for a password link: they make it in Settings › Members. It works once, for 24 hours.');
  // Nothing to send: no email field and no button.
  await expect(page.getByLabel('Email')).toHaveCount(0);
  await expect(page.getByRole('button')).toHaveCount(0);
@@ -69,7 +69,7 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  // One password opens every Company of a Member: the RS Learning Manager is refused one for a Contributor who is also
  // in Aleem, where the Manager is no Member.
  await dialog.getByRole('button',{name:'Make a password link for عضو'}).click();
- await expect(dialog.getByRole('row').filter({hasText:'عضو'}).getByRole('alert')).toHaveText('This link opens every Company they’re in. It takes an Administrator of each one, or a Manager where they aren’t an Administrator.');
+ await expect(dialog.getByRole('row').filter({hasText:'عضو'}).getByRole('alert')).toHaveText('You can’t make this link: it opens every Company they’re in, so it takes an Administrator of each one, or a Manager where they aren’t an Administrator.');
  await dialog.getByRole('button',{name:'Make a password link for مشاهد'}).click();
  const field=dialog.getByRole('textbox',{name:'Password link for مشاهد'});
  await expect(field).toHaveValue(/\/password#code=[a-f0-9]{64}$/);

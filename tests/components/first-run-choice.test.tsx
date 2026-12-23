@@ -51,7 +51,7 @@ test('"With a team" and Continue open step two with the focus in the first name 
  expect(fields()).toHaveLength(1);
  await expect.poll(() => document.activeElement).toBe(fields()[0]);
  expect(roles()[0].value).toBe('contributor');
- expect(screen.getByText('Each person gets an invite link. Managers write and approve, Contributors write, Viewers only read.').element()).toBeVisible();
+ expect(screen.getByText('Managers choose each Member’s Agents, write and approve. Contributors write with the Agents chosen for them. Viewers only read.').element()).toBeVisible();
  // No name, no link to make: Skip is the way on.
  expect(screen.getByRole('button', { name: 'Make invite links' }).element()).toBeDisabled();
  expect(screen.getByRole('button', { name: 'Skip' }).element()).toBeEnabled();

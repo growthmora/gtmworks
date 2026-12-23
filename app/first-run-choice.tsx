@@ -130,11 +130,10 @@ export default function FirstRunChoice({slug,company,person,personName,lead,bran
      <h1 className="fr__title" id="fr-title">{t('firstRunLinksTitle')}</h1>
      <p className="fr__sub" id="fr-links-d">{t('firstRunLinksSub')}</p>
     </div>
-    <div className="fr-rows" role="group" aria-labelledby="fr-title">{links.map((link,index)=><div key={`${link.label}-${index}`}>
-     <div className="set-field"><span className="set-label"><bdi>{link.label}</bdi></span>
+    <div className="fr-rows" role="group" aria-labelledby="fr-title">{links.map((link,index)=><div className="set-field" key={`${link.label}-${index}`}><span className="set-label"><bdi>{link.label}</bdi></span>
       <div className="fr-link"><input aria-label={t('inviteLinkFor',link.label)} className="set-input" id={`fr-link-${index}`} type="text" dir="ltr" readOnly value={link.link} aria-describedby="fr-links-d" onFocus={event=>event.currentTarget.select()}/>
        <button type="button" className="btn btn--secondary" onClick={()=>void copy(index,link.link,link.label)}><SettingsIcon name="copy"/><span aria-live="polite">{copied===index?t('settingsBackupCopied'):t('inviteLinkCopy')}</span></button></div>
-     </div></div>)}</div>
+    </div>)}</div>
     {result?.error&&<p className="fr__error" role="alert">{t(result.error)}</p>}
     <div className="fr__actions">{opened
      ?<button type="button" className="btn btn--primary" id="fr-open-done" onClick={()=>setAcknowledged(true)}>{t('teamDone')}</button>

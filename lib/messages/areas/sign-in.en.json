@@ -30,7 +30,7 @@
   "joinInvitedBy": "{0} invited you.",
   "joinAgents": "Agents you’ll see: {0}.",
   "joinAndSignIn": "Join and sign in",
-  "forgotPasswordAsk": "Ask an Administrator or Manager of your Company for a password link (Settings › Members). gtmworks sends no email.",
+  "forgotPasswordAsk": "Ask an Administrator or Manager of your Company for a password link: they make it in Settings › Members. It works once, for 24 hours.",
   "joinCompanyAsGuest": "You’re joining {0} as a Guest: you’ll see only the Plan boards you’re invited to.",
   "removedFromCompany": "You were removed from {0}.",
   "removedFromCompanyHint": "An Administrator can add you back.",

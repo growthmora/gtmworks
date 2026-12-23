@@ -115,8 +115,8 @@ function CancelInviteLink({link,label,cancelLink}:{link:string,label:string,canc
 // Who made every one of these links, when one Person did: said once above the list, and on each row only when they differ.
 const makerOf=(links:TeamLink[])=>links.length>0&&links.every(link=>link.made_by_name===links[0].made_by_name)?links[0].made_by_name:null;
 
-// The heading over the rows of the Team table that are no Members: what they are, said once.
-const GroupRow=({cols,children}:{cols:number,children:ReactNode})=><tr className="ta-group"><th scope="row" colSpan={cols}>{children}</th></tr>;
+// The rows of the Team table that are no Members, in a row group of their own under what they are, said once.
+const Group=({cols,heading,children}:{cols:number,heading:ReactNode,children:ReactNode})=><tbody><tr className="ta-group"><th scope="rowgroup" colSpan={cols}>{heading}</th></tr>{children}</tbody>;
 
 // A pending Invite link (#951) in the Team table: its label, the Role it gives, who made it and when it ends, with the
 // Administrator's Cancel. A used link leaves this list (the Person shows as a Member), and a cancelled or ended one stops
@@ -192,14 +192,13 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
     // they see is drawn as words, as an Administrator's row is.
     :member.person_id===userId&&!owner?others.map(agent=><td key={agent.id}><AgentName agent={agent}/><span className="ta-all">{t(allowed.has(`${member.person_id}:${agent.id}`)?'settingsAgentShownHere':'settingsAgentHiddenHere')}</span></td>)
     :others.map(agent=><td key={agent.id}><AgentName agent={agent}/><AgentSwitch company={company} target={member.person_id} agent={agent.id} agentName={agent.name} personName={name} on={allowed.has(`${member.person_id}:${agent.id}`)} label={`${member.people?.name||t('member')} · ${agent.name}`} save={save}/></td>)}
-  </tr>;})}
+  </tr>;})}</tbody>
   {/* An email invitation from before Invite links (#953), ended by the migration: its name, Role and why it is done. */}
-  {!narrowed&&ended.length>0&&<GroupRow cols={agents.length+1}>{t('settingsInviteEnded')}</GroupRow>}
-  {!narrowed&&ended.map(invitation=>{const name=inviteeName(invitation.email); return <tr key={invitation.id}><th scope="row" colSpan={agents.length+1}><span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(name)}</span><span className="od-field"><span className="ta-name"><bdi>{name}</bdi></span><span className="ta-role">{t(invitation.role)} · <bdi dir="ltr">{invitation.email}</bdi></span></span></span></th></tr>;})}
-   {/* An Invite link (#951) still waiting for its Person: its label, Role, maker, end, and Cancel. */}
-   {!narrowed&&owner&&cancelLink&&links.length>0&&<GroupRow cols={agents.length+1}>{t('inviteLinks')}{maker&&<> · {named(t,'inviteLinkMadeBy',maker)}</>}</GroupRow>}
-   {!narrowed&&owner&&cancelLink&&links.map(link=><InviteLinkRow key={link.id} link={link} oneMaker={maker!==null} cancelLink={cancelLink} cols={agents.length+1}/>)}
-  </tbody></table></div>
+  {!narrowed&&ended.length>0&&<Group cols={agents.length+1} heading={t('settingsInviteEnded')}>{ended.map(invitation=>{const name=inviteeName(invitation.email); return <tr key={invitation.id}><th scope="row" colSpan={agents.length+1}><span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(name)}</span><span className="od-field"><span className="ta-name"><bdi>{name}</bdi></span><span className="ta-role">{t(invitation.role)} · <bdi dir="ltr">{invitation.email}</bdi></span></span></span></th></tr>;})}</Group>}
+  {/* An Invite link (#951) still waiting for its Person: its label, Role, maker, end, and Cancel. */}
+  {!narrowed&&owner&&cancelLink&&links.length>0&&<Group cols={agents.length+1} heading={<>{t('inviteLinks')}{maker&&<> · {named(t,'inviteLinkMadeBy',maker)}</>}</>}>
+   {links.map(link=><InviteLinkRow key={link.id} link={link} oneMaker={maker!==null} cancelLink={cancelLink} cols={agents.length+1}/>)}</Group>}
+  </table></div>
  {none}
  {passwordLink&&<PasswordLinkMade key={passwordLink.link} made={passwordLink} close={()=>setPasswordLink(null)}/>}
  {/* An Invite link (#950): the Administrator's way in for a new Person, with the Agents they will see. */}

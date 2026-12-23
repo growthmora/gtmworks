@@ -104,7 +104,7 @@ test('one already a Member has their Company to open, and a way out for another 
  open({member:true});
  window.location.hash=`#code=${secret}`;
  const screen=await show();
- await expect.element(screen.getByRole('status')).toHaveTextContent('You’re already a Member. Your Role and Agents stay as they are.');
+ await expect.element(screen.getByRole('status')).toHaveTextContent('You’re already a Member of this Company. Your Role and Agents stay as they are.');
  await expect.element(screen.getByRole('link',{name:'Home'})).toHaveAttribute('href','/');
  await expect.element(screen.getByRole('button',{name:'Log out'})).toBeVisible();
 });
