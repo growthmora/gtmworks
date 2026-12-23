@@ -268,6 +268,14 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // The transcript follows the newest message, as an open Conversation does, and the line that says one was not answered.
  const unstored=sent.filter(one=>one.end).length;
  useEffect(()=>{ transcript.current?.scrollTo({top:transcript.current.scrollHeight}); },[record.messages.length,sent.length,unstored,failedTurn]);
+ // A reply's image comes in once the reply landed (#4445): a reader at the chat's end stays there as it grows.
+ useEffect(()=>{
+  const view=transcript.current; if(!view?.firstElementChild) return;
+  let height=view.scrollHeight;
+  const watch=new ResizeObserver(()=>{ if(view.scrollTop+view.clientHeight>=height-40) view.scrollTo({top:view.scrollHeight}); height=view.scrollHeight; });
+  watch.observe(view.firstElementChild);
+  return ()=>watch.disconnect();
+ },[lost]);
 
  // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a
  // poll meanwhile, waits until the Turn's end lets the live one go; so does the Turn's reply (#2731, ./team-turn-reply.ts).
