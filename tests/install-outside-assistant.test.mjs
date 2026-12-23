@@ -39,6 +39,9 @@ function install(fault='') {
   const base=fault==='blank issuer'?'':fault==='other issuer'?'http://localhost:9999':issuer;
   const metadata={issuer:base,authorization_endpoint:`${base}/oauth/authorize`,token_endpoint:`${base}/oauth/token`,
    registration_endpoint:`${base}/oauth/clients/register`,jwks_uri:`${base}/.well-known/jwks.json`,code_challenge_methods_supported:['S256','plain']};
+  // The gateway's own refusal of an assistant's token, a page, before Auth or Storage is asked.
+  const assistants=bearer==='assistant-token'||(bearer.split('.').length===3&&fault!=='ID token let through');
+  if(assistants&&(request.method==='PUT'&&url.pathname==='/auth/v1/user'||url.pathname.startsWith('/storage/v1/object/'))) return send(403,{'content-type':'text/html'},'<h1>403 Forbidden</h1>');
   if(url.pathname==='/mcp') {
    const challenge=error=>send(401,{'www-authenticate':`Bearer ${error}resource_metadata="${origin}/.well-known/oauth-protected-resource"`});
    if(!bearer) return challenge('');
@@ -110,7 +113,7 @@ async function check(server,env={}) {
 test('a client finds sign-in from /mcp alone, reaches consent, lists the Companies once approved, is told access_denied once denied and refused once revoked, and an earlier session still reads', async () => {
  const {status,output}=await check(await install(),{EARLIER_ACCESS_TOKEN:'earlier-token',EARLIER_REFRESH_TOKEN:'earlier-refresh'});
  assert.equal(status,0,output);
- for(const line of ['Discovery: /mcp names','Consent: registered, signed in, approved','OpenID: a client that asks for openid','Denial:','Revocation:','Ordinary sign-in:','Keys: a new session, the anon key and the service_role key','Earlier session:']) assert.ok(output.includes(line),`${line}\n${output}`);
+ for(const line of ['Discovery: /mcp names','Consent: registered, signed in, approved','OpenID: a client that asks for openid','Gateway: an assistant\'s access token and ID token are refused','Denial:','Revocation:','Ordinary sign-in:','Keys: a new session, the anon key and the service_role key','Earlier session:']) assert.ok(output.includes(line),`${line}\n${output}`);
  for(const secret of secrets) assert.ok(!output.includes(secret),`the output holds no ${secret}`);
 });
 
@@ -119,6 +122,7 @@ for(const [fault,said] of [['blank issuer','the issuer is the protected resource
  ['revoke kept','a revoked assistant is refused at /mcp'],
  ['shared secret only','the code of a client that asked for "openid email offline_access" is exchanged at the token endpoint (HTTP 500)'],
  ['no key published','by a key the key set publishes'],['another key','the ID token\'s signature verifies against the key set'],
+ ['ID token let through','the gateway refuses an assistant\'s ID token on a write to Auth (HTTP 403)'],
  ['secret refused','the anon key passes at the database\'s API (HTTP 401)']]) {
  test(`the check fails an install with ${fault}, and prints no secret as it fails`, async () => {
   const {status,output}=await check(await install(fault));

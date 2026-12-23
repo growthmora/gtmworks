@@ -7,7 +7,8 @@
 // request reaches gtmworks's sign-in and its real consent page, Approve gives a code whose token lists the person's
 // Companies through /mcp and renews, Deny gives a client access_denied and no code, and a revoked grant is refused at
 // /mcp and cannot renew. Approve is walked once with the scope `email`, as Hermes asks, and once with `openid email
-// offline_access`, as ChatGPT asks (#4456): that one is also given an ID token, which the published key set verifies.
+// offline_access`, as ChatGPT asks (#4456): that one is also given an ID token, which the published key set verifies, and
+// the gateway refuses both its tokens on writes to Auth and Storage.
 // An ordinary sign-in opens the Company; the install's anon and service_role keys pass at Auth, the database's API and
 // Storage; and a session made before the install was updated (EARLIER_ACCESS_TOKEN and EARLIER_REFRESH_TOKEN, when the
 // caller kept one) still reads at all three and renews.
@@ -203,6 +204,16 @@ assert.ok(said.iss===issuer&&said.aud===openIdClient.clientId&&said.sub===person
 const byIdToken=await mcp(openIdClient.idToken,4,'tools/call',{name:'list_companies',arguments:{}});
 assert.equal(byIdToken.status,401,`an ID token is no access token: /mcp refuses it (HTTP ${byIdToken.status})`);
 console.log('OpenID: a client that asks for openid is given an ID token the key set verifies, lists the Companies and renews');
+// Auth and Storage would take both tokens' signature, so the gateway refuses them there for anything but the connection's
+// reads (scripts/install-nginx.conf). Its refusal is a page; Auth's and Storage's own are JSON, and prove nothing here.
+for(const [kind,bearer] of [['access token',openIdClient.accessToken],['ID token',openIdClient.idToken]]) {
+ for(const [method,path,where] of [['PUT','/auth/v1/user','Auth'],['POST','/storage/v1/object/no-such-bucket/check','Storage']]) {
+  const answer=await fetch(`${origin}${path}`,{method,headers:{apikey:anon,authorization:`Bearer ${bearer}`,'content-type':'application/json'},body:'{}'});
+  await answer.arrayBuffer();
+  assert.ok(answer.status===403&&/^text\/html/.test(answer.headers.get('content-type')||''),`the gateway refuses an assistant's ${kind} on a write to ${where} (HTTP ${answer.status})`);
+ }
+}
+console.log('Gateway: an assistant\'s access token and ID token are refused on writes to Auth and Storage');
 
 const denied=await register('Denied Assistant');
 const deniedState=randomBytes(8).toString('hex');

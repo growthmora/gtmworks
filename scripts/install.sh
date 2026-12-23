@@ -3042,10 +3042,10 @@ fi
 engine_files=
 # The per-profile copies the update took out are no longer needed: a rollback cannot follow this point.
 drop_stashed_profile_plugins || echo 'The old per-profile plugin copies could not all be removed: remove .gtmworks-plugin under each profile.' >&2
-# The database's API and Storage are given the install's keys before Auth signs with them (#4456), so no one's new token is
-# refused while this run replaces the containers. A source update recreates neither below.
-if [ "$operation" = update ]; then compose up -d --no-deps --wait --wait-timeout 300 rest storage; fi
 if [ "$operation" = update ] && [ -z "$release_image" ]; then
+  # The database's API and Storage are given the install's keys before Auth signs with them (#4456), so no one's new token
+  # is refused in between. A release's one `up` below recreates all three together.
+  compose up -d --no-deps --wait --wait-timeout 300 rest storage
   # auth is recreated when its settings changed (password rules, session length) and must be healthy.
   compose up -d --no-deps --wait --wait-timeout 300 auth web worker
 else
