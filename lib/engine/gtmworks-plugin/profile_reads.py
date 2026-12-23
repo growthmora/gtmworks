@@ -87,7 +87,7 @@ ALLOWED = re.compile(
     rf"config(?:/schema)?(?:\?{_PROFILE}(?:&include_defaults=false)?)?"
     r"|config/defaults"
     rf"|env(?:\?{_PROFILE})?"
-    rf"|model/options(?:\?{_PROFILE})?"
+    rf"|model/(?:options|moa)(?:\?{_PROFILE})?"
     rf"|tools/toolsets/(?:image_gen|video_gen|web)/config(?:\?{_PROFILE})?"
     rf"|providers/oauth(?:\?{_PROFILE})?"
     rf"|credentials/pool(?:\?{_PROFILE})?"
@@ -243,16 +243,20 @@ def check(paths) -> list[str]:
     return list(seen)
 
 
-async def stream(paths, call: Call, *, limit: int = LIMIT, seconds: float = SECONDS,
-                 patience: float = PATIENCE) -> AsyncIterator[dict]:
+async def stream(paths, call: Call, *, limit: int = LIMIT, seconds: float = SECONDS, patience: float = PATIENCE,
+                 ready: "Callable[[str], tuple[int, object] | None] | None" = None) -> AsyncIterator[dict]:
     """Every path answered as {path, status, body}, each as soon as it is, in the order they land. A route that fails or runs
-    out of time is a 502 or a 504 for its own path alone. A caller that stops listening ends the routes still waiting."""
+    out of time is a 502 or a 504 for its own path alone. A caller that stops listening ends the routes still waiting. A path
+    `ready` has the answer of is given at once and holds no place: only work takes a turn."""
     asked = check(paths)
     turns = _gate(limit)
     batch = object()
     loop = asyncio.get_running_loop()
 
     async def one(path: str) -> dict:
+        given = ready(path) if ready else None
+        if given:
+            return {"path": path, "status": given[0], "body": given[1]}
         if turns.held(path):
             return {"path": path, "status": 504, "body": None}
         route = _Route(path)
@@ -316,37 +320,66 @@ def line(answer: dict) -> str:
 
 
 class Unchanged:
-    """The usage answers of profiles whose store has not been written since. The Engine counts a period's tools and Skills by
-    reading every message of it again (a profile of 900 sessions took 300 ms of the dashboard's one process), and most Agents
-    of a Company are idle between two looks at Usage. `stamp` gives a store's own mark, its files' times and sizes, read
-    before the count, so a write during one is never missed; it answers None when there is none, and nothing is then held.
-    An answer is held MINUTES at most, since a period's start moves on, and only a good one is."""
+    """The answers of some routes, held while nothing they are made from was written since. `stamp` gives a profile's own mark
+    for a route, its files' times and sizes, read before it, so a write during one is never missed; it answers None when there is
+    none, and nothing is then held. An answer is held MINUTES at most, and only a good one is; the `most` last ones are.
 
-    KINDS = ("/api/analytics/usage", "/api/plugins/gtmworks/usage-sessions", "/api/plugins/gtmworks/usage-outcomes")
+    USAGE: the Engine counts a period's tools and Skills by reading every message of it again (a profile of 900 sessions took
+    300 ms of the dashboard's one process), and most Agents of a Company are idle between two looks at Usage. Its mark is the
+    profile's store; a period's start moves on, which MINUTES follows.
+
+    SETTINGS: a profile's settings, its table of variables and what each of its tools can use, 6 to 47 ms each of that same
+    process and worked out from its few settings files alone (settings_files.py), which change when a person or an Agent
+    changes a setting: a Settings page asked over a hundred of them again at every open (#4510). A model list, a sign-in's
+    state and a key's mark are not here: they change with the clock and with what a provider answers, not with a file."""
+
+    USAGE = ("/api/analytics/usage", "/api/plugins/gtmworks/usage-sessions", "/api/plugins/gtmworks/usage-outcomes")
+    SETTINGS = ("/api/config", "/api/env", "/api/model/moa", "/api/tools/toolsets/image_gen/config",
+                "/api/tools/toolsets/video_gen/config", "/api/tools/toolsets/web/config")
     MINUTES = 10
-    MOST = 120
 
-    def __init__(self, stamp: Callable[[str], object], now: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, kinds: tuple, stamp: Callable[[str, str], object], now: Callable[[], float] = time.monotonic, most: int = 120) -> None:
+        self.kinds = kinds
         self.stamp = stamp
         self.now = now
+        self.most = most
         self.held: "dict[str, tuple[object, float, tuple[int, object]]]" = {}
 
-    async def answer(self, path: str, call: Call) -> tuple[int, object]:
-        if urlsplit(path).path not in self.KINDS:
-            return await call(path)
-        try:
-            mark = await asyncio.to_thread(self.stamp, parse_qs(urlsplit(path).query)["profile"][0])
-        except Exception:  # noqa: BLE001 - a profile the Engine does not hold: the route itself says so
-            mark = None
+    def _profile(self, path: str) -> "str | None":
+        asked = urlsplit(path)
+        return parse_qs(asked.query).get("profile", [None])[0] if asked.path in self.kinds else None
+
+    def _given(self, path: str, mark: object) -> "tuple[int, object] | None":
         had = self.held.pop(path, None)
         if had and mark is not None and had[0] == mark and self.now() - had[1] < self.MINUTES * 60:
             self.held[path] = had
             return had[2]
+        return None
+
+    def ready(self, path: str) -> "tuple[int, object] | None":
+        """The answer held for this path, or None: for a mark cheap enough to take on the event loop."""
+        profile = self._profile(path)
+        try:
+            return self._given(path, self.stamp(profile, urlsplit(path).path)) if profile and path in self.held else None
+        except Exception:  # noqa: BLE001 - a profile the Engine does not hold: the route itself says so
+            return None
+
+    async def answer(self, path: str, call: Call) -> tuple[int, object]:
+        profile = self._profile(path)
+        if not profile:
+            return await call(path)
+        try:
+            mark = await asyncio.to_thread(self.stamp, profile, urlsplit(path).path)
+        except Exception:  # noqa: BLE001 - a profile the Engine does not hold: the route itself says so
+            mark = None
+        given = self._given(path, mark)
+        if given:
+            return given
         counted_at = self.now()
         status, body = await call(path)
         if mark is not None and status == 200:
             self.held[path] = (mark, counted_at, (status, body))
-            while len(self.held) > self.MOST:
+            while len(self.held) > self.most:
                 del self.held[next(iter(self.held))]
         return status, body
 

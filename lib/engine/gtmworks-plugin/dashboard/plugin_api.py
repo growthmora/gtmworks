@@ -85,6 +85,7 @@ look_store = _beside("look_store")
 webhooks = _beside("webhooks")
 subscription_accounts = _beside("subscription_accounts")
 account_states = _beside("account_states")
+settings_files = _beside("settings_files")
 
 router = APIRouter()
 
@@ -593,6 +594,24 @@ async def session_words(asked: LastWords):
         raise HTTPException(status_code=422, detail=str(error)) from None
 
 
+# What each of these rows of a session's messages is now (#4477, session_reads.py rows_now): the message's own uid, and the row
+# that holds it once the Engine wrote the session's rows again. 404 for a session the store does not hold.
+@router.get("/session-rows")
+async def session_rows(profile: str = Query(min_length=1, max_length=64), session: str = Query(min_length=1, max_length=200),
+                       row: list[int] = Query(min_length=1, max_length=session_reads.MOST_ROWS)):
+    if not session_reads.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    try:
+        told = await asyncio.to_thread(engine_sessions._with_db, profile,
+                                       lambda db: session_reads.rows_now(db, session, row), read_only=True)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    if told is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"rows": told}
+
+
 # The profile's latest failed turn (#4041), read from its own store, for Settings › Usage's no-failed-run streak:
 # `{lastFailedAt}` is the epoch second of the Engine's newest failed-turn boundary not marked by a person's stop, or null.
 @router.get("/usage-outcomes")
@@ -676,7 +695,9 @@ def _store_mark(profile: str):
     return tuple(marks) if marks[0] else None
 
 
-unchanged = profile_reads.Unchanged(_store_mark)
+unchanged = profile_reads.Unchanged(profile_reads.Unchanged.USAGE, lambda profile, _route: _store_mark(profile))
+# A Company of 40 Agents, each with its seven settings reads, and as many again.
+settled = profile_reads.Unchanged(profile_reads.Unchanged.SETTINGS, settings_files.of, most=600)
 
 # What gtmworks reads of a listed session (lib/engine/sessions.mjs sessionOf).
 LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_at", "archived", "message_count", "input_tokens",
@@ -747,7 +768,7 @@ async def reads(request: Request, body: Reads):
         async def landing():
             async with client() as through:
                 call = calling(through)
-                async for answer in profile_reads.stream(asked, lambda path: unchanged.answer(path, call)):
+                async for answer in profile_reads.stream(asked, lambda path: unchanged.answer(path, lambda path: settled.answer(path, call)), ready=settled.ready):
                     yield profile_reads.line(answer)
         return StreamingResponse(landing(), media_type=LINES)
     async with client() as through:

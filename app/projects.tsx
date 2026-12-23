@@ -76,7 +76,7 @@ async function readProjects(company:string,person:string):Promise<Read|null> {
 // `on`: whether the reader's Role has projects at all. Off, it reads nothing and hands down no projects, but stays around
 // the page: a provider drawn for some Roles alone makes React throw the whole page away when an open page follows a
 // changed Role (#4402), with everything its parts remembered (#4468).
-export function ProjectsProvider({company,slug,person,on=true,children}:{company:string,slug:string,person:string,on?:boolean,children:ReactNode}) {
+export function ProjectsProvider({company,slug,person,on=true,chats,children}:{company:string,slug:string,person:string,on?:boolean,chats?:readonly {id:string}[]|null,children:ReactNode}) {
  const [read,setRead]=useState<Read|null>(null);
  const [store]=useState(()=>readStore<Read|null>(null)); const {subscribe,get}=store;
  const [missed]=useState(()=>readStore(false));
@@ -94,8 +94,10 @@ export function ProjectsProvider({company,slug,person,on=true,children}:{company
  },[company,person,store,missed]);
  const refresh=useCallback(async()=>{ await readInOrder(); },[readInOrder]);
  // Read once the tab shows, and again whenever the sidebar's poll brings a different list of Conversations: one just
- // started in a project joins it there. A tab in the background reads nothing until it shows (#1692).
- const polled=useSidebarChats(); const listed=polled?.map(chat=>chat.id).join(',');
+ // started in a project joins it there. A tab in the background reads nothing until it shows (#1692). `chats` are the
+ // Conversations the page was drawn with, before this read was asked: a first poll that tells the same ones asks nothing
+ // again, as it did on every page (the read asks each Agent's profile). Without them the first poll's list is the one held.
+ const polled=useSidebarChats(); const listed=(polled??chats)?.map(chat=>chat.id).join(',');
  useEffect(()=>{
   // `listed` is what this read follows: only its change matters.
   void listed;

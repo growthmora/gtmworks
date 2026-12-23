@@ -12,6 +12,7 @@
 // as closed. Upgrade if the Engine records each answer as it comes, or a turn grows past a page.
 import { askedChoices, askedText } from './engine/handle.mjs';
 import { askedOutcome } from './approval-asked.mjs';
+import { engineNote } from './engine-notes.mjs';
 
 export const questionTool='clarify';
 type SessionMessage={role?:unknown,content?:unknown,tool_calls?:unknown,tool_call_id?:unknown};
@@ -49,9 +50,9 @@ export function questionsAt(all:readonly SessionMessage[],index:number,newest:bo
  if(message?.role!=='assistant') return [];
  const calls=parsed(message.tool_calls);
  if(!Array.isArray(calls)) return [];
- // The session went on past this message: a person wrote again or the Agent said more.
+ // The session went on past this message: a person wrote again or the Agent said more. The Engine's own note is neither (#4477).
  const after=all.slice(index+1);
- const movedOn=!newest||after.some(each=>each?.role==='user'||each?.role==='assistant');
+ const movedOn=!newest||after.some(each=>each?.role==='user'&&!engineNote(each)||each?.role==='assistant');
  return calls.flatMap(each=>{
   const call=record(each); const fn=record(call?.function);
   if(fn?.name!==questionTool||typeof call?.id!=='string') return [];
