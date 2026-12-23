@@ -25,7 +25,9 @@ person stopped marked as theirs on the bare boundary the Engine closed it with (
 Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534,
 session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark, and that row's
 mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558); and, for one
-profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py). Only the hub check
+profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py); and, for one
+profile, its Routines that run only when something is new, with when each last looked, and the run history of one without
+the looks that woke nobody (#4204, look_store.py). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
@@ -71,6 +73,7 @@ stops = _beside("stops")
 session_reads = _beside("session_reads")
 usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
+look_store = _beside("look_store")
 
 router = APIRouter()
 
@@ -533,6 +536,28 @@ async def get_usage_outcomes(profile: str = Query(min_length=1, max_length=64)):
         raise HTTPException(status_code=422, detail="a profile is named")
     from hermes_cli.web_routers import sessions as engine_sessions
     return await asyncio.to_thread(engine_sessions._with_db, profile, usage_outcomes.read, read_only=True)
+
+
+# The profile's Routines that run only when something is new (#4204), as its rows show them: what each looks at, when it
+# last looked, how that ended and how many wake-ups it saved. The looks themselves are the gateway's (routine_looks.py).
+@router.get("/routine-looks")
+def routine_looks(profile: str = Query(min_length=1, max_length=64)):
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    with _config_profile_scope(profile):
+        return {"looks": look_store.listed()}
+
+
+# One such Routine's run history, as the Engine's own route answers it (GET /api/cron/jobs/<id>/runs), without the looks
+# that woke nobody: the Engine lists one row for every fire, so a Routine that looks every few minutes would show nothing
+# else.
+@router.get("/routine-runs/{job}")
+def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=20, ge=1, le=100)):
+    if not look_store.JOB.match(job):
+        raise HTTPException(status_code=422, detail="a Routine is named")
+    from hermes_cli.web_routers import cron, sessions as engine_sessions
+    rows = cron._list_cron_job_runs_sync(job, profile, 100)["runs"]
+    past = engine_sessions._with_db(profile, lambda db: db.list_cron_job_runs(job, limit=limit), read_only=True)
+    return {"runs": look_store.runs(rows, past, limit), "limit": limit}
 
 
 class Reads(BaseModel):

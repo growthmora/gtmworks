@@ -15,9 +15,8 @@ the profile that listed it, then through the others. The picked accounts and eac
 profile's plugin data, so no Company reads another's; gtmworks's database holds neither (ADR 0039). A read that ran out of
 time kept what it read, so trying again goes on from there.
 
-The Engine's allowlist (scripts/engine-managed.yml ``mcp_allowlist``) names servers, not tools, so the tools that may be
-called are READS below, checked before every call. What the app answers beside the figures, its ``next_actions`` included,
-is never read or followed.
+Every call goes through app_reads.py, which holds the tools that may be called. What the app answers beside the figures,
+its ``next_actions`` included, is never read or followed.
 
 It leans on private names of the Engine, which docs/engine-probes/app-read/run.sh runs again at each bump of the pin: the
 listener's ``_check_auth`` and ``gateway.run._profile_runtime_scope``.
@@ -38,12 +37,12 @@ from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
+from .app_reads import Refused, Unread, read_tool
+
 NAME = "gtmworks"
 APP = "meta-ads"
 ACCOUNTS_TOOL = "ads_get_ad_accounts"
 ENTITIES_TOOL = "ads_get_ad_entities"
-# Every tool this path may call, by app. A tool that writes or spends is never added here.
-READS = {APP: (ACCOUNTS_TOOL, ENTITIES_TOOL)}
 DAYS = (7, 30)
 # A reading is given again for this long before the app is asked again.
 KEPT_FOR = 15 * 60
@@ -61,36 +60,6 @@ AMOUNT = re.compile(r"^[0-9]{1,18}(\.[0-9]{1,6})?$")
 logger = logging.getLogger(__name__)
 _guard = threading.Lock()
 _locks: dict[str, threading.Lock] = {}
-
-
-class Unread(Exception):
-    """The app did not give the figure whole."""
-
-
-class Refused(Exception):
-    """A tool that is not in READS."""
-
-
-def read_tool(call, server: str, tool: str, arguments: dict) -> dict:
-    """One allowed read tool's answer as an object. `call(server, tool, arguments)` is the Engine's ``call_mcp``."""
-    if tool not in READS.get(server, ()):
-        raise Refused(f"{server}/{tool}")
-    try:
-        said = call(server, tool, arguments)
-    except Exception as error:
-        logger.warning("gtmworks: %s/%s could not be called: %s", server, tool, type(error).__name__)
-        raise Unread("call") from error
-    if not isinstance(said, dict) or said.get("ok") is not True or said.get("truncated"):
-        raise Unread("answer")
-    for body in (said.get("structuredContent"), said.get("result")):
-        if isinstance(body, str):
-            try:
-                body = json.loads(body)
-            except ValueError:
-                continue
-        if isinstance(body, dict):
-            return body
-    raise Unread("shape")
 
 
 def _conversation() -> str:

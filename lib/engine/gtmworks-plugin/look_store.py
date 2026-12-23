@@ -1,0 +1,104 @@
+"""What gtmworks's plugin keeps of a Routine that runs only when something is new (#4204), in its Agent's own profile
+(``plugin-data/gtmworks/data.db``, ADR 0039): what it looks at, what was seen, when it last looked and how many wake-ups
+that saved. Hermes keeps the Routine itself, whose ``script`` names the file `script_name` gives (routine_looks.py).
+
+Every function works on the profile whose scope is entered. The gateway writes (routine_looks.py) and the management
+listener reads (dashboard/plugin_api.py), so this module needs nothing of either.
+"""
+from __future__ import annotations
+
+import json
+import re
+import time
+
+NAME = "gtmworks"
+JOB = re.compile(r"^[0-9a-f]{6,64}$")
+FIELDS = ("job", "source", "look", "set_at", "seen", "pending", "pending_run", "looked_at", "outcome", "saved", "ran_at", "ran")
+
+
+def script_name(job: str) -> str:
+    """The one file of a profile's ``scripts/`` folder a Routine's look runs, named by the Routine."""
+    return f"gtmworks-look-{job}.py"
+
+
+def _db():
+    from plugins.plugin_storage import plugin_db
+    db = plugin_db(NAME)
+    # `pending` is what is seen once the Run `pending_run` starts; `ran` is the last Run that did.
+    db.execute("CREATE TABLE IF NOT EXISTS routine_looks (job TEXT PRIMARY KEY, source TEXT NOT NULL, look TEXT NOT NULL, "
+               "set_at REAL NOT NULL, seen TEXT NOT NULL, pending TEXT, pending_run TEXT, looked_at REAL, outcome TEXT, "
+               "saved INTEGER NOT NULL DEFAULT 0, ran_at REAL, ran TEXT)")
+    return db
+
+
+def _write(statement: str, values: tuple) -> int:
+    db = _db()
+    try:
+        with db:
+            return db.execute(statement, values).rowcount
+    finally:
+        db.close()
+
+
+def _read(where: str = "", values: tuple = ()) -> list[dict]:
+    db = _db()
+    try:
+        rows = [dict(zip(FIELDS, row)) for row in db.execute(f"SELECT {', '.join(FIELDS)} FROM routine_looks {where}", values)]
+    finally:
+        db.close()
+    return [{**row, **{name: json.loads(row[name]) if row[name] else None for name in ("look", "seen", "pending")}} for row in rows]
+
+
+def get(job: str) -> dict | None:
+    return next(iter(_read("WHERE job = ?", (job,))), None)
+
+
+def jobs() -> list[str]:
+    return [row["job"] for row in _read()]
+
+
+def keep(job: str, source: str, look: dict, seen: dict) -> None:
+    """A look turned on, or changed: it starts from `seen`, and what the one before it counted is gone with it."""
+    _write("INSERT OR REPLACE INTO routine_looks (job, source, look, set_at, seen) VALUES (?, ?, ?, ?, ?)",
+           (job, source, json.dumps(look, ensure_ascii=False), time.time(), json.dumps(seen)))
+
+
+def forget(job: str) -> None:
+    _write("DELETE FROM routine_looks WHERE job = ?", (job,))
+
+
+def looked(row: dict, outcome: str, pending: dict | None = None, run: str | None = None) -> None:
+    """One look's end: ``nothing`` (a wake-up saved), ``new``, ``failed`` or ``asked`` (nothing new, run by a person).
+    What it saw waits in `pending` until the Run `run` starts. A look changed meanwhile is not this one's."""
+    _write("UPDATE routine_looks SET looked_at = ?, outcome = ?, pending = ?, pending_run = ?, saved = saved + ? "
+           "WHERE job = ? AND set_at = ?",
+           (time.time(), outcome, json.dumps(pending) if pending else None, run, 1 if outcome == "nothing" else 0, row["job"], row["set_at"]))
+
+
+def began(job: str, run: str) -> bool:
+    """The Routine's Run started: what its look saw is seen from here on."""
+    return _write("UPDATE routine_looks SET seen = CASE WHEN pending IS NOT NULL AND pending_run = ? THEN pending ELSE seen END, "
+                  "pending = NULL, pending_run = NULL, ran_at = ?, ran = ? WHERE job = ? AND ran IS NOT ?",
+                  (run, time.time(), run, job, run)) > 0
+
+
+def listed() -> list[dict]:
+    """Each look as the Routine's row shows it."""
+    return [{"job": row["job"], "source": row["source"], "kind": row["look"]["kind"], "name": row["look"]["name"],
+             "filter": row["look"]["filter"], "where": row["look"]["where"], "looked_at": row["looked_at"],
+             "outcome": row["outcome"], "saved": row["saved"], "ran_at": row["ran_at"]} for row in _read("ORDER BY job")]
+
+
+def runs(rows: list[dict], sessions: list[dict], limit: int) -> list[dict]:
+    """A Routine's run history without the looks that woke nobody. Hermes lists one row for every fire of a job: for a
+    fire its script stopped, an empty session or, once that is gone, the fire's own note (``cron_output:``). `rows` is
+    that list, `sessions` the job's sessions alone, which reach further back than a list crowded by looks."""
+    def ran(row: dict) -> bool:
+        if str(row.get("id") or "").startswith("cron_output:"):
+            return str(row.get("title") or "").startswith(("FAILED ·", "CANCELLED ·", "MISSED ·"))
+        return bool(row.get("message_count")) or row.get("scheduler_owned") is True
+
+    kept = [row for row in rows if ran(row)]
+    known = {row.get("id") for row in rows}
+    kept += [{**row, "is_active": False, "scheduler_owned": False} for row in sessions if row.get("id") not in known and row.get("message_count")]
+    return sorted(kept, key=lambda row: float(row.get("started_at") or 0), reverse=True)[:limit]

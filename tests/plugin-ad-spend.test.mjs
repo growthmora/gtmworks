@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 // call is docs/engine-probes/app-read.md.
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
 const script=String.raw`
-import contextlib, datetime, importlib.util, json, os, pathlib, sqlite3, sys, threading, types
+import contextlib, datetime, importlib, json, os, pathlib, sqlite3, sys, threading, types
 
 root = pathlib.Path(sys.argv[2])
 home = {'value': None}
@@ -24,9 +24,9 @@ def plugin_db(name):
 storage.plugin_db = plugin_db
 sys.modules['plugins'] = types.ModuleType('plugins')
 sys.modules['plugins.plugin_storage'] = storage
-spec = importlib.util.spec_from_file_location('ad_spend', pathlib.Path(sys.argv[1]) / 'ad_spend.py')
-ads = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ads)
+package = types.ModuleType('gtmworks_plugin'); package.__path__ = [sys.argv[1]]
+sys.modules['gtmworks_plugin'] = package
+ads = importlib.import_module('gtmworks_plugin.ad_spend')
 
 @contextlib.contextmanager
 def scope(profile):

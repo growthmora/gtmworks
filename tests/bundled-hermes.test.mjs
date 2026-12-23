@@ -139,8 +139,8 @@ test('an Engine publishes no host port, joins its install network and its work n
   // #1492: every Agent hears of a person's reaction at the start of its next Turn (docs/engine-probes/message-reactions.md).
   display:{message_reactions:true},
   agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
-  // #4198: the one App the plugin itself may call, for the Numbers page's ad spend.
-  plugins:{enabled:['gtmworks'],disabled:[],entries:{gtmworks:{mcp_allowlist:['meta-ads']}}}});
+  // The Apps the plugin itself may call: the Numbers page's ad spend (#4198) and a Routine's look (#4204).
+  plugins:{enabled:['gtmworks'],disabled:[],entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo']}}}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the
  // cont-init hook that adds that key to the pinned Engine runs before anything starts and fails the start if the pinned

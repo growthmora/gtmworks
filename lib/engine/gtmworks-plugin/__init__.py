@@ -57,6 +57,10 @@ A Routine's run is given the Skills every session auto-loads, the Company knowle
 Engine leaves out of a Routine's run with no workdir: a section of the prompt renders the Engine's own auto-loaded blocks
 in a ``cron`` session only (#1884, auto_load.py).
 
+A Routine may run only when something is new in an App (#4204): the look is made with no model by gtmworks's own code
+behind Hermes's ``script`` gate (routine_looks.py), and Hermes's scheduling tool is refused a script or a command an Agent
+supplies.
+
 A time zone written for an Agent reaches it with no Engine restart (#1245): the Engine's cached zone is cleared where
 the rule's section is rendered for a new session's system prompt, just before the line that names the zone, and at the
 start of each turn, so the clock a turn's tools read is the one the config holds.
@@ -85,7 +89,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routines, saves, servers, teamchat, zips
+from . import acts, ad_spend, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routine_looks, routines, saves, servers, teamchat, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1197,7 +1201,14 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     screen starts only where an Administrator asked for it (#1133): in a session marked as an Owner's, the way the make
     tool is allowed (marks.read). Anywhere else — a Team chat, a Routine or a board worker, where no one person can finish
     the sign-in, and a Member who is not an Administrator — it is refused with the words the Apps screen uses, so the
-    Agent says why plainly."""
+    Agent says why plainly. Hermes's scheduling tool is refused a script, a command or a folder of the Engine's, whoever
+    asks (#4204, routine_looks.refusal)."""
+    if tool_name == routine_looks.SCHEDULER:
+        try:
+            refused = routine_looks.refusal(args)
+        except Exception:  # noqa: BLE001 - a call that cannot be read is refused: the Engine goes on after a hook's fault
+            refused = routine_looks.NO_SCRIPT
+        return {"action": "block", "message": refused} if refused else None
     if tool_name != HANDLED_TOOL:
         return None
     try:
@@ -1283,6 +1294,8 @@ def register(ctx) -> None:
     image_fallback.register(ctx)
     # What the Company's ad accounts spent, read from its Meta Ads app with no model for the Numbers page (#4198).
     ad_spend.register(ctx)
+    # A Routine that runs only when something is new in an App (#4204): the look made with no model, before Hermes's gate.
+    routine_looks.register(ctx)
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
         section(TEAM_SECTION, lambda _info: TEAM_RULE, TEAM_RULE)
