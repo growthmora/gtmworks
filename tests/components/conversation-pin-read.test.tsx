@@ -9,7 +9,8 @@ import { ToastHost } from '@/app/toast';
 import { UnreadTitle } from '@/app/unread-count';
 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/home' }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/home' }));
 vi.mock('@/app/conversation-archive-actions', () => ({
  archiveConversations: vi.fn(),
  markConversations: vi.fn(async (_company: string, _mark: string, chats: string[]) => ({ state: 'done', done: chats })),
@@ -29,7 +30,7 @@ const list = (listed: typeof chats | { id: string, title: string, at: string, un
 </SidebarViewProvider>;
 const draw = (current?: string) => render(list(chats, current));
 const mark = vi.mocked(markConversations);
-beforeEach(() => { mark.mockClear(); mark.mockImplementation(async (_company, _kind, chats) => ({ state: 'done', done: chats })); document.title = 'gtmworks'; });
+beforeEach(() => { refresh.mockClear(); mark.mockClear(); mark.mockImplementation(async (_company, _kind, chats) => ({ state: 'done', done: chats })); document.title = 'gtmworks'; });
 
 test('a pinned Conversation sits in Pinned above the days; an unread one has the dot, and the head and the title count them', async () => {
  const screen = await draw();
@@ -59,6 +60,8 @@ test('Pin, Mark as unread and Mark all as read change the list at once, each wit
  expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], true, {});
  await vi.waitFor(() => expect([...document.querySelectorAll('[data-group="pinned"] a')].map(link => link.getAttribute('href'))).toEqual(['/c/rs-learning/conversations/cv-mid', '/c/rs-learning/conversations/cv-old']));
  await expect.element(screen.getByText('Pinned', { exact: true }).last()).toBeInTheDocument();
+ // The page beside the list holds the pin too, for its own archive's Undo (#4324), so it is read again; a read mark asks nothing of it.
+ expect(refresh).toHaveBeenCalledOnce();
  await screen.getByRole('button', { name: 'Undo' }).click();
  expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], false, {});
 
@@ -73,6 +76,7 @@ test('Pin, Mark as unread and Mark all as read change the list at once, each wit
  await expect.element(screen.getByText('3 marked as read')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: /Mark all/ })).not.toBeInTheDocument();
  await vi.waitFor(() => expect(document.title).toBe('gtmworks'));
+ expect(refresh).toHaveBeenCalledTimes(2);
  await screen.getByRole('button', { name: 'Undo' }).click();
  expect(mark).toHaveBeenLastCalledWith(company, 'read', ['cv-new', 'cv-mid', 'cv-old'], false, {});
  await expect.element(screen.getByText('3 unread', { exact: true })).toBeInTheDocument();
