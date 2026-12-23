@@ -86,13 +86,16 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  const measure=async()=>{
   await session.send('HeapProfiler.collectGarbage');
   const result=page.evaluate(async seconds=>{
-   const long:number[]=[];
-   const observer=new PerformanceObserver(list=>{ for(const entry of list.getEntries()) long.push(Math.round(entry.duration)); });
+   const long:{duration:number,at:number,why:string}[]=[];
+   let start=performance.now();
+   const observer=new PerformanceObserver(list=>{ for(const entry of list.getEntries()) { const why=(entry as PerformanceEntry&{attribution?:{containerType?:string,containerName?:string,containerId?:string}[]}).attribution??[]; long.push({duration:Math.round(entry.duration),at:Math.round(entry.startTime-start),why:why.map(a=>`${a.containerType}:${a.containerName}:${a.containerId}`).join(',')}); } });
    observer.observe({type:'longtask'});
-   let frames=0; const start=performance.now();
+   let frames=0; start=performance.now();
    await new Promise<void>(done=>{ const frame=(now:number)=>{ frames++; if(now-start<seconds*1000) requestAnimationFrame(frame); else done(); }; requestAnimationFrame(frame); });
    observer.disconnect();
-   return {fps:Math.round(frames/((performance.now()-start)/1000)*10)/10,longTasks:long.length,longest:Math.max(0,...long)};
+   const end=performance.now();
+   const resources=performance.getEntriesByType('resource').filter(entry=>entry.startTime<end&&entry.startTime>start-100).map(entry=>{ const at=entry as PerformanceResourceTiming; return {name:new URL(at.name).pathname,at:Math.round(at.startTime-start),end:Math.round(at.responseEnd-start)}; });
+   return {fps:Math.round(frames/((performance.now()-start)/1000)*10)/10,longTasks:long.length,longest:Math.max(0,...long.map(one=>one.duration)),long,resources};
   },seconds);
   return result;
  };
@@ -102,9 +105,11 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  const without=await measure();
  await session.send('Emulation.setCPUThrottlingRate',{rate:1});
  const numbers=`faces moving: ${moving.fps} fps, ${moving.longTasks} long tasks (longest ${moving.longest}ms); no faces: ${without.fps} fps, ${without.longTasks} long tasks (longest ${without.longest}ms)`;
- testInfo.annotations.push({type:'frames',description:numbers});
- console.log(`Face frames (CPU slowed 4x, ${seconds}s): ${numbers}`);
- expect(moving.fps,numbers).toBeGreaterThanOrEqual(50);
- expect(moving.longTasks,numbers).toBeLessThanOrEqual(without.longTasks);
+ const detail=`moving long: ${JSON.stringify(moving.long)} resources: ${JSON.stringify(moving.resources)}`;
+ const says=moving.longTasks?`${numbers}\n${detail}`:numbers;
+ testInfo.annotations.push({type:'frames',description:says});
+ console.log(`Face frames (CPU slowed 4x, ${seconds}s): ${says}`);
+ expect(moving.fps,says).toBeGreaterThanOrEqual(50);
+ expect(moving.longTasks,says).toBeLessThanOrEqual(without.longTasks);
  // The next file starts from the seed again (tests/fresh-seed.ts), so nothing is taken away here.
 });
