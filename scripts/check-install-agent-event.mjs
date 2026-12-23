@@ -73,8 +73,8 @@ const post=async(agent,name,secret,{id=randomUUID(),at=Math.floor(Date.now()/100
  return `${answer.status} ${await answer.text()}`;
 };
 const accepted='202 {"status":"accepted"}', refused='401 {"error":"refused"}';
-const manage=async(profile,path)=>{
- const response=await fetch(`${process.env.HERMES_MANAGEMENT_ADDRESS}${path}${path.includes('?')?'&':'?'}profile=${profile}`,{headers:{Authorization:`Bearer ${process.env.ENGINE_KEY}`}});
+const manage=async(profile,path,body)=>{
+ const response=await fetch(`${process.env.HERMES_MANAGEMENT_ADDRESS}${path}${path.includes('?')?'&':'?'}profile=${profile}`,{headers:{Authorization:`Bearer ${process.env.ENGINE_KEY}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'PUT',body:JSON.stringify(body)}:{})});
  return response.ok?response.json():null;
 };
 const eventRuns=async profile=>((await manage(profile,'/api/sessions?limit=100'))?.sessions??[]).filter(session=>session.source==='webhook');
@@ -85,6 +85,8 @@ const proof={};
 try {
  const hooks=async profile=>(await companyEngine(first.company)).on(profile).webhooks;
  for(const [who,agent,profile] of [['main',first.agent,first.profile],['second',first.second,first.secondProfile]]) {
+  // The step before this one may have left the profile with no model.
+  assert.ok(await manage(profile,'/api/config',{config:{model:{provider:'custom',default:'fake-model',base_url:'http://web:8080/v1',api_key:'fake-model-key',context_length:128000}}}),`${who}: points at the fake model`);
   assert.equal(await prepareServer(on(profile),{key:app,url:`http://web:${appPort}/mcp`,auth:'none'}),null,`${who}: the App is added`);
   assert.equal((await testServer(on(profile),app)).state,'connected',`${who}: the App answers`);
   // An ordinary Run of this Agent finds the App, so a Run without it is without it by rule.
