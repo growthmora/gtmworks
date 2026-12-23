@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { send } from './settings-saved';
-import { useSettingsPart } from './settings-part-read';
+import { partUrl, useSettingsPart } from './settings-part-read';
+import { goodInShape } from '@/lib/settings-part-good.mjs';
 import { toast } from './toast';
 import { groupToolKeys, type ToolKeyGroup } from '@/lib/tool-key-groups.mjs';
 import { focusBack, whileSaving } from './while-saving';
@@ -20,7 +21,7 @@ import { VideosMadeWith, WebSearchUses } from './settings-tool-backends';
 type Named={agent:string|null,name:string|null};
 type ToolKey={name:string,description:string,url:string|null,tools:string[],set:boolean,waiting:Named[],leftover:Named[]};
 export type ToolKeysData={keys:ToolKey[]|null,unknown:Named[]|null};
-const good=(data:ToolKeysData)=>Array.isArray(data?.keys);
+const good=(data:ToolKeysData)=>goodInShape('toolKeys',data);
 // A failure the Engine may have applied part of (or a lost answer) is not said to be refused: the list is read again.
 const groupTitles:Record<ToolKeyGroup,string>={web:'toolKeysGroupWeb',browser:'toolKeysGroupBrowser',media:'toolKeysGroupMedia',voice:'toolKeysGroupVoice',memory:'toolKeysGroupMemory',other:'toolKeysGroupOther'};
 const reasons:Record<string,string>={toolKeyInvalid:'toolKeysInvalid',toolKeyNotAllowed:'toolKeysOwnerOnly',toolKeyNoSpace:'toolKeysNoEngine',toolKeyUnknown:'toolKeysInvalid',toolKeyFailed:'toolKeysUnconfirmed'};
@@ -28,7 +29,7 @@ const reasons:Record<string,string>={toolKeyInvalid:'toolKeysInvalid',toolKeyNot
 export function ToolKeys({company,asked}:{company:string,asked:number}) {
  const {t}=useI18n();
  const [again,setAgain]=useState(0);
- const read=useSettingsPart<ToolKeysData>(`/api/tool-keys?${new URLSearchParams({company})}`,asked+again,good);
+ const read=useSettingsPart<ToolKeysData>(partUrl(company,'toolKeys'),asked+again,good);
  const names=(list:Named[])=>list.map(one=>one.name||t('settingsModelsAnAgent')).join(', ');
  const keys=read.data?.keys;
  const groups=keys?groupToolKeys(keys):[];
