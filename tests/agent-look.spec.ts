@@ -71,3 +71,15 @@ test('the Owner changes a look from Settings and the details; it is kept, logged
  await page.reload();
  await expect(sidebarFace(page)).toHaveAttribute('data-colour',before!);
 });
+
+// A large face's floor shadow is an empty `<i>` with drawn `::before` and `::after`, which the browser lays out as italic
+// text: a chat or an Agent's page downloaded the italic face (388 KB) with no italic word on it (#4317, app/globals.css).
+test('a page with an Agent\'s large face and no italic word never asks for the italic face, and an italic word still does',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com',`/c/rs-learning/agents/${reach}`);
+ await expect(page.locator(`.face--big[data-agent="${reach}"]`).first()).toBeVisible();
+ const italic=()=>page.evaluate(async()=>{ await document.fonts.ready; return [...document.fonts].filter(face=>face.style==='italic').map(face=>face.status); });
+ expect(await italic()).toEqual(['unloaded']);
+ await page.evaluate(()=>{ const word=document.createElement('i'); word.textContent='word'; document.body.append(word); });
+ await expect.poll(italic).toEqual(['loaded']);
+});
