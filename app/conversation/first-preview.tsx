@@ -4,8 +4,10 @@ import { useI18n } from '@/lib/i18n-client';
 import { useHydrated } from '@/lib/hydrated';
 import { OpenedWithPage, type EngineRead } from '@/app/conversation/engine-page';
 import { PersonFace } from '@/app/person-face';
+import { StepsList } from '@/app/run-steps';
+import { useConversationText } from '@/app/conversation/text';
 
-// A private Conversation's first messages, read on the server as its page is drawn (#3028), are in the page's first HTML:
+// A private Conversation's first messages and their steps, read on the server as its page is drawn (#3028, #4152), are in the page's first HTML:
 // a person opening it reads them before the page's code has loaded. Until the page has hydrated, they are drawn here as a
 // plain list, the same on the server and in the browser's first draw, since the transcript also draws what this browser
 // keeps (a send on its way, a Try again, the place it was read to) and the server knows none of it. Once hydrated, the
@@ -21,8 +23,8 @@ export function FirstPreview({first,children}:{first?:Promise<EngineRead>,childr
 }
 
 function FirstMessages({read}:{read:EngineRead}) {
- const {t}=useI18n();
- const messages=read.state==='found'?read.messages.filter(message=>(message.author==='person'||message.author==='agent')&&!message.kind&&message.body.trim()):[];
+ const {t}=useI18n(); const {c,cb}=useConversationText();
+ const messages=read.state==='found'?read.messages.filter(message=>(message.author==='person'||message.author==='agent')&&!message.kind&&(message.body.trim()||!!message.steps?.list.length)):[];
  // Nothing read (none, or a read that failed): the transcript's own placeholder and read follow once hydrated.
  if(read.state!=='found'&&read.state!=='none') return null;
  // A Conversation more than one person wrote in names each writer over their message, even in the server's first HTML
@@ -33,6 +35,7 @@ function FirstMessages({read}:{read:EngineRead}) {
   <ol className="turns" aria-label={t('conversationMessages')}>{messages.map(message=>message.author==='person'
    ?<li key={message.id} className="turn turn--user msg" data-author="person">{showNames&&<div className="sender"><PersonFace person={message.author_id} name={message.author_name||t('teamChatMember')} photo={message.author_photo} size={28}/><bdi className="sender--user">{message.author_name||t('teamChatMember')}</bdi></div>}<div className="bubble-row"><div className="bubble bubble--user" dir="auto">{message.body}</div></div></li>
    :<li key={message.id} className="turn turn--agent msg" data-author="agent"><div className="sender"><bdi>{message.author_name}</bdi></div>
-    <div className="bubble bubble--agent md" dir="auto">{message.body.split(/\n{2,}/).map((part,at)=><p key={at}>{part}</p>)}</div></li>)}</ol>
+    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb}/>}
+    {!!message.body.trim()&&<div className="bubble bubble--agent md" dir="auto">{message.body.split(/\n{2,}/).map((part,at)=><p key={at}>{part}</p>)}</div>}</li>)}</ol>
  </div></div>;
 }

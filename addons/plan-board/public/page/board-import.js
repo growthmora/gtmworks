@@ -1,5 +1,6 @@
 import { api, cutShort, el, locale, madeOf, say, t } from './shared.js';
 import { roleWord } from './activity-words.js';
+import './workspace.js';
 
 // Bringing a board in from another product's export (#1398, spec #1365 stories 99 to 101), for a Company Administrator:
 // the export chosen and read, each of its people matched to a person of the Company, a Guest to invite or a name only

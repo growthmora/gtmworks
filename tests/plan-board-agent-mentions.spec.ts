@@ -314,18 +314,18 @@ test(`in the browser: @ offers the Agent beside the board's people, the card sho
   await expect(failed).toContainText(`Nour ${t.agentFailed}`,{timeout:45000});
   await expect(failed.getByRole('link',{name:t.openRun})).toBeVisible();
 
-  // The bell names Nour (#1846): to the Contributor, that she answered them; to who follows the card, that she
-  // commented, for the Contributor.
+  // The app's one bell names Nour (#1846, #4131): to the Contributor, that she answered them; to who follows the card,
+  // that she commented, for the Contributor.
   const bellOf=async(page:Page)=>{
    await page.goto(frame);
-   const inner=inside(page);
-   await inner.locator('#bell').click();
-   return inner.getByRole('dialog',{name:t.notificationsTitle}).locator(`.bell-group[data-group="${card}"]`);
+   await page.locator('.top-bell .bell-btn').click();
+   await expect(page.getByRole('dialog',{name:appEn.bellLabel})).toBeVisible();
+   return page.getByRole('dialog',{name:appEn.bellLabel}).locator(`.bell-group[data-group="${card}"]`);
   };
   const mine=await bellOf(author.page);
-  await expect(mine.locator('.bell-note-text')).toHaveText([fill(t.noteAgentAnswered,'Nour','Launch post')]);
+  await expect(mine.locator('.bell-note__said')).toHaveText([fill(t.noteAgentAnswered,'Nour','Launch post')]);
   const theirs=await bellOf(follower.page);
-  await expect(theirs.locator('.bell-note-text',{hasText:'Nour'})).toHaveText([fill(t.noteCommented,fill(t.noteAgentFor,'Nour','مراجع'),'Launch post')]);
+  await expect(theirs.locator('.bell-note__said',{hasText:'Nour'})).toHaveText([fill(t.noteCommented,fill(t.noteAgentFor,'Nour','مراجع'),'Launch post')]);
  } finally {
   fake.settings.planHold=false; fake.settings.planRelease?.();
   await author.context.close(); await follower.context.close();

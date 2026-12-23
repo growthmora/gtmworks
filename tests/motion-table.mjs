@@ -162,7 +162,7 @@ export const motionTable = [
   { built: '.gw .fr.is-closing', file: 'app/first-run-choice.css', html: '<div class="gw"><div class="fr is-closing" role="dialog"></div></div>' },
   { built: '.gw .fr__col > *', file: 'app/first-run-choice.css', html: '<div class="gw"><form class="fr__col"><div class="fr__head"></div></form></div>' },
   { built: '.gw .cr-kind', file: 'app/first-run-choice.css', html: '<div class="gw"><label class="cr-kind fr-choice"></label></div>' },
-  // An Agent's face, the orb (#697, app/face.css): it lifts on a tile's or the chat head's hover, its posture eases between
+  // An Agent's face, the orb (#697, app/face.css): it lifts on a tile's, the chat head's or the strip's hover, its posture eases between
   // states, it breathes as its temperament does, its glow, inner light, swirl and veil fade with its
   // expression, its highlight and eyes ease toward the pointer and its eyes open, close and smile. The dot of an Agent at
   // work sends a ring, a ::after.
@@ -212,6 +212,10 @@ export const motionTable = [
   { built: '.gw .composer__send .gw-icon.is-morph', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="composer"><button type="button" class="composer__send" aria-label="Send"><svg class="gw-icon is-morph"></svg></button></div></div></div>' },
   // The shell (#3701, design-reference-layout): the rail's places and buttons, the top bar's buttons, the search box's
   // button, Lead's button and the dock's Private/Team switch change colour under the pointer on the fast motion token.
+  // The Agent strip (#4168, app/shell/frame.css): each face and New agent fade their fill and the "+" colour, and give
+  // under a press; a face lifts under the pointer on its own row above (#697).
+  { built: '.gw .astrip .aface', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><aside class="astrip" aria-label="Agents"><button type="button" class="aface" aria-label="Lead · Idle"><span class="face face--live is-vis"></span></button></aside></div>', held: 0.96 },
+  { built: '.gw .astrip > a', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><aside class="astrip" aria-label="Agents"><a href="#" aria-label="New agent"><svg class="gw-icon"></svg></a></aside></div>', held: 0.96 },
   { built: '.gw .rail-item', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><nav class="shell-rail"><div class="rail-nav"><a class="rail-item" href="#"><span class="rail-well"></span><span class="rail-name">Chats</span></a></div></nav></div>' },
   { built: '.gw .rail-well', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><nav class="shell-rail"><div class="rail-nav"><a class="rail-item" href="#"><span class="rail-well"></span></a></div></nav></div>' },
   { built: '.gw .top-btn', file: 'app/shell/frame.css', html: '<div class="gw has-rail"><header class="shell-top"><button type="button" class="top-btn" aria-label="Back"></button></header></div>' },

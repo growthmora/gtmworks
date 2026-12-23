@@ -23,12 +23,13 @@
 .gw .mdblock__h { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-block: 2px; padding-inline: 12px 4px; border-bottom: 0.5px solid var(--gw-border-3); }
 .gw .mdblock__n { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .mdblock__n > .gw-icon { width: 14px; height: 14px; }
-.gw .table-wrap { overflow-x: auto; }
+.gw .table-wrap { overflow-x: auto; overflow-y: hidden; }
 .gw .md table { width: 100%; border-collapse: collapse; font-size: var(--gw-fs-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .gw .md th { padding: 8px 12px; border-bottom: 0.5px solid var(--gw-border-2); text-align: start; font-weight: var(--gw-fw-regular); color: var(--gw-text-3); white-space: nowrap; }
-.gw .md td { padding: 8px 12px; border-bottom: 0.5px solid var(--gw-border-3); white-space: nowrap; }
+.gw .md td { padding: 8px 12px; border-bottom: 0.5px solid var(--gw-border-3); white-space: normal; overflow-wrap: break-word; }
+.gw .md :is(th, td) { min-width: 6em; }
 .gw .md tbody tr:last-child td { border-bottom: 0; }
-.gw .md :is(th, td).n { text-align: end; }
+.gw .md :is(th, td).n { text-align: end; white-space: nowrap; }
 .gw .mdcode {
   margin: 0; padding: 10px 12px; font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); line-height: 1.7;
   color: var(--gw-text-1); white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; text-align: left; unicode-bidi: plaintext;

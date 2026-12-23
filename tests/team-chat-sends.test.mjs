@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { teamChatSender } from '../lib/team-chat-sends.mjs';
+import { startUnknown } from '../lib/engine/runs.mjs';
 
 // #2084, #2842: a Team chat send with files, tried again under its send key, is one Run. The files are put on the Engine once
 // per process, a try made while the first is still staging waits for it, and a try that lost what the first staged (a
@@ -82,4 +83,17 @@ test('other files under a kept key fail; a refused or failed staging is not kept
  const words=await send({key:'a:5',files:[],attach:()=>assert.fail('no files, no staging'),start:hermes.start('5')});
  assert.deepEqual(words,{state:'started',run:'run-3'});
  assert.deepEqual(await send({key:'a:6',files:[],attach:hermes.attach,start:async()=>({state:'keyConflict'})}),{state:'failed'});
+});
+
+// #4214: a start whose answer was lost may have made the Run, so the message is never told as not sent.
+test('a start the Engine may have taken is unresolved, with files or without, and the same send asked again is its Run', async () => {
+ const hermes=engine(); const send=teamChatSender();
+ const lost=start=>{ let first=true; return async lines=>{ const run=await start(lines); if(first) { first=false; return startUnknown; } return run; }; };
+ for(const [key,files] of [['1',[]],['2',brief]]) {
+  const start=lost(hermes.start(key));
+  assert.deepEqual(await send({key:`a:${key}`,files,attach:hermes.attach,start}),{state:'unresolved'});
+  assert.deepEqual(await send({key:`a:${key}`,files,attach:hermes.attach,start}),{state:'started',run:`run-${key}`});
+ }
+ assert.equal(hermes.runs.size,2);
+ assert.deepEqual(await send({key:'a:3',files:[],attach:hermes.attach,start:async()=>({state:'queueFull'})}),{state:'failed'},'refused before it was taken');
 });

@@ -4,7 +4,7 @@ import type { Browser, Locator } from '@playwright/test';
 import { laneTaskWindowHermes } from './lane-task-window-hermes';
 import { signIn } from './sign-in';
 import { motionEnded } from './settled';
-import { consoleErrors, measureScrolled, shellParts, type Layout } from './layout-walk';
+import { consoleErrors, expectNoFaults, faultsIn, measureScrolled, shellParts, type Fault } from './layout-walk';
 import { leaks, snapshot } from './role-check';
 
 // #3705: Kanban in the new look (design-reference-layout: Work › Kanban; NOTES.md Round 10; CRITIQUE.md Fix 2).
@@ -27,7 +27,6 @@ const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;
 const roles=[['Administrator','omar'],['Manager','manager'],['Contributor','reviewer'],['Viewer','viewer']] as const;
 const sizes=[{width:1440,height:900},{width:390,height:844}];
-const counts=['overlaps','out','ellipsis','small','sideways'] as const;
 const question='Split January’s budget 60/40 between Meta and Google, or 50/50?';
 const cards:Record<string,string>={};
 
@@ -193,7 +192,6 @@ test('a Viewer is offered no act and no comment box in the task window',async({b
 
 // ---------- the layout walk ----------
 const kanbanParts=`${shellParts}, .board-view, .cw`;
-const say=(layout:Layout)=>counts.flatMap(count=>layout[count].map(found=>`${count}: ${found}`));
 type State={name:string,writer?:boolean,desktop?:boolean,open:(page:Page)=>Promise<unknown>};
 const states:State[]=[
  {name:'the board',open:async page=>{ await page.goto(board); await expect(tile(page,cards.email)).toBeVisible(); }},
@@ -210,15 +208,15 @@ for(const [role,who] of roles) for(const size of sizes){
  test(`the walk, ${role} at ${size.width}`,async({browser})=>{
   test.setTimeout(300000);
   const {page,errors,close}=await opened(browser,who,size);
-  const found:string[]=[];
+  const found:Fault[]=[];
   try {
    for(const state of states){
     if(state.writer&&who==='viewer'||state.desktop&&size.width<768) continue;
     await state.open(page);
-    for(const line of say(await measureScrolled(page,{parts:kanbanParts,sideways:true}))) found.push(`${state.name}: ${line}`);
+    for(const fault of faultsIn(await measureScrolled(page,{parts:kanbanParts,sideways:true}))) found.push({state:state.name,fault});
     await page.keyboard.press('Escape');
    }
-   expect(found,`${role} at ${size.width}`).toEqual([]);
+   expectNoFaults(found,`${role} at ${size.width}`);
    expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
   } finally { await close(); }
  });

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { withDriver, engineServing } from './engine-records.mjs';
 import { readSkills, writeSkill, setSkillEnabled, readLearningGraph } from '../lib/engine/skills.mjs';
 import { readCompanySkills, readSkillsPage, readAgentSkills, changeCompanySkill, changeCompanySkillEnabled } from '../lib/company-skills.mjs';
@@ -228,8 +229,28 @@ test('a SKILL.md the Engine refuses answers the Engine\'s own sentence, is not w
   fake.settings.skillWriteFail.delete('weekly-recap');
   fake.settings.skillTextRefusals.set('weekly-recap',{detail:'  '});
   const kept=sessions(fake);
-  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(kept.db,{company,agent:writer,content:skillMd('weekly-recap','x')})),{state:'failed',name:'weekly-recap'});
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(kept.db,{company,agent:writer,content:skillMd('weekly-recap','x')})),{state:'failed',name:'weekly-recap',unsure:true});
   assert.equal(kept.changes.held.size,1,'a 400 with no sentence says nothing of what the Engine did: the record stays held');
+ } finally { await fake.close(); }
+});
+
+// #4174: a write that failed says whether the Engine may hold the Skill all the same, so the page never says "not saved" of one
+// that was: asked and not answered, or taken and not read back, is unsure; stopped before the Engine was asked is not.
+test('a failed write says whether the Engine may hold the Skill, and a reserved name says so before the Engine is asked', async () => {
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,agentProfile(writer));
+  const write=async answer=>{ const {db}=sessions(fake); return withDriver(DRIVER,{...driverAt(fake),write:async()=>answer},()=>changeCompanySkill(db,{company,agent:writer,content:skillMd('weekly-recap')})); };
+  assert.deepEqual(await write({state:'failed',acknowledged:true}),{state:'failed',name:'weekly-recap',unsure:true},'taken, and not read back');
+  assert.deepEqual(await write({state:'unreachable'}),{state:'unreachable',name:'weekly-recap',unsure:true},'asked, with no answer');
+  assert.deepEqual(await write({state:'unreachable',unsent:true}),{state:'unreachable',name:'weekly-recap'},'never asked');
+  assert.deepEqual(await write({state:'refused'}),{state:'refused',name:'weekly-recap'},'the key refused');
+  const {db}=sessions(fake);
+  assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>changeCompanySkill(db,{company,agent:writer,content:skillMd('hermes-agent')})),{state:'essential',name:'hermes-agent'});
+  // Every state a write can end in, but the plain failure, has words of its own on the page.
+  const {skillProblems,skillStops}=await import('../lib/company-skills.mjs');
+  const words=JSON.parse(await readFile(new URL('../lib/messages/skills.en.json',import.meta.url),'utf8'));
+  for(const state of ['invalid','shared','notOwn','notAllowed','secret','essential','noEngine','refused','unreachable']) assert.ok(words[{...skillProblems,...skillStops}[state]],state);
  } finally { await fake.close(); }
 });
 

@@ -114,3 +114,29 @@ test('a Company whose Plan board does not answer has no bell', async () => {
  await new Promise(done => setTimeout(done, 200));
  expect(document.querySelector('.bell-btn')).toBeNull();
 });
+
+test('a new notification heard from the Plan board reaches the bell at once, and Preferences opens Your account at the Plan board choices (#4131)', async () => {
+ await page.viewport(1440, 900);
+ notes = [
+  { ...notes[0], about: { text: 'Look [@Mona](mention:20000000-0000-0000-0000-000000000002)', due: '2026-12-24T10:00:00.000Z' } },
+  ...notes.filter(note => note.id !== notes[0].id),
+ ];
+ addon();
+ const screen = await show();
+ const bell = screen.getByRole('button', { name: 'Notifications, 3 unread' });
+ await expect.element(bell, { timeout: 5000 }).toBeVisible();
+ await bell.click();
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ await expect.element(panel.getByText('Look @Mona')).toBeVisible();
+ expect(document.querySelector('.bell-note__due')?.textContent).toMatch(/^Due /);
+ expect(panel.getByRole('link', { name: 'Preferences' }).element().getAttribute('href')).toBe('/c/acme/settings?section=account#account-planboard');
+ // The Plan board page says a notification was made while it is open.
+ notes = [{ id: 4, kind: 'commented', at, read: false, board, card: cash, actor: mona, about: {} }, ...notes];
+ window.dispatchEvent(new Event('planboard:notes'));
+ await expect.element(screen.getByRole('button', { name: 'Notifications, 4 unread' })).toBeVisible();
+ await expect.element(panel.getByText('Mona commented on Cash flow vs. profit in 60 seconds').first()).toBeVisible();
+ // The close button puts the panel away and keeps the bell.
+ await panel.getByRole('button', { name: 'Close' }).click();
+ await expect.element(panel).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Notifications, 4 unread' })).toBeVisible();
+});

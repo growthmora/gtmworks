@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { withdrawMovedActs } from './acts.mjs';
-import { isZone, nextDue, reminders, repeats } from '../dates.mjs';
+import { isZone, nextDue, reminders, repeatFrom, repeats, startAlongside } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
 import { agentOn, askedElsewhere, idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, readsBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
@@ -61,8 +61,13 @@ export async function changeDates(db,by,card,dates,seen) {
  if(repeat!==card.repeat) changed.push(['card.repeat_changed','repeat',card.repeat,repeat]);
  if(reminder!==card.reminder) changed.push(['card.reminder_changed','reminder',card.reminder,reminder]);
  if(!changed.length&&zone===card.repeat_zone) return;
+ // What the repeat counts from (dates.mjs repeatFrom): as it was while neither it nor the due date changes.
+ const from=!repeat?null:kept&&sameDate(due,card.due_at)?card.repeat_from??null:repeatFrom(/** @type {Date} */(due),repeat,/** @type {string} */(zone),kept?card.repeat_from:null);
  const complete=sameDate(due,card.due_at)&&card.complete;
- await db.query('update plan_board.cards set start_at=$2,due_at=$3,repeat=$4,repeat_zone=$5,reminder=$6,complete=$7 where id=$1',[card.id,start,due,repeat,zone,reminder,complete]);
+ await db.query('update plan_board.cards set start_at=$2,due_at=$3,repeat=$4,repeat_zone=$5,reminder=$6,complete=$7,repeat_from=$8 where id=$1',[card.id,start,due,repeat,zone,reminder,complete,from]);
+ // A reminder set nearer to the due date than one that came already is still to come (#4192): the one that came is let go,
+ // as each due date is reminded of once (store/reminders.mjs). One set further away changes nothing: its time has passed.
+ if(due&&reminder!==null&&reminder!==card.reminder) await db.query('delete from plan_board.reminders where card_id=$1 and due_at=$2 and reminder>$3',[card.id,due,reminder]);
  for(const [kind,field,before,after] of changed) {
   // What undo needs to put back (#1391): the zone a repeat was set in, and a card's being done that a new due date
   // took away; and the zone a repeat is set in, which repeat (R) gives another card.
@@ -84,7 +89,7 @@ export async function changeDates(db,by,card,dates,seen) {
  *   names the due date the person saw, as a mark does: a change made from a due date the card no longer has (a
  *   repeating card a completion has moved on from) changes nothing, and the answer is the card as it is now (#1881).
  * - `{complete, due}`: its due date marked done or not, naming the due date the person saw. A repeating card marked
- *   done is not left done: its due date (and its start, by as much) moves to the next one, written as `card.repeated`.
+ *   done is not left done: its due date (and its start, by as many days) moves to the next one, written as `card.repeated`.
  *   A mark sent for a due date the card no longer has (two people marking one occurrence, or a retry after a lost
  *   answer) changes nothing, so no occurrence is skipped.
  * - `{complete}` with no `due` (or `due` null), for a card with no due date (#1378): the card itself marked complete or
@@ -177,9 +182,9 @@ export async function changeOne(db,by,cardId,body) {
   const seen=body.due===undefined?null:dateOf(body.due,'dueInvalid');
   if(body.complete===card.complete||!sameDate(seen,card.due_at)) return cardRead(db,card.id);
   if(body.complete&&card.repeat) {
-   const due=nextDue(card.due_at,card.repeat,card.repeat_zone);
-   const start=card.start_at?new Date(card.start_at.getTime()+due.getTime()-card.due_at.getTime()):null;
-   await db.query('update plan_board.cards set due_at=$2,start_at=$3 where id=$1',[card.id,due,start]);
+   const due=nextDue(card.due_at,card.repeat,card.repeat_zone,card.repeat_from);
+   const start=card.start_at?startAlongside(card.start_at,card.due_at,due,card.repeat_zone):null;
+   await db.query('update plan_board.cards set due_at=$2,start_at=$3,repeat_from=coalesce(repeat_from,$4) where id=$1',[card.id,due,start,card.due_at]);
    await recordActivity(db,by,{...about,kind:'card.repeated',before:{start:iso(card.start_at),due:iso(card.due_at)},after:{start:iso(start),due:iso(due),repeat:card.repeat}});
   } else {
    await db.query('update plan_board.cards set complete=$2 where id=$1',[card.id,body.complete]);
@@ -207,6 +212,7 @@ export async function changeOne(db,by,cardId,body) {
   const unassigned=await db.query(`update plan_board.checklist_items i set person_id=null from plan_board.checklists k,plan_board.checklist_items was
    where was.id=i.id and k.id=i.checklist_id and k.card_id=$1 and i.person_id is not null
    and not exists(select 1 from plan_board.people p where p.person_id=i.person_id and p.company_id=$3 and ${readsBoard})
+   and not ${agentOn('$2::uuid','i.person_id','$3::uuid')}
    returning i.id as item,was.person_id as person`,[card.id,board,by.company]);
   // Its acts withdrawn before it moves: a Run that ended first keeps its offer, one that ends after offers nothing.
   if(board!==card.board) await withdrawMovedActs(db,{card:card.id});

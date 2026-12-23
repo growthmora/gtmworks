@@ -6,7 +6,7 @@ import { origin, step } from './positions.mjs';
 import { boardCopied, copyFiles } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
 import { featureColumns } from './features.mjs';
-import { cardColumns, nameOf } from './rows.mjs';
+import { cardColumns, locationColumns, nameOf } from './rows.mjs';
 
 /** A template's categories (#2458), in the reference's order: the gallery's filter, each named in both catalogues. */
 export const templateCategories=Object.freeze(/** @type {const} */(['business','design','education','engineering','marketing','projects','remote']));
@@ -79,7 +79,7 @@ export const templatesStore=({inCompany})=>({
   /**
    * A new board made from a template the person reads, by the name and visibility given, its maker its first Admin and
    * its only member: the template's description, settings, features and Custom Fields (#1386) and labels, its open lists in order with what is set on
-   * each, and, unless `cards` is false, each one's open Plan cards with their descriptions and images, labels, Custom Fields' values and
+   * each, and, unless `cards` is false, each one's open Plan cards with their descriptions and images, their covers of a colour or a library photo and their locations (#4187), labels, Custom Fields' values and
    * checklists (each item ticked or not). Nobody's name comes with it: no member of the board, a card or an item, and no
    * dates, comments, attachments or activity. The new board is no template. It is an activity entry naming the template,
    * and each list and card made one naming what it came from.
@@ -117,8 +117,8 @@ export const templatesStore=({inCompany})=>({
      if(!keepCards) return;
      // A mirror shows a card of another board, and has nothing of its own to start from: it stays behind.
      for(const original of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null and mirror_of is null order by position,created_at,id',[from])) {
-      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,complete,description,template,created_by)
-       select company_id,$2,$3,name,position,complete,description,template,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
+      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,complete,description,template,cover_colour,cover_photo,cover_size,${locationColumns},created_by)
+       select company_id,$2,$3,name,position,complete,description,template,cover_colour,cover_photo,cover_size,${locationColumns},$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
       await copyFiles(db,original.id,card.id,by.person);
       await valuesCopied(original.id,card.id);
       await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
