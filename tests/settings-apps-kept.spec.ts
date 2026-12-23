@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -11,7 +10,6 @@ import { serverLogOf } from './lane.mjs';
 // #2498 (ADR 0030 point 4, #2477): Settings › Apps shows the list the web process last read of the Company's apps at
 // once, whatever its age, and reads the Engine again behind it; each read of the list writes a settings_part_read line
 // (part apps). The Engine's read is held here by a promise the test settles, never by a time a loaded runner can stretch.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const profile=`co-${hex}`;
@@ -22,7 +20,9 @@ const installed=(key:string)=>({url:`https://mcp.${key}.example/mcp`,auth:'oauth
 // The cards Settings, Apps draws on the seeded install, as the first run of this file counted them (the Connect apps sheet in settings-apps.spec.ts counts 37).
 const listed=38;
 const cards=(page:import('@playwright/test').Page)=>page.locator('.sov .app-card');
-const canva=(page:import('@playwright/test').Page)=>cards(page).filter({has:page.getByRole('heading',{name:'Canva',exact:true})}).locator('.app__state');
+// The heading of the group Canva is listed under, which says whether it is connected (#4458: its card does not repeat it).
+const canva=(page:import('@playwright/test').Page)=>page.locator('.sov .apps-sec').filter({has:page.getByRole('heading',{name:'Canva',exact:true})}).locator('.apps-sec__h');
+const notConnected=/^Available to connect/;
 
 test.describe.configure({mode:'serial'});
 test.use({actionTimeout:15000});
@@ -30,7 +30,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -60,7 +60,7 @@ test('Apps opened a second time after a reload shows the list the web process ke
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=apps');
  await expect(cards(page)).toHaveCount(listed,{timeout:30000});
  await expect(page.locator('.sov .app__state',{hasText:'Checking…'})).toHaveCount(0,{timeout:30000});
- await expect(canva(page)).toHaveText('Not connected');
+ await expect(canva(page)).toHaveText(notConnected);
  // The Engine now has Canva on; the page is opened again while every Engine call waits.
  fake.settings.profiles.get(profile)!.config.mcp_servers={canva:installed('canva')};
  const engine=holdEngine();
@@ -68,12 +68,12 @@ test('Apps opened a second time after a reload shows the list the web process ke
  await expect(page.locator('#sov-h')).toBeVisible();
  // What the web process kept is drawn at once, with nothing of the Engine's answered: Canva is still as it was read.
  await expect(cards(page)).toHaveCount(listed,{timeout:5000});
- await expect(canva(page)).toHaveText('Not connected');
+ await expect(canva(page)).toHaveText(notConnected);
  await expect.poll(()=>engine.held(),'the Engine\'s own read was asked for and is held').toBeGreaterThan(0);
- expect(await canva(page).innerText(),'the held read has not replaced it').toBe('Not connected');
+ expect(await canva(page).innerText(),'the held read has not replaced it').toMatch(notConnected);
  // The Engine answers: the new read replaces what was kept.
  engine.release();
- await expect(canva(page)).not.toHaveText('Not connected',{timeout:60000});
+ await expect(canva(page)).not.toHaveText(notConnected,{timeout:60000});
  await expect.poll(async()=>{ const read=await linesSince(from); return [read.some(entry=>entry.source==='kept'),read.filter(entry=>entry.source==='engine').length>=2]; },{timeout:30000}).toEqual([true,true]);
  const read=await linesSince(from);
  const kept=read.find(entry=>entry.source==='kept')!;
@@ -130,7 +130,7 @@ test('a reader is never given a list kept for another reader, nor for a view of 
  } finally { await context.close(); }
  // The Administrator's own view of the Agents changes (a second Agent on the Company's profile): the list kept for the
  // view before is not drawn.
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${randomUUID()}','${company}','${randomUUID()}','Second',false,'${profile}')`);
+ await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${randomUUID()}','${company}','${randomUUID()}','Second',false,'${profile}')`);
  const engine=holdEngine();
  const answer=keptAnswer(page);
  await page.reload();
