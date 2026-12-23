@@ -7,7 +7,7 @@ import type { Reader } from './company-apps-read';
 // opens the sheet on that app instead (#458). Kept apart from the sheet so a row need not carry the sheet's modules.
 // `agent`: the Agent that asked for the app, picked on its page so a Connect there is for that Agent.
 // `after`: the page to go back to once the sheet closes, for a page it was opened from (the ready-made gallery, #3173).
-export type OpenApps=(opener:HTMLElement|null,app?:string,agent?:string,after?:string)=>void;
+type OpenApps=(opener:HTMLElement|null,app?:string,agent?:string,after?:string)=>void;
 // `person`: the signed-in person, whose copy of the apps the browser holds (#552).
 export type Apps={company:string,person:string,open:OpenApps};
 export const AppsContext=createContext<Apps|null>(null);

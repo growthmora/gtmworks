@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { noChange, readStore } from '@/lib/hydrated';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { partUrl } from './settings-part-read';
@@ -25,25 +25,38 @@ const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ lis
 /** Asks every mounted screen for the Engine's Abouts again, after a save or an Agent was made. */
 export function invalidateAgentAbouts() { version++; for(const listener of listeners) listener(); }
 
-export function AgentAboutsProvider({company,children}:{company:string,children:ReactNode}) {
+// How long a good read stands for the pages opened after it, as a Settings part's own (app/settings-part-read.tsx): the
+// Engine reads every Agent's profile for this one line, and it was asked on every press, page and query alike. An About
+// changed here is read at once (`invalidateAgentAbouts`); one changed elsewhere shows on the first page opened after this.
+const freshFor=60_000;
+
+/** `person`: whom the page was drawn for. The Engine answers each reader the Agents they see, so a read is one person's. */
+export function AgentAboutsProvider({company,person='',children}:{company:string,person?:string,children:ReactNode}) {
  const pathname=usePathname(); const search=useSearchParams().toString();
  const asked=useSyncExternalStore(subscribe,()=>version,()=>0);
  // Another screen of the same Company keeps the Abouts it has while its own read is under way (#4074): a tab's change used
  // to take every About off the page and put it back, moving what stands under it. Its read's answer replaces them, an
- // answer that could not be read takes them away, and another Company starts with none.
- const [held,setHeld]=useState<{company:string,abouts:Record<string,string>}>({company:'',abouts:none});
- const abouts=held.company===company?held.abouts:none;
+ // answer that could not be read takes them away, and another Company, or another person signed in, starts with none.
+ const reader=`${person}\n${company}`;
+ const [held,setHeld]=useState<{reader:string,abouts:Record<string,string>}>({reader:'',abouts:none});
+ const abouts=held.reader===reader?held.abouts:none;
  // The page was drawn with none (the server reads no About); what this screen read is put in the store before it paints.
  const [store]=useState(()=>({...readStore<Record<string,string>>(none),server:()=>none}));
  useLayoutEffect(()=>{ store.set(abouts); },[store,abouts]);
+ // The last read asked, which a page opened while it is on its way waits for: whose, after which save, and when it was
+ // answered well (0 while it is on its way, null once it failed: the next page asks again).
+ const last=useRef<{of:string,at:number|null,stop:AbortController}|null>(null);
  useEffect(()=>{
-  let live=true; const stop=new AbortController();
-  void settingsReads(()=>fetch(partUrl(company,'abouts'),{cache:'no-store',signal:stop.signal})
-   .then(async response=>response.ok?await response.json() as {data?:Answer}:null),stop.signal)
-   .then(body=>{ if(live) setHeld({company,abouts:body?.data?.state==='found'?body.data.abouts:none}); })
-   .catch(()=>{ if(live) setHeld({company,abouts:none}); });
-  return ()=>{ live=false; stop.abort(); };
- },[company,pathname,search,asked]);
+  const of=`${reader}\n${asked}`;
+  if(last.current?.of===of&&last.current.at!==null&&(last.current.at===0||Date.now()-last.current.at<freshFor)) return;
+  last.current?.stop.abort();
+  const mine={of,at:0 as number|null,stop:new AbortController()}; last.current=mine;
+  const land=(abouts:Record<string,string>|null)=>{ if(last.current!==mine) return; mine.at=abouts?Date.now():null; setHeld({reader,abouts:abouts??none}); };
+  void settingsReads(()=>fetch(partUrl(company,'abouts'),{cache:'no-store',signal:mine.stop.signal})
+   .then(async response=>response.ok?await response.json() as {data?:Answer}:null),mine.stop.signal)
+   .then(body=>land(body?.data?.state==='found'?body.data.abouts:null)).catch(()=>land(null));
+ },[company,reader,pathname,search,asked]);
+ useEffect(()=>()=>{ last.current?.stop.abort(); last.current=null; },[]);
  return <Abouts.Provider value={store}>{children}</Abouts.Provider>;
 }
 

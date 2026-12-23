@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { BellAlerts, useCompanyAlerts, type CompanyAlert } from './shell-alerts';
+import { BellAlerts, BellNoDevice, useCompanyAlerts, type CompanyAlert } from './shell-alerts';
 import { toast } from './toast';
 import { settingsHref } from '@/lib/settings-sections.mjs';
 import { addon, noteFace, noteHref, noteWords, noteWhen as when, notesRead, onNotesRead, pageSize, type Note, type NoteWords as Words } from './plan-notes';
@@ -13,7 +13,7 @@ import { addon, noteFace, noteHref, noteWords, noteWhen as when, notesRead, onNo
 // behind this Company's gate (addons/plan-board/routes/notifications.mjs), which answer only the signed-in person's: so the
 // bell counts, shows and clears nobody else's. It opens a panel of them grouped by Plan card (a board's own in the board's
 // group), newest first, with Only unread, a filter by kind, Mark read or unread on each, "Mark card read" on a card's group,
-// Mark all as read, Show more, and Preferences (Settings › Your account, at the browser and email notification choices).
+// Mark all as read, Show more, and Preferences (Settings › Your account, at the notification choices).
 // `plan` is the Company's Plan board path while it has the Plan board on, `alertsOf` the Company whose alerts the reader is
 // told of, an Administrator's only (#4438, app/shell-alerts.tsx): they stand above the notifications whatever the filter, and
 // are the whole panel in a Company without the Plan board. With neither there is no bell. A notification made while a Plan board page is open reaches it at
@@ -42,7 +42,7 @@ const firstCountAfter=1500;
 
 export function ShellBell({slug,plan,alertsOf,preferences=true}:{slug:string,plan?:string,alertsOf?:string,preferences?:boolean}) {
  const {t,locale}=useI18n(); const id=useId();
- const {alerts,read:readAlerts,mark:markAlerts,handle:handleAlert}=useCompanyAlerts(alertsOf);
+ const {alerts,device,read:readAlerts,mark:markAlerts,handle:handleAlert}=useCompanyAlerts(slug,alertsOf);
  const [unread,setUnread]=useState<number|null>(null);
  const [open,setOpen]=useState(false);
  const [onlyUnread,setOnlyUnread]=useState(false);
@@ -171,6 +171,7 @@ export function ShellBell({slug,plan,alertsOf,preferences=true}:{slug:string,pla
    </div>}
    <div className="bell-pop__body">
     {!!alerts?.length&&<BellAlerts slug={slug} alerts={alerts} onMark={(alert,to)=>void markAlert(alert,to)} onHandle={alert=>void endAlert(alert)} onOpen={()=>setOpen(false)}/>}
+    {preferences&&device===false&&<BellNoDevice slug={slug} onOpen={()=>setOpen(false)}/>}
     {!board?!alerts?.length&&<p className="bell-pop__empty">{t('bellNone')}</p>
      :failed?<p className="bell-pop__empty" role="alert">{t('bellFailed')}</p>
      :!groups?<p className="bell-pop__empty">{t('bellReading')}</p>
@@ -209,7 +210,7 @@ export function ShellBell({slug,plan,alertsOf,preferences=true}:{slug:string,pla
    <div className="bell-pop__foot">
     <button type="button" className="btn btn--primary btn--sm" disabled={!waiting} onClick={markEverything}>{t('bellMarkAll')}</button>
     {board&&more&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>void read(true,notes??[])}>{t('bellMore')}</button>}
-    {board&&preferences&&<Link className="btn btn--secondary btn--sm bell-pop__prefs" href={`${settingsHref(slug,'account')}#account-planboard`} onClick={()=>setOpen(false)}>{t('bellPreferences')}</Link>}
+    {board&&preferences&&<Link className="btn btn--secondary btn--sm bell-pop__prefs" href={`${settingsHref(slug,'account')}#account-notifications`} onClick={()=>setOpen(false)}>{t('bellPreferences')}</Link>}
    </div>
   </div>}
  </div>;

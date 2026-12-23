@@ -8,6 +8,8 @@ import { useMoreMenu } from './more-menu';
 import { SidebarEntry } from './sidebar-entry';
 import { SidebarShown, useSidebarView } from './sidebar-view';
 import { AppsButton } from './apps-sheet';
+import { useAppsCompany, useAppsReader } from './apps-sheet-open';
+import { warmApps } from './company-apps-read';
 import { PersonFace } from './person-face';
 import { useRisePop, useWaitingCount } from './approvals-count-pill';
 import { SidebarCompanyMenu } from '@/components/paperclip/SidebarCompanyMenu';
@@ -50,11 +52,11 @@ function Place({slug,company,keyName,path,label,icon,lead,count,work,tab=false}:
 }
 
 /** A menu the rail opens beside it (More, You), or above the tab bar on a phone: a button, then its items while open. */
-function RailMenu({id,label,name,icon,face,className,children}:{id:string,label:string,name:string,icon?:ShellIconName,face?:ReactNode,className:string,children:(close:()=>void)=>ReactNode}) {
+function RailMenu({id,label,name,icon,face,className,warm,children}:{id:string,label:string,name:string,icon?:ShellIconName,face?:ReactNode,className:string,warm?:()=>void,children:(close:()=>void)=>ReactNode}) {
  const menu=useId();
  const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu();
  return <div ref={box} className="rail-menu">
-  <button ref={button} type="button" className={className} id={id} aria-label={label} aria-haspopup="menu" aria-expanded={under} aria-controls={open?menu:undefined} onClick={toggle}>
+  <button ref={button} type="button" className={className} id={id} aria-label={label} aria-haspopup="menu" aria-expanded={under} aria-controls={open?menu:undefined} onClick={toggle} onPointerEnter={warm} onFocus={warm}>
    <span className="rail-well">{face??(icon&&<ShellIcon name={icon}/>)}</span><span className="rail-name">{name}</span>
   </button>
   {open&&<div ref={pop} className="menu more-menu__pop rail-pop" id={menu} role="menu" aria-label={label} onKeyDown={keys}>{children(()=>{ close(); })}</div>}
@@ -65,10 +67,11 @@ function RailMenu({id,label,name,icon,face,className,children}:{id:string,label:
  * rail's places its tab bar has no room for come first. */
 export function RailMore({slug,role,tab=false}:{slug:string,role:string,tab?:boolean}) {
  const {t}=useI18n(); const {customize}=useSidebarView();
- return <RailMenu id={tab?'tab-more':'btn-more'} label={t('shellMoreButton')} name={t('shellMore')} icon="grid" className={tab?'tab-item':'rail-item'}>{close=><>
+ const company=useAppsCompany()??''; const reader=useAppsReader(company); const counts=roleAtLeast(role,'contributor');
+ return <RailMenu id={tab?'tab-more':'btn-more'} label={t('shellMoreButton')} name={t('shellMore')} icon="grid" className={tab?'tab-item':'rail-item'} warm={company&&counts?()=>warmApps(reader):undefined}>{close=><>
   {[...(tab?tabMorePlaces:[]),...railMore(role)].map(([path,label,icon])=><SidebarEntry key={path} className="menu__item" role="menuitem" entry={path} href={`/c/${slug}/${path}`} onClick={()=>close()}><ShellIcon name={icon}/><span className="menu__t">{t(label)}</span></SidebarEntry>)}
   <div className="menu__sep" role="separator"/>
-  <AppsButton id={tab?'tab-apps':'btn-apps'} before={close} opener={()=>document.getElementById(tab?'tab-more':'btn-more')} showCount={roleAtLeast(role,'contributor')}/>
+  <AppsButton id={tab?'tab-apps':'btn-apps'} before={close} opener={()=>document.getElementById(tab?'tab-more':'btn-more')} showCount={counts}/>
   <button type="button" className="menu__item" role="menuitem" onClick={()=>{ const back=document.getElementById(tab?'tab-more':'btn-more'); close(); customize(back); }}><ShellIcon name="sort"/><span className="menu__t">{t('sbViewCustomize')}</span></button>
  </>}</RailMenu>;
 }

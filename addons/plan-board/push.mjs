@@ -8,7 +8,8 @@ import { BlockList, isIP } from 'node:net';
 // RFC 8030); a message to it is encrypted to the browser's keys (RFC 8291, aes128gcm) and signed with the install's own
 // key (VAPID, RFC 8292), so the push service takes it from this install alone. The key is drawn from the install's gate
 // key, so it is the same every time the Add-on starts and is never stored or shown: the page reads only its public half.
-// Written here with Node's own crypto, as the Add-on's image has nothing beyond Node.
+// Written here with Node's own crypto, as the Add-on's image has nothing beyond Node. gtmworks reads it too: its gate
+// gives a browser the key (lib/push-devices.mjs), and its worker sends an alert (lib/company-alert-push.mjs, #4439).
 
 /** Base64url, as Web Push writes keys and the token. @param {Buffer|string} bytes */
 const b64=bytes=>Buffer.from(bytes).toString('base64url');
@@ -145,16 +146,37 @@ export function encrypted(text,keys,sender={}) {
  return Buffer.concat([head,ours,body]);
 }
 
+/** The largest message one push record holds: a body of 4096 octets (RFC 8291 §4, rs 4096) less its header and tag. */
+export const largestMessage=3993;
+/**
+ * The message as it is sent, within one push record: the text cut first, then the board's name, then without the
+ * subscription and its mark (the worker then forgets nothing), so a long push address or name never makes it too large.
+ * @param {Record<string,unknown>&{title:string,body:string}} message
+ */
+export function fittedMessage(message) {
+ const size=(/** @type {Record<string,unknown>} */ one)=>Buffer.byteLength(JSON.stringify(one));
+ const cut=(/** @type {string} */ text,/** @type {number} */ over)=>{ const chars=[...text]; let length=chars.length; while(length>0&&Buffer.byteLength(chars.slice(0,length).join(''))>Buffer.byteLength(text)-over) length--; return chars.slice(0,length).join(''); };
+ let fitted={...message};
+ for(const field of /** @type {const} */(['body','title'])) {
+  const over=size(fitted)-largestMessage;
+  if(over>0) fitted={...fitted,[field]:cut(fitted[field],over)};
+ }
+ if(size(fitted)>largestMessage) { const {endpoint:_e,made:_m,mark:_k,...kept}=fitted; fitted=kept; }
+ return JSON.stringify(fitted);
+}
+
 /**
  * The request that sends one message to a browser's push address: its body encrypted to the browser, signed for the
- * push service's origin, kept a day while the browser is away. @param {string} endpoint
+ * push service's origin, kept a day while the browser is away. A `high` urgency reaches a phone that is asleep now, not
+ * when it next wakes (RFC 8030 §5.3): an alert's (#4439). @param {string} endpoint
  * @param {{p256dh:string,auth:string}} keys @param {string} text @param {ReturnType<typeof pushKeys>} install
+ * @param {{urgency?:'normal'|'high'}} [how]
  */
-export function pushRequest(endpoint,keys,text,install) {
+export function pushRequest(endpoint,keys,text,install,{urgency='normal'}={}) {
  const header=b64(JSON.stringify({typ:'JWT',alg:'ES256'}));
  // Who to ask about this install's messages, as the push services require: gtmworks itself, never a person's address.
  const claims=b64(JSON.stringify({aud:new URL(endpoint).origin,exp:Math.floor(Date.now()/1000)+12*3600,...(install.contact?{sub:install.contact}:{})}));
  const signature=b64(sign('sha256',Buffer.from(`${header}.${claims}`),{key:install.privateKey,dsaEncoding:'ieee-p1363'}));
- return {method:'POST',headers:{TTL:'86400',Urgency:'normal','Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm',
+ return {method:'POST',headers:{TTL:'86400',Urgency:urgency,'Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm',
   Authorization:`vapid t=${header}.${claims}.${signature}, k=${install.publicKey}`},body:encrypted(text,keys)};
 }
