@@ -38,7 +38,7 @@ const items: AppItem[] = apps.map(app => {
   const [mine, writers] = states[app.key] ?? ['off', 'off'];
   const agents = [agent(lead, 'Lead', true, mine), agent(writer, 'Writer', true, writers), agent(helper, 'Helper', false, mine)];
   return { key: app.key, name: app.name, mark: app.mark, category: app.category, source: app.source, ...(app.url ? { url: app.url } : {}), ...(app.auth ? { auth: app.auth } : {}), ...(app.care ? { care: app.care } : {}), ...(app.preset ? { preset: app.preset } : {}), ...(app.docs ? { docs: app.docs } : {}), state: mergedState(agents), agents,
-    use: text[`use.${app.key}`], can: text[`can.${app.key}`], words: [app.name, ...[en].flatMap(words => [`use.${app.key}`, `alias.${app.key}`].map(key => (words as Record<string, string>)[key]))].join(' ') };
+    use: text[`use.${app.key}`], can: text[`can.${app.key}`] ?? text['can.app'], words: [app.name, ...[en].flatMap(words => [`use.${app.key}`, `alias.${app.key}`].map(key => (words as Record<string, string>)[key]))].join(' ') };
 });
 const item = (key: string) => items.find(entry => entry.key === key)!;
 const settings: AppsPlace = { kind: 'address', slug: 'rs-learning' };
@@ -61,9 +61,9 @@ function answers(...bodies: [number, object][]) {
 
 test('the list groups connected apps, apps waiting for the Owner and the rest apart, and searches by an app\'s use line', async () => {
   const screen = await render(<AppsList company={company} place={settings} owner items={items} text={text}/>);
-  // #1362: the count is the connected apps only; the one needing attention is told beside it.
-  await expect.element(screen.getByText('1 connected')).toBeVisible();
-  await expect.element(screen.getByText('1 needing attention')).toBeVisible();
+  // #1362, #4458: "Connected" counts the connected apps only; the one needing attention is counted under its own group.
+  await expect.element(screen.getByRole('heading', { name: 'Connected 1' })).toBeVisible();
+  await expect.element(screen.getByRole('heading', { name: 'Waiting for you 1' })).toBeVisible();
   // #2513: "Connected" holds only the app that works; the one needing attention waits for the Owner under its own group.
   const on = screen.getByRole('region', { name: /^Connected/ });
   expect(on.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Klaviyo']);
@@ -141,18 +141,18 @@ test('an empty search lists the Skills that reach it with their Agents, and offe
   expect(asked).toEqual([]);
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('gmail');
   await expect.element(screen.getByText('No app matches “gmail”')).toBeVisible();
-  await expect.element(screen.getByText('These Skills your Agents already have may reach it:')).toBeVisible();
+  await expect.element(screen.getByText(text.reachSkills)).toBeVisible();
   await expect.element(screen.getByText('google-workspace')).toBeVisible();
   await expect.element(screen.getByText(workspace)).toBeVisible();
   await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', `/c/rs-learning/agents/${lead}/learning#set-h-skills`);
   await expect.element(screen.getByRole('link', { name: 'google-workspace' })).toHaveAttribute('href', `/c/rs-learning/agents/${lead}/learning#set-h-skills`);
   await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', `/c/rs-learning/agents/${writer}/learning#set-h-skills`);
   expect(screen.getByRole('link', { name: 'Helper' }).elements()).toHaveLength(0);
-  await expect.element(screen.getByText('If it has an MCP server, it can be added as “Your own tool (MCP)”.', { exact: false })).toBeVisible();
+  await expect.element(screen.getByText(text.reachOwn, { exact: false })).toBeVisible();
   // The empty answer's own way on, beside the header's (#2706): both open the same form.
   await expect.element(screen.getByRole('link', { name: 'Add your own tool' }).nth(1)).toBeVisible();
   expect(screen.getByRole('link', { name: 'Add your own tool' }).elements().map(link => [link.id, link.getAttribute('href')])).toEqual([['apps-own', '/c/rs-learning/settings?section=apps&app=own'], ['apps-reach-own', '/c/rs-learning/settings?section=apps&app=own']]);
-  expect(screen.getByText('Nothing in gtmworks reaches', { exact: false }).elements()).toHaveLength(0);
+  expect(screen.getByText(text.reachNothing).elements()).toHaveLength(0);
   expect(asked.every(url => url.startsWith('/api/settings-parts?') && url.includes('part=appSkills'))).toBe(true);
 });
 
@@ -160,7 +160,7 @@ test('a search no App and no Skill answers says nothing reaches it today, and st
   skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }]);
   const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a2" place={settings} owner items={items} text={text}/>);
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('zzz');
-  await expect.element(screen.getByText('Nothing in gtmworks reaches “zzz” today.')).toBeVisible();
+  await expect.element(screen.getByText(text.reachNothing)).toBeVisible();
   await expect.element(screen.getByRole('link', { name: 'Add your own tool' }).nth(1)).toHaveAttribute('id', 'apps-reach-own');
   expect(screen.getByText('google-workspace').elements()).toHaveLength(0);
 });
@@ -169,18 +169,27 @@ test('a Member who is not the Owner is told an Administrator adds it, with no bu
   skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }, { id: writer, name: 'Writer', skills: null }]);
   const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a3" place={settings} owner={false} items={items} text={text}/>);
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('zzz');
-  await expect.element(screen.getByText('Your Agents’ Skills can’t be read right now, so one may reach it. Try again in a minute.')).toBeVisible();
-  expect(screen.getByText('Nothing in gtmworks reaches', { exact: false }).elements()).toHaveLength(0);
-  await expect.element(screen.getByText('An Administrator adds it.', { exact: false })).toBeVisible();
+  await expect.element(screen.getByText(text.reachUnread)).toBeVisible();
+  expect(screen.getByText(text.reachNothing).elements()).toHaveLength(0);
+  await expect.element(screen.getByText(text.reachOwnAsk)).toBeVisible();
   expect(screen.getByRole('link', { name: 'Add your own tool' }).elements()).toHaveLength(0);
 });
 
+// Every card says what the App reaches (#4458): in two or three words to an Administrator, whose App page holds the whole
+// warning, and in full to a Member, who has no button to that page.
 test('"ads" finds the two ad apps, and each warns that it spends money (#3236)', async () => {
   const screen = await render(<AppsList company={company} place={settings} owner items={items.map(entry => ({ ...entry, words: appSearchWords({ name: entry.name, style: entry.key, category: entry.category }, [en]) }))} text={text}/>);
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('ads');
   expect(screen.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Meta Ads', 'TikTok Ads']);
-  await screen.getByRole('searchbox', { name: 'Search apps' }).fill('tiktok');
-  await expect.element(screen.getByRole('article', { name: 'TikTok Ads' }).getByText(text.careMoney)).toBeVisible();
+  expect(screen.getByText(text.careMoneyShort).elements()).toHaveLength(2);
+  await screen.unmount();
+  for (const key of ['meta-ads', 'tiktok-ads']) {
+    const page = await render(<AppDetail place={settings} company="c-1" owner item={item(key)} text={text} failed={false}/>);
+    await expect.element(page.getByText(text.careMoney)).toBeVisible();
+    await page.unmount();
+  }
+  const member = await render(<AppsList company={company} place={settings} owner={false} items={items} text={text}/>);
+  await expect.element(member.getByRole('article', { name: 'TikTok Ads' }).getByText(text.careMoney)).toBeVisible();
 });
 
 test('a shared Skill links to the Skills page, and its Agents are not links', async () => {
@@ -208,21 +217,18 @@ test('a read that failed after a good one says the Skills cannot be read, not th
   skillsRead([{ id: lead, name: 'Lead', skills: googleSkill }]);
   const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a7" place={settings} owner items={items} text={text}/>);
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('zzz');
-  await expect.element(screen.getByText('Nothing in gtmworks reaches “zzz” today.')).toBeVisible();
+  await expect.element(screen.getByText(text.reachNothing)).toBeVisible();
   await screen.getByRole('button', { name: 'Clear search' }).click();
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('{}', { status: 502 })));
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('qqq');
-  await expect.element(screen.getByText('Your Agents’ Skills can’t be read right now, so one may reach it. Try again in a minute.')).toBeVisible();
+  await expect.element(screen.getByText(text.reachUnread)).toBeVisible();
 });
 
 test('a Member who is not the Owner reads the states with no button', async () => {
   const screen = await render(<AppsList company={company} place={settings} owner={false} items={items} text={text}/>);
-  // In Settings the line is the title's help (#614), behind its "i".
-  const help = document.getElementById('apps-sub')!;
-  expect(help.textContent).toBe(text.subOther);
-  expect(help.checkVisibility()).toBe(false);
-  await screen.getByRole('button', { name: /^More about / }).click();
-  await expect.poll(() => help.checkVisibility()).toBe(true);
+  // Who may connect is a limit, not help (#4458): it is read with nothing to press.
+  await expect.element(screen.getByText(text.subOther)).toBeVisible();
+  expect(screen.getByRole('button', { name: /^More about / }).elements()).toHaveLength(0);
   expect(screen.getByRole('link').elements()).toHaveLength(0);
 });
 
@@ -260,7 +266,7 @@ test('Disconnect asks first, naming the Agents that lose it, then turns the app 
   const sent = answers([200, { status: 'off' }]);
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('klaviyo')} text={text} failed={false}/>);
   await screen.getByRole('button', { name: 'Disconnect Klaviyo' }).click();
-  await expect.element(screen.getByText('Disconnect Klaviyo? Lead won’t be able to reach it until you connect it again.')).toBeVisible();
+  await expect.element(screen.getByText('Disconnect Klaviyo? Lead can’t use it until you connect it again.')).toBeVisible();
   expect(sent).toEqual([]);
   await screen.getByRole('button', { name: 'Disconnect', exact: true }).click();
   await expect.poll(() => asked()).toEqual(moved('/c/rs-learning/settings?section=apps'));
@@ -280,14 +286,45 @@ test('a connected app\'s card shows the faces of the Agents that use it', async 
 test('who uses it: one row per Agent with its own state, and a switch only where the Owner can turn it on or off for that Agent alone', async () => {
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('klaviyo')} text={text} failed={false}/>);
   const rows = screen.getByRole('region', { name: 'Who uses it' }).getByRole('listitem');
-  expect(rows.elements().map(row => row.querySelector('.panel-row__text')?.textContent)).toEqual(['LeadCan use it', 'WriterTurned off for it', 'HelperUses Lead’s apps until it has its own space']);
+  expect(rows.elements().map(row => row.querySelector('.panel-row__text')?.textContent)).toEqual(['Lead', 'Writer', 'HelperUses Lead’s apps until it has its own space']);
   await expect.element(screen.getByRole('switch', { name: 'Lead' })).toHaveAttribute('aria-checked', 'true');
   await expect.element(screen.getByRole('switch', { name: 'Writer' })).toHaveAttribute('aria-checked', 'false');
   expect(screen.getByRole('switch').elements()).toHaveLength(2);
   await expect.element(screen.getByRole('link', { name: 'Done' })).toBeVisible();
   const member = await render(<AppDetail place={settings} company="c-1" owner={false} item={item('notion')} text={text} failed={false}/>);
-  expect(member.container.querySelectorAll('.panel-row').length).toBe(3);
+  // With no switch to read, the list names only the Agents that use it (#4458): Writer has it off.
+  expect([...member.container.querySelectorAll('.panel-row__t')].map(name => name.textContent)).toEqual(['Lead', 'Helper']);
   expect(member.container.querySelectorAll('[role="switch"], .panel-row button')).toHaveLength(0);
+});
+
+// #4458: what many Agents of a list share is said once above them, whatever their number.
+test('Agents that share another\'s apps, or cannot be read, stand under one line that says it once', async () => {
+  const many = Array.from({ length: 15 }, (_, at) => agent(`share-${at}`, `Sharer ${at}`, false, 'connected'));
+  const unread = ['u1', 'u2'].map(id => agent(id, `Unread ${id}`, true, null));
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={{ ...item('klaviyo'), agents: [...item('klaviyo').agents.slice(0, 2), ...unread, ...many] }} text={text} failed={false}/>);
+  await expect.element(screen.getByRole('list', { name: 'These use Lead’s apps until they have their own space:' })).toBeVisible();
+  expect(screen.getByRole('list', { name: 'These use Lead’s apps until they have their own space:' }).getByRole('listitem').elements()).toHaveLength(15);
+  expect(screen.getByRole('list', { name: text.agentsUnread }).getByRole('listitem').elements()).toHaveLength(2);
+  expect(screen.container.querySelectorAll('.panel-row__d')).toHaveLength(0);
+  expect(screen.getByRole('switch').elements()).toHaveLength(2);
+});
+
+test('sorted by name, Apps that all share a state say it once in the heading, and a connected one never stands under All unsaid', async () => {
+  const set = (states: Record<string, AppAgent['state']>) => items.filter(entry => entry.key in states).map(entry => ({ ...entry, state: states[entry.key], agents: entry.agents.map(each => ({ ...each, state: states[entry.key] })) } as AppItem));
+  const screen = await render(<AppsList company={company} place={settings} owner items={set({ notion: 'waiting', canva: 'waiting' })} text={text}/>);
+  await screen.getByRole('button', { name: 'Sort: Connected first' }).click();
+  await screen.getByRole('menuitemradio', { name: 'Name' }).click();
+  await expect.element(screen.getByRole('heading', { name: 'Waits for a sign-in 2' })).toBeVisible();
+  expect(screen.container.querySelectorAll('.app__state')).toHaveLength(0);
+  await screen.rerender(<AppsList company={company} place={settings} owner items={set({ notion: 'connected', canva: 'connected' })} text={text}/>);
+  await expect.element(screen.getByRole('heading', { name: 'Connected 2' })).toBeVisible();
+  // No number while one of them is still checked, as in the groups (#2513); "All" is not a claim, so it keeps its own.
+  await screen.rerender(<AppsList company={company} place={settings} owner items={set({ notion: 'connected', canva: 'checking' })} text={text}/>);
+  await expect.element(screen.getByRole('heading', { name: 'Connected', exact: true })).toBeVisible();
+  await screen.rerender(<AppsList company={company} place={settings} owner items={set({ notion: 'connected', canva: 'checking', gamma: 'waiting' })} text={text}/>);
+  await expect.element(screen.getByRole('heading', { name: 'All 3' })).toBeVisible();
+  await screen.rerender(<AppsList company={company} place={settings} owner items={set({ notion: 'connected', canva: 'off' })} text={text}/>);
+  await expect.element(screen.getByRole('article', { name: 'Notion' }).getByText('Connected')).toBeVisible();
 });
 
 test('turning an Agent on signs in for that Agent alone, and off turns it off for it alone, each said in a toast', async () => {
@@ -314,7 +351,9 @@ test('an Agent whose sign-in needs attention gets its own Reconnect', async () =
   vi.stubGlobal('open', vi.fn(() => opened));
   const sent = answers([409, { error: 'appsAgentNotOwn' }]);
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('notion')} text={text} failed={false}/>);
-  expect(screen.getByRole('listitem').elements()[0].querySelector('.panel-row__d')?.textContent).toBe('Needs attention');
+  // Every Agent that has it needs the same thing, so the page says it once and no row does (#4458).
+  await expect.element(screen.getByText(text.attentionNote)).toBeVisible();
+  expect(screen.getByRole('listitem').elements()[0].querySelector('.panel-row__d')).toBeNull();
   await screen.getByRole('button', { name: 'Reconnect for Lead' }).click();
   await expect.element(screen.getByRole('alert')).toHaveTextContent(text['error.appsAgentNotOwn']);
   expect(sent).toEqual([{ company: 'c-1', agent: lead, app: 'notion', action: 'connect' }]);
@@ -327,8 +366,6 @@ const waitingMeta = (): AppItem => { const meta = item('meta-ads'); const agents
 test('an App nobody signed in to yet reads Waits for a sign-in with Manage, no Sign in, and is not counted connected', async () => {
   const list = items.map(entry => entry.key === 'meta-ads' ? waitingMeta() : entry.key === 'klaviyo' || entry.key === 'notion' ? { ...entry, state: 'off' as const, agents: entry.agents.map(each => ({ ...each, state: 'off' as const })) } : entry);
   const screen = await render(<AppsList company={company} place={settings} owner items={list} text={text}/>);
-  await expect.element(screen.getByText('0 connected')).toBeVisible();
-  await expect.element(screen.getByText('1 waiting for a sign-in')).toBeVisible();
   // #2513: the App that waits for its sign-in is under "Waiting for you", and nothing is under "Connected".
   expect(screen.getByRole('region', { name: /^Connected/ }).elements()).toHaveLength(0);
   const waits = screen.getByRole('region', { name: /^Waiting for you/ });
@@ -345,20 +382,31 @@ test('a server the Owner added that nobody signed in to reads Manage too, never 
   await expect.element(screen.getByRole('link', { name: 'Manage My CRM' })).toHaveTextContent('Manage');
   expect(screen.getByRole('link', { name: /^Sign in/ }).elements()).toHaveLength(0);
 });
-test('with one App connected and one waiting, the count says 1 connected', async () => {
+test('with one App connected and one waiting, each group counts its own', async () => {
   const list = items.map(entry => entry.key === 'meta-ads' ? waitingMeta() : entry.key === 'notion' ? { ...entry, state: 'off' as const, agents: entry.agents.map(each => ({ ...each, state: 'off' as const })) } : entry);
   const screen = await render(<AppsList company={company} place={settings} owner items={list} text={text}/>);
-  await expect.element(screen.getByText('1 connected')).toBeVisible();
-  await expect.element(screen.getByText('1 waiting for a sign-in')).toBeVisible();
+  await expect.element(screen.getByRole('heading', { name: 'Connected 1' })).toBeVisible();
+  await expect.element(screen.getByRole('heading', { name: 'Waiting for you 1' })).toBeVisible();
+});
+// #4458: a state every App of the group shares is its heading, said once; Apps that differ each say their own.
+test('Apps that all wait for the same thing say it once in their heading, and Apps that differ each say their own', async () => {
+  const set = (states: Record<string, AppAgent['state']>) => items.map(entry => { const state = states[entry.key] ?? 'off'; return { ...entry, state, agents: entry.agents.map(each => ({ ...each, state })) }; });
+  const screen = await render(<AppsList company={company} place={settings} owner items={set({ notion: 'attention', 'meta-ads': 'attention' })} text={text}/>);
+  await expect.element(screen.getByRole('heading', { name: 'Needs attention 2' })).toBeVisible();
+  expect(screen.container.querySelectorAll('.app__state')).toHaveLength(0);
+  await screen.rerender(<AppsList company={company} place={settings} owner items={set({ notion: 'attention', 'meta-ads': 'waiting' })} text={text}/>);
+  await expect.element(screen.getByRole('heading', { name: 'Waiting for you 2' })).toBeVisible();
+  await expect.poll(() => [...screen.container.querySelectorAll('.app__state')].map(state => state.textContent)).toEqual(['Needs attention', 'Waits for a sign-in']);
 });
 test('the page of an App nobody signed in to says it waits, with Sign in for each Agent and for all, and no Engine command', async () => {
   const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));
   const sent = answers([409, { error: 'appsAgentNotOwn' }]);
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={waitingMeta()} text={text} failed={false}/>);
-  expect(screen.container.querySelector('.sheet__meta .badge')?.textContent).toBe('Waits for a sign-in');
   await expect.element(screen.getByText(text.waitingNote)).toBeVisible();
-  expect(screen.getByRole('listitem').elements()[0].querySelector('.panel-row__d')?.textContent).toBe('Waits for a sign-in');
+  // The note says it, so neither a badge nor a row does (#4458).
+  expect(screen.container.querySelector('.sheet__meta .badge')).toBeNull();
+  expect(screen.getByRole('listitem').elements()[0].querySelector('.panel-row__d')).toBeNull();
   await expect.element(screen.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   expect(screen.container.textContent).not.toMatch(/Needs attention|Reconnect|stopped working|hermes/);
   await screen.getByRole('button', { name: 'Sign in for Writer' }).click();
@@ -470,7 +518,7 @@ test('a blocked sign-in window starts no sign-in, stays on the page and says how
   const sent = answers();
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect.element(screen.getByRole('alert')).toHaveTextContent('Your browser blocked the sign-in window. Allow pop-ups for this site and try again.');
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(text.popupBlocked);
   expect(sent, 'no sign-in was started').toEqual([]);
   await expect.element(screen.getByRole('button', { name: 'Connect', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
 });
@@ -540,7 +588,8 @@ test('the own-tool card adds a command that runs in the work sandbox, with its a
   await screen.getByRole('textbox', { name: /Name/ }).fill('Design tool');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'command');
   await expect.element(screen.getByRole('textbox', { name: /Address/ })).not.toBeInTheDocument();
-  await expect.element(screen.getByText(text.commandNote)).toBeVisible();
+  // What an argument gives away is a warning, so it stays in view.
+  await expect.element(screen.getByText(text.argsNote)).toBeVisible();
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.element(screen.getByText(text.commandRequired)).toBeVisible();
   expect(sent).toEqual([]);
@@ -555,7 +604,7 @@ test('the own-tool card adds a command that runs in the work sandbox, with its a
   expect(toast.mock.calls).toEqual([['Design tool added']]);
   await screen.unmount();
   const made: AppItem = { key: 'design-tool', name: 'design-tool', mark: 'DE', category: 'more', source: 'custom', auth: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'], state: 'connected',
-    use: text['use.command'], can: text['can.command'], words: 'design-tool', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off')] };
+    use: text['use.command'], can: text['can.app'], words: 'design-tool', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off')] };
   const page = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(page.getByText(text.kindCommand)).toBeVisible();
   await expect.element(page.getByText('od mcp --daemon-url http://127.0.0.1:7456')).toBeVisible();
@@ -607,10 +656,9 @@ test('the command card takes key rows with hidden values, and an added server\'s
   await screen.unmount();
   // The card of the server that has it: the key's name, never its value.
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY'], state: 'connected',
-    use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected')] };
+    use: text['use.command'], can: text['can.app'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected')] };
   const page = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(page.getByRole('heading', { name: 'Keys' })).toBeVisible();
-  expect(page.container.querySelector('#app-keys')?.textContent).toBe('ODOO_API_KEY');
   expect(page.container.querySelector('#app-key-ODOO_API_KEY')?.tagName).toBe('TEXTAREA');
   expect(page.container.textContent).not.toContain('odoo-secret-value');
   await page.unmount();
@@ -618,7 +666,7 @@ test('the command card takes key rows with hidden values, and an added server\'s
   const form = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
   await userEvent.selectOptions(form.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'command');
   await form.getByRole('button', { name: 'Add a key' }).click();
-  await expect.element(form.getByText(text['keysNote'])).toBeVisible();
+  await expect.element(form.getByText(text.kept)).toBeVisible();
 });
 
 // #1022: each key row has an "as a file" switch; Test and Add send it, and the card of an added server marks which keys
@@ -642,7 +690,7 @@ test('a key row can be given as a file, and the card marks which keys are files'
   await screen.getByRole('textbox', { name: 'Value 1' }).fill('{"type":"service_account"}');
   await screen.getByRole('textbox', { name: 'Key name 2' }).fill('GA4_PROPERTY');
   await screen.getByRole('textbox', { name: 'Value 2' }).fill('123');
-  const asFile = screen.getByRole('switch', { name: 'As a file 1' });
+  const asFile = screen.getByRole('switch', { name: 'Pass as a file path 1' });
   await expect.element(asFile).toHaveAttribute('aria-checked', 'false');
   await asFile.click();
   await expect.element(asFile).toHaveAttribute('aria-checked', 'true');
@@ -652,9 +700,9 @@ test('a key row can be given as a file, and the card marks which keys are files'
   expect(sent[0]?.keys).toEqual([{ name: 'GOOGLE_APPLICATION_CREDENTIALS', value: '{"type":"service_account"}', file: true }, { name: 'GA4_PROPERTY', value: '123' }]);
   await screen.unmount();
   const made: AppItem = { key: 'ga4', name: 'ga4', mark: 'GA', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: [], keys: ['GOOGLE_APPLICATION_CREDENTIALS', 'GA4_PROPERTY'], files: ['GOOGLE_APPLICATION_CREDENTIALS'], state: 'connected',
-    use: text['use.command'], can: text['can.command'], words: 'ga4', agents: [agent(lead, 'Lead', true, 'connected')] };
+    use: text['use.command'], can: text['can.app'], words: 'ga4', agents: [agent(lead, 'Lead', true, 'connected')] };
   const page = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
-  expect(page.container.querySelector('#app-keys')?.textContent).toBe('GOOGLE_APPLICATION_CREDENTIALS (as a file) GA4_PROPERTY');
+  expect([...page.container.querySelectorAll('textarea[id^="app-key-"]')].map(field => field.closest('label')?.querySelector('span')?.textContent)).toEqual(['GOOGLE_APPLICATION_CREDENTIALS (as a file)', 'GA4_PROPERTY']);
   await page.unmount();
 });
 
@@ -663,7 +711,7 @@ test('a key row can be given as a file, and the card marks which keys are files'
 test('a key value input is marked as a file by the picked agents\' own servers', async () => {
   vi.stubGlobal('fetch', () => { reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })); });
   const made: AppItem = { key: 'ga4', name: 'GA4', mark: 'GA', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: [], keys: ['TOKEN'], state: 'off',
-    use: text['use.command'], can: text['can.command'], words: 'ga4', agents: [{ ...agent(lead, 'Lead', true, 'off'), keys: ['TOKEN'] }, { ...agent(writer, 'Writer', true, 'off'), keys: ['TOKEN'], files: ['TOKEN'] }] };
+    use: text['use.command'], can: text['can.app'], words: 'ga4', agents: [{ ...agent(lead, 'Lead', true, 'off'), keys: ['TOKEN'] }, { ...agent(writer, 'Writer', true, 'off'), keys: ['TOKEN'], files: ['TOKEN'] }] };
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   const label = () => screen.container.querySelector('#app-key-TOKEN')?.closest('label')?.textContent;
   expect(label()).toBe('TOKEN');
@@ -685,7 +733,7 @@ test('a keyed command server asks for its key values when it is turned on for an
     reads++; return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
   });
   const made: AppItem = { key: 'odoo', name: 'Odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY', 'GA4_TOKEN'], state: 'off',
-    use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'off'), agent(writer, 'Writer', true, 'off')] };
+    use: text['use.command'], can: text['can.app'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'off'), agent(writer, 'Writer', true, 'off')] };
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(screen.getByText(text['keysAgain'])).toBeVisible();
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -730,7 +778,7 @@ test('a keyed command server asks for its key values when it is turned on for an
 
 // #1023: a key's value is replaced without removing the server: only the values typed are sent, to each Agent that has the
 // server on and reads that key, one at a time; an Agent with it off is left for its switch, which asks for every value.
-test('a rotated key is sent by name to every Agent that has the server on, and the form says why values are asked again', async () => {
+test('a rotated key is sent by name to every Agent that has the server on, and the form says what a new value does', async () => {
   const sent: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     if (url === '/api/company-apps' && init?.body) { sent.push(JSON.parse(String(init.body))); return Promise.resolve(new Response(JSON.stringify({ status: 'connected' }), { status: 200 })); }
@@ -738,7 +786,7 @@ test('a rotated key is sent by name to every Agent that has the server on, and t
   });
   const analyst = '3a000000-0000-0000-0000-000000000031';
   const made: AppItem = { key: 'odoo', name: 'Odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY', 'GA4_TOKEN'], state: 'connected',
-    use: text['use.command'], can: text['can.command'], words: 'odoo',
+    use: text['use.command'], can: text['can.app'], words: 'odoo',
     agents: [{ ...agent(lead, 'Lead', true, 'connected'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }, { ...agent(writer, 'Writer', true, 'connected'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }, { ...agent(analyst, 'Analyst', true, 'off'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }] };
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(screen.getByText(text['keysAgain'])).toBeVisible();
@@ -775,7 +823,7 @@ test('Open Design opens the command card filled in, with its guide, and sends wh
   await expect.element(screen.getByRole('combobox', { name: 'How it connects' })).toHaveValue('command');
   await expect.element(screen.getByRole('textbox', { name: /^Command/ })).toHaveValue('node');
   await expect.element(screen.getByRole('textbox', { name: /Arguments/ })).toHaveValue(args.join('\n'));
-  await expect.element(screen.getByRole('link', { name: 'How to put Open Design in the work sandbox and start it' })).toHaveAttribute('href', `https://github.com/${repository}/blob/main/docs/open-design.md`);
+  await expect.element(screen.getByRole('link', { name: 'First set up Open Design in the work sandbox' })).toHaveAttribute('href', `https://github.com/${repository}/blob/main/docs/open-design.md`);
   await screen.getByRole('button', { name: 'Test' }).click();
   await expect.element(screen.getByText('list_projects')).toBeVisible();
   expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'open-design', kind: 'command', command: 'node', args, keys: [] });
@@ -817,11 +865,11 @@ test('Odoo, Google Analytics and Meta Page open the command card filled in, and 
     await expect.element(screen.getByRole('combobox', { name: 'How it connects' })).toHaveValue('command');
     await expect.element(screen.getByRole('textbox', { name: /^Command/ })).toHaveValue(one.command);
     await expect.element(screen.getByRole('textbox', { name: /Arguments/ })).toHaveValue(one.args.join('\n'));
-    await expect.element(screen.getByRole('link', { name: `How to put ${one.name} in the work sandbox and start it` })).toHaveAttribute('href', one.guide);
+    await expect.element(screen.getByRole('link', { name: `First set up ${one.name} in the work sandbox` })).toHaveAttribute('href', one.guide);
     for (const [at, key] of one.keys.entries()) {
       await expect.element(screen.getByRole('textbox', { name: `Key name ${at + 1}` })).toHaveValue(key.name);
       await expect.element(screen.getByRole('textbox', { name: `Value ${at + 1}` })).toHaveValue('');
-      await expect.element(screen.getByRole('switch', { name: `As a file ${at + 1}` })).toHaveAttribute('aria-checked', String(key.file));
+      await expect.element(screen.getByRole('switch', { name: `Pass as a file path ${at + 1}` })).toHaveAttribute('aria-checked', String(key.file));
     }
     for (const [at, value] of one.values.entries()) await screen.getByRole('textbox', { name: `Value ${at + 1}` }).fill(value);
     await screen.getByRole('button', { name: 'Test' }).click();
@@ -843,7 +891,7 @@ test('the own-tool card keeps its form when the engine cannot reach the server i
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
   await screen.getByRole('button', { name: 'Add' }).click();
   // #2608: the Agent's own line says it was added and did not answer.
-  await expect.element(screen.getByText('Lead: added, but the tool did not answer the engine')).toBeVisible();
+  await expect.element(screen.getByText('Lead: added, but it didn’t answer the engine')).toBeVisible();
   expect(toast).not.toHaveBeenCalled();
   // The page is drawn again where it is, never moved to the App's page.
   await expect.poll(() => asked()).toEqual([here()]);
@@ -870,7 +918,7 @@ test('the own-tool card shows the Engine’s own reason under the line when the 
   expect(listed.element().textContent).toContain(text.toolsFailed);
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => document.getElementById(`own-result-${lead}`)?.querySelector('[dir="auto"]')?.textContent).toBe(reason);
-  expect(document.getElementById(`own-result-${lead}`)?.textContent).toContain('Lead: added, but the tool did not answer the engine');
+  expect(document.getElementById(`own-result-${lead}`)?.textContent).toContain('Lead: added, but it didn’t answer the engine');
 });
 
 // #947: a Test over several Agents keeps the tools a connected one listed, and shows each one that did not answer with
@@ -913,7 +961,7 @@ test('a catalogue app turned on but not answered shows the Engine’s own reason
 // turning it on for another Agent sends the key alone (the service reads the address from the Engine).
 test('a made server has the per-Agent switches and turns on for another Agent', async () => {
   const custom: AppItem = { key: 'my-crm', name: 'my-crm', mark: 'MY', category: 'more', source: 'custom', auth: 'none', state: 'connected',
-    use: text['use.custom'], can: text['can.custom'], words: 'my-crm',
+    use: text['use.custom'], can: text['can.app'], words: 'my-crm',
     agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off'), agent(helper, 'Helper', false, 'connected')] };
   const sent = answers([200, { status: 'connected' }]);
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={custom} text={text} failed={false}/>);
@@ -931,7 +979,7 @@ test('a made server has the per-Agent switches and turns on for another Agent', 
 // #458: a server the Owner added and switched off for every Agent is still in their profiles, so Remove stays.
 test('a made server off for every Agent still offers Remove', async () => {
   const off: AppItem = { key: 'my-crm', name: 'my-crm', mark: 'MY', category: 'more', source: 'custom', auth: 'none', state: 'off',
-    use: text['use.custom'], can: text['can.custom'], words: 'my-crm', agents: [agent(lead, 'Lead', true, 'off')] };
+    use: text['use.custom'], can: text['can.app'], words: 'my-crm', agents: [agent(lead, 'Lead', true, 'off')] };
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={off} text={text} failed={false}/>);
   await expect.element(screen.getByRole('button', { name: `${text.remove} my-crm` })).toBeVisible();
 });
@@ -971,7 +1019,7 @@ test('an app whose install has no client of its own opens no window and says wha
   const guide = `https://github.com/${repository}/blob/main/docs/connect-meta-ads.md`;
   const meta = { ...item('meta-ads'), clientNeeded: { guide } };
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={meta} text={text} failed={false}/>);
-  await expect.poll(() => document.getElementById('app-client-needed')?.textContent).toBe('Meta Ads doesn’t let a new app sign in on its own, so it needs this install’s own Meta Ads app. The install owner adds that app’s ID first. See the steps');
+  await expect.poll(() => document.getElementById('app-client-needed')?.textContent).toBe('Meta Ads needs this install’s own Meta Ads app. The install owner adds its ID first. See the steps');
   await expect.element(screen.getByRole('link', { name: 'See the steps' })).toHaveAttribute('href', guide);
   expect(screen.getByRole('button', { name: 'Connect', exact: true }).elements(), 'nothing to press that could only fail').toHaveLength(0);
   expect(open).not.toHaveBeenCalled();
@@ -984,25 +1032,23 @@ test('a sign-in the vendor refused says its reason, naming the app, and closes t
   answers([502, { error: 'appsRegistrationRefused' }]);
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('meta-ads')} text={text} failed={false}/>);
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect.element(screen.getByRole('alert')).toHaveTextContent('Meta Ads refused the sign-in: it doesn’t let a new app register on its own. The install owner adds this install’s own Meta Ads app ID.');
+  await expect.element(screen.getByRole('alert')).toHaveTextContent('Meta Ads refused the sign-in: it needs this install’s own Meta Ads app. The install owner adds its ID first.');
   expect(screen.getByRole('alert').element().textContent).not.toMatch(/engine/i);
   expect((opened.close as Mock).mock.calls.length).toBe(1);
 });
 
 // #2513: a working App and one waiting for its sign-in sit in two groups, and the count claims no number while a test runs.
 // #3042: an App still being checked stays under Connected.
-test('Connected holds a working App and one being checked, Waiting for you the App that waits, and the count says Checking… with no number while a test runs', async () => {
+test('Connected holds a working App and one being checked, Waiting for you the App that waits, and Connected gives no number while a test runs', async () => {
   const settle = (keys: string[], state: AppItem['state']) => items.map(entry => keys.includes(entry.key) ? { ...entry, state, agents: entry.agents.map(each => ({ ...each, state: each.own ? state as AppAgent['state'] : each.state })) } : entry);
   const list = settle(['notion'], 'waiting');
   const screen = await render(<AppsList company={company} place={settings} owner items={list} text={text}/>);
   expect(screen.getByRole('region', { name: /^Connected/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Klaviyo']);
   expect(screen.getByRole('region', { name: /^Waiting for you/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Notion']);
-  await expect.element(screen.getByText('1 connected')).toBeVisible();
+  await expect.element(screen.getByRole('heading', { name: 'Connected 1' })).toBeVisible();
   await screen.unmount();
   const running = await render(<AppsList company={company} place={settings} owner items={settle(['klaviyo'], 'checking')} text={text}/>);
-  expect(running.container.querySelector('.apps-count')?.textContent).toBe('Checking…');
-  expect(running.container.querySelector('.apps-count .num')).toBeNull();
-  expect(running.container.textContent).not.toMatch(/\d+ connected/);
+  expect(running.getByRole('heading', { level: 4, name: /^Connected/ }).element().textContent, 'no number while a test runs').toBe('Connected');
   // #3042: an App still being checked waits for nothing from the person: it stays under Connected, and Waiting for you
   // holds only the App that waits, counted alone.
   expect(running.getByRole('region', { name: /^Connected/ }).getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toContain('Klaviyo');
@@ -1147,13 +1193,27 @@ test('an Add whose Activity line was not written says added with its line missin
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
   await screen.getByRole('button', { name: 'Add' }).click();
-  await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered' + 'Its line in the Activity log wasn’t written. Press Write the line to write it for Lead. Write the line');
+  await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: added, and it answered' + 'Its Activity log line wasn’t written. Write the line');
   // The page is drawn again once the Apps are read, after the outcome shows (#4361).
   await expect.poll(redrawn, { message: 'the Apps are read again' }).toBe(1);
   expect(asked(), 'the App\'s page does not open over the outcome').toEqual([here()]);
   expect(toast).not.toHaveBeenCalled();
   await screen.getByRole('button', { name: 'Add' }).click();
-  await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: had it already; its line in the Activity log is written now');
+  await expect.poll(() => document.getElementById(`own-result-${lead}`)?.textContent).toBe('Lead: already had it; its Activity log line is written now');
+});
+
+// #4458: when no Agent's Activity line was written it is said once above the outcomes, and each Agent keeps its button.
+test('an Add for two Agents whose Activity lines were both not written says it once, with a button for each', async () => {
+  vi.stubGlobal('fetch', (url: string) => Promise.resolve(new Response(JSON.stringify(url === '/api/company-servers' ? { key: 'my-crm', state: 'connected', log: 'missing' } : { apps: items }), { status: 200 })));
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
+  await screen.getByRole('checkbox', { name: 'Writer' }).click();
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.element(screen.getByText(text.ownResultLogNone)).toBeVisible();
+  expect(screen.getByText(text.ownResultLogMissing).elements()).toHaveLength(0);
+  expect(screen.getByRole('button', { name: 'Write the line' }).elements()).toHaveLength(2);
 });
 
 // #3042: a preset (Odoo) added for two Agents, one failing, keeps each Agent's outcome when the list read after the Add
@@ -1174,7 +1234,7 @@ test('a preset\'s per-Agent Add results stay when its card becomes the added ser
   await expect.poll(() => document.getElementById(`own-result-${writer}`)?.textContent).toBe('Writer: not added');
   // The list read after the Add holds the server under Odoo's name: the card is the server's own now.
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'env', args: [], keys: ['ODOO_API_KEY'], state: 'connected',
-    use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off')] };
+    use: text['use.command'], can: text['can.app'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected'), agent(writer, 'Writer', true, 'off')] };
   await screen.rerender(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(screen.getByRole('heading', { name: 'Who uses it' })).toBeVisible();
   expect(document.getElementById(`own-result-${writer}`)?.textContent).toBe('Writer: not added');
@@ -1203,7 +1263,7 @@ test('an Add under a name in use is refused and opens that App\'s page', async (
 
 // #2613: the name's key is shown as it is typed; a name with no English letter or digit is refused on the form, with
 // words that say what a name may hold, and nothing is sent.
-for (const [calls, none] of [['The engine calls it docs.', en['error.appsNameInvalid']]] as const) test(`the form shows the key a name becomes and refuses a name with none`, async () => {
+for (const [calls, none] of [['Saved as docs', en['error.appsNameInvalid']]] as const) test(`the form shows the key a name becomes and refuses a name with none`, async () => {
   const sent: unknown[] = [];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => { if (url === '/api/company-servers') sent.push(init?.body); return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })); });
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
@@ -1296,15 +1356,15 @@ test('a preset\'s missing Activity line is written from the App page it became, 
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('odoo')} text={text} failed={false}/>);
   await screen.getByRole('textbox', { name: 'Value 1' }).fill('odoo-api-key');
   await screen.getByRole('button', { name: 'Add' }).click();
-  await expect.poll(() => document.getElementById(`own-result-log-${lead}`)?.textContent).toBe('Its line in the Activity log wasn’t written. Press Write the line to write it for Lead.');
+  await expect.poll(() => document.getElementById(`own-result-log-${lead}`)?.textContent).toBe(text.ownResultLogMissing);
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'env', args: [], keys: ['ODOO_API_KEY'], state: 'connected',
-    use: text['use.command'], can: text['can.command'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected')] };
+    use: text['use.command'], can: text['can.app'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'connected')] };
   await screen.rerender(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
   await expect.element(screen.getByRole('heading', { name: 'Who uses it' })).toBeVisible();
   await screen.getByRole('button', { name: 'Write the line' }).click();
   await expect.poll(() => document.getElementById(`own-result-write-err-${lead}`)?.textContent).toBe('Lead doesn’t have it on anymore, so there’s no line to write.');
   await screen.getByRole('button', { name: 'Write the line' }).click();
-  await expect.poll(() => document.getElementById(`own-result-log-${lead}`)?.textContent).toBe('Its line in the Activity log is written now.');
+  await expect.poll(() => document.getElementById(`own-result-log-${lead}`)?.textContent).toBe(text.ownResultLogFinished);
   expect(document.getElementById(`own-result-write-${lead}`)).toBeNull();
   expect(posted, 'the Agent and the App only, no key').toEqual([{ company: 'c-1', agent: lead, app: 'odoo', action: 'record' }, { company: 'c-1', agent: lead, app: 'odoo', action: 'record' }]);
 });

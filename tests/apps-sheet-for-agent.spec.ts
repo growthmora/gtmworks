@@ -114,5 +114,5 @@ test('the sheet\'s line under its title says an Agent publishes or spends only w
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await openApps(page);
  const sub=sheetOf(page).locator('.apps-sub');
- await expect(sub).toHaveText('For each app, you choose which agents use it. An agent publishes or spends, with any app, only when a member asks for that exact thing in its conversation.');
+ await expect(sub).toHaveText('An agent publishes or spends only when a member asks for exactly that.');
 });

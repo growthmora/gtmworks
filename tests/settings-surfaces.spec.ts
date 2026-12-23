@@ -90,7 +90,7 @@ test('Settings › Apps has the editor, API and MCP rows with Copy buttons and t
   await expect(editors.getByRole('button', { name: 'Copy command' }), role).toHaveCount(1);
   await expect(editors.getByText(`${origin}/mcp`, { exact: true }), role).toBeVisible();
   await expect(editors.getByText(/Zed and other ACP editors: run in the work sandbox/), role).toBeVisible();
-  await expect(main(page).getByRole('region', { name: 'Plugins' }).getByText(/Plugins are held to gtmworks’s own plugin \(ADR 0040\)\./), role).toBeVisible();
+  await expect(main(page).getByRole('region', { name: 'Plugins' }).getByText('Only gtmworks’s own plugin is on. Other plugins and meeting bots stay off.'), role).toBeVisible();
   if (role === 'Administrator') {
    const copies = editors.getByRole('button', { name: 'Copy address' });
    await copies.first().click();
