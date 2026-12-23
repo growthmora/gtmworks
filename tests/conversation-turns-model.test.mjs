@@ -98,7 +98,7 @@ test('only the switched-on providers\' list counts: a model a switched-off provi
   const {session}=await openTurns(connection,{conversation,session:null});
   Object.assign(profile,{provider:'openai-codex',model:'fake-model-b'});
   // As lib/provider-models.mjs reads the Company's access: A is switched off, B serves fake-model-b.
-  const sent=await sendTurn({conversation,text:'REPLY after the switch',offered:[{provider:'openai-codex',model:'fake-model-b'}]});
+  const sent=await sendTurn({conversation,text:'REPLY after the switch',offered:async()=>[{provider:'openai-codex',model:'fake-model-b'}]});
   assert.equal(sent.state,'started');
   assert.equal((await endOf(conversation,sent.turn)).outcome,'done');
   assert.deepEqual(fake.settings.chat.modelSets.map(set=>set.model),['fake-model-b']);
@@ -169,6 +169,28 @@ test('a session already on the Agent\'s current model is sent even when no Provi
   assert.equal((await endOf(conversation,sent.turn)).outcome,'done');
   assert.deepEqual(fake.settings.chat.modelSets,[],'nothing was moved');
  } finally { fake.settings.defaultCredentials=credentials; fake.settings.subscriptionModels=models; }
+});
+
+test('what the Providers offer is asked only for a session that is not on its Agent\'s model, and kept for the retry a rate limit leaves',async()=>{
+ const profile=fake.settings.profiles.get(PROFILE); const kept={...profile};
+ try {
+  const conversation=randomUUID();
+  await openTurns(connection,{conversation,session:null});
+  let asked=0; const offered=async()=>{ asked++; return [{provider:'openai-codex',model:'fake-model-b'}]; };
+  const lists=()=>fake.settings.managed.filter(call=>String(call.path).startsWith('/api/model/options')).length;
+  const before=lists();
+  const first=await sendTurn({conversation,text:'REPLY on the Agent\'s model',offered});
+  assert.equal((await endOf(conversation,first.turn)).outcome,'done');
+  assert.deepEqual([asked,lists()-before],[0,0],'neither the offer nor a model list is read');
+  // A limit's retry checks the model again at its reset, when the request that sent the message is long gone.
+  const limited=await sendTurn({conversation,text:'LIMIT 60\nREPLY later',offered});
+  assert.equal((await endOf(conversation,limited.turn)).cause,'rateLimit');
+  assert.equal(asked,1,'read as the retry is scheduled');
+  Object.assign(profile,{provider:'openai-codex',model:'fake-model-b'});
+  const moved=await sendTurn({conversation,text:'REPLY after the change',offered});
+  assert.equal(moved.state,'started');
+  assert.equal(asked,2,'and for a session its Agent\'s model has left behind');
+ } finally { Object.assign(profile,kept); }
 });
 
 test('a send while no switched-on provider serves the Agent\'s different model is refused at once with a reason',async()=>{
