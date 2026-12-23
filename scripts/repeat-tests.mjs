@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { nodeTests, run } from './ci-fast.mjs';
@@ -27,13 +27,16 @@ const quoted = files => files.map(file => `'${file.replaceAll("'", "'\\''")}'`).
 
 /** How many copies of each component test file a round runs side by side: ten of a few files, fewer of many. */
 export const copiesOf = files => Math.max(2, Math.min(10, Math.floor(40 / files)));
-/** The copies' names, each beside its file, where its own imports still resolve. */
-export const copyNames = files => files.flatMap(file => Array.from({ length: copiesOf(files.length) }, (_, n) => file.replace(/\.test\.tsx$/, `.again-${n + 1}.test.tsx`)));
+/** A test that copies or pastes for real uses the browser's one clipboard, which its own copies would take from each other
+ * (message-box-input.test.tsx, one red in a hundred with nothing wrong): such a file is one copy in a round. */
+const usesClipboard = file => /userEvent\.(?:copy|cut|paste)\(/.test(readFileSync(file, 'utf8'));
+/** Each file with its copies' names, each beside its file, where its own imports still resolve. */
+export const copiesFor = (files, alone = usesClipboard) => files.map(file => ({ file, copies: Array.from({ length: alone(file) ? 1 : copiesOf(files.length) }, (_, n) => file.replace(/\.test\.tsx$/, `.again-${n + 1}.test.tsx`)) }));
 
 /** The busy processes are the step's own, not this script's: Linux shares the processor between sessions first, and each step
  * leads one, so busy processes of another session would weigh no more on it than one process does. They go with the step. */
 export const nodeStep = (files, cores = availableParallelism()) => ({ name: 'node', command: `for core in $(seq ${cores}); do node -e 'for (;;);' & done; trap 'kill $(jobs -p)' EXIT; nice -n 10 ${nodeTests('node', '', quoted(files))}` });
-export const componentStep = files => ({ name: 'components', command: `npm run test:components -- --reporter=default \${GITHUB_ACTIONS:+--reporter=github-actions} ${quoted(copyNames(files))}` });
+export const componentStep = copies => ({ name: 'components', command: `npm run test:components -- --reporter=default \${GITHUB_ACTIONS:+--reporter=github-actions} ${quoted(copies)}` });
 
 /** Runs `step` until a round is red, `rounds` are done or `limit` has passed. Resolves to `{ rounds, passed }`. */
 export async function repeat(step, dir, { rounds = ROUNDS, limit = LIMIT, now = Date.now, env = process.env, write = text => process.stdout.write(text) } = {}) {
@@ -69,11 +72,11 @@ async function main([mode, base, dir]) {
   if (!files.length) { console.log('this pull request adds or changes no node or component test'); return; }
   let passed = true;
   if (components.length) {
-    console.log(`component tests, ${copiesOf(components.length)} copies of each side by side: ${components.join(' ')}`);
-    const copies = copyNames(components);
+    const each = copiesFor(components), copies = each.flatMap(one => one.copies);
+    console.log(`component tests, side by side: ${each.map(one => `${one.file} × ${one.copies.length}`).join(', ')}`);
     try {
-      copies.forEach((copy, at) => copyFileSync(components[Math.floor(at / copiesOf(components.length))], copy));
-      ({ passed } = await repeat(componentStep(components), dir));
+      for (const { file, copies } of each) for (const copy of copies) copyFileSync(file, copy);
+      ({ passed } = await repeat(componentStep(copies), dir));
     } finally { for (const copy of copies) rmSync(copy, { force: true }); }
   }
   if (node.length) {
