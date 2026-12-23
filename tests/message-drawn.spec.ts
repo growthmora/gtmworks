@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { giveFile } from './composer-files';
 
 // #756: a message sent in an open Conversation is on screen within 200 ms of the press, while the Engine is slow to take
 // it (its send answered only once the message is drawn). The time is measured in the `alone` project, with no other browser, stack or
@@ -56,4 +57,32 @@ test('a message sent while the Engine is slow to take it is drawn within 200 ms 
  expect(drawn-at,'drawn within 200 ms of the press').toBeLessThan(200);
  answerSend();
  await expect(page.locator('.turn--agent').filter({hasText:`Reply to: ${text}`})).toBeVisible({timeout:30000});
+});
+
+// #4534: an image a Member sends in a Team chat is on their own screen within 300 ms of the press of Send, before the server
+// has answered. That it stays, and that a second Member sees it, is team-chat.spec.ts's.
+for(const [screen,size] of [['a phone',{width:390,height:844}],['a desktop',{width:1440,height:900}]] as const)
+test(`on ${screen}, an image sent in a Team chat is drawn within 300 ms of the press`,async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize(size);
+ const shot=Buffer.from(await page.evaluate(()=>{ const canvas=Object.assign(document.createElement('canvas'),{width:640,height:400}); const paint=canvas.getContext('2d')!; paint.fillStyle='#2a8c6a'; paint.fillRect(0,0,640,400); return canvas.toDataURL('image/png').split(',')[1]; }),'base64');
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const words=`Our new shop front, from ${screen}`;
+ await giveFile(page.locator('.composer'),'pick',{name:'shop front.png',type:'image/png',body:shot});
+ await page.getByLabel('Message',{exact:true}).fill(words);
+ let letGo=()=>{}; const held=new Promise<void>(resolve=>{ letGo=resolve; });
+ await page.route('**/api/team-chat',async route=>{ if(route.request().method()==='POST') await held; await route.continue(); });
+ // From the press to the first frame that has the image, by the page's own clock.
+ await page.evaluate(said=>{
+  const marks=window as unknown as {drawnAfter?:number};
+  document.querySelector('.composer__send')!.addEventListener('click',()=>{ const pressed=performance.now(); const look=()=>{
+   const turn=[...document.querySelectorAll('.msg[data-author=person]')].findLast(each=>each.textContent?.includes(said)); const image=turn?.querySelector<HTMLImageElement>('.file-thumb img');
+   if(image?.complete&&image.naturalWidth) marks.drawnAfter=performance.now()-pressed; else requestAnimationFrame(look); }; look(); },{capture:true,once:true});
+ },words);
+ await page.locator('.composer__send').click();
+ const drawnAfter=()=>page.evaluate(()=>(window as unknown as {drawnAfter?:number}).drawnAfter);
+ await expect.poll(drawnAfter).toBeDefined();
+ expect(await drawnAfter(),'milliseconds from the press').toBeLessThan(300);
+ letGo();
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:words}).locator('a.file-thumb')).toHaveAttribute('href',/\/files\/team\//,{timeout:20000});
 });

@@ -353,7 +353,7 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  // The picker, a paste and a drop each go through the shared step (tests/composer-files.ts, #3924): it gives the file only
  // once the composer is free of the message before, and waits for the file's tile, so Enter never races the draw (#3883).
  const composer=page.locator('.composer');
- await giveFile(composer,'pick',{name:'brief.txt',type:'text/plain',text:'Launch on Sunday 2084'});
+ await giveFile(composer,'pick',{name:'brief.txt',type:'text/plain',body:'Launch on Sunday 2084'});
  await box.fill('When do we launch?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Launch on Sunday 2084',{timeout:30000});
  // The Run's words open with the line the Engine answered for the file, then the words under the sender's name, then where
@@ -363,10 +363,10 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  const copy=words.split('\n').at(-1)!.slice('- /work/'.length);
  expect(String(fake.settings.fileBytes.get(`/opt/data/work/${copy}`)?.body)).toBe('Launch on Sunday 2084');
  const uploads=()=>fake.settings.libraryWrites.filter((write:{act:string})=>write.act==='upload').length;
- await giveFile(composer,'paste',{name:'pasted.txt',type:'text/plain',text:'Pasted on Monday 2084'});
+ await giveFile(composer,'paste',{name:'pasted.txt',type:'text/plain',body:'Pasted on Monday 2084'});
  await box.fill('And this one?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Pasted on Monday 2084',{timeout:30000});
- await giveFile(composer,'drop',{name:'dropped.csv',type:'text/csv',text:'Dropped on Tuesday 2084'});
+ await giveFile(composer,'drop',{name:'dropped.csv',type:'text/csv',body:'Dropped on Tuesday 2084'});
  await box.fill('And the sheet?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Dropped on Tuesday 2084',{timeout:30000});
  // Every Member on the chat sees each file in its message, by its name, and never the Engine's line or what it read.
@@ -380,7 +380,9 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'And this one?'}).last().locator('.file-chip')).toHaveText(['pasted.txt'],{timeout:20000});
  // A send tried again with its key is the same Run: its file is not put on the Engine a second time under another name.
  const again={company,agent:lead,message:'Once only',sendKey:randomUUID(),files:{name:'again.txt',mimeType:'text/plain',buffer:Buffer.from('Again 2084')}};
- expect((await page.request.post('/api/team-chat',{multipart:again})).ok()).toBe(true);
+ const first=await page.request.post('/api/team-chat',{multipart:again});
+ // The answer names each file as the stored message will, which is how the page knows its own message (#4534).
+ expect((await first.json()).refs).toEqual([String(runsIn().at(-1)!.input).split('\n')[0]]);
  const once={runs:runsIn().length,staged:fake.settings.chat.staged.size,copies:uploads()};
  expect((await page.request.post('/api/team-chat',{multipart:again})).ok()).toBe(true);
  expect({runs:runsIn().length,staged:fake.settings.chat.staged.size,copies:uploads()}).toEqual(once);
@@ -956,22 +958,15 @@ test(`on ${screen}, an image a Member sends is drawn as they press Send, and a s
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
  await expect(second.getByLabel('Message',{exact:true})).toBeVisible();
  await second.evaluate(()=>{ (window as unknown as {stayed:boolean}).stayed=true; });
- await giveFile(page.locator('.composer'),'pick',{name:'shop front.png',type:'image/png',text:shot});
+ await giveFile(page.locator('.composer'),'pick',{name:'shop front.png',type:'image/png',body:shot});
  await page.getByLabel('Message',{exact:true}).fill(words);
  // The send is not answered until the test lets it through.
  let letGo=()=>{}; const held=new Promise<void>(resolve=>{ letGo=resolve; });
  await page.route('**/api/team-chat',async route=>{ if(route.request().method()==='POST') await held; await route.continue(); });
- // From the press to the first frame that has the image, by the page's own clock.
- await page.evaluate(said=>{
-  const seen=window as unknown as {drawnAfter?:number}; const send=[...document.querySelectorAll('.composer__send')].at(-1)!;
-  send.addEventListener('click',event=>{ const look=()=>{ const turn=[...document.querySelectorAll('.msg[data-author=person]')].findLast(each=>each.textContent?.includes(said)); const image=turn?.querySelector<HTMLImageElement>('.file-thumb img');
-   if(image?.complete&&image.naturalWidth) seen.drawnAfter=performance.now()-event.timeStamp; else requestAnimationFrame(look); }; look(); },{capture:true,once:true});
- },words);
  await page.locator('.composer__send').click();
- const drawnAfter=()=>page.evaluate(()=>(window as unknown as {drawnAfter?:number}).drawnAfter);
- await expect.poll(drawnAfter).toBeDefined();
- expect(await drawnAfter(),'milliseconds from the press').toBeLessThan(300);
  const mine=page.locator('.msg[data-author=person]').filter({hasText:words}).last(); const image=mine.locator('.file-thumb img');
+ // How soon is message-drawn.spec.ts's, measured with the machine to itself (#1945).
+ await expect.poll(()=>image.evaluateAll(all=>all.map(element=>(element as HTMLImageElement).naturalWidth))).toEqual([640]);
  await expect(mine.locator('.file-chip')).toHaveCount(0);
  // Pressed while it is on its way, it opens the browser's own copy.
  const [opened]=await Promise.all([page.waitForEvent('popup'),image.click()]);

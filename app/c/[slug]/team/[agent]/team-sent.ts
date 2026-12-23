@@ -7,8 +7,9 @@ import type { NotAnswered } from '@/lib/model-causes';
 // sessionStorage, for its person alone, and goes once the session holds it: a reload shows the words the Engine dropped.
 
 /** `known`: the messages on the page as it was sent, so an older one in the same words is never taken for it, and it keeps
- * its place after them. `run`: the Run that carries it, once the send is answered. `end`: that Run ended, the message never stored. */
-export type SentMessage={message:ConversationMessage,known:number[],run?:string,end?:NotAnswered};
+ * its place after them. `run`: the Run that carries it, and `refs` the
+ * lines the Engine kept its files under, once the send is answered. `end`: that Run ended, the message never stored. */
+export type SentMessage={message:ConversationMessage,known:number[],run?:string,refs?:string[],end?:NotAnswered};
 
 /** A message marked as not answered: with the cause, and whether its reader is who can fix it, or with neither. */
 export const notAnswered=(message:ConversationMessage,{cause,resets}:NotAnswered,owner:boolean):ConversationMessage=>({...message,unanswered:cause?{cause,owner,...(resets?{resets}:{})}:true});

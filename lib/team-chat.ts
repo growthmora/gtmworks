@@ -4,7 +4,7 @@ import { supabaseConfig } from './supabase-config';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
 import { isAside, type ConversationMessage, type MessageFile } from './conversations';
-import { pastedContent } from './attachments.mjs';
+import { pastedContent, referenceValue } from './attachments.mjs';
 import { namedFileTags } from './media-tags.mjs';
 import { readReplyFile, servedFile } from './reply-files.mjs';
 import { withSandboxState } from './reply-message-files';
@@ -70,7 +70,7 @@ const withFiles=(raw:string):{files:MessageFile[],rest:string}=>{
  const lines=fileLines.exec(raw);
  if(!lines) return {files:[],rest:raw};
  const files=lines[1].trimEnd().split('\n').map((ref,id)=>{
-  const value=ref.slice('@file:'.length).replace(/^([`"'])(.*)\1$/,'$2');
+  const value=referenceValue(ref.slice('@file:'.length));
   return {id,name:value.slice(value.lastIndexOf('/')+1),ref,...(pastedContent.test(value)?{pasted:true as const}:{})};
  });
  return {files,rest:withoutEngineBlocks(raw.slice(lines[0].length),files.map(file=>file.ref))};
@@ -469,9 +469,10 @@ export async function openTeamChat(db:Database,{company,agent}:{company:string,a
  * The Engine's Run is what carries it, under the sender's name and the send key, so the
  * same send replays the same Run. Nothing of the words is kept here. A try with files that lost what an earlier one staged,
  * whose key the Engine refuses for other words, is `unresolved`: the message may be in the chat already (lib/team-chat-sends.mjs).
+ * `refs`: the `@file:` lines the stored message names its files by, told by the try that put them on the Engine.
  * @param {Database} db @param {{company:string,agent:string,person:string,message:string,sendKey:string,via?:string}} send
- * @returns {Promise<{state:'started',run:string,engine:any}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'}>} */
-export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string,engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'}> {
+ * @returns {Promise<{state:'started',run:string,refs?:string[],engine:any}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'}>} */
+export async function sendTeamChat(db:Database,{company,agent,person,message,sendKey,via,files=[]}:{company:string,agent:string,person:string,message:string,sendKey:string,via?:string,files?:{name:string,type:string,body:Uint8Array}[]}):Promise<{state:'started',run:string,refs?:string[],engine:AgentEngine}|{state:'notFound'|'notAllowed'|'failed'|'filesRefused'|'unresolved'}> {
  if(!isUuid(company)||!isUuid(agent)) return {state:'notFound'};
  const target=await agentEngine(db,{company,agent});
  if(target.state==='invalid'||target.state==='missing') return {state:'notFound'};
@@ -483,10 +484,11 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  const opened=await openChat(target.engine,{company,name:target.agent.name});
  if(opened.state!=='found') return {state:'failed'};
  // A send tried again with its key sends the same Run, its files staged once (lib/team-chat-sends.mjs).
+ let kept:string[]|undefined;
  const sent=await sendOnce({key:`${agent}:${person}:${sendKey}`,files,
   attach:files=>target.engine.teamChat.attach({session:opened.session,files}),
-  start:({refs,paths})=>target.engine.botChat.send({session:opened.session,input:`${refs.length?`${refs.join('\n')}\n\n`:''}${withWorkCopies(`${teamChatHead(me?.name,via)}${message}`,paths)}`,idempotencyKey:`team-chat:${sendKey}`})});
- return sent.state==='started'?{state:'started',run:sent.run,engine:target.engine}:{state:sent.state};
+  start:({refs,paths})=>{ if(refs.length) kept=refs; return target.engine.botChat.send({session:opened.session,input:`${refs.length?`${refs.join('\n')}\n\n`:''}${withWorkCopies(`${teamChatHead(me?.name,via)}${message}`,paths)}`,idempotencyKey:`team-chat:${sendKey}`}); }});
+ return sent.state==='started'?{state:'started',run:sent.run,...(kept?{refs:kept}:{}),engine:target.engine}:{state:sent.state};
 }
 const sendOnce=teamChatSender();
 

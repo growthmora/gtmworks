@@ -89,6 +89,8 @@ test('an image a person attaches reaches the Agent\'s Turn and is drawn in the C
  // Drawn from the file the Engine committed, through gtmworks's own address.
  const image=sent.locator('.msg-files .file-thumb img');
  await expect(image).toHaveCount(1);
+ // Above the reply's own large picture, it is read once the person scrolls to it.
+ await image.scrollIntoViewIfNeeded();
  await expect.poll(()=>image.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
  const href=(await sent.locator('.msg-files a.file-thumb').getAttribute('href'))!;
  expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/i\\d+-0$`));

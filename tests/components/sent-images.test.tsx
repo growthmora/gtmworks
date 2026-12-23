@@ -18,7 +18,7 @@ afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.cl
 // #4534: an image a person sends is the image in its message from the press of Send, drawn from the browser's own copy before any
 // answer, in a Team chat and in a private Conversation, and the stored message takes its place without the image being drawn
 // again. The server is a script: `stored` is what a read of the chat holds, and a send is answered when the test says so.
-const at = '2026-06-10T09:41:00Z';
+const at = new Date(Date.now() - 60_000).toISOString();
 const picture = async (name: string, width = 64) => {
  const canvas = Object.assign(document.createElement('canvas'), { width, height: 40 });
  const paint = canvas.getContext('2d')!; paint.fillStyle = '#3a7'; paint.fillRect(0, 0, width, 40);
@@ -27,14 +27,14 @@ const picture = async (name: string, width = 64) => {
 let opens = 0;
 type Kind = 'a Team chat' | 'a private Conversation';
 const draw = async (kind: Kind, stored: ConversationMessage[] = []) => {
- const held = { messages: stored, answer: () => {} , posts: 0 };
+ const held = { messages: stored, answer: () => {}, posts: 0, refs: undefined as string[] | undefined };
  const id = `cv-4534-${++opens}`;
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
   const path = String(url);
   if (path.startsWith('/api/team-chat-live')) return new Promise<Response>(() => {});
   if (path.startsWith('/api/conversation-live?')) return Promise.resolve(new Response(`${JSON.stringify({ end: 'ended' })}\n`));
   if (path.startsWith('/api/conversation-references?')) return Promise.resolve(Response.json({ entries: [], tools: [] }));
-  if (init?.method === 'POST') { held.posts += 1; return new Promise<Response>(resolve => { held.answer = () => resolve(Response.json(kind === 'a Team chat' ? { state: 'started', run: 'run-1' } : { conversation: id })); }); }
+  if (init?.method === 'POST') { held.posts += 1; return new Promise<Response>(resolve => { held.answer = () => resolve(Response.json(kind === 'a Team chat' ? { state: 'started', run: `run-${held.posts}`, refs: held.refs } : { conversation: id })); }); }
   if (path.includes('&intent=usage')) return Promise.resolve(Response.json({}));
   if (path.startsWith('/api/team-chat')) return Promise.resolve(Response.json({ messages: held.messages, writing: false, failedMessage: null, runEnd: null, more: false, nextOffset: held.messages.length }));
   return Promise.resolve(Response.json({ state: 'found', messages: held.messages, nextOffset: held.messages.length, hasMore: false }));
@@ -102,4 +102,18 @@ test('a file that is no image keeps its name in a Team chat, and opens by its ke
  held.answer();
  await expect.poll(() => turn('The numbers')?.querySelector('a.file-chip')?.getAttribute('href'), { timeout: 8000 }).toMatch(/\/files\/team\/[^/]+\/f8-0$/);
  expect(turn('The numbers')!.querySelector('a.file-chip')!.getAttribute('download')).toBe('week.csv');
+});
+
+test('two images of one name sent one after the other are each drawn in their own message, though only the second was stored', async () => {
+ const { held, send } = await draw('a Team chat');
+ const ref = (name: string) => `@file:profiles/co-1/attachments/${name}`;
+ const widths = () => [...document.querySelectorAll<HTMLImageElement>('.turns > li.turn--user .file-thumb img')].map(image => image.naturalWidth);
+ held.refs = [ref('image.png')]; await send('', [await picture('image.png', 64)]); held.answer();
+ await expect.poll(widths).toEqual([64]);
+ held.refs = [ref('image-2.png')]; await send('', [await picture('image.png', 32)]); held.answer();
+ await expect.poll(widths).toEqual([64, 32]);
+ held.messages = [asStored('a Team chat', 11, '', ['image-2.png'])];
+ await expect.poll(() => document.querySelectorAll('.turns > li.turn--user [data-file]').length, { timeout: 8000 }).toBe(1);
+ expect(document.querySelector<HTMLImageElement>('.turns > li.turn--user [data-file="f11-0"] img')?.naturalWidth).toBe(32);
+ expect(widths().sort((one, other) => one - other), 'the first is still on its way').toEqual([32, 64]);
 });

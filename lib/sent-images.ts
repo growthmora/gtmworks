@@ -25,7 +25,7 @@ export function keepSentImages(sendKey:string,files:readonly {name:string}[]) {
 /** The address this tab draws a file's image from, when it holds the image. */
 export const sentImage=(file:MessageFile)=>kept.get(file.own??file.key??'');
 /** The stored message `stored` is the one sent with `sent`: its images are drawn from the same copies. */
-export function storedImages(sent:readonly MessageFile[]=[],stored:readonly MessageFile[]=[]) {
+export function handImagesOver(sent:readonly MessageFile[]=[],stored:readonly MessageFile[]=[]) {
  const own=sent.flatMap(file=>sentImage(file)??[]); const images=stored.flatMap(file=>file.image&&file.key?[file.key]:[]);
  if(own.length===images.length) images.forEach((key,at)=>keep(key,own[at]));
 }

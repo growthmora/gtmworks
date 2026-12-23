@@ -20,7 +20,7 @@ import { useAgentLost } from '@/app/sidebar-live';
 import { AgentNoAccess } from '@/app/agent-no-access';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useHydrated } from '@/lib/hydrated';
-import { keepSentImages, sentImageName, storedImages } from '@/lib/sent-images';
+import { handImagesOver, keepSentImages, sentImageName } from '@/lib/sent-images';
 import { useComposerPlace } from '@/app/composer-place';
 import type { TeamRunEnd } from '@/lib/team-chat';
 import { keepRun, keepSent, notAnswered, readRun, readSent, sentPlace, withSent, type SentMessage } from './team-sent';
@@ -132,13 +132,16 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const covered=(stored:ConversationMessage[])=>{
   changeSent(list=>{
    const free=[...stored]; const held=new Map<number,number>();
-   const left=list.filter(({message:mine,known,end})=>{
+   const left=list.filter(({message:mine,known,refs,end})=>{
     if(end) return true;
     // The words as the session stores them, not a clock, and only a message this send put there: a browser a few seconds
     // fast no longer keeps its copy, and an older or another Member's identical words are not taken for it.
-    const at=free.findIndex(one=>one.author==='person'&&sameSentWords(sentAs(one),sentAs(mine))&&!known.includes(one.id)&&(!one.author_name||one.author_name===mine.author_name));
+    const at=free.findIndex(one=>one.author==='person'&&sameSentWords(sentAs(one),sentAs(mine))&&!known.includes(one.id)&&(!one.author_name||one.author_name===mine.author_name)&&(!refs||(one.files??[]).map(file=>file.ref).join('\n')===refs.join('\n')));
     if(at<0) return true;
-    held.set(mine.id,free[at].id); storedImages(mine.files,free[at].files); free.splice(at,1); return false;
+    // The images go with it (#4534) once it is this very message: by the names the Engine kept them under, or, before the send
+    // is answered, as the one message on its way that it can be.
+    if(refs||list.filter(one=>!one.end&&sameSentWords(sentAs(free[at]),sentAs(one.message))).length===1) handImagesOver(mine.files,free[at].files);
+    held.set(mine.id,free[at].id); free.splice(at,1); return false;
    });
    // One sent after it keeps its place after the stored message, whose id is another.
    return held.size?left.map(one=>({...one,known:one.known.map(id=>held.get(id)??id)})):list;
@@ -349,9 +352,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   let response=await post();
   if(!response&&!offline) { await new Promise(resolve=>setTimeout(resolve,askAgainAfter)); response=await post(); }
   if(response?.ok) {
-   const body=await response.json().catch(()=>null) as {run?:string}|null;
-   const started=body?.run;
-   if(typeof started==='string') { run.current=started; changeSent(list=>list.map(one=>one.message.id===id?{...one,run:started}:one)); }
+   const body=await response.json().catch(()=>null) as {run?:string,refs?:string[]}|null;
+   const started=body?.run; const refs=body?.refs;
+   if(typeof started==='string') { run.current=started; changeSent(list=>list.map(one=>one.message.id===id?{...one,run:started,...(refs?{refs}:{})}:one)); }
   }
   if(!response?.ok) {
    changeSent(list=>[...replaced,...list.filter(one=>one.message.id!==id)]);

@@ -217,13 +217,14 @@ test('a Member\'s stored image and file have a key under their message, which re
  try {
   const connection={address:fake.address,managementAddress:fake.managementAddress,profile:lead.profile,key:fake.settings.key};
   fake.settings.profiles.set(lead.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
-  const held={'store front.png':'png','sheet.csv':'a,b','page.html':'<h1>x</h1>','private.png':'secret'};
+  const odd=`at 10:30 ${'shop '.repeat(30)}.png`;
+  const held={'store front.png':'png','sheet.csv':'a,b','page.html':'<h1>x</h1>',[odd]:'odd','private.png':'secret'};
   fake.settings.files.set(staged(lead,'').slice(0,-1),Object.keys(held).map(name=>({name,size:held[name].length})));
   for(const [name,body] of Object.entries(held)) fake.settings.fileBytes.set(staged(lead,name),{body});
   // As the pinned Engine names one, by its path from its home or from the profile's, and as an absolute path.
-  const asked=sent([staged(lead,'store front.png'),`profiles/${lead.profile}/attachments/sheet.csv`,'attachments/page.html'],'Look at these');
+  const asked=sent([staged(lead,'store front.png'),`profiles/${lead.profile}/attachments/sheet.csv`,'attachments/page.html',`attachments/${odd}`],'Look at these');
   const {thread:[message]}=draw([asked]);
-  assert.deepEqual([message.body,message.files.map(each=>[each.name,each.image??null,/^f\d+-\d$/.test(each.key)])],['Look at these',[['store front.png',true,true],['sheet.csv',null,true],['page.html',null,true]]]);
+  assert.deepEqual([message.body,message.files.map(each=>[each.name,each.image??null,/^f\d+-\d$/.test(each.key)])],['Look at these',[['store front.png',true,true],['sheet.csv',null,true],['page.html',null,true],[odd,true,true]]]);
   assert.ok(message.files.every(each=>!each.key.includes('/')),'a key carries no path');
   const {get,downloads}=world([person('hi'),asked],{files:{attached:path=>engineFiles.readAttachedFile(connection,path)}});
   for(const who of [people.member,people.viewer]) {
@@ -233,6 +234,7 @@ test('a Member\'s stored image and file have a key under their message, which re
   assert.equal((await get(people.member,message.files[1].key)).body,'a,b');
   const page=await get(people.member,message.files[2].key);
   assert.deepEqual([page.body,page.headers['content-type'],page.headers['content-disposition'].slice(0,10)],['<h1>x</h1>','application/octet-stream','attachment'],'a page is downloaded, never run on the app\'s address');
+  assert.equal((await get(people.member,message.files[3].key)).body,'odd','a name the Library refuses, a colon and more than 128 characters, is the message\'s all the same');
   assert.deepEqual(downloads,[],'never read as a file an Agent named');
   // Whoever is not shown the chat, and an image the Engine no longer holds, find the missing page.
   for(const who of [people.outsider,people.hidden,null]) assert.equal((await get(who,message.files[0].key)).status,404);
