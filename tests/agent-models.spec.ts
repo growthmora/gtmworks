@@ -178,9 +178,8 @@ test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agen
  // (#26 and the reference's sovSecs keep "Subscription and models" from a Viewer), and settings-overlay.spec proves that.
  const contributor=await browser.newContext(); const see=await contributor.newPage();
  await openModels(see,'reviewer@example.com');
- // The section's parts arrive in streamed segments that hydrate into place: wait for the key's inline details to be shown.
- await expect(see.locator('#mdl-key-row-anthropic')).toBeVisible({timeout:30000});
- await expect(see.locator('#pv-row-key-anthropic')).toBeVisible();
+ // The section's parts arrive in streamed segments that hydrate into place: wait for the key's own row to be shown.
+ await expect(see.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
  await expect(see.getByRole('button',{name:'Save key'})).toHaveCount(0);
  await expect(see.getByRole('combobox',{name:'Model for Writer'})).toHaveCount(0);
  await expect(see.locator('#mdl-agent-'+writer+'-model')).toHaveText(shownAs('anthropic/claude-opus-4.6'));

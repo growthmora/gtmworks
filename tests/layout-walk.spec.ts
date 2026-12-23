@@ -9,7 +9,7 @@ import { motionEnded, settled } from './settled';
 import { createServer, type Server } from 'node:http';
 import { photosHostOf } from './lane.mjs';
 import { consoleErrors, counts, expectNoFaults, faultsIn, measure, measureLayout, measureScrolled, plantFaults, shellParts, type Fault } from './layout-walk';
-import {openRow} from './opened-row';
+import {openedRow} from './opened-row';
 
 // #3701: the layout walk of the layout design (design-reference-layout/NOTES.md, Round 10 §E) over the shell's own
 // screens: every place the rail (on a phone the tab bar) and its More menu open, and the states the shell opens over a
@@ -236,7 +236,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await walk('the long-term memory setup');
    // How a Routine runs, open on its row, and a Routine from a blueprint with its slots (#3707, the Routines slice).
    await page.goto(routinesTab);
-   for(const each of await page.locator('.rt-row').all()) await openRow(each);
+   for(const each of await page.locator('.rt-row').all()) await openedRow(each);
    await page.getByRole('button',{name:/^How Write the weekly report/}).click();
    await expect(page.getByRole('form',{name:'How it runs'})).toBeVisible();
    await expect(page.getByRole('checkbox',{name:'Telegram'})).toBeVisible();

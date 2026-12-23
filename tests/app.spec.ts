@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { createClient } from '@supabase/supabase-js';
 import { signIn, chooseCompany } from './sign-in';
 import { appOrigin } from './lane.mjs';
-import {openRow} from './opened-row';
+import {openedRow} from './opened-row';
 // Every page here is read at 1440, and the List and the Agents page also at 390; the next case reads every page at 390
 // (#257). The interface is English only (ADR 0070), so there is no Arabic-only face.
 test('Paperclip Inter loads locally and draws every page',async({page,context})=>{
@@ -190,7 +190,7 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
  // #931: a Member has no Grant. A row changes the Role and removes the Member, and no row shows a Grant switch or value.
  for(const gone of grantWords) await expect(settings.getByText(gone)).toHaveCount(0);
  await expect(settings.getByRole('button',{name:"Make an invite link"})).toBeVisible();
- for(const name of ['عمر','مشاهد','ليلى']) await openRow(row(name));
+ for(const name of ['عمر','مشاهد','ليلى']) await openedRow(row(name));
  await settings.getByRole('button',{name:'Remove · عمر'}).click();
  await settings.getByRole('group',{name:'Remove عمر'}).getByRole('button',{name:'Remove عمر'}).click();
  await expect(row('عمر').getByRole('alert')).toHaveText('The last Administrator can’t be removed or given another Role.');
@@ -234,7 +234,7 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
 test('a Manager has no control on an Administrator\'s row or their own, still changes a Viewer, and the database refuses the rest',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings/members');
  const {settings,row}=membersPage(page);
- for(const name of ['عمر','مدير','مشاهد']) await openRow(row(name));
+ for(const name of ['عمر','مدير','مشاهد']) await openedRow(row(name));
  for(const name of ['عمر','مدير']) { await expect(row(name).getByRole('button',{name:/^Remove/})).toHaveCount(0); await expect(row(name).getByRole('combobox')).toHaveCount(0); }
  await expect(row('عمر').locator('.ta-role')).toHaveText('Administrator');
  await expect(settings.getByRole('button',{name:"Make an invite link"})).toHaveCount(0);

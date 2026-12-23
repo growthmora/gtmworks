@@ -7,7 +7,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
-import {openMember} from './opened-row';
+import {openedMember} from './opened-row';
 
 // #3427: Settings' long lists share one search, sort and filter bar; here Members and Apps on the app. #3465: a refused
 // press on a Member's row says what happened (the Member gone, the reader's Role lowered, no connection) and the table is
@@ -126,8 +126,8 @@ test('Apps are filtered to the connected or not and sorted by name in one list',
 
 test('a Manager\'s own row shows their Agents as words, and the database refuses them their own switch',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=members');
- const own=await openMember(settingsOf(page),'مدير');
- await openMember(settingsOf(page),'مراجع');
+ const own=await openedMember(settingsOf(page),'مدير');
+ await openedMember(settingsOf(page),'مراجع');
  await expect(own.getByText('Shown',{exact:true})).toBeVisible();
  await expect(own.getByRole('switch')).toHaveCount(0);
  await expect(rowOf(page,'مراجع').getByRole('switch',{name:'مراجع · Meta Ads'})).toBeVisible();
@@ -140,7 +140,7 @@ test('a Manager\'s own row shows their Agents as words, and the database refuses
 test('a Manager lowered in another tab is told their Role changed and loses the controls; a Save with no connection says so',async({page,browser,clientErrors})=>{
  clientErrors.expect({source:'server-action',message:'Failed to fetch'}); // the Save sent while the connection is off
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=members');
- await openMember(settingsOf(page),'مشاهد');
+ await openedMember(settingsOf(page),'مشاهد');
  const role=settingsOf(page).getByRole('combobox',{name:'Member role · مشاهد'});
  await expect(role).toBeVisible();
  // The connection cut: the Save never reaches the server.
@@ -152,7 +152,7 @@ test('a Manager lowered in another tab is told their Role changed and loses the 
  await leaveBehind(page);
  const omar=await another(browser,'omar@example.com','/c/rs-learning/settings?section=members');
  try {
-  await openMember(settingsOf(omar.page),'مدير');
+  await openedMember(settingsOf(omar.page),'مدير');
   await settingsOf(omar.page).getByRole('combobox',{name:'Member role · مدير'}).selectOption('contributor');
   await settingsOf(omar.page).getByRole('button',{name:'Save · مدير'}).click();
   await expect(rowOf(omar.page,'مدير').locator('.ta-role')).toHaveText('Contributor');
@@ -170,14 +170,14 @@ test('a Member removed in another tab is said to be gone on a Save, a switch and
  const remove=async(name:string)=>{
   const other=await another(browser,'omar@example.com','/c/rs-learning/settings?section=members');
   try {
-   await openMember(settingsOf(other.page),name);
+   await openedMember(settingsOf(other.page),name);
    await settingsOf(other.page).getByRole('button',{name:`Remove · ${name}`}).click();
    await settingsOf(other.page).getByRole('button',{name:`Remove ${name}`,exact:true}).click();
    await expect(rowOf(other.page,name)).toHaveCount(0);
   } finally { await other.close(); }
  };
  const gone=async(name:string,press:()=>Promise<void>)=>{
-  await openMember(settingsOf(page),name);
+  await openedMember(settingsOf(page),name);
   await remove(name);
   await press();
   await expect(page.getByText(`${name} is no longer in the team. The list is up to date now.`)).toBeVisible();

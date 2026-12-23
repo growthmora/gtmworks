@@ -4,7 +4,7 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { openMore, signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
-import {openRow} from './opened-row';
+import {openedRow} from './opened-row';
 
 // #31: Routines in Settings lists every Routine of every Agent the reader sees, read from each Agent's own Engine profile,
 // with its schedule, next run and last result. The Owner pauses and resumes one, runs one now, changes when it runs,
@@ -115,7 +115,7 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
  await expect(overlay.getByRole('checkbox',{name:'Send the result to Ads’s team chat'})).toBeChecked();
  await overlay.getByRole('button',{name:'Add',exact:true}).click();
  await expect(row(page,'Send me the cost per lead').locator('.panel-row__d')).toHaveText('Every day · 8:15 AM');
- await openRow(row(page,'Send me the cost per lead'));
+ await openedRow(row(page,'Send me the cost per lead'));
  await expect(row(page,'Send me the cost per lead').getByRole('switch',{name:'Send the result of “Send me the cost per lead” to the team chat'})).toHaveAttribute('aria-checked','true');
  expect(fake.settings.cron.get(own(ads))!.find(each=>each.name==='Send me the cost per lead')!.deliver).toBe('bot-chat');
  const addedId=fake.settings.cron.get(own(ads))!.find(each=>each.name==='Send me the cost per lead')!.id;
@@ -172,7 +172,7 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
  await expect(overlay.getByRole('heading',{name:'Routines',level:3})).toBeVisible();
  await expect(row(page,'Ads summary')).toBeVisible();
  await expect(row(page,'Ads summary').locator('.panel-row__meta')).toHaveText('On');
- await openRow(row(page,'Ads summary'));
+ await openedRow(row(page,'Ads summary'));
  await expect(overlay.getByRole('switch')).toHaveCount(0);
  await expect(overlay.getByRole('button',{name:/Run|Change|Add a routine|Edit/})).toHaveCount(0);
  // Settings are a page (#3812): Back returns to the page the entry was pressed from.
@@ -238,7 +238,7 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
  fake.settings.skills.set(own(ads),new Map([['meta-ads','---\nname: meta-ads\ndescription: Reads the Meta ads account.\n---\n\nRead the account.\n']]));
  const job=()=>fake.settings.cron.get(own(ads))!.find(each=>each.id==='bb00000000b1')!;
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
- const ad=await openRow(row(page,'Ads summary'));
+ const ad=await openedRow(row(page,'Ads summary'));
  await ad.getByRole('button',{name:'Edit “Ads summary”'}).click();
  await expect(ad.getByLabel('Model')).toBeVisible();
  await expect(ad.getByLabel('Model').locator('option')).toHaveText(['The agent’s model (anthropic/claude-sonnet)','claude-sonnet','claude-haiku']);
@@ -320,7 +320,7 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
  ]});
 
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
- const recapRow=await openRow(row(page,'Weekly recap'));
+ const recapRow=await openedRow(row(page,'Weekly recap'));
  await recapRow.getByRole('button',{name:'Show the last result of “Weekly recap”'}).click();
  await expect(recapRow.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  const open=recapRow.getByRole('link',{name:'Open the run'});

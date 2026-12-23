@@ -81,7 +81,7 @@ test('an Administrator enters a key, the field is emptied as it is sent and neve
  await screen.getByRole('button', { name: 'Save key' }).click();
  await expect.poll(() => sent).toEqual([{ company, name: 'FAL_KEY', intent: 'set', value: 'fal-test-key-0123456789' }]);
  await expect.element(screen.getByText('Key saved. It won’t be shown again.')).toBeVisible();
- await expect.element(document.querySelector('#tk-fal-key-state') as HTMLElement).toHaveTextContent('A key is set');
+ await expect.poll(() => document.querySelector('#tk-fal-key-state')?.textContent).toBe('A key is set');
  expect(document.body.innerHTML).not.toContain('fal-test-key-0123456789');
 });
 

@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import {openRow} from './opened-row';
+import {openedRow} from './opened-row';
 
 // #1029 (spec #1017): a Routine can send its result to its Agent's team chat, and every Routine's row opens its last
 // result. The switch is the Engine's own `deliver` setting on the job (`bot-chat` or `local`), read back from the job;
@@ -69,7 +69,7 @@ test('a Manager turns the switch on: the team chat is made, the job delivers to 
  test.setTimeout(120000);
  expect(chat(),'no team chat yet').toBeUndefined();
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=routines');
- await openRow(row(page,'Leads brief'));
+ await openedRow(row(page,'Leads brief'));
  await expect(chatSwitch(page)).toHaveAttribute('aria-checked','false');
  // The line under it says what it costs: the Agent answers each result.
  await expect(row(page,'Leads brief').locator('.rt-chat__d')).toHaveText('Mona answers each result in the chat, one more reply for each run.');
@@ -79,7 +79,7 @@ test('a Manager turns the switch on: the team chat is made, the job delivers to 
  expect(briefJob().deliver).toBe('bot-chat');
  expect(chat()?.title).toBe('Bot Chat');
  await page.reload();
- await openRow(row(page,'Leads brief'));
+ await openedRow(row(page,'Leads brief'));
  await expect(chatSwitch(page)).toHaveAttribute('aria-checked','true');
  // Logged as a Routine change is, as the Manager's.
  expect(await rows(`select actor_id,details->>'routine' as routine from public.company_log where company_id='${company}' and action='routine_team_chat_on'`)).toEqual([{actor_id:manager,routine:'Leads brief'}]);
@@ -87,7 +87,7 @@ test('a Manager turns the switch on: the team chat is made, the job delivers to 
  // A Contributor reads that it sends its result and has no switch; the route refuses the change and the job keeps it.
  await page.context().clearCookies();
  await signIn(page,'reviewer@example.com','/c/rs-learning/settings?section=routines');
- await openRow(row(page,'Leads brief'));
+ await openedRow(row(page,'Leads brief'));
  await expect(row(page,'Leads brief').locator('.rt-chat')).toHaveText('Sends its result to the team chat');
  await expect(row(page,'Leads brief').getByRole('switch')).toHaveCount(0);
  const refused=await page.request.post('/api/agent-routines',{data:{company,agent:mona,action:'deliver',routine:brief,toTeamChat:false}});
@@ -130,7 +130,7 @@ test('after a run the result is in the team chat as that Routine\'s, with the Ag
 test('with the switch off a run leaves nothing in the team chat',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
- await openRow(row(page,'Leads brief'));
+ await openedRow(row(page,'Leads brief'));
  await chatSwitch(page).click();
  await expect(chatSwitch(page)).toHaveAttribute('aria-checked','false');
  expect(briefJob().deliver).toBe('local');
@@ -151,7 +151,7 @@ test('a Routine\'s row opens its last result for anyone shown the Agent; a silen
  await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${mona}`);
  const details=page.getByRole('complementary',{name:'Details: Mona',exact:true});
  const briefRow=details.locator('#dp-routines .rt-row').filter({hasText:'Leads brief'});
- await openRow(briefRow);
+ await openedRow(briefRow);
  const open=briefRow.getByRole('button',{name:'Show the last result of “Leads brief”'});
  const hide=briefRow.getByRole('button',{name:'Hide the result'});
  await open.click();

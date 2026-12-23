@@ -6,7 +6,7 @@ import { idle } from './navigation-measure';
 import { sections } from '../lib/navigation';
 import { motionTable } from './motion-table.mjs';
 import { laneHermes } from './lane-hermes';
-import {openMember} from './opened-row';
+import {openedMember} from './opened-row';
 
 const quote=(sql:string|number)=>`'${String(sql).replaceAll("'","''")}'`;
 
@@ -199,7 +199,7 @@ test('Settings › Members offers no agent role, the Task window follows a renam
    end $$;`);
   await page.goto('/c/rs-learning/settings?section=members');
   const settings=page.getByRole('main',{name:'Settings'});
-  await openMember(settings,initialName);
+  await openedMember(settings,initialName);
   await expect(settings.getByRole('combobox',{name:`Member role · ${initialName}`,exact:true})).toHaveValue('contributor');
   await expect(settings.getByRole('combobox',{name:/Agent role/})).toHaveCount(0);
   await expect(settings.getByRole('region',{name:'Change log'}).getByRole('listitem').filter({hasText:initialName}).filter({hasText:'Agent role: — to writer'})).toHaveCount(1);
@@ -211,7 +211,7 @@ test('Settings › Members offers no agent role, the Task window follows a renam
   await page.reload();
   await expect(madeBy).toHaveText(renamed);
   await page.goto('/c/rs-learning/settings?section=members');
-  await openMember(settings,renamed);
+  await openedMember(settings,renamed);
   await settings.getByRole('combobox',{name:`Member role · ${renamed}`,exact:true}).selectOption('viewer');
   await settings.getByRole('button',{name:`Save · ${renamed}`,exact:true}).click();
   await expect(settings.getByRole('row').filter({hasText:renamed}).locator('.ta-role')).toHaveText('Viewer');

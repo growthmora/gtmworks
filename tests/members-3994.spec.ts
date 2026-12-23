@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-se
 import { createHash, randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn, openMore } from './sign-in';
-import {openRow} from './opened-row';
+import {openedRow} from './opened-row';
 
 // #3994: Members is in the main menu and the command search, every Role says what it may do, an Agent's page names
 // its people, a former Member recovers their own account with a new invite, a removed person is told so and can sign
@@ -39,7 +39,7 @@ test('Members is in the main menu, found by people, team, members and a Member\'
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=members$/);
  const settings = page.getByRole('main', { name: 'Settings' });
  const row = settings.getByRole('row').filter({ hasText: 'مشاهد' });
- await openRow(row);
+ await openedRow(row);
  const select = row.getByRole('combobox', { name: 'Member role · مشاهد' });
  await expect(select).toHaveValue('viewer');
  await expect(page.locator(`#role-hint-${viewer}`)).toHaveCount(0);

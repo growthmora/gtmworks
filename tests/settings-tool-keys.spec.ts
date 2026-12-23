@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import {openRow} from './opened-row';
+import {openedRow} from './opened-row';
 
 // #2518: Settings › Tools' keys is grouped by what the Agents can do, from the tools the Engine's own keys list says each
 // key is used by (lib/tool-key-groups.mjs). Each group says how many of its keys are set; each key reads as what it is
@@ -60,9 +60,9 @@ for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, the keys 
  expect(await page.locator('#tk-list').innerText()).not.toMatch(/[A-Z0-9]+_[A-Z_]+|web_search|image_generate/);
  // A keyless tier is said in the key's own row once it is opened, in the Engine's words; a speech key stays Settings › Voice's.
  await expect(page.locator('#tk-keenable-api-key .panel-row__t')).toHaveText('Keenable');
- await openRow(page.locator('#tk-keenable-api-key'));
+ await openedRow(page.locator('#tk-keenable-api-key'));
  await expect(page.locator('#tk-keenable-api-key').getByText(rows[1].description,{exact:true})).toBeVisible();
- await openRow(page.locator('#tk-browserbase-api-key'));
+ await openedRow(page.locator('#tk-browserbase-api-key'));
  await expect(page.locator('#tk-browserbase-api-key-body')).toContainText('local browser works without this');
  await expect(page.locator('#tk-elevenlabs-api-key')).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
