@@ -8,7 +8,7 @@ import { pastedContent } from './attachments.mjs';
 import { namedFileTags } from './media-tags.mjs';
 import { readReplyFile } from './reply-files.mjs';
 import { withSandboxState } from './reply-message-files';
-import { clean, handedOver, heldBesideIn, says, teamFiles, textOf, type HeldByProfile, type TeamFiles } from './team-chat-files';
+import { clean, handedOver, heldBesideIn, says, teamFiles, textOf, withEarlierFiles, type HeldByProfile, type TeamFiles } from './team-chat-files';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
@@ -22,7 +22,7 @@ import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
 import { pastCards, type CardWait } from './team-chat-cards';
-import { madeCall, replySteps } from './team-chat-steps';
+import { callsBefore, madeCall, replySteps } from './team-chat-steps';
 import { teamChatSender } from './team-chat-sends.mjs';
 import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
@@ -241,7 +241,8 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   }
   // An assistant message that made a call is no reply, even with narration: the turn's reply comes after its results.
   if(message?.role==='assistant'&&!madeCall(message)) {
-   const id=idOf(message); const reply=handedOver(textOf(message?.content),id,handed.profile,handed);
+   const id=idOf(message); const said=textOf(message?.content);
+   const reply=withEarlierFiles(handedOver(said,id,handed.profile,handed),callsBefore(context,from+at).map(call=>({id:idOf(call),text:textOf(call.content)})),handed,said);
    return says(reply)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message),...replySteps(context,from+at)}]:[];
   }
   return [];
@@ -426,6 +427,8 @@ export async function readTeamChatFile(db:Database,{company,agent,file,look}:{co
  if(!shown) return {state:'notNow'};
  const inPage=(messages:SessionMessage[],before:SessionMessage[]=[],after:SessionMessage[]=[])=>{
   const files=teamFiles(engine.profile);
+  // A file handed over beside a call is drawn under the reply that ends the Turn, however many calls later.
+  if(messages.length===1&&madeCall(messages[0])) withEarlierFiles({},[{id:idOf(messages[0]),text:textOf(messages[0].content)}],files,'');
   drawn({messages,context:[...before,...messages,...after],from:before.length,newest:false,names:new Map(),agentName:target.agent.name,agents:otherAgents(shown,agent),waits:new Map(),files});
   return files.named.get(file);
  };

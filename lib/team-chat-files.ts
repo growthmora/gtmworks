@@ -35,6 +35,21 @@ export function handedOver(text:string,id:number,profile:string,files:TeamFiles)
  return {body,...(read.files.length?{files:read.files}:{}),...(read.missed.length?{missed:read.missed}:{})};
 }
 
+/** The files an Agent handed over before a call it made in the same Turn, for the reply that ends it (Omar, 2026-12-23): the words
+ * beside a call are not drawn, and a file in them was lost with them. Only a `MEDIA:` tag counts there: a path in those words
+ * is what the Agent is about to work on. Each keeps the key of the message that named it; one the reply names again is its own. */
+export function withEarlierFiles<Reply extends {files?:NamedFile[],missed?:string[]}>(reply:Reply,calls:{id:number,text:string}[],files:TeamFiles,said:string):Reply {
+ const {profile}=files; const again=new Set(replyFileTags(clean(said),[profile]).paths);
+ const earlier=calls.flatMap(({id,text})=>{
+  if(!/media:/i.test(text)) return [];
+  const words=clean(text); const tagged=new Set(replyFileTags(words,[]).paths);
+  const {paths}=replyFileTags(words,[profile]);
+  const read=handedOver(words,id,profile,files).files??[];
+  return read.filter(file=>{ const path=paths[file.id]; const take=!!path&&tagged.has(path)&&!again.has(path); if(take) again.add(path); return take; });
+ });
+ return earlier.length?{...reply,files:[...earlier,...reply.files??[]]}:reply;
+}
+
 /** Whether an Agent's message says anything: words, or a file it named. */
 export const says=(message:{body:string,files?:unknown[],missed?:unknown[]})=>!!message.body||!!message.files?.length||!!message.missed?.length;
 

@@ -2,7 +2,7 @@
   "queueUnknown": "This queued message may have been sent already, so it waits for you to send it again or delete it.",
   "queueBusy": "A reply is still being written, so this queued message waits for it.",
   "queueSaveFiles": "A queued message is words alone. Take off what is attached to save it.",
-  "replyFileMissed": "{0} couldn’t be attached: it is outside the folders this agent sends files from. Ask for it again and the agent will move it.",
+  "replyFileMissed": "{0} couldn’t be attached. It is outside the folders this agent sends files from: ask for it again and the agent will move it.",
   "replyFileNotNow": "{0} can’t be read now: the work sandbox is stopped.",
   "chatMore": "More",
   "chatDictation": "Voice dictation",

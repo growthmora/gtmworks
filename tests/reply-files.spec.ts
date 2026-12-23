@@ -77,3 +77,43 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
   await expect(details.getByRole('tabpanel')).toContainText(/report\s*2 files/);
  } finally { await fake.close(); }
 });
+
+// #4549: the ways a model writes a file, in both kinds of chat, on a phone: each arrives with its size, and one that is gone or
+// too large says so with no link.
+test('files written as a picture, a link and the Engine\'s own path arrive in both kinds of chat, and one that is gone or too large says why',async({page})=>{
+ test.setTimeout(150000);
+ const fake=await laneHermes();
+ try {
+  const id=randomUUID(); const profile=companyProfile; const work=`/opt/data/work/${profile}`; const at=`/work/${profile}`;
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.files.set(work,[{name:'chart 1.png',size:png.length},{name:'تقرير المبيعات.pdf',size:250000},{name:'raw.zip',size:26*1024*1024}]);
+  fake.settings.fileBytes.set(`${work}/chart 1.png`,{body:png,type:'image/png'});
+  fake.settings.fileBytes.set(`${work}/تقرير المبيعات.pdf`,{body:pdf,type:'application/pdf'});
+  fake.settings.reply=()=>`الشغل خلص.\n![Chart](${at}/chart%201.png)\n**MEDIA:/opt/data${at}/raw.zip**\n- [notes](file://${at}/notes.txt)\nافتح [التقرير](${at}/تقرير المبيعات.pdf) الأول.`;
+  query(`do $$ begin
+    update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
+    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${id}','${company}','${randomUUID()}','Trainer',true,'${profile}');
+    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${companyProfile}',true)
+     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+   end $$;`);
+  await page.setViewportSize({width:390,height:844});
+  await ownerSignIn(page);
+  for(const chat of ['/c/rs-learning/chat',`/c/rs-learning/team/${id}`]) {
+   await page.goto(chat);
+   await page.locator('textarea').first().fill('ابعت الشغل');
+   await page.getByRole('button',{name:'Send',exact:true}).click();
+   const reply=page.locator('.msg[data-author=agent]:not([data-live])').last();
+   await expect(reply.locator('img.reply-media__image'),chat).toBeVisible({timeout:30000});
+   await expect(reply.locator('a.file-chip'),chat).toHaveText(['تقرير المبيعات.pdf244 KB']);
+   await expect(reply.locator('[data-outcome=file-gone]')).toHaveText(/^notes\.txt is not there/);
+   await expect(reply.locator('[data-outcome=file-too-large]')).toHaveText(/^raw\.zip is over 25 MB/);
+   // The link in the words opens the same file.
+   await expect(reply.locator('.bubble')).toContainText('افتح التقرير الأول.');
+   await expect(reply.locator('.bubble .flink',{hasText:'التقرير'})).toBeVisible();
+   expect(await page.locator('main .turns').innerHTML()).not.toMatch(/\/work\/|\/opt\/data|MEDIA:|!\[/);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+   if(process.env.SHOTS) for(const [name,width,height] of [['phone',390,844],['desktop',1440,900]] as const) { await page.setViewportSize({width,height}); await reply.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({path:`${process.env.SHOTS}/files-${chat.includes('team')?'team':'private'}-${name}.png`}); }
+   await page.setViewportSize({width:390,height:844});
+  }
+ } finally { await fake.close(); }
+});
