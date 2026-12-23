@@ -13,8 +13,8 @@ import { focusBack, whileSaving } from './while-saving';
 // (lib/addons.mjs), each Add-on with what it does and its version, and whether it is on for this Company. Install turns
 // it on for the Company: on an install that already runs it that is all, and it is ready at once; on one that does not,
 // the request waits for the updater on the host, which pulls and starts it within about a minute, and the page reads its
-// progress again every few seconds until the updater says how it ended. Remove turns it off for the Company and keeps its
-// data; deleting that data is its own act, confirmed with the Company's name typed again. Update asks the updater for
+// progress again every few seconds until the updater says how it ended. Remove asks first (#4186), then turns it off for
+// everyone in the Company and keeps its data; deleting that data is its own act, confirmed with the Company's name typed again. Update asks the updater for
 // the newest version of the Add-on's channel.
 const poll=4000;
 const recent=10*60*1000;
@@ -62,6 +62,7 @@ function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRo
  const [pending,startTransition]=useTransition();
  const [error,setError]=useState('');
  const [deleting,setDeleting]=useState(false);
+ const [removing,setRemoving]=useState(false);
  const [typed,setTyped]=useState('');
  const [deleted,setDeleted]=useState(false);
  const standing=addonStanding(row);
@@ -113,9 +114,18 @@ function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRo
   <span className="addon__acts" ref={acts}>
    {available&&(!standing.on&&!standing.waiting||standing.waiting&&standing.state==='failed')&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-install`} {...whileSaving(pending)} onClick={()=>act(`${id}-install`,()=>installAddon(company,addon.key))}>{t('addonInstall')}</button>}
    {standing.on&&available&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-update`} disabled={!pending&&standing.working} {...whileSaving(pending)} onClick={()=>act(`${id}-update`,()=>updateAddon(company,addon.key))}>{t('addonUpdate')}</button>}
-   {(standing.on||standing.waiting)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} {...whileSaving(pending)} onClick={()=>act(`${id}-remove`,()=>removeAddon(company,addon.key))}>{t('addonRemove')}</button>}
+   {(standing.on||standing.waiting)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} {...(standing.on?{'aria-expanded':removing}:{})} {...whileSaving(pending)}
+    onClick={()=>{ if(pending) return; if(standing.on) { setRemoving(value=>!value); setError(''); } else act(`${id}-remove`,()=>removeAddon(company,addon.key)); }}>{t('addonRemove')}</button>}
    {row?.removed&&!row.erasing&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-delete`} aria-expanded={deleting} {...whileSaving(pending)} onClick={()=>{ if(pending) return; setDeleting(value=>!value); setTyped(''); setError(''); }}>{t('addonDeleteData')}</button>}
   </span></li>
+  {removing&&standing.on&&<li className="danger-confirm" role="group" aria-label={`${t('addonRemove')}: ${name}`}>
+   <p>{t('addonRemoveAsk',name,companyName)}</p>
+   <div className="panel-form__row panel-form__row--end">
+    <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setRemoving(false); document.getElementById(`${id}-remove`)?.focus(); }}>{t('cancel')}</button>
+    <button type="button" className="btn btn--primary btn--sm" id={`${id}-remove-go`} {...whileSaving(pending)}
+     onClick={()=>act(`${id}-remove-go`,()=>removeAddon(company,addon.key),()=>setRemoving(false))}>{t('addonRemoveGo')}</button>
+   </div>
+  </li>}
   {deleting&&row?.removed&&!row.erasing&&<li className="danger-confirm addon__delete" role="group" aria-label={`${t('addonDeleteData')}: ${name}`}>
    <p>{t('addonDeleteDataHint')}</p>
    <label className="set-label" htmlFor={`${id}-confirm`}>{t('addonDeleteType',companyName)}</label>

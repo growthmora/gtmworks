@@ -46,7 +46,7 @@ const ordered=['OpenRouter Working','ChatGPT Switched off','ChatGPT 2 Working','
 
 test('the Owner moves the key first and switches a ChatGPT off; both stay after a reload, and switching it on needs no new sign-in', async({page},testInfo)=>{
  await openModels(page,'omar@example.com');
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT 2 Working','Claude Working',
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Working','ChatGPT 2 Email not known Working','Claude Email not known Working',
   'OpenRouter Working','Add an account']);
  const asked=signInsAsked();
  // Every account's details are inline under its row (#4040).
@@ -70,7 +70,7 @@ test('the Owner moves the key first and switches a ChatGPT off; both stay after 
  await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toContainText('Switched off');
 
  await page.reload();
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual([...ordered,'Add an account']);
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['OpenRouter Working','ChatGPT Email not known Switched off','ChatGPT 2 Email not known Working','Claude Email not known Working','Add an account']);
  expect(await kept()).toEqual([
   {company_id:company,provider:'openrouter',account:'key',place:0,enabled:true},{company_id:company,provider:'openai-codex',account:'c0dex1',place:1,enabled:false},
   {company_id:company,provider:'openai-codex',account:'c0dex2',place:2,enabled:true},{company_id:company,provider:'anthropic',account:'c1aude',place:3,enabled:true}]);
@@ -87,7 +87,7 @@ test('the Owner moves the key first and switches a ChatGPT off; both stay after 
  await first.getByRole('switch',{name:'Use ChatGPT'}).click();
  await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toContainText('Working');
  await page.reload();
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['OpenRouter Working','ChatGPT Working','ChatGPT 2 Working','Claude Working','Add an account']);
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['OpenRouter Working','ChatGPT Email not known Working','ChatGPT 2 Email not known Working','Claude Email not known Working','Add an account']);
  expect((await kept()).find(row=>row.account==='c0dex1')).toEqual({company_id:company,provider:'openai-codex',account:'c0dex1',place:1,enabled:true});
  expect(pool()).toEqual(engineBefore);
  expect(signInsAsked()).toBe(asked);
@@ -119,7 +119,7 @@ test('another Company\'s list is its own: the Owner\'s order and switch change n
  await signIn(page,'omar@example.com','/c/aleem/settings?section=models');
  await expect(page.locator('#md-providers')).toBeVisible({timeout:30000});
  // This lane's fake Engine serves every Company the same accounts: Aleem's are in the Engine's order, every one on.
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT 2 Working','Claude Working','Add an account']);
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Working','ChatGPT 2 Email not known Working','Claude Email not known Working','Add an account']);
  expect((await kept()).every(row=>row.company_id===company)).toBe(true);
  // Nor does an Owner of one Company reorder another's by naming it: Omar is no Owner of a Company he is not in.
  const stranger=await page.request.post('/api/provider-order',{data:{company:'10000000-0000-0000-0000-0000000000ff',intent:'switch',provider:'anthropic',account:'key',enabled:false}});

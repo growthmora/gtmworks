@@ -12,12 +12,13 @@ import { join, resolve } from 'node:path';
 // required check waits for it. The install proof is one stage (#406): its job runs one matrix entry per area — the first
 // install with Companies, Agents and backup; the proxy; the update; and the one-line install — so its one result is red
 // when any area failed or was cancelled. The fast job's steps (scripts/ci-fast.mjs, #258) are listed one by one, and
-// each must succeed; its component tests may be skipped only when the first job did not ask for them.
+// each must succeed; its component tests may be skipped only when the first job did not ask for them, and the node tests are
+// skipped there and judged by the one result of their own job's shards (#4182).
 const script = resolve('scripts/ci-verdict.mjs');
 const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
-const fastSteps = 'discovery=success docs=success i18n=success probes=success openapi=success lint=success typecheck=success knip=success node=success components=success';
+const fastSteps = 'discovery=success docs=success i18n=success probes=success openapi=success lint=success typecheck=success knip=success node=skipped components=success';
 const green = {
-  CHANGES_RESULT: 'success', FAST_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true',
+  CHANGES_RESULT: 'success', FAST_RESULT: 'success', NODE_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true',
   ...Object.fromEntries(stages.flatMap(stage => [[`${stage}_RUN`, 'true'], [`${stage}_RESULT`, 'success']])),
 };
 const run = overrides => {
@@ -95,11 +96,12 @@ test('a skipped heavy suite nobody asked for still passes on a draft', () => {
 // #2407: a title or body edited alone starts `check` and no suite, so the fast job passes skipped there alone. A fast
 // job that ran is judged as any other run is, and only the edit's own flag may excuse a skipped one.
 test('a pull request edited alone passes with the fast job and every suite skipped, and only there', () => {
-  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
+  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', NODE_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
   assert.equal(verdict(edit), 0);
   for (const result of ['failure', 'cancelled']) assert.equal(verdict({ ...edit, FAST_RESULT: result }), 1, result);
-  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true' }), 0);
-  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', FAST_STEPS: fastSteps.replace('lint=success', 'lint=failure') }), 1);
+  for (const result of ['failure', 'cancelled']) assert.equal(verdict({ ...edit, NODE_RESULT: result }), 1, `node ${result}`);
+  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', NODE_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true' }), 0);
+  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', NODE_RESULT: 'success', FAST_STEPS: fastSteps.replace('lint=success', 'lint=failure') }), 1);
   for (const flag of ['false', '', undefined]) assert.equal(verdict({ ...edit, EDIT_ONLY: flag }), 1, String(flag));
 });
 
@@ -486,9 +488,9 @@ test('check passes with no navigation budgets at all: a pull request never runs 
   assert.equal(verdict({ BUDGETS_RESULT: 'failure' }), 0);
 });
 
-test('classification and the fast job must succeed', () => {
-  for (const key of ['CHANGES_RESULT', 'FAST_RESULT']) {
-    for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ [key]: result }), 1, `${key}=${result}`);
+test('classification, the fast job and the node tests must succeed', () => {
+  for (const key of ['CHANGES_RESULT', 'FAST_RESULT', 'NODE_RESULT']) {
+    for (const result of ['failure', 'cancelled', 'skipped', undefined]) assert.equal(verdict({ [key]: result }), 1, `${key}=${result}`);
   }
 });
 
@@ -501,7 +503,7 @@ test('a failing lint step is listed red and every other fast step green', () => 
 
 test('a fast step that failed is red even when the job reports success', () => {
   assert.equal(verdict({ FAST_STEPS: fastSteps.replace('knip=success', 'knip=failure') }), 1);
-  assert.equal(verdict({ FAST_STEPS: fastSteps.replace('node=success', 'node=cancelled') }), 1);
+  assert.equal(verdict({ FAST_STEPS: fastSteps.replace('node=skipped', 'node=cancelled') }), 1);
 });
 
 test('a fast job that listed no steps is red and says so', () => {
@@ -557,7 +559,7 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   const step = jobs.check.steps.at(-1);
   assert.equal(step.run, 'node scripts/ci-verdict.mjs');
   assert.equal(jobs.check.if, '${{ always() }}');
-  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
+  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'node', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
   // The image build is judged by what the full browser suite or the install proof asked for, by the job's own result,
   // and by the manual run the measurement always makes (#403, #411); a pull request asks for none (#2494).
   assert.equal(step.env.IMAGE_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}");
@@ -581,6 +583,16 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   assert.equal(step.env.COMPONENTS_RUN, '${{ needs.changes.outputs.components }}');
   const fast = jobs.fast.steps.find(entry => entry.id === 'fast');
   assert.equal(fast.run, './ci.sh fast');
+  // The node tests run on every change the fast job runs on, each file in one shard, and only there (#4182).
+  assert.equal(jobs.fast.env.NODE_TESTS, 'false');
+  assert.deepEqual(jobs.node.needs, jobs.fast.needs);
+  assert.equal(jobs.node.if, jobs.fast.if);
+  assert.equal(step.env.NODE_RESULT, '${{ needs.node.result }}');
+  const nodeTests = jobs.node.steps.find(entry => entry.id === 'tests');
+  assert.equal(nodeTests.run, './ci.sh node');
+  assert.equal(nodeTests.env.NODE_SHARD, '${{ matrix.shard }}/${{ strategy.job-total }}');
+  assert.deepEqual(jobs.node.strategy.matrix.shard, jobs.node.strategy.matrix.shard.map((_, index) => index + 1), 'every share of the files has its shard');
+  assert.equal(jobs.node.strategy['fail-fast'], false);
   assert.equal(jobs.fast.env.COMPONENTS, "${{ needs.changes.result == 'success' && needs.changes.outputs.components || 'true' }}");
 });
 
@@ -794,7 +806,7 @@ test('the superseded step takes the newer head an edit read, without reading the
   assert.equal(moved.args, '', 'no runs are read');
   // The verdict step of such a run, the one step of `check` the superseded answer does not skip, passes naming the head;
   // every other step that can fail is skipped on that answer (the test below).
-  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
+  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', NODE_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
   const passed = run({ ...edit, SUPERSEDED_BY: 'head ccccccc' });
   assert.equal(passed.status, 0, passed.stderr);
 });

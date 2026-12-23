@@ -1,0 +1,8 @@
+{
+ "issue": 4174,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A corrected skill goes to the agent you chose",
+  "body": "After a skill was refused, the form went back to the first agent and the corrected skill was saved there. It now stays on the agent you chose, and a save that fails says what stopped it."
+ }
+}

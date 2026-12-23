@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // (note-words.js and its catalogue), loaded when first shown.
 export type Note={id:number,kind:string,at:string,read:boolean,board:{id:string,name:string},card:{id:string,name:string|null}|null,
  actor:{name:string|null,agent?:boolean,for?:string|null,itself?:boolean}|null,about:Record<string,unknown>};
-export type NoteWords={said:(note:Note)=>string};
+export type NoteWords={said:(note:Note)=>string,quote:(note:Note)=>string};
 export const pageSize=50;
 
 /** One call of the Plan board Add-on's own API, through the gate of this Company's address. */
@@ -25,7 +25,7 @@ export function noteWords():Promise<NoteWords> {
   import('@/addons/plan-board/messages/agent.en.json'),import('@/addons/plan-board/messages/board.en.json')]).then(([module,notes,agent,board])=>{
   const words:Record<string,string>={...board.default,...agent.default,...notes.default};
   const t=(name:string,...values:string[])=>(words[name]??name).replace(/\{(\d)\}/g,(_,at:string)=>values[Number(at)]??'');
-  return {said:note=>module.noteQuote(module.noteSaid(note,t).text)};
+  return {said:note=>module.noteQuote(module.noteSaid(note,t).text),quote:note=>typeof note.about?.text==='string'&&note.about.text.trim()?module.noteQuote(note.about.text):''};
  });
  // A load that failed is let go, so the next one tries again.
  wordsRead.catch(()=>{ wordsRead=null; });

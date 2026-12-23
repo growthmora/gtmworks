@@ -162,6 +162,23 @@ export function measureLayout({phone,parts,beyond,only}:{phone:boolean,parts:str
  return {overlaps:once(overlaps),out:once(out),ellipsis:once(ellipsis),small:once(small),sideways};
 }
 
+/** What a walk found wrong: the state of the screen it was in, and the fault as `faultsIn` words it. */
+export type Fault={state:string,fault:string};
+export const counts=['overlaps','out','ellipsis','small','sideways'] as const;
+/** Each fault of a measured layout, its count and its element in one line. */
+export const faultsIn=(layout:Layout)=>counts.flatMap(count=>layout[count].map(found=>`${count}: ${found}`));
+
+/** Fails with what is wrong and where, in the first line: the fault, its element, and the first screen that showed it. The
+ * line names no Role and no width, so the tests one fault breaks fail with one line and open one ticket
+ * (scripts/full-suite-tickets.mjs, #4182); who met it, and every other fault with its screens, are in the lines below. */
+export function expectNoFaults(found:Fault[],who:string) {
+ if(!found.length) return;
+ const screens=new Map<string,Set<string>>();
+ for(const {state,fault} of found) screens.set(fault,(screens.get(fault)??new Set()).add(state));
+ const lines=[...screens].sort(([a],[b])=>a.localeCompare(b)).map(([fault,states])=>{ const [first,...more]=states; return {line:`${fault}, on ${first}`,more}; });
+ throw new Error([lines[0].line,`${who}: ${lines.length} ${lines.length===1?'fault':'faults'}`,...lines.flatMap(({line,more},index)=>[...(index?[line]:[]),...(more.length?[`  and on ${more.join(', ')}`]:[])])].join('\n'));
+}
+
 // The console's errors and the page's uncaught ones, from the moment it is called.
 export function consoleErrors(page:Page) {
  const errors:string[]=[];

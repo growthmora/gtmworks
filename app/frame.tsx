@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { usePathname } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
+import { ShellBell } from './shell-bell';
 import { composerWordsWaiting, offerComposerFocusAgain, onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
 import { opensPage, pageShown } from '@/lib/page-fade';
 import { reflow } from '@/lib/motion';
@@ -17,6 +18,8 @@ import { useOverlayBack } from './overlay-back';
 
 const narrowQuery='(max-width: 767px)';
 const subscribe=(notify:()=>void)=>{const media=window.matchMedia(narrowQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
+/** Whether the window is a phone's width; the server snapshot is a computer's. */
+export function useNarrow() { return useSyncExternalStore(subscribe,()=>window.matchMedia(narrowQuery).matches,()=>false); }
 
 // The reference's frame: the sidebar beside the page, and below 768px a drawer that slides in over a scrim.
 // One sidebar is rendered for both, so its links and menus exist once. The frame is drawn once by the Company's layout
@@ -246,17 +249,20 @@ export function PageFrame({title,breadcrumb,actions,back,children}:{title:string
  </>;
 }
 
-// A phone's top bar ends with search and Lead (design-reference-layout: mtop()), which the desktop's top bar holds.
+// A phone's top bar ends with search, Lead and, while the Company has the Plan board on, its bell (#4131; the desktop
+// top bar holds the same one), so a phone and an installed Plan board still reach the person's notifications.
 function PhoneTop() {
- const {t}=useI18n(); const {setDock,dock}=useShellFrame(); const shown=useContext(PhoneTopContext);
+ const {t}=useI18n(); const {setDock,dock}=useShellFrame(); const shown=useContext(PhoneTopContext); const narrow=useNarrow();
  if(!shown) return null;
  return <div className="m-top-end">
   <button type="button" className="circle-btn" aria-label={t('search')} aria-haspopup="dialog" onClick={openSearchBox}><ShellIcon name="search"/></button>
   {shown.lead&&<button type="button" className="circle-btn m-lead" aria-label={t(shown.viewer?'dockOpenRead':'dockOpen',shown.lead)} aria-pressed={dock} onClick={()=>setDock(!dock)}>{shown.face}</button>}
+  {narrow&&shown.slug&&shown.bell&&<div className="top-bell"><ShellBell slug={shown.slug} plan={shown.bell}/></div>}
  </div>;
 }
-// `lead`: the main Agent's name, none while the Company has no Agent (then the head holds search alone).
-export const PhoneTopContext=createContext<{lead?:string,viewer:boolean,face:ReactNode}|null>(null);
+// `lead`: the main Agent's name, none while the Company has no Agent (then the head holds search alone); `bell`: the Plan
+// board's path while the Company has it on.
+export const PhoneTopContext=createContext<{lead?:string,viewer:boolean,face:ReactNode,slug?:string,bell?:string}|null>(null);
 
 // The title of the page at `path` (below the Company's address) as its loading frame names it, or '' when only its data
 // says it (a Conversation's is "Chats", as its page's own top bar).

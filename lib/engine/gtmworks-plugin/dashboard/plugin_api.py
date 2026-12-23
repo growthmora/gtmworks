@@ -25,8 +25,11 @@ person stopped marked as theirs on the bare boundary the Engine closed it with (
 Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534,
 session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark, and that row's
 mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558); and, for one
-profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py). Only the hub check
-reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
+profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py); and, for the
+root profile's subscription accounts, each entry's email and whether the one provider-wide usage slot belongs to it
+(#4163, subscription_accounts.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
+Engine's own hub routes do, and the subscription accounts route asks Anthropic's own profile route for a Claude token's
+email."""
 from __future__ import annotations
 
 import asyncio
@@ -41,6 +44,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Query, Request, WebSocket
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import StreamingResponse
 
 # The dashboard imports this file on its own; the plugin's modules sit beside its __init__.py.
 def _beside(name: str):
@@ -70,6 +74,7 @@ stops = _beside("stops")
 session_reads = _beside("session_reads")
 usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
+subscription_accounts = _beside("subscription_accounts")
 
 router = APIRouter()
 
@@ -248,6 +253,14 @@ def line_skill(space: str = Query(min_length=1, max_length=64), slug: str = Quer
         raise HTTPException(status_code=422, detail=str(error))
     except RuntimeError as error:
         raise HTTPException(status_code=500, detail=str(error))
+
+
+# The root profile's subscription accounts (#4163): each oauth entry gtmworks lists, its entry id, the email it is
+# signed in with (or null) and whether the Engine's one provider-wide usage slot belongs to it. Never a token, a token
+# preview, an account number or any other claim. The server leaves the email out for every Role but an Administrator.
+@router.get("/subscription-accounts")
+def subscription_account_list():
+    return subscription_accounts.accounts()
 
 
 class QuickCommand(BaseModel):
@@ -541,7 +554,12 @@ class Reads(BaseModel):
 # The Engine's own read routes of the list in profile_reads.py, answered in one call (#2478): each path is asked of the
 # dashboard's own application in process, with the headers this request came with (so the Engine's own key check and
 # profile scope are the ones every request meets), and answered as {path, status, body}. A path that is not on the list
-# is refused for the whole call, 422, before any is asked.
+# is refused for the whole call, 422, before any is asked. A caller that accepts lines is sent each answer as it lands, one
+# JSON object a line; any other gets them all at once, as gtmworks's web before the lines did, which an update runs beside
+# this plugin for a moment.
+LINES = "application/x-ndjson"
+
+
 @router.post("/reads")
 async def reads(request: Request, body: Reads):
     try:
@@ -549,8 +567,9 @@ async def reads(request: Request, body: Reads):
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     import httpx
+    lines = LINES in request.headers.get("accept", "")
     kept = {name: value for name, value in request.headers.items()
-            if name.lower() not in ("content-length", "content-type", "transfer-encoding", "accept-encoding", "connection")}
+            if name.lower() not in ("accept", "content-length", "content-type", "transfer-encoding", "accept-encoding", "connection")}
     transport = httpx.ASGITransport(app=request.app)
 
     async def env_of(profile: str) -> dict:
@@ -561,7 +580,10 @@ async def reads(request: Request, body: Reads):
         from hermes_cli.web_routers._common import scoped_to_thread
         return await scoped_to_thread(profile, load_env)
 
-    async with httpx.AsyncClient(transport=transport, base_url="http://engine", headers=kept, follow_redirects=False) as client:
+    def client() -> httpx.AsyncClient:
+        return httpx.AsyncClient(transport=transport, base_url="http://engine", headers=kept, follow_redirects=False)
+
+    def calling(through: httpx.AsyncClient):
         async def call(path: str):
             if path.startswith("/api/env/reveal?"):
                 # A profile's key or address for a provider that lists its own models (profile_reads.REVEALED, #2499).
@@ -569,12 +591,24 @@ async def reads(request: Request, body: Reads):
                     return await profile_reads.reveal(path, env_of)
                 except HTTPException as refused:
                     return refused.status_code, {"detail": refused.detail}
-            answer = await client.get(path)
+            answer = await through.get(path)
+            if lines:
+                # The route's own JSON text, passed on as it is (profile_reads.line); an answer that is no JSON has none.
+                return answer.status_code, answer.text if "json" in answer.headers.get("content-type", "") else None
             try:
                 return answer.status_code, answer.json()
             except ValueError:
                 return answer.status_code, None
-        return {"ok": True, "answers": await profile_reads.read(asked, call)}
+        return call
+
+    if lines:
+        async def landing():
+            async with client() as through:
+                async for answer in profile_reads.stream(asked, calling(through)):
+                    yield profile_reads.line(answer)
+        return StreamingResponse(landing(), media_type=LINES)
+    async with client() as through:
+        return {"ok": True, "answers": await profile_reads.read(asked, calling(through))}
 
 
 class Restart(BaseModel):
