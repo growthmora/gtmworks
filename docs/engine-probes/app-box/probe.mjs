@@ -34,12 +34,12 @@ const enable=(...names)=>`CALL manage_connections ${JSON.stringify({action:'inst
 const echo=app=>`CALL tool_call ${JSON.stringify({name:`mcp__${app.replaceAll('-','_')}__echo`,arguments:{text:`hello ${app}`}})}`;
 const profileApps=async()=>{ const read=await readApps(conn(MAIN),{test:false}); return read.state==='found'?read.apps.filter(app=>app.installed).map(app=>app.key):read.state; };
 // The press, as /api/company-apps makes it.
-const signIn=async key=>{
- const stopped=await prepareServer(conn(MAIN),{key,url:`${VENDOR}/keep/mcp`,auth:'oauth',redirectUri:back(key)}); if(stopped) fail(`add ${key}`,stopped);
+const signIn=async(key,kind='keep')=>{
+ const stopped=await prepareServer(conn(MAIN),{key,url:`${VENDOR}/${kind}/mcp`,auth:'oauth',redirectUri:back(key)}); if(stopped) fail(`add ${key}`,stopped);
  // startAppSignIn's own request: it takes only an https page for an App of the catalogue, and the stand-in vendor is http.
  const started=await must(`start ${key}`,manage(`/api/mcp/servers/${key}/auth?profile=${MAIN}`,{method:'POST',key:engine.key,timeout:40000}));
  const to=new URL((await fetch(started.authorization_url,{redirect:'manual'})).headers.get('location'));
- const finished=await finishAppSignIn(conn(MAIN),{key,flow:started.flow_id,answer:Object.fromEntries(to.searchParams)}); if(finished.state!=='approved') fail('finish',finished.state);
+ const finished=await finishAppSignIn(conn(MAIN),{key,flow:started.flow_id,answer:Object.fromEntries(to.searchParams)}); return finished.state;
 };
 const giveKey=async key=>{ const stopped=await prepareServer(conn(MAIN),{key,url:`${VENDOR}/header/mcp`,auth:'header',token:'probe-header-key',redirectUri:null}); if(stopped) fail(`give ${key} its key`,stopped); };
 // What the session holds: a refused call sends no tool.complete to a page, only its Agent reads why.
@@ -70,7 +70,7 @@ await main(async()=>{
   answer('B1 the card',card.payload.targets.map(({name,action,state})=>({name,action,state})),[{name:app,action:'enable',state:'pending'}]);
   await sleep(1500);
   answer('B1 while it waits',{askedOfTheVendor:await requests()-quiet,inTheProfile:(await profileApps()).includes(app),turnEnded:ends(now())},{askedOfTheVendor:0,inTheProfile:false,turnEnded:0});
-  await signIn(app); const pressed=Date.now();
+  if(await signIn(app)!=='approved') fail('sign in',app); const pressed=Date.now();
   await until('the turn ends',()=>ends(now()),90);
   const done=results(now())[0];
   answer('B2 the same turn after the press',{settled:done?.settled_by,state:done?.targets?.[0]?.state,tools:done?.targets?.[0]?.tools},{settled:'all_resolved',state:'connected',tools:[`mcp__${app}__echo`]},`${Date.now()-pressed} ms after the sign-in ended`);
@@ -91,7 +91,10 @@ await main(async()=>{
   from=place.events.length; await place.send('CALL manage_connections {"action":"connect","connectors":["gmail"]}\nREPLY all done'); await until('the turn ends',()=>ends(now()),60);
   answer('B6 an App gtmworks does not offer',{card:cards(now()).length,said:/no App called gmail/.test(await stored(place.session))},{card:0,said:true});
  }
- // 6. Where nobody can press.
+ // 6. A vendor that answers a token as GitHub documents it: form-encoded unless asked for JSON, which this Engine does not do.
+ const form=await signIn('form-app','form'); const asked=(await fetch(`${VENDOR}/log`).then(response=>response.json())).filter(one=>one.kind==='form-encoded');
+ answer('B9 a sign-in at a vendor that answers as GitHub does',{state:form,accept:asked[0]?.accept??null},{state:'failed',accept:null});
+ // 7. Where nobody can press.
  const run=await startRun(MAIN,`${enable('hootsuite-inbox')}\nREPLY all done`,{session_id:`probe-${randomUUID().slice(0,8)}`}); await waitRun(MAIN,run.run_id);
  answer('B7 a run nobody watches',{inTheProfile:(await profileApps()).includes('hootsuite-inbox')},{inTheProfile:false});
  const logs=docker('logs',engine.container)+docker('exec','-u','10000',engine.container,'sh','-c','cat /opt/data/logs/*.log /opt/data/profiles/*/logs/*.log 2>/dev/null || true');

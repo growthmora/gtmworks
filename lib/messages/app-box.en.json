@@ -1,0 +1,17 @@
+{
+  "for": "{0} for {1}",
+  "connect": "Connect",
+  "connectLabel": "Connect {0} for {1}",
+  "connecting": "Connecting…",
+  "later": "Not now",
+  "stop": "Cancel",
+  "connected": "Connected",
+  "who": "{0} can connect it.",
+  "token": "Access token",
+  "private": "{0} never sees it.",
+  "tokenPage": "Make one",
+  "needed": "Fill in every field.",
+  "setup": "{0} needs a one-time setup on this install first.",
+  "guide": "How",
+  "carryOn": "{0} is connected. Carry on with what I asked."
+}
