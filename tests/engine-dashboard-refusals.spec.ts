@@ -109,7 +109,7 @@ test('the Engine\'s own key appears in no answer, whichever key route is asked, 
   const answer=await ask(page,path,{method:path==='/api/ops/dump'?'POST':'GET'});
   seen.push(answer.text);
   expect(answer.status,path).toBe(403);
-  expect(JSON.parse(answer.text).detail,path).toMatch(/key stays on the server/);
+  expect(JSON.parse(answer.text).detail,path).toMatch(/^Keys are not shown here|would show its key/);
  }
  // A file that holds no key is served as it is.
  const plain=await ask(page,'/api/files/download?path=/opt/data/backups/plain.txt');
