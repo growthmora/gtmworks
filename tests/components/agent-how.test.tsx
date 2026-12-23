@@ -55,7 +55,7 @@ test('the save bar sends About and the instructions together when both changed',
  await screen.getByRole('textbox', { name: 'Standing instructions for Lead' }).fill('Tone: short.');
  await screen.getByRole('button', { name: 'Save', exact: true }).click();
  const sent = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
- expect(sent).toEqual({ company: '10000000-0000-0000-0000-000000000001', agent: id, changes: { about: 'Plans the ads.', instructions: 'Tone: short.' } });
+ expect(sent).toEqual({ company: '10000000-0000-0000-0000-000000000001', agent: id, changes: { about: 'Plans the ads.', instructions: 'Tone: short.' }, was: { about: 'Runs the team.', instructions: 'Runs the team.' } });
  await expect.poll(() => document.getElementById('dp-savebar')!.hidden).toBe(true);
 });
 
