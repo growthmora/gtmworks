@@ -379,7 +379,13 @@ Nothing is switched, the release you run keeps serving, the backup it took is ke
 it waits for the next quiet hour (or its 04:00 fallback); the updater's log says why.
 That next try uses the kept backup instead of taking another while it is less than 2 hours
 old, the install still has the release, the data and the migrations it was taken on, and the
-file is unchanged.
+file is unchanged. It saves the database as it is then first, and takes a full backup when it
+cannot. If the new version then does not come up, the updater saves what was written since that
+backup before it puts it back: `backups/written-since-backup-<date>/` holds `database.dump` (the
+whole database, read with `pg_restore`) and `files.tgz` (the files written since, in Storage, the
+Engines and the work folders). The updater's log names the folder; nothing merges it back or
+removes it, so remove it yourself once nobody needs it. When it cannot be saved, nothing is put
+back, and the log gives the restore command and says what it would lose.
 Update now and `gtmworks update` never wait. An update is reported done only once the app
 and every Company's Engine answer.
 

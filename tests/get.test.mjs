@@ -1798,7 +1798,7 @@ test('CI runs the one line twice, gtmworks status from a new shell, an update, a
   /grep -Fx 'Unexpected argument: claude' "\$RUNNER_TEMP\/older-command\.log"/,
   /grep -Fx 'gtmworks sign-in claude needs --company <id-or-name>\.' "\$RUNNER_TEMP\/updated-command\.log"/,
   /\^Backup: /,
-  /To go back to v0\\\.0\\\.0, with the data of the backup taken at \[0-9-\]\+ \[0-9:\]\+ \[\^ \]\+: gtmworks restore '\$archive' --version v0\\\.0\\\.0/,
+  /To go back to v0\.0\.0: gtmworks restore '\$archive' --version v0\.0\.0/,
   /gtmworks v0\.0\.1 is running: \$next/,
   /if gtmworks update --version v0\.0\.0 > /,
   /owners=\$\(owned_by_others "\$dir"\)/,
