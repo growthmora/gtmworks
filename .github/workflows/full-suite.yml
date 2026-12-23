@@ -74,6 +74,12 @@ jobs:
         with:
           pattern: fast-tests
           path: ${{ runner.temp }}/reports
+      # Each failed shard of the node tests (#4182).
+      - name: download the failing node tests
+        uses: actions/download-artifact@v4
+        with:
+          pattern: node-tests-*
+          path: ${{ runner.temp }}/reports
       - name: open or comment on a p0 ticket for each failure
         env:
           GH_TOKEN: ${{ github.token }}
