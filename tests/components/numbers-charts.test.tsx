@@ -148,7 +148,8 @@ test('an Engine whose every reading is a new one is not asked without end', asyn
  await figures();
  // They go out in rounds, each once the last one's answers are drawn: longer than a poll's one second on a busy machine (#4422).
  await expect.poll(() => asked.length, { timeout: 5000 }).toBe(8);
- // The next one of each App is put off for the rest of its quarter of a minute, not dropped: the last answers are drawn by then.
+ // The next ones are put off, not dropped, once the last answers are drawn: for what is left of a quarter of a minute since
+ // the App was last asked, which a busy machine's slow round takes its time from.
  await expect.poll(() => waits.mock.calls.filter(([, wait]) => Number(wait) > 10000 && Number(wait) <= 15000).length, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
  await new Promise(resolve => setTimeout(resolve, 300));
  expect(asked).toHaveLength(8);

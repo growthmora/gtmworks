@@ -210,6 +210,7 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  // A page left open still reads its parts, one behind another: a read of it sent after the save, or after the count began,
  // was counted as the next page's (#4422). So it ends its reads and is left before either.
  const leave=async()=>{ await partReads.quiet('the page before'); await page.goto('about:blank'); };
+ const leaveAndDrop=async()=>{ await leave(); await dropKept(page,company,lead); };
  await signIn(page,'omar@example.com',address);
  await expect(page.locator('#md-default-value')).toBeVisible({timeout:60000});
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
@@ -285,15 +286,13 @@ test('Providers shows its real controls within a second of drawing on a cold vis
   expect(calls.length,`${name}: the sign-ins are one call`).toBe(1);
   expect(calls[0]?.filter(path=>path.startsWith('/api/providers/oauth?profile=')).length,`${name}: that call holds every profile's own sign-in`).toBeGreaterThanOrEqual(AGENTS);
  };
- await leave();
- await dropKept(page,company,lead);
+ await leaveAndDrop();
  await visit('cold');
  oneSignInCall('cold, both sign-ins on the root');
  // Partly kept: a save dropped everything, then a visit read every part but the keys and the sign-ins (the browser's own
  // requests for them never reached the server), so the models, the Providers' lists and speech are kept and those two
  // are not.
- await leave();
- await dropKept(page,company,lead);
+ await leaveAndDrop();
  await page.route(/\/api\/settings-parts\?.*part=(?:keys|signIns)(?:&|$)/,route=>route.abort());
  reads=[]; drawn=Date.now();
  await page.goto(address);
@@ -310,8 +309,7 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  const codex=fake.settings.defaultCredentials['openai-codex'];
  delete fake.settings.defaultCredentials['openai-codex'];
  try {
-  await leave();
-  await dropKept(page,company,lead);
+  await leaveAndDrop();
   await visit('cold, Claude alone on the root');
   oneSignInCall('cold, Claude alone on the root');
  } finally { fake.settings.defaultCredentials['openai-codex']=codex; }

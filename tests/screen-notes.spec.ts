@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-se
 import { laneHermes } from './lane-hermes';
 import { signIn, openMore } from './sign-in';
 import { boxOf } from './box-of';
-import { framesDrawn } from './page-quiet';
+import { pageRequests } from './page-quiet';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -585,15 +585,17 @@ test.describe('on a phone', () => {
    insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values ('${list}','${company}','${board}','Ideas',1,'20000000-0000-0000-0000-000000000001');
    insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values (gen_random_uuid(),'${company}','${board}','${list}','Point at this card',1,1,'20000000-0000-0000-0000-000000000001');`);
   // An Administrator's board draws its cards a second time once their acts on it are read, after it says it has settled:
-  // the card is picked once that is drawn, never one about to leave the page (#4422).
-  const acts = page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/api/boards/${board}/acts`));
+  // the card is picked once that is drawn, never one about to leave the page (#4422, #4484).
+  const ofActs = (url: URL) => url.pathname.endsWith(`/api/boards/${board}/acts`);
+  const acts = await pageRequests(page, ofActs);
+  const asked = page.waitForRequest(request => ofActs(new URL(request.url())));
   await signIn(page, 'omar@example.com', `/c/rs-learning/plan/b/${board}`);
   await layerShown(page);
   // The board's one card.
   const card = { selector: '.card .card-name', frame: 'iframe[name="gw-plan"]' };
   const inner = page.frameLocator(card.frame);
-  await (await acts).finished();
-  await framesDrawn(page);
+  await asked;
+  await acts.quiet('the person\'s acts on the board');
   await expect(inner.locator(card.selector)).toHaveText('Point at this card');
   await start(page);
   const picked = await noteOn(page, card, 'Point at this card', 'A card on a phone');
