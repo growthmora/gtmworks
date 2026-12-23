@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { NumbersTiles } from '@/app/c/[slug]/numbers/tiles';
 import { changed, layoutOf, numbersTiles, type KeptLayout, type TilesChange } from '@/lib/numbers-tiles.mjs';
+import { motionEnded } from '../settled';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -114,6 +115,10 @@ test('on a phone every control of the dialog can be tapped, and a tap moves a ti
  expect(edit.element().getBoundingClientRect().right).toBeLessThanOrEqual(390);
  await edit.click();
  const dialog = screen.getByRole('dialog', { name: 'Tiles on Numbers' });
+ await expect.element(dialog).toBeVisible();
+ // While the dialog rises into place a 44px button reads a hair under 44 (#4362), so it is measured at rest.
+ await motionEnded(dialog.element(), 'the tiles dialog');
+ expect([document.querySelectorAll('[data-row]').length, document.querySelectorAll('.sbc-moves button').length]).toEqual([9, 18]);
  for (const row of document.querySelectorAll('[data-row]')) expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
  for (const button of document.querySelectorAll('.sbc-moves button')) { const { width, height } = button.getBoundingClientRect(); expect(Math.min(width, height)).toBeGreaterThanOrEqual(44); }
  expect(dialog.element().scrollWidth).toBeLessThanOrEqual(390);
