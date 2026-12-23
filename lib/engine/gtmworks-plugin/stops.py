@@ -37,6 +37,7 @@ AFTER = ("SELECT id, role, display_kind, display_metadata FROM messages WHERE se
 # The row that holds the message of row `?` now, when the Engine wrote it again on another.
 NOW = ("SELECT held.id FROM messages AS told JOIN messages AS held ON held.session_id = ? AND held.message_uid = told.message_uid "
        "AND held.active = 1 WHERE told.id = ? AND told.message_uid IS NOT NULL ORDER BY held.id DESC LIMIT 1")
+# The Engine's own `user` rows no person wrote: the same kinds as gtmworks's lib/engine-notes.mjs.
 NOTES = ("model_switch", "personality_switch", "auto_continue")
 
 

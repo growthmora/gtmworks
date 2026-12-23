@@ -170,7 +170,7 @@ test('after a model switch the Engine\'s note is not drawn, the message shows on
  await send(page,'REPLY First answer.');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
  const stored=String((await list(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
- const rows=fake.settings.sessions.get(stored).messages; const last=rows.at(-1);
+ const rows=fake.settings.sessions.get(stored)!.messages; const last=rows.at(-1)!;
  rows.push({...last,id:last.id+500000,row_id:last.id+500000,message_uid:'note'.repeat(8),role:'user',content:'[System: The active model for this chat has changed to other-model.]',display_kind:'model_switch'});
  await send(page,'DELAY 1\nREPLY Second answer.');
  await expect.poll(()=>sessionSaid(conversation),{timeout:20000}).toHaveLength(3);

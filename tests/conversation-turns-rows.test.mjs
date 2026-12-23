@@ -90,6 +90,21 @@ test('a rate limit\'s retry cuts the message on the row it is on now',async()=>{
  assert.deepEqual(rows(session),['user REPLY after the reset','assistant after the reset']);
 });
 
+test('a retry cancelled ends naming its message by its uid, and a uid the plugin did not tell at first is asked again',async t=>{
+ fake.settings.pluginRowsGone=true; t.after(()=>{ fake.settings.pluginRowsGone=false; });
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const asks=fake.settings.sessionRowAsks?.length??0;
+ const sent=await sendTurn({conversation,text:'LIMIT 60\nREPLY never'});
+ await until(()=>(fake.settings.sessionRowAsks?.length??0)>asks,'the uid to be asked');
+ fake.settings.pluginRowsGone=false;
+ const uid=people(session)[0].message_uid;
+ const failed=await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===sent.turn&&event.uid),'the Turn\'s end to name the uid');
+ assert.equal(failed.uid,uid);
+ assert.equal(await stopTurn({conversation,turn:failed.retry.turn}),'stopped');
+ assert.equal((await endOf(conversation,failed.retry.turn)).uid,uid);
+});
+
 test('where the plugin cannot tell a message\'s uid it is known by its row, and its Turn runs as before',async t=>{
  fake.settings.pluginRowsGone=true; t.after(()=>{ fake.settings.pluginRowsGone=false; });
  const conversation=randomUUID();
