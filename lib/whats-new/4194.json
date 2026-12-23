@@ -1,0 +1,5 @@
+{
+ "issue": 4194,
+ "date": "2026-12-23",
+ "en": { "title": "The Plan board says when a change was not saved", "body": "With no connection, the board keeps saying your change was not saved, and catches up by itself with no reload." }
+}

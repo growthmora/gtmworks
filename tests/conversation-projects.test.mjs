@@ -41,6 +41,18 @@ test('a folder of the Agent\'s work folder becomes the Engine\'s project, named 
  assert.deepEqual(shown(await readProjects({...connection,profile:'other'})),[]);
 });
 
+// Every page's sidebar reads every Agent's projects, and grouping an Agent's sessions goes through all of them: 450 of the
+// 480 ms it waited for eleven Agents with no project (#4309).
+test('an Agent\'s sessions are grouped only when it has a project shown',async()=>{
+ const {projectsAsked}=fake.settings.chat;
+ const asked=async()=>{ projectsAsked.length=0; const read=await readProjects(connection); return [projectsAsked.map(one=>one.method),read.state==='found'?read.projects.map(one=>one.hidden):read.state]; };
+ assert.deepEqual(await asked(),[['projects.list'],[]]);
+ const {project}=/** @type {any} */(await makeProject(connection,{folder:'launch'}));
+ assert.deepEqual(await asked(),[['projects.list','projects.tree'],[false]]);
+ await changeProject(connection,{id:project,hidden:true});
+ assert.deepEqual(await asked(),[['projects.list'],[true]],'a hidden one groups none');
+});
+
 test('a folder that is already a project is not made again',async()=>{
  await makeProject(connection,{folder:'launch'});
  assert.deepEqual(await makeProject(connection,{folder:'launch'}),{state:'taken'});

@@ -1,6 +1,12 @@
-import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { signIn, openMore } from './sign-in';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
+import { createClient } from '@supabase/supabase-js';
+import { lane, workdirOf } from './lane.mjs';
+import { keepScreenNotePictures } from '../lib/screen-note-pictures.mjs';
 import type { Page } from '@playwright/test';
 
 // #4104 (spec #4103, ADR 0077): Screen notes, whole in the browser. A Member leaves many notes in a row on any screen,
@@ -79,7 +85,8 @@ test('twenty notes over three screens stay one session across reloads, are edite
  await layerShown(page);
  await start(page);
  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 13');
- for (let at = 1; at <= 7; at++) await pick(page, '.kpis .kpi', `Numbers note ${at}`);
+ // A part every Role is drawn: the four figures are an Administrator's and a Manager's alone (#4198).
+ for (let at = 1; at <= 7; at++) await pick(page, 'main :is(h2, h3):has-text("What the agents did this week")', `Numbers note ${at}`);
  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 20');
  // Numbered marks show this session's notes on the screen they were left on.
  await expect(page.locator('.sn-pin')).toHaveCount(7);
@@ -420,6 +427,31 @@ test('the list shows each note with its picture, states, link, answer and reason
    expect(memberAgain.some(note => note.id === waitingId)).toBe(true);
   } finally { await admin.close(); }
  } finally { await member.close(); }
+});
+
+// #4275: the worker's pass runs as service_role against the real database and the private bucket: a closed note's
+// picture past its thirty days is let go, its row cleared, and its path removed from storage.
+test('the worker lets go of a closed note\'s picture past its thirty days as service_role', async () => {
+ test.setTimeout(120000);
+ const env = (await promisify(execFile)('npx', ['--no-install', 'supabase', 'status', '-o', 'env', ...(lane ? ['--workdir', workdirOf(lane)] : [])], { encoding: 'utf8', timeout: 30000 })).stdout;
+ const value = (name: string) => env.match(new RegExp(`^${name}="(.*)"$`, 'm'))![1];
+ const service = createClient(value('API_URL'), value('SERVICE_ROLE_KEY'), { auth: { persistSession: false, autoRefreshToken: false } });
+ const id = randomUUID();
+ const path = `${company}/${contributor}/${randomUUID().replaceAll('-', '')}.png`;
+ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+ expect((await service.storage.from('screen-notes').upload(path, png, { contentType: 'image/png', upsert: true })).error).toBeNull();
+ // Closed 29 days before now, and the pass's clock two days ahead: past its thirty days for this pass alone, never
+ // for the lane's worker running the same pass beside this test on the real clock.
+ const closedAt = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000).toISOString();
+ await laneRunAsync(`insert into public.screen_notes(id,company_id,person_id,session_id,words,picked_kind,picked_name,page_path,viewport,version,state,reason,closed_at,picture)
+  values ('${id}','${company}','${contributor}','${randomUUID()}','Old picture note.','page','Whole page','/','{"width":1280}'::jsonb,'test','closed','Dropped by an Administrator','${closedAt}','${path}')`);
+ const later = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+ expect(await keepScreenNotePictures(service, { now: () => later })).toBeGreaterThanOrEqual(1);
+ const [row] = await laneRowsAsync<{ picture: string | null; picture_deleted_at: string | null }>(`select picture, picture_deleted_at from public.screen_notes where id='${id}'`);
+ expect(row.picture).toBeNull();
+ expect(row.picture_deleted_at).not.toBeNull();
+ expect(await laneRowsAsync(`select name from storage.objects where bucket_id='screen-notes' and name='${path}'`)).toEqual([]);
+ expect(await laneRowsAsync(`select path from public.screen_note_picture_drops where path='${path}'`)).toEqual([]);
 });
 
 test.describe('on a phone', () => {

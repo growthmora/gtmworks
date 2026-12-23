@@ -112,16 +112,10 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   window.addEventListener('planboard:search',openSearchBox);
   // Kept once this frame is gone: the page inside hands over what it has not saved as it goes, which may be after.
   window.addEventListener('planboard:left',saveRest);
-  // The whole page is about to go: the person is asked first while the page inside has something unsaved.
-  const leaving=(event:BeforeUnloadEvent)=>{
-   const at=inside.current?.contentWindow as (Window&typeof globalThis)|null|undefined;
-   try { if(at&&!at.dispatchEvent(new at.CustomEvent('planboard:leaving',{cancelable:true}))) event.preventDefault(); } catch { /* not readable */ }
-  };
-  window.addEventListener('beforeunload',leaving);
   // A mark in gtmworks's bell (or Inbox) updates the board's card-front counts too (#4131).
   const notes=(()=>{ try { inside.current?.contentWindow?.dispatchEvent(new Event('inbox:read')); } catch { /* not ready */ } });
   window.addEventListener('inbox:read',notes);
-  return ()=>{ window.removeEventListener('planboard:settings',pass); window.removeEventListener('planboard:search',openSearchBox); window.removeEventListener('inbox:read',notes); window.removeEventListener('beforeunload',leaving); };
+  return ()=>{ window.removeEventListener('planboard:settings',pass); window.removeEventListener('planboard:search',openSearchBox); window.removeEventListener('inbox:read',notes); };
  },[]);
  // A page that finished loading before this frame was hydrated fired its load unheard: it is read once now.
  useEffect(()=>{

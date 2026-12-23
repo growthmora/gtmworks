@@ -46,7 +46,8 @@ const slowRead=30000;
 // second after the soonest one is due, never sooner than every five seconds and never later than every hour.
 const dueIn=(cards:BoardCard[])=>{ const soonest=Math.min(...cards.map(card=>card.staleIn??Infinity)); return Number.isFinite(soonest)?Math.min(Math.max(soonest*1000+1000,5000),3600000):null; };
 
-type Reader={read:BoardRead,listeners:Set<()=>void>,set:(read:BoardRead)=>void,stop?:()=>void,again?:()=>void,generation:number};
+// `written` counts the write answers drawn (`accept`): a read asked before one may not hold what it saved (#4210).
+type Reader={read:BoardRead,listeners:Set<()=>void>,set:(read:BoardRead)=>void,stop?:()=>void,again?:()=>void,generation:number,written:number};
 type Selection={value:string,listeners:Set<()=>void>};
 const kept=new Map<string,Board>();
 // The boards a read last found this person no Member of (#3403), kept past the reader of the parts that showed it (#3423):
@@ -91,7 +92,7 @@ function readerOf(company:string,board:string):Reader {
  const key=readerKey(company,board);
  let reader=readers.get(key);
  if(!reader) {
-  const made:Reader={read:reading(company,board),listeners:new Set(),generation:0,set:given=>{
+  const made:Reader={read:reading(company,board),listeners:new Set(),generation:0,written:0,set:given=>{
    const before=kept.get(key);
    const board=given.board?{...given.board,
     lines:Array.isArray(given.board.lines)?given.board.lines:before?.lines??[],
@@ -115,7 +116,7 @@ function start(company:string,board:string,reader:Reader) {
  function ask() {
   if(stopped) return;
   if(asking) { stale=true; return; }
-  asking=true; stale=false; const at=reader.generation;
+  asking=true; stale=false; const at=reader.generation; const after=reader.written;
   void fetch(`/api/board?company=${encodeURIComponent(company)}&board=${encodeURIComponent(board)}`,{cache:'no-store',signal:controller.signal})
    // The answer is read whole either way, so a refused read leaves no response open behind it.
    .then(async response=>{ const body=await response.json().catch(()=>null) as Answer|null;
@@ -125,6 +126,9 @@ function start(company:string,board:string,reader:Reader) {
     if(stopped) return;
     // An answer read for another person signed in on this tab is not drawn: read again (#3338).
     if(reader.generation!==at) { ask(); return; }
+    // A write's answer drawn while this read was on its way is newer than it, whatever order they landed in (ADR 0063): the
+    // Tasks it moved are not put back where they were, and the board is read again (#4210).
+    if(body&&reader.written!==after) { ask(); return; }
     if(body&&Array.isArray(body.cards)) {
      tries=0; removed.delete(key); reader.set({board:{cards:body.cards as BoardCard[],main:body.main??null,...Array.isArray(body.lines)?{lines:body.lines as BoardLine[]}:{},
       ...Array.isArray(body.columns)?{columns:body.columns as BoardColumn[]}:{},...body.manual&&typeof body.manual==='object'?{manual:body.manual as Record<string,string[]>}:{}},state:'read'});
@@ -181,7 +185,7 @@ export function useBoard(company:string):BoardRead&{accept:(board:Board)=>void} 
  const read=useSyncExternalStore(useCallback((listener:()=>void)=>subscribe(company,board,listener),[company,board]),()=>readerOf(company,board).read,()=>serverRead);
  // A write's answer landing after a read found the person no Member draws nothing: only a read of the board draws it again.
  // The mark outlives the reader (#3423): an answer after the last part showing the board has gone is not kept for the next.
- const accept=useCallback((made:Board)=>{ if(!removed.has(readerKey(company,board))) readerOf(company,board).set({board:made,state:'read'}); },[company,board]);
+ const accept=useCallback((made:Board)=>{ if(removed.has(readerKey(company,board))) return; const reader=readerOf(company,board); reader.written+=1; reader.set({board:made,state:'read'}); },[company,board]);
  return {...read,accept};
 }
 

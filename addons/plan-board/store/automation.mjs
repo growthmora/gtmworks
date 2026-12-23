@@ -74,6 +74,14 @@ async function checked(db,by,board,trigger,actions,me=by.person) {
 }
 /** When a rule runs next, if it is a calendar rule: from now. @param {Trigger} trigger */
 const nextOf=trigger=>trigger.kind==='schedule'?nextRun(trigger,new Date()):null;
+/**
+ * A board's calendar rules set to their next time from now, as the board is reopened (#4195): a time that went by while it was
+ * closed is not run late. @param {Connection} db @param {string} board
+ */
+export async function scheduledAnew(db,board) {
+ for(const rule of await db.query("select id,trigger from plan_board.rules where board_id=$1 and enabled and stopped is null and trigger->>'kind'='schedule'",[board]))
+  await db.query('update plan_board.rules set next_at=$2 where id=$1',[rule.id,nextOf(rule.trigger)]);
+}
 /** The newest activity entry of a board: a card rule made or changed now acts on what happens after it. @param {Connection} db @param {string} board */
 const newestEntry=async(db,board)=>(await db.query('select coalesce(max(id),0) as id from plan_board.activity where board_id=$1',[board]))[0].id;
 /** A rule of a board of the Company, its board locked for an Admin's change. @param {Connection} db @param {Asker} by @param {string} id */

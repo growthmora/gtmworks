@@ -129,6 +129,15 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(recent).toHaveCount(1);
   await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Welcome back.'})).toBeVisible({timeout:20000});
   await expect.poll(()=>fake.settings.archivedSessions.has(`${nour.profile}:${session}`),{timeout:30000}).toBe(false);
+
+  // A command that starts a Turn writes in it as a message does (#4217): archived again, /plan brings it back too, as the
+  // page says it did.
+  await page.getByRole('button',{name:'More: this conversation'}).click();
+  await page.getByRole('menuitem',{name:/^Archive/}).click();
+  await expect.poll(()=>fake.settings.archivedSessions.has(`${nour.profile}:${session}`),{timeout:20000}).toBe(true);
+  await page.getByLabel('Message',{exact:true}).fill('/plan the next launch');
+  await page.getByLabel('Message',{exact:true}).press('Enter');
+  await expect.poll(()=>fake.settings.archivedSessions.has(`${nour.profile}:${session}`),{timeout:30000}).toBe(false);
  } finally {
   sessionList?.release();
   for(const chat of [...fake.settings.chat.live.values()] as {live:string}[]) fake.settings.chat.release(chat.live);

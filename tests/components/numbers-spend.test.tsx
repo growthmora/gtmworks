@@ -2,6 +2,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { SpendTile } from '@/app/c/[slug]/numbers/spend';
+import { useAppRead } from '@/app/c/[slug]/numbers/app-read';
+import type { Period } from '@/lib/numbers.mjs';
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -29,7 +31,9 @@ const stub = (spends: unknown[], accounts: unknown = { state: 'read', partial: f
  });
  return asked;
 };
-const tile = (owner = true, period: '7' | '30' = '7') => <div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner"><div className="kpis"><SpendTile company="c1" period={period} owner={owner}/></div></div></div></main></div>;
+// The tile over its own route, as figures.tsx draws it.
+const Spend = ({ period, owner }: { period: Period, owner: boolean }) => <SpendTile company="c1" period={period} owner={owner} spend={useAppRead<AdSpend>('/api/numbers/spend', 'c1', period)}/>;
+const tile = (owner = true, period: '7' | '30' = '7') => <div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner"><div className="kpis"><Spend period={period} owner={owner}/></div></div></div></main></div>;
 const text = () => document.querySelector('.kpi[data-figure="spend"]')!.textContent!;
 
 test('the spend shows with its app, its days, when it was read and the period before it, and a fresh reading can be asked for', async () => {

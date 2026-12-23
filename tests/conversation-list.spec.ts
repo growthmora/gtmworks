@@ -65,11 +65,11 @@ async function talks(list:Talk[]) {
 }
 const talk=async(one:Talk)=>(await talks([one]))[0];
 const sidebar=(page:Page)=>page.locator('#sb-recent .thread-row .thread-item');
-// The lists' own reads of an Agent's sessions: a page of 100 (lib/conversation-list.ts). The worker's check for an Agent's
+// The lists' own reads of an Agent's sessions: its 100 newest (lib/conversation-list.ts). The worker's check for an Agent's
 // reply reads each Agent's newest 20 every 5 seconds whatever any page does (lib/agent-replies.mjs, #1031), so those are
-// not counted (#1244). The worker's slow drift check reads the same page of 100, once every five minutes
-// (lib/conversation-drift.mjs), and is counted.
-const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/sessions\?(?=.*[?&]limit=100(&|$))/.test(String(request.path))).length;
+// not counted (#1244). The worker's slow drift check reads the Engine's own pages of 100, once every five
+// minutes (lib/conversation-drift.mjs), and is not counted.
+const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/plugins\/gtmworks\/session-list\?(?=.*[?&]limit=100(&|$))/.test(String(request.path))).length;
 
 test('the sidebar lists the person\'s Conversations by title, newest first, an untitled one by its first words, and never another person\'s',async({page})=>{
  test.setTimeout(120000);
@@ -89,16 +89,28 @@ test('moving between two pages of the Company makes no new Engine read for the s
  // The worker's two drift checks read the profiles of Conversations an hour old or more (#881, #1694, #1244): keep this
  // Company's rows under that hour so neither can land in the window this test counts, while still past youngFor.
  await query(`update public.conversations set created_at=now()-interval '30 minutes' where company_id='${company}' and created_at<now()-interval '1 hour'`);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- await expect(page.locator('#sb-recent')).toContainText('Fresh one',{timeout:20000});
- const before=listReads();
- // The count sees the lists' own reads: the one that drew the sidebar is in it.
- expect(before).toBeGreaterThan(0);
- await page.locator('#sb-recent').getByRole('link',{name:'Fresh one'}).click();
- await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));
- await page.goto('/c/rs-learning/conversations');
- await expect(page.locator('.cv-list')).toContainText('Fresh one');
- expect(listReads()-before).toBe(0);
+ // The opened Conversation's details read the Agent's usage (#3996) through the same page of 100, which is no list's read:
+ // they are answered with none here.
+ await page.route(url=>url.pathname==='/api/settings-parts'&&url.searchParams.get('part')==='agentUsage',route=>route.fulfill({json:{state:'found',usage:null}}));
+ // A read is fresh for 15 real seconds, which a busy machine can take over these pages: the count is judged only when they
+ // were all drawn within them, and is taken again when they were not.
+ for(let attempt=1;;attempt++) {
+  // Both Agents' sessions are read now, whenever the test before this one read each.
+  await moveServerClockOn(16000);
+  const from=Date.now(), earlier=listReads();
+  if(attempt===1) await signIn(page,'omar@example.com','/c/rs-learning/home'); else await page.goto('/c/rs-learning/home');
+  await expect(page.locator('#sb-recent')).toContainText('Fresh one',{timeout:20000});
+  // The count sees the lists' own reads: the ones that drew the sidebar are in it.
+  await expect.poll(()=>listReads()-earlier,{timeout:20000}).toBe(2);
+  const before=listReads();
+  await page.locator('#sb-recent').getByRole('link',{name:'Fresh one'}).click();
+  await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));
+  await page.goto('/c/rs-learning/conversations');
+  await expect(page.locator('.cv-list')).toContainText('Fresh one');
+  const made=listReads()-before;
+  if(Date.now()-from<15000) { expect(made).toBe(0); break; }
+  expect(attempt,'the pages were drawn within the 15 seconds a read is fresh').toBeLessThan(5);
+ }
 });
 
 test('renaming writes the title on the Engine, and the list and the chat head show it',async({page})=>{

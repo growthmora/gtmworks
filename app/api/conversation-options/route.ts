@@ -7,7 +7,8 @@ import { agentEngine } from '@/lib/engine/handle.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // A Conversation's own options and context gauge (#3707 closing slice): its session's model, fast mode, whether its
-// reasoning shows, the Engine's own context count and the models its Agent may run on. Any Member who may read the
+// reasoning shows, the Engine's own context count and, asked with `models=1` as the open options are, the models its Agent
+// may run on. Any Member who may read the
 // Conversation reads them; only a Member who may write changes them, on the Engine's session alone (config.set), never
 // on the Agent's profile. Nothing is stored in gtmworks.
 const file = 'app/api/conversation-options/route.ts';
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
   if (!found.row.hermes_session_id) return reply({ state: 'notOpen' });
   const target = await engineAt(db, company, found.row.agent_id);
   if ('error' in target) return reply({ error: target.error }, target.status);
-  const read = await target.engine.turns.options({ conversation, session: found.row.hermes_session_id, of: { company, agent: found.row.agent_id! } });
+  const read = await target.engine.turns.options({ conversation, session: found.row.hermes_session_id, of: { company, agent: found.row.agent_id! }, models: query.get('models') === '1' });
   if (read.state === 'found') return reply({ state: 'found', options: read.options, usage: read.usage, models: read.models });
   if (read.state === 'notOpen') return reply({ state: 'notOpen' });
   return reply({ error: read.state === 'refused' ? 'chatOptionNotAllowed' : 'chatOptionFailed' }, read.state === 'refused' ? 403 : 502);

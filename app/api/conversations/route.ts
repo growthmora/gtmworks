@@ -9,7 +9,7 @@ import { attachedLink, bodyLengthRefused, imageMarkerRefusal, imageMarkerWords, 
 import { assistantMarkRefusal, assistantMarkWords } from '@/lib/outside-assistant.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
-import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
+import { bringBack } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
 import { takenSend } from '@/lib/conversation-start.mjs';
 import { answerConversationTurn, armConversationRetry, permitConversationTurn, steerConversationTurn, stopConversationTurn } from '@/lib/conversation-steer';
@@ -100,7 +100,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
   const done=await taken;
   if(done.state==='started') {
    // Writing in an archived Conversation brings it back (#881): its session's archived mark is cleared after the answer.
-   after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation,person))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
+   after(()=>bringBack(db,company,conversation,person));
    return reply({conversation,...(done.run?{run:done.run}:{}),...(done.row!==undefined?{row:done.row}:{}),engine:true,...(done.queued?{queued:true}:{}),again:true});
   }
  }
@@ -116,7 +116,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(engine.state==='nothing') return reply({state:'nothing'});
  if(engine.state==='started') {
   // Writing in an archived Conversation brings it back (#881): its session's archived mark is cleared after the answer.
-  after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation,person))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
+  after(()=>bringBack(db,company,conversation,person));
   return reply({conversation,...(engine.run?{run:engine.run}:{}),...(engine.row!==undefined?{row:engine.row}:{}),engine:true,...(engine.queued?{queued:true}:{}),...(engine.again?{again:true}:{})});
  }
  return engine.code?(engine.code==='22023'?refuse('conversationFailed',400):refuseFor(engine.code)):refuse(engine.error??'conversationFailed',engine.status??500);
@@ -242,7 +242,7 @@ async function rerun(db:Database,person:string,body:Record<string,unknown>) {
  const done=await rerunConversation(db,service(),{company,person,conversation,row,message:edit?body.message as string:undefined,sendKey:body.sendKey});
  if(done.state==='nothing') return reply({state:'nothing'});
  if(done.state==='started') {
-  after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation,person))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
+  after(()=>bringBack(db,company,conversation,person));
   return reply({conversation,...(done.run?{run:done.run}:{}),...(done.row!==undefined?{row:done.row}:{}),engine:true});
  }
  return done.code?(done.code==='22023'?refuse('conversationFailed',400):refuseFor(done.code)):refuse(done.error??'conversationFailed',done.status??500);

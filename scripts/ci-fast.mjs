@@ -1,8 +1,12 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { rules } from './ci-classify.mjs';
+
+// Node's test runner on `files`, offline as `npm test` runs them (#266; the flags must come before the files), its failing tests
+// also written to $LEDGER/<step>-failures.jsonl.
+const nodeTests = (step, share, files) => `node --import ./tests/offline.mjs --test ${share}--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/node-test-failures.mjs --test-reporter-destination="$LEDGER/${step}-failures.jsonl" ${files}`;
 
 // The fast layer (#258, spec #255 D1): the static checks, the node tests and the component tests, run at the same time
 // as one command that CI, an agent and a person run alike. Each step keeps its own output and result, so a red step is
@@ -24,10 +28,9 @@ export const steps = [
   { name: 'typecheck', command: 'npm run typecheck' },
   // Unused files, exports and dependencies (knip.json), as T3 Code checks them (#81).
   { name: 'knip', command: 'npx --no-install knip --no-progress' },
-  // `npm test`'s files, offline as `npm test` runs them (#266); the flags must come before the glob. Its failing tests are
-  // also written to $LEDGER/node-failures.jsonl, which `Full suite after merge` reads to name them (#3633). CI gives them
-  // runners of their own (the `node` job, #4182): NODE_SHARD=<n>/<of> runs that share of the files.
-  { name: 'node', command: 'node --import ./tests/offline.mjs --test ${NODE_SHARD:+--test-shard="$NODE_SHARD"} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/node-test-failures.mjs --test-reporter-destination="$LEDGER/node-failures.jsonl" \'tests/**/*.test.mjs\'', yields: true },
+  // `npm test`'s files. `Full suite after merge` reads their failures to name them (#3633). CI gives them runners of their
+  // own (the `node` job, #4182): NODE_SHARD=<n>/<of> runs that share of the files.
+  { name: 'node', command: nodeTests('node', '${NODE_SHARD:+--test-shard="$NODE_SHARD"} ', "'tests/**/*.test.mjs'"), yields: true },
   // Screens as components in headless Chromium (#81), in one run: the tests take seconds, so shards would only repeat
   // the install and the browser (spec #255 D2). Naming the reporters replaces Vitest's own choice, so the GitHub one that
   // marks failures on the pull request is named too when it runs there. CI's workflow brings the browser; elsewhere the
@@ -37,6 +40,18 @@ export const steps = [
   // at its limit still ran (#3690).
   { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions} --reporter=json --outputFile.json="$LEDGER/components.json" --reporter=./scripts/vitest-unfinished.mjs --includeTaskLocation', yields: true },
 ];
+
+// The rules the repository holds its own files to: a test's row, a file's area, a list that only shrinks, an ADR's number,
+// a file's length. Each reads the checkout and nothing else. They were behind most first runs a good pull request failed
+// (#4182), so `./ci.sh tree` runs them alone, with the checks that read the checkout in seconds, before a push. CI runs
+// them all in `fast` and `node`: one missing here is found there.
+export const treeTests = ['adr-numbers', 'app-origin', 'area-specs', 'blocking-calls', 'component-imports', 'conversation-shape', 'design-values',
+  'docs-entry', 'fixed-waits', 'hydrated-hook', 'license', 'member-roles', 'migration-statements', 'plan-board-shape', 'provider-hosts',
+  'public-tree', 'react-compiler', 'react-hooks-lint', 'register', 'repository', 'route-permissions', 'screen-strings', 'spec-addon-imports',
+  'spec-awaits', 'spec-setup', 'stack-ports', 'staged-migrations', 'test-hooks', 'test-ports', 'testing-doc', 'testing-flaky', 'uuid'];
+/** `./ci.sh tree`'s steps: the fast layer's quick checks of the checkout, then the tests above. */
+export const treeSteps = [...steps.filter(({ name }) => ['discovery', 'docs', 'i18n', 'temporary', 'knip'].includes(name)),
+  { name: 'tree', command: nodeTests('tree', '', treeTests.map(name => `tests/${name}.test.mjs`).join(' ')) }];
 
 // A step still running this long after the run began is stopped and red, and its log lists what still ran under it
 // (#1635). One deadline for the whole run, so a slow gate leaves the steps after it less time, never more than the job
@@ -57,6 +72,17 @@ const killSession = pid => {
 
 const fatal = rules.filter(rule => rule.scope === 'fatal');
 const infrastructure = output => output.split('\n').some(line => fatal.some(rule => rule.pattern.test(line)));
+// The tests a red step's record names (scripts/node-test-failures.mjs), each on a line of its own after the step's output,
+// and on GitHub as an error on its file, so the test and its reason are read without the log. GitHub shows ten of a step.
+const namedFailures = (folder, name, github) => {
+  let lines;
+  try { lines = readFileSync(`${folder}/${name}-failures.jsonl`, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)); } catch { return ''; }
+  const data = text => text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+  const property = text => data(text).replaceAll(':', '%3A').replaceAll(',', '%2C');
+  return lines.map(({ file, line, name: test, failure, detail }, index) => (github && index < 10
+    ? `::error file=${property(file)},line=${line},title=${property(test)}::${data(detail ?? failure)}\n`
+    : `failed: ${file}:${line} ${test}: ${detail ?? failure}\n`)).join('');
+};
 const seconds = started => ((Date.now() - started) / 1000).toFixed(1);
 
 /**
@@ -72,7 +98,7 @@ export async function run(list, { skip = [], env = process.env, write = text => 
     const text = output.endsWith('\n') || !output ? output : `${output}\n`;
     if (result === 'success') write(github ? `::group::${header}\n${text}::endgroup::\n` : `${header}\n${text}`);
     // A red step's output waits for the end, so the job's last lines are the failure (scripts/ci-classify.mjs reads them).
-    else failed.push((infrastructure(output) ? '0' : '1') + (github ? `::error title=fast ${name}::${name} failed (exit ${code}); its output is in the log below\n` : '') + `${header}\n${text}`);
+    else failed.push((infrastructure(output) ? '0' : '1') + (github ? `::error title=fast ${name}::${name} failed (exit ${code}); its output is in the log below\n` : '') + `${header}\n${text}${env.LEDGER ? namedFailures(env.LEDGER, name, github) : ''}`);
   };
   const stop = () => { for (const child of running) try { process.kill(-child.pid, 'SIGTERM'); } catch {} };
   process.once('SIGINT', stop).once('SIGTERM', stop);
@@ -138,12 +164,12 @@ export const choose = (list, only) => (only ? list.filter(step => step.gate || o
 export const outputLine = results => `steps=${results.map(({ name, result }) => `${name}=${result}`).join(' ')}`;
 
 async function main(argv) {
-  const { values, positionals: [ledger] } = parseArgs({ args: argv, allowPositionals: true, options: { skip: { type: 'string', multiple: true, default: [] }, only: { type: 'string', multiple: true } } });
-  if (!ledger) throw new Error('usage: node scripts/ci-fast.mjs <ledger folder> [--skip <step>]... [--only <step>]...');
+  const { values, positionals: [ledger] } = parseArgs({ args: argv, allowPositionals: true, options: { skip: { type: 'string', multiple: true, default: [] }, only: { type: 'string', multiple: true }, tree: { type: 'boolean', default: false } } });
+  if (!ledger) throw new Error('usage: node scripts/ci-fast.mjs <ledger folder> [--skip <step>]... [--only <step>]... [--tree]');
   const unknown = [...values.skip, ...(values.only ?? [])].filter(name => !steps.some(step => step.name === name));
   if (unknown.length) throw new Error(`no such step: ${unknown.join(', ')}`);
   mkdirSync(ledger, { recursive: true });
-  const list = choose(steps, values.only);
+  const list = values.tree ? treeSteps : choose(steps, values.only);
   const results = await run(list, { skip: values.skip, env: { ...process.env, LEDGER: ledger } });
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputLine(results)}\n`);
   // Each step's result beside its log, so `Full suite after merge` knows which red steps its named tests account for (#3633).

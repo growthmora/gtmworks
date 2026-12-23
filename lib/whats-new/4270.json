@@ -1,0 +1,8 @@
+{
+ "issue": 4270,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Chats open faster when you talk to an agent a lot",
+  "body": "Opening a chat no longer reads every other chat you have with that agent first: the list beside it fills in as you look at it."
+ }
+}

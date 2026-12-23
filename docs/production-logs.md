@@ -77,6 +77,9 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   too, so `dropped` is in the line alone, never in the answer's header). The answer carries the rest in its `Server-Timing`
   header (`auth`, `engine` with those counts, `read`), which a browser's resource timings show beside the time the part
   waited in the browser's own queue before it was asked.
+  `usage` reads every Company the reader manages, so it is kept under what they see of all of them (#4237), and a page never
+  draws with it: the part asks the route for the `kept` one first. `usage` and `agentUsage` ask three routes for each Agent in the
+  plugin's one call, which counts an Agent's period again only when its store was written since.
   The Company's apps list (`GET /api/company-apps`, #2498) writes the same line with `part` `apps`: the web process keeps its
   last good read in memory per Company, Engine, reader, Role, the Agents the reader sees and the reader's language, until a write to
   the Company's Engine drops it; the browser's first ask for a list it holds nothing of (`GET /api/company-apps?…&kept=1`)
@@ -98,7 +101,7 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   be traced to its call.
 - `"event":"engine_state"`: a listener of a Company's Engine changed its health (#772, #781), written by the one
   transport (`lib/engine/transport.mjs`) for every caller, the web and the worker: one line per change of state, never
-  one per call. Fields: `engine` (its host and port), `listener` (`api` or `management`), `state` (`slow`: a call timed
+  one per call. Fields: `engine` (its host and port), `listener` (`api`, `management` or `webhook`), `state` (`slow`: a call timed
   out; `down`: nothing could connect; `up`: it answers again) and `cause` (`timedOut`, `refused`, `nameNotFound`,
   `noNetwork` or `failed`; null when `up`). A slow listener is asked one call at a time, after a wait of 250 ms that
   doubles with each timeout in a row up to 8 s (the Run lifecycle's calls, a Run's start, record, events, answer, permission and stop, go at their turn without it); a down one is asked one call at a time with no wait. A slow Engine reads
