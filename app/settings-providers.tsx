@@ -17,6 +17,7 @@ import { answeringAccounts, clockOf, entriesOf, fromNowOf, knownProviders, nearl
 import { useSettingsRedraw } from './settings-redraw';
 import { AgentsOlder } from './agents-older';
 import { useVisitState } from './visit-state';
+import { RowChevron } from './row-opener';
 
 export type Named={agent:string|null,name:string|null};
 export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:Named[]|null,unknown:Named[]|null};
@@ -54,9 +55,9 @@ export function accountState(t:(key:string,...values:string[])=>string,entry:Ent
  return {text:t('providersWorking'),dot:''};
 }
 
-export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={},agents=[],agentsKnown=true,limits=null,usage=null,usageReadAt=0,refreshingUsage=false,onRefreshUsage,answeredAt=0,adding:addingShown,onAdding}:{company:string,companyName:string,owner:boolean,
+export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={},agents=[],agentsKnown=true,limits=null,usage=null,usageReadAt=0,refreshingUsage=false,onRefreshUsage,answeredAt=0,unsureSaid=false,adding:addingShown,onAdding}:{company:string,companyName:string,owner:boolean,
  subscriptions:ProvidersSubscriptions,keys:ProviderKeysData|null,models?:ProviderModelsData|null,names?:Record<string,string>,order?:Record<string,Placed>|null,
- agents?:AnsweringAgent[],agentsKnown?:boolean,limits?:Record<string,string>|null,usage?:ProvidersUsage|null,usageReadAt?:number,refreshingUsage?:boolean,onRefreshUsage?:()=>void,answeredAt?:number,adding?:string|null|false,onAdding?:(provider:string|null|false)=>void}) {
+ agents?:AnsweringAgent[],agentsKnown?:boolean,limits?:Record<string,string>|null,usage?:ProvidersUsage|null,usageReadAt?:number,refreshingUsage?:boolean,onRefreshUsage?:()=>void,answeredAt?:number,unsureSaid?:boolean,adding?:string|null|false,onAdding?:(provider:string|null|false)=>void}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
  // An order the database did not answer is unread, never every Provider on: the list keeps the Engine's order and no
  // place or switch is drawn or changed until it is read.
@@ -105,15 +106,20 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
   ...(keys?.leftover??[]).map(item=>['settingsModelsKeyLeftover',item.name||t('settingsModelsAnAgent')])]:[];
  if(subs.noEngine) return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span></h4>
   <p className="ro-note sov-warn" role="note" id="sub-no-engine"><SettingsIcon name="shield"/><span>{t('noEngine')}</span></p></section>;
- return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span>{' '}<span className="pv-count">{entries.length}</span></h4>
+ // One state every account shares is said once, beside the heading (#4465), and one the status part above already says
+ // (`unsureSaid`: it is not sure the Agents answer) is not said again; each row keeps its own for a screen reader.
+ const rows=entries.map(entry=>{ const windows=usageOf(entry,entries,usage); return {entry,windows,older:entry.on&&!!entry.stateOlder,state:accountState(t,entry,limits,answeredAt,windows)}; });
+ const shared=rows.length>0&&rows.every(row=>!row.older&&row.state.text===rows[0].state.text);
+ const said=shared&&unsureSaid&&rows.every(row=>row.entry.on&&row.entry.out===null);
+ const once=shared&&rows.length>1&&!said;
+ return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span>{' '}<span className="pv-count">{entries.length}{once&&<> · <span className={`pv-dot${rows[0].state.dot?` pv-dot--${rows[0].state.dot}`:''}`} aria-hidden="true"/><span id="pv-shared">{rows[0].state.text}</span></>}</span></h4>
   <ul className="panel-card pv-list" aria-labelledby="md-h-pv">
-   {entries.map(entry=>{ const windows=usageOf(entry,entries,usage); const state=accountState(t,entry,limits,answeredAt,windows);
-    return <li key={entry.id} className="pv-item">
+   {rows.map(({entry,windows,older,state})=><li key={entry.id} className="pv-item">
      <div className="panel-row pv-row" id={`pv-row-${entry.id}`}>
       <AppTile app={tileOf(entry)}/>
       <span className="panel-row__text"><span className="panel-row__t"><bdi>{entry.name}</bdi></span>
        {entry.kind==='subscription'&&entry.email!==undefined&&<span className="panel-row__d pv-row__email" id={`pv-row-${entry.id}-email`} title={entry.email??undefined}>{entry.older?<AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/>:entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</span>}
-       <span className="panel-row__d"><span className={`pv-dot${state.dot?` pv-dot--${state.dot}`:''}`} aria-hidden="true"/><span id={`pv-row-${entry.id}-state`}>{entry.on&&entry.stateOlder?<AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/>:state.text}</span></span></span>
+       <span className={once||said?'sr-only':'panel-row__d'}><span className={`pv-dot${state.dot?` pv-dot--${state.dot}`:''}`} aria-hidden="true"/><span id={`pv-row-${entry.id}-state`}>{older?<AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/>:state.text}</span></span></span>
      </div>
      <div className="pv-detail" id={`pv-d-${entry.id}`} role="region" aria-labelledby={`pv-row-${entry.id}`}>
       <AccountDetail company={company} companyName={companyName} owner={owner} entry={entry} placed={placed} gate={gate} agents={servingOf(entry)?agents:[]} limits={limits} usage={windows}
@@ -121,7 +127,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
        keyed={(keys?.keys??[]).some(row=>row.set&&row.provider==='anthropic')} stops={()=>stopsWithout(entry)}
        models={models?models[entryId(entry.kind,entry.provider)]??[]:null}/>
      </div>
-    </li>; })}
+    </li>)}
    {!entries.length&&subs.signIns&&keys?.keys&&<li><p className="panel-empty" id="pv-none">{t('providersNone')}</p></li>}
    {owner&&<li><button type="button" className="panel-row pv-row pv-row--add" id="pv-row-add" aria-haspopup="dialog" onClick={()=>setAdding(null)}>
     <span className="panel-row__icon"><SettingsIcon name="plus"/></span><span className="panel-row__text"><span className="panel-row__t">{t('providersAdd')}</span></span>
@@ -139,7 +145,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
 // One account's row, inline: its facts, its switch and place, its name, its sign-in or key, its models and Remove.
 function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limits,usage,usageReadAt,refreshingUsage,onRefreshUsage,keyed,stops,models}:{company:string,companyName:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate,
  agents:AnsweringAgent[],limits:Record<string,string>|null,usage:UsageState|undefined,usageReadAt:number,refreshingUsage:boolean,onRefreshUsage?:()=>void,keyed:boolean,stops:()=>{id:string,name:string}[]|null,models:ProviderModelsData[string]|null}) {
- const {t}=useI18n(); const redraw=useSettingsRedraw();
+ const {t}=useI18n(); 
  const back=entry.out?limits?.[entry.provider]:undefined;
  // The Agents whose own model runs on this account now: those on its provider, given only to the account the Engine reaches
  // it through first (two ChatGPT accounts never both list one Agent).
@@ -147,11 +153,10 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
  const id=`pv-d-${entry.id}`;
  return <>
   <div className={`panel-card${entry.kind==='key'?' md-keys':''}`}>
-   <Fact label={t('providersKind')} id={`${id}-kind`}>{t(entry.kind==='key'?'providersKey':'providersSubscription')}</Fact>
-   {entry.kind==='subscription'&&entry.email!==undefined&&<Fact label={t('providersSignedInAs')} id={`${id}-email`}>{entry.older?<AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/>:entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</Fact>}
    {entry.out&&!entry.dead&&<Fact label={t('providersBackAt')} id={`${id}-back`}>{back?t('providersBackAtValue',clockOf(back),fromNowOf(back)):t('providersBackAtUnknown')}</Fact>}
    {usage!==undefined&&<Fact label={t('providersUsage')} id={`${id}-usage`}><Usage id={id} windows={usage} readAt={usageReadAt} refreshing={refreshingUsage} onRefresh={onRefreshUsage}/></Fact>}
-   <Fact label={t('providersRunning')} id={`${id}-agents`}>{running.length?<bdi>{running.join(', ')}</bdi>:t('providersRunningNone')}</Fact>
+   <Fact label={t('providersRunning')} id={`${id}-agents`}>{running.length>3?<details className="pv-on"><summary className="link-btn">{t(...counted('settingsModelsEachValue',running.length))}<RowChevron/></summary><bdi>{running.join(', ')}</bdi></details>
+    :running.length?<bdi>{running.join(', ')}</bdi>:t('providersRunningNone')}</Fact>
    <NameFact company={company} owner={owner} entry={entry}/>
    {entry.kind==='subscription'
     ?<div className="sub-row" id={`sub-${entry.account?`${entry.provider}-${entry.account}`:entry.provider}`}><SubscriptionActions company={company} companyName={companyName} owner={owner} provider={entry.provider as SubscriptionProvider} name={entry.name} state={entry.state as SubscriptionState} dead={!!entry.dead} account={entry.account}
@@ -162,7 +167,7 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
   {entry.kind==='subscription'&&entry.provider==='anthropic'&&entry.state==='connected'&&keyed&&<p className="set-hint" id="sub-anthropic-order">{t('signInKeyFallback')}</p>}
   {owner&&<RemoveAccount company={company} entry={entry} stops={stops}/>}
   <ProviderModels panel={entry.id} models={models}/>
-  <Advanced id={id} provider={entry.provider}><p className="set-hint">{entry.kind==='key'?t('settingsModelsKeyWhat'):`${t('signInWhat')} ${t('signInOneAccount')}`}</p></Advanced>
+  <Advanced id={id} provider={entry.provider} kind={entry.kind}><p className="set-hint">{entry.kind==='key'?t('settingsModelsKeyWhat'):`${t('signInWhat')} ${t('signInOneAccount')}`}</p></Advanced>
  </>;
 }
 
@@ -263,11 +268,13 @@ function AddAccount({company,companyName,subs,keys,chosen,choose,close}:{company
 
 // A row of the details: its name facing its value.
 const Fact=({label,id,children}:{label:string,id?:string,children:ReactNode})=><div className="panel-row pv-fact"><span className="panel-row__text"><span className="panel-row__d">{label}</span></span><span className="pv-fact__v" id={id}>{children}</span></div>;
-// Advanced, closed until opened: what the Engine calls the Provider and how it is billed.
-function Advanced({id,provider,children}:{id:string,provider:string,children?:ReactNode}) {
+// Advanced, closed until opened: whether it is a subscription or a key, what the Engine calls the Provider and how it is
+// billed.
+function Advanced({id,provider,kind,children}:{id:string,provider:string,kind:Entry['kind'],children?:ReactNode}) {
  const {t}=useI18n();
  return <details className="pv-adv" id={`${id}-adv`}><summary className="link-btn pv-adv__s"><SettingsIcon name="forward"/><span>{t('providersAdvanced')}</span></summary>
   <div className="panel-card">
+   <Fact label={t('providersKind')} id={`${id}-kind`}>{t(kind==='key'?'providersKey':'providersSubscription')}</Fact>
    <Fact label={t('providersEngineId')}><code className="pv-code" dir="ltr" translate="no">{provider}</code></Fact>
   </div>
   {children}
@@ -484,8 +491,9 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,dead
  const startLabel=again?t('providersSignInAgainLabel',name):t(another?'providersConnectAnotherLabel':'signInConnectLabel',name);
  return <>
   <div className="panel-row">{row&&<AppTile app={tileOf({kind:'subscription',provider,name})} label={name}/>}
-   <span className="panel-row__text"><span className={row?'panel-row__t':'panel-row__d'}>{row?<bdi>{name}</bdi>:t('providersStatus')}</span>
-    <span className={row?'panel-row__d':'panel-row__t'} id={`${row?'add-':''}sub-${account?`${provider}-${account}`:provider}-state`}>{t(dead?'providersSignedOut':stateText[state])}</span></span>
+   {/* A connected account is under "Connected accounts" (#4465): its Status is drawn only when it is anything else. */}
+   {(row||dead||state!=='connected')&&<span className="panel-row__text"><span className={row?'panel-row__t':'panel-row__d'}>{row?<bdi>{name}</bdi>:t('providersStatus')}</span>
+    <span className={row?'panel-row__d':'panel-row__t'} id={`${row?'add-':''}sub-${account?`${provider}-${account}`:provider}-state`}>{t(dead?'providersSignedOut':stateText[state])}</span></span>}
    {connect&&provider==='openai-codex'&&!started&&<button type="button" className={`btn ${again?'btn--secondary':'btn--primary'} btn--sm`} disabled={pending} aria-label={startLabel} onClick={()=>act('start')}>{t(again?'providersSignInAgain':another?'providersConnectAnother':'signInConnect')}</button>}
    {again&&provider==='anthropic'&&<button type="button" className="btn btn--secondary btn--sm" aria-expanded={command_} aria-label={startLabel} onClick={()=>setCommand(!command_)}>{t('providersSignInAgain')}</button>}
   </div>
@@ -535,8 +543,8 @@ function KeyActions({company,owner,row,rowed=false,out=false,startOpen=false}:{c
  const id=`mdl-key-${row.provider}`;
  return <>
   <div className="panel-row">{rowed&&<AppTile app={tileOf({kind:'key',provider:row.provider,name:row.label})} label={row.label}/>}
-   <span className="panel-row__text"><span className={rowed?'panel-row__t':'panel-row__d'}>{rowed?<bdi>{row.label}</bdi>:t('providersStatus')}</span>
-    <span className={rowed?'panel-row__d':'panel-row__t'} id={`${id}-state`}>{t(row.set?out?'providersKeyOut':'settingsModelsKeySet':'settingsModelsKeyUnset')}</span></span>
+   {(rowed||!row.set||out)&&<span className="panel-row__text"><span className={rowed?'panel-row__t':'panel-row__d'}>{rowed?<bdi>{row.label}</bdi>:t('providersStatus')}</span>
+    <span className={rowed?'panel-row__d':'panel-row__t'} id={`${id}-state`}>{t(row.set?out?'providersKeyOut':'settingsModelsKeySet':'settingsModelsKeyUnset')}</span></span>}
    {owner&&<button type="button" className={row.set?'btn btn--secondary btn--sm':'link-btn'} aria-expanded={open} aria-controls={`${id}-form`} aria-label={row.set?t('providersChangeKeyLabel',row.label):undefined}
     onClick={()=>{ setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'providersChangeKey':'settingsModelsKeyGive')}</button>}
   </div>

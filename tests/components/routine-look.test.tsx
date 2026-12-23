@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { RoutineRow } from '@/app/settings-routines';
+import { openRows } from './open-rows';
 import type { Routine, RoutineLook } from '@/lib/engine.mjs';
 import areas from '@/lib/messages/areas/settings-routines.en.json';
 import '@/app/tokens.css';
@@ -35,19 +36,21 @@ function serve(app: { kinds?: () => Promise<Response>, save?: () => Promise<Resp
  });
  return sent;
 }
-const open = async (look: RoutineLook | null) => { const screen = await view(look); await screen.getByRole('button', { name: 'How New sales runs' }).click(); return screen; };
+const open = async (look: RoutineLook | null) => { const screen = await view(look); await openRows(); await screen.getByRole('button', { name: 'How New sales runs' }).click(); return screen; };
 
 test('the row says what it looks at, when it last looked and the wake-ups it saved, to any reader', async () => {
  serve();
  const screen = await view(held({ filter: { field: 'state', compare: 'is', value: 'sale' }, where: { field: 'Status', compare: 'is', value: 'Sales Order' } }), false);
+ await openRows();
  await expect.element(screen.getByText('Only when something is new in Odoo: Sales Order where Status is Sales Order')).toBeVisible();
  await expect.element(screen.getByText(/^Last looked/)).toBeVisible();
  await expect.element(screen.getByText('Wake-ups saved: 14')).toBeVisible();
 });
 test('a look that failed is said, one that has not looked yet too, and a Routine without the choice says nothing of it', async () => {
  serve();
+ // A failed look stays in sight on the closed row (#4465).
  const failed = await view(held({ outcome: 'failed' })); await expect.element(failed.getByText(/the look failed, so the Agent was told$/)).toBeVisible(); await failed.unmount();
- const fresh = await view(held({ lookedAt: null, outcome: null, saved: 0 })); await expect.element(fresh.getByText('Hasn\'t looked yet')).toBeVisible(); await fresh.unmount();
+ const fresh = await view(held({ lookedAt: null, outcome: null, saved: 0 })); await openRows(); await expect.element(fresh.getByText('Hasn\'t looked yet')).toBeVisible(); await fresh.unmount();
  const plain = await view(null); await expect.element(plain.getByText(/something is new/)).not.toBeInTheDocument();
 });
 test('a kind of record and a filter are chosen from what the App has, and sent as one choice', async () => {

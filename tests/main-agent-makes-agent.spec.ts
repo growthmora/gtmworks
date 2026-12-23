@@ -6,6 +6,7 @@ import { signIn, openNavigation } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 import { appOrigin } from './lane.mjs';
+import {openMember} from './opened-row';
 
 // #885 (spec #865): an Owner asks the main Agent for a new Agent in a Conversation and gets it. gtmworks marks the
 // Conversation's session as an Owner's for the main Agent's plugin before its Turn starts; the main Agent calls the
@@ -220,6 +221,7 @@ test('an Owner whose Role is changed is refused on their next ask in the same Co
  const other=await browser.newContext(); const owner=await other.newPage();
  try {
   await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
+  await openMember(owner.getByRole('main',{name:'Settings'}),'مدير');
   await owner.getByRole('combobox',{name:'Member role · مدير',exact:true}).selectOption('manager');
   await owner.getByRole('button',{name:'Save · مدير'}).click();
   await expect(owner.getByRole('main',{name:'Settings'}).getByRole('row').filter({has:owner.locator('.ta-name bdi',{hasText:/^مدير$/})}).locator('.ta-role')).toHaveText('Manager');

@@ -1,5 +1,6 @@
 import { test, expect, freshSeed, laneRowsAsync, type Page, laneRunAsync as query } from './fresh-seed';
 import { signIn, openNavigation } from './sign-in';
+import {openMember,openRow} from './opened-row';
 
 // #187, #3418: Team, which Agents each Member works with, in Settings › Members for an Owner and a Manager only (the
 // account menu's Team dialog is gone, #3418). A switch turned there is read by the second Member's sidebar; the Owner
@@ -45,11 +46,13 @@ test('the Owner turns a switch in Settings › Members: Settings reads it again 
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  const {dialog}=await openTeam(page);
  const row=dialog.locator('.ta-table tbody tr').filter({hasText:'مراجع'});
+ await openRow(row);
  await expect(row.getByText('Shown to all').first()).toBeVisible();
  await expect(row.getByRole('switch',{name:'مراجع · Lead'})).toHaveCount(0);
  const toggle=row.getByRole('switch',{name:'مراجع · Meta Ads'});
  await expect(toggle).toHaveAttribute('aria-checked','false');
- await expect(dialog.locator('.ta-table tbody tr').filter({hasText:'Administrator'}).getByText('Administrators see every agent')).toBeVisible();
+ const administrator=await openMember(dialog,'عمر');
+ await expect(administrator.getByText('Administrators see every agent')).toBeVisible();
  await toggle.click();
  await expect(page.locator('.toast')).toHaveText('Meta Ads now shows for مراجع');
  await expect(toggle).toHaveAttribute('aria-checked','true');
@@ -59,6 +62,7 @@ test('the Owner turns a switch in Settings › Members: Settings reads it again 
  await page.reload();
  const settingsTable=page.getByRole('main',{name:'Settings'}).locator('.ta-table');
  const inSettings=settingsTable.locator('tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'});
+ await openMember(page.getByRole('main',{name:'Settings'}),'مراجع');
  await expect(inSettings).toHaveAttribute('aria-checked','true');
  await expect(page.getByRole('main',{name:'Settings'}).getByRole('button',{name:'Add someone from another company'})).toBeVisible();
 
@@ -112,6 +116,7 @@ test('a Manager holds the Team table and can turn a switch, and makes no Invite 
  await expect(dialog.locator('#lnk-label')).toHaveCount(0);
  // Adding a Person from another Company is the Administrator's alone (#952).
  await expect(dialog.getByRole('button',{name:'Add someone from another company'})).toHaveCount(0);
+ await openMember(dialog,'عضو');
  const toggle=dialog.locator('.ta-table tbody tr').filter({hasText:'عضو'}).getByRole('switch',{name:'عضو · Meta Ads'});
  await expect(toggle).toHaveAttribute('aria-checked','false');
  await toggle.click();

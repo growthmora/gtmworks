@@ -156,12 +156,14 @@ test('every connected subscription and held key shows its state and details inli
   expect(rows()).toEqual([`ChatGPT ${en.providersWorking}`, `Claude ${en.providersPartly}`, `Anthropic ${en.providersWorking}`, en.providersAdd]);
   expect(details()).toEqual(['pv-d-sub-openai-codex', 'pv-d-sub-anthropic', 'pv-d-key-anthropic']);
   expect(document.querySelectorAll('#md-providers .pv-row[aria-expanded]')).toHaveLength(0);
-  // Each inline: its kind, the Agents on it (none here), and its sign-in state.
+  // Each inline: the Agents on it (none here) and its sign-in. A connected one has no Status of its own, being under
+  // "Connected accounts", and its kind waits in Advanced (#4465).
   const detail = screen.getByRole('region', { name: /^ChatGPT/ });
   expect(document.querySelector('#pv-d-sub-openai-codex-kind')?.textContent).toBe(en.providersSubscription);
   expect(document.querySelector('#pv-d-sub-openai-codex-agents')?.textContent).toBe(en.providersRunningNone);
   expect(document.querySelector('#pv-d-sub-openai-codex-back')).toBeNull();
-  expect(document.querySelector('#sub-openai-codex-state')?.textContent).toBe(en.signInConnected);
+  expect(document.querySelector('#sub-openai-codex-state')).toBeNull();
+  await expect.element(page.elementLocator(document.querySelector('#pv-d-sub-openai-codex-kind')!)).not.toBeVisible();
   // The Engine listed no account of it here, so it has no Remove: one would take every account it holds (#618); a
   // connected ChatGPT signs in again.
   expect(buttons('pv-d-sub-openai-codex')).toEqual(['Sign in to ChatGPT again']);
@@ -171,6 +173,7 @@ test('every connected subscription and held key shows its state and details inli
   await detail.getByText(en.providersAdvanced).click();
   await expect.poll(() => advanced?.open).toBe(true);
   await expect.element(detail.getByText('openai-codex', { exact: true })).toBeVisible();
+  await expect.element(detail.getByText(en.providersSubscription, { exact: true })).toBeVisible();
   // The partial sign-in says what it means and offers the command, inline too.
   expect(document.querySelector('#sub-anthropic-state')?.textContent).toBe(en.signInMainAgentOnly);
   await expect.element(screen.getByRole('region', { name: /^Claude/ }).getByText(command)).toBeVisible();
@@ -194,7 +197,7 @@ test('a held key\'s row says it is a key; the Owner changes it, the value typed 
   const screen = await providers({ agents: [{ id: 'a1', name: 'Lead', model: 'anthropic/claude-opus-4-6', fallback: { model: null } }] });
   const detail = screen.getByRole('region', { name: /^Anthropic/ });
   expect(document.querySelector('#pv-d-key-anthropic-kind')?.textContent).toBe(en.providersKey);
-  expect(document.querySelector('#mdl-key-anthropic-state')?.textContent).toBe(en.settingsModelsKeySet);
+  expect(document.querySelector('#mdl-key-anthropic-state')).toBeNull();
   await detail.getByRole('button', { name: 'Change the key of Anthropic' }).click();
   await detail.getByLabelText(en.settingsModelsKeyValue).fill(secret);
   await detail.getByRole('button', { name: en.settingsModelsKeySave }).click();
@@ -668,8 +671,8 @@ test('an order the database did not answer reads as unread, never as every accou
   expect(document.querySelectorAll('#md-providers .pv-move, #md-providers [id$="-place-switch"]').length).toBe(0);
 });
 
-// #4163: each subscription account shows the email it is signed in with under its name and in "Signed in as", or "Email
-// not known"; a key has neither. The server leaves the email out for a Member, so their rows have no email line.
+// #4163: each subscription account shows the email it is signed in with under its name, or "Email not
+// known"; a key has neither. The server leaves the email out for a Member, so their rows have no email line.
 test('a subscription account shows its signed-in email, an unknown email says so, and a key has neither', async () => {
   const withEmails: SubscriptionAccount[] = [
     { provider: 'openai-codex', account: '86c091', exhausted: false, email: 'person@example.com' },
@@ -679,14 +682,7 @@ test('a subscription account shows its signed-in email, an unknown email says so
   await providers({ signIns: signIns('connected', 'connected'), accounts: withEmails });
   expect(rows()).toEqual([`ChatGPT person@example.com ${en.providersWorking}`, `ChatGPT 2 ${en.providersEmailUnknown} ${en.providersWorking}`,
     `Claude claude@example.com ${en.providersWorking}`, `Anthropic ${en.providersWorking}`, en.providersAdd]);
-  const first = document.querySelector('#pv-d-sub-openai-codex-86c091');
-  expect(first?.querySelector('#pv-d-sub-openai-codex-86c091-email')?.textContent).toBe('person@example.com');
-  expect(first?.textContent).toContain(en.providersSignedInAs);
-  const unknown = document.querySelector('#pv-d-sub-openai-codex-61b59d');
-  expect(unknown?.querySelector('#pv-d-sub-openai-codex-61b59d-email')?.textContent).toBe(en.providersEmailUnknown);
-  const key = document.querySelector('#pv-d-key-anthropic');
-  expect(key?.querySelector('[id$="-email"]')).toBeNull();
-  expect(key?.textContent).not.toContain(en.providersSignedInAs);
+  expect(document.querySelector('#pv-row-key-anthropic-email')).toBeNull();
   document.body.innerHTML = '';
   // A Member's answer has no email property: neither line is drawn.
   await providers({ owner: false, signIns: signIns('connected', 'connected'), accounts: accounts.slice(0, 3) });
@@ -726,4 +722,23 @@ test('finishing a sign-in names the email that was connected, and another accoun
   await expect.element(page.getByText(en.signInDoneAs.replace('{0}', 'old@example.com'))).toBeVisible();
   await screen.unmount();
   refresh.mockReset();
+});
+
+// #4465: a state every account shares is said once, beside the heading; when they differ each row says its own; and one the
+// status part above says already is not said again. A long list of Agents on an account is a count that opens to their names.
+test('a state every account shares is said once, and the Agents on an account are a count that opens', async () => {
+  const two: SubscriptionAccount[] = [{ provider: 'openai-codex', account: '86c091', exhausted: false }, { provider: 'openai-codex', account: '61b59d', exhausted: false }];
+  const agents: AnsweringAgent[] = ['Lead', 'Ads', 'SEO', 'Email'].map((name, at) => ({ id: `a${at}`, name, model: 'openai-codex/gpt-5', fallback: { model: null } }));
+  const seen = () => document.querySelector('#pv-row-sub-openai-codex-86c091-state')!.parentElement!.classList.contains('sr-only');
+  const props = { signIns: signIns('connected', 'notConnected'), keys: keys({ keys: [] }), agents };
+  const screen = await providers({ ...props, accounts: two });
+  expect(document.querySelector('#pv-shared')?.textContent).toBe(en.providersWorking);
+  expect(seen()).toBe(true);
+  const names = screen.getByText('Lead, Ads, SEO, Email');
+  await expect.element(names).not.toBeVisible();
+  await screen.getByText(en.settingsModelsEachValueFew.replace('{0}', '4')).click();
+  await expect.element(names).toBeVisible();
+  await screen.rerender(tree({ ...props, accounts: [two[0], { ...two[1], exhausted: true }] }));
+  await expect.poll(seen).toBe(false);
+  expect(document.querySelector('#pv-shared')).toBeNull();
 });

@@ -10,6 +10,6 @@
   "editorsCopyAddress": "Copy address",
   "editorsCopyCommand": "Copy command",
   "pluginsTitle": "Plugins",
-  "pluginsHeld": "Plugins are held to gtmworks’s own plugin (ADR 0040).",
+  "pluginsHeld": "Plugins are held to gtmworks’s own plugin.",
   "pluginsHeldBody": "Other plugins and meeting bots stay off."
 }

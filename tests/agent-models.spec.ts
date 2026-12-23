@@ -65,7 +65,7 @@ test('the Owner gives a provider key and the Engine holds it; the page never dra
  await page.locator('#mdl-key-anthropic-value').fill(key);
  await row.getByRole('button',{name:'Save key'}).click();
  // The key is then a Provider of its own, whose details show inline, with no field left.
- await expect(page.locator('#pv-d-key-anthropic #mdl-key-anthropic-state')).toHaveText('A key is set');
+ await expect(page.locator('#pv-d-key-anthropic').getByRole('button',{name:'Replace key'})).toBeVisible();
  await expect(page.locator('#mdl-key-anthropic-value')).toHaveCount(0);
  expect(fake.settings.profiles.get(space)?.env?.ANTHROPIC_API_KEY).toBe(key);
  expect(await page.content()).not.toContain(key);
@@ -180,7 +180,7 @@ test('no Agent draws a sub-agents switch, every Agent has the Engine\'s sub-agen
  await openModels(see,'reviewer@example.com');
  // The section's parts arrive in streamed segments that hydrate into place: wait for the key's inline details to be shown.
  await expect(see.locator('#mdl-key-row-anthropic')).toBeVisible({timeout:30000});
- await expect(see.locator('#mdl-key-anthropic-state')).toHaveText('A key is set');
+ await expect(see.locator('#pv-row-key-anthropic')).toBeVisible();
  await expect(see.getByRole('button',{name:'Save key'})).toHaveCount(0);
  await expect(see.getByRole('combobox',{name:'Model for Writer'})).toHaveCount(0);
  await expect(see.locator('#mdl-agent-'+writer+'-model')).toHaveText(shownAs('anthropic/claude-opus-4.6'));

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupToolKeys, toolKeyGroups } from '../lib/tool-key-groups.mjs';
+import { groupToolKeys, toolKeyGroups, toolKeyNames } from '../lib/tool-key-groups.mjs';
 
 // #2518: Settings › Tools' keys is grouped by what the Agents can do, from each key's own "Used by" tools in the Engine's
 // keys list (as the pinned release lists them, hermes_cli/config_defaults.py). The list is the Engine's; only the group
@@ -50,4 +50,21 @@ test('each group counts how many of its keys are set', () => {
 test('a key whose tools span two groups is under the first of them in the groups order, once', () => {
  const groups=groupToolKeys([key('BOTH_KEY',['image_generate','web_extract'])]);
  assert.deepEqual(groups.map(group=>[group.group,group.keys.map(one=>one.name)]),[['web',['BOTH_KEY']]]);
+});
+
+// #4465: a key's row is named by its maker, read from the Engine's own sentence for the key, never by its variable.
+test('a key is named by its maker, as the Engine\'s sentence for it opens', () => {
+ const said=(name,description)=>({name,description});
+ assert.deepEqual(Object.values(toolKeyNames([
+  said('EXA_API_KEY','Exa API key for AI-native web search and contents'),
+  said('BRAVE_SEARCH_API_KEY','Brave Search API subscription token (free tier: 2,000 queries/mo)'),
+  said('PORCUPINE_ACCESS_KEY','Picovoice AccessKey for the wake word'),
+  said('GITHUB_TOKEN','GitHub token for Skills Hub (higher API rate limits, skill publish)'),
+ ])),['Exa','Brave Search','Picovoice','GitHub']);
+});
+
+test('a key whose sentence names no maker, or names one another key has, is named by its variable\'s own words', () => {
+ assert.deepEqual(toolKeyNames([{name:'NEW_SEARCH_API_KEY',description:''},{name:'OTHER_THING_KEY',description:'For the thing that needs one'},
+  {name:'ACME_IMAGE_API_KEY',description:'Acme API key for images'},{name:'ACME_VOICE_API_KEY',description:'Acme API key for voices'}]),
+  {NEW_SEARCH_API_KEY:'New Search',OTHER_THING_KEY:'Other Thing',ACME_IMAGE_API_KEY:'Acme Image',ACME_VOICE_API_KEY:'Acme Voice'});
 });

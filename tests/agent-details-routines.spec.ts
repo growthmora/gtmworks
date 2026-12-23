@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import {openRow} from './opened-row';
 
 // #205: an Agent's details list its own Routines in the Activity tab, read from its own Engine profile, with #31's row.
 // RS Learning: Lead (the main Agent, on the Company's profile) and Ads and SEO (each on a profile of its own, as #120
@@ -69,7 +70,9 @@ test('the Owner sees this Agent\'s Routines alone with #31\'s row, and switches 
  await expect(titles(page,'Ads')).toHaveText(['Ads summary','Spend check']);
  await expect(row(page,'Ads','Ads summary').locator('.panel-row__d')).toHaveText('Every day · 9:00 AM');
  await expect(row(page,'Ads','Ads summary').locator('.rt-next')).toHaveText('Next run: Tomorrow 9:00 AM');
- await expect(row(page,'Ads','Spend check').locator('.rt-next')).toHaveText('Paused · won’t run until you turn it back on');
+ // One switched off says so by its switch alone (#4465).
+ await expect(row(page,'Ads','Spend check').getByRole('switch',{name:'Spend check',exact:true})).toHaveAttribute('aria-checked','false');
+ await expect(row(page,'Ads','Spend check').locator('.rt-next')).toHaveCount(0);
  await expect(row(page,'Ads','Spend check').getByRole('button',{name:'Run “Spend check” now'})).toHaveCount(0);
 
  // Switch one on: the Engine's job in Ads' profile follows, and the change is one log row.
@@ -87,7 +90,7 @@ test('the Owner sees this Agent\'s Routines alone with #31\'s row, and switches 
  expect(await logRows('routine_run')).toEqual([{actor_id:omar,agent_id:ads,routine:'Ads summary',schedule:null}]);
  // Its text is edited here as in Settings (#1258): the Engine's job holds the new text, and the change is one log row.
  // Ads has no model of its own to offer and no Skill, so the form says it runs on the Agent's.
- const spend=row(page,'Ads','Spend check');
+ const spend=await openRow(row(page,'Ads','Spend check'));
  await spend.getByRole('button',{name:'Edit “Spend check”'}).click();
  await expect(spend.getByLabel('Model').locator('option')).toHaveText(['The agent’s model']);
  await expect(spend.locator('.rt-skills')).toContainText('This agent has no skills yet.');
@@ -197,9 +200,11 @@ test('a Contributor and a Viewer read the rows On or Off, with nothing to change
   const section=routines(page,'Ads');
   await expect(titles(page,'Ads')).toHaveText(['Ads summary','Spend check','Leads summary','Competitors’ new ads']);
   await expect(section.locator('.rt-row > .panel-row__meta')).toHaveText(['On','On','On','On']);
+  for(const each of await section.locator('.rt-row').all()) await openRow(each);
   await expect(section.getByRole('switch')).toHaveCount(0);
   // Nothing to change: each row's actions are reading its last result (#1029) and its earlier runs (#3996).
-  await expect(section.getByRole('button')).toHaveText(['Last result','Earlier runs','Last result','Earlier runs','Last result','Earlier runs','Last result','Earlier runs']);
+  await expect(section.locator('.row-body').getByRole('button')).toHaveText(['Last result','Earlier runs','Last result','Earlier runs','Last result','Earlier runs','Last result','Earlier runs']);
+  await expect(section.getByRole('button')).toHaveCount(12);
   const refused=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'pause',routine:'bb00000000b1'}});
   expect(refused.status(),email).toBe(403);
   expect(jobs(ads)[0].state).toBe('scheduled');

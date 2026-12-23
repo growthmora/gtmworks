@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { signIn, openNavigation } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { faceAnimations, faceParts, faceTransitions } from './navigation-measure';
+import {openMember,openRow} from './opened-row';
 
 // #15, which Agents each Member sees: the Owner turns a switch in Company settings, and the Contributor (مراجع) finds
 // the Agent in their list; an Agent not allowed to them is absent, and its address is a page that does not exist.
@@ -28,15 +29,18 @@ test.beforeAll(async({},testInfo)=>{
 test('the Owner shows an Agent to a Member, who then sees it while a hidden one stays absent, even by its address',async({page,browser})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
  const row=page.locator('.ta-table tbody tr').filter({hasText:'مراجع'});
+ await openRow(row);
  const toggle=row.getByRole('switch',{name:'مراجع · Meta Ads'});
  await expect(row.getByText('Shown to all')).toBeVisible();
  await expect(toggle).toHaveAttribute('aria-checked','false');
  await expect(row.getByRole('switch',{name:'مراجع · SEO'})).toHaveAttribute('aria-checked','false');
- await expect(page.locator('.ta-table tbody tr').filter({hasText:'Administrator'}).getByText('Administrators see every agent')).toBeVisible();
+ const administrator=await openMember(page.getByRole('main',{name:'Settings'}),'عمر');
+ await expect(administrator.getByText('Administrators see every agent')).toBeVisible();
  await toggle.click();
  await expect(toggle).toHaveAttribute('aria-checked','true');
  await expect(toggle).toBeEnabled();
  await page.reload();
+ await openRow(row);
  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'})).toHaveAttribute('aria-checked','true');
 
  const context=await browser.newContext(); const member=await context.newPage();
@@ -105,6 +109,7 @@ test('a switch\'s thumb springs to the end side and fades its colour, and jumps 
  const trackMoves='background-color 0.12s cubic-bezier(0.16, 1, 0.3, 1)';
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
+  await openRow(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}));
   const toggle=page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'});
   await expect(toggle).toHaveAttribute('aria-checked','false');
   expect(await thumb(),'off').toEqual({thumb:thumbMoves,track:trackMoves,at:'none'});
@@ -131,6 +136,7 @@ test('a switch\'s thumb springs to the end side and fades its colour, and jumps 
 test('a switch whose save cannot be sent turns back and says so, and the page stays',async({page,clientErrors})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
  const row=page.locator('.ta-table tbody tr').filter({hasText:'مراجع'});
+ await openRow(row);
  const toggle=row.getByRole('switch',{name:'مراجع · SEO'});
  await expect(toggle).toHaveAttribute('aria-checked','false');
  clientErrors.expect({source:'server-action',message:'Failed to fetch'}); // the save sent while the connection is off
