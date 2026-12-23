@@ -53,8 +53,6 @@
   "sbViewRowsTwo": "Two lines",
   "sbViewStatusWaiting": "Waiting on you",
   "sbViewStatusWorking": "Working",
-  "sbViewStatusUnread": "Unread",
-  "sbViewStatusOther": "Everything else",
   "sbViewPeople": "People",
   "sbViewPeopleMe": "Me",
   "sbViewPeopleEveryone": "Everyone",
@@ -81,5 +79,18 @@
   "sbViewThenLabel": "Label",
   "sbViewThenAgent": "Agent",
   "sbViewThenPerson": "Person",
-  "sbViewThenProject": "Project"
+  "sbViewThenProject": "Project",
+  "sbViewStatusFinished": "Finished",
+  "sbViewStatusRecent": "Recent",
+  "sbViewShowMore": "Show more",
+  "sbViewSnoozed": "Snoozed",
+  "sbRowWaitingOn": "Waiting on {0}",
+  "sbRowNow": "now",
+  "sbRowMinutes": "{0}m",
+  "sbRowHours": "{0}h",
+  "sbRowDays": "{0}d",
+  "sbRowTomorrow": "Tomorrow, {0}",
+  "sbRowDayAt": "{0}, {1}",
+  "openMenuWaiting": "Open menu, {0} waiting on you",
+  "openMenuFinished": "Open menu, {0} finished"
 }

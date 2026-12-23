@@ -6,6 +6,7 @@ import { appsUnreadLine } from './diagnostics.mjs';
 import { seenAgents } from './engine/handle.mjs';
 import { engineOf } from './company-engine.mjs';
 import { appSearchWords, presetOf } from './app-catalogue.mjs';
+import { serverOf } from './company-servers.mjs';
 import en from './messages/apps.en.json';
 import type { AppItem } from '@/app/settings-apps-client';
 import type { AgentToolItem } from '@/app/connected-tools';
@@ -31,8 +32,9 @@ export const companyAppItems=cache(async(company:string):Promise<AppItem[]|null>
    const name=entry.source==='own'&&!entry.preset?text.ownName:entry.name;
    const use=text[`use.${style}`], can=text[`can.${style}`];
    // A command server's command, arguments and key names (#459, #1021) reach the Owner's browser only: an argument or a
-   // name can hold what the Owner would not show every Member, as a token never is.
-   const shown=owner?entry:{...entry,command:undefined,args:undefined,keys:undefined,files:undefined,agents:entry.agents.map(({keys:_keys,files:_files,...agent})=>agent)};
+   // name can hold what the Owner would not show every Member, as a token never is. So can a server's address, whose path
+   // or query is a key to some: a Member who is not an Owner is told the server alone.
+   const shown=owner?entry:{...entry,command:undefined,args:undefined,keys:undefined,files:undefined,agents:entry.agents.map(({keys:_keys,files:_files,...agent})=>({...agent,...(agent.url?{url:serverOf(agent.url)}:{})}))};
    return {...shown,name,use,can,
     words:appSearchWords({name,style,category:entry.category},catalogues)};
   });

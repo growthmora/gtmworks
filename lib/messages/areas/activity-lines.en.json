@@ -206,5 +206,7 @@
   "logActRoutineOptionsChanged": "changed how a routine of {0} runs",
   "logActRoutineBlueprintUsed": "added a routine for {0} from a blueprint",
   "logActAgentExported": "exported the agent",
-  "logActAgentImported": "imported the agent"
+  "logActAgentImported": "imported the agent",
+  "logActAssistantEnded": "ended an outside assistant of",
+  "logActMemberLeft": "left the company"
 }

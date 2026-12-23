@@ -17,7 +17,7 @@ import { agentFaceStates, type AgentFaceState } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { headers } from 'next/headers';
 import { ShellIcon } from '@/components/shell-icon';
-import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/conversation-composer';
+import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/composer-place';
 import Switcher from '@/app/c/[slug]/[[...section]]/switcher';
 import RecentChats from './recent-chats';
 import SidebarProjects from './sidebar-projects';
@@ -208,5 +208,5 @@ export default async function Shell({company,companies,personId,personName,role,
  // not by the layout around <Shell/>: Shell is async, so Next sends its tree as a row of its own, and a host element whose
  // direct child is that row is thrown away by React when the row has not reached the browser as the page hydrates (a
  // load that is slow): React draws the element again, finds the page's own HTML inside it and fails with #418 (#2392).
- return <div className="contents" data-workspace><ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={company?.id?{company:company.id,reader:personId,read:readAgentSeers,save:setAgentVisible}:null}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} states={states}>{shown}</SidebarLive>:shown}</AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace></div>;
+ return <div className="contents" data-workspace><ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={company?.id?{company:company.id,reader:personId,read:readAgentSeers,save:setAgentVisible}:null}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} role={memberRole} states={states}>{shown}</SidebarLive>:shown}</AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace></div>;
 }

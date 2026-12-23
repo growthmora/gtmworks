@@ -1,0 +1,5 @@
+{
+ "issue": 4359,
+ "date": "2026-12-23",
+ "en": { "title": "Numbers says what it could not read", "body": "When what waits for you, or the agents' own acts, cannot be read, Numbers says so instead of showing nothing." }
+}

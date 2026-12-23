@@ -3,15 +3,18 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { isEngineReadBatch } from './fake-hermes.mjs';
 import { companyEngine, inReadScope, readStats } from '../lib/engine/handle.mjs';
-import { measuredRead } from '../lib/settings-part-kept.mjs';
+import { dropEngine, forgetKept, measuredRead } from '../lib/settings-part-kept.mjs';
 import { listenerHealth } from '../lib/engine/transport.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { readCompanyKeysOut, readCompanySignIns } from '../lib/company-sign-in.mjs';
 import { readCompanyKeys } from '../lib/provider-keys.mjs';
-import { readProviderModels } from '../lib/provider-models.mjs';
+import { readModelAccess, readProviderModels } from '../lib/provider-models.mjs';
 import { readCompanyModels } from '../lib/engine-settings.mjs';
 import { readCompanySpeech } from '../lib/company-speech.mjs';
 import { readAgentUsage, readCompaniesUsage, readCompanyApps } from '../lib/company-apps.mjs';
+import { readCompanyWebSearch } from '../lib/web-search.mjs';
+import { readCompanyVideo } from '../lib/video-provider.mjs';
+import { readToolKeys } from '../lib/tool-keys.mjs';
 import { readCompanyLearning } from '../lib/company-learning.mjs';
 import { readCompanyRoutines } from '../lib/agent-routines.mjs';
 
@@ -150,8 +153,11 @@ test(`the Apps part of a Company of ${AGENTS} Agents asks for one catalogue, and
   servers.forEach((held,at)=>{ fake.settings.profiles.get(people[at].profile).config.mcp_servers=held; });
   const target=await companyEngine(company);
   for(const row of people.slice(0,servers.length)) {
+   forgetKept();
    const own=await target.on(row.profile).apps.read({test:false});
    assert.equal(own.state,'found');
+   assert.deepEqual(await target.on(row.profile).apps.read({test:false}),own,`${row.name}: the same from the catalogue kept`);
+   forgetKept();
    assert.deepEqual(await target.on(row.profile).apps.read({test:false,catalogOf:main}),own,`${row.name}: the same apps and states as its own catalogue gives`);
   }
   // A settings body that is no JSON is a failed read, never every App off; the profile's own catalogue read kept the
@@ -169,10 +175,59 @@ test(`the Apps part of a Company of ${AGENTS} Agents asks for one catalogue, and
   assert.deepEqual(asOwn,await target.on(referring).apps.read({test:false}),'and its apps are as that catalogue says them');
   delete fake.settings.profiles.get(referring).config.mcp_servers;
   const db=database();
-  fake.settings.managed.length=0; fake.settings.batches.length=0;
-  await inReadScope(()=>parts.apps(db));
+  forgetKept(); fake.settings.managed.length=0; fake.settings.batches.length=0;
+  const listed=await inReadScope(()=>parts.apps(db));
   assert.equal(fake.settings.batches.length,1);
   assert.deepEqual(fake.settings.batches[0].filter(path=>path.startsWith('/api/mcp/catalog')),[`/api/mcp/catalog?profile=${main}`],'one catalogue, the Company\'s own profile\'s');
+  // Asked again it names none: the catalogue is the Engine image's own list, kept in the web process (#4354). The settings
+  // that say what each profile has on are read each time.
+  const catalogues=()=>[...fake.settings.batches.flat(),...fake.settings.managed.map(one=>String(one.path))].filter(path=>path.startsWith('/api/mcp/catalog'));
+  const again=async()=>{ fake.settings.managed.length=0; fake.settings.batches.length=0; return inReadScope(()=>parts.apps(db)); };
+  assert.deepEqual(await again(),listed,'the same list');
+  assert.deepEqual(catalogues(),[],'no catalogue is read again');
+  fake.settings.profiles.get(people[0].profile).config.mcp_servers={klaviyo:{url:'https://mcp.klaviyo.example/mcp'}};
+  assert.notDeepEqual(await again(),listed,'an App turned on is seen, from the profile\'s own settings');
+  assert.deepEqual(catalogues(),[]);
+  // A write to the Engine drops it, as every kept read.
+  dropEngine(target.address);
+  await again();
+  assert.equal(catalogues().length,1,'read once more after a write');
+ } finally { await fake.close(); }
+});
+
+// A save, a Routine's form and a message read what the Providers offer outside any Settings part (#4403): the read makes its
+// own scope then, so it is one call there too, not three for each Agent.
+test(`which models a Company of ${AGENTS} Agents is offered is one call to the Engine whoever asks, and one more for the lists a key and a subscription share`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake); const db=database();
+  const asked=async(read=()=>readModelAccess(db,{company}))=>{ fake.settings.managed.length=0; fake.settings.batches.length=0;
+   const access=await read(); assert.ok(access?.entries.length,'the Company is offered something');
+   return {access,alone:engineCalls(fake),lists:fake.settings.batches.map(paths=>paths.filter(path=>path.startsWith('/api/model/options')))}; };
+  // The seed's Anthropic key and sign-in share a provider: what each serves is read from the shared space's list.
+  const shared=await asked();
+  assert.deepEqual([shared.alone,shared.lists],[[],[[],[`/api/model/options?profile=${space}`]]]);
+  assert.deepEqual((await asked(()=>inReadScope(()=>readModelAccess(db,{company})))).access,shared.access,'the same inside a part\'s own scope');
+  delete fake.settings.profiles.get(space).env.ANTHROPIC_API_KEY;
+  const apart=await asked();
+  assert.deepEqual([apart.alone,apart.lists],[[],[[]]],'with none shared, no list is read');
+ } finally { await fake.close(); }
+});
+
+// Settings › Tools (#4405): its three reads are routes of their own, outside the Settings parts, and each asked the Engine
+// once for each Agent.
+test(`the keys, the web search and the video backend of Settings › Tools are one call each for ${AGENTS} Agents`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake); const db=database();
+  fake.settings.profiles.get(people[2].profile).env.FIRECRAWL_API_KEY='test-only-exa';
+  const once=async read=>{ fake.settings.managed.length=0; fake.settings.batches.length=0; const found=await inReadScope(read); assert.deepEqual([engineCalls(fake),fake.settings.batches.length],[[],1]); return found; };
+  const web=await once(()=>readCompanyWebSearch(db,{company}));
+  const video=await once(()=>readCompanyVideo(db,{company}));
+  for(const read of [web,video]) { assert.equal(read.state,'found'); assert.equal(read.agents.length,AGENTS); }
+  const keys=await once(()=>readToolKeys(db,service,{company}));
+  assert.deepEqual(keys.keys.find(key=>key.name==='FIRECRAWL_API_KEY').leftover.map(row=>row.name),[people[2].name],'each Agent\'s own keys are told apart');
+  assert.deepEqual(keys.unknown,[]);
  } finally { await fake.close(); }
 });
 

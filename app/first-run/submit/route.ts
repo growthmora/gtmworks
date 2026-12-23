@@ -8,6 +8,7 @@ import { passwordProblem } from '@/lib/password.mjs';
 import { supabase } from '@/lib/supabase';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
+import { holdFirstZone } from '@/lib/first-zone.mjs';
 import { cappedForm } from '@/lib/request-body.mjs';
 
 export async function POST(request:NextRequest) {
@@ -55,6 +56,7 @@ export async function POST(request:NextRequest) {
   }
   notFound();
  }
+ await holdFirstZone(admin,{slug,zone:form.get('timezone')});
  // The Owner is signed in with the password just chosen, so no email step is needed. Should that fail, setup is still done
  // and the sign-in page opens on the new Company's home.
  const next=`/c/${slug}/chats`, db=await supabase();

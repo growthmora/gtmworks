@@ -1,0 +1,5 @@
+{
+ "issue": 4388,
+ "date": "2026-12-23",
+ "en": { "title": "A failed run stays failed in the morning", "body": "A routine’s run that failed in the night still says so after hundreds of checks for something new." }
+}

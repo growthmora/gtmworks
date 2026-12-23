@@ -4,7 +4,8 @@
 # a hang, at least 30 minutes and well clear of its slowest green run, never a limit near its own time (#1558, #1635).
 # A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks, the node tests and the component
 # tests), `database` when the database changed, the repeated specs stage when a browser spec changed, and the area specs
-# stage, once, when an app area with browser specs changed (#3536). The merge queue
+# stage, once, when an app area with browser specs changed (#3536); one that changes sign-in, sessions or Roles runs the
+# whole suite (`wholeSuite` in scripts/ci-areas.mjs). The merge queue
 # and a push to main run the fast gate (#2800, decision 0175, ADR 0055): the light stage with the database, the app's boot
 # proof and the browser smoke set (tests/smoke.json), so a group finishes in minutes and a flake elsewhere ejects no good
 # work. The whole suite (every browser shard, the chat's open time, the cloud walk, the image and every install area) runs
@@ -106,6 +107,7 @@ jobs:
       install-areas: ${{ steps.classify.outputs.install-areas }}
       smoke: ${{ steps.classify.outputs.smoke }}
       boot: ${{ steps.classify.outputs.boot }}
+      cloud-walk: ${{ steps.classify.outputs.cloud-walk }}
       edit-only: ${{ steps.classify.outputs.edit-only }}
       area-specs-run: ${{ steps.classify.outputs.area-specs-run }}
       area-specs-shards: ${{ steps.classify.outputs.area-specs-shards }}
@@ -170,13 +172,18 @@ jobs:
           # an unknown history asks for neither. The queue and main run the fast gate (#2800, decision 0175): an unknown
           # history asks them for the smoke set and the boot proof, and never the shards or the install proof, which run after
           # the merge in `Full suite after merge`. A pull request that changes more browser spec files than the repeat's
-          # budget is the one exception (#2317): the first job's script asks it for the browser suite once, in its shards,
-          # and for no repeat.
+          # budget is one exception (#2317): the first job's script asks it for the browser suite once, in its shards,
+          # and for no repeat. One that changes sign-in, sessions or Roles is the other (ADR 0055, as amended): it is asked
+          # for the browser suite and the install proof, so the whole suite passes before it merges.
           areas=$'components=true\ndatabase=true\nintegration=false\nspecs=false\ninstall=false\nsmoke=true\nboot=true'
           if [[ "$EVENT_NAME" == pull_request ]]; then
             areas=$'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false\nsmoke=false\nboot=false'
           fi
           main=
+          # A pull request that can break the cloud walk runs it (scripts/ci-areas.mjs `cloudWalk`): one whose files are not
+          # known does, and the queue and main leave it to the whole suite.
+          walk=false
+          if [[ "$EVENT_NAME" == pull_request ]]; then walk=true; fi
           # A title or body edited alone (#2407) changes no file: no suite runs, and `check` reads the text again. A new
           # base branch moves the diff, so an edit that retargets the pull request classifies as a push does.
           if [[ "$EVENT_NAME" == pull_request && "$EVENT_ACTION" == edited && -z "$BASE_FROM" ]]; then
@@ -218,21 +225,24 @@ jobs:
             if git diff --no-ext-diff --no-renames --name-only -z "$range" -- > "$RUNNER_TEMP/changed-files"; then
               # An answer the script cannot give keeps the event's own default above.
               if answer=$(node scripts/ci-areas.mjs $main < "$RUNNER_TEMP/changed-files"); then areas=$answer; fi
+              if [[ "$EVENT_NAME" == pull_request ]]; then walk=$(node scripts/ci-areas.mjs --cloud-walk < "$RUNNER_TEMP/changed-files") || walk=true; fi
               # #3536/#3941: a pull request runs the browser specs of the app areas, Add-ons, shared components and shared
               # shell it changes, once (scripts/area-specs.mjs), unless it already runs the whole browser suite (over the
-              # specs budget, #2317). The queue and main never do (#2800).
+              # specs budget, #2317, or a change to sign-in, sessions or Roles, `wholeSuite`). The queue and main never do (#2800).
               # It leaves out the specs the `specs` stage repeats, from that stage's own list (#3557); a list it cannot read
               # leaves out none, so a spec runs here once more rather than in neither stage. The list is left out only when
               # that stage repeats exactly it (#3563): `specs=true` here, and within the repeat's budget of files and measured
               # minutes (#3745), past which `ci.sh specs` repeats none. `specs` is the three-dot diff's answer and the list the merge commit's, so
               # either can hold a spec the other does not.
-              if [[ "$EVENT_NAME" == pull_request && $(sed -n 's/^integration=//p' <<< "$areas") != true ]]; then
+              if [[ "$EVENT_NAME" == pull_request ]]; then
                 bash scripts/pr-specs.sh "$BASE_SHA" > "$RUNNER_TEMP/repeated-specs" || : > "$RUNNER_TEMP/repeated-specs"
                 over=$(node scripts/ci-areas.mjs --over-spec-budget < "$RUNNER_TEMP/repeated-specs") || over=true
                 if [[ $(sed -n 's/^specs=//p' <<< "$areas") != true || $over != false ]]; then
                   : > "$RUNNER_TEMP/repeated-specs"
                 fi
-                node scripts/area-specs.mjs plan "$RUNNER_TEMP/repeated-specs" < "$RUNNER_TEMP/changed-files"
+                if [[ $(sed -n 's/^integration=//p' <<< "$areas") != true ]]; then
+                  node scripts/area-specs.mjs plan "$RUNNER_TEMP/repeated-specs" < "$RUNNER_TEMP/changed-files"
+                fi
                 # The runners that share the repeats (#4182), by their measured minutes; one when it cannot say.
                 runners=$(node scripts/ci-areas.mjs --spec-runners < "$RUNNER_TEMP/repeated-specs") || runners='[1]'
                 echo "specs-shards=$runners" >> "$GITHUB_OUTPUT"
@@ -240,8 +250,9 @@ jobs:
             fi
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
+          echo "cloud-walk=$walk" | tee -a "$GITHUB_OUTPUT"
           echo 'edit-only=false' >> "$GITHUB_OUTPUT"
-          # The install job's matrix (#2368): every area, or none. Only the whole suite and a manual run ask for any (#2494, #2800).
+          # The install job's matrix (#2368): every area, or none. Only the whole suite, a pull request that changes sign-in, sessions or Roles, and a manual run ask for any (#2494, #2800).
           all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater)
           install=$(sed -n 's/^install=//p' <<< "$areas")
           case $install in
@@ -421,6 +432,35 @@ jobs:
           # queue group, where that part of the guard is skipped.
           GTMWORKS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: ./ci.sh node
+      # The node and component tests a pull request adds or changes, repeated with no retry under the load CI puts on them
+      # (#4182), as the `specs` stage repeats its browser specs: a test that fails one run in ten passed the one run here,
+      # then threw other pull requests out of the merge queue (#4362). The first shard does it, the shortest of the three;
+      # neither kind begins a round after two minutes (scripts/repeat-tests.mjs).
+      - name: the changed tests
+        id: changed
+        if: ${{ github.event_name == 'pull_request' && matrix.shard == 1 }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/repeat-tests.mjs list "$BASE_SHA"
+      - name: browser version
+        id: browser-version
+        if: ${{ steps.changed.outcome == 'success' && steps.changed.outputs.components != '0' }}
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        if: ${{ steps.browser-version.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outcome == 'success' && steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      - name: repeat the changed tests
+        if: ${{ steps.changed.outcome == 'success' && (steps.changed.outputs.node != '0' || steps.changed.outputs.components != '0') }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: ./ci.sh again "$BASE_SHA"
       # The failing tests by name, for `Full suite after merge`'s tickets, as the `fast` job keeps its own (#3633).
       - name: keep the failing tests' reports
         if: ${{ failure() && steps.tests.outcome == 'failure' }}
@@ -968,8 +1008,8 @@ jobs:
   # spec files split by measured time (scripts/browser-shards.mjs, #653), not Playwright's count-based --shard. The
   # proxy suite runs in shard 1 only (ci.sh). The browser comes from the cache the fast job keeps: a shard never
   # downloads a browser or a system package during a run. The image is the one the image job built (#403): a shard
-  # loads it, and no shard builds it. A pull request runs none of it (#2494): the shards are the
-  # merge queue's, main's and a manual run with `full=true`.
+  # loads it, and no shard builds it. A pull request runs none of it (#2494), but for one that changes sign-in, sessions or
+  # Roles or is past the specs budget (scripts/ci-areas.mjs): the shards are the whole suite's.
   integration:
     needs: [changes, image]
     # A manual run whose `repeat` the planner rejected (the `changes` job failed) starts no shard: with no answer from it the
@@ -1651,12 +1691,12 @@ jobs:
 
   # The walk a cloud session runs before a push (`npm run cloud:verify`, docs/agents/cloud-verify.md) as a stage of its own
   # (#1221, vault decision 0100), so main cannot fail it unseen: `./ci.sh cloud-verify` brings the cloud stack up with its fake
-  # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It is switched by the full browser suite's
-  # own answer, as `chat-open` is (#2364), and `check` is red when it was asked for and is not green. Its screenshots are
+  # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It runs whenever the full browser suite
+  # does, as `chat-open` does (#2364), and on a pull request that can break it (scripts/ci-areas.mjs `cloudWalk`), and `check` is red when it was asked for and is not green. Its screenshots are
   # kept with the run, passed or failed.
   cloud-verify:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true')) }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || ((needs.changes.outputs.integration == 'true' || needs.changes.outputs.cloud-walk == 'true') && needs.changes.outputs.repeat != 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 3.4 min measured on run 46774449606, its first (warm dependency, browser and image caches).
@@ -2170,7 +2210,7 @@ jobs:
           FLAKY_REPEAT_RESULT: ${{ needs.flaky-repeat.result }}
           CHAT_OPEN_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}
-          CLOUD_VERIFY_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
+          CLOUD_VERIFY_RUN: ${{ ((needs.changes.outputs.integration == 'true' || needs.changes.outputs.cloud-walk == 'true') && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
           CLOUD_VERIFY_RESULT: ${{ needs.cloud-verify.result }}
           INSTALL_RUN: ${{ needs.changes.outputs.install }}
           INSTALL_RESULT: ${{ needs.install.result }}

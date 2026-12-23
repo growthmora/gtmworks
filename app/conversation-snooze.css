@@ -1,11 +1,4 @@
-/* A Conversation's snooze (#3909): the Snoozed fold at the end of the Conversations panel and the dialog that picks
-   when it returns. Values are the shared system's tokens (DESIGN.md). */
-.gw .thread-group--snoozed { margin-top: 16px; }
-.gw .thread-group--snoozed summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }
-.gw .thread-group--snoozed summary::-webkit-details-marker { display: none; }
-.gw .thread-group--snoozed summary .gw-icon { width: 12px; height: 12px; flex: none; color: var(--gw-text-3); transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
-.gw .thread-group--snoozed[open] summary .gw-icon { transform: rotate(180deg); }
-.gw .thread-group--snoozed .thread-unsnooze { color: var(--gw-text-2); }
+/* A Conversation's snooze (#3909): the dialog that picks when it returns. Values are the shared system's tokens (DESIGN.md). */
 .gw.modal.sn-dlg .modal__body { display: grid; gap: 12px; }
 .gw .sn-chat, .gw .sn-chat-title { margin: 0; overflow-wrap: anywhere; }
 .gw .sn-chat-title { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-medium); color: var(--gw-text-1); }
@@ -22,6 +15,4 @@
 .gw .sn-input { flex: 1 1 0; min-width: 0; }
 @media (hover: hover) {
   .gw .sn-preset:hover:not(:disabled) { background: var(--gw-bg-hover); }
-  .gw .thread-group--snoozed summary:hover { color: var(--gw-text-2); }
 }
-@media (prefers-reduced-motion: reduce) { .gw .thread-group--snoozed summary .gw-icon { transition: none; } }

@@ -4,6 +4,7 @@ import { cdp, userEvent } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import { AgentFace } from '@/components/agent-face';
 import { sampleFace } from '@/components/face-life';
+import { setPageBeingOpened } from '@/lib/page-opening';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { CompanyLooks } from '@/lib/agent-looks';
 import '@/app/globals.css';
@@ -15,7 +16,7 @@ const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', 
 // A link the press follows, as next/link does: the app draws the page it opens, however long that takes.
 const follow = (event: React.MouseEvent<HTMLAnchorElement>) => { event.preventDefault(); history.pushState(null, '', event.currentTarget.href); };
 const start = location.href;
-afterEach(async () => { vi.restoreAllMocks(); await reducedMotion(false); history.replaceState(null, '', start); });
+afterEach(async () => { setPageBeingOpened(null); vi.restoreAllMocks(); await reducedMotion(false); history.replaceState(null, '', start); });
 
 const looks: CompanyLooks = { agents: { a: { shape: 'circle', colour: 'indigo', temperament: 'calm' }, b: { shape: 'squircle', colour: 'jade', temperament: 'neat' } }, removed: {} };
 const Company = ({ children }: { children: React.ReactNode }) => <div className="gw"><LooksProvider looks={looks}>{children}</LooksProvider></div>;
@@ -45,6 +46,28 @@ function Faces() {
   <span id="away" style={{ position: 'absolute', left: 0, top: 6000 }}><AgentFace agent="b" size={56}/></span>
  </Company>;
 }
+
+// #4417: thirty faces moving took a third of the time a pressed chat took to open on a slow computer.
+test('while a page a person pressed for opens the faces hold still but for a pressed one\'s hop, and go on once it lands; a link to the page shown holds nothing', async () => {
+ await render(<Faces/>);
+ await expect.poll(() => faceIn('#big').classList.contains('is-vis')).toBe(true);
+ const breath = () => getComputedStyle(faceIn('#big').querySelector('.f-breath')!).animationPlayState;
+ setPageBeingOpened('/c/rs-learning/elsewhere');
+ expect(breath()).toBe('paused');
+ point(400, 100);
+ faceIn('#big').click();
+ expect(hopping(faceIn('#big'))).toBe(true);
+ // The lean a pointer asks for is drawn a frame after 60 ms: a face that ignored the hold would lean by then.
+ await wait(200);
+ expect(lean(faceIn('#big'))).toEqual(['', '']);
+ setPageBeingOpened(null);
+ expect(breath()).toBe('running');
+ await expect.poll(() => lean(faceIn('#big'))).toEqual(['1.00', '1.00']);
+ setPageBeingOpened(location.pathname);
+ expect(breath()).toBe('running');
+ point(100, 400);
+ await expect.poll(() => lean(faceIn('#big'))).toEqual(['0.00', '0.00']);
+});
 
 test('the eyes and the highlight of a face on screen lean toward the pointer and back; a touch and a face under 24px move nothing', async () => {
  await render(<Faces/>);

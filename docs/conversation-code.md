@@ -36,6 +36,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | An Agent's projects and a project's idea (#1497) | `turns/projects.mjs` |
 | The shelf above the box: background processes, the goal and the to-do list read and acted on; "Tasks completed" (#1508) | `turns/shelf.mjs` |
 | A Team chat's live read for a page: its Turns one after another as the lines a Conversation's live read sends (`lib/team-chat-live.mjs`, `app/api/team-chat-live/route.ts`), and the page's hook that draws them with the Conversation's own parts (`app/c/[slug]/team/[agent]/team-live.ts`) (#2081) | `lib/team-chat-live.mjs` |
+| A Team chat's sent messages until the session holds them, and one whose Run failed before the Engine stored it: how the Run ended (`runEndOf` in `lib/team-chat.ts`), the page's own copy marked with the cause and kept in the tab (#4397) | `app/c/[slug]/team/[agent]/team-sent.ts` |
 | A Team chat's one watch: the Agent's Bot Chat attached through the plugin's `team-chat-watch` route while a Member has it open, its frames read as a Turn's own (#2081) | `turns/watch.mjs` |
 | A Team chat's Stop: the watch's `interrupt` call on the plugin's route with the followed Turn's execution generation (`stopTeamChatTurn`), the route that checks the Member and keeps who stopped it (`app/api/team-chat-stop/route.ts`, `lib/team-chat.ts`), and the name joined to the Engine's own line for the stopped Turn (`lib/team-chat-stops.mjs`) (#2082) | `turns/watch.mjs` |
 | A Team chat's question and Permission request: the prompt the watch reads from the stream or the attach, drawn as the Conversation's card, and answered with the watch's `clarify` or `approve` call on the plugin's route (`answerTeamChatPrompt`), the first answer counting; the route that checks the Member and keeps who answered (`app/api/team-chat-answer/route.ts`, `lib/team-chat.ts`) (#2083) | `turns/watch.mjs` |
@@ -70,6 +71,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The frame and its body (`ConversationView`) | `view.tsx`, `chat-view.ts`, `live-store.ts` | `head.css` |
 | The head: the title, its pill and the chat's menu | `head.tsx` | `head.css` |
 | The transcript once read: the Engine's page, the open Turn and the notes about them (`EngineLoaded`) | `transcript.tsx` | `thread.css` |
+| A typed /retry: asked again at once, or held until the page is told how the Turn of a drawn reply ended (#4413) | `typed-retry.ts` | |
 | The Conversation store: every read of a Conversation takes its number from it and an answer from an older read never replaces rows a newer read drew; the view the page, the head's title and the transcript read (ADR 0063, #2754) | `conversation-store.ts` | |
 | A send's Turn filed by the send's key, so its Steps, end and row join its message in any order (the server puts the key on every line of a Turn, `lib/conversation-live.mjs`, #2755) | `lib/turn-filing.ts` | |
 | The send's key on the Engine side: kept beside the Turn it starts, put on each of its events, let go with its end, never sent to the Engine (#2755) | `send.mjs`, `events.mjs` | |
@@ -81,6 +83,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The placeholder while the Conversation loads | `placeholder.tsx` | `thread.css` |
 | The first messages the page's server read drawn in its HTML until the page has hydrated, with their steps, the same on the server and in the browser's first draw; the transcript then takes their place (#3028, #4152) | `first-preview.tsx` | `thread.css` |
 | The thread: the turns in order, and the record they are drawn from | `turns.tsx`, `record.ts` | `thread.css` |
+| One turn drawn as its own component, again only when its own message or place changes, its time formatted once | `turn.tsx` | `thread.css` |
+| Where the reader is held while an older page is read, and a transcript put at its end | `scroll-place.ts` | |
 | A reply's row: its face, its actions and where it was branched from; its ⋯ menu, which a right-click on the reply opens too (`app/conversation-branch.tsx`, #2534) | `reply-row.tsx` | `message-actions.css` |
 | Regenerate and edit: their buttons, the editor in a message's place, the cut drawn while it runs (#1504) | `rerun.tsx` | `message-actions.css` |
 | A reply drawn as Markdown, and a long message folded (`app/reply-markdown.tsx`) | | `reply.css` |
@@ -102,12 +106,14 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A chat opened from an Agent's Learning tab with /refine, /learn or /bundles written in its box (`?say=`, #3707) | `app/said-command.ts`, `lib/said-command.mjs` | |
 | The queue above the box: its panel, a row's ⋯ menu (which a right-click on the row opens too, #2534), and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
 | The shelf above the queue: the Agent's goal, to-do list and background processes, and what the person's browser keeps of it (hidden, dismissed) (#1508) | `shelf.tsx`, `shelf-store.ts` | `shelf.css` |
+| The side panel's list of Conversations: its groups, their folds and the places its rows keep (#4434; `lib/sidebar.mjs` arrangeConversations, standingOf, movePlaces) | `app/recent-chats.tsx`, `app/conversation-places.tsx` | `app/shell/rows.css` |
+| What a row of it says under its title: who it is and how it stands (#4434); what a Conversation ended with is read by gtmworks's plugin (`lib/session-words.ts`, `gtmworks-plugin/session_reads.py` last_words) | `app/conversation-row.tsx` | `app/shell/rows.css` |
 | A Conversation linked in a message (#1505): the list's row dragged or linked from its menu, and what the list and the box share | `linked-chat-row.tsx` | `app/shell/sidebar.css` |
 | A Conversation linked in a message (#1505): the tile and its preview, the drop layer, the line said as one is linked, the sent chip | `linked-chat.tsx` | `composer.css` |
 | An Agent's empty chat | | `empty-chat.css` |
 | The Conversation's own strings (`conversation.en.json`) | `text.tsx` | |
 | A person's own coloured labels on Conversations (#3908): the provider, the row's marks, the group's mark and the label dialog | `app/conversation-labels.tsx` | `conversation-labels.css` |
-| A person's own snooze of a Conversation until a time (#3909): the Snoozed fold's Unsnooze and the dialog's presets and picked time; kept on the Conversation's own row (`lib/sidebar.mjs` settleSnooze, `app/api/conversation-snooze/route.ts`) | `app/conversation-snooze.tsx` | `conversation-snooze.css` |
+| A person's own snooze of a Conversation until a time (#3909): the Snoozed group's Unsnooze and the dialog's presets and picked time; kept on the Conversation's own row (`lib/sidebar.mjs` settleSnooze, `app/api/conversation-snooze/route.ts`) | `app/conversation-snooze.tsx` | `conversation-snooze.css` |
 | A person's own saved views of the Conversations panel (#3911): the view menu's saved list and its name dialog (lib/sidebar.mjs addSavedView, applySavedView, `public.sidebar_views`) | `app/conversation-saved-views.tsx` | `conversation-saved-views.css` |
 
 The voice bar and reading aloud are their own modules already (`app/read-aloud.tsx`, `app/live-voice.tsx`, `app/wake-word.tsx`).

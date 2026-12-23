@@ -36,9 +36,9 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
  const page=`${path.map(segment=>`/${encodeURIComponent(segment)}`).join('')}${query?`?${query}`:''}`;
  /** The frame with nothing of the Company around it: a Guest's, or a public board's read signed out. A Guest is a person
   * with notifications, so the app's bell is drawn over their pages; a public visitor has none. */
- const alone=async(bell=false)=>{
+ const alone=async(guest?:string)=>{
   const {t}=i18n();
-  return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page} alone soloBell={bell?{slug,plan:'plan'}:undefined}/></div>;
+  return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page} alone soloBell={guest?{slug,plan:'plan',person:guest}:undefined}/></div>;
  };
  const reader=await companyReader(slug);
  if(reader&&!reader.company&&planBoardRuns()) {
@@ -54,7 +54,7 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
    if(goneHome) redirect(goneHome);
    const theirs=path.length===0||(path.length===1&&guestPages.has(path[0]))||(path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardGuestReads(db,slug,reader.user.id,`${path[0]}/${path[1]}`));
    if(!theirs) notFound();
-   return alone(true);
+   return alone(reader.user.id);
   }
  }
  // A page that left the Plan board (#3420), the Drawer, the Planner or a Personal Settings page, leads to the board's Home

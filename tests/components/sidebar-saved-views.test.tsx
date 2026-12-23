@@ -34,7 +34,7 @@ test('a person saves, switches, renames, updates and deletes saved views of the 
   { id: 'two', title: 'Bravo plan', line: 'Second line preview', at: new Date(now - 2000).toISOString(), agent: 'lead', unread: true },
   { id: 'three', title: 'Charlie plan', line: 'Third line preview', at: new Date(now - 3000).toISOString(), agent: 'lead' },
  ];
- const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { rows: 'one' } }, revision: 1 }} agents={[{ id: 'lead', name: 'Lead' }]} drawn={['conversations']}>
+ const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { group: 'day', rows: 'one' } }, revision: 1 }} agents={[{ id: 'lead', name: 'Lead' }]} drawn={['conversations']}>
   <RecentChats person="p-1" slug="rs" company="co-1" chats={chats} lead="Lead"/>
  </SidebarViewProvider></div>);
  const rows = () => [...screen.container.querySelectorAll('#sb-conversations .thread-row .thread-item__txt > .od-truncate:not(.thread-item__line)')].map(node => node.textContent);
@@ -69,14 +69,14 @@ test('a person saves, switches, renames, updates and deletes saved views of the 
  expect(saves.at(-1)?.saved[1]).toMatchObject({ name: 'Unread', conversations: { sort: 'name', group: 'none', rows: 'two', unread: true } });
  expect(await rows()).toEqual(['Bravo plan']);
  expect(screen.container.querySelector('.sb-filterline')?.textContent).toContain('Filtered · 2 hidden');
- expect(screen.container.querySelectorAll('.thread-item__line')).toHaveLength(1);
+ expect(screen.container.querySelectorAll('.thread-item--two')).toHaveLength(1);
 
  // The menu lists both saved views at its top; choosing one applies it.
  opened = await menu();
  expect(opened.getByRole('menuitem', { name: 'Recent' }).query()).not.toBeNull();
  await userEvent.click(opened.getByRole('menuitem', { name: 'Recent' }));
  await expect.poll(rows).toEqual(['Alpha plan', 'Bravo plan', 'Charlie plan']);
- expect(screen.container.querySelectorAll('.thread-item__line')).toHaveLength(0);
+ expect(screen.container.querySelectorAll('.thread-item--two')).toHaveLength(0);
  await expect.poll(() => saves.at(-1)?.conversations).toMatchObject({ sort: 'activity', group: 'day', rows: 'one', unread: false });
  opened = await menu();
  await expect.element(opened.getByRole('menuitemradio', { name: 'Last activity' })).toBeChecked();

@@ -100,7 +100,7 @@ test('the Owner reads each Agent\'s tokens and cost and each model\'s own count 
  await expect(row(page,'Aleem','Lead').getByRole('cell')).toHaveText(['Aleem','Lead','700','7','1']);
  // #3369: the total is the Engine's estimate in dollars, with the actual cost beside it when it reports one.
  await expect(page.locator('.use-kpis .kpi__val')).toHaveText(['7,100','0','$4.41','3','Writer']);
- await expect(page.getByText('The Engine’s estimate, from the model prices it knows.',{exact:true})).toBeVisible();
+ await expect(page.getByText('The Engine’s estimate from its known model prices.',{exact:true})).toBeVisible();
  await expect(page.getByText('The Engine also reports an actual cost of $0.60.',{exact:true})).toBeVisible();
  // Each Per agent row opens that Agent's conversations (#3369).
  await expect(row(page,'RS Learning','Lead').getByRole('link',{name:'Lead',exact:true})).toHaveAttribute('href',`/c/rs-learning/chat/${rsLead}`);
@@ -110,7 +110,7 @@ test('the Owner reads each Agent\'s tokens and cost and each model\'s own count 
  // The per-model table is the chosen Company's own, each model once, its own count and estimate from the Engine's by_model rows.
  await expect(model(page,opus).getByRole('cell')).toHaveText(['2,000','40','$1.27']);
  await expect(model(page,gpt).getByRole('cell')).toHaveText(['5,000','60','$3.14']);
- await expect(page.getByText('This table’s estimate is above the total: the Engine counts its auxiliary work here too, like reading an image or compressing a conversation.',{exact:true})).toBeVisible();
+ await expect(page.getByText('This table includes auxiliary work the total leaves out.',{exact:true})).toBeVisible();
  await expect(page.locator('.usage-models tbody tr'),'another Company\'s model is not in this Company\'s table').toHaveCount(2);
  expect(fake.settings.managementRequests.some(request=>request.path===`/api/analytics/usage?profile=${writerProfile}&days=7`),'read from the Agent\'s own profile').toBe(true);
  // The Engine's own days, newest first: the Lead's two sessions today and its one two days ago.

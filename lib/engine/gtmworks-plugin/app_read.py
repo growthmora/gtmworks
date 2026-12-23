@@ -6,7 +6,8 @@ App's own reads are a module of their own: ad_spend.py (Meta Ads), sales.py (Odo
 Routine's look, #4204, whose routes are routine_looks.py's).
 
 A request names ``company``, the Company's main profile, and ``profiles``, its Agents' profiles, both named by gtmworks,
-which alone knows whose they are and which Role may ask (app/api/numbers). What a module keeps, it keeps in the main
+which alone knows whose they are and which Role may ask (app/api/numbers). It may name ``zone``, its reader's time zone, whose
+days are the Company's while its main profile has none set (#4341). What a module keeps, it keeps in the main
 profile's plugin data, so no Company reads another's; gtmworks's database holds none of it (ADR 0039).
 
 The Engine's allowlist (scripts/engine-managed.yml ``mcp_allowlist``) names servers, not tools, so the tools that may be
@@ -29,6 +30,7 @@ import time
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 NAME = "gtmworks"
 # Every tool gtmworks may call with no model, by App. A tool that writes or spends is never added here.
@@ -93,10 +95,11 @@ def read_tool(call, server: str, tool: str, arguments: dict) -> dict:
     raise Unread("shape")
 
 
-def pages(call, server: str, tool: str, arguments: dict, next_of):
+def pages(call, server: str, tool: str, arguments: dict, next_of, start: dict | None = None):
     """Every page of a tool's answer: the same arguments again with what `next_of(page)` adds to them for the next one (a
-    cursor, an offset), until it gives None. The same addition twice is an App going round in circles."""
-    seen, more = [], {}
+    cursor, an offset), until it gives None. The same addition twice is an App going round in circles. `start` is such an
+    addition, to go on from where an earlier read stopped."""
+    seen, more = [], start or {}
     for _ in range(MOST_PAGES):
         answer = read_tool(call, server, tool, {**arguments, **more})
         yield answer
@@ -148,11 +151,22 @@ def plugin_data():
     return db
 
 
-def now():
-    """The time it is in the entered profile's own time zone, as its Routines read it."""
+def zone_of(body) -> ZoneInfo | None:
+    """The time zone a request names, None when it names none or one that is not known here."""
+    name = body.get("zone") if isinstance(body, dict) else None
+    try:
+        return ZoneInfo(name) if isinstance(name, str) and name else None
+    except (KeyError, ValueError, OSError):
+        return None
+
+
+def now(reader_zone: ZoneInfo | None = None):
+    """The time it is in the entered profile's own time zone, as its Routines read it, or, when it has none set, in its
+    reader's: the Engine's own clock is then UTC, whose midnight is not the Company's."""
     import hermes_time
     hermes_time.reset_cache()
-    return hermes_time.now()
+    here = hermes_time.now()
+    return here.astimezone(reader_zone) if reader_zone and hermes_time.get_timezone() is None else here
 
 
 class Company:
@@ -187,8 +201,8 @@ class Company:
 
     @contextlib.contextmanager
     def _alone(self, what: str = ""):
-        """Two people who open the page together ask the App once: the second is given what the first read. The charts
-        (`what`) wait on each other alone, so that a figure is never held up by them."""
+        """Two people who open the page together ask the App once: the second is given what the first read. The charts and
+        the campaigns (`what`) each wait on their own alone, so that a figure is never held up by them."""
         with _guard:
             lock = _locks.setdefault((f"{self.APP}{what}", self.main), threading.Lock())
         if not lock.acquire(timeout=max(0.0, self.until - time.monotonic())):
@@ -259,14 +273,15 @@ def serve(ctx, kind, routes: dict[str, str], answer) -> None:
     company_of)` gives a route's answer, or raises ValueError when the request is not one it answers."""
     from . import apps
 
-    def company_of(main: str, profiles: list[str], until: float):
+    def company_of(main: str, profiles: list[str], until: float, reader_zone: ZoneInfo | None):
         from gateway.run import _profile_runtime_scope
         from hermes_cli.profiles import get_profile_dir
         homes = {name: Path(get_profile_dir(name)) for name in profiles}
         if not homes[main].is_dir():
             raise ValueError("company")
         holders = [name for name, home in homes.items() if home.is_dir() and kind.APP in apps.held(home)]
-        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), ctx.call_mcp, seconds=until - time.monotonic())
+        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), ctx.call_mcp, now=lambda: now(reader_zone),
+                    seconds=until - time.monotonic())
 
     def wire(app, adapter) -> None:
         import asyncio
@@ -284,7 +299,7 @@ def serve(ctx, kind, routes: dict[str, str], answer) -> None:
                 try:
                     body = await request.json()
                     return web.json_response(await asyncio.get_running_loop().run_in_executor(
-                        workers, answer, body, act, lambda main, profiles: company_of(main, profiles, until)))
+                        workers, answer, body, act, lambda main, profiles: company_of(main, profiles, until, zone_of(body))))
                 except ValueError as error:
                     return web.json_response({"detail": str(error)}, status=422)
             return handle

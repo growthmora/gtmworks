@@ -271,6 +271,20 @@ out['two'] = [both().sales(7, True)['current']['sales']['state'], both().save(No
 gone.change, small.change = None, fails('gone')
 out['two'] += [both().sales(7, True)['current']['sales']['state'], company(D, {'ag-1': gone}).sales(7, True)['current']['sales']['count']]
 
+# #4355: two Administrators with the rule open at once: each part one of them changed is kept, a part both changed is not written
+# over without a word, and one that Odoo was still counting by when another was kept is asked again over it.
+F = 'co-' + 'f' * 32
+team = Odoo([order('2026-12-18 10:00:00', 1)], [lead('2026-12-17 08:00:00')])
+def saves(sales_rule, leads_rule, was=None): return company(F, {F: team}).save(sales_rule, leads_rule, was)
+first_rule = {'sales': None, 'leads': None}; mine = {'filter': good, 'date': 'date_order'}; theirs = {'filter': '[["type", "=", "lead"]]'}
+out['pair'] = [saves(None, theirs, first_rule)['state'], saves(mine, None, first_rule)['state'], sales.shown(sales.kept_rule()) if home.update(value=F) is None else None]
+out['pair_same'] = [saves({'filter': '[]', 'date': 'date_order'}, None, first_rule), saves(mine, None, first_rule)['state']]
+def meanwhile(tool, arguments):
+    if arguments.get('model') == 'crm.lead' and not out.get('raced'): out['raced'] = True; home_was = home['value']; saves(mine, {'filter': '[]'}); home['value'] = home_was
+team.change = meanwhile
+out['race'] = [saves({'filter': '[["state", "=", "done"]]', 'date': 'date_order'}, theirs, {'sales': mine, 'leads': theirs})['state']]; team.change = None
+home['value'] = F; out['race'].append(sales.shown(sales.kept_rule()))
+
 made = []
 def company_of(main, profiles):
     made.append(main); return company(main, {main: odoo})
@@ -292,6 +306,56 @@ class Context:
 importlib.import_module('gtmworks_plugin.ad_spend').register(Context())
 sales.register(Context())
 out['wired'] = [[platform for platform, _ in Context.wired], len({name for _, name in Context.wired})]
+
+# #4341: the routes themselves, over a stand-in of the Engine's clock, listener and profiles. It is 23:00 UTC of the 22nd, the
+# 23rd already in Cairo, and the main profile's own time zone is what 'set' holds.
+import asyncio
+clock = {'set': None}
+def stub(name, **parts):
+    made = types.ModuleType(name)
+    for part, value in parts.items(): setattr(made, part, value)
+    sys.modules[name] = made
+own_zone = lambda: ZoneInfo(clock['set']) if clock['set'] else None
+moment = datetime.datetime(2026, 12, 22, 23, tzinfo=datetime.timezone.utc)
+stub('hermes_time', reset_cache=lambda: None, get_timezone=own_zone, now=lambda: moment.astimezone(own_zone() or datetime.timezone.utc))
+stub('gateway'); stub('gateway.run', _profile_runtime_scope=lambda path: scope(path.name))
+stub('hermes_cli'); stub('hermes_cli.profiles', get_profile_dir=lambda name: root / name)
+stub('aiohttp', web=types.SimpleNamespace(json_response=lambda body, status=200: body))
+importlib.import_module('gtmworks_plugin.apps').held = lambda path: ['odoo', 'meta-ads']
+routes, served, ads = {}, Odoo([order('2026-12-15 22:30:00')]), []
+def called(server, tool, arguments, timeout):
+    if server == 'odoo': return served(server, tool, arguments, timeout)
+    ads.append(arguments); return {'ok': False, 'error': 'gone'}
+class Listener:
+    call_mcp = staticmethod(called)
+    def register_platform_handler(self, platform, factory):
+        factory(types.SimpleNamespace(router=types.SimpleNamespace(add_post=routes.__setitem__)), types.SimpleNamespace(_check_auth=lambda request: None))
+ad_spend = importlib.import_module('gtmworks_plugin.ad_spend')
+sales.register(Listener()); ad_spend.register(Listener())
+Z = 'co-' + '9' * 32
+(root / Z).mkdir(exist_ok=True)
+def asks(path, zone=None, **more):
+    async def body(): return {'company': Z, 'profiles': [Z], 'days': 7, **({'zone': zone} if zone else {}), **more}
+    before = len(served.calls)
+    said = asyncio.run(routes[path](types.SimpleNamespace(json=body)))
+    return said, [[term[2] for term in one['domain'] if term[0] in ('date_order', 'create_date')] for _, one in served.calls[before:]]
+def cut(set_on_main, zone, path='/gtmworks/sales', **more):
+    clock['set'] = set_on_main
+    said, edges = asks(path, zone, **more)
+    return [said['current']['since'] if 'current' in said else said.get('since'), edges[0] if edges else None]
+out['zones'] = {'the reader\'s': cut(None, 'Africa/Cairo'), 'again': cut(None, 'Africa/Cairo'), 'another reader\'s': cut(None, 'America/New_York'), 'none named': cut(None, None),
+                'not a zone': cut(None, 'Mars/Olympus_Mons', fresh=True), 'odd': cut(None, 7, fresh=True), 'the main Agent\'s': cut('Africa/Cairo', 'America/New_York', fresh=True)}
+clock['set'] = None
+out['zone_parts'] = [cut(None, 'Africa/Cairo', '/gtmworks/sales/charts')[0], cut(None, 'Africa/Cairo', '/gtmworks/sales/campaigns')]
+asks('/gtmworks/sales/rule', 'Africa/Cairo', sales=None, leads=None)
+out['zone_rule'] = [[term[2] for term in one['domain'] if term[0] == 'date_order'] for _, one in served.calls[-2:]][0]
+# The spend beside it is of the same days.
+with scope(Z): ad_spend._keep_picked([{'id': '1', 'name': 'x', 'business': '', 'currency': 'EGP', 'usable': True, 'profile': Z}], [])
+out['zone_spend'] = [asks('/gtmworks/ad-spend', zone)[0]['current']['since'] for zone in ('Africa/Cairo', None)]
+# Cairo and Athens start and end this week of October at one moment and leave summer time on two days of it.
+moment = datetime.datetime(2026, 11, 1, 9, tzinfo=datetime.timezone.utc)
+served.calls.clear(); asks('/gtmworks/sales', 'Africa/Cairo'); half = len(served.calls); asks('/gtmworks/sales', 'Europe/Athens')
+out['zone_kept'] = [half, len(served.calls)]
 print(json.dumps(out))
 `;
 const folder=mkdtempSync(join(tmpdir(),'sales-'));
@@ -393,4 +457,25 @@ test('a request that is not one of the two is refused before anything is read',(
 
 test('a rule whose request\'s time is over is not kept',()=>{
  assert.deepEqual(said().late_save,[{state:'unread'},null]);
+});
+
+test('two Administrators who change the rule at once lose nothing of each other\'s without a word',()=>{
+ const out=said(); const good='[["state", "=", "sale"]]', lead='[["type", "=", "lead"]]';
+ assert.deepEqual(out.pair,['saved','saved',{sales:{filter:good,date:'date_order'},leads:{filter:lead}}],'each changed a part of its own');
+ assert.deepEqual(out.pair_same,[{state:'changed',rule:{sales:{filter:good,date:'date_order'},leads:{filter:lead}}},'saved'],'a part both changed is said, and one already as asked is saved');
+ assert.deepEqual(out.race,['saved',{sales:{filter:'[["state", "=", "done"]]',date:'date_order'},leads:{filter:'[]'}}],'one kept while Odoo counted stays');
+});
+
+test('with no time zone on the main Agent the days are its reader\'s, and one set there always wins (#4341)',()=>{
+ const {zones,zone_parts:parts,zone_rule:rule,zone_spend:spend}=said(), utc=['2026-12-15',['2026-12-15 00:00:00','2026-12-22 00:00:00']];
+ const cairo=['2026-12-16',['2026-12-15 22:00:00','2026-12-22 22:00:00']];
+ assert.deepEqual(zones,{"the reader's":cairo,'again':['2026-12-16',null],"another reader's":['2026-12-15',['2026-12-15 05:00:00','2026-12-22 05:00:00']],
+  'none named':utc,'not a zone':utc,'odd':utc,"the main Agent's":cairo});
+ assert.deepEqual(parts,['2026-12-16',cairo],'the charts and the campaigns are of the same days');
+ assert.deepEqual(rule,['2026-11-22 22:00:00','2026-12-22 22:00:00'],'a saved rule says what it counts in them');
+ assert.deepEqual(spend,['2026-12-16','2026-12-15'],'and the ad spend beside them');
+});
+
+test('two readers in two time zones are never given each other\'s reading (#4341)',()=>{
+ assert.deepEqual(said().zone_kept,[4,8]);
 });

@@ -1,7 +1,7 @@
 'use client';
 // The Conversation's transcript once its messages are read (#1753): the turns the Engine's page holds and the Run open
 // as it happens, in place of the placeholder. Where each part of the Conversation lives: docs/conversation-code.md.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { useSidebarChats } from '@/app/sidebar-live';
 import { LeadWelcome } from '@/app/lead-welcome';
@@ -30,6 +30,8 @@ import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce, type Engi
 import { repliedInRead, sessionAheadOfLive, useEngineRun, useLimitElsewhere, type MovedSteer } from '@/app/conversation/engine-run';
 import type { LiveStore } from '@/app/conversation/live-store';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
+import { useTypedRetry } from '@/app/conversation/typed-retry';
+import { placeIn, toEnd, type Held, type Sizes } from '@/app/conversation/scroll-place';
 
 // The transcript once its record is read, in place of the placeholder.
 // A first read of the messages that failed (#768), with no earlier read kept in this browser: one line with "Try again",
@@ -39,25 +41,8 @@ function ConversationNotRead({again}:{again:()=>void}) {
  return <p className="note convo-status" role="alert" data-outcome="unread">{t('conversationUnread')} <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></p>;
 }
 
-// Where the reader is in the transcript, held while the messages before the oldest are read: the first turn still in
-// view and how far its top sits from the transcript's top, so the page drawn above, or anything drawn at the end, leaves
-// that turn where it is. `oldest`: the oldest message drawn when the read began; the page has landed once it is another.
-type Held={turn:Element|null,gap:number,oldest?:number};
 // What a first read that failed draws while the page follows a Turn (#1921): nothing read yet.
 const emptyPage={messages:[],nextOffset:0,hasMore:false};
-// Put a transcript at its end, keeping the position this page asked for: the scroll it causes is the page's, not the
-// person's, and its event is not taken for them leaving the end (#1574). One that moves nothing leaves the request an
-// earlier one made pending, whose scroll event has not come yet.
-function toEnd(view:HTMLElement,asked:{current:Asked|null}) {
- const before=view.scrollTop;
- view.scrollTop=view.scrollHeight;
- if(view.scrollTop!==before) asked.current={top:view.scrollTop,client:view.clientHeight};
-}
-function placeIn(view:HTMLElement,oldest?:number):Held {
- const top=view.getBoundingClientRect().top;
- const turn=[...view.querySelectorAll('.turns > li')].find(each=>each.getBoundingClientRect().bottom>top)??null;
- return {turn,gap:turn?turn.getBoundingClientRect().top-top:0,oldest};
-}
 
 // `owner`: the reader is the Company's Owner, who fixes a model the Agent could not reply with (#422, #457). Anyone else
 // reading Lead's empty Conversation is told to ask an Administrator for an Agent, and offered no sentence asking Lead (#1317).
@@ -326,24 +311,15 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // Stop and a typed answer go to the Run the page follows (#878): only its person writes here (`writer`).
  const followed=run.view?.run??run.asking?.card.run??null;
  const waiting=run.asking&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,run.openRow)?run.asking.card:null;
- // Typed /retry and /undo (#1509): /retry runs Regenerate on the person's last message, which the Engine wrote (`row`);
- // one sent here it has not written yet waits for the reply. /undo cut the session, so it is read again, and the messages
- // sent here that it still draws on their own are let go, as a rerun's cut lets them go.
- const lastAsked=[...drawnRecord.messages].reverse().find(message=>message.author==='person');
+ // Typed /retry (typed-retry.ts) and /undo (#1509): /undo cut the session, so it is read again, and the messages sent here
+ // that it still draws on their own are let go, as a rerun's cut lets them go.
+ const typedRetry=useTypedRetry({working:run.working,shown:!!run.view||run.noConnection,replied:drawnRecord.messages.at(-1)?.author==='agent',
+  asked:drawnRecord.messages.findLast(message=>message.author==='person'),rerunning:!!rerunning.rerunning},rerunning.retry);
  const session=useMemo(():Steer|undefined=>writer?{
-  retry:async()=>{
-   // A typed /retry waits for the running Turn, as the Engine refuses one then (docs/engine-probes/conversation-socket.md,
-   // line 21.19): also before its stream is followed, where no Stop is offered yet (#1918).
-   if(run.working) return 'busy';
-   if(!lastAsked) return 'nothing';
-   // One sent here the Engine has not written yet, or a Regenerate still on its way, waits for the reply.
-   if(lastAsked.row===undefined||rerunning.rerunning) return 'busy';
-   await rerunning.retry(lastAsked);
-   return null;
-  },
-   // eslint-disable-next-line react-hooks/memo-dependencies -- the reads the retry and the cut take, listed below
+  retry:typedRetry,
+   // eslint-disable-next-line react-hooks/memo-dependencies -- the read the cut takes, listed below
   undone:()=>{ release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[])); void engine.cut(); },
- }:undefined,[writer,lastAsked,rerunning.retry,rerunning.rerunning,record.messages,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
+ }:undefined,[writer,typedRetry,record.messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const viewShown=!!run.view; const viewBackground=run.view?.background; const retryWaiting=!!run.retry; const waitingParts=waiting?.kind==='question'?waiting.parts?.length??0:0;
  const steer=useMemo(():Steer|undefined=>{
   if(!writer||!followed) return session;
@@ -408,7 +384,13 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // The place and size the page last saw, at every follow, size change and scroll: a size change moves the place itself and
  // its scroll event comes later, so a place the last seen size explains is not the person's (#2380).
  const known=useRef<Seen|null>(null);
- const noted=(view:HTMLElement)=>{ const now={scrollTop:view.scrollTop,scrollHeight:view.scrollHeight,clientHeight:view.clientHeight}; known.current=now; return now; };
+ // The transcript's size is read once for the page's own work, then reused by the observer and scroll event its own
+ // scroll causes in the same frame (#4308); a later change of size reads it again.
+ const measured=useRef<Sizes|null>(null); const measuredTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ const sizesOf=useCallback((view:HTMLElement):Sizes=>measured.current??{scrollHeight:view.scrollHeight,clientHeight:view.clientHeight},[]);
+ const holdSizes=useCallback((sizes:Sizes)=>{ measured.current=sizes; clearTimeout(measuredTimer.current); measuredTimer.current=setTimeout(()=>{ measured.current=null; },0); },[]);
+ useEffect(()=>()=>clearTimeout(measuredTimer.current),[]);
+ const noted=useCallback((view:HTMLElement)=>{ const now={scrollTop:view.scrollTop,...sizesOf(view)}; known.current=now; return now; },[sizesOf]);
  // A card the Run waits on, and its settling, keep a reader at the bottom with it (#878).
  const askingKey=run.asking?`${run.asking.card.id}:${run.asking.settled?'settled':'open'}`:null;
  // The newest page opens on its last message; a page read above the oldest keeps the reader where they are. Until that
@@ -422,22 +404,25 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    if(oldest===held.oldest) return;
    preserve.current=null;
    if(held.turn?.isConnected) view.scrollTop+=held.turn.getBoundingClientRect().top-view.getBoundingClientRect().top-held.gap;
-  } else if(stick.current) toEnd(view,asked);
+  }
+  const sizes={scrollHeight:view.scrollHeight,clientHeight:view.clientHeight}; holdSizes(sizes);
+  if(!held&&stick.current) toEnd(view,asked,sizes);
   noted(view);
- },[shown.messages.length,oldest,engine.page,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey]);
+ },[shown.messages.length,oldest,engine.page,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey,holdSizes,noted]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
  // A last turn stopped or cut off (#1408) whose person's message is not read yet reads on too, however long the turn
  // drew: Try again sends that message.
  const answeredRead=engine.page?.messages.filter(message=>!isAside(message));
  const askedUnread=unanswered(answeredRead?.at(-1))&&answeredRead?.at(-2)?.author!=='person';
- const fill=useRef(()=>{});
+ const fill=useRef<(sizes?:Sizes)=>void>(()=>{});
  useLayoutEffect(()=>{
-  fill.current=()=>{
+  fill.current=(sizes?:Sizes)=>{
    const view=box.current;
    // A failed older read is not retried here: the person can scroll again, and a good refresh clears it.
    if(!view||!engine.page||engine.older||engine.moreFailed||!engine.hasMore) return;
-   if(!engine.page.messages.length||askedUnread||view.scrollHeight<=view.clientHeight+80) void engine.more();
+   const {scrollHeight,clientHeight}=sizes??sizesOf(view);
+   if(!engine.page.messages.length||askedUnread||scrollHeight<=clientHeight+80) void engine.more();
   };
  });
  useLayoutEffect(()=>fill.current(),[engine.page?.nextOffset,engine.hasMore,engine.older,engine.moreFailed]);
@@ -448,10 +433,15 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const placeholder=!engine.page&&engine.mode==='reading';
  useEffect(()=>{
   const view=box.current; if(!view) return;
-  const watch=new ResizeObserver(()=>{ fill.current(); if(!preserve.current&&stick.current) toEnd(view,asked); noted(view); });
+  const watch=new ResizeObserver(()=>{
+   const sizes=sizesOf(view);
+   fill.current(sizes);
+   if(!preserve.current&&stick.current) toEnd(view,asked,sizes);
+   known.current={scrollTop:view.scrollTop,...sizes};
+  });
   watch.observe(view); if(view.firstElementChild) watch.observe(view.firstElementChild);
   return ()=>watch.disconnect();
- },[placeholder]);
+ },[placeholder,sizesOf]);
  const welcome=!shown.messages.length&&agent?.main;
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876), as
  // it does the open Turn's reply its live read has not told yet (#3028).

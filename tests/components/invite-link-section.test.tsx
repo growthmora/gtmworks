@@ -36,7 +36,7 @@ test('the form takes a name, a Role without Administrator and the Agents, and sh
  await screen.getByRole('switch', { name: 'SEO' }).click();
  await expect.element(screen.getByRole('switch', { name: 'SEO' })).toHaveAttribute('aria-checked', 'true');
  await expect.element(screen.getByRole('switch', { name: 'Meta Ads' })).toHaveAttribute('aria-checked', 'false');
- await expect.element(screen.getByText('The main agent is shown to everyone.')).toBeVisible();
+ expect(document.body.textContent).not.toContain('main agent is shown');
  await screen.getByRole('button', { name: 'Make the link' }).click();
  expect(make).toHaveBeenCalledWith('Nour Salah', 'viewer', ['a-3']);
  // The link in full, read-only, and the copy button with the focus on it.

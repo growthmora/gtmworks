@@ -102,7 +102,7 @@ test('a message, a Task, a file or a spoken reply drops nothing kept; a write of
   const keep = () => keepRead(keptKey(base), { data: { a: 1 }, readAt: Date.now() + 1000, engine, profiles: 1, good: true });
   const call = (method, path) => engineCalled({ address: engine }, { listener: 'management', method, path, status: 200 });
   const board = '/api/plugins/kanban', plugin = '/api/plugins/gtmworks';
-  for (const [method, path] of [['POST', `${plugin}/owner-sessions?profile=co-1`], ['DELETE', `${plugin}/owner-sessions?profile=co-1&session_id=s`], ['POST', `${plugin}/session-marks`], ['POST', `${plugin}/turn-stops`],
+  for (const [method, path] of [['POST', `${plugin}/owner-sessions?profile=co-1`], ['DELETE', `${plugin}/owner-sessions?profile=co-1&session_id=s`], ['POST', `${plugin}/session-marks`], ['POST', `${plugin}/session-words`], ['POST', `${plugin}/turn-stops`],
     ['POST', `${plugin}/plan-grants?profile=co-1`], ['POST', `${plugin}/card-edits?profile=default`], ['POST', `${plugin}/prompt-refreshes?profile=default`], ['POST', `${board}/tasks?board=x`], ['PATCH', `${board}/tasks/t_1`],
     ['POST', `${board}/links`], ['DELETE', `${board}/boards/x?delete=true`], ['POST', '/api/files/upload-stream'], ['DELETE', '/api/files'], ['POST', '/api/audio/speak?profile=co-1']]) {
     forgetKept(); keep(); call(method, path);

@@ -15,7 +15,7 @@ The App's connection lives in this process, the gateway, so the look is made her
   and never loopback (scripts/engine-listener-address.py), so the gateway writes the address down as it starts (`ADDRESS`).
 
 What a look saw counts as seen only once the Run it started was answered by its model (`began`), so a Run that could not
-start is told the same again. A look that fails is never "nothing new": its script fails, and Hermes wakes the Agent with
+start is told the same again, and one that started and did not finish has it told once more (look_store.py `base`). A look that fails is never "nothing new": its script fails, and Hermes wakes the Agent with
 the fault. A run a person or an Agent asked for ("Run now"), or an outside event started (#4203), is one with no
 scheduled moment in Hermes's own ledger, and runs whatever the look finds.
 
@@ -151,7 +151,8 @@ class Look:
         try:
             if source is None or source.APP not in self.held():
                 raise Unread("app", "the app is not connected to this Agent any more")
-            rows, total, seen = source.news(self._ask, look, row["seen"])
+            start, again = look_store.base(row, self.engine.ended_as)
+            rows, total, seen = source.news(self._ask, look, start)
         except Exception as error:  # noqa: BLE001 - whatever stopped the look, it is said: it never passes for nothing new
             said = str(getattr(error, "said", None) or "")[:300]
             logger.warning("gtmworks: the look of Routine %s failed: %s %s", job, type(error).__name__, error)
@@ -159,7 +160,7 @@ class Look:
             return {"failed": True, "say": f"The check for something new in {_named(row)} failed{': ' + said if said else ''}."}
         if rows:
             look_store.looked(row, "new", seen, run["id"] if run else None)
-            return {"say": _told(row, rows, total, self.engine.refuses)}
+            return {"say": _told(row, rows, total, self.engine.refuses, again)}
         if asked:
             look_store.looked(row, "asked")
             return {"say": f"Nothing is new in {_named(row)}. This run was asked for outside its schedule, so do the task as it is written."}
@@ -195,7 +196,11 @@ def _named(row: dict) -> str:
     return f"{getattr(source, 'NAME', row['source'])}, {look['name']} ({look['kind']})"
 
 
-def _told(row: dict, rows: list[dict], total: int, refuses) -> str:
+AGAIN = ("The Run before this one did not finish. What it was told is listed again, so check what it did already before you "
+         "do any of it again.\n")
+
+
+def _told(row: dict, rows: list[dict], total: int, refuses, again: bool = False) -> str:
     """What the Run is told. Hermes stops a Run whose prompt reads as orders to an Agent (`refuses`), and a record so named
     would stop this one at every look, so its words are left out and its id stays."""
     source, where = SOURCES[row["source"]], row["look"]["where"]
@@ -206,7 +211,7 @@ def _told(row: dict, rows: list[dict], total: int, refuses) -> str:
     listed = "\n".join(lines).replace("```", "'''")
     end = ("These are all of them, so there is no need to look for what is new again." if total <= len(rows) else
            f"These are the first {len(rows)} of {total}; the rest come with the Routine's next run.")
-    return (f"New in {_named(row)}{only}: {total} created or changed since the last look. One a line, times in UTC:\n"
+    return (f"{AGAIN if again else ''}New in {_named(row)}{only}: {total} created or changed since the last look. One a line, times in UTC:\n"
             f"{listed}\n{end}")
 
 
@@ -234,6 +239,19 @@ class _Engine:
         with self._store():
             return cancellable_execution(job)
 
+    def ended_as(self, run: str) -> str | None:
+        """How a Run of the ledger ended, None for one going or forgotten there."""
+        from cron.executions import get_execution
+        with self._store():
+            found = get_execution(run)
+        return found["status"] if found else None
+
+    def ends(self) -> dict:
+        """The profile's Runs that did not finish, of its last five hundred fires."""
+        from cron.executions import list_executions
+        with self._store():
+            return {run["id"]: run["status"] for run in list_executions(limit=500) if run["status"] in ("failed", "unknown", "cancelled")}
+
     def refuses(self, text: str) -> bool:
         """Whether Hermes would stop a Run told this (cron/scheduler_prompt.py ``_scan_assembled_cron_prompt``)."""
         from tools.cronjob_prompt_scan import _scan_cron_skill_assembled
@@ -258,7 +276,7 @@ class _Engine:
 
 
 def began(ctx) -> None:
-    """The first answer of a Routine's Run: what its look saw is seen from here on."""
+    """The first answer of a Routine's Run: what its look saw is seen, unless the Run does not finish."""
     run = ctx.current_cron_execution()
     if run is None or run.execution_id in _begun:
         return
@@ -313,9 +331,10 @@ def register(ctx) -> None:
     def swept(profile: str, job: str) -> None:
         try:
             with look_of(profile, SECONDS) as look:
+                look_store.keep_ends(look.engine.ends())
                 look.engine.sweep(job)
-        except Exception as error:  # noqa: BLE001 - what is left is taken off after the next look
-            logger.info("gtmworks: a look's empty session was left: %s", type(error).__name__)
+        except Exception as error:  # noqa: BLE001 - what is left is done after the next look
+            logger.info("gtmworks: a look was not tidied after: %s", type(error).__name__)
 
     # Hermes wires a plugin's factories once each by their qualified name, so this one's is its own (app_read.py `serve`).
     def wire_looks(app, adapter) -> None:

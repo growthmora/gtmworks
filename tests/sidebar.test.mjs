@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost } from '../lib/sidebar.mjs';
+import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, dayAhead, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, sinceMoved, standingCounts, standingOf, toggleGroup, waitsOnOwner, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 import { settingsHref } from '../lib/settings-sections.mjs';
@@ -171,8 +171,8 @@ const shape = arranged => arranged.groups.map(group => [group.key, group.items.m
 const viewWith = conversations => sidebarView({ conversations }, { admin: true });
 const arrangeAt = (conversations, extra = {}) => arrangeConversations(viewChats, viewWith(conversations), { now: new Date(2026, 10, 12, 9, 0), ...extra });
 
-test('the default view is last activity, grouped by day, nothing filtered: the list as before (#3426)', () => {
- const arranged = arrangeConversations(viewChats, defaultSidebarView, { now: new Date(2026, 10, 12, 9, 0) });
+test('Group by day, the last activity first and nothing filtered, is the list as it was before a view (#3426)', () => {
+ const arranged = arrangeConversations(viewChats, viewWith({ group: 'day' }), { now: new Date(2026, 10, 12, 9, 0) });
  assert.deepEqual(shape(arranged), [['pinned', ['pin-new', 'pin-old']], ['today', ['brief']], ['yesterday', ['audit']], ['thisMonth', ['copy']]]);
  assert.equal(arranged.hidden, 0);
  assert.deepEqual(shape(arranged), groupRecents(viewChats, new Date(2026, 10, 12, 9, 0)).map(group => [group.day, group.items.map(item => item.id)]));
@@ -247,7 +247,7 @@ test('People keeps Me by default, Everyone or chosen people, and Group by Person
   { id: 'mona-other', title: 'Zeta', agent: 'ads', owner: 'mona', at: at(12, 6) },
  ];
  const people = [{ id: 'omar', name: 'Omar' }, { id: 'mona', name: 'Mona' }];
- const arrange = (conversations, extra = {}) => arrangeConversations(chats, viewWith(conversations), { now: new Date(2026, 10, 12, 9, 0), people, person: 'omar', ...extra });
+ const arrange = (conversations, extra = {}) => arrangeConversations(chats, viewWith({ group: 'day', ...conversations }), { now: new Date(2026, 10, 12, 9, 0), people, person: 'omar', ...extra });
  assert.deepEqual(shape(arrange({})), [['pinned', ['omar-pin']], ['today', ['omar-brief']]], 'Me keeps the reader\'s own');
  assert.equal(arrange({}).hidden, 2);
  assert.deepEqual(shape(arrange({ everyone: true })), [['pinned', ['omar-pin']], ['today', ['omar-brief', 'mona-copy', 'mona-other']]], 'Everyone keeps every person\'s, Pinned on top');
@@ -259,35 +259,86 @@ test('People keeps Me by default, Everyone or chosen people, and Group by Person
  assert.equal(grouped.groups[0].key, 'pinned', 'Pinned stays first');
 });
 
-test('Group by status puts Waiting on you, Working, Unread, then Everything else under Pinned, and keeps the sort and filters (#3905)', () => {
+// #4434: the list opens on who waits. The order and what each group holds are the approved drawing's.
+test('Group by status puts Waiting on you above Pinned, then Finished, Working, Recent and Older, and keeps the sort and filters (#3905, #4434)', () => {
  const at = (day, hour) => new Date(2026, 10, day, hour).toISOString();
  const chats = [
-  { id: 'wait', title: 'Beta wait', agent: 'lead', owner: 'me', at: at(12, 8), status: 'waiting', unread: true },
-  { id: 'work', title: 'Work', agent: 'ads', owner: 'mona', at: at(12, 7), status: 'running', unread: true },
-  { id: 'unread', title: 'Unread', agent: 'ads', owner: 'me', at: at(12, 6), unread: true },
-  { id: 'idle-new', title: 'Zeta idle', agent: 'lead', owner: 'me', at: at(12, 5), status: 'idle' },
-  { id: 'idle-old', title: 'Alpha idle', agent: 'ads', owner: 'mona', at: at(11, 5), status: 'idle' },
-  { id: 'pin', title: 'Pinned', agent: 'lead', owner: 'me', at: at(1, 5), pinned: true, status: 'waiting' },
+  { id: 'stopped', title: 'Beta wait', agent: 'lead', owner: 'me', at: at(12, 8), status: 'waiting', unread: true },
+  { id: 'asked', title: 'Asked', agent: 'ads', owner: 'me', at: at(3, 8), status: 'idle', asks: true },
+  { id: 'asked-goes-on', title: 'Goes on', agent: 'ads', owner: 'me', at: at(12, 7), status: 'running', asks: true, unread: true },
+  { id: 'done', title: 'Done', agent: 'ads', owner: 'me', at: at(12, 6), unread: true },
+  { id: 'new', title: 'Zeta idle', agent: 'lead', owner: 'me', at: at(12, 5), status: 'idle' },
+  { id: 'week', title: 'Alpha idle', agent: 'lead', owner: 'me', at: at(5, 10), status: 'idle' },
+  { id: 'old', title: 'Old idle', agent: 'ads', owner: 'me', at: at(5, 8), status: 'idle' },
+  { id: 'pin', title: 'Pinned', agent: 'lead', owner: 'me', at: at(1, 5), pinned: true },
+  { id: 'pin-asks', title: 'Pinned asks', agent: 'lead', owner: 'me', at: at(1, 6), pinned: true, asks: true },
+  { id: 'later', title: 'Later', agent: 'lead', owner: 'me', at: at(12, 8), asks: true, snoozedUntil: at(13, 9) },
+  { id: 'mona-asks', title: 'Hers', agent: 'ads', owner: 'mona', at: at(12, 4), asks: true },
+  { id: 'mona-works', title: 'Hers too', agent: 'ads', owner: 'mona', at: at(2, 4), status: 'running' },
  ];
  const arrange = (conversations, extra = {}) => arrangeConversations(chats, viewWith({ group: 'status', ...conversations }), {
   now: new Date(2026, 10, 12, 9, 0), agents: [{ id: 'lead', name: 'Lead' }, { id: 'ads', name: 'Ads' }], people: [{ id: 'me', name: 'Me' }, { id: 'mona', name: 'Mona' }], person: 'me', ...extra,
  });
- assert.deepEqual(shape(arrange({})), [['pinned', ['pin']], ['waiting', ['wait']], ['unread', ['unread']], ['other', ['idle-new']]], 'Me keeps the reader\'s own, Pinned on top');
+ const mine = [['waiting', ['stopped', 'asked', 'pin-asks']], ['pinned', ['pin']], ['finished', ['done']], ['working', ['asked-goes-on']], ['recent', ['new', 'week']], ['older', ['old']]];
+ assert.deepEqual(shape(arrange({})), mine, 'a pinned one that waits is under Waiting on you; the 7 days are counted by the hour');
+ assert.deepEqual(arrange({}).snoozed.map(chat => chat.id), ['later'], 'a snoozed one waits for its time');
+ assert.equal(standingOf(chats.find(chat => chat.id === 'later'), 'me'), '');
  assert.equal(arrange({}).hidden, 2);
- assert.deepEqual(shape(arrange({ everyone: true })), [['pinned', ['pin']], ['waiting', ['wait']], ['working', ['work']], ['unread', ['unread']], ['other', ['idle-new', 'idle-old']]], 'Waiting, Working, Unread, then the rest');
- assert.deepEqual(shape(arrange({ everyone: true, sort: 'name' })), [['pinned', ['pin']], ['waiting', ['wait']], ['working', ['work']], ['unread', ['unread']], ['other', ['idle-old', 'idle-new']]], 'each group keeps the Sort');
- const unread = arrange({ everyone: true, unread: true });
- assert.deepEqual(shape(unread), [['waiting', ['wait']], ['working', ['work']], ['unread', ['unread']]], 'Unread only keeps the unread ones, a waiting or working Turn before Unread');
- assert.equal(unread.hidden, 3);
- assert.deepEqual(shape(arrange({ everyone: true, agents: ['lead'] })), [['pinned', ['pin']], ['waiting', ['wait']], ['other', ['idle-new']]], 'an Agent filter narrows every status group');
- assert.deepEqual(shape(arrange({ people: ['mona'] })), [['working', ['work']], ['other', ['idle-old']]], 'a People filter narrows every status group');
- assert.equal(sidebarView({ conversations: { group: 'status' } }).conversations.group, 'status', 'a stored view keeps Group by status');
+ assert.deepEqual(shape(arrange({ everyone: true })), [...mine.slice(0, 4), ['recent', ['new', 'mona-asks', 'week']], ['older', ['old', 'mona-works']]], 'another person\'s asks nothing of the reader');
+ assert.deepEqual(shape(arrange({ sort: 'name' })).slice(0, 1), [['waiting', ['asked', 'stopped', 'pin-asks']]], 'each group keeps the Sort');
+ assert.deepEqual(shape(arrange({ unread: true })), [['waiting', ['stopped']], ['finished', ['done']], ['working', ['asked-goes-on']]]);
+ assert.deepEqual(shape(arrange({ agents: ['lead'] })), [['waiting', ['stopped', 'pin-asks']], ['pinned', ['pin']], ['recent', ['new', 'week']]]);
+ assert.equal(arrange({ group: 'day' }).groups[0].key, 'pinned', 'every other grouping keeps Pinned on top');
+ assert.deepEqual(standingCounts(chats, 'me'), { waiting: 3, finished: 1 }, 'the phone\'s button counts the reader\'s own, none snoozed');
+ assert.deepEqual(['mona-asks', 'mona-works', 'asked'].map(id => waitsOnOwner(chats.find(chat => chat.id === id), 'me')), [true, false, false]);
 });
 
-test('Rows is one line by default and two when stored, and an unknown choice is one line (#3906)', () => {
- assert.equal(defaultSidebarView.conversations.rows, 'one');
- assert.equal(sidebarView({ conversations: { rows: 'two' } }).conversations.rows, 'two', 'a stored view keeps Two lines');
- assert.equal(sidebarView({ conversations: { rows: 'three' } }).conversations.rows, 'one', 'an unknown Rows choice is One line');
+test('the list opens by status on two lines, with Older and Snoozed folded, and a fold is kept by its grouping (#4434)', () => {
+ const { group, rows, sort, then } = defaultSidebarView.conversations;
+ assert.deepEqual([group, rows, sort, then], ['status', 'two', 'activity', 'none']);
+ const folded = view => ['waiting', 'recent', 'older', 'snoozed'].filter(key => groupFolded(view, key));
+ assert.deepEqual(folded(defaultSidebarView), ['older', 'snoozed']);
+ const opened = sidebarView(toggleGroup(toggleGroup(defaultSidebarView, 'older'), 'waiting'));
+ assert.deepEqual(folded(opened), ['waiting', 'snoozed'], 'kept through a save and a read');
+ assert.deepEqual(folded(toggleGroup(toggleGroup(opened, 'older'), 'waiting')), ['older', 'snoozed'], 'and back');
+ const byDay = { ...opened, conversations: { ...opened.conversations, group: 'day' } };
+ assert.deepEqual(['older', 'snoozed'].filter(key => groupFolded(byDay, key)), ['snoozed'], 'Older by day starts open');
+ assert.equal(groupFolded(sidebarView({ conversations: { group: 'agent', then: 'day', folded: ['agent:lead>today'] } }), 'today', 'agent:lead'), true, 'an inner fold kept before stays');
+ const inner = sidebarView({ conversations: { group: 'agent', then: 'status' } });
+ assert.deepEqual([groupFolded(inner, 'older', 'agent:lead'), groupFolded(inner, 'recent', 'agent:lead'), groupFolded(toggleGroup(inner, 'older', 'agent:lead'), 'older', 'agent:lead'), groupFolded(toggleGroup(inner, 'older', 'agent:lead'), 'older', 'agent:ads')], [true, false, false, true], 'Older under another group starts folded too, each on its own');
+ assert.deepEqual([isQuiet(defaultSidebarView, 'recent'), isQuiet(defaultSidebarView, 'finished'), isQuiet(byDay, 'older')], [true, false, false]);
+});
+
+test('a row says how long ago it moved, and a snoozed one when it is back (#4434)', () => {
+ const now = new Date(2026, 11, 23, 11, 20);
+ const ago = minutes => sinceMoved(new Date(now.getTime() - minutes * 60000).toISOString(), now);
+ assert.deepEqual([ago(-1), ago(0), ago(12), ago(59), ago(60), ago(60 * 23), ago(60 * 24), ago(60 * 24 * 9)],
+  [['sbRowNow'], ['sbRowNow'], ['sbRowMinutes', 12], ['sbRowMinutes', 59], ['sbRowHours', 1], ['sbRowHours', 23], ['sbRowDays', 1], ['sbRowDays', 9]]);
+ const ahead = (day, hour) => dayAhead(new Date(2026, 11, day, hour).toISOString(), now);
+ assert.deepEqual([ahead(23, 14), ahead(24, 9), ahead(28, 9), ahead(30, 9)], ['today', 'tomorrow', 'week', 'later']);
+});
+
+test('while the places are held a row stays where it was, says what is new, and only what the person moved moves (#4434)', () => {
+ const chat = (id, extra = {}) => ({ id, at: '2026-11-12T08:00:00Z', ...extra });
+ const was = [{ key: 'working', items: [chat('a'), chat('b')] }, { key: 'recent', items: [chat('c'), chat('d')] }];
+ const places = placesOf(was);
+ const now = [{ key: 'waiting', items: [chat('b', { asks: true })] }, { key: 'finished', items: [chat('a', { unread: true })] }, { key: 'recent', items: [chat('new'), chat('d')] }];
+ const drawn = drawPlaces(places, now);
+ assert.deepEqual(shape({ groups: drawn }), [['working', ['a', 'b']], ['recent', ['d']]], 'one that left the list goes; a new one waits');
+ assert.equal(drawn[0].items[1].asks, true, 'what the row says is as it is now');
+ assert.equal(isPlaced(places, 'new'), false);
+ const moved = [{ key: 'pinned', items: [chat('d')] }, { key: 'recent', items: [chat('c'), chat('new')] }, { key: 'working', items: [chat('a'), chat('b')] }];
+ assert.deepEqual(shape({ groups: drawPlaces(movePlaces(places, moved, ['d']), moved) }), [['pinned', ['d']], ['working', ['a', 'b']], ['recent', ['c']]]);
+ assert.deepEqual(shape({ groups: drawPlaces(movePlaces(places, moved, ['new']), moved) }), [['working', ['a', 'b']], ['recent', ['c', 'new', 'd']]], 'after the row it follows');
+ const inner = groups => [{ key: 'agent:x', items: [], groups }];
+ const nested = placesOf(inner([{ key: 'today', items: [chat('a')] }, { key: 'older', items: [chat('b')] }]));
+ const next = inner([{ key: 'today', items: [chat('b'), chat('a')] }]);
+ assert.deepEqual(drawPlaces(movePlaces(nested, next, ['b']), next)[0].groups.map(one => [one.key, one.items.map(item => item.id)]), [['today', ['b', 'a']]]);
+});
+
+test('Rows is two lines by default and one when stored, and an unknown choice is two lines (#3906, #4434)', () => {
+ assert.equal(sidebarView({ conversations: { rows: 'one' } }).conversations.rows, 'one', 'a stored view keeps One line');
+ assert.equal(sidebarView({ conversations: { rows: 'three' } }).conversations.rows, 'two', 'an unknown Rows choice is Two lines');
 });
 
 test('the sidebar keeps a waiting or working Conversation besides the twenty newest (#3905)', () => {
@@ -308,12 +359,12 @@ test('a stored People or Person choice is dropped when read by someone who is no
   { id: 'own', owner: 'omar', at: at(12, 8) },
   { id: 'mona', owner: 'mona', at: at(12, 9), unread: true },
  ];
- const stored = { conversations: { sort: 'name', group: 'person', everyone: true, people: ['mona'], unread: false, agents: [] } };
+ const stored = { conversations: { sort: 'name', group: 'person', everyone: true, people: ['mona'], unread: false, agents: [], rows: 'one' } };
  assert.deepEqual(sidebarView(stored, { admin: true }).conversations, { sort: 'name', group: 'person', then: 'none', rows: 'one', unread: false, agents: [], everyone: true, people: ['mona'], labels: [], folded: [] });
  const read = sidebarView(stored, { admin: false });
- assert.deepEqual(read.conversations, { sort: 'name', group: 'day', then: 'none', rows: 'one', unread: false, agents: [], everyone: false, people: [], labels: [], folded: [] });
+ assert.deepEqual(read.conversations, { sort: 'name', group: 'status', then: 'none', rows: 'one', unread: false, agents: [], everyone: false, people: [], labels: [], folded: [] });
  const arranged = arrangeConversations(chats, read, { now: new Date(2026, 10, 12, 9, 0), person: 'omar' });
- assert.deepEqual(shape(arranged), [['today', ['own']]], 'the non-Administrator keeps their own list only');
+ assert.deepEqual(shape(arranged), [['recent', ['own']]], 'the non-Administrator keeps their own list only');
  assert.equal(arranged.hidden, 1);
 });
 
@@ -335,7 +386,7 @@ test('A snoozed Conversation is hidden until its time, comes back at that time m
  const before = settleSnooze({ at: at(8), readAt, snoozedAt, snoozedUntil, archived: false }, new Date(2026, 11, 16, 10, 0));
  assert.deepEqual([before.snoozed, before.unread], [true, false], 'hidden and not unread before the time');
  const hidden = arrangeConversations([{ id: 'snoozed', at: before.at, snoozedUntil: before.snoozedUntil }, { id: 'other', at: at(9, 30) }], defaultSidebarView, { now: new Date(2026, 11, 16, 10, 0) });
- assert.deepEqual(hidden.groups.map(group => [group.key, group.items.map(chat => chat.id)]), [['today', ['other']]], 'it leaves the panel\'s groups');
+ assert.deepEqual(hidden.groups.map(group => [group.key, group.items.map(chat => chat.id)]), [['recent', ['other']]], 'it leaves the panel\'s groups');
  assert.deepEqual(hidden.snoozed.map(chat => chat.id), ['snoozed'], 'and sits in the Snoozed fold');
  assert.ok(sidebarChats(Array.from({ length: 25 }, (_, n) => ({ id: `c${n}`, at: new Date(Date.UTC(2026, 11, 4, 0, 60 - n)).toISOString(), archived: false, pinned: false, unread: false })).concat([{ id: 'snoozed', at: at(8), archived: false, pinned: false, unread: false, snoozedUntil }])).some(chat => chat.id === 'snoozed'), 'an older snoozed one stays in the fold beyond the twenty');
  const after = settleSnooze({ at: at(8), readAt, snoozedAt, snoozedUntil, archived: false }, new Date(2026, 11, 16, 12, 30));
@@ -400,7 +451,7 @@ test('Then by groups each outer group again under a second group, across the pai
   { id: 'ads-today', title: 'Ads today', at: at(16, 7), agent: 'ads', owner: 'mona', status: 'running', labels: [labels[1]] },
   { id: 'ads-old', title: 'Ads older', at: at(10, 8), agent: 'ads', owner: 'mona', status: 'idle', labels: [] },
  ];
- const pinned = { id: 'pin', title: 'Pinned', at: at(8, 8), agent: 'lead', owner: 'me', pinned: true, status: 'waiting', labels: [labels[0]] };
+ const pinned = { id: 'pin', title: 'Pinned', at: at(8, 8), agent: 'lead', owner: 'me', pinned: true, labels: [labels[0]] };
  const chats = [pinned, ...unpinned];
  const projectOf = id => id === 'lead-today' || id === 'ads-today' ? projects[0] : null;
  const view = conversations => sidebarView({ conversations: { everyone: true, ...conversations } }, { admin: true });
@@ -411,8 +462,10 @@ test('Then by groups each outer group again under a second group, across the pai
  for (const first of ['day', 'status', 'label', 'agent', 'person', 'project']) for (const second of ['day', 'status', 'label', 'agent', 'person', 'project']) {
   if (first === second) continue;
   const label = `${first} then ${second}`;
-  const arranged = arrange({ group: first, then: second });
-  assert.equal(arranged.groups[0].key, 'pinned', `${label}: Pinned is first`);
+  const whole = arrange({ group: first, then: second });
+  // By status, what waits is above Pinned (#4434); the pinned one here does not wait.
+  const arranged = { ...whole, groups: [...whole.groups].sort((a, b) => Number(b.key === 'pinned') - Number(a.key === 'pinned')) };
+  assert.equal(whole.groups[first === 'status' ? 1 : 0].key, 'pinned', `${label}: Pinned's place`);
   assert.deepEqual(arranged.groups[0].items.map(chat => chat.id), ['pin'], `${label}: Pinned holds the pinned one`);
   assert.equal(arranged.groups[0].groups, undefined, `${label}: Pinned is not split again`);
   assert.ok(arranged.groups.length > 1, `${label}: the outer groups are drawn`);
@@ -458,8 +511,8 @@ test('a stored view keeps Then by and the folded inner groups, while Then by mat
  assert.equal(sidebarView({ conversations: { group: 'status', then: 'person' } }, { admin: true }).conversations.then, 'person', 'an Administrator keeps Then by Person');
  const read = sidebarView({ conversations: { group: 'status', then: 'person' } });
  assert.equal(read.conversations.then, 'none', 'a non-Administrator is read Then by Person dropped');
- const demoted = sidebarView({ conversations: { group: 'person', then: 'day' } });
- assert.deepEqual([demoted.conversations.group, demoted.conversations.then], ['day', 'none'], 'a demoted Group by Person drops Then by day with it');
+ const demoted = sidebarView({ conversations: { group: 'person', then: 'status' } });
+ assert.deepEqual([demoted.conversations.group, demoted.conversations.then], ['status', 'none'], 'a demoted Group by Person falls back to by status, and drops Then by status with it');
 });
 
 test('Projects sort by their newest Conversation, by name, or by the person\'s own order, and filter by Agent (#3426)', () => {
@@ -493,7 +546,7 @@ test('a stored view is read whole: an unknown or wrong choice is the default\'s,
  const read = sidebarView({ conversations: { sort: 'name', group: 'agent', unread: true, agents: ['lead', 'lead', 3, ''], everyone: true, people: ['mona', 'mona', 3, ''] },
   projects: { sort: 'manual', order: ['ads p1'], agents: ['ads'] },
   sections: { order: ['more', 'conversations', 'bogus', 'more'], hidden: ['addons', 'bogus'], folded: ['agents', 'addons'] } }, { admin: true });
- assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', then: 'none', rows: 'one', unread: true, agents: ['lead'], everyone: true, people: ['mona'], labels: [], folded: [] });
+ assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', then: 'none', rows: 'two', unread: true, agents: ['lead'], everyone: true, people: ['mona'], labels: [], folded: [] });
  assert.deepEqual(read.projects, { sort: 'manual', agents: ['ads'], order: ['ads p1'] });
  assert.deepEqual(read.sections.order, ['addons', 'agents', 'projects', 'more', 'conversations'], 'a missing section where the default has it');
  assert.deepEqual(read.sections.hidden, ['addons']);
@@ -574,7 +627,7 @@ test('a saved view drops Administrator-only person choices for anyone else, and 
  ] };
  const admin = sidebarView(stored, { admin: true });
  assert.deepEqual(admin.saved.map(one => one.id), ['v1', 'v3']);
- assert.deepEqual(admin.saved[0].conversations, { sort: 'name', group: 'person', then: 'day', rows: 'one', unread: false, agents: [], everyone: true, people: ['mona'], labels: [] });
+ assert.deepEqual(admin.saved[0].conversations, { sort: 'name', group: 'person', then: 'day', rows: 'two', unread: false, agents: [], everyone: true, people: ['mona'], labels: [] });
  const member = sidebarView(stored, { admin: false });
- assert.deepEqual(member.saved[0].conversations, { sort: 'name', group: 'day', then: 'none', rows: 'one', unread: false, agents: [], everyone: false, people: [], labels: [] }, 'a demoted Administrator\'s saved People view reads as the default arrangement');
+ assert.deepEqual(member.saved[0].conversations, { sort: 'name', group: 'status', then: 'day', rows: 'two', unread: false, agents: [], everyone: false, people: [], labels: [] }, 'a demoted Administrator\'s saved People view reads as the default arrangement');
 });

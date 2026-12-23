@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
-import { ComposerPlaceProvider } from '@/app/conversation-composer';
+import { ComposerPlaceProvider } from '@/app/composer-place';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';

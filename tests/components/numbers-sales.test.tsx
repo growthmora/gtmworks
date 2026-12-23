@@ -1,7 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
-import { AppFigures } from '@/app/c/[slug]/numbers/figures';
+import { AppNumbers } from '@/app/c/[slug]/numbers/tiles';
+import { browserZone } from '@/lib/time-zone.mjs';
+import { isFigure, numbersTiles } from '@/lib/numbers-tiles.mjs';
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
 import type { SalesRead } from '@/lib/engine/sales.mjs';
 import '@/app/globals.css';
@@ -35,7 +37,7 @@ const stub = (spends: unknown[], sales: unknown[], saves: unknown[] = []) => {
  });
  return asked;
 };
-const figures = (owner = true) => <div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner"><AppFigures company="c1" period="7" owner={owner}/></div></div></main></div>;
+const figures = (owner = true) => <div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner"><AppNumbers company="c1" period="7" owner={owner} tiles={numbersTiles.filter(isFigure)}/></div></div></main></div>;
 const tile = (name: string) => document.querySelector(`.kpi[data-figure="${name}"]`)!;
 const value = (name: string) => tile(name).querySelector('.kpi__final')?.parentElement?.textContent?.replace(tile(name).querySelector('.kpi__count')!.textContent!, '') ?? tile(name).querySelector('.kpi__val')!.textContent;
 const names = ['spend', 'leads', 'sales', 'costPerSale', 'revenue', 'costPerLead'];
@@ -167,7 +169,7 @@ for (const width of [390, 1440]) test(`an Administrator sets the rule, reads why
  await expect.element(dialog.getByText('Saved. In the last 30 days this counts:')).toBeVisible();
  expect([...document.querySelectorAll('.rule-count dd')].map(node => node.textContent)).toEqual(['57', 'Could not be read']);
  await expect.element(dialog.getByRole('button', { name: 'Done' })).toHaveFocus();
- expect(asked.filter(([, body]) => body).at(-1)).toEqual(['/api/numbers/sales', { company: 'c1', sales: own.sales, leads: null }]);
+ expect(asked.filter(([, body]) => body).at(-1)).toEqual(['/api/numbers/sales', { company: 'c1', sales: own.sales, leads: null, was: { sales: null, leads: null }, tz: browserZone() }]);
  // The figures are read again by the new rule, behind the dialog.
  await expect.poll(() => tile('sales').querySelector('.kpi__final')?.textContent).toBe('12');
  await dialog.getByRole('button', { name: 'Done' }).click();
@@ -187,4 +189,27 @@ test('a rule that is no filter shows what one looks like, and an Odoo that was n
  await screen.getByRole('button', { name: 'Save' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Odoo could not be read, so nothing was saved. Try again.');
  await expect.element(screen.getByRole('textbox', { name: 'Filter' })).toHaveValue('type is lead');
+});
+
+// #4355
+test('a rule another Administrator changed meanwhile is shown, not written over, and Save again puts this one in its place', async () => {
+ const theirs = { sales: { filter: '[["state", "=", "done"]]', date: 'date_order' }, leads: null };
+ const asked = stub([spent(['EGP', '1000'])], [sold()], [{ state: 'changed', rule: theirs }, { state: 'saved', days: 30, sales: 57, leads: 9 }, { state: 'saved', days: 30, sales: 57, leads: 9 }]);
+ const screen = await render(figures());
+ await screen.getByRole('button', { name: 'What counts as a sale' }).click();
+ const dialog = screen.getByRole('dialog', { name: 'What counts' });
+ await dialog.getByRole('radio', { name: 'Orders that match an Odoo filter' }).click();
+ await dialog.getByRole('textbox', { name: 'Filter' }).fill(own.sales.filter);
+ const save = dialog.getByRole('button', { name: 'Save' });
+ await save.click();
+ await expect.element(dialog.getByRole('alert')).toBeVisible();
+ expect([...document.querySelectorAll('dialog [role=alert] p')].map(node => node.textContent)).toEqual(['Another person changed the rule since you opened it. Save again to put yours in its place. The rule now:',
+  'Sales: [["state", "=", "done"]] · date_order', 'Leads: Every lead, on the day it came in']);
+ await expect.element(dialog.getByRole('textbox', { name: 'Filter' })).toHaveValue(own.sales.filter);
+ await save.click();
+ await expect.element(dialog.getByText('Saved. In the last 30 days this counts:')).toBeVisible();
+ await dialog.getByRole('button', { name: 'Change' }).click(); await save.click();
+ await expect.element(dialog.getByText('Saved. In the last 30 days this counts:')).toBeVisible();
+ const mine = { sales: { filter: own.sales.filter, date: 'date_order' }, leads: null };
+ expect(asked.filter(([, body]) => body).map(([, body]) => (body as { was: unknown }).was)).toEqual([{ sales: null, leads: null }, theirs, mine]);
 });

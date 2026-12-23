@@ -7,14 +7,16 @@ import { passwordProblem } from '@/lib/password.mjs';
 import { supabase } from '@/lib/supabase';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
+import { holdFirstZone } from '@/lib/first-zone.mjs';
 import { cappedForm } from '@/lib/request-body.mjs';
+import { linkRefusal } from '@/app/join/link-refusal';
 
 // Sending a first-Owner link (#383, ADR 0019) makes the Company waiting behind it on that link's Engine record, with the
 // person sending the form as its Owner, and signs them in. The link is spent by this request, never by opening the page;
 // a check answers which Company waits and creates nothing. Only the link's hash is ever held here, so no log or address
 // receives its secret. An email that already has an account is refused, pointing to naming that Person in the command.
 const secretShape=/^[a-f0-9]{64}$/;
-const refused=()=>new NextResponse(i18n().t('firstOwnerNeedsLink'),{status:410,headers:{'content-type':'text/plain; charset=utf-8'}});
+const refused=()=>linkRefusal(i18n().t('firstOwnerNeedsLink'),'/first-owner');
 
 export async function POST(request:NextRequest) {
  // The form is read only up to its limit (#778): a larger body is refused before it is read.
@@ -65,6 +67,7 @@ export async function POST(request:NextRequest) {
   if(failure?.code==='55000' || /ownerLinkUsed/.test(failure?.message ?? '')) return refused();
   return NextResponse.redirect(again('1'),303);
  }
+ await holdFirstZone(admin,{slug,zone:form.get('timezone')});
  // The Owner is signed in with the password just chosen, so no email step is needed. Should that fail, the Company is
  // made and the sign-in page opens on its home.
  const next=`/c/${slug}/chats`, db=await supabase();

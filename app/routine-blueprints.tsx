@@ -11,8 +11,9 @@ import Link from '@/lib/link';
 import { sayHref } from '@/lib/said-command.mjs';
 import type { AgentRoutines } from '@/lib/agent-routines.mjs';
 import type { Routine, RoutineBlueprint, RoutineBlueprintField } from '@/lib/engine.mjs';
+import { browserZone } from '@/lib/time-zone.mjs';
 import { toast } from './toast';
-import { browserZone, warnUnlogged } from './settings-routines';
+import { warnUnlogged } from './settings-routines';
 import { useSettingsRedraw } from './settings-redraw';
 import { whileSaving } from './while-saving';
 
@@ -98,7 +99,7 @@ export function BlueprintPicker({t,company,agents,agent,onClose,onAdded}:{t:T,co
   {chosen&&delivers&&<div className="rt-field"><label className="rt-skill"><input type="checkbox" checked={toChat} onChange={event=>setToChat(event.target.checked)}/>
    <span className="rt-skill__text"><bdi>{t('routineAddToTeamChat',chatName)}</bdi></span></label></div>}
   {failed&&<span className="set-err" role="alert">{failed.reason?<>{t(failed.key)} <bdi>{failed.reason}</bdi></>:t(failed.key)}</span>}
-  {slug&&<p className="set-hint rt-suggest">{t('routineSuggestionsHint')} <Link className="link-btn" href={sayHref(`/c/${slug}/chat/${who}`,'suggestions')}>{t('routineSuggestions')}</Link></p>}
+  {slug&&<p className="rt-suggest"><Link className="link-btn" href={sayHref(`/c/${slug}/chat/${who}`,'suggestions')}>{t('routineSuggestions')}</Link></p>}
   <div className="panel-form__row panel-form__row--end">
    <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) onClose(); }}>{t('routineCancel')}</button>
    <button type="submit" className="btn btn--primary btn--sm" {...whileSaving(pending)} disabled={!chosen||undefined}>{t('routineBlueprintAdd')}</button></div>

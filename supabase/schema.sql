@@ -1362,7 +1362,7 @@ declare me uuid := auth.uid(); note public.screen_notes; said text := btrim(coal
 begin
  if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
  select * into note from public.screen_notes where id = n for update;
- if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if not found or note.person_id <> me or not public.is_member(note.company_id) then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
  if note.state <> 'needs_answer' then raise exception 'screenNoteNotWaiting' using errcode = '42501'; end if;
  if said = '' then raise exception 'screenNoteWordsRequired' using errcode = '22023'; end if;
  if char_length(said) > 5000 then raise exception 'screenNoteTooLong' using errcode = '22023'; end if;
@@ -2985,6 +2985,27 @@ end $$;
 ALTER FUNCTION public.check_memory_reset(c uuid, agent uuid) OWNER TO postgres;
 
 --
+-- Name: check_outside_assistant(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.check_outside_assistant() RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'client_id', '') = '' then return; end if;
+ -- When the token's own session began, the first thing /mcp asks: an update applies this before its new server starts, and
+ -- the earlier one, which sends no key, then answers its assistants "try again" and never "sign in again".
+ if current_setting('request.path', true) = '/rpc/outside_assistant_started' then return; end if;
+ if (nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-gtmworks-assistant-door')
+  is distinct from (select key from public.outside_assistant_door) then
+  raise exception 'outsideAssistantDoor' using errcode = '42501';
+ end if;
+end $$;
+
+ALTER FUNCTION public.check_outside_assistant() OWNER TO postgres;
+
+--
 -- Name: check_permission_revoke(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -2998,6 +3019,30 @@ begin
 end $$;
 
 ALTER FUNCTION public.check_permission_revoke(c uuid, agent uuid) OWNER TO postgres;
+
+--
+-- Name: check_request(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.check_request() RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare claims jsonb := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
+begin
+ perform public.check_outside_assistant();
+ -- Whether the session has ended is what these two are asked, and each answers it: no one.
+ if current_setting('request.path', true) in ('/rpc/session_person', '/rpc/outside_assistant_started') then return; end if;
+ -- The server's own key and a request with no sign-in name no session.
+ if coalesce(claims ->> 'session_id', '') = '' then return; end if;
+ if not exists(select 1 from auth.sessions s where s.id = (claims ->> 'session_id')::uuid and s.user_id = (claims ->> 'sub')::uuid
+  and (s.not_after is null or s.not_after > now())) then
+  -- PostgREST answers this code as 401.
+  raise exception 'sessionEnded' using errcode = 'PT401';
+ end if;
+end $$;
+
+ALTER FUNCTION public.check_request() OWNER TO postgres;
 
 --
 -- Name: check_routine_change(uuid, uuid, text, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
@@ -3262,8 +3307,8 @@ begin
  if link.cancelled_at is not null then raise exception 'inviteLinkCancelled' using errcode='55000'; end if;
  if link.ends_at<=now() then raise exception 'inviteLinkEnded' using errcode='55000'; end if;
  if person is null then raise exception 'invalidPerson' using errcode='22023'; end if;
- -- A link made for one former Member never joins another Person.
- if link.person_id is not null and link.person_id<>person then raise exception 'inviteLinkOtherPerson' using errcode='55000'; end if;
+ -- The link joins whoever holds it (ADR 0019). One whose name is a former Member's names them (person_id), which lets that
+ -- Person alone recover their own account through it (invite_link_recoverable_account); it bars nobody else.
  -- The person's lock (#3127), read under it: a Delete account of theirs waits for this seat or Guest standing, or this
  -- reads its ban.
  select u.banned_until into banned from auth.users u where u.id=person for share;
@@ -3883,9 +3928,11 @@ CREATE FUNCTION public.company_key_profiles(c uuid) RETURNS TABLE(profile text, 
   select s.profile,'space' as kind,null::uuid as agent,null::text as name,0 as rank from public.company_shared_spaces s where s.company_id=c
   union all
   select p.profile,'company',k.id,k.name,1 from public.company_profiles p
-   left join public.hermes_agents k on k.company_id=c and k.id=public.company_profile_keeper(c) where p.company_id=c
+   left join public.hermes_agents k on k.company_id=c and k.id=public.company_profile_keeper(c) and public.can_see_agent(c,k.id)
+    where p.company_id=c
   union all
-  select o.profile,'agent',a.id,a.name,2 from public.hermes_agents a cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
+  select o.profile,'agent',case when s.seen then a.id end,case when s.seen then a.name end,2 from public.hermes_agents a cross join lateral (select public.can_see_agent(c,a.id) as seen) s
+   cross join lateral (select public.agent_own_profile(c,a.id) as profile) o
    where a.company_id=c and o.profile is not null
  ) x
  where public.is_member(c) and exists(select 1 from public.company_profiles p where p.company_id=c)
@@ -5196,6 +5243,34 @@ CREATE FUNCTION public.end_handovers_stopped(ids bigint[]) RETURNS TABLE(handove
 $$;
 
 ALTER FUNCTION public.end_handovers_stopped(ids bigint[]) OWNER TO postgres;
+
+--
+-- Name: end_links_with_maker(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.end_links_with_maker() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare ended public.company_links;
+begin
+ -- Asked here and not on the trigger, which would tie it to the column and bar a later change of its type.
+ if new.role is not distinct from old.role and new.removed_at is not distinct from old.removed_at then return null; end if;
+ for ended in update public.company_links l set cancelled_at = now()
+  where l.company_id = new.company_id and l.made_by = new.person_id and l.used_at is null and l.cancelled_at is null and l.ends_at > now()
+   and ((l.kind = 'invite' and (new.removed_at is not null or new.role <> 'owner'))
+     or (l.kind = 'guest' and (new.removed_at is not null or new.role = 'viewer')))
+  returning l.* loop
+  if ended.kind = 'invite' then
+   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
+    values(ended.company_id,auth.uid(),public.log_actor_kind(ended.company_id,auth.uid()),(select name from public.people where id=auth.uid()),'member','invite_link_cancelled',
+     jsonb_build_object('label',ended.label,'role',ended.role,'private','managers'),'company_links',nextval('public.company_link_log_seq'),now());
+  end if;
+ end loop;
+ return null;
+end $$;
+
+ALTER FUNCTION public.end_links_with_maker() OWNER TO postgres;
 
 --
 -- Name: end_permission_delivery(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8885,6 +8960,19 @@ end $_$;
 ALTER FUNCTION public.order_providers(c uuid, entries jsonb) OWNER TO postgres;
 
 --
+-- Name: outside_assistant_door_key(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.outside_assistant_door_key() RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select key from public.outside_assistant_door;
+$$;
+
+ALTER FUNCTION public.outside_assistant_door_key() OWNER TO postgres;
+
+--
 -- Name: outside_assistant_name(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9018,7 +9106,9 @@ CREATE FUNCTION public.password_link_open(link_hash text) RETURNS TABLE(company 
   join public.people p on p.id=l.person_id
   join auth.users u on u.id=l.person_id
   join public.members m on m.company_id=l.company_id and m.person_id=l.person_id and m.removed_at is null
- where l.secret_hash=link_hash and l.kind='password' and l.used_at is null and l.cancelled_at is null and l.ends_at>now();
+ where l.secret_hash=link_hash and l.kind='password' and l.used_at is null and l.cancelled_at is null and l.ends_at>now()
+  and case when l.made_on_server then m.role='owner'
+   else not exists(select 1 from public.install_owner o where o.person_id=l.person_id) and public.password_link_allowed(l.made_by,l.person_id) end;
 $$;
 
 ALTER FUNCTION public.password_link_open(link_hash text) OWNER TO postgres;
@@ -12096,6 +12186,10 @@ begin
  delete from auth.oauth_authorizations
   where user_id=person and client_id=client and status='approved' and authorization_code is not null;
  delete from public.outside_assistant_uses where person_id=person and client_id=client;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
+  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),'member',person,'assistant_ended',
+   jsonb_build_object('person_name',(select name from public.people where id=person),'assistant',(select left(client_name,120) from auth.oauth_clients where id=client),'private','owners','teller',person),
+   'company_links',nextval('public.company_link_log_seq'),now());
 end $$;
 
 ALTER FUNCTION public.revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone) OWNER TO postgres;
@@ -12413,7 +12507,7 @@ declare me uuid := auth.uid(); note public.screen_notes; said text := btrim(coal
 begin
  if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
  select * into note from public.screen_notes where id = n for update;
- if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if not found or note.person_id <> me or not public.is_member(note.company_id) then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
  if note.state not in ('ready','live') then raise exception 'screenNoteNotLive' using errcode = '42501'; end if;
  if said = '' then raise exception 'screenNoteWordsRequired' using errcode = '22023'; end if;
  if char_length(said) > 5000 then raise exception 'screenNoteTooLong' using errcode = '22023'; end if;
@@ -12915,6 +13009,28 @@ end $_$;
 ALTER FUNCTION public.set_name(chosen_name text) OWNER TO postgres;
 
 --
+-- Name: set_numbers_layout(uuid, text[], text[], bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_numbers_layout(c uuid, tiles text[], hidden text[], was bigint) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+ kept bigint;
+begin
+ if c is null or not public.can_manage_company(c) then raise exception 'numbersNotAllowed' using errcode='42501'; end if;
+ -- A first change has a row to compare with: none kept is the revision 0.
+ insert into public.numbers_layouts(company_id) values (c) on conflict (company_id) do nothing;
+ -- Two changes over one revision: the row's lock makes the second wait, and it then finds the revision raised.
+ update public.numbers_layouts l set tiles=set_numbers_layout.tiles, hidden=set_numbers_layout.hidden, revision=l.revision+1
+  where l.company_id=c and l.revision=was returning l.revision into kept;
+ return kept;
+end $$;
+
+ALTER FUNCTION public.set_numbers_layout(c uuid, tiles text[], hidden text[], was bigint) OWNER TO postgres;
+
+--
 -- Name: set_photo(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13340,10 +13456,10 @@ CREATE FUNCTION public.sidebar_view_kept(c uuid) RETURNS jsonb
     case when public.is_company_owner(c) or not (v.view ? 'conversations') then v.view
      else jsonb_set(v.view,'{conversations}', (
        (v.view->'conversations') - 'everyone' - 'people'
-       || case when v.view->'conversations'->>'group'='person' then '{"group":"day"}'::jsonb else '{}'::jsonb end
+       || case when v.view->'conversations'->>'group'='person' then '{"group":"status"}'::jsonb else '{}'::jsonb end
        || case when (v.view->'conversations') ? 'then' and (
             v.view->'conversations'->>'then'='person'
-            or v.view->'conversations'->>'then' = coalesce(case when v.view->'conversations'->>'group'='person' then 'day' else v.view->'conversations'->>'group' end, 'day')
+            or v.view->'conversations'->>'then' = coalesce(case when v.view->'conversations'->>'group'='person' then 'status' else v.view->'conversations'->>'group' end, 'status')
            ) then '{"then":"none"}'::jsonb else '{}'::jsonb end
       ))
     end,'revision',v.revision)
@@ -14438,8 +14554,10 @@ CREATE TABLE public.companies (
     logo text,
     ai_enabled boolean DEFAULT true NOT NULL,
     default_effort text DEFAULT 'medium'::text NOT NULL,
+    first_zone text,
     CONSTRAINT companies_default_effort_check CHECK ((default_effort = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text]))),
     CONSTRAINT companies_description_check CHECK (((char_length(description) >= 1) AND (char_length(description) <= 280))),
+    CONSTRAINT companies_first_zone_check CHECK ((first_zone ~ '^[A-Za-z0-9_+/-]{1,64}$'::text)),
     CONSTRAINT companies_logo_check CHECK (((logo ~ '^[0-9a-f-]{36}/[0-9a-f]{32}\.(png|jpg|webp)$'::text) AND (split_part(logo, '/'::text, 1) = (id)::text))),
     CONSTRAINT companies_short_name_check CHECK ((short_name ~ '^[a-z0-9-]{2,20}$'::text)),
     CONSTRAINT companies_website_check CHECK (((char_length(website) <= 200) AND (website ~ '^https?://[^\s/$.?#][^\s]*$'::text))),
@@ -16304,6 +16422,45 @@ CREATE TABLE public.note_runs (
 ALTER TABLE public.note_runs OWNER TO postgres;
 
 --
+-- Name: numbers_layouts; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.numbers_layouts (
+    company_id uuid NOT NULL,
+    tiles text[] DEFAULT '{}'::text[] NOT NULL,
+    hidden text[] DEFAULT '{}'::text[] NOT NULL,
+    revision bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT numbers_layouts_known CHECK (((tiles <@ ARRAY['spend'::text, 'leads'::text, 'sales'::text, 'costPerSale'::text, 'revenue'::text, 'costPerLead'::text, 'days'::text, 'channels'::text, 'campaigns'::text]) AND (cardinality(tiles) <= 9) AND (hidden <@ ARRAY['spend'::text, 'leads'::text, 'sales'::text, 'costPerSale'::text, 'revenue'::text, 'costPerLead'::text, 'days'::text, 'channels'::text, 'campaigns'::text]) AND (cardinality(hidden) <= 9)))
+);
+
+ALTER TABLE public.numbers_layouts OWNER TO postgres;
+
+--
+-- Name: TABLE numbers_layouts; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.numbers_layouts IS 'How a Company lays out its Numbers page (#4202): its tiles in their order and those taken off it, with a revision each change raises.';
+
+--
+-- Name: outside_assistant_door; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.outside_assistant_door (
+    only_row boolean DEFAULT true NOT NULL,
+    key text NOT NULL,
+    CONSTRAINT outside_assistant_door_key_check CHECK ((key ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT outside_assistant_door_only_row_check CHECK (only_row)
+);
+
+ALTER TABLE public.outside_assistant_door OWNER TO postgres;
+
+--
+-- Name: TABLE outside_assistant_door; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.outside_assistant_door IS 'The key /mcp shows the database''s API with an Outside assistant''s token (ADR 0051); one row, made here, read by the server alone.';
+
+--
 -- Name: outside_assistant_log_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
@@ -17728,6 +17885,20 @@ ALTER TABLE ONLY public.note_runs
     ADD CONSTRAINT note_runs_run_id_key UNIQUE (run_id);
 
 --
+-- Name: numbers_layouts numbers_layouts_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.numbers_layouts
+    ADD CONSTRAINT numbers_layouts_pkey PRIMARY KEY (company_id);
+
+--
+-- Name: outside_assistant_door outside_assistant_door_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.outside_assistant_door
+    ADD CONSTRAINT outside_assistant_door_pkey PRIMARY KEY (only_row);
+
+--
 -- Name: outside_assistant_uses outside_assistant_uses_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18735,6 +18906,12 @@ CREATE TRIGGER member_audit_trigger AFTER INSERT OR DELETE OR UPDATE ON public.m
 --
 
 CREATE TRIGGER member_ends_guest AFTER INSERT OR UPDATE OF removed_at ON public.members FOR EACH ROW WHEN ((new.removed_at IS NULL)) EXECUTE FUNCTION public.member_ends_guest();
+
+--
+-- Name: members member_ends_links; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER member_ends_links AFTER UPDATE ON public.members FOR EACH ROW EXECUTE FUNCTION public.end_links_with_maker();
 
 --
 -- Name: members member_guard; Type: TRIGGER; Schema: public; Owner: postgres
@@ -20004,6 +20181,13 @@ ALTER TABLE ONLY public.members
     ADD CONSTRAINT members_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id);
 
 --
+-- Name: numbers_layouts numbers_layouts_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.numbers_layouts
+    ADD CONSTRAINT numbers_layouts_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
 -- Name: outside_assistant_uses outside_assistant_uses_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -21172,7 +21356,7 @@ CREATE POLICY member_delete ON public.members FOR DELETE TO authenticated USING 
 -- Name: members member_insert; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY member_insert ON public.members FOR INSERT TO authenticated WITH CHECK (public.can_manage_company(company_id));
+CREATE POLICY member_insert ON public.members FOR INSERT TO authenticated WITH CHECK (public.is_company_owner(company_id));
 
 --
 -- Name: member_invitations; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -21221,6 +21405,24 @@ ALTER TABLE public.note_runs ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY note_runs_read ON public.note_runs FOR SELECT TO authenticated USING (public.can_see_agent(company_id, agent_id));
+
+--
+-- Name: numbers_layouts; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.numbers_layouts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: numbers_layouts numbers_layouts_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY numbers_layouts_read ON public.numbers_layouts FOR SELECT TO authenticated USING (public.can_manage_company(company_id));
+
+--
+-- Name: outside_assistant_door; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.outside_assistant_door ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: outside_assistant_uses; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -22375,11 +22577,29 @@ REVOKE ALL ON FUNCTION public.check_memory_reset(c uuid, agent uuid) FROM PUBLIC
 GRANT ALL ON FUNCTION public.check_memory_reset(c uuid, agent uuid) TO authenticated;
 
 --
+-- Name: FUNCTION check_outside_assistant(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.check_outside_assistant() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.check_outside_assistant() TO anon;
+GRANT ALL ON FUNCTION public.check_outside_assistant() TO authenticated;
+GRANT ALL ON FUNCTION public.check_outside_assistant() TO service_role;
+
+--
 -- Name: FUNCTION check_permission_revoke(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.check_permission_revoke(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.check_permission_revoke(c uuid, agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION check_request(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.check_request() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.check_request() TO anon;
+GRANT ALL ON FUNCTION public.check_request() TO authenticated;
+GRANT ALL ON FUNCTION public.check_request() TO service_role;
 
 --
 -- Name: FUNCTION check_routine_change(c uuid, agent uuid, act text, routine text, schedule text, stored boolean); Type: ACL; Schema: public; Owner: postgres
@@ -23017,6 +23237,12 @@ GRANT ALL ON FUNCTION public.edit_screen_note(n uuid, w text, voice_error_text t
 --
 
 REVOKE ALL ON FUNCTION public.end_handovers_stopped(ids bigint[]) FROM PUBLIC;
+
+--
+-- Name: FUNCTION end_links_with_maker(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.end_links_with_maker() FROM PUBLIC;
 
 --
 -- Name: FUNCTION end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
@@ -24284,6 +24510,13 @@ REVOKE ALL ON FUNCTION public.order_providers(c uuid, entries jsonb) FROM PUBLIC
 GRANT ALL ON FUNCTION public.order_providers(c uuid, entries jsonb) TO authenticated;
 
 --
+-- Name: FUNCTION outside_assistant_door_key(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.outside_assistant_door_key() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.outside_assistant_door_key() TO service_role;
+
+--
 -- Name: FUNCTION outside_assistant_name(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -25480,6 +25713,13 @@ REVOKE ALL ON FUNCTION public.set_name(chosen_name text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_name(chosen_name text) TO authenticated;
 
 --
+-- Name: FUNCTION set_numbers_layout(c uuid, tiles text[], hidden text[], was bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_numbers_layout(c uuid, tiles text[], hidden text[], was bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_numbers_layout(c uuid, tiles text[], hidden text[], was bigint) TO authenticated;
+
+--
 -- Name: FUNCTION set_photo(chosen_photo text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -26486,6 +26726,12 @@ GRANT SELECT(created_at) ON TABLE public.note_runs TO authenticated;
 --
 
 GRANT SELECT(closed_at) ON TABLE public.note_runs TO authenticated;
+
+--
+-- Name: TABLE numbers_layouts; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.numbers_layouts TO authenticated;
 
 --
 -- Name: TABLE outside_assistant_uses; Type: ACL; Schema: public; Owner: postgres

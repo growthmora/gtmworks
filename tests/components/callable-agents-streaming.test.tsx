@@ -4,7 +4,7 @@ import type {} from '@vitest/browser-playwright';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { agentRenamed, agentsRead, useAgentRenames } from '@/app/agent-renames';
-import { CallableAgentsProvider } from '@/app/conversation-composer';
+import { CallableAgentsProvider } from '@/app/composer-place';
 import { boundaryOf } from './streaming-boundary';
 import { twoFrames } from './two-frames';
 

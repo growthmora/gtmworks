@@ -8,7 +8,8 @@ import { AgentFace } from '@/components/agent-face';
 import { faceStateWords, type AgentFaceState, type FailurePlace } from '@/lib/agent-face-states';
 import { endedAgents, forgetEnded, onWatchedRunEnded, shownState, useChatKnows } from '@/lib/live-runs';
 import type { FaceState } from '@/components/face-life';
-import { sessionWatch } from '@/app/session-lost';
+import { sessionWatch, writesAre } from '@/app/session-lost';
+import { pageDrafts } from '@/lib/unsent-draft';
 import { useShellPlace } from '@/app/shell-place';
 import type { SidebarChat } from '@/lib/sidebar-chats';
 
@@ -26,7 +27,7 @@ const redrawEvery=12;
 // read failed: the marks shown stay).
 // `projects`: a mark of each Agent's projects as the server last read them (#1692, lib/project-marks.mjs); an Agent not
 // read yet has none. The projects themselves are read by app/projects.tsx when a mark changes.
-export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean};
+export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean,role?:string};
 type Live=SidebarNow;
 // What the sidebar reads is a store, not a context value: a context whose value changes while a page still streams in
 // (a poll answer landing during the first load) makes React draw that page's part in the browser beside its streamed
@@ -60,10 +61,15 @@ function useLive<T>(pick:(live:Live)=>T,outside:T):T {
 // so the sidebar, the team chats, the composer's Agents and the page itself list the Agents the reader sees, with no
 // reload. A draw that still lists the old Agents (its own read failed) is asked for again for the same answer only
 // once every `redrawEvery` answers: the page mends itself once the read does, and a read that keeps failing is not asked
-// for every 5 seconds.
-export function SidebarLive({company,person,agents,states,children}:{company:string,person:string,agents:string[],states:Record<string,AgentFaceState>,children:ReactNode}) {
+// for every 5 seconds. `role` is the reader's Role the page was drawn for: given another, the page is drawn again the same
+// way, so it offers what they may do now, and takes nothing they are writing. The Plan board's page is not (#4431): drawing it again
+// loads the board inside it anew, with what is being written there; its own socket closes, and the page is drawn for the new
+// Role once the person goes to another.
+export function SidebarLive({company,person,agents,role,states,children}:{company:string,person:string,agents:string[],role?:string,states:Record<string,AgentFaceState>,children:ReactNode}) {
  const {t}=useI18n(); const words=useRef(t); useEffect(()=>{ words.current=t; });
  const [session]=useState(sessionWatch);
+ // The page is this person's from its first drawing: what it writes says so, and the browser's unsent drafts are theirs.
+ useLayoutEffect(()=>{ pageDrafts(person); return writesAre(person); },[person]);
  const [polled,setPolled]=useState<{basis:SidebarNow,now:SidebarNow}|null>(null);
  // The polls out, counted for the regions' `aria-busy` (#2752).
  const [asking,setAsking]=useState(0);
@@ -75,8 +81,9 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
  const place=useShellPlace();
  const openAgent=place.agent&&(place.chat||place.section==='team')?place.agent:null;
  const openRef=useRef<string|null>(openAgent); useEffect(()=>{ openRef.current=openAgent; },[openAgent]);
+ const onPlan=useRef(false); useEffect(()=>{ onPlan.current=place.section==='plan'; },[place.section]);
  const hiddenOpen=useRef(new Set<string>());
- const drawn=agentsKey(agents);
+ const drawn=standingKey(agents,role);
  const redrawn=useRef<{listed:string,answers:number}|null>(null);
  // A page drawn with other Agents asks again, even for the ones asked for before: that draw may not show them. Only a
  // draw that lists the same Agents again keeps the guard, so a read that keeps failing is not asked for every 5 seconds.
@@ -98,8 +105,8 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
   };
   const redraw=(answer:SidebarNow)=>{
    if(!answer.agents||typeof answer.agents!=='object') return;
-   const listed=agentsKey(Object.keys(answer.agents));
-   // The Agents drawn again: a later change asks again, even for Agents a failed draw was asked for before.
+   const listed=standingKey(Object.keys(answer.agents),role&&answer.role&&!onPlan.current?answer.role:role);
+   // Drawn again as it stands: a later change asks again, even for one a failed draw was asked for before.
    if(listed===drawn) { redrawn.current=null; return; }
    // The Agent this chat has open was hidden from the reader (#3467): keep the page where it is, so its chat tells them
    // they no longer have access instead of drawing the missing page. A deleted Agent still draws the missing page.
@@ -133,7 +140,7 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
   // question shows its own state without waiting for the next poll.
   const ended=onWatchedRunEnded(()=>ask.current());
   return ()=>{stopped=true;clearTimeout(timer);ask.current=()=>{};ended();};
- },[company,person,basis,drawn,session]);
+ },[company,person,basis,drawn,role,session]);
  const refresh=useCallback(()=>ask.current(),[]);
  const [store]=useState(()=>liveStore(now));
  useLayoutEffect(()=>{ store.set(now,asking>0); },[store,now,asking]);
@@ -141,8 +148,8 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
  return <Now value={value}>{children}</Now>;
 }
 
-// The Agents a list names, in one order, to compare one list with another.
-const agentsKey=(agents:string[])=>[...agents].sort().join(' ');
+// What the reader's page was drawn for: the Agents they see, in one order, and their Role, to compare one read with another.
+const standingKey=(agents:string[],role='')=>[role,...[...agents].sort()].join(' ');
 
 // An answer of the poll keeps what did not change as it was, so a poll that changes nothing draws nothing again, and
 // one Agent's new state leaves the chats as they were: sixteen faces drawn again every 5 seconds made a long task

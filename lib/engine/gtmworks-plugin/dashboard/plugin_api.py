@@ -24,8 +24,9 @@ chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks li
 person stopped marked as theirs on the bare boundary the Engine closed it with (#3194, stops.py); and a page of a
 Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534,
 session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark, and that row's
-mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558); and, for one
-profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py), and its
+mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558), and which of a
+profile's sessions ended with a question to the person, with the Agent's last words (#4434), which the Engine's list never
+says; and, for one profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py), and its
 webhooks made to work on the Engine's one listener (#4203, webhooks.py); and, for one
 profile, its Routines that run only when something is new, with when each last looked, and the run history of one without
 the looks that woke nobody (#4204, look_store.py); and, for the
@@ -542,6 +543,25 @@ async def session_marks(asked: SessionMarks):
     return {"ok": True, "session_id": landed, "marked": marked}
 
 
+class LastWords(BaseModel):
+    profile: str = Field(min_length=1, max_length=64)
+    sessions: list[str] = Field(min_length=1, max_length=session_reads.MOST_ASKED)
+
+
+# Which of the named sessions ended with a question to the person, and each one's last words (#4434, session_reads.py
+# last_words): one row a session, from the profile's store opened read-only. A POST only for the length of the list.
+@router.post("/session-words")
+async def session_words(asked: LastWords):
+    if not session_reads.PROFILE.match(asked.profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    try:
+        return {"sessions": await asyncio.to_thread(engine_sessions._with_db, asked.profile,
+                                                    lambda db: session_reads.last_words(db, asked.sessions), read_only=True)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
 # The profile's latest failed turn (#4041), read from its own store, for Settings › Usage's no-failed-run streak:
 # `{lastFailedAt}` is the epoch second of the Engine's newest failed-turn boundary not marked by a person's stop, or null.
 @router.get("/usage-outcomes")
@@ -558,20 +578,35 @@ async def get_usage_outcomes(profile: str = Query(min_length=1, max_length=64)):
 def routine_looks(profile: str = Query(min_length=1, max_length=64)):
     from hermes_cli.web_server_profiles import _config_profile_scope
     with _config_profile_scope(profile):
-        return {"looks": look_store.listed()}
+        return {"looks": look_store.listed(_ended_as)}
 
 
-# One such Routine's run history, as the Engine's own route answers it (GET /api/cron/jobs/<id>/runs), without the looks
-# that woke nobody: the Engine lists one row for every fire, so a Routine that looks every few minutes would show nothing
-# else.
+# How a Routine's run ended: by the Engine's own ledger, and by what the looks kept of it once the ledger forgot it.
+def _ended_as(run: str) -> str | None:
+    from cron.executions import get_execution
+    return (get_execution(run) or {}).get("status") or look_store.ended_as(run)
+
+
+# One Routine's run history, as the Engine's own route answers it (GET /api/cron/jobs/<id>/runs), each run with how it
+# ended (`ended_as`) from the Engine's own ledger: the Engine's rows name a stopped run and leave a failed one, and one a
+# restart cut off, looking like any that finished. With `looks`, a Routine that runs only when something is new: without the
+# looks that woke nobody, as the Engine lists one row for every fire and such a Routine would show nothing else.
 @router.get("/routine-runs/{job}")
-def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=20, ge=1, le=100)):
+def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=20, ge=1, le=100), looks: bool = True):
     if not look_store.JOB.match(job):
         raise HTTPException(status_code=422, detail="a Routine is named")
+    from cron.executions import list_executions
     from hermes_cli.web_routers import cron, sessions as engine_sessions
-    rows = cron._list_cron_job_runs_sync(job, profile, 100)["runs"]
-    past = engine_sessions._with_db(profile, lambda db: db.list_cron_job_runs(job, limit=limit), read_only=True)
-    return {"runs": look_store.runs(rows, past, limit), "limit": limit}
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    rows = cron._list_cron_job_runs_sync(job, profile, 100 if looks else limit)["runs"]
+    if looks:
+        past = engine_sessions._with_db(profile, lambda db: db.list_cron_job_runs(job, limit=limit), read_only=True)
+        rows = look_store.runs(rows, past, limit)
+    with _config_profile_scope(profile):
+        ended = {run["id"]: run["status"] for run in list_executions(job_id=job, limit=500)}
+        for run in {row.get("cron_execution_id") for row in rows} - ended.keys() - {None}:
+            ended[run] = _ended_as(run)
+    return {"runs": [{**row, "ended_as": ended.get(row.get("cron_execution_id"))} for row in rows], "limit": limit}
 
 
 # The profile's sessions of the last `days`, only the columns Settings › Usage counts by, in one answer.

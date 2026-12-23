@@ -655,8 +655,10 @@ test('the connection renews itself through its refresh token and lives 30 days',
 });
 
 test('a revoked token is refused with the OAuth error that makes a client sign in again', async ({ request }) => {
- const revoked = await request.delete(`${outsideAssistantAuth}/user/oauth/grants?client_id=${flow.clientId}`, { headers: { authorization: `Bearer ${current}` } });
- expect(revoked.status()).toBe(204);
+ // The person revokes it, from their own sign-in; the assistant's token ends no grant, its own included.
+ expect((await request.delete(`${outsideAssistantAuth}/user/oauth/grants?client_id=${flow.clientId}`, { headers: { authorization: `Bearer ${current}` } })).status()).toBe(403);
+ const revoked = await flow.context.request.delete(`${outsideAssistantOrigin}/api/account/assistants/${flow.clientId}`, { headers: { origin: outsideAssistantOrigin } });
+ expect(revoked.status()).toBe(200);
  const refusedCall = await request.post(`${outsideAssistantOrigin}/mcp`, {
   headers: { authorization: `Bearer ${current}`, 'content-type': 'application/json' },
   data: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },

@@ -321,3 +321,46 @@ test('an Administrator reads the campaigns beside their sales, orders them and o
   }
  } finally { fake.settings.adAnswers={}; }
 });
+
+// #4202: one layout of the tiles for the Company, kept by its Administrators and Managers, over the real database.
+test('an Administrator and a Manager lay out the tiles for each other at once, and a Contributor and a Viewer are given no control and refused',async({page,browser})=>{
+ const tiles=(of:Page)=>of.locator('[data-tile]').evaluateAll(all=>all.map(one=>one.getAttribute('data-tile')));
+ const first=['spend','leads','sales','costPerSale','revenue','costPerLead','days','channels','campaigns'];
+ const omar='20000000-0000-0000-0000-000000000001';
+ const ask=(of:Page,change:object)=>of.evaluate(async([company,person,change])=>(await fetch('/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,change})})).status,[rs,omar,change] as const);
+ const context=await browser.newContext(); const theirs=await context.newPage();
+ try {
+  await page.setViewportSize({width:1440,height:900});
+  const main=await open(page); await expect.poll(()=>tiles(page)).toEqual(first);
+  await signIn(theirs,'manager@example.com',numbers); await expect.poll(()=>tiles(theirs)).toEqual(first);
+  await main.getByRole('button',{name:'Edit tiles'}).click();
+  const mine=page.getByRole('dialog',{name:'Tiles on Numbers'});
+  // The tile goes at once, before the change is kept, so the Manager's waits for the answer.
+  const kept=page.waitForResponse('**/api/numbers/layout');
+  await mine.getByRole('checkbox',{name:'Show Revenue'}).uncheck();
+  expect((await kept).status()).toBe(200);
+  await expect.poll(()=>tiles(page)).toEqual(first.filter(tile=>tile!=='revenue'));
+  // The Manager's page was drawn before that change: theirs is made on it, and it stays.
+  await theirs.getByRole('button',{name:'Edit tiles'}).click();
+  const own=theirs.getByRole('dialog',{name:'Tiles on Numbers'}), both=['leads','spend',...first.filter(tile=>!['leads','spend','revenue'].includes(tile))];
+  await own.getByRole('button',{name:'Move Leads up'}).press('Enter');
+  await expect(own.getByRole('checkbox',{name:'Show Revenue'})).not.toBeChecked();
+  await expect(theirs.getByText('Someone else changed the tiles too. This is the page now.')).toBeVisible();
+  await expect.poll(()=>tiles(theirs)).toEqual(both);
+  await page.reload(); await expect.poll(()=>tiles(page)).toEqual(both);
+  for(const email of ['reviewer@example.com','viewer@example.com']) {
+   const other=await browser.newContext(); const read=await other.newPage();
+   try {
+    await signIn(read,email,numbers);
+    await expect(read.getByRole('main').getByRole('heading',{name:'What the agents did this week'})).toBeVisible();
+    await expect(read.locator('[data-tile],.tiles-head')).toHaveCount(0);
+    await expect(read.getByRole('button',{name:'Edit tiles'})).toHaveCount(0);
+    expect(await ask(read,{tile:'spend',shown:false}),email).toBe(403);
+   } finally { await other.close(); }
+  }
+  await own.getByRole('button',{name:'Reset tiles'}).click();
+  await expect.poll(()=>tiles(theirs)).toEqual(first);
+  await expect(theirs.getByText('The tiles are back to the first layout')).toBeVisible();
+  await page.reload(); await expect.poll(()=>tiles(page)).toEqual(first);
+ } finally { await ask(page,{reset:true}).catch(()=>{}); await context.close(); }
+});

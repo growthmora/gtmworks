@@ -38,6 +38,13 @@ The bold cells are the Engine's read going wrong: into the sub-agent's rows (#34
 #3447), or, worse because nothing tells, to an older session of the lineage when the newest child is an empty sub-agent's
 (the sibling and hop cases; a read across two pages then joins two sessions' rows). The plugin's column is the fix.
 
+**Which Conversations ended with a question (#4434).** The side panel asks the same walk for one row a session: the
+newest message of the Agent's where the next Turn would be written, whether it ends with a question mark, and whether the
+person wrote after it (`POST /api/plugins/gtmworks/session-words`, `session_reads.py` `last_words`). Measured on 2026-12-23
+on the same image: twenty sessions, one of 1,501 messages, take a median of 10.0 ms and at most 16.2 ms over HTTP in 50
+reads. SQLite reads it by the Engine's index on `(session_id, id)`, with no scan and no sort. The read writes nothing: the
+store's mark, which the session list gives, is the same after it.
+
 What the probe does not see: every session here starts at its own second, so a change to how the Engine orders two
 children that start at the same time (its tie-break) would pass unseen while the plugin keeps the old order; and the
 sibling and hop cases stand for every layout of an empty sub-agent's row, not each one. The `alone` control is read
@@ -48,7 +55,8 @@ compression chain's step, holding one `ORDER BY`, before which the condition is 
 holds another number), `_CHAIN_CAP`, `hermes_state_common._sql_json_extract`, `_legacy_reset_child_sql` and
 `_RESET_END_REASONS_SQL` (the child step of `resolve_resume_session_id`, written out in the plugin as the Engine writes
 it), `SessionDB.get_session`, `_read_ctx` and `get_messages(..., latest=True, include_compacted=, include_ancestors=True)`,
-and the route module's `_with_db`, `_project_for_display`, `_history_profile_home` and `_serving_profile`.
+for the question, the `messages` columns `role`, `content`, `active`, `display_kind` and the index
+`idx_messages_session_id`, and `SessionDB._decode_content`; and the route module's `_with_db`, `_project_for_display`, `_history_profile_home` and `_serving_profile`.
 
 Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). On a rootless Docker run it as
 `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/session-read/run.sh`.
@@ -84,4 +92,20 @@ Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). 
 7.3 squeezed: the plugin's two pages are the Engine's first read, row for row, in order: true (100 rows; a sub-agent's row among them: false)
 8 alone: the plugin's first page and the Engine's, every field of every row, equal: true
 9 a session the store does not hold, on the plugin's route: 404 {"detail":"Session not found"}
+10 english: it ended with a question nobody answered: true
+10 arabic: it ended with a question nobody answered: true
+10 bold: it ended with a question nobody answered: true
+10 bracket: it ended with a question nobody answered: true
+10 parts: it ended with a question nobody answered: true
+10 said: it ended with a question nobody answered: false
+10 answered: it ended with a question nobody answered: false
+10 noted: it ended with a question nobody answered: true
+10 silent: it ended with a question nobody answered: false
+10 long: it ended with a question nobody answered: true
+10 carried: it ended with a question nobody answered: true
+10 helped: it ended with a question nobody answered: false
+11 a session the store does not hold is told of: false
+12 the store is as it was before the read, by the mark the session list gives it: true
+13 how SQLite reads the last words: SEARCH m USING INDEX idx_messages_session_id (session_id=?); CORRELATED SCALAR SUBQUERY 1; SEARCH later USING INDEX idx_messages_session_id (session_id=? AND id>?)
+time the read of 20 sessions over HTTP, one of 1,501 messages, 50 times: median 10.0 ms, slowest 16.2 ms
 ```

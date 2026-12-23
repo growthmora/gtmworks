@@ -1,7 +1,8 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { openSearchBox } from '@/app/command-search';
 import { ShellBell } from '@/app/shell-bell';
+import { writesAre } from '@/app/session-lost';
 import '@/app/shell.css';
 import './plan-frame.css';
 
@@ -41,8 +42,11 @@ async function saveRest(event:Event) {
   for(const {url,init} of writes) { const answer=await fetch(url,init).catch(()=>null); await answer?.body?.cancel().catch(()=>{}); }
  } finally { if(!--saving) window.removeEventListener('beforeunload',stay); }
 }
-export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloBell}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean},soloBell?:{slug:string,plan:string}}) {
+export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloBell}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean},soloBell?:{slug:string,plan:string,person:string}}) {
  const inside=useRef<HTMLIFrameElement>(null);
+ // A Guest's page has no Shell to say whom it was drawn for (app/sidebar-live.tsx), and the board's writes go through this page.
+ const guest=soloBell?.person;
+ useLayoutEffect(()=>guest?writesAre(guest):undefined,[guest]);
  // Whether the page inside draws the Work page's one head row, with the Work page's tabs in it (#3702, #3704): every page
  // of a person's does, so on a computer gtmworks's own head row is not drawn above it (app/shell/frame.css). Until it has
  // loaded the frame takes that it will.

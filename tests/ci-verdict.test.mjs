@@ -329,7 +329,8 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   const list = readFileSync('scripts/pr-specs.sh', 'utf8');
   assert.match(list, /if \[\[ \$\(git log -1 --format=%s HEAD\) =~ \^Merge\\ \[0-9a-f\]\{40\}\\ into\\ \[0-9a-f\]\{40\}\$ \]\]; then tested=\$\(git rev-parse HEAD\^1\); fi/);
   // The pull request's own spec files, from a NUL-separated diff whose own failure fails the list.
-  assert.ok(list.includes(`git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- 'tests/*.spec.ts' 'tests/**/*.spec.ts' > "$changed_file"`), 'the diff reads the pull request\'s own spec files');
+  assert.ok(list.includes(`git diff --no-ext-diff --no-renames --name-only -z --diff-filter=d "$tested" HEAD -- "\${paths[@]}" > "$changed_file"`), 'the diff reads the pull request\'s own files');
+  assert.match(list, /^paths=\('tests\/\*\.spec\.ts' 'tests\/\*\*\/\*\.spec\.ts'\)$/m, 'its browser specs, unless the node and component tests are asked for (#4182)');
   assert.ok(list.includes('if ! git diff'), 'the diff\'s failure is read');
   assert.ok(list.includes('the specs list cannot read the diff against $tested'), 'a missing base fails the list');
   assert.ok(list.includes('while IFS= read -r -d \'\' spec; do [[ $spec == tests/proxy/* ]] || printf \'%s\\0\' "$spec"; done < "$changed_file"'), 'NUL-separated paths, the proxy suite excluded');
@@ -408,15 +409,15 @@ test('the cloud-verify job walks with the browser suite\'s answer, keeps its scr
   const walk = jobs['cloud-verify'];
   assert.ok(walk, 'the workflow has a cloud-verify job');
   assert.deepEqual(walk.needs, ['changes']);
-  assert.equal(walk.if, jobs['chat-open'].if, 'switched as the full browser suite\'s own jobs are');
-  assert.equal(walk.if, "${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true')) }}");
+  assert.equal(walk.if, "${{ !cancelled() && (needs.changes.result != 'success' || ((needs.changes.outputs.integration == 'true' || needs.changes.outputs.cloud-walk == 'true') && needs.changes.outputs.repeat != 'true')) }}", 'with the full browser suite, and on a pull request that can break the walk');
+  assert.equal(jobs.changes.outputs['cloud-walk'], '${{ steps.classify.outputs.cloud-walk }}');
   assert.equal(walk.steps.find(step => step.name === 'walk the cloud journey').run, './ci.sh cloud-verify');
   const shots = walk.steps.find(step => step.name === 'upload the walk\'s screenshots');
   assert.ok(shots, 'the walk\'s screenshots are uploaded');
   assert.equal(shots.if, 'always()', 'kept whether the walk passed or failed');
   assert.equal(shots.with.path, 'test-results/cloud-verify/');
   const env = jobs.check.steps.at(-1).env;
-  assert.equal(env.CLOUD_VERIFY_RUN, "${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}");
+  assert.equal(env.CLOUD_VERIFY_RUN, "${{ ((needs.changes.outputs.integration == 'true' || needs.changes.outputs.cloud-walk == 'true') && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}");
   assert.equal(env.CLOUD_VERIFY_RESULT, '${{ needs.cloud-verify.result }}');
   // The arm brings the stack up and walks it, writing the screenshots where the job uploads them.
   const ci = readFileSync('ci.sh', 'utf8');

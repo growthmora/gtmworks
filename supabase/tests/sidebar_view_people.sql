@@ -20,7 +20,7 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002'
 select is(public.set_sidebar_view('10000000-0000-0000-0000-000000000001',
  '{"conversations":{"sort":"name","group":"person","everyone":true,"people":["20000000-0000-0000-0000-000000000003"],"agents":[]}}',0)->>'kept',
  'true','the stored row holds the person choice');
-select is(public.sidebar_view_kept('10000000-0000-0000-0000-000000000001')#>>'{view,conversations,group}','day','a non-Administrator reads Group by Person dropped');
+select is(public.sidebar_view_kept('10000000-0000-0000-0000-000000000001')#>>'{view,conversations,group}','status','a non-Administrator reads Group by Person dropped');
 select is(public.sidebar_view_kept('10000000-0000-0000-0000-000000000001')#>>'{view,conversations,everyone}',null::text,'and Everyone dropped');
 select is((public.sidebar_view_kept('10000000-0000-0000-0000-000000000001')#>'{view,conversations}') ? 'people',false,'and chosen people dropped');
 select is(public.sidebar_view_kept('10000000-0000-0000-0000-000000000001')#>>'{view,conversations,sort}','name','while the rest stays');

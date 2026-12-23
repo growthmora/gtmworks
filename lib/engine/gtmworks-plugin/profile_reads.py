@@ -71,6 +71,10 @@ SAME = 2
 LEFT = {"/api/model/options": 12}
 LEFT_OTHER = 2
 HELD = 60.0
+# The toolset pickers' own reads: about 30 ms of this process each, where a profile's settings take 4 to 9, and each is
+# shown by one row of a screen. They start only while no batch waits for any other route, so asked beside the parts a person
+# waits for first, they come after them.
+LAST = frozenset(f"/api/tools/toolsets/{name}/config" for name in ("image_gen", "video_gen", "web"))
 
 _PROFILE = r"profile=[a-z0-9][a-z0-9_-]{0,63}"
 # The variables a batch may reveal: the key and the address of each provider that lists its own models
@@ -84,7 +88,7 @@ ALLOWED = re.compile(
     r"|config/defaults"
     rf"|env(?:\?{_PROFILE})?"
     rf"|model/options(?:\?{_PROFILE})?"
-    rf"|tools/toolsets/image_gen/config(?:\?{_PROFILE})?"
+    rf"|tools/toolsets/(?:image_gen|video_gen|web)/config(?:\?{_PROFILE})?"
     rf"|providers/oauth(?:\?{_PROFILE})?"
     rf"|credentials/pool(?:\?{_PROFILE})?"
     rf"|mcp/catalog(?:\?{_PROFILE})?"
@@ -166,16 +170,23 @@ class _Turns:
         late = self._of("late", route.kind)
         return not late or late + self._of("open", route.kind) < SAME
 
+    def _next(self) -> "tuple[object, int] | None":
+        """The next batch in turn with a route it may start, and which: one of the LAST kinds only when no batch has another."""
+        for last in (False, True):
+            for batch in self.rotation:
+                for at, (route, _) in enumerate(self.waiting[batch]):
+                    if (route.kind in LAST) == last and self._may_start(route):
+                        return batch, at
+        return None
+
     def _fill(self) -> None:
         """Gives each free place to the next batch in turn that has a route it may start."""
         while len(self.routes["open"]) < self.limit:
-            for batch in self.rotation:
-                queue = self.waiting[batch]
-                at = next((at for at, (route, _) in enumerate(queue) if self._may_start(route)), None)
-                if at is not None:
-                    break
-            else:
+            found = self._next()
+            if found is None:
                 return
+            batch, at = found
+            queue = self.waiting[batch]
             route, place = queue.pop(at)
             self.rotation.remove(batch)
             if queue:

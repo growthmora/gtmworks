@@ -40,12 +40,12 @@ test('Members is in the main menu, found by people, team, members and a Member\'
  const row = settings.getByRole('row').filter({ hasText: 'مشاهد' });
  const select = row.getByRole('combobox', { name: 'Member role · مشاهد' });
  await expect(select).toHaveValue('viewer');
- const hint = page.locator(`#role-hint-${viewer}`);
- await expect(hint).toHaveText('Reads only, without writing or approving.');
+ await expect(page.locator(`#role-hint-${viewer}`)).toHaveCount(0);
+ await expect(page.locator('.ta-role-d')).toHaveCount(0);
  await select.selectOption('manager');
- await expect(hint).toHaveText('Chooses the agents for each member, and writes and approves everywhere.');
+ await expect(select).toHaveValue('manager');
  await select.selectOption('owner');
- await expect(hint).toHaveText('Sees every agent, approves everything, and is the only Role that approves a change to any agent’s model or tools.');
+ await expect(select).toHaveValue('owner');
  await select.selectOption('viewer');
 
  for (const word of ['people', 'team', 'members', 'مراجع']) {

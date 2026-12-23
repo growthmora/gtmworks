@@ -17,6 +17,11 @@ let held=none;
 const listeners=new Set<()=>void>();
 const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 
+/** Forgets every held save, as a test that draws the components again from their server reads starts fresh. */
+export function forgetSaved() {
+ held=none; listeners.forEach(listener=>listener());
+}
+
 /** Holds a confirmed value, `at` being the server's time the save finished (the route's `savedAt`). */
 export function holdSaved(key:string,value:unknown,at:number) {
  const was=held.get(key);

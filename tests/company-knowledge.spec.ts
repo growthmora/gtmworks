@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
-import { openMore, signIn } from './sign-in';
+import { openMore, signIn, sentByAnyone } from './sign-in';
 import { dropKept } from './drop-kept';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 
@@ -59,7 +59,7 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await expect(overlay.getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
  // The page names itself with no paragraph under it; what the page is waits behind its "i" (#614).
  await expect(overlay.locator('.sov-head p')).toHaveCount(0);
- await expect(overlay.locator('#sov-h-info')).toHaveText('What every agent needs to know about the company, in one place. Any edit here reaches all of them.');
+ await expect(overlay.locator('#sov-h-info')).toHaveText('What every Agent knows about the Company.');
  await expect(overlay.locator('.know-tabs .chip')).toHaveText(['Brand voice','Audience','Products and prices','Banned claims','Decisions']);
  await expect(overlay.locator('#know-tab-audience')).toHaveAttribute('aria-pressed','true');
  const part=overlay.locator('.know-page');
@@ -236,7 +236,7 @@ test('a Contributor reads the knowledge with no Edit button, and the server refu
   await signIn(managerPage,'manager@example.com','/c/rs-learning/settings?section=knowledge');
   await openEditor(managerPage.locator('.know-page'));
   const [request]=await Promise.all([managerPage.waitForRequest(request=>!!request.headers()['next-action']),managerPage.locator('#know-save').click()]);
-  action={url:request.url(),headers:request.headers()};
+  action={url:request.url(),headers:sentByAnyone(request.headers())};
   await expect(managerPage.locator('.toast')).toHaveText('Nothing changed.');
  } finally { await other.close(); }
  const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'voice',voice,'Taken over'])});

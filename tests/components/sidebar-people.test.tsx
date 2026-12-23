@@ -36,10 +36,14 @@ test('only an Administrator sees People and Group by Person, and a stored person
  const admin = await render(as(true));
  await expect.element(admin.getByText('Mona chat')).toBeVisible();
  expect(admin.container.querySelector('.thread-group--person .sb-label')?.textContent).toContain('Omar');
- expect(admin.container.querySelector(`[data-group="person:p-2"] .thread-row .thread-owner img`)?.getAttribute('src')).toBe('/api/profile/photo/p-2?v=one');
+ // Her head has said whose they are, so her rows do not say it again; in a group of everyone's they do (#4434).
+ expect(admin.container.querySelector('[data-group="person:p-2"] .thread-head img')?.getAttribute('src')).toBe('/api/profile/photo/p-2?v=one');
+ expect(admin.container.querySelector('[data-group="person:p-2"] .thread-owner')).toBeNull();
  await admin.getByRole('button', { name: 'View options for Conversations' }).click();
  const adminMenu = admin.getByRole('menu', { name: 'View options for Conversations' });
  await expect.element(adminMenu.getByRole('menuitemradio', { name: 'By person' })).toBeVisible();
  await expect.element(adminMenu.getByRole('menuitemcheckbox', { name: 'Everyone' })).toBeVisible();
  await expect.element(adminMenu.getByRole('menuitemcheckbox', { name: 'Me' })).toBeVisible();
+ await adminMenu.getByRole('menuitemradio', { name: 'By status' }).click();
+ await expect.poll(() => admin.container.querySelector('[data-group="recent"] .thread-owner img')?.getAttribute('src')).toBe('/api/profile/photo/p-2?v=one');
 });

@@ -22,14 +22,15 @@ type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:str
 // One of the person's Conversations as the sidebar and All conversations list it (#881): its row joined with its
 // session in the Engine's list. The title is the session's title, else its preview (the opening words of its first
 // message), else the Agent's name for a Conversation whose session the Engine has not made yet; `line` is the preview
-// under a title. `at` is the session's last activity, `archived` its own archived mark. `pinned` and `unread` are the
+// under a title. `at` is the session's last activity, or the time a snooze brought it back; `moved` changes whenever
+// something is written in it, its last activity with its count of messages, so a clock set back hides nothing; `archived` its own archived mark. `pinned` and `unread` are the
 // person's own, from their row (#1479): an archived Conversation is neither. `session` and `profile` stay on the server:
 // they name where a rename or an archive is written.
 // `created` is when the Conversation was started, its row's; `tokens` what its session has used, as the Engine counts it
 // on its own list (#1495; null when it has not been read or counts none). gtmworks stores neither figure. `status` is
 // whether its Agent works on it now (a Turn open on the Engine's socket, #1485), waits on its person (that Turn asks a
 // question or a Permission request), or neither.
-export type PersonConversation={id:string,owner:string,agent:string,agentName:string,title:string,line:string,at:string,created:string,tokens:number|null,
+export type PersonConversation={id:string,owner:string,agent:string,agentName:string,title:string,line:string,at:string,moved:string,created:string,tokens:number|null,
  status:ConversationStatus,settling:boolean,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null,snoozedUntil?:string};
 
 // The last good read of each Agent's sessions, by Company and profile, in the server's memory only: moving between pages
@@ -119,6 +120,10 @@ async function profileSessions(company:string,profile:string,on:Profile|null,wan
  if(kept.reading&&wait) await Promise.race([kept.reading,new Promise(done=>setTimeout(done,good?newWait:firstWait))]);
  return kept.at>0?kept:null;
 }
+
+/** When the last good read of an Agent's list began (ms), 0 before any: what a Turn wrote before then is in the store
+ * (lib/session-words.ts). */
+export const listBegan=(company:string,profile:string)=>memory.get(keyOf(company,profile))?.began??0;
 
 /** A session renamed or archived here is drawn so at once (#881), without waiting for the next read. */
 export function noteSession(company:string,profile:string,session:string,change:Partial<Pick<SessionListed,'title'|'archived'|'at'>>) {
@@ -240,7 +245,7 @@ export async function personConversations(db:Database,company:string,t:Translate
   // A Conversation whose own session the last read has not shown yet is drawn from its row: the list is read again
   // shortly, so its archived mark arrives with the read rather than after the list was drawn (#1636).
   const settling=!!row.hermes_session_id&&!session&&!!keptOf(row)?.reading;
-  return {id:row.id,owner:row.person_id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,
+  return {id:row.id,owner:row.person_id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,moved:`${rawAt} ${session?.messages??''}`,
    created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,archived,pinned:!archived&&!!row.pinned_at,
    unread:row.person_id===person&&snooze.unread,session:row.hermes_session_id,profile,...(snooze.snoozed?{snoozedUntil:snooze.snoozedUntil}:{})};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));

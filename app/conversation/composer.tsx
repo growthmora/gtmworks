@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type BoxEditing, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
+import { MessageBox, postMessage, postMessageAnswer, sendAnswered, type BoxEditing, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
 import { addCommandNote, type CommandSaid } from '@/lib/command-notes';
 import { useSidebarRefresh } from '@/app/sidebar-live';
 import type { ConversationMessage } from '@/lib/conversations';
@@ -145,7 +145,8 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   const draw=()=>sending?.(sendKey,message,[...files,...links.map(link=>({name:link})),...chats.map(chat=>({name:chat.title}))],{files,links,chats:chats.map(chat=>chat.id)});
   const drawn=again?undefined:draw();
   const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{}),...(chats.length?{chats:chats.map(chat=>chat.id)}:{}),...(idle?{idle:true}:{}),...(again?{again:true}:{})};
-  const {failure,answer}=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
+  // The queue asks again by itself (below); any other send is asked again here (#4240).
+  const {failure,answer}=idle?await postMessageAnswer(fields):await sendAnswered(fields,files);
   if(again&&(failure||answer?.again)) return failure??{accepted:answer};
   const settled=drawn??draw();
   // A Run whose end the page was told before this answer (#1101) is not followed again: a read would find no Run and

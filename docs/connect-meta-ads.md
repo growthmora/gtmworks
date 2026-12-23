@@ -55,7 +55,7 @@ If Meta still refuses, the page says why, and the web app's log has one `app_sig
 One Meta sign-in often sees the ad accounts of several businesses, so **Numbers** shows no spend until an Administrator
 presses **Choose ad accounts** there and ticks the ones that are this Company's. It then shows what they spent in the last
 7 or 30 whole days, today left out, and in as many days before. Days are the Company's main Agent's own, from its time
-zone, and each ad account counts them in its own.
+zone, or the reader's browser's while it has none set, and each ad account counts them in its own.
 
 Under the figures, **Campaigns** has a row for each campaign, archived ones included, and a row opens to its ads. Campaigns of
 one name are one row, and those with nothing in the period come with **Show all**. What the accounts spent on nothing Meta lists is **Other ad

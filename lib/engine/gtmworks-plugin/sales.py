@@ -6,8 +6,10 @@ app_read.py:
 - ``POST /gtmworks/sales/charts`` ``{company, profiles, days}``: the same sales and leads of the last `days` by day and by channel
   (#4201);
 - ``POST /gtmworks/sales/campaigns`` ``{company, profiles, days}``: the same of the last `days`, for each campaign (#4200);
-- ``POST /gtmworks/sales/rule`` ``{company, profiles, sales, leads}``: the rule replaced, once Odoo has counted by it.
-  ``sales`` is ``{filter, date}`` and ``leads`` ``{filter}``; null for either is the rule a Company starts with.
+- ``POST /gtmworks/sales/rule`` ``{company, profiles, sales, leads, was}``: the rule replaced, once Odoo has counted by it.
+  ``sales`` is ``{filter, date}`` and ``leads`` ``{filter}``; null for either is the rule a Company starts with. ``was`` is
+  the rule its writer was shown: a part they left as it was stays as it is now, and one that another person changed since
+  is not written over but answered as ``changed`` with the rule there is.
 
 Every total is Odoo's own: ``aggregate_records`` counts and adds inside Odoo and answers one row a currency, so no order is
 read and none is missed. An order's amount is its total, tax included, in its own currency. A period's campaigns are those
@@ -22,7 +24,8 @@ reach a related record by a dotted name. When the date is on a record an order m
 - a condition that mixes that record with the order in one ``|`` is refused, as its date could not be held to it;
 - the order counts once, on the first such date, so an order paid in two parts is one sale.
 
-Days are the main profile's own, cut at its midnight; Odoo keeps its times in UTC. The rule is kept in the main profile's
+Days are the main profile's own, cut at its midnight, or at its reader's while it has no time zone set (app_read.py ``now``);
+Odoo keeps its times in UTC. The rule is kept in the main profile's
 plugin data, with the profile whose sign-in counted by it: two Agents' Odoo users may be shown different records, so every
 figure is read through that one sign-in while it holds the App, and never through another when it fails.
 """
@@ -346,16 +349,25 @@ def _db():
     return db
 
 
+FIRST_RULE = {"profile": None, "sales": None, "leads": None}
+
+
 def kept_rule() -> dict:
     """The rule of the Company whose main profile's scope is entered: ``{profile, sales, leads}``, null for the first ones."""
     with contextlib.closing(_db()) as db:
         row = db.execute("SELECT profile, rule FROM app_rules WHERE app = ?", (APP,)).fetchone()
-    return {"profile": row[0], **json.loads(row[1])} if row else {"profile": None, "sales": None, "leads": None}
+    return {"profile": row[0], **json.loads(row[1])} if row else FIRST_RULE
 
 
-def _keep_rule(profile: str, sales, leads) -> None:
+def _keep_rule(before: dict, profile: str, sales, leads) -> bool:
+    """The rule kept over `before`, the one it was made on; False when another was kept meanwhile."""
     with contextlib.closing(_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT profile, rule FROM app_rules WHERE app = ?", (APP,)).fetchone()
+        if ({"profile": row[0], **json.loads(row[1])} if row else FIRST_RULE) != before:
+            return False
         db.execute("INSERT OR REPLACE INTO app_rules VALUES (?, ?, ?)", (APP, profile, json.dumps({"sales": sales, "leads": leads})))
+    return True
 
 
 def shown(rule: dict) -> dict:
@@ -376,8 +388,10 @@ def leads_of(rule: dict | None, span: dict, zone) -> list:
             ["create_date", "<", edge(span["until"], "datetime", zone, 1)]]
 
 
-def _key(profile: str, read, domain: list) -> str:
-    return hashlib.sha256(json.dumps([profile, read.__name__, domain]).encode()).hexdigest()
+def _key(profile: str, read, domain: list, zone=None) -> str:
+    """What a reading is kept by. `zone` is the one its days were cut in: two may start and end a period at one moment and
+    cut the days between them apart."""
+    return hashlib.sha256(json.dumps([profile, read.__name__, domain, zone and str(zone)]).encode()).hexdigest()
 
 
 class Company(app_read.Company):
@@ -446,7 +460,7 @@ class Company(app_read.Company):
             except Unread:
                 return None
         total, parts = self._parts(
-            _key(profile, counts_by, [model, *domain]), "count", lambda asked, fresh: count(profile, rule, span, zone, asked, fresh),
+            _key(profile, counts_by, [model, *domain], zone), "count", lambda asked, fresh: count(profile, rule, span, zone, asked, fresh),
             {"days": daily, "channels": lambda *_: self._through(profile, lambda call: counts_by(call, model, domain, CHANNEL))})
         return {"at": total["at"], "series": [{"unit": None, "total": total["count"], "days": by_day(*parts["days"], span), "channels": by_channel(*parts["channels"])}]}
 
@@ -456,24 +470,24 @@ class Company(app_read.Company):
 
         def read(rule, here, part) -> dict:
             span = periods(here.date(), days)["current"]
-            return {**span, "sales": part(self._grouped, sales_campaigns, sales_total, orders_of(rule["sales"], span, here.tzinfo), asked),
-                    "leads": part(self._grouped, leads_campaigns, leads_total, leads_of(rule["leads"], span, here.tzinfo), asked),
+            return {**span, "sales": part(self._grouped, sales_campaigns, sales_total, orders_of(rule["sales"], span, here.tzinfo), here.tzinfo, asked),
+                    "leads": part(self._grouped, leads_campaigns, leads_total, leads_of(rule["leads"], span, here.tzinfo), here.tzinfo, asked),
                     "known": part(self._names, asked)}
-        return self._read(read)
+        return self._read(read, " campaigns")
 
     def _sales(self, profile: str, rule: dict | None, span: dict, zone, asked: float, fresh: bool) -> dict:
-        return self._total(profile, sales_total, orders_of(rule, span, zone), asked, fresh)
+        return self._total(profile, sales_total, orders_of(rule, span, zone), zone, asked, fresh)
 
     def _leads(self, profile: str, rule: dict | None, span: dict, zone, asked: float, fresh: bool) -> dict:
-        return self._total(profile, leads_total, leads_of(rule, span, zone), asked, fresh)
+        return self._total(profile, leads_total, leads_of(rule, span, zone), zone, asked, fresh)
 
-    def _total(self, profile: str, read, domain: list, asked: float, fresh: bool) -> dict:
-        key = _key(profile, read, domain)
+    def _total(self, profile: str, read, domain: list, zone, asked: float, fresh: bool) -> dict:
+        key = _key(profile, read, domain, zone)
         return self._kept(key, asked, fresh) or self._keep(key, self._through(profile, lambda call: read(call, domain)))
 
-    def _grouped(self, profile: str, read, total, domain: list, asked: float) -> dict:
+    def _grouped(self, profile: str, read, total, domain: list, zone, asked: float) -> dict:
         """The rows of `read`, given again only while no newer `total` of the same filter is kept, and kept as that total."""
-        key, whole_key = _key(profile, read, domain), _key(profile, total, domain)
+        key, whole_key = _key(profile, read, domain, zone), _key(profile, total, domain, zone)
         whole, kept = self._kept(whole_key, asked, False), self._kept(key, asked, False)
         if kept and not (whole and whole["at"] > kept["at"]):
             return kept
@@ -485,24 +499,30 @@ class Company(app_read.Company):
         key = _key(profile, campaign_names, [])
         return self._kept(key, asked, False) or self._keep(key, self._through(profile, campaign_names))
 
-    def save(self, sales: dict | None, leads: dict | None) -> dict:
+    def save(self, sales: dict | None, leads: dict | None, was: dict | None = None) -> dict:
         """The rule replaced once Odoo has counted by it, with what it counts in the last 30 days; what Odoo refuses is
-        said and nothing is kept. A part left as a Company starts with holds nothing back: an Odoo with no CRM has no leads."""
+        said and nothing is kept. A part left as a Company starts with holds nothing back: an Odoo with no CRM has no leads.
+        A part its writer left as they were shown it (`was`) is the one kept now, and one changed since by another is theirs."""
         if not self.holders:
             return {"state": "no_app"}
         with self.scope(self.main):
             before, here = kept_rule(), self.now()
         span, asked = periods(here.date(), TRIED_DAYS)["current"], self.clock()
+        there, mine = shown(before), {"sales": sales, "leads": leads}
+        left = {name for name in mine if was is not None and mine[name] == was[name]}
+        if was is not None and any(name not in left and there[name] not in (was[name], mine[name]) for name in mine):
+            return {"state": "changed", "rule": there}
         part = "sales"
         try:
-            new_sales = sales and {"text": sales["filter"], "filter": filter_of(sales["filter"])}
+            new_sales = None if "sales" in left else sales and {"text": sales["filter"], "filter": filter_of(sales["filter"])}
             part = "leads"
-            new_leads = leads and {"text": leads["filter"], "filter": filter_of(leads["filter"])}
+            new_leads = before["leads"] if "leads" in left else leads and {"text": leads["filter"], "filter": filter_of(leads["filter"])}
             for profile in sorted(self.holders, key=lambda name: name != self._reader(before)):
                 found = {}
                 try:
                     part = "sales"
-                    tried = new_sales and {**new_sales, **self._through(profile, lambda call: date_field(call, sales["date"]))}
+                    tried = before["sales"] if "sales" in left else new_sales and {
+                        **new_sales, **self._through(profile, lambda call: date_field(call, sales["date"]))}
                     for part, own, read in (("sales", tried, self._sales), ("leads", new_leads, self._leads)):
                         try:
                             found[part] = read(profile, own, span, here.tzinfo, asked, True)["count"]
@@ -519,7 +539,10 @@ class Company(app_read.Company):
                 if found == {"sales": None, "leads": None}:
                     continue
                 with self.scope(self.main):
-                    _keep_rule(profile, tried, new_leads)
+                    kept = _keep_rule(before, profile, tried, new_leads)
+                if not kept:
+                    # Another's rule was kept while Odoo counted by this one: it is asked again over theirs.
+                    return self.save(sales, leads, was if was is not None else there)
                 return {"state": "saved", "days": TRIED_DAYS, **found}
         except Wrong as wrong:
             return {"state": "refused", "part": part, **wrong.answer}
@@ -539,8 +562,13 @@ def answer(body, act: str, company_of) -> dict:
     """One route's answer; ValueError when the request is not one it answers. `company_of(main, profiles)` is a Company."""
     main, profiles = named(body)
     if act == "rule":
-        sales, leads = _part(body, "sales", ("filter", "date")), _part(body, "leads", ("filter",))
-        return company_of(main, profiles).save(sales, leads)
+        def rule(asked: dict) -> dict:
+            return {"sales": _part(asked, "sales", ("filter", "date")), "leads": _part(asked, "leads", ("filter",))}
+        was = body.get("was")
+        if was is not None and not isinstance(was, dict):
+            raise ValueError("was")
+        asked, shown_as = rule(body), None if was is None else rule(was)
+        return company_of(main, profiles).save(**asked, was=shown_as)
     days = days_of(body)
     if act == "charts":
         return company_of(main, profiles).charts(days)

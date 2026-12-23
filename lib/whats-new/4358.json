@@ -1,0 +1,5 @@
+{
+ "issue": 4358,
+ "date": "2026-12-23",
+ "en": { "title": "The Inbox follows what comes", "body": "An Inbox left open shows new mentions and board updates by itself, as the bell counts them." }
+}

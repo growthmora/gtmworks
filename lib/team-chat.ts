@@ -23,6 +23,7 @@ import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import { delegationRow } from './turn-cards.mjs';
 import type { PermissionChoice } from './engine.mjs';
+import { refusalCause, type NotAnswered } from './model-causes';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type AgentEngine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
@@ -94,7 +95,8 @@ const idOf=(message:{message_uid?:unknown,id?:unknown,role?:unknown,timestamp?:u
 // still to be read (`more`, from `nextOffset`).
 // `readAt`: when the read of the chat's messages began, the most an open can say the reader has seen (#1028).
 // `failedMessage`: the message a Run the sender's page names delivered, when that Run ended with no reply to it (#3250).
-export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,failedMessage:number|null,writer:boolean,more:boolean,nextOffset:number,readAt:string}
+// `runEnd`: how that Run ended, once it did (runEndOf, #4397).
+export type TeamChatPage={state:'found',agent:{id:string,name:string},session:string,record:ConversationRecord,writing:boolean,failedMessage:number|null,runEnd:TeamRunEnd|null,writer:boolean,more:boolean,nextOffset:number,readAt:string}
  |{state:'missing'}|{state:'unread',agent:{id:string,name:string}}|{state:'failed'};
 
 /** The name over each person's message, by the Engine's delivery id: the row gtmworks keeps, read only for the messages
@@ -288,6 +290,20 @@ export function unansweredMessageId(stored:SessionMessage[],messages:Conversatio
  return id;
 }
 
+/** The end of the Run a page names: `unstored` when it ended with no reply and the page holds no message it delivered, as a
+ * Run that fails before its model call never stores the one it carried (#4397), with the cause when the Engine named one a
+ * retry cannot fix. */
+export type TeamRunEnd={unstored:boolean}&NotAnswered;
+/** Null while the Run is open, and for one that could not be read, which says nothing of its message (#4214).
+ * shortcut: a Run whose record names no delivery, or whose message is older than the newest page, reads as unstored too; the
+ * page marks only a copy the session never gave it, so upgrade if a stored message is ever seen marked twice. */
+export function runEndOf(held:{state:string,delivery?:string,noModel?:boolean,modelRefused?:keyof typeof refusalCause,resetsAt?:string}|null,stored:SessionMessage[]):TeamRunEnd|null {
+ if(!held||!['completed','failed','stopped','lost'].includes(held.state)) return null;
+ const cause=held.noModel?'noModel':held.modelRefused?refusalCause[held.modelRefused]:undefined;
+ return {unstored:held.state!=='completed'&&!(held.delivery&&stored.some(message=>message?.role==='user'&&deliveryOf(message)===held.delivery)),
+  ...(cause?{cause}:{}),...(cause&&held.resetsAt?{resets:held.resetsAt}:{})};
+}
+
 /** The chat on the Agent's profile, marked with its name, found or made, through the one way a team chat comes to be
  * (lib/team-chat-open.mjs). */
 async function openChat(engine:AgentEngine,{company,name}:{company:string,name:string}) {
@@ -331,7 +347,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
   // A Run that could not be read now says nothing: the chat itself does, as it does for another Member's page (#4214).
-  writing:offset===0&&(held&&held.state!=='unreachable'?held.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))),failedMessage,
+  writing:offset===0&&(held&&held.state!=='unreachable'?held.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(held,read.messages),
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
 }
 

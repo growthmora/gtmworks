@@ -78,13 +78,14 @@ test('an Administrator chooses Everyone and Group by Person, sees the Member\'s 
   // The Member's Conversation is under the Member, with their photo; the reader is first; no unread mark or count is theirs.
   await expect.poll(()=>groupsShown(admin)).toEqual([`person:${owner}`,`person:${member}`]);
   await expect(sidebar(admin).locator('#sb-recent .thread-group--person .sb-label')).toHaveText(['Omar','Mona']);
-  await expect(sidebar(admin).locator('#sb-recent .thread-group--person .sb-label').nth(0).locator('img')).toHaveAttribute('src',new RegExp(`/api/profile/photo/${owner}`));
-  await expect(sidebar(admin).locator('#sb-recent .thread-group--person .sb-label').nth(1).locator('img')).toHaveAttribute('src',new RegExp(`/api/profile/photo/${member}`));
+  await expect(sidebar(admin).locator('#sb-recent .thread-group--person .thread-head').nth(0).locator('img')).toHaveAttribute('src',new RegExp(`/api/profile/photo/${owner}`));
+  await expect(sidebar(admin).locator('#sb-recent .thread-group--person .thread-head').nth(1).locator('img')).toHaveAttribute('src',new RegExp(`/api/profile/photo/${member}`));
   await expect(rowsIn(admin,`person:${owner}`)).toHaveText(['Omar weekly plan']);
   await expect(rowsIn(admin,`person:${member}`)).toHaveText([new RegExp(mark)]);
-  await expect(sidebar(admin).locator(`#sb-recent [data-group="person:${member}"] .thread-row .thread-owner img`)).toHaveAttribute('src',new RegExp(`/api/profile/photo/${member}`));
+  // The group's head has said whose they are, so its rows do not (#4434).
+  await expect(sidebar(admin).locator(`#sb-recent [data-group="person:${member}"] .thread-owner`)).toHaveCount(0);
   await expect(sidebar(admin).locator('#sb-recent .lhead .lcount')).toHaveCount(0);
-  await expect(sidebar(admin).locator(`#sb-recent [data-group="person:${member}"] .sb-unread--dot`)).toHaveCount(0);
+  await expect(sidebar(admin).locator(`#sb-recent [data-group="person:${member}"] .is-unread`)).toHaveCount(0);
   await expect.poll(async()=>(await laneRowsAsync<{view:{conversations?:{group?:string,everyone?:boolean,people?:string[]}}}>(`select view from public.sidebar_views where person_id='${owner}' and company_id='${company}'`))[0]?.view?.conversations)
    .toMatchObject({group:'person',everyone:true,people:[]});
 

@@ -13,6 +13,7 @@ import { companyEngine } from '../lib/engine/handle.mjs';
 import { eventToolsets, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { engineRecord } from './engine-records.mjs';
 import { installJob } from './install-job.mjs';
+import { archiveReadArm } from './archive-read.mjs';
 // A source checkout names its owner in lib/repository.json (#1217), which the installer reads for a source update.
 const copyRepository=directory=>{ mkdirSync(join(directory,'lib'),{recursive:true}); copyFileSync('lib/repository.json',join(directory,'lib/repository.json')); };
 
@@ -346,8 +347,7 @@ case "$*" in
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'tar -xzf /install/.install-lock/source.tgz'*) cp "$NEW_INSTALLER" scripts/install.sh;;
  # A backup is checked as a restore checks it (#3079): the archive holds what an install before its Engine had.
- *'tar -tzf /backup/backup.tgz'*) printf '%s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/;;
- *'tar -tvzf /backup/backup.tgz'*) printf -- '-rw-r--r-- 0/0 0 2026-12-12 00:00 %s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/;;
+${archiveReadArm({entries:"printf '%s\\n' .env.install var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/"})}
  *alpine:3.21*) exit 0;;
  *'ps -q web'*) echo web-id;;
  *'ps -q worker'*|*'ps -q --status running worker') echo worker-id;;

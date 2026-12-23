@@ -1,0 +1,8 @@
+{
+ "issue": 4379,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Agents start answering sooner",
+  "body": "A message now reaches its Agent at once. It no longer waits for the lists of models, which could hold it for half a minute while a provider was not answering."
+ }
+}

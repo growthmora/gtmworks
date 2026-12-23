@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { motionEnded } from './settled';
 
 // The layout walk (#3701), the rules of the layout design's NOTES.md, Rounds 6, 8 and 10 (design-reference-layout): each
@@ -187,8 +187,13 @@ export function consoleErrors(page:Page) {
  return errors;
 }
 
-// A state is measured once its motion has settled: every animation and transition that ends has ended (a busy mark loops).
+// A state is measured once nothing it shows is still being read, and its motion has settled: every animation and transition
+// that ends has ended (a busy mark loops). A part that is read after the page is drawn holds `aria-busy` until its answer is
+// in, and its controls come with the answer: measured before, a fault among them was met only when the machine was slow
+// enough for the answer to land first (#4182).
 export async function settled(page:Page) {
+ await expect.poll(()=>page.evaluate(()=>[...document.querySelectorAll('[aria-busy="true"]')].filter(node=>node.checkVisibility()).map(node=>`${node.tagName.toLowerCase()}${node.id?`#${node.id}`:''} ${node.className} "${(node.getAttribute('aria-label')||node.textContent||'').replace(/\s+/g,' ').trim().slice(0,60)}"`)),
+  {message:`what ${new URL(page.url()).pathname} is still reading`,timeout:20000}).toEqual([]);
  await motionEnded(page.locator('html'),'the page',{subtree:true,timeout:5000});
 }
 

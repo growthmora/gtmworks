@@ -25,6 +25,9 @@ export const noProviderError='⚠️ Provider authentication failed: Hermes is n
 // (gateway/run_turn_runner.py _resolution_failure_reply, locales/en.yaml gateway.errors.no_credentials): the cause's own
 // words ride on the run.failed event's error alone, which is where gtmworks reads no_provider_configured (#1101).
 export const noProviderCopy='⚠️ I couldn\'t connect to the AI model service, so this message wasn\'t processed. Use /login to sign in again, or /model to pick a different model. If it keeps failing, run `hermes doctor` on the host.';
+// #4397: the same end when every account the Agent could use lost its sign-in (hermes_cli/runtime_provider.py
+// _NO_ANTHROPIC_CREDENTIALS_MSG): the record holds the plain line above, and only the event names the cause.
+export const noCredentialsError='⚠️ Provider authentication failed: No Anthropic credentials found. Run \'hermes auth add anthropic\' to sign in, or set ANTHROPIC_TOKEN / ANTHROPIC_API_KEY.';
 // #457: the pinned release's lines for a Run whose model call cannot succeed on a retry, in the Run record's output
 // (agent/turn_failure_copy.py, agent/turn_recovery.py). A failed Run carries no error code, only that English text.
 export const creditExhaustedError='Billing or credits exhausted: HTTP 400: Your credit balance is too low to access the Anthropic API. Add credits in the Anthropic Console, then retry.';
@@ -66,20 +69,21 @@ if(!(pluginRouteLimit>0)) throw new Error('profile_reads.py: LIMIT is no longer 
 // The plugin's one gate of each fake Engine (#3216): while `batchedCost` is set, each route of every batch holds one of
 // pluginRouteLimit places for its answer and that many milliseconds more, as the Engine's own route work holds the plugin's
 // places in its one Python process (a profile's model options took about 70 ms there, #2478). The batches asked together
-// then wait on each other as they do on an Engine: the routes run in the order they were asked, at most LIMIT at once.
-/** @type {WeakMap<object,{open:number,waiting:(()=>void)[]}>} */
+// then wait on each other as they do on an Engine: the routes run in the order they were asked, at most LIMIT at once, the
+// toolset pickers' own reads (profile_reads.py LAST, #4443) only while no other waits.
+/** @type {WeakMap<object,{open:number,waiting:(()=>void)[],last:(()=>void)[]}>} */
 const pluginGates=new WeakMap();
 // The id the fake Engine gives a stored row that has none of its own (#3301), the same on every read of it.
 const rowUids=new WeakMap(); let rowUidCount=0;
 const uidOf=(/** @type {object} */ message)=>{ if(!rowUids.has(message)) rowUids.set(message,`fake-row-${++rowUidCount}`); return rowUids.get(message); };
-/** @template T @param {object} settings @param {()=>Promise<T>} work @returns {Promise<T>} */
-const pluginTurn=async(settings,work)=>{
- let gate=pluginGates.get(settings); if(!gate) { gate={open:0,waiting:[]}; pluginGates.set(settings,gate); }
+/** @template T @param {object} settings @param {string} path @param {()=>Promise<T>} work @returns {Promise<T>} */
+const pluginTurn=async(settings,path,work)=>{
+ let gate=pluginGates.get(settings); if(!gate) { gate={open:0,waiting:[],last:[]}; pluginGates.set(settings,gate); }
  const held=gate;
- if(held.open>=pluginRouteLimit) await new Promise(resolve=>held.waiting.push(()=>resolve(undefined)));
+ if(held.open>=pluginRouteLimit) await new Promise(resolve=>held[/^\/api\/tools\/toolsets\/[a-z_]+\/config/.test(path)?'last':'waiting'].push(()=>resolve(undefined)));
  else held.open++;
  try { return await work(); }
- finally { const next=held.waiting.shift(); if(next) next(); else held.open--; }
+ finally { const next=held.waiting.shift()??held.last.shift(); if(next) next(); else held.open--; }
 };
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
 const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|analytics/usage\\?${batchableProfile}&days=(?:7|30|90)|plugins/gtmworks/usage-(?:sessions\\?${batchableProfile}&days=(?:7|30|90)|outcomes\\?${batchableProfile})|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/subscription-accounts(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
@@ -1231,6 +1235,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   pluginReadStrays:false,
   pluginMessageReads:0,
   pluginRouteGone:false,
+  // What the plugin was asked each session ended with (#4434), and whether that read fails.
+  sessionWordAsks:/** @type {{profile:string,sessions:string[]}[]} */([]),pluginWordsFail:false,
   backlogLimit:1000,runSeconds:41,sessionDelay:0,memoryDelay:0,memoryInFlight:0,memoryAtOnce:0,
   // The folders the dashboard's file routes read (#194), by the Engine's own absolute path: each entry is the folder's
   // path to the entries `/api/files?path=` reports (a name, whether it is a folder, its size, its mtime, and `resolves`:
@@ -1298,7 +1304,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   turnStops:/** @type {{profile:string,session:string,after?:number|null}[]} */([]),
   // #3233: while set, a promise the plugin's turn-stops route waits on before it marks (a slow mark).
   turnStopHold:/** @type {Promise<unknown>|null} */(null),
-  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number,estimated_cost?:unknown,actual_cost?:unknown,cost_status?:string,source?:string,cwd?:string}>} */(new Map()),
+  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number,estimated_cost?:unknown,actual_cost?:unknown,cost_status?:string,source?:string,cwd?:string,byRun?:boolean}>} */(new Map()),
   // A ChatGPT sign-in on the root, as the pinned Engine with scripts/engine-codex-accounts.sh saves it (#618): the first
   // account is the singleton and its `device_code` pool row; another account is a `manual:device_code` row of its own
   // and the first stays as it was. `account` names the ChatGPT account the person signed in with; the same one again
@@ -1658,6 +1664,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   run.output=made.success?'I answered on the card.':null;
   return made.success?null:'failed';
  };
+ // The failures found at model resolution, before the turn begins: the record names none of them, the event does.
+ const failsBeforeTurn=()=>[noProviderError,noCredentialsError].includes(settings.failure??'');
  const playTurn=async run=>{
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const found=settings.sessions.get(run.sessionId)??{profile:run.profile,messages:[]};
@@ -1665,7 +1673,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   const at=()=>Date.now()/1000;
   // A Run that fails at model resolution ends before its turn begins: the pinned release stores no user row at all
   // (gateway/run_turn_runner.py returns before _prepare_turn_message), and only the run.failed event names the cause.
-  if(settings.ending==='failed'&&settings.failure===noProviderError) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',{error:noProviderError}); return; }
+  if(settings.ending==='failed'&&failsBeforeTurn()) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',{error:settings.failure}); return; }
   run.turnStarted=true;
   // The person's message as the Engine stores a Run's input (#876): its words and its images as the Engine keeps them
   // (#1316, settings.storedInput), marked as the API's arrival, with the Run that submitted it
@@ -1739,7 +1747,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
-  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { watched?.failed(settings.watchFailure); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
+  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { watched?.failed(settings.watchFailure); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&failsBeforeTurn()?{error:settings.failure}:{}); return; }
   // A viewer's `session.interrupt` ends the turn as the Engine does (the probe's question 2): the Run reads cancelled and the
   // session keeps the Engine's own line. (The Run's own stop never reaches here for a Bot Chat: it only ends the Run.)
   if(run.stopped) { closeStopped(found,{waiting,stepped,written}); watched?.cut(); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
@@ -1855,11 +1863,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   return null;
  };
  const nextRun=()=>new Date(Date.now()+864e5).toISOString();
- const cronJob=({name,prompt,schedule,timezone=null,paused=false,origin=null,deliver='local'})=>{
+ const cronJob=({name,prompt,schedule,timezone=null,paused=false,origin=null,deliver='local',catchUp=null})=>{
   const parsed=parseCron(schedule); if(!parsed) throw new Error(`Invalid schedule '${schedule}'`);
   return {id:randomUUID().replaceAll('-','').slice(0,12),name:name||prompt.slice(0,50),prompt,skills:[],skill:null,model:null,provider:null,schedule:parsed,schedule_display:parsed.display,
    repeat:{times:parsed.kind==='once'?1:null,completed:0},enabled:!paused,state:paused?'paused':'scheduled',paused_at:null,paused_reason:null,created_at:new Date().toISOString(),
-   next_run_at:paused?null:parsed.kind==='once'?parsed.run_at:nextRun(),last_run_at:null,last_status:null,last_error:null,deliver,origin,...(timezone?{timezone}:{})};
+   next_run_at:paused?null:parsed.kind==='once'?parsed.run_at:nextRun(),last_run_at:null,last_status:null,last_error:null,deliver,origin,...(timezone?{timezone}:{}),...(catchUp===null?{}:{catch_up:catchUp})};
  };
  // Three of the pinned release's built-in blueprints (cron/blueprint_catalog.py CATALOG), with their slots as its form
  // schema gives them, and fill_blueprint's rules: an unknown slot, a missing value, a strict option not offered and a
@@ -1921,9 +1929,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   if(!failed) found.messages.push({role:'assistant',content:settings.reply(content,[],[],[]),finish_reason:'stop',timestamp:at+0.001});
  };
  // A job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
- // `active` is a run still going: no end, listed as active (#699).
+ // `active` is a run still going: no end, listed as active (#699) and held by its scheduler; `quiet` is one that wrote
+ // nothing for five minutes, which the Engine lists as active no more.
  const cronRuns=(owner,id)=>[...settings.sessions].filter(([session,found])=>found.profile===owner&&session.startsWith(`cron_${id}_`))
-  .map(([session,found])=>({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
+  .map(([session,found])=>({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true&&found.quiet!==true,scheduler_owned:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
   .sort((a,b)=>b.started_at-a.started_at);
  // The profile that holds a job: the hint when it does, else whichever profile does (web_routers/cron.py _job_owner_profile).
  const cronOwner=(id,hint)=>hint&&settings.cron.get(hint)?.some(job=>job.id===id)?hint:[...settings.cron].find(([,jobs])=>jobs.some(job=>job.id===id))?.[0]??null;
@@ -2169,7 +2178,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
       pending_controls:question?[{kind:'clarify',prompt_id:question.prompt_id,execution_generation:1,question:`${question.question}\nReply "skip" to skip this question.`,choices:question.choices.map((choice,index)=>index===0&&question.choices.length>=2?`${choice} (Recommended)`:choice),multi_select:question.multi_select}]:approval?[approvalControl(approval)]:[],
       // The pair that answered a finished Run (api_server_runs.py _served_runtime), as on a Run with no session.
       ...(run.liveDone&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),
-      ...(run.liveDone?{output:run.output??settings.reply(inputText(run.input),[],[])}:{}),...(run.liveFailed&&run.outOfAccounts?{output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText}:run.liveFailed&&settings.failure?{output:settings.failure===noProviderError?noProviderCopy:settings.failure}:{})});
+      ...(run.liveDone?{output:run.output??settings.reply(inputText(run.input),[],[])}:{}),...(run.liveFailed&&run.outOfAccounts?{output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText}:run.liveFailed&&settings.failure?{output:failsBeforeTurn()?noProviderCopy:settings.failure}:{})});
     }
     if(run.stopped||run.cancelled) { endEvents(run.id,'run.cancelled'); return send(response,200,{object:'hermes.run',run_id:run.id,status:'cancelled',session_id:run.session,pending_controls:[],...times}); }
     // As measured on the pinned release: the skip hint is appended to the question, and the first of two or more
@@ -2188,8 +2197,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const done=run.reads++>=settings.pendingReads;
     if(done&&run.outOfAccounts) { endEvents(run.id,'run.failed'); return send(response,200,{object:'hermes.run',run_id:run.id,status:'failed',session_id:run.session,...times,
      output:settings.modelCalls.some(call=>call.run===run.id)?settings.noAccountText:settings.usageLimitText,pending_controls:[]}); }
-    if(done) endEvents(run.id,settings.ending==='completed'?'run.completed':'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{});
-    return send(response,200,{object:'hermes.run',run_id:run.id,status:done?settings.ending:'running',session_id:run.session,...times,...(done&&settings.ending==='completed'&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),...(done&&settings.ending==='completed'?{output:settings.reply(inputText(run.input),(run.asked||[]).map(asked=>asked.answer??null),(run.approvals||[]).map(asking=>asking.choice??null))}:{}),...(done&&settings.ending==='failed'&&settings.failure?{output:settings.failure===noProviderError?noProviderCopy:settings.failure}:{}),...(done&&settings.usage?{usage:settings.usage}:{}),pending_controls:[]});
+    if(done) endEvents(run.id,settings.ending==='completed'?'run.completed':'run.failed',settings.ending==='failed'&&failsBeforeTurn()?{error:settings.failure}:{});
+    return send(response,200,{object:'hermes.run',run_id:run.id,status:done?settings.ending:'running',session_id:run.session,...times,...(done&&settings.ending==='completed'&&run.served?{runtime:{...run.served,route_source:run.requested?'raw_request':'global',...(run.requested?{requested:run.requested}:{})}}:{}),...(done&&settings.ending==='completed'?{output:settings.reply(inputText(run.input),(run.asked||[]).map(asked=>asked.answer??null),(run.approvals||[]).map(asking=>asking.choice??null))}:{}),...(done&&settings.ending==='failed'&&settings.failure?{output:failsBeforeTurn()?noProviderCopy:settings.failure}:{}),...(done&&settings.usage?{usage:settings.usage}:{}),pending_controls:[]});
    }
    // The run's own routes (api_server_runs.py): stop, the answer to the question it waits for, which takes exactly
    // request_id, execution_generation and answer, and the choice for the request it waits on, which takes exactly
@@ -2403,7 +2412,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      } catch(error) { return {path,status:(/** @type {any} */(error))?.name==='TimeoutError'?504:502,body:null}; }
     };
     const cost=settings.batchedCost;
-    const turned=(/** @type {string} */ path)=>cost>0?pluginTurn(settings,async()=>{ const answer=await answerOne(path); await new Promise(done=>setTimeout(done,cost)); return answer; }):answerOne(path);
+    const turned=(/** @type {string} */ path)=>cost>0?pluginTurn(settings,path,async()=>{ const answer=await answerOne(path); await new Promise(done=>setTimeout(done,cost)); return answer; }):answerOne(path);
     // Each answer as it lands, a JSON line each, to a caller that accepts lines; all at once, in the order asked, to any other
     // (dashboard/plugin_api.py reads).
     const lines='application/x-ndjson';
@@ -2496,7 +2505,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   if(url.pathname.startsWith('/api/plugins/gtmworks/routine-runs/')&&request.method==='GET') {
    const id=url.pathname.split('/').at(-1); const owner=url.searchParams.get('profile'); const limit=Number(url.searchParams.get('limit')??20);
    if(!cronStore(owner).some(job=>job.id===id)) return send(response,404,{detail:'Job not found'});
-   return send(response,200,{runs:cronRuns(owner,id).filter(run=>!settings.sessions.get(run.id)?.asleep).slice(0,limit),limit});
+   if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
+   const looks=url.searchParams.get('looks')!=='false';
+   // Each run with how it ended in the Engine's own ledger (`endedAs`), null for one going or forgotten there.
+   return send(response,200,{runs:cronRuns(owner,id).filter(run=>!looks||!settings.sessions.get(run.id)?.asleep).slice(0,limit).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null})),limit});
   }
   if(url.pathname==='/api/plugins/gtmworks/quick-commands') {
    const named=url.searchParams.get('profile')||'default';
@@ -3160,6 +3172,26 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const marked=[];
     for(const [id,row] of settings.sessions) if(row.source==='subagent'&&!row.delegate_from&&walked.includes(row.parent_session_id)) { row.delegate_from=row.parent_session_id; marked.push(id); }
     return send(response,200,{ok:true,session_id:walkTip(settings,asked,{subagents:false}),marked});
+   }
+   // gtmworks's plugin says what each named session ended with (#4434, gtmworks-plugin/session_reads.py last_words): whether
+   // the Agent's newest message, where the next Turn would be written, asks something nobody answered, and its opening
+   // words. Each ask is kept (`sessionWordAsks`). `pluginWordsFail`: the store cannot be read.
+   if(url.pathname==='/api/plugins/gtmworks/session-words'&&request.method==='POST') {
+    const owner=typeof body?.profile==='string'?body.profile:''; const asked=Array.isArray(body?.sessions)?body.sessions:[];
+    settings.sessionWordAsks.push({profile:owner,sessions:asked});
+    if(settings.pluginRouteGone||!pluginLoaded(settings,owner)) return send(response,404,{detail:'Plugin not found'});
+    if(settings.pluginWordsFail) return send(response,503,{detail:'Session store is busy (disk I/O or lock).'});
+    const told={};
+    for(const id of asked) {
+     const named=settings.sessions.get(id); if(!named||named.profile!==owner) continue;
+     const rows=settings.sessions.get(walkTip(settings,id,{subagents:false}))?.messages??[];
+     const words=(/** @type {any} */ message)=>Array.isArray(message.content)?message.content.map((/** @type {any} */ part)=>part?.text??'').join(''):String(message.content??'');
+     const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
+     const last=at<0||rows[at].display_kind==='failed_turn'?'':words(rows[at]);
+     const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&!words(row).startsWith('[CONTEXT COMPACTION'));
+     told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400)};
+    }
+    return send(response,200,{sessions:told});
    }
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
    const pluginMessages=url.pathname==='/api/plugins/gtmworks/session-messages';
@@ -4100,7 +4132,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
     if(typeof body?.schedule!=='string') return send(response,422,{detail:'schedule'});
     if(!String(body.prompt||'').trim()) return send(response,400,{detail:'A prompt, skill or script is required.'});
-    let job; try { job=cronJob({name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,paused:body.paused===true,deliver:settings.cronDropDeliver?'local':typeof body.deliver==='string'&&body.deliver.trim()?body.deliver.trim():'local'}); } catch(failure) { return send(response,400,{detail:failure.message}); }
+    let job; try { job=cronJob({name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,paused:body.paused===true,catchUp:body.catch_up??null,deliver:settings.cronDropDeliver?'local':typeof body.deliver==='string'&&body.deliver.trim()?body.deliver.trim():'local'}); } catch(failure) { return send(response,400,{detail:failure.message}); }
     cronStore(named).push(job);
     // A create whose answer is lost after the job was made (loseCronCreates of them): the connection closes unanswered.
     if(settings.loseCronCreates>0) { settings.loseCronCreates--; request.socket.destroy(); return; }
@@ -4208,14 +4240,14 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const end=()=>{
       if(ended) return;
       ended=true; settings.cronHeld.delete(end); clearTimeout(timer);
-      Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01)});
+      Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01),endedAs:settings.cronOutcome==='ok'?'completed':'failed'});
       // The one tool it used before it answered (#1825): a run opens with its Steps, as a chat reply's does.
       const call=`call_${Math.round(started*1000)}`;
       session.messages.push(
        {role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'web_search',arguments:'{"query":"weekly leads"}'}}],finish_reason:'tool_calls',timestamp:started+1},
        {role:'tool',tool_call_id:call,content:'{"success":true,"results":[]}',timestamp:started+1.5});
       if(settings.cronOutcome==='ok') session.messages.push({role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+2});
-      Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(started*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
+      Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(session.ended_at*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
       toBotChat(job,owner);
       // The run goes on whether or not the caller still waits for its answer (run_in_threadpool).
       if(lose) request.socket.destroy(); else if(!response.destroyed) send(response,200,annotated(job,owner));
@@ -4776,6 +4808,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  // An Engine that is not running (#387, #3006): `stop` closes its listeners, so every call is a refused connection, as
  // to a stopped container; `start` listens again on the same ports, the Engine started again with what it held.
  const stop=async()=>{ for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management),shut(events)]); };
- const start=async()=>{ await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); await new Promise(resolve=>events.listen(ports.webhook,host,resolve)); };
+ // The scan it starts with (#4375, cron/missed_runs.py retire_expired_oneshot): a one-time job more than two minutes past
+ // its moment by then (`now`) is taken away, never run, unless it was asked to catch up; that one runs, and stays listed as done.
+ const missedOnce=now=>{ for(const [name,jobs] of settings.cron) settings.cron.set(name,jobs.filter(job=>{
+  if(job.schedule.kind!=='once'||!job.enabled||!job.next_run_at||now-Date.parse(job.next_run_at)<=120000) return true;
+  if(job.catch_up===true) Object.assign(job,{enabled:false,state:'completed',last_run_at:new Date(now).toISOString(),last_status:'ok',next_run_at:null,repeat:{...job.repeat,completed:1}});
+  return job.catch_up===true;
+ })); };
+ const start=async(now=Date.now())=>{ missedOnce(now); await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); await new Promise(resolve=>events.listen(ports.webhook,host,resolve)); };
  return {settings,sweepStaleSessions,stop,start,address:`http://${host}:${ports.api}`,managementAddress:`http://${host}:${ports.management}`,webhookAddress:`http://${host}:${ports.webhook}`,close:async()=>{ try { await payOwed(); } finally { await stop(); } }};
 }

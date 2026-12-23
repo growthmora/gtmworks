@@ -287,7 +287,9 @@ test('A Viewer has no composer and the server refuses their message',async({page
 
 // Omar's Conversation with Ads, six turns long, on its Engine session (#883), whose read the fake Engine holds (#172).
 const omar='20000000-0000-0000-0000-000000000001';
-const where=async(page:Page,selector:string)=>{ const box=(await page.locator(selector).boundingBox())!; return {x:Math.round(box.x),y:Math.round(box.y),width:Math.round(box.width),height:Math.round(box.height)}; };
+// Found and measured in one task of the page's: the page's own placeholder takes the loading one's place in between, and a
+// box asked of the one just replaced is none (#4182).
+const where=(page:Page,selector:string)=>page.evaluate(selector=>{ const box=document.querySelector(selector)!.getBoundingClientRect(); return {x:Math.round(box.x),y:Math.round(box.y),width:Math.round(box.width),height:Math.round(box.height)}; },selector);
 
 test('a Conversation whose messages are slow shows the placeholder in its transcript, under its title and over its composer, then its messages at the newest',async({page})=>{
  const fake=await laneHermes();
@@ -403,15 +405,22 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   await expect(page.locator('#details .fw--lg > .dot')).toHaveClass(/\bdot--thinking\b/);
   expect(await face.locator('.f-swirl').evaluate(element=>{ const style=getComputedStyle(element); return [style.animationName,style.animationDuration,style.animationIterationCount].join(' '); })).toBe('gw-face-swirl 3.4s infinite');
   expect(await page.locator('#details .dp-id__state').textContent()).toBeTruthy();
-  // The Turn ends: the face is done for 1600ms, its eyes smiling and a hop, timed in the page as it starts and ends.
-  await page.evaluate(()=>{ const times:number[]=[]; (window as unknown as {done:number[]}).done=times; const face=document.querySelector<HTMLElement>('#details .fw--lg .face')!;
-   new MutationObserver(()=>{ const shown=face.dataset.state==='done'; if(shown!==(times.length%2===1)) times.push(performance.now()); }).observe(face,{attributes:true,attributeFilter:['data-state']}); });
+  // The Turn ends: the face is done for 1600ms, its eyes smiling and a hop. The page writes both down as they happen, as the
+  // hop is over in 620ms and a busy machine asks later than that. That it is never longer is held on a clock of its own
+  // (tests/components/agent-face.test.tsx, "done lasts its 1600ms from the frame that shows it"): here a late frame is the
+  // machine's (#4182).
+  await page.evaluate(()=>{ const done={at:0,over:0,hopped:false}; (window as unknown as {done:typeof done}).done=done; const face=document.querySelector<HTMLElement>('#details .fw--lg .face')!;
+   new MutationObserver(()=>{ const shown=face.dataset.state==='done';
+    if(shown&&!done.at) done.at=performance.now();
+    if(face.dataset.moment==='done') done.hopped=true;
+    if(!shown&&done.at&&!done.over) done.over=performance.now(); }).observe(face,{attributes:true,attributeFilter:['data-state','data-moment']}); });
   await letGo(fake);
-  await expect(face).toHaveAttribute('data-state','done',{timeout:20000});
-  await expect(face).toHaveAttribute('data-moment','done');
+  const done=()=>page.evaluate(()=>(window as unknown as {done:{at:number,over:number,hopped:boolean}}).done);
+  await expect.poll(async()=>(await done()).over,{message:'the face was done, and is over',timeout:20000}).toBeGreaterThan(0);
+  const {at,over,hopped}=await done();
+  expect(hopped,'it hopped').toBe(true);
+  expect(over-at).toBeGreaterThanOrEqual(1550);
   await expect(face).not.toHaveAttribute('data-state','done');
-  const [added,removed]=await page.evaluate(()=>(window as unknown as {done:number[]}).done);
-  expect(removed-added).toBeGreaterThanOrEqual(1550); expect(removed-added).toBeLessThan(1800);
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
  } finally { letAllGo(fake); await detach(agents as Record<string,{id:string,connection:string}>); await fake.close(); }
 });

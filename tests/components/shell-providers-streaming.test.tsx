@@ -6,7 +6,7 @@ import { hydrateRoot, type Root } from 'react-dom/client';
 import { AgentAboutsProvider } from '@/app/agent-abouts';
 import { AgentSeersProvider } from '@/app/agent-seers-client';
 import { AppsSheetProvider } from '@/app/apps-sheet';
-import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/conversation-composer';
+import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/composer-place';
 import { ConversationLabelsProvider } from '@/app/conversation-labels';
 import { FirstRunGate } from '@/app/first-run-choice';
 import { Frame, PhoneTopContext } from '@/app/frame';

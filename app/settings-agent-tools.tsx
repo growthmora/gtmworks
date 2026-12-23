@@ -10,8 +10,8 @@ import { partUrl, useSettingsPart, foundRead, firstReading, PartReading } from '
 // gtmworks keeps none of it (ADR 0033).
 type Toolsets={state:string,toolsets:Toolset[]|null}|null;
 
-const Group=({id,label,note,children}:{id:string,label:string,note:string,children:ReactNode})=>
- <section className="dp-sec" aria-labelledby={id}><SubLabel id={id}>{label}</SubLabel><p className="set-hint">{note}</p>{children}</section>;
+const Group=({id,label,children}:{id:string,label:string,children:ReactNode})=>
+ <section className="dp-sec" aria-labelledby={id}><SubLabel id={id}>{label}</SubLabel>{children}</section>;
 const Line=({children}:{children:ReactNode})=><div className="panel-card"><p className="panel-empty">{children}</p></div>;
 
 // The Engine's toolsets for the Agent's profile, On first and then Off, in the Engine's own words.
@@ -27,5 +27,5 @@ export function AgentToolsetsPart({company,agent,name,asked}:{company:string,age
     {toolset.description&&<span className="panel-row__d" dir="auto">{toolset.description}</span>}</span>
    <span className="panel-row__meta">{toolset.enabled&&<ShellIcon name="check"/>}{t(toolset.enabled?'settingsAgentToolOn':'settingsAgentToolOff')}</span>
   </li>)}</ul>;
- return <Group id="set-h-settingsTools" label={t('settingsTools')} note={t('settingsAgentToolsNote',name)}>{body}</Group>;
+ return <Group id="set-h-settingsTools" label={t('settingsTools')}>{body}</Group>;
 }

@@ -1,0 +1,5 @@
+{
+ "issue": 4413,
+ "date": "2026-12-23",
+ "en": { "title": "/retry works the moment a reply is done", "body": "Typed right after a reply ended, it could say to stop the reply first when there was nothing left to stop. Now it asks again." }
+}

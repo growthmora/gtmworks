@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { AppNumbers } from '@/app/c/[slug]/numbers/campaigns';
+import { AppNumbers } from '@/app/c/[slug]/numbers/tiles';
+import { browserZone } from '@/lib/time-zone.mjs';
 import type { CampaignRow, CampaignTable } from '@/lib/numbers-table.mjs';
 import type { AdSpend, CampaignAds } from '@/lib/engine/ad-spend.mjs';
 import type { SalesRead } from '@/lib/engine/sales.mjs';
@@ -97,7 +98,7 @@ test('a campaign opens to its ads by keyboard, with no sale beside one, and clos
  expect(within[3][0]).toMatch(/^Show all 3Other ad spend is .*From Meta Ads · Dec 16 – Dec 22 · Read /);
  await screen.getByRole('button', { name: 'Show all 3' }).click();
  expect([...document.querySelectorAll('.camps__ads tr')].map(line => line.children[0].textContent).slice(0, 3)).toEqual(['فيديو 1', 'Small', 'Never ran']);
- expect(asked.at(-1)).toBe(`/api/numbers/campaigns/ads?company=c1&period=7&campaign=${encodeURIComponent(winter)}`);
+ expect(asked.at(-1)).toBe(`/api/numbers/campaigns/ads?company=c1&period=7&campaign=${encodeURIComponent(winter)}&tz=${encodeURIComponent(browserZone()!)}`);
  // Another order leaves it open under its own row.
  await screen.getByRole('button', { name: 'Leads' }).click();
  expect(document.querySelector('.camps__ads')!.previousElementSibling!.textContent).toContain(winter);

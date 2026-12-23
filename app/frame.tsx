@@ -12,7 +12,7 @@ import { usePageBeingOpened } from '@/lib/page-opening';
 import { opensHere } from '@/lib/opens-here';
 import { sections } from '@/lib/navigation';
 import { panelCookies } from '@/lib/panel-cookies';
-import { UnreadTitle, useUnreadCount } from './unread-count';
+import { UnreadTitle, useStandingCount } from './unread-count';
 import { openSearchBox } from './command-search';
 import { useOverlayBack } from './overlay-back';
 
@@ -24,7 +24,7 @@ export function useNarrow() { return useSyncExternalStore(subscribe,()=>window.m
 // The reference's frame: the sidebar beside the page, and below 768px a drawer that slides in over a scrim.
 // One sidebar is rendered for both, so its links and menus exist once. The frame is drawn once by the Company's layout
 // (#789) and stays while its pages change under it; each page draws its own top bar and content (PageFrame) inside it.
-// `covered`: on a phone an overlay (the drawer or Lead's dock) covers the page; `overlay` says which.
+// `covered`: on a phone an overlay hides the page (the drawer or Lead's dock); `overlay` says which.
 type Drawer={open:boolean,setOpen:(open:boolean)=>void,covered:boolean,overlay:Overlay,menu:RefObject<HTMLButtonElement|null>,opening:string|null};
 const DrawerContext=createContext<Drawer>({open:false,setOpen:()=>{},covered:false,overlay:'none',menu:{current:null},opening:null});
 // The phone shell's one overlay layer (#3984, ADR 0075): the drawer and Lead's dock are one state, so opening one closes
@@ -91,7 +91,9 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
   if(narrow&&wasNotes.current) window.dispatchEvent(new Event('gw:screen-notes-hidden'));
   wasNotes.current=false;
  },[overlay,narrow]);
- const covered=overlay!=='none'&&narrow;
+ // The page is hidden behind an overlay, so it is inert and does not scroll. Screen notes hide nothing: the page is what
+ // the person points at, and the browser finds no inert part under a finger (#4399).
+ const covered=narrow&&overlay!=='none'&&overlay!=='notes';
  const leave=useOverlayBack(overlay!=='none',narrow,closeOverlay);
  // One way in for each overlay: `layer` opens it (closing the other) or closes it if it is the one open; `away` closes it for
  // a new page, and is kept only when that overlay is the one closing ("N" under the dock leaves the dock and its Back as
@@ -209,8 +211,9 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
 export function PageFrame({title,breadcrumb,actions,back,children}:{title:string,breadcrumb?:ReactNode,actions?:ReactNode,back?:ReactNode,children:ReactNode}) {
  const {t}=useI18n();
  const {open,setOpen,covered,overlay,menu,opening}=useContext(DrawerContext);
- // Unread Conversations show on the closed drawer's button (#1479): a dot, and the count in its name.
- const unread=useUnreadCount();
+ // The closed drawer's button says how many Conversations wait on the reader (#4434), else a dot for what finished since
+ // they last looked (#1479); its name says the same.
+ const {waiting,finished}=useStandingCount();
  const pathname=usePathname();
  const content=useRef<HTMLDivElement>(null);
  // A new page fades in, as the reference's setView replays its view's fadeIn (app/shell.css .app-content.view-enter).
@@ -235,7 +238,7 @@ export function PageFrame({title,breadcrumb,actions,back,children}:{title:string
   {/* A phone's top bar (design-reference-layout: mtop()): the menu, the place, search and Lead, over the page's own head. */}
   {/* Under Lead's dock the whole bar is behind it; under the drawer its menu button stays the drawer's own control. */}
   <header className="m-top" inert={covered&&overlay==='dock'}>
-   <button ref={menu} type="button" className="mobile-menu circle-btn" aria-label={unread?t('openMenuUnread',unread):t('openMenu')} aria-controls="sidebar" aria-expanded={open} onClick={()=>setOpen(true)}><ShellIcon name="menu"/>{!!unread&&<span className="mobile-menu__dot" aria-hidden="true"/>}</button>
+   <button ref={menu} type="button" className="mobile-menu circle-btn" aria-label={waiting?t('openMenuWaiting',waiting):finished?t('openMenuFinished',finished):t('openMenu')} aria-controls="sidebar" aria-expanded={open} onClick={()=>setOpen(true)}><ShellIcon name="menu"/>{waiting?<span className="mobile-menu__count" aria-hidden="true">{waiting}</span>:!!finished&&<span className="mobile-menu__dot" aria-hidden="true"/>}</button>
    <div className="contents" inert={covered}><span className="m-title" aria-hidden="true">{loading??title}</span><PhoneTop/></div>
   </header>
   <header className={`topbar frame-head${plain?' frame-head--plain':''}${back?' frame-head--back':''} shrink-0 flex items-center gap-2`}>

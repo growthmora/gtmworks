@@ -1,0 +1,5 @@
+{
+ "issue": 4382,
+ "date": "2026-12-23",
+ "en": { "title": "A routine that is done says so", "body": "A routine that has made all its runs says it is done instead of paused, and the last result says when its run didn’t finish." }
+}
