@@ -114,6 +114,7 @@ scheduled('r2'); said = ask(); out['new'] = told(said); out['new_text'] = said['
 scheduled('r3'); out['again'] = told(ask())
 store.began(JOB, 'another'); scheduled('r4'); out['another_run'] = told(ask())
 out['began'] = [store.began(JOB, 'r4'), store.began(JOB, 'r4')]
+out['ran_as'] = [store.listed(lambda run: {'r4': 'failed'}.get(run))[0]['ran_as'], store.listed(lambda run: None)[0]['ran_as']]
 scheduled('r5'); out['then'] = ask()['say']
 out['saved'] = store.listed()[0]['saved']
 
@@ -268,7 +269,7 @@ test('the looks of a Routine that runs only when something is new',async t=>{
   assert.equal(out.script,'gtmworks-look-abc123abc123.py');
   assert.deepEqual(out.stub,[true,2,'0o600']);
   assert.deepEqual(out.from_now,{say:asleep});
-  assert.deepEqual(out.row,{job:'abc123abc123',source:'odoo',kind:'sale.order',name:'Sales Order',filter:null,where:null,looked_at:true,outcome:'nothing',saved:1,ran_at:null});
+  assert.deepEqual(out.row,{job:'abc123abc123',source:'odoo',kind:'sale.order',name:'Sales Order',filter:null,where:null,looked_at:true,outcome:'nothing',saved:1,ran_at:null,ran_as:null});
  });
  await t.test('two records changed in the same second are both seen, and so is one saved late',()=>{
   assert.deepEqual(out.new.toSorted((a,b)=>a-b),[3,132,133,134]);
@@ -277,7 +278,7 @@ test('the looks of a Routine that runs only when something is new',async t=>{
  });
  await t.test('what was seen moves forward only once the Run it woke started',()=>{
   assert.deepEqual(out.again,out.new); assert.deepEqual(out.another_run,out.new);
-  assert.deepEqual(out.began,[true,false]); assert.equal(out.then,asleep); assert.equal(out.saved,2);
+  assert.deepEqual(out.began,[true,false]); assert.deepEqual(out.ran_as,['failed',null],'how that Run ended is the Engine\'s ledger\'s to say'); assert.equal(out.then,asleep); assert.equal(out.saved,2);
  });
  await t.test('a record seen before that a slow save changed is told, and records counted and not given are no "nothing new"',()=>{
   assert.deepEqual([out.slow,out.slow_then],[[150],true]); assert.equal(out.withheld.failed,true);
