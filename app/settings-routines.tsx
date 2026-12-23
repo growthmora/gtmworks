@@ -211,7 +211,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const [running,setRunning]=useState(false);
  const [following,setFollowing]=useState(false);
  const [failed,setFailed]=useState<string|null>(null);
- const opened=useOpenRow<HTMLDivElement>(wanted);
+ const {open:shown,toggle,body}=useOpenRow<HTMLDivElement>(wanted);
  const [editing,setEditing]=useState(false);
  const [editingText,setEditingText]=useState(false);
  // How it runs beyond its schedule (#3707), one form of its own beside the text and the schedule.
@@ -305,13 +305,13 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const look=routine.look?.state==='unread'&&routine.look.older?<span className="rt-uses rt-facts rt-look"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>;
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <div className="panel-row__text">
-   <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</>} open={opened.open} onOpen={opened.toggle} controls={`${id}-body`}/>
+   <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</>} open={shown} onOpen={toggle} controls={`${id}-body`}/>
    {(next||running||canManage&&routine.on)&&<span className="rt-meta">{next&&<span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>}
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}</span>}
    {lookWrong&&look}
    {failed===agentsOlder?<span className="set-hint"><AgentsOlder company={company} onUpdated={()=>setFailed(null)}/></span>:failed&&<span className="set-err" role="alert">{t(failed)}</span>}
-   <div className="row-body" id={`${id}-body`} ref={opened.body} hidden={!opened.open}>
+   <div className="row-body" id={`${id}-body`} ref={body} hidden={!shown}>
    {/* Its own model and Skills (#1258), as the Engine's job holds them; none is the Agent's own, and says nothing. */}
    {(routine.model||routine.skills.length>0)&&<span className="rt-uses">
     {routine.model&&<span className="rt-uses__model">{t('routineUsesModel')} <bdi dir="ltr">{modelText(routine.model)}</bdi></span>}
