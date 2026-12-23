@@ -160,6 +160,60 @@ test('an edit while a Turn runs stops it first and keeps the person\'s change',a
  await expect(replies(page).first()).toContainText('After the stop.');
 });
 
+// #4477: after a model switch the Engine writes its own note as a `user` row, and the session's rows again in the middle of
+// the next Turn, each message on a new row with its own uid.
+test('after a model switch the Engine\'s note is not drawn, the message shows once while its Turn runs, and Edit acts on its row now',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'REPLY First answer.');
+ await expect(replies(page)).toHaveCount(1,{timeout:20000});
+ const stored=String((await list(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
+ const rows=fake.settings.sessions.get(stored).messages; const last=rows.at(-1);
+ rows.push({...last,id:last.id+500000,row_id:last.id+500000,message_uid:'note'.repeat(8),role:'user',content:'[System: The active model for this chat has changed to other-model.]',display_kind:'model_switch'});
+ await send(page,'DELAY 1\nREPLY Second answer.');
+ await expect.poll(()=>sessionSaid(conversation),{timeout:20000}).toHaveLength(3);
+ fake.settings.chat.rewriteRows(stored);
+ const note=/The active model for this chat/;
+ // `page` read the session before the rewrite: it reads it again as a tab that comes back does.
+ let asked=0; page.on('request',request=>{ if(reads(new URL(request.url()))) asked++; });
+ await comeBack(page,()=>asked>0);
+ const tab=await page.context().newPage();
+ await tab.goto(`/c/rs-learning/conversations/${conversation}`);
+ for(const each of [page,tab]) {
+  await expect(each.locator('.msg[data-live]')).toHaveCount(1,{timeout:20000});
+  await drawn(each);
+  await expect(said(each)).toHaveCount(2);
+  await expect(each.getByText(note)).toHaveCount(0);
+ }
+ await page.reload();
+ await expect(page.locator('.msg[data-live]')).toHaveCount(1,{timeout:20000});
+ await drawn(page);
+ await expect(said(page)).toHaveCount(2);
+ // The Agent still holds the note, and the rows move once more under the page: the edit names the row the page drew.
+ expect((await sessionSaid(conversation)).filter(words=>note.test(words))).toHaveLength(1);
+ fake.settings.chat.rewriteRows(stored);
+ const second=said(page).nth(1);
+ await second.hover();
+ await second.getByRole('button',{name:'Edit',exact:true}).click();
+ await page.getByRole('textbox',{name:/^Edit your .+ message$/}).fill('REPLY Edited answer.');
+ await page.getByRole('button',{name:'Rerun from this prompt'}).click();
+ await expect(replies(page).last()).toContainText('Edited answer.',{timeout:30000});
+ await expect(said(page)).toHaveCount(2);
+ // The same words sent again are a message of their own.
+ await send(page,'REPLY Edited answer.');
+ await expect(replies(page)).toHaveCount(3,{timeout:20000});
+ await expect(said(page)).toHaveCount(3);
+ for(const each of [page,tab]) {
+  await each.reload();
+  await expect(replies(each)).toHaveCount(3,{timeout:20000});
+  await expect(said(each)).toHaveCount(3);
+  await expect(each.getByText(note)).toHaveCount(0);
+ }
+ await tab.close();
+});
+
 test('someone who may not write is offered neither, and is refused',async({page,browser})=>{
  test.setTimeout(150000);
  const conversation=fresh();

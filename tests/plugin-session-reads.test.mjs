@@ -184,12 +184,13 @@ spec.loader.exec_module(reads)
 conn = sqlite3.connect(':memory:')
 conn.row_factory = sqlite3.Row
 conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, model_config TEXT, started_at REAL, end_reason TEXT)")
-conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER NOT NULL DEFAULT 1, display_kind TEXT)")
+conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, message_uid TEXT)")
 # The indexes of the pinned release a planner could choose from (hermes_state_common.py).
 conn.execute("CREATE INDEX idx_sessions_parent ON sessions(parent_session_id)")
 conn.execute("CREATE INDEX idx_messages_session ON messages(session_id, timestamp)")
 conn.execute("CREATE INDEX idx_messages_session_id ON messages(session_id, id)")
 conn.execute("CREATE INDEX idx_messages_session_active ON messages(session_id, active, timestamp)")
+conn.execute("CREATE INDEX idx_messages_session_uid ON messages(session_id, message_uid) WHERE message_uid IS NOT NULL")
 clock = [0]
 def session(sid, *rows, source='tui', parent=None, end=None):
     clock[0] += 1
@@ -251,6 +252,26 @@ out['steps'] = [long_steps, steps[0]]
 conn.set_progress_handler(None, 0)
 out['plan'] = [row['detail'] for sql in ran if 'messages' in sql for row in conn.execute('EXPLAIN QUERY PLAN ' + sql)]
 out['writes'] = [sql for sql in ran if not sql.lstrip().upper().startswith('SELECT')]
+# #4477: the Engine wrote the session's rows again in the middle of a Turn: the old rows inactive, new ones with the same uids.
+def written(sid, uid, active=1):
+    return conn.execute("INSERT INTO messages (session_id, role, content, timestamp, active, message_uid) VALUES (?, 'user', 'Yes', 1, ?, ?)", (sid, active, uid)).lastrowid
+session('rewritten')
+was = [written('rewritten', 'u-1', 0), written('rewritten', 'u-2', 0), written('rewritten', 'u-cut', 0)]
+bare = written('rewritten', None)
+now = [written('rewritten', 'u-1'), written('rewritten', 'u-2')]
+session('other'); foreign = written('other', 'u-3')
+rows = lambda sid, asked: reads.rows_now(db, sid, asked, sql=(chain, child, 1000))
+out['ids'] = {'was': was, 'now': now, 'bare': bare, 'foreign': foreign}
+conn.set_trace_callback(ran.clear() or ran.append)
+out['rows'] = rows('rewritten', [*was, *now, bare, foreign, 10 ** 9])
+conn.set_trace_callback(None)
+out['rows_plan'] = [row['detail'] for sql in ran if 'messages' in sql for row in conn.execute('EXPLAIN QUERY PLAN ' + sql)]
+out['rows_nobody'] = rows('nobody', [1])
+for name, sid, asked in (('rows_none', 'rewritten', []), ('rows_flag', 'rewritten', [True]), ('rows_zero', 'rewritten', [0]), ('rows_many', 'rewritten', list(range(1, 60))), ('rows_session', 'a b', [1])):
+    try:
+        rows(sid, asked); out[name] = 'accepted'
+    except ValueError:
+        out[name] = 'ValueError'
 for name, asked in (('named', ['a b']), ('many', ['english'] * 201), ('text', 'english')):
     try:
         reads.last_words(db, asked, sql=(chain, child, 1000)); out[name] = 'accepted'
@@ -283,4 +304,12 @@ test('the plugin says which sessions ended with a question nobody answered, and 
  assert.ok(out.plan.length&&out.plan.every((/** @type {string} */ step)=>!/^SCAN|TEMP B-TREE/.test(step)),`by the index, with no scan and no sort: ${out.plan.join('; ')}`);
  assert.ok(out.steps[0]<out.steps[1]*1.5,`a session of 1,501 messages costs what one of two does: ${out.steps}`);
  for(const name of ['named','many','text']) assert.equal(out[name],'ValueError',name);
+ // #4477: each row's own uid, and the row that holds that message now: one the Engine wrote again on another row, null for one
+ // a cut took or another session's; a row with no uid, or not in the store, is left out.
+ const {was,now,foreign}=out.ids;
+ assert.deepEqual(out.rows,{[was[0]]:{uid:'u-1',row:now[0]},[was[1]]:{uid:'u-2',row:now[1]},[was[2]]:{uid:'u-cut',row:null},
+  [now[0]]:{uid:'u-1',row:now[0]},[now[1]]:{uid:'u-2',row:now[1]},[foreign]:{uid:'u-3',row:null}});
+ assert.equal(out.rows_nobody,null);
+ assert.ok(out.rows_plan.length&&out.rows_plan.every((/** @type {string} */ step)=>!/^SCAN|TEMP B-TREE/.test(step)),`by the index: ${out.rows_plan.join('; ')}`);
+ for(const name of ['rows_none','rows_flag','rows_zero','rows_many','rows_session']) assert.equal(out[name],'ValueError',name);
 });

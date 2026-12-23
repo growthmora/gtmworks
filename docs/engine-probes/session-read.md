@@ -38,6 +38,15 @@ The bold cells are the Engine's read going wrong: into the sub-agent's rows (#34
 #3447), or, worse because nothing tells, to an older session of the lineage when the newest child is an empty sub-agent's
 (the sibling and hop cases; a read across two pages then joins two sessions' rows). The plugin's column is the fix.
 
+**Which row holds a message now (#4477).** The socket names a person's message by its row number alone
+(`prompt.submit`'s `user_row_id`), and the Engine can write a session's rows again in the middle of a Turn:
+`replace_messages` with `archive_dropped` (`hermes_state_messages.py`) leaves the old rows, `active = 0`, and inserts each
+message again under a new number with the same `message_uid` and time. So `GET
+/api/plugins/gtmworks/session-rows?profile=&session=&row=` answers, for each row asked, its `message_uid` and the active row
+of the session that has it (null when a cut took the message). Read in code on the pinned Engine, not measured: the column,
+its index and `replace_messages`; the plugin's own test runs the read on a store of that shape
+(`tests/plugin-session-reads.test.mjs`).
+
 **Which Conversations ended with a question (#4434).** The side panel asks the same walk for one row a session: the
 newest message of the Agent's where the next Turn would be written, whether it ends with a question mark, and whether the
 person wrote after it (`POST /api/plugins/gtmworks/session-words`, `session_reads.py` `last_words`). Measured on 2026-12-23

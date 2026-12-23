@@ -13,7 +13,9 @@ read after. A boundary nobody asked to mark stays bare and reads as a Turn that 
 
 The mark goes only on the stopped Turn's own closing row: the last row before the next person's message after the row of
 the message that Turn answered (`after`, the Engine's row id gtmworks was told at its send), else the session's newest
-row; and only when that row is a bare failed-turn boundary. A reply, a failure that names its error, a boundary already
+row; and only when that row is a bare failed-turn boundary. The Engine may have written the session's rows again since the
+send (#4477): the message is then found on the row that holds it now, by its own `message_uid`. A note the Engine writes for
+the Agent as a `user` row (a model or a personality switched, a cut Turn run again) is no person's message. A reply, a failure that names its error, a boundary already
 marked, or a later Turn's boundary are left as they are, so a late or repeated ask changes nothing. The write is the Engine's own store's (`SessionDB._execute_write`, the transaction its
 reactions are written in, hermes_state_messages.py `set_message_reaction`); what it leans on is listed in
 docs/engine-probes/stopped-turn.md."""
@@ -30,6 +32,12 @@ SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
 MARK = json.dumps({"interrupted": True})
 AFTER = ("SELECT id, role, display_kind, display_metadata FROM messages WHERE session_id = ? AND active = 1 AND id > ? "
          "ORDER BY id")
+
+
+# The row that holds the message of row `?` now, when the Engine wrote it again on another.
+NOW = ("SELECT held.id FROM messages AS told JOIN messages AS held ON held.session_id = ? AND held.message_uid = told.message_uid "
+       "AND held.active = 1 WHERE told.id = ? AND told.message_uid IS NOT NULL ORDER BY held.id DESC LIMIT 1")
+NOTES = ("model_switch", "personality_switch", "auto_continue")
 
 
 def _engine():
@@ -56,9 +64,12 @@ def _closing(conn, session_id, after):
     wrote nothing after it, or no row is named)."""
     if after is None:
         return None
+    now = conn.execute(NOW, (session_id, after)).fetchone()
     last = None
-    for row in conn.execute(AFTER, (session_id, after)):
+    for row in conn.execute(AFTER, (session_id, after if now is None else now[0])):
         if row[1] == "user":
+            if row[2] in NOTES:
+                continue
             break
         last = row
     return last
