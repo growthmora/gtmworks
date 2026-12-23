@@ -1,0 +1,145 @@
+'use client';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { formatNumber, moneyDigits, type Period } from '@/lib/numbers.mjs';
+import { isNone, ordered, type CampaignRow, type CampaignTable, type Column, type None } from '@/lib/numbers-table.mjs';
+import type { AdSpend, CampaignAds } from '@/lib/engine/ad-spend.mjs';
+import type { SalesRead } from '@/lib/engine/sales.mjs';
+import { ShellIcon } from '@/components/shell-icon';
+import { FeedWhen } from '../log/log-client';
+import { useAppRead, type AppRead } from './app-read';
+import { AppFigures, odoo } from './figures';
+import { metaAds } from './spend';
+import { dateRange, type Value } from './tile';
+
+// The campaigns of Numbers (#4200): a row a campaign, its spend from the Company's Meta Ads app beside its leads, sales and
+// revenue from its Odoo app, joined by exact name (lib/numbers-table.mjs). A row opens to the campaign's ads and what each
+// spent; its sales stay whole, as Odoo knows no ad. Nothing here changes a campaign.
+//
+// The table is read once the top row is, and again whenever the top row is, so "Read again" there reads both. The plugin keeps
+// what the campaigns come to as the top row's own total: where a newer reading differs, the top row is asked for it.
+const shownRows=10;
+type Amount={currency:string,value:string};
+const columns=[['name','numbersCampaign'],['spend','numbersSpend'],['leads','numbersLeads'],['sales','numbersSales'],['revenue','numbersRevenue'],['cost','numbersCostPerSale']] as const;
+
+/** The top row and, under it, its campaigns. */
+export function AppNumbers({company,period,owner}:{company:string,period:Period,owner:boolean}) {
+ return <AppFigures company={company} period={period} owner={owner} below={(spend,sales)=>spend.read&&sales.read?<Campaigns company={company} period={period} spend={spend} sales={sales}/>:null}/>;
+}
+
+/** The same amounts, whatever their order and their last digits' writing. */
+const same=(one:Amount[],other:Amount[])=>{
+ const sums=(amounts:Amount[])=>amounts.filter(({value})=>Number(value)).map(({currency,value})=>`${currency} ${Number(value).toFixed(4)}`).sort().join();
+ return sums(one)===sums(other);
+};
+
+export function Campaigns({company,period,spend,sales}:{company:string,period:Period,spend:AppRead<AdSpend>,sales:AppRead<SalesRead>}) {
+ const {t}=useI18n(); const id=useId();
+ const {read,reading,again}=useAppRead<CampaignTable>('/api/numbers/campaigns',company,period);
+ const top=useRef({spend:spend.read,sales:sales.read}); const asked=useRef(new Set<string>()), compared=useRef<CampaignTable|null>(null);
+ useEffect(()=>{
+  if(top.current.spend===spend.read&&top.current.sales===sales.read) return;
+  top.current={spend:spend.read,sales:sales.read}; again(false);
+ },[spend.read,sales.read,again]);
+ useEffect(()=>{
+  // The top row is compared with each reading of the table, not with each of its own.
+  if(read?.state!=='read'||compared.current===read) return;
+  compared.current=read;
+  const own=spend.read?.state==='read'&&spend.read.current.state==='read'?spend.read.current:null;
+  const sold=sales.read?.state==='read'?sales.read.current:null;
+  const {total,ads,odoo:counted}=read;
+  // Once for each reading, so two apps that never agree are not asked for ever.
+  const once=(key:string,ask:()=>void)=>{ if(!asked.current.has(key)) { asked.current.add(key); ask(); } };
+  if(own&&ads.state==='read'&&!isNone(total.spend)&&!same(own.spend,total.spend)) once(`ads ${ads.at}`,()=>spend.again(false));
+  if(sold&&counted.state==='read'&&(sold.sales.state==='read'&&!isNone(total.sales)&&!isNone(total.revenue)&&(sold.sales.count!==total.sales||!same(sold.sales.revenue,total.revenue))
+   ||sold.leads.state==='read'&&!isNone(total.leads)&&sold.leads.count!==total.leads)) once(`odoo ${counted.at}`,()=>sales.again(false));
+ },[read,spend,sales]);
+ if(read?.state==='none') return null;
+ return <section className="panel camps" aria-labelledby={`${id}-h`} aria-busy={reading}>
+  <div className="panel__h"><h2 id={`${id}-h`}>{t('numbersCampaigns')}</h2></div>
+  {read===null?<p className="camps__note" role="status">{t('numbersReading')}</p>
+   :read.state==='unread'?<Unread says={t('numbersUnread')} reading={reading} again={()=>again(false)}/>
+   :<Table read={read} heading={`${id}-h`} company={company} period={period} reading={reading} again={()=>again(false)}/>}
+ </section>;
+}
+
+function Unread({says,reading,again}:{says:string,reading:boolean,again:()=>void}) {
+ const {t}=useI18n();
+ return <p className="camps__note" role="alert">{says} <button type="button" className="link-btn" disabled={reading} onClick={again}>{t('tryAgain')}</button></p>;
+}
+
+function Table({read,heading,company,period,reading,again}:{read:Extract<CampaignTable,{state:'read'}>,heading:string,company:string,period:Period,reading:boolean,again:()=>void}) {
+ const {t,locale}=useI18n(); const id=useId();
+ const [by,setBy]=useState<Column>(read.ads.state==='read'?'spend':'sales'); const [down,setDown]=useState(true);
+ const [whole,setWhole]=useState(false); const [open,setOpen]=useState<ReadonlySet<string>>(new Set());
+ const rows=ordered(read.rows,by,down,locale), shown=whole?rows:rows.slice(0,shownRows);
+ const press=(column:Column)=>{ if(column===by) setDown(!down); else { setBy(column); setDown(column!=='name'); } };
+ const toggle=(name:string)=>setOpen(now=>{ const next=new Set(now); if(!next.delete(name)) next.add(name); return next; });
+ const lost=read.odoo.state==='read'?[['numbersLeads','leads'],['numbersSales','sales']].filter(([,part])=>{ const cell=read.total[part as 'leads'|'sales']; return isNone(cell)&&cell.why==='unread'; }).map(([label])=>label as 'numbersLeads'|'numbersSales'):[];
+ const absent=rows.some(row=>row.kind==='campaign'&&[row.spend,row.sales,row.leads].some(cell=>isNone(cell)&&cell.why==='absent'));
+ return <>
+  {read.ads.state==='unread'&&<Unread says={t('numbersAppUnread',metaAds)} reading={reading} again={again}/>}
+  {read.odoo.state==='unread'&&<Unread says={t('numbersAppUnread',odoo)} reading={reading} again={again}/>}
+  {lost.map(label=><Unread key={label} says={t('numbersPartUnread',t(label),odoo)} reading={reading} again={again}/>)}
+  {!rows.length?<p className="camps__note">{t('numbersCampaignsNone')}</p>
+   :<div className="camps__scroll" role="region" aria-labelledby={heading} tabIndex={0}><table className="camps__table">
+    <thead><tr>{columns.map(([column,label])=><th key={column} scope="col" aria-sort={by===column?down?'descending':'ascending':undefined}>
+      <button type="button" className="camps__sort" onClick={()=>press(column)}>{t(label)}<ShellIcon name="chevronDown" className={by!==column?'camps__way':down?'camps__way is-on':'camps__way is-on is-up'}/></button></th>)}</tr></thead>
+    {shown.map((row,at)=>{
+     const name=row.name, opens=row.kind==='campaign'&&name!==null&&read.ads.state==='read'&&!isNone(row.spend), isOpen=opens&&open.has(name), ads=`${id}-ads-${at}`;
+     return <Fragment key={`${row.kind}:${name}`}>
+      <tbody><tr><th scope="row">{opens?<button type="button" className="camps__open" aria-expanded={isOpen} aria-controls={isOpen?ads:undefined} onClick={()=>toggle(name)}><ShellIcon name="chevronDown"/><bdi>{name}</bdi></button>
+        :<span className={row.kind==='campaign'?'camps__name':'camps__name camps__name--own'}>{row.kind==='campaign'?<bdi>{name}</bdi>:t(row.kind==='none'?'numbersNoCampaign':'numbersOtherSpend')}</span>}</th>
+       <Cells row={row}/></tr></tbody>
+      {isOpen&&<tbody id={ads} className="camps__ads"><Ads company={company} period={period} campaign={name}/></tbody>}
+     </Fragment>;
+    })}
+    <tfoot><tr><th scope="row"><span className="camps__name">{t('numbersTotal')}</span></th><Cells row={read.total}/></tr></tfoot>
+   </table></div>}
+  {rows.length>shownRows&&<button type="button" className="link-btn camps__all" aria-expanded={whole} onClick={()=>setWhole(!whole)}>{whole?t('numbersWeekShowFewer'):t('numbersCampaignsAll',formatNumber(rows.length,0,locale))}</button>}
+  <div className="camps__notes">
+   <Source app={metaAds} source={read.ads}/><Source app={odoo} source={read.odoo}/>
+   {absent&&<p>{t('numbersNotInNote')}</p>}
+   {rows.some(row=>row.kind==='other')&&<p>{t('numbersOtherSpendNote')}</p>}
+   {read.quiet>0&&<p>{read.quiet===1?t('numbersCampaignsQuietOne'):t('numbersCampaignsQuiet',formatNumber(read.quiet,0,locale))}</p>}
+  </div></>;
+}
+
+/** Where a row's figures are from: the app, its days and when it was read. */
+function Source({app,source}:{app:string,source:{state:string,since?:string,until?:string,at?:number|null}}) {
+ const {t,locale}=useI18n(); const {since,until,at}=source;
+ if(source.state!=='read'||!since||!until) return null;
+ return <p>{t('numbersSource',app,dateRange({since,until},locale))}{typeof at==='number'&&<> · {t('numbersReadAt')} <FeedWhen value={new Date(at*1000).toISOString()} className="camps__when"/></>}</p>;
+}
+
+function Cells({row}:{row:Pick<CampaignRow,'spend'|'leads'|'sales'|'revenue'|'cost'>}) {
+ const {t}=useI18n();
+ const whys=(app:string)=>({absent:t('numbersNotIn',app),unread:t('numbersUnread'),no_app:t('numbersNoSource'),pick:t('numbersSpendPickAsk'),none:t('numbersCostNoSales'),currencies:t('numbersCostSaleCurrencies')});
+ const why=(cell:None,app:string)=>whys(app)[cell.why];
+ // What a sale cost needs both apps, so it is missing for the reason the first of them has none.
+ const costless=(own:None)=>isNone(row.spend)?why(row.spend,metaAds):isNone(row.sales)?why(row.sales,odoo):own.why==='unread'?t('numbersCostSaleUnread'):why(own,odoo);
+ const cell=(value:Value[]|None,says:(none:None)=>string)=><td>{isNone(value)?<span className="camps__none" title={says(value)}><span aria-hidden="true">—</span><span className="sr-only">{says(value)}</span></span>:<Amounts values={value}/>}</td>;
+ const count=(value:number|None)=>typeof value==='number'?[{value,digits:0}]:value;
+ return <>{cell(isNone(row.spend)?row.spend:money(row.spend),none=>why(none,metaAds))}{cell(count(row.leads),none=>why(none,odoo))}{cell(count(row.sales),none=>why(none,odoo))}{cell(isNone(row.revenue)?row.revenue:money(row.revenue),none=>why(none,odoo))}
+  {cell(isNone(row.cost)?row.cost:[{currency:row.cost.currency,value:row.cost.value,digits:moneyDigits(row.cost.value)}],costless)}</>;
+}
+const money=(sums:Amount[]):Value[]=>sums.length?sums.map(({currency,value})=>({currency,value:Number(value),digits:moneyDigits(Number(value))})):[{value:0,digits:0}];
+function Amounts({values}:{values:Value[]}) {
+ const {locale}=useI18n();
+ return <>{values.map(({currency,value,digits})=><span className="camps__sum" key={currency??''}>{currency&&<span className="camps__unit">{currency} </span>}{formatNumber(value,digits,locale)}</span>)}</>;
+}
+
+// A campaign's ads, read as it is opened: what each spent, those that spent nothing counted in one line, and what the campaign
+// spent beyond them. Odoo knows no ad, so no sale stands beside one.
+function Ads({company,period,campaign}:{company:string,period:Period,campaign:string}) {
+ const {t,locale}=useI18n();
+ const {read,reading,again}=useAppRead<CampaignAds>('/api/numbers/campaigns/ads',company,period,`&campaign=${encodeURIComponent(campaign)}`);
+ const line=(node:ReactNode)=><tr><td colSpan={6} className="camps__line"><div>{node}</div></td></tr>;
+ if(read===null) return line(<span role="status">{t('numbersReading')}</span>);
+ if(read.state!=='read') return line(<Unread says={t('numbersUnread')} reading={reading} again={()=>again(false)}/>);
+ const spent=read.ads.filter(ad=>Number(ad.value)!==0).sort((a,b)=>a.currency===b.currency?Number(b.value)-Number(a.value):a.currency<b.currency?-1:1), idle=read.ads.length-spent.length;
+ const row=(key:string,name:ReactNode,sums:Amount[])=><tr key={key}><th scope="row"><span className="camps__name">{name}</span></th><td><Amounts values={money(sums)}/></td><td colSpan={4}/></tr>;
+ return <>{spent.map(ad=>row(ad.id,<bdi>{ad.name}</bdi>,[ad]))}
+  {read.other.length>0&&row('other',<span className="camps__name--own">{t('numbersOtherSpend')}</span>,read.other)}
+  {line(<>{idle>0&&<p>{idle===1?t('numbersAdsQuietOne'):t('numbersAdsQuiet',formatNumber(idle,0,locale))}</p>}{!read.ads.length&&!read.other.length&&<p>{t('numbersAdsNone')}</p>}<Source app={metaAds} source={read}/></>)}</>;
+}

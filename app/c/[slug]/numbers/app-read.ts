@@ -10,14 +10,14 @@ export type AppRead<T>={read:T|{state:'unread'}|null,reading:boolean,again:(fres
 
 /** One App's figures (#4198, #4199), read by the browser from the Company's Engine once the page is drawn (ADR 0030); null
  * until the first answer. Each App is read apart, so one that fails or is slow holds back none of the other's. `again(true)`
- * asks the App for a fresh reading, `again(false)` only for what was not read. */
-export function useAppRead<T extends {state:string}>(path:string,company:string,period:Period):AppRead<T> {
+ * asks the App for a fresh reading, `again(false)` only for what was not read. `more` is the rest of the address. */
+export function useAppRead<T extends {state:string}>(path:string,company:string,period:Period,more=''):AppRead<T> {
  const [read,setRead]=useState<T|{state:'unread'}|null>(null); const [reading,setReading]=useState(true); const latest=useRef(0);
  const load=useCallback((fresh:boolean)=>{
   const own=++latest.current;
-  return ask<T>(`${path}?company=${encodeURIComponent(company)}&period=${period}${fresh?'&fresh=1':''}`)
+  return ask<T>(`${path}?company=${encodeURIComponent(company)}&period=${period}${more}${fresh?'&fresh=1':''}`)
    .then(answer=>{ if(own===latest.current) { setRead(answer??{state:'unread'}); setReading(false); } });
- },[path,company,period]);
+ },[path,company,period,more]);
  useEffect(()=>{ void load(false); const kept=latest; return ()=>{ kept.current++; }; },[load]);
  return {read,reading,again:fresh=>{ setReading(true); void load(fresh); }};
 }

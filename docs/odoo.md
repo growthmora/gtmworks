@@ -97,6 +97,14 @@ in. An Administrator changes that with **What counts as a sale** or **What count
 field whose date an order counts on. Odoo counts by the rule before it is saved, so a rule it refuses is not saved and its
 reason is shown, and a rule it takes shows at once how many sales and leads it gives for the last 30 days.
 
+### Leads and sales by campaign
+
+**Campaigns** on the same page joins the two apps by the campaign's name, letter for letter: the name on Odoo's lead or order
+(its **Campaign** field) and the campaign's name in Meta Ads. Forms and links carry it there as `utm_campaign`, so set that to
+the campaign's name. A name only one app has keeps its own row, with **—** on the other side, and leads and sales with no
+campaign, such as referrals and returning customers, are in **No campaign**. Odoo does not know which ad brought a sale, so
+sales stop at the campaign.
+
 ### Filters to copy
 
 A filter is written as Odoo writes it (in Odoo's developer mode, the **Code editor** line of a custom filter). A dotted

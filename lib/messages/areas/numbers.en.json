@@ -109,5 +109,22 @@
   "numbersRuleOdoo": "Odoo did not accept this: {0}",
   "numbersRuleDone": "Done",
   "numbersRuleMixed": "One “or” in this filter mixes the order with the record its date is on. Keep each “or” about one of them.",
-  "numbersBeforeCurrencies": "Before: not in one currency · {0}"
+  "numbersBeforeCurrencies": "Before: not in one currency · {0}",
+  "numbersCampaigns": "Campaigns",
+  "numbersCampaign": "Campaign",
+  "numbersNoCampaign": "No campaign",
+  "numbersOtherSpend": "Other ad spend",
+  "numbersOtherSpendNote": "Other ad spend is what Meta Ads counts in none of the campaigns or ads it lists.",
+  "numbersTotal": "Total",
+  "numbersNotIn": "Not in {0}",
+  "numbersNotInNote": "“—” for a campaign’s spend or sales: that app has no campaign with exactly this name.",
+  "numbersCampaignsQuietOne": "1 campaign had nothing in this period and is left out.",
+  "numbersCampaignsQuiet": "{0} campaigns had nothing in this period and are left out.",
+  "numbersCampaignsAll": "Show all {0}",
+  "numbersCampaignsNone": "No campaign spent or sold anything in this period.",
+  "numbersAppUnread": "{0} could not be read.",
+  "numbersPartUnread": "{0} could not be read from {1}.",
+  "numbersAdsNone": "This campaign has no ads.",
+  "numbersAdsQuietOne": "1 ad spent nothing",
+  "numbersAdsQuiet": "{0} ads spent nothing"
 }

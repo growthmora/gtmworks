@@ -57,5 +57,10 @@ presses **Choose ad accounts** there and ticks the ones that are this Company's.
 7 or 30 whole days, today left out, and in as many days before. Days are the Company's main Agent's own, from its time
 zone, and each ad account counts them in its own.
 
+Under the figures, **Campaigns** has a row for each campaign, archived ones included, and a row opens to its ads. Campaigns of
+one name are one row, and one with nothing in the period is left out. What the accounts spent on nothing Meta lists is **Other ad
+spend**, so the table adds up to the spend above it. With Odoo connected, a campaign's leads and sales stand beside its spend
+([odoo.md](odoo.md)).
+
 An App just connected can take about two minutes to be readable: until then the spend says **Could not be read**, with
 **Try again**. The page only reads: it calls Meta's two read tools and nothing else.
