@@ -11,7 +11,7 @@ Omar's decision 0175 (2026-12-11, vault `businesses/gtmworks/decisions/0175-ligh
 > Amended on 2026-12-23 (#4182): a pull request that changes sign-in, sessions or Roles runs the whole suite on its own
 > head, inside the required `check`, before it can enter the queue (`wholeSuite` in `scripts/ci-areas.mjs`). Such a change
 > reaches every screen, and that day several turned `main` red though their own chosen specs were green. It costs those
-> pull requests, about 8 in 100, some 23 minutes in place of 12. The queue's fast gate and every other pull request stay as
+> pull requests, about 8 in 100, some 25 minutes in place of 12. The queue's fast gate and every other pull request stay as
 > below.
 
 ## Context

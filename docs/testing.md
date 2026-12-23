@@ -96,7 +96,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   so no choice of specs finds what such a change breaks. The files are listed there; a migration is told by its SQL (a
   function that says who a person is or what they may do, a rule on the Members' table or the auth service's, what the API
   checks before each request), and `lib/route-permissions.mjs` is left out, as nearly every change to it adds a new route's
-  row. It is about 8 in 100 pull requests (44 of the 560 of 2026-12-13 to 23), and their `check` takes about 23 minutes
+  row. It is about 8 in 100 pull requests (44 of the 560 of 2026-12-13 to 23), and their `check` takes about 25 minutes
   in place of 12. A test that is red on `main` too is red there as well, so its fix goes first. No other change asks for the install
   proof or the browser suite, so a change to the CI
   definition itself (`ci.yml`, `ci.sh`, anything under `scripts/`), the `Dockerfile`, the install's own path or the proxy
