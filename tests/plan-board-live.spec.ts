@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
 import { signIn } from './sign-in';
 import { settled } from './settled';
+import { pageRequests } from './page-quiet';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -789,6 +790,31 @@ test('a board that shows a mirror, drawn before its socket\'s hello, says it sti
   await expect(theirs.locator('#canvas .card')).toHaveCount(2);
   await expect(theirs.locator('#canvas')).toHaveAttribute('aria-busy','false');
  } finally { await fifth.context.close(); }
+});
+
+test('an Administrator\'s board with no AI act of theirs is drawn once: the card on it when it first says it has settled is still the one there after their acts are read (#4483)',async({browser})=>{
+ const admin=await signedIn(browser,'omar@example.com');
+ const {page}=admin;
+ let answer=()=>{};
+ try {
+  const {board}=await boardWith(page.request,'Drawn once',['Ideas']);
+  const ofActs=(url:URL)=>url.pathname===`${addon}/api/boards/${board}/acts`;
+  // The acts read is answered only once the first drawing is marked, so a second one cannot come before the mark.
+  const answered=new Promise<void>(done=>{ answer=done; });
+  await admin.context.route(ofActs,async route=>{ await answered; await route.continue(); });
+  const acts=await pageRequests(page,ofActs);
+  const read=page.waitForResponse(response=>ofActs(new URL(response.url())));
+  await page.goto(`${frame}/b/${board}`);
+  const canvas=inside(page).locator('#canvas');
+  await settled(canvas,'the board');
+  await canvas.locator('.card').evaluate(card=>{ (card as Element&{first?:boolean}).first=true; });
+  answer();
+  // What the answer says of the person, and that it holds no act: only then is nothing to draw.
+  expect(await (await read).json()).toEqual({acts:[],administrator:true});
+  await acts.quiet('the Administrator\'s acts on the board');
+  await expect(canvas.locator('.card')).toHaveCount(1);
+  expect(await canvas.locator('.card').evaluate(card=>(card as Element&{first?:boolean}).first===true)).toBe(true);
+ } finally { answer(); await admin.context.close(); }
 });
 
 test('an empty board, a board read refused and one that fails are each said as they are while the socket\'s hello waits, never as a board drawn empty, and a Plan card\'s own address opens it (#3081)',async({browser})=>{
