@@ -451,8 +451,8 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
 
 test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths and anchors, on the dark page (#2353)',async({browser})=>{
  // The approved drawing (design-reference-plan-board/a/filter.html and a/header-menus.html): the filter 384 px wide under
- // its button, Create and the account menu 304, the information 360, the notifications 432, the Share dialog 584, and the
- // search drop as wide as its box. Every popover starts on its button's start edge and 8 px under it, clamped 4 px inside
+ // its button, Create and the account menu 304, the information 360, the Share dialog 584, and the search drop as wide
+ // as its box. The Plan board's own bell is gone (#4131). Every popover starts on its button's start edge and 8 px under it, clamped 4 px inside
  // the window; the popover is drawn on Trello's dark overlay surface.
  test.setTimeout(120000);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
@@ -467,6 +467,7 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
   await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'});
   await page.goto(`${addon}/b/${made.id}`);
   await expect(page.locator('.card',{hasText:'A card'})).toBeVisible();
+  await expect(page.locator('#bell')).toHaveCount(0);
   // The filter: 384 px, its start edge on the button's, eight under it.
   await openFilter();
   let button=await box('#filter-button'), panel=await box('#filter-panel');
@@ -487,14 +488,6 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
    await page.keyboard.press('Escape');
    await expect(pop).toBeHidden();
   }
-  // The notifications: 432 px, four from the window's end, starting at the top bar's bottom.
-  await page.locator('#bell').click();
-  await expect(page.locator('#bell-panel')).toBeVisible();
-  panel=await box('#bell-panel');
-  near(panel.width,432,'the notifications are 432 wide');
-  near(panel.x+panel.width,1436,'the notifications sit 4 from the end');
-  near(panel.y,48,'the notifications start at the top bar');
-  await page.locator('#bell-close').click();
   // The Share dialog: 584 px, centred, 48 down.
   await page.locator('#share-button').click();
   await expect(page.locator('.share')).toBeVisible();
@@ -528,17 +521,11 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
 });
 
 
-test('the notifications open under the bell on a page with body padding, and the account menu offers no theme to choose (#2460, ADR 0070)',async({browser})=>{
+test('the account menu offers no theme to choose, and the Plan board page has no bell of its own (#2460, ADR 0070, #4131)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
  try {
   await page.goto(`${addon}/`);
-  // A page with body padding opens the notifications under its bell, not at a fixed 48 (#2460).
-  const bell=await page.locator('#bell').boundingBox();
-  await page.locator('#bell').click();
-  await expect(page.locator('#bell-panel')).toBeVisible();
-  const panel=await page.locator('#bell-panel').boundingBox();
-  expect(Math.abs(panel!.y-(bell!.y+bell!.height+8))).toBeLessThanOrEqual(2);
-  await page.locator('#bell-close').click();
+  await expect(page.locator('#bell')).toHaveCount(0);
   // The page is dark only: the account menu has no Theme sub-menu.
   await page.locator('#tb-account').click();
   await expect(page.locator('#menu-pop[data-kind="account"]')).toBeVisible();

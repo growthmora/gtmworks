@@ -340,10 +340,10 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
  // The script that reads a card's description, bundled first into the page's one script (#1373, #3452), and no split screen's (#3420).
  // Each under the name of this release's files, which a browser keeps (#1887); the page's modules are one bundled script (#3452).
  assert.ok(page.includes(`<script type="module" src="${assetsPath}/built/start.js"></script>`));
- // The Markdown reader first, the board's own start before the page's shared script, then the bell, search, menus and
- // the mark that the page is wired last, in the order the page read them as separate scripts; a visitor has no bell,
- // search or menus.
- assert.deepEqual(modulesRun('start',false),['/markdown.js','/page/start.js','/app.js','/page/bell.js','/page/search.js','/page/menus.js','/page/wired.js']);
+ // The Markdown reader first, the board's own start before the page's shared script, then the notification socket, search
+ // and menus and the mark that the page is wired last, in the order the page read them as separate scripts; a visitor has
+ // no socket, search or menus.
+ assert.deepEqual(modulesRun('start',false),['/markdown.js','/page/start.js','/app.js','/page/notes-live.js','/page/search.js','/page/menus.js','/page/wired.js']);
  assert.deepEqual(modulesRun('start',true),['/markdown.js','/page/start.js','/app.js','/page/wired.js']);
  assert.doesNotMatch(page,/id="layout"|split\.js/);
  const reader=await ask('/markdown.js',gate());
@@ -1074,7 +1074,7 @@ test('a page opened cold asks for one stylesheet and one bundled script, and nam
  const board=/** @type {any} */(fileAt('/built/board.js')).file.body.toString('utf8');
  for(const named of ['page/areas.js','page/lists.js','page/board-menu.js','card-filter.mjs']) assert.ok(board.includes(`// ${named}\n`),`the board's chunk holds ${named}`);
  const common=/** @type {any} */(fileAt('/built/common.js')).file.body.toString('utf8');
- for(const named of ['markdown.js','app.js','page/shared.js','page/bell.js','page/menus.js','page/wired.js']) assert.ok(common.includes(`// ${named}\n`),`the common chunk holds ${named}`);
+ for(const named of ['markdown.js','app.js','page/shared.js','page/notes-live.js','page/push-client.js','page/menus.js','page/wired.js']) assert.ok(common.includes(`// ${named}\n`),`the common chunk holds ${named}`);
 });
 
 test('a visitor opens a public board\'s Plan card at its own address, and gets the missing page for any other board\'s (#1644)',async()=>{

@@ -218,6 +218,7 @@ class Context:
     def register_system_prompt_section(self, *a, **k): pass
     def register_hook(self, *a, **k): pass
     def register_tool(self, name, **k): registered.append(name)
+    def register_platform_handler(self, *a, **k): pass
 module.register(Context())
 out['registered'] = registered
 print(json.dumps(out))
