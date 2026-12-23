@@ -258,6 +258,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/apps.mjs',
   'lib/engine/board.mjs',
   'lib/engine/bot-chat.mjs',
+  'lib/engine/charts.mjs',
   'lib/engine/config.mjs',
   'lib/engine/contract.mjs',
   'lib/engine/curator.mjs',

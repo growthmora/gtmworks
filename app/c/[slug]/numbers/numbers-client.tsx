@@ -18,29 +18,40 @@ const drawn=new Map<string,number>();
 // The Numbers page scrolls inside `.dash` (app/numbers.css), which the browser's own scroll restoration does not cover
 // (#3384): the place the person reached is kept for the address and put back when the page is drawn again, as the
 // Activity log keeps its own place, so a Task opened from the agents' week returns to the week and not the page head.
-// The week and the figures arrive after the page is drawn, so the place is put back once the page is tall enough to
-// hold it, for up to `placeWait`; until then a scroll the browser makes on its own keeps no place, and one the person
-// makes ends the wait where they are.
+// The week, the figures and their charts arrive after the page is drawn and change its height above the place (#4201), so
+// the place is a part of the page, the one across the screen's middle, and how far down the screen it stood. It is put back
+// once the page is tall enough to hold it, and held there until nothing on the page is being read, for up to `placeWait`;
+// until then a scroll the browser makes on its own keeps no place, and one the person makes ends the wait where they are.
 const placeWait=8000;
+type Place={part:string,down:number};
+const partName=(part:Element)=>part.getAttribute('data-figure')??part.querySelector('h2')?.textContent??'';
+const parts=(box:Element)=>[...box.querySelectorAll('.kpi[data-figure],.panel')];
+const down=(box:Element,part:Element)=>part.getBoundingClientRect().top-box.getBoundingClientRect().top;
+const placeIn=(box:Element):Place|null=>{ const part=parts(box).findLast(one=>down(box,one)<=box.clientHeight/2); return part&&box.scrollTop>0?{part:partName(part),down:down(box,part)}:null; };
 export function DashPlace() {
  useLayoutEffect(()=>{
   const box=document.querySelector<HTMLElement>('.numbers-page .dash');
   if(!box) return;
   const key=`numbers-place:${location.pathname}${location.search}`;
-  let saved=0;
-  try { saved=Number(sessionStorage.getItem(key)); } catch { /* A storage the browser refuses keeps no place. */ }
-  let waiting=Number.isFinite(saved)&&saved>0;
+  let saved:Place|null=null;
+  try { saved=JSON.parse(sessionStorage.getItem(key)??'null'); } catch { /* A storage the browser refuses keeps no place. */ }
+  let waiting=typeof saved?.part==='string'&&Number.isFinite(saved.down);
   const until=Date.now()+placeWait;
   let frame=0;
   const stop=()=>{ waiting=false; cancelAnimationFrame(frame); };
   const restore=()=>{
-   if(!waiting) return;
-   if(box.scrollHeight-box.clientHeight>=saved){ box.scrollTop=saved; stop(); return; }
+   if(!waiting||!saved) return;
+   const part=parts(box).find(one=>partName(one)===saved.part);
+   if(part) {
+    const off=down(box,part)-saved.down;
+    if(Math.abs(off)>=1) box.scrollTop+=off;
+    if(Math.abs(down(box,part)-saved.down)<1&&!box.querySelector('[aria-busy="true"]')) { stop(); return; }
+   }
    if(Date.now()>until){ stop(); return; }
    frame=requestAnimationFrame(restore);
   };
   restore();
-  const keep=()=>{ if(waiting) return; try { sessionStorage.setItem(key,String(box.scrollTop)); } catch { /* Nothing is kept. */ } };
+  const keep=()=>{ if(waiting) return; try { sessionStorage.setItem(key,JSON.stringify(placeIn(box))); } catch { /* Nothing is kept. */ } };
   const moved=['wheel','touchstart','keydown','pointerdown'] as const;
   for(const each of moved) box.addEventListener(each,stop,{passive:true});
   box.addEventListener('scroll',keep,{passive:true});
@@ -71,16 +82,17 @@ export function PeriodSwitch({slug,period}:{slug:string,period:Period}) {
  </div>;
 }
 
-// The figures while they load (#172; design-reference: renderDashboard's loading branch): the tiles, then the Agents'
-// work (#3369), then the chart beside the waiting list, then the channels beside the agents' week.
+// The figures while they load (#172; design-reference: renderDashboard's loading branch): the tiles, then the charts by day
+// and by channel (#4201), then the Agents' work (#3369), then the agents' week beside the waiting list.
 export function NumbersPlaceholder() {
  const {t}=useI18n();
  const block=(height:number,key?:number,wide=false)=><div key={key} className={wide?'sk kpi--wide':'sk'} style={{height,borderRadius:'var(--gw-r-lg)'}}/>;
  return <div className="dash__inner sk-hold" aria-busy="true"><span className="sr-only">{t('numbersLoading')}</span>
   <div className="kpis" aria-hidden="true">{[0,1,2,3,4,5].map(index=>block(118,index,index>3))}</div>
+  <div aria-hidden="true">{block(340)}</div>
+  <div aria-hidden="true">{block(280)}</div>
   <div aria-hidden="true">{block(150)}</div>
-  <div className="dash-row" aria-hidden="true">{block(340)}{block(220)}</div>
-  <div className="dash-row" aria-hidden="true">{block(280)}{block(280)}</div>
+  <div className="dash-row" aria-hidden="true">{block(280)}{block(220)}</div>
  </div>;
 }
 
