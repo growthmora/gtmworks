@@ -143,7 +143,7 @@ export async function GET(request:NextRequest) {
   const [seen,record]=await Promise.all([seenAgents(db,company),engineOf(company)]);
   // Usage reads every Company the reader manages, which no one Company's key stands for (#2477): it is never kept.
   const key=seen&&record&&name!=='usage'?keptKey({company,engine:record.address,person:user.id,role,seen,part:name!,agent,skill,days}):null;
-  const written=(source:'engine'|'kept',profiles:number,engine?:ScopeStats)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:name!,ms,profiles,source,engine})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
+  const written=(source:'engine'|'kept',profiles:number,engine?:ScopeStats,authMs?:number)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:name!,ms,profiles,source,engine,authMs})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
   // The browser's first ask for a part it shows nothing of: what was last read, with no Engine call, or nothing kept.
   if(query.get('kept')==='1') {
    const entry=key?keptRead(key):null;
@@ -164,7 +164,7 @@ export async function GET(request:NextRequest) {
   // A read is as new as the oldest Engine answer it took that another part's read had asked since the page was drawn (#3216).
   const readAt=engine?.landedAt?Math.min(askedAt,engine.landedAt):askedAt;
   if(key&&record) keepRead(key,{data:read.value,readAt,engine:record.address,profiles:read.profiles,good:settled.good,company,person:user.id,section});
-  written('engine',read.profiles,engine);
+  written('engine',read.profiles,engine,authed-began);
   return reply({data:read.value,readAt,...(settled.partial?{partial:true}:{})},200,serverTiming(authed-began,performance.now()-authed,engine));
  } catch { return reply({error:'settingFailed'},502); }
 }
