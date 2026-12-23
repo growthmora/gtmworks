@@ -7,7 +7,7 @@ that holds the App's connection. No Run, no session, no change to Hermes.** Meas
 as the App.
 
 Run it again with `sh docs/engine-probes/app-read/run.sh` (two to three minutes): it stands up the throwaway Engine of
-`docs/engine-probes/engine-stack/`, prints the lines below and removes everything it made. An answer other than the
+`docs/engine-probes/engine-stack/`, prints the lines of sections 1 and 4 and removes everything it made. An answer other than the
 recorded one exits non-zero.
 
 # 1. What the Engine answered
@@ -62,9 +62,44 @@ server (`meta.py`, the shapes read live on 2026-12-23, on #4198). `beta` has no 
 
 The stand-in's `next_actions` names a tool that changes ads. It was never called.
 
+`alpha` also has a stand-in of `mcp-server-odoo` (`odoo.py`, the shapes section 6 read live), for the leads, sales and
+revenue of #4199 (`gtmworks-plugin/sales.py`), whose routes stand on the same listener beside the spend's.
+
+| Call | Answer |
+| --- | --- |
+| `POST /gtmworks/sales` | 253 sales, `2525.0` EGP and `22.5` USD, and 130 leads, for both periods |
+| asked again | the same reading, and the App is not called |
+| `POST /gtmworks/sales/rule` with a filter Odoo refuses | `{"state": "refused", "part": "sales", "why": "odoo", "said": "Invalid field 'sale.order.wrong' in request"}`, and the rule in use stays |
+| with one it takes | `{"state": "saved", "days": 30, "sales": 253, "leads": 130}`, and it is the rule in use |
+| for `beta` | `{"state": "no_app"}` |
+| with no key | 401 |
+
+Of Odoo's tools, `aggregate_records` and `get_fields` alone were called.
+
 # 5. What it asks of gtmworks
 
 - The list of tools that may be called is gtmworks's own code, checked before `call_mcp`.
 - A result marked `truncated` is a failed read, never a partial figure.
 - The route leans on two private names of the Engine (`_check_auth`, `_profile_runtime_scope`): each bump of the pin
   runs this probe again.
+
+# 6. Odoo's own totals (#4199)
+
+`sh docs/engine-probes/app-read/odoo/run.sh` (about a minute) runs `sales.py` over the server the Odoo card runs,
+`mcp-server-odoo==0.9.0`, and a throwaway Odoo 19 (`Odoo Server 19.0-20261215` on 2026-12-23) with 250 confirmed orders in
+one week. What it settled:
+
+- **`aggregate_records` counts and adds inside Odoo**, one row a currency: 253 orders and their sum in one answer, where
+  `search_records` gives at most 100 rows. `currency_id` comes as `[id, "EGP"]`, the sum as a binary fraction.
+- **A lost lead is archived**, and Odoo leaves archived records out unless asked: 110 of 130 without
+  `context: {"active_test": false}`.
+- **A date on a related record needs `any`.** Two dotted conditions may each hold on another payment, so the date and the
+  filter's own conditions go into one `any`, and the orders with an earlier match are left out with `not any`: an order
+  paid in two parts, one in each period, is one sale in the first. `any` needs Odoo 17.
+- **`get_fields` says whether a field is a date or a time**, which decides how a day is asked: a time is in UTC, so it is
+  asked from the Company's own midnight.
+- **A refusal and an Odoo that is not there read differently.** The tool's own answer starts `Error executing tool
+  aggregate_records:` and gives Odoo's reason (`Invalid field 'sale.order.wrong' in request`); with Odoo stopped it is
+  `Cannot connect to Odoo server (next attempt in 1s)`.
+- An unknown state in a filter (`["state", "=", "sold"]`) is no error: Odoo finds nothing. The count shown when a rule is
+  saved is what tells it.
