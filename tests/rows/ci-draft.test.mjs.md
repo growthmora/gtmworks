@@ -10,6 +10,7 @@ promise: It also reads the image handover (#403, #406): one job builds the app i
 promise; and the image build passes `NEXT_SKIP_CHECKS=true`, which makes `scripts/build.sh` skip the lint and `next.config.mjs` skip the type check (Next 16's build lints nothing itself, #2991), only for it, the `Dockerfile` build stage defaulting to keeping both.
 promise: On Next 16 `next build` no longer lints, so `npm run build` (scripts/build.sh) lints the folders Next 15 linted first, and skips that lint for the same image build only; no lint setting is left in the config (#2886).
 promise: (#405, replacing the draft rule of #333; #403, #406, #408, #411, #2407, #2494)
+promise: Every image build that saves a layer cache, in every workflow, ignores a failed save (`ignore-error=true`), so GitHub's cache service failing costs the next build its cache and fails no job (#4552).
 runtime: 1 s
 also guarded by: —
 decision: new
