@@ -8,7 +8,7 @@
   "allConversationsArchivedEmpty": "No archived conversations",
   "allConversationsNoMatch": "No conversation matches “{0}”",
   "allConversationsMore": "Show more",
-  "allConversationsFailed": "The conversations couldn’t be read. Try again.",
+  "allConversationsFailed": "The conversations couldn’t be read.",
   "allConversationsArchiveOne": "Archive {0}",
   "allConversationsMoreOne": "More: {0}",
   "allConversationsArchiveTip": "Archive",
