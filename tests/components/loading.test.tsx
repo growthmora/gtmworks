@@ -212,7 +212,7 @@ const numbers = () => render(<><div className="gw">
  <main className="numbers-page"><div className="dash"><NumbersPlaceholder/></div></main>
 </div></>);
 
-for (const [label] of [['Loading the numbers']] as const) test(`the Numbers placeholder is a busy region that reads "${label}" and skips its grey blocks, with four 118px tiles in a row and two under them, then the Agents’ work of 150, then panels of 340 and 220, and 280 and 280`, async () => {
+for (const [label] of [['Loading the numbers']] as const) test(`the Numbers placeholder is a busy region that reads "${label}" and skips its grey blocks, with four 118px tiles in a row and two under them, then the charts of 340 and 280, then the Agents’ work of 150, then panels of 280 and 220`, async () => {
  await page.viewport(1440, 900);
  await numbers();
  const { region: inner, blocks: [tiles, ...rows] } = busyRegion(label);
@@ -220,7 +220,7 @@ for (const [label] of [['Loading the numbers']] as const) test(`the Numbers plac
  const top = Math.round(box(tiles).top), gap = parseFloat(getComputedStyle(tiles).rowGap);
  expect([...tiles.children].map(tile => [Math.round(box(tile).height), Math.round(box(tile).top), getComputedStyle(tile).borderRadius])).toEqual([...Array(4).fill([118, top, '16px']), ...Array(2).fill([118, top + 118 + gap, '16px'])]);
  expect(Math.round(box(tiles.children[5]).right)).toBe(Math.round(box(tiles.children[3]).right));
- expect(rows.map(row => [...row.children].map(panel => Math.round(box(panel).height)))).toEqual([[150], [340, 220], [280, 280]]);
+ expect(rows.map(row => [...row.children].map(panel => Math.round(box(panel).height)))).toEqual([[340], [280], [150], [280, 220]]);
 });
 
 test('after a period change the focus stays on the period chosen; a switch drawn without one leaves the focus where it is', async () => {
