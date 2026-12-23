@@ -8,6 +8,7 @@ import { AgentFace } from '@/components/agent-face';
 import { faceStateWords, type AgentFaceState, type FailurePlace } from '@/lib/agent-face-states';
 import { endedAgents, forgetEnded, onWatchedRunEnded, shownState, useChatKnows } from '@/lib/live-runs';
 import type { FaceState } from '@/components/face-life';
+import { sessionWatch } from '@/app/session-lost';
 import { useShellPlace } from '@/app/shell-place';
 import type { SidebarChat } from '@/lib/sidebar-chats';
 
@@ -61,6 +62,8 @@ function useLive<T>(pick:(live:Live)=>T,outside:T):T {
 // once every `redrawEvery` answers: the page mends itself once the read does, and a read that keeps failing is not asked
 // for every 5 seconds.
 export function SidebarLive({company,person,agents,states,children}:{company:string,person:string,agents:string[],states:Record<string,AgentFaceState>,children:ReactNode}) {
+ const {t}=useI18n(); const words=useRef(t); useEffect(()=>{ words.current=t; });
+ const [session]=useState(sessionWatch);
  const [polled,setPolled]=useState<{basis:SidebarNow,now:SidebarNow}|null>(null);
  // The polls out, counted for the regions' `aria-busy` (#2752).
  const [asking,setAsking]=useState(0);
@@ -114,6 +117,7 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
      const watching=openRef.current;
      const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}`,{cache:'no-store'});
+     if(!stopped&&mine===asked) session(response.status,words.current);
      if(response.ok&&!stopped&&mine===asked) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) {
       if(watching&&answer.agents&&!Object.hasOwn(answer.agents,watching)&&answer.hidden===true) hiddenOpen.current.add(watching);
       else if(watching&&answer.agents&&Object.hasOwn(answer.agents,watching)) hiddenOpen.current.delete(watching);
@@ -129,7 +133,7 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
   // question shows its own state without waiting for the next poll.
   const ended=onWatchedRunEnded(()=>ask.current());
   return ()=>{stopped=true;clearTimeout(timer);ask.current=()=>{};ended();};
- },[company,person,basis,drawn]);
+ },[company,person,basis,drawn,session]);
  const refresh=useCallback(()=>ask.current(),[]);
  const [store]=useState(()=>liveStore(now));
  useLayoutEffect(()=>{ store.set(now,asking>0); },[store,now,asking]);

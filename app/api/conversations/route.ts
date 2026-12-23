@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
-import { routeAllowed } from '@/lib/route-permissions.mjs';
+import { routePermission } from '@/lib/route-permissions.mjs';
 import { attachedLink, bodyLengthRefused, imageMarkerRefusal, imageMarkerWords, maxLinkedChats, maxLinks, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '@/lib/attachments.mjs';
 import { assistantMarkRefusal, assistantMarkWords } from '@/lib/outside-assistant.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
@@ -262,7 +262,7 @@ const writes={stop,arm,steer,answer,permit,react};
 async function respond(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return refuse('conversationNotFound',401);
+  if(!user) return refuse('signedOut',401);
   const writing=request.method==='POST';
   // A message with images goes as a form (#155): the same fields a text-only send posts in JSON, and the images as
   // `files`. Any other write is the JSON it always was; nothing of either is logged.
@@ -293,11 +293,15 @@ async function respond(request:NextRequest) {
    body=JSON.parse(raw);
   }
   if(!isUuid(body.company)) return refuse('conversationFailed',400);
-  const {data:company}=await db.from('companies').select('id,name').eq('id',body.company).maybeSingle();
+  const {data:company,error:unread}=await db.from('companies').select('id,name').eq('id',body.company).maybeSingle();
+  if(unread) return refuse('conversationUnchecked',503);
   if(!company) return refuse('conversationNotFound',404);
   // The route's permission (lib/route-permissions.mjs), with the role read now: a Viewer's send is refused here, and
   // the database refuses it again (conversation_can_write) before the engine is called.
-  if(!await routeAllowed(db,'app/api/conversations/route.ts',request.method,body.company,user.id)) return refuse('conversationNotAllowed',403);
+  // Signed out, refused and could not be checked are three answers (#4225): a Role that could not be read refuses nobody.
+  const allowed=await routePermission(db,'app/api/conversations/route.ts',request.method,body.company,user.id);
+  if(allowed==='failed') return refuse('conversationUnchecked',503);
+  if(allowed!=='allowed') return refuse('conversationNotAllowed',403);
   if(writing&&body.intent==='branch') return await branch(db,user.id,body);
   if(writing&&(body.intent==='regenerate'||body.intent==='edit')) return await rerun(db,user.id,body);
   if(writing) return await (typeof body.intent==='string'&&Object.hasOwn(writes,body.intent)?writes[body.intent as keyof typeof writes](db,body,user.id):send(db,user.id,body,chosen,company.name));
