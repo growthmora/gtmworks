@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { giveFile } from './composer-files';
-import { noCredentialsError } from './fake-hermes.mjs';
+import { creditExhaustedError, noCredentialsError } from './fake-hermes.mjs';
 import { connectOutsideAssistant, outsideAssistantTokens } from './outside-assistant';
 
 // #1027 (spec #1017, ADR 0037): a Member opens an Agent's team chat, reads it and writes in it, and every person's name is
@@ -854,4 +854,35 @@ test('the files an Agent names in a team chat are a chip, and an image that open
  await expect(line).toContainText('Look at this:');
  await expect(line).not.toContainText('/work/');
  expect(await (await page.request.get((await line.locator('a.file-chip',{hasText:'page.html'}).getAttribute('href'))!)).text()).toBe(html.toString());
+});
+
+// #4414: a message the Engine stored, whose Run then failed: the page opened again names that Run, so it reads its end and never
+// guesses from the message's age that the Agent is still writing.
+// Last in the file: its messages would push the first ones, which earlier cases look for, off the page of fifty.
+test('a stored message whose Run failed is still not answered after a reload, with nobody writing',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.ending='failed'; fake.settings.failure=creditExhaustedError;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'Stored and refused');
+ const mine=page.locator('.msg[data-author=person]').filter({hasText:'Stored and refused'});
+ const line=mine.locator('[data-outcome=no-credit]');
+ await expect(line).toBeVisible({timeout:15000});
+ expect(fake.settings.sessions.get(chatOf().id)!.messages.some(message=>message.role==='user'&&String(message.content).includes('Stored and refused')),'the Engine stored it').toBe(true);
+ for(const time of ['first','second']) {
+  await page.reload();
+  await expect(line,`the ${time} reload`).toBeVisible({timeout:15000});
+  await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
+  await expect(page.locator('main .activity')).toHaveCount(0);
+  // Nor do the next reads, which name no Run, take it for open again: the page reads an idle chat every five seconds.
+  await page.waitForResponse(response=>new URL(response.url()).pathname==='/api/team-chat'&&!new URL(response.url()).searchParams.has('run'),{timeout:15000});
+  await expect(line).toBeVisible();
+  await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
+  await expect(page.locator('main .activity')).toHaveCount(0);
+ }
+ // The reader's next send is the try again: the line goes, after a reload too.
+ fake.settings.ending='completed'; fake.settings.failure=undefined;
+ await send(page,'Asked again');
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar',{timeout:20000});
+ await page.reload();
+ await expect(mine).toBeVisible(); await expect(line).toHaveCount(0);
 });

@@ -54,6 +54,14 @@ on the same image: twenty sessions, one of 1,501 messages, take a median of 10.0
 reads. SQLite reads it by the Engine's index on `(session_id, id)`, with no scan and no sort. The read writes nothing: the
 store's mark, which the session list gives, is the same after it.
 
+**One message, however long ago it was written (#4414).** A file a message names is opened from the message, which gtmworks
+names by a number (the start of its uid's SHA-1) or, for a reaction, by its row. The plugin answers the messages a page
+shows that have it, each with how many are newer (`GET /api/plugins/gtmworks/session-message?profile=&session=&message=&below=`,
+or `&row=`; `session_reads.py` `find`), read through the Engine's own `get_messages`, so what a page shows once is found once,
+in its place. Measured on 2026-12-23 on the same image against the pages the plugin serves: a session of 10,000 messages, one
+compressed after 3,000 whose tail its child holds too, and the nested, sibling and squeezed cases, each message picked across
+the whole session. The oldest of 10,000 takes a median of 205 ms over HTTP, and one before the compression 70 ms.
+
 What the probe does not see: every session here starts at its own second, so a change to how the Engine orders two
 children that start at the same time (its tie-break) would pass unseen while the plugin keeps the old order; and the
 sibling and hop cases stand for every layout of an empty sub-agent's row, not each one. The `alone` control is read
@@ -65,7 +73,8 @@ holds another number), `_CHAIN_CAP`, `hermes_state_common._sql_json_extract`, `_
 `_RESET_END_REASONS_SQL` (the child step of `resolve_resume_session_id`, written out in the plugin as the Engine writes
 it), `SessionDB.get_session`, `_read_ctx` and `get_messages(..., latest=True, include_compacted=, include_ancestors=True)`,
 for the question, the `messages` columns `role`, `content`, `active`, `display_kind` and the index
-`idx_messages_session_id`, and `SessionDB._decode_content`; and the route module's `_with_db`, `_project_for_display`, `_history_profile_home` and `_serving_profile`.
+`idx_messages_session_id`, and `SessionDB._decode_content`; for one message, `SessionDB._resume_lineage_ids` and the
+`messages` columns `message_uid`, `active` and `compacted`; and the route module's `_with_db`, `_project_for_display`, `_history_profile_home` and `_serving_profile`.
 
 Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). On a rootless Docker run it as
 `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/session-read/run.sh`.
@@ -117,4 +126,14 @@ Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). 
 12 the store is as it was before the read, by the mark the session list gives it: true
 13 how SQLite reads the last words: SEARCH m USING INDEX idx_messages_session_id (session_id=?); CORRELATED SCALAR SUBQUERY 1; SEARCH later USING INDEX idx_messages_session_id (session_id=? AND id>?)
 time the read of 20 sessions over HTTP, one of 1,501 messages, 50 times: median 10.0 ms, slowest 16.2 ms
+14 find-long: 10000 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
+14 find-carried: 3003 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
+14 nested: 98 messages; each of 8, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
+14 sibling: 98 messages; each of 8, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
+14 squeezed: 121 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
+15 a number no message has: []
+15 a session the store does not hold: 404 {"detail":"Session not found"}
+15 no message named, and one named twice: 422, 422
+time the oldest of 10,000, found over HTTP, 15 times: median 205 ms, slowest 278 ms
+time one before a compression of 3,000, found over HTTP, 15 times: median 70 ms, slowest 104 ms
 ```

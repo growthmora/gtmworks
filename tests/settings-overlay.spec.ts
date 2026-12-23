@@ -503,14 +503,14 @@ test('the Owner makes an Invite link from the Team table, a Manager reads the pe
  await expect(overlay.locator('#lnk-label')).toBeFocused();
  await overlay.locator('#lnk-label').fill(label);
  await overlay.locator('#lnk-role').selectOption('viewer');
- await overlay.getByRole('button',{name:'Make the link'}).click();
- const field=overlay.getByLabel(`Invite link for ${label}`);
+ await overlay.getByRole('button',{name:'Make link'}).click();
+ const field=overlay.getByRole('textbox',{name:`Invite link for ${label}`});
  await expect(field).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
  const link=await field.inputValue();
  await overlay.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
  const pending=overlay.locator('.ta-table tbody tr').filter({hasText:label});
  await expect(pending.locator('.ta-role')).toContainText('Viewer');
- await expect(pending.locator('.ta-pending')).toHaveText('Invite link');
+ await expect(pending.getByRole('button',{name:`Cancel ${label}’s invite link`})).toBeVisible();
  expect(page.url()).toBe(address);
 
  // A Manager reads the pending row and has no way to make a link of their own.
@@ -537,7 +537,7 @@ test('the Owner makes an Invite link from the Team table, a Manager reads the pe
  await page.goto('/c/rs-learning/settings?section=members');
  const joined=page.getByRole('main',{name:'Settings'}).locator('.ta-table tbody tr').filter({hasText:'Team Person'});
  await expect(joined.locator('.ta-role')).toHaveText('Viewer');
- await expect(joined.locator('.ta-pending')).toHaveCount(0);
+ await expect(joined.getByRole('button',{name:/^Cancel /})).toHaveCount(0);
 });
 
 // ADR 0018: Agent levels are gone. In place of the level choice the Company section says in one line what every Agent

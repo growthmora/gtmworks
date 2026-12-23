@@ -39,6 +39,9 @@
 .gw .bell-note__face--alert { color: var(--gw-danger-text); }
 .gw .bell-note__face--alert .gw-icon { width: 14px; height: 14px; }
 .gw .bell-alerts { padding: 4px 0; }
+/* An act of an alert stands on a line of its own under its words (#4440). */
+.gw .bell-alerts .bell-note { flex-wrap: wrap; }
+.gw .bell-note__act { flex: 0 0 100%; padding-inline-start: 32px; }
 .gw .bell-alerts + .bell-groups { border-top: 1px solid var(--gw-line-1); }
 .gw .bell-note__t { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--gw-text-1); text-decoration: none; }
 .gw .bell-note__said { font-size: var(--gw-fs-sm); line-height: 1.4; overflow-wrap: anywhere; }
