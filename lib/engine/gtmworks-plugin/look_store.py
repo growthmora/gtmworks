@@ -82,11 +82,13 @@ def began(job: str, run: str) -> bool:
                   (run, time.time(), run, job, run)) > 0
 
 
-def listed() -> list[dict]:
-    """Each look as the Routine's row shows it."""
+def listed(ended_as=lambda run: None) -> list[dict]:
+    """Each look as the Routine's row shows it, with how the last Run it woke ended (`ended_as(run)`, of Hermes's own
+    ledger; None for one still going or forgotten there)."""
     return [{"job": row["job"], "source": row["source"], "kind": row["look"]["kind"], "name": row["look"]["name"],
              "filter": row["look"]["filter"], "where": row["look"]["where"], "looked_at": row["looked_at"],
-             "outcome": row["outcome"], "saved": row["saved"], "ran_at": row["ran_at"]} for row in _read("ORDER BY job")]
+             "outcome": row["outcome"], "saved": row["saved"], "ran_at": row["ran_at"],
+             "ran_as": ended_as(row["ran"]) if row["ran"] else None} for row in _read("ORDER BY job")]
 
 
 def runs(rows: list[dict], sessions: list[dict], limit: int) -> list[dict]:
