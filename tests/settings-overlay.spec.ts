@@ -279,7 +279,7 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
   await page.goto('/c/aleem/settings?section=agents');
   await rows.nth(0).click();
   await expect(page).toHaveURL(`/c/aleem/agents/${lead}/settings`);
-  await expect(overlay.locator('#set-main')).toContainText('The company’s own agent, on its own profile. It can’t be changed or removed.');
+  await expect(overlay.locator('#set-main')).toContainText('The Company’s own Agent. It can’t be removed.');
   await expect(overlay.locator('#set-make-main, #danger-delete')).toHaveCount(0);
   await overlay.locator('#set-g-advanced').click();
   await expect(overlay.locator('#danger-delete')).toHaveCount(0);
@@ -295,9 +295,9 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
   await rows.nth(1).click();
   await expect(page).toHaveURL(`/c/aleem/agents/${ads}/settings`);
   await overlay.locator('#set-g-advanced').click();
-  await expect(overlay.getByText('There’s no undo. Its memory, Skills, Routines, keys and every chat with it go for good.',{exact:true})).toBeVisible();
+  await expect(overlay.getByText('No undo. Its memory, Skills, Routines, keys and chats go for good.',{exact:true})).toBeVisible();
   await overlay.locator('#danger-delete').click();
-  await expect(overlay.getByText('This deletes Ads for good: its memory, Skills, Routines and keys in the Engine, and every chat with it. The activity log and tasks keep its name and face.',{exact:true})).toBeVisible();
+  await expect(overlay.getByText('This deletes Ads for good: its memory, Skills, Routines, keys and every chat. The activity log and tasks keep its name and face.',{exact:true})).toBeVisible();
   await overlay.locator('#del-confirm').fill('Ads');
   fake.settings.managedFail=(method,path)=>method==='DELETE'&&path.startsWith('/api/profiles/')?500:null;
   await overlay.locator('#del-go').click();

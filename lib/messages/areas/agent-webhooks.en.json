@@ -1,6 +1,6 @@
 {
   "webhooksTitle": "Webhooks that wake it",
-  "webhooksHint": "A form, a CRM or n8n can wake this Agent by calling its address. Each call starts a run on this Agent’s own profile.",
+  "webhooksHint": "A form, CRM or n8n can wake this Agent at its address.",
   "webhooksReading": "Reading webhooks…",
   "webhooksUnread": "The Engine’s webhooks could not be read now.",
   "webhooksNone": "No webhooks. Add one to let another system wake this Agent.",
@@ -27,7 +27,7 @@
   "webhooksDisableRow": "Turn off",
   "webhooksOn": "On",
   "webhooksOffRow": "Off",
-  "webhooksDelivery": "Replies go to the Engine’s log; messaging channels left the product (ADR 0036).",
+  "webhooksDelivery": "Replies go to the Engine log.",
   "webhooksNameBad": "A name is lowercase letters, numbers, dashes or underscores, 64 at most.",
   "webhooksPromptBad": "Say what it should do with the event.",
   "webhooksAdminOnly": "Only an Administrator adds or changes webhooks.",

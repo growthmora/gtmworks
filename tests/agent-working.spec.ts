@@ -47,7 +47,7 @@ test('an Administrator sets an Agent\'s personality, time zone and context setti
  const people=group.getByRole('radiogroup',{name:'Personality'});
  await expect(people.getByRole('radio',{name:/None/})).toHaveAttribute('aria-checked','true');
  await expect(people.getByRole('radio')).toHaveCount(7);
- await expect(group.getByRole('combobox',{name:'Its time zone'})).toHaveValue('');
+ await expect(group.getByRole('combobox',{name:'Time zone'})).toHaveValue('');
  await expect(group.getByRole('switch',{name:'Compress long chats'})).toHaveAttribute('aria-checked','true');
  await expect(group.getByRole('combobox',{name:'Compress when a chat’s context is this full'})).toHaveValue('0.5');
  await expect(group.getByRole('combobox',{name:'Reuse the start of its prompt'})).toHaveValue('5m');
@@ -57,7 +57,7 @@ test('an Administrator sets an Agent\'s personality, time zone and context setti
  await people.getByRole('radio',{name:/Concise/}).click();
  await expect.poll(()=>configOf(profile).display?.personality).toBe('concise');
  await expect(people.getByRole('radio',{name:/Concise/})).toHaveAttribute('aria-checked','true');
- await group.getByRole('combobox',{name:'Its time zone'}).selectOption('Africa/Cairo');
+ await group.getByRole('combobox',{name:'Time zone'}).selectOption('Africa/Cairo');
  await expect.poll(()=>configOf(profile).timezone).toBe('Africa/Cairo');
  await group.getByRole('combobox',{name:'Compress when a chat’s context is this full'}).selectOption({label:'85% full'});
  await expect.poll(()=>configOf(profile).compression?.threshold).toBe(0.85);
@@ -76,7 +76,7 @@ test('an Administrator sets an Agent\'s personality, time zone and context setti
  await page.reload();
  const again=groupOf(page);
  await expect(again.getByRole('radiogroup',{name:'Personality'}).getByRole('radio',{name:/Concise/})).toHaveAttribute('aria-checked','true');
- await expect(again.getByRole('combobox',{name:'Its time zone'})).toHaveValue('Africa/Cairo');
+ await expect(again.getByRole('combobox',{name:'Time zone'})).toHaveValue('Africa/Cairo');
  await expect(again.getByRole('combobox',{name:'Reuse the start of its prompt'})).toHaveValue('1h');
 
  await expect.poll(async()=>(await logged(id)).map(row=>[row.setting,row.new])).toEqual([
@@ -95,8 +95,8 @@ test('a personality given another way is drawn as its own choice; a Manager and 
   const people=group.getByRole('region',{name:'Personality'});
   await expect(people.getByRole('radio')).toHaveCount(0);
   await expect(people.getByRole('listitem')).toHaveText(['pirateGiven in a chat with /personality.']);
-  await expect(group.getByRole('combobox',{name:'Its time zone'})).toHaveValue('Asia/Riyadh');
-  await expect(group.getByRole('combobox',{name:'Its time zone'})).toBeDisabled();
+  await expect(group.getByRole('combobox',{name:'Time zone'})).toHaveValue('Asia/Riyadh');
+  await expect(group.getByRole('combobox',{name:'Time zone'})).toBeDisabled();
   await expect(group.getByRole('combobox',{name:'Reuse the start of its prompt'})).toHaveValue('auto');
   await expect(group.getByRole('switch',{name:'Compress long chats'})).toBeDisabled();
   await expect(group.getByText('Only an Administrator changes its personality, time zone and context settings.')).toBeVisible();

@@ -64,7 +64,7 @@ test('the main Agent is the Company’s own and is refused; an Owner removes ano
   await page.locator('#set-g-advanced').click();
   await page.getByRole('button',{name:'Delete',exact:true}).click();
   const confirm=page.getByRole('group',{name:'Delete Nour'});
-  await expect(confirm).toContainText('This deletes Nour for good: its memory, Skills, Routines and keys in the Engine, and every chat with it. The activity log and tasks keep its name and face.');
+  await expect(confirm).toContainText('This deletes Nour for good: its memory, Skills, Routines, keys and every chat. The activity log and tasks keep its name and face.');
   const go=confirm.getByRole('button',{name:'Delete for good'});
   await expect(go).toBeDisabled();
   await confirm.getByLabel('Type Nour to confirm').fill('Nour');

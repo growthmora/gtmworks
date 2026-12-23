@@ -66,11 +66,9 @@ test('the Library counts every file of the Agent, and each folder row says how m
  // The file's time is the Engine's, drawn as the log draws one, and its download is the route beside it.
  expect(section.element().querySelector('time')?.getAttribute('datetime')).toBe(at);
  await expect.element(screen.getByRole('link', { name: 'Download brief.md' })).toHaveAttribute('href', '/c/rs-learning/agent-files/ag-1?name=brief.md');
- // The hint names the Agent and describes the Library, promising nothing the Engine does not do.
- expect(section.element().textContent).toContain('Files in Lead’s folder in the company’s work folder, and the images and videos it generated, show here.');
  // The work folder is the Company's (#395): a line in the hint's own style says every Agent of it can read and change it.
  const hints = [...section.element().querySelectorAll('.lib-hint')].map(hint => hint.textContent);
- expect(hints).toEqual(['Files in Lead’s folder in the company’s work folder, and the images and videos it generated, show here. You can view, download, upload and delete them, and ask for edits in the chat.', 'Every agent of the company can read and change these files.']);
+ expect(hints).toEqual(['Every agent of the company can read and change these files.']);
  expect(screen.container.textContent).not.toContain('/opt/');
  expect(asked).toEqual(['work:', 'images:', 'videos:']);
 });

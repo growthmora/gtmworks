@@ -64,27 +64,27 @@ export default function YourVoice({preferences,save,asked}:{preferences:VoicePre
   stopSound.current=playThinkingSound(current.thinkingSound); setPlaying(true);
   timer.current=setTimeout(quiet,LISTEN_MS);
  };
- const row=(id:string,title:string,hint:string,control:ReactNode,more?:ReactNode)=><li className="panel-row" id={`yv-${id}-row`}>
-  <span className="panel-row__text"><span className="panel-row__t" id={`yv-${id}-t`}>{title}</span><span className="panel-row__d" id={`yv-${id}-d`}>{hint}</span>{more}</span>{control}</li>;
+ const row=(id:string,title:string,control:ReactNode,more?:ReactNode)=><li className="panel-row" id={`yv-${id}-row`}>
+  <span className="panel-row__text"><span className="panel-row__t" id={`yv-${id}-t`}>{title}</span>{more}</span>{control}</li>;
  const ownOption=<option value="">{t('yourVoiceAgentOwn')}</option>;
  const sound=current.thinkingSound;
  return <>
   <section className="dp-sec" aria-labelledby="yv-dictation"><Label id="yv-dictation">{t('yourVoiceDictation')}</Label>
    <ul className="panel-card" aria-busy={pending||undefined}>
-    {row('key',t('yourVoiceShortcut'),t('yourVoiceShortcutSub'),<span className="panel-row__meta"><span className="kbds" aria-hidden="true">{keys.map(name=><kbd key={name} className="kbd">{name}</kbd>)}</span><span className="sr-only">{keys.join('+')}</span></span>)}
-    {row('limit',t('yourVoiceLimit'),t('yourVoiceLimitSub'),
-     <select className="set-input vsel" id="yv-limit" value={current.longestRecording??''} aria-labelledby="yv-limit-t" aria-describedby="yv-limit-d" aria-disabled={pending||undefined}
+    {row('key',t('yourVoiceShortcut'),<span className="panel-row__meta"><span className="kbds" aria-hidden="true">{keys.map(name=><kbd key={name} className="kbd">{name}</kbd>)}</span><span className="sr-only">{keys.join('+')}</span></span>)}
+    {row('limit',t('yourVoiceLimit'),
+     <select className="set-input vsel" id="yv-limit" value={current.longestRecording??''} aria-labelledby="yv-limit-t" aria-disabled={pending||undefined}
       onChange={event=>{ const value=event.target.value?Number(event.target.value):null; change({longestRecording:value},t('yourVoiceSavedLimit',value===null?t('yourVoiceAgentOwn'):t(limitWords[value]))); }}>
       {ownOption}{longestRecordings.map(value=><option key={value} value={value}>{t(limitWords[value])}</option>)}</select>)}
    </ul></section>
   <section className="dp-sec" aria-labelledby="yv-live"><Label id="yv-live">{t('yourVoiceLive')}</Label>
    <ul className="panel-card" aria-busy={pending||undefined}>
-    {row('pause',t('yourVoiceTurnEnd'),t('yourVoiceTurnEndSub'),
-     <select className="set-input vsel" id="yv-pause" value={current.turnEnd??''} aria-labelledby="yv-pause-t" aria-describedby="yv-pause-d" aria-disabled={pending||undefined}
+    {row('pause',t('yourVoiceTurnEnd'),
+     <select className="set-input vsel" id="yv-pause" value={current.turnEnd??''} aria-labelledby="yv-pause-t" aria-disabled={pending||undefined}
       onChange={event=>{ const value=event.target.value?Number(event.target.value):null; change({turnEnd:value},value===null?t('yourVoiceSavedTurnOwn'):t('yourVoiceSavedTurn',pauseText(value))); }}>
       {ownOption}{turnEnds.map(value=><option key={value} value={value}>{pauseText(value)}</option>)}</select>)}
-    {row('sound',t('yourVoiceSound'),t('yourVoiceSoundSub'),
-     <span className="vctl"><select className="set-input vsel" id="yv-sound" value={sound??''} aria-labelledby="yv-sound-t" aria-describedby="yv-sound-d" aria-disabled={pending||undefined}
+    {row('sound',t('yourVoiceSound'),
+     <span className="vctl"><select className="set-input vsel" id="yv-sound" value={sound??''} aria-labelledby="yv-sound-t" aria-disabled={pending||undefined}
        onChange={event=>{ quiet(); const value=(event.target.value||null) as VoicePreferences['thinkingSound']; change({thinkingSound:value},t('yourVoiceSavedSound')); }}>
        {ownOption}{sounds.map(([value,word])=><option key={value} value={value}>{t(word)}</option>)}</select>
       {(sound==='tick'||sound==='hum')&&<button type="button" className="link-btn" id="yv-listen" aria-label={t(playing?'yourVoiceStopLabel':'yourVoiceListenLabel')} onClick={listen}>

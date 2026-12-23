@@ -50,8 +50,8 @@ test('an Administrator exports an Agent, after the page says what travels and wh
  await expect(exportButton).toBeVisible();
  await exportButton.click();
  await expect(dialog(page)).toBeVisible();
- await expect(dialog(page).getByText('What travels: its instructions, its own Skills and its settings.')).toBeVisible();
- await expect(dialog(page).getByText('What doesn’t: keys and sign-ins, conversations, memory, uploaded files, Company knowledge, people, connected Apps and Routines.')).toBeVisible();
+ await expect(dialog(page).getByText('Travels: instructions, own Skills and settings.')).toBeVisible();
+ await expect(dialog(page).getByText('Not included: keys, sign-ins, conversations, memory, files, Company knowledge, people, Apps and Routines.')).toBeVisible();
  await noSideScroll(page);
  // The export dialog holds at 390 too.
  await page.setViewportSize({ width: 390, height: 844 });

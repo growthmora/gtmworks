@@ -105,7 +105,6 @@ test('Company knowledge opens the memory of the main Agent, else the first Agent
  const panel=page.locator('#agp');
  await expect(panel.getByRole('heading',{name:/^What Lead remembers/})).toContainText('2');
  await expect(panel.locator('.mem-note__t')).toHaveText(notes);
- await expect(panel.getByText('This is the main agent. Its memory also holds what the company’s agents remembered before each agent got its own profile.')).toBeVisible();
  // With no main Agent in the list, the first Agent the reader sees is opened, as when the main one is hidden from them.
  await query(`update public.hermes_agents set is_default=false where id='${lead}'`);
  await page.goto('/c/rs-learning/settings?section=knowledge');

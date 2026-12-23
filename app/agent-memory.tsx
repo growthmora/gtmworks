@@ -24,7 +24,7 @@ export type AgentMemoryProps={company:string,agent:{id:string,name:string},notes
 // the toast's own clock, which runs from the frame it is drawn in (#561), so Undo never shows after the note is gone.
 // The action's accessible name carries the note's first line, as the reference's does (design-reference: memNoteHTML).
 const short=(text:string)=>text.length>40?`${text.slice(0,40)}…`:text;
-export function AgentMemory({company,agent,notes,main,canReset,canEdit,canForget,knowledgeHref,reread,introAsHelp=false}:AgentMemoryProps&{introAsHelp?:boolean}) {
+export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,knowledgeHref,reread,introAsHelp=false}:AgentMemoryProps&{introAsHelp?:boolean}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw(); const again=()=>{ if(reread) reread(); else redraw.inPlace(); };
  const [asking,setAsking]=useState(false); const [pending,setPending]=useState(false); const [failed,setFailed]=useState(false);
  const [editing,setEditing]=useState<string|null>(null); const [draft,setDraft]=useState(''); const [editError,setEditError]=useState<'empty'|'tooLong'|'stale'|'failed'|null>(null); const [saving,setSaving]=useState(false);
@@ -161,7 +161,6 @@ export function AgentMemory({company,agent,notes,main,canReset,canEdit,canForget
   {!introAsHelp&&<p className="mem-intro">{intro}</p>}
   <p className="mem-know"><ShellIcon name="book"/><span>{t('memoryKnow',agent.name)}</span>
    {knowledgeHref&&<Link className="link-btn" href={knowledgeHref}>{t('memoryOpenKnowledge')}</Link>}</p>
-  {main&&<p className="mem-main">{t('memoryMain',agent.name)}</p>}
   <div className="mem-search"><label className="sr-only" htmlFor="mem-q">{t('memorySearch')}</label>
    <input type="search" id="mem-q" ref={search} autoComplete="off" placeholder={t('memorySearch')} value={query} onChange={event=>setQuery(event.target.value)}
     onKeyDown={event=>{ if(event.key==='Escape'&&query) { event.preventDefault(); event.stopPropagation(); setQuery(''); } }}/></div>
