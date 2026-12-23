@@ -70,9 +70,11 @@ start of each turn, so the clock a turn's tools read is the one the config holds
 An App added to, removed from or changed for an Agent reaches its open Conversations on their next turn once no other
 turn of the profile is in progress (#2253): the plugin reloads the profile's MCP servers then, an added one connected, a
 changed one restarted with its new definition and a removed one gone, and refreshes its cached sessions, so the
-Conversation's next turn has the App (servers.py). A turn that overlaps another keeps the definition it started with
-until the profile is idle again, as no server another Run is calling is stopped. gtmworks asks for it through the plugin's
-route after every app write, and a server saved again under its own name with a new key (#1108) is one of those changes.
+Conversation's next turn has the App (servers.py). The Team chat, whose servers the Engine keeps from when the chat was
+made, takes its profile's servers of now at the start of each of its turns (#4450). A turn that overlaps another keeps
+the definition it started with until the profile is idle again, as no server another Run is calling is stopped. gtmworks
+asks for it through the plugin's route after every app write, and a server saved again under its own name with a new key
+(#1108) is one of those changes.
 
 What it leans on: the session comes from the documented ``session_id`` the dispatcher passes a handler; making a profile
 comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md; the profile's model is

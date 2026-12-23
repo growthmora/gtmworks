@@ -45,11 +45,11 @@ sha256 of the value the server started with and its process id.
   (`tools/mcp_tool_lifecycle.py`, `shutdown_mcp_servers(scope, names)`, which also clears their connect cooldown) and
   connects every enabled entry again with the Engine's own reconcile, from a thread of its own inside the profile's
   runtime scope (`gateway/run.py`, `_profile_runtime_scope`), as the Engine's housekeeping does; it then refreshes the
-  profile's cached agents and gives this turn's agent the names reloaded (#2253, `app-reload.md`). An MCP tool finds its
+  profile's open sessions, each kind with the Engine's refresh of its own (#2253, #4450, `app-reload.md`). An MCP tool finds its
   server by name at each call (`tools/mcp_tool_handlers.py`), so the turn that started calls the new one.
 - **Which process acts.** A process that ran a turn reloads what was asked; one that holds no live server of the name
-  connects it from its entry, and one that started after the request already did. The dashboard's process never runs a
-  turn, so it never starts one. A session runs one turn at a time, so a new turn of a session ends an earlier one of it
+  connects it from its entry, and one that started after the request already did. The management (dashboard) process runs
+  the private Conversations' turns, so it holds servers of its own and reloads them the same way (#4450). A session runs one turn at a time, so a new turn of a session ends an earlier one of it
   still counted, and a turn whose end was never told stops counting after two hours.
 - **What it leans on.** The hooks are the documented plugin contract (`hermes_cli/plugins.py`, `VALID_HOOKS`); the
   reload uses Engine internals (`tools.mcp_tool_common._core`, `tools.mcp_tool_lifecycle`, `gateway.run`,
