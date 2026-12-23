@@ -495,7 +495,7 @@
   },
   "conversation_writers": {
    "group": "people",
-   "why": "Who wrote each person's message in a Conversation (#3903), joined to the Engine's message by the send key (#2755) or its row number; the message's words are never kept."
+   "why": "Who wrote each person's message in a Conversation (#3903), joined to the Engine's message by the send key (#2755), its own uid (#4482) or its row number; the message's words are never kept."
   },
   "good_morning_results": {
    "group": "off",

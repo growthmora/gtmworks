@@ -554,6 +554,23 @@ async def session_message(profile: str = Query(min_length=1, max_length=64), ses
             "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
 
 
+# The rows of a session its files are listed from, however long it is (#4482, session_reads.py files), as `session-messages`
+# shows them: the Files tab's list. `more` says older ones are left, asked for with how many were told (`skip`).
+@router.get("/session-files")
+async def session_files(profile: str = Query(min_length=1, max_length=64), session: str = Query(min_length=1, max_length=200),
+                        skip: int = Query(default=0, ge=0)):
+    if not session_reads.PROFILE.match(profile) or not session_reads.SESSION.match(session):
+        raise HTTPException(status_code=422, detail="a profile and a stored session are named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    home = engine_sessions._history_profile_home(profile)
+    read = await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: session_reads.files(
+        db, session, skip=skip, show=lambda rows: engine_sessions._project_for_display(rows, home=home, inline_images=False)), read_only=True)
+    if read is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    landed, messages, more = read
+    return {"session_id": landed, "profile": engine_sessions._serving_profile(profile), "messages": messages, "more": more}
+
+
 class SessionMarks(BaseModel):
     profile: str = Field(min_length=1, max_length=64)
     session: str = Field(min_length=1, max_length=200)

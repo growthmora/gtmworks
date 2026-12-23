@@ -395,6 +395,9 @@ test('regenerate and edit, branch, commands, rename, archive, restore and delete
    const regeneratedBody=await regenerated.json();
    assert.equal(regenerated.status,200,`${actor.name} regenerates ${JSON.stringify(regeneratedBody)}`);
    assert.equal(regeneratedBody.engine,true);
+   // Who ran it again is kept beside the message's new row and, once the holder tells it, its uid (#4482).
+   await act.sends.at(-1).onRow(13,'uid-13');
+   assert.deepEqual(act.calls.filter(call=>call.name==='record_conversation_writer').slice(-2).map(({args})=>[args.person,args.message_row,args.message_uid]),[[actor.person,13,null],[actor.person,13,'uid-13']]);
    const branched=await postConversations({company,conversation,intent:'branch',reply:2,branch});
    const branchBody=await branched.json();
    assert.equal(branched.status,200,`${actor.name} branches ${JSON.stringify(branchBody)}`);
