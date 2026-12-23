@@ -362,7 +362,10 @@ const SPEC_NAMES = {
   'app/recent-chats.tsx': 'sidebar',
   'app/conversation-row.tsx': 'sidebar',
   'app/conversation-places.tsx': 'sidebar',
+  'app/conversation-card.tsx': 'sidebar',
+  'app/conversation-sheet.tsx': 'sidebar',
   'app/shell/rows.css': 'sidebar',
+  'app/shell/row-facts.css': 'sidebar',
   'lib/session-words.ts': 'sidebar',
   'lib/session-word-reads.ts': 'sidebar',
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.

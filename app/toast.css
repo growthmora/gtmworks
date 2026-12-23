@@ -22,4 +22,6 @@
   font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-on-primary); text-decoration: underline; text-underline-offset: 3px;
   padding: 0 2px; border-radius: var(--gw-r-xs);
 }
+/* On a phone a finger has more than the word to press. */
+@media (max-width: 767px) { .gw .toast .toast__act { position: relative; } .gw .toast .toast__act::before { content: ""; position: absolute; inset: -12px -8px; } }
 .gw .toast .toast__act:focus-visible { outline: 2px solid var(--gw-on-primary); outline-offset: 2px; }

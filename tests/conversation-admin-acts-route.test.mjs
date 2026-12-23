@@ -352,6 +352,23 @@ test('steer, stop, answering a question and deciding a Permission request are th
  }
 });
 
+test('a restore that undoes an archive pins again the ones that were pinned and no other, and says when it could not (#4435)',async()=>{
+ act=fresh(member);
+ const pins=()=>act.calls.filter(call=>call.name==='pin_conversations').map(call=>[call.args.chats,call.args.pinned]);
+ assert.deepEqual(await actions.archiveConversations(company,'archive',[conversation],[conversation]),{state:'done',done:[conversation]});
+ assert.deepEqual(pins(),[[[conversation],false]],'an archive pins nothing');
+ act=fresh(member);
+ assert.deepEqual(await actions.archiveConversations(company,'restore',[conversation],[conversation]),{state:'done',done:[conversation]});
+ assert.deepEqual(pins(),[[[conversation],true]]);
+ act=fresh(member);
+ // One the restore did not bring back is not pinned either.
+ await actions.archiveConversations(company,'restore',[conversation],[branch]);
+ assert.deepEqual(pins(),[[[conversation],false]]);
+ act=fresh(member); const {rpc}=act.db;
+ act.db.rpc=async(name,args)=>name==='pin_conversations'?{data:null,error:{code:'XX000'}}:rpc(name,args);
+ assert.deepEqual(await actions.archiveConversations(company,'restore',[conversation],[conversation]),{state:'done',done:[conversation],unpinned:true});
+});
+
 test('regenerate and edit, branch, commands, rename, archive, restore and delete are the owner\'s and an Administrator\'s, and refused to the others',async()=>{
  const page={state:'found',messages:[{id:5,row:5,author:'person',author_id:member,body:'Hello',created_at:'2026-12-21T00:00:00Z'}],nextOffset:1,hasMore:false};
  for(const actor of actors) {

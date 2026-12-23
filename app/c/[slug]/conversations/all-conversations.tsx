@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useHydrated } from '@/lib/hydrated';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -116,9 +117,11 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  const [reread,setReread]=useState<{asked:Asked}|null>(null);
  const plain=(value:Asked)=>value.show===tab&&!value.q.trim()&&!filtersOn(value.filters)&&value.sort==='updated';
  // A page read for another list (a link to it, or the address Show wrote) is that Show, with the filters, the order and the
- // search kept.
+ // search kept. One asked for before the person chose the list the address names now (#4435: Done in the sidebar, then
+ // Archived at once) is of the list they left: what they chose is asked again.
+ const named=useSearchParams().get('tab')??'current'; const left=tab!==named&&asked.show===named;
  if(served!==first) {
-  const asking:Asked=asked.show===tab?asked:{...asked,show:tab};
+  const asking:Asked=asked.show===tab||left?asked:{...asked,show:tab};
   setServed(first); if(asking!==asked) { setAsked(asking); setSelected(null); }
   if(plain(asking)) { if(first||asking.show!==shownFor.show||!plain(shownFor)) setPage(first); setFailed(!first); setShownFor(asking); } else setReread({asked:asking});
  }

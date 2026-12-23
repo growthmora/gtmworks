@@ -111,6 +111,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The shelf above the queue: the Agent's goal, to-do list and background processes, and what the person's browser keeps of it (hidden, dismissed) (#1508) | `shelf.tsx`, `shelf-store.ts` | `shelf.css` |
 | The side panel's list of Conversations: its groups, their folds and the places its rows keep (#4434; `lib/sidebar.mjs` arrangeConversations, standingOf, movePlaces) | `app/recent-chats.tsx`, `app/conversation-places.tsx` | `app/shell/rows.css` |
 | What a row of it says under its title: who it is and how it stands (#4434); what a Conversation ended with is read by gtmworks's plugin (`lib/session-words.ts`, `gtmworks-plugin/session_reads.py` last_words) | `app/conversation-row.tsx` | `app/shell/rows.css` |
+| The whole of a row (#4435): its facts, in the card a rested row opens beside the panel | `app/conversation-card.tsx` | `app/shell/row-facts.css` |
+| A row's ⋯ on a phone (#4435): the same facts and acts as a sheet, one of the shell's overlays (ADR 0075) | `app/conversation-sheet.tsx` | `app/shell/row-facts.css` |
 | A Conversation linked in a message (#1505): the list's row dragged or linked from its menu, and what the list and the box share | `linked-chat-row.tsx` | `app/shell/sidebar.css` |
 | A Conversation linked in a message (#1505): the tile and its preview, the drop layer, the line said as one is linked, the sent chip | `linked-chat.tsx` | `composer.css` |
 | An Agent's empty chat | | `empty-chat.css` |
