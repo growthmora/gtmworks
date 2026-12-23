@@ -268,11 +268,14 @@ test('on a phone the drawer and the dock are one overlay: opening one closes the
  await expect.element(sidebar()).not.toBeVisible();
  expect(layout().dataset.overlay).toBeUndefined();
  expect(content().inert).toBe(false);
+ // The closed overlay takes its history entry back asynchronously; wait until it has before opening the dock.
+ await expect.poll(()=>!!(history.state as {gwOverlay?:boolean}|null)?.gwOverlay).toBe(false);
  await userEvent.keyboard('{Control>}j{/Control}');
  await expect.poll(dock).not.toBeNull();
  await screen.getByRole('button', { name: 'Close dock' }).click();
  await expect.poll(dock).toBeNull();
  expect(content().inert).toBe(false);
+ await expect.poll(()=>!!(history.state as {gwOverlay?:boolean}|null)?.gwOverlay).toBe(false);
 });
 
 // A page that has its own controls in its bar has a title there too, and a phone's top bar over it says the same name.
