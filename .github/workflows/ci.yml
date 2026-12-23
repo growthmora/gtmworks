@@ -1283,8 +1283,9 @@ jobs:
   # The browser specs of the app areas, Add-ons, shared components and shared shell a pull request changes, each run once
   # (#3536, #3941): `changes` maps each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/`, `lib/<area>*` and
   # `addons/<name>/` to that area's specs, a shared component to the area whose specs cover it, and a shared-shell file to
-  # the cross-screen set (scripts/area-specs.mjs, the one map, with the stage's time budget beside it) and passes the list
-  # here. A fault in a spec the change breaks is caught on the pull request, never as a `Full suite after merge` p0. It
+  # the cross-screen set, and adds the layout walk to a change that can alter what a screen draws (#4272)
+  # (scripts/area-specs.mjs, the one map, with the stage's time budget beside it), and passes the list here. A fault in a
+  # spec the change breaks is caught on the pull request, never as a `Full suite after merge` p0. It
   # runs on a pull request only: the merge queue stays the fast gate (#2800, ADR 0055). It starts no image: the app is
   # built from the checkout, as `specs` builds it. The specs are split over the runners the plan asks for (#4182), as the
   # whole suite's are over its shards, so a pull request waits for the longest part and not for the sum.
