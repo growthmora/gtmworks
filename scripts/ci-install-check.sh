@@ -148,8 +148,14 @@ for service in web worker; do
   environment=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(compose ps -q "$service")") || fail "inspect the $service container"
   for name in POSTGRES_PASSWORD PGSODIUM_ROOT_KEY SUPABASE_JWT_SECRET SUPABASE_JWT_SIGNING_KEYS SUPABASE_JWT_VERIFY_KEYS; do
     value=$(sed -n "s/^$name=//p" .env.install)
-    [[ $value =~ ^([a-f0-9]{64}|[[{].+[]}])$ ]] || fail ".env.install holds $name"
-    if grep -q "^$name=" <<< "$environment" || grep -qF "$value" <<< "$environment"; then fail "the $service container holds no $name"; fi
+    case "$name" in
+      # The private part of Auth's key is looked for on its own, so a copy of it written any other way is found too.
+      SUPABASE_JWT_SIGNING_KEYS) value=$(sed -n 's/.*"d":"\([^"]*\)".*/\1/p' <<< "$value"); shape='^[A-Za-z0-9_-]{43}$';;
+      SUPABASE_JWT_VERIFY_KEYS) shape='^\{"keys":\[.+\]\}$';;
+      *) shape='^[a-f0-9]{64}$';;
+    esac
+    [[ $value =~ $shape ]] || fail ".env.install holds $name"
+    if grep -q "^$name=" <<< "$environment" || grep -qF -- "$value" <<< "$environment"; then fail "the $service container holds no $name"; fi
   done
   grep -q '^SUPABASE_SERVICE_ROLE_KEY=' <<< "$environment" || fail "the $service container holds the service-role key it reads"
 done
@@ -2330,6 +2336,9 @@ held_sha=$(engine_learning_step "$engine_before" stage) || fail "stage \"Asks fi
 # no one else and never printed: after the update its access token still reads and its refresh token renews.
 (umask 077; outside_assistant_check http://localhost:3000 -e CHECK_STEP=session > earlier-session.env) \
   || { rm -f earlier-session.env; fail "the Owner signs in on $stable before the update"; }
+# #4456: and the anon and service_role keys as they are before it, which the check after the update uses in place of the
+# file's own: a client outside the install that holds one still gets in.
+grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install >> earlier-session.env || fail "keep the keys of $stable"
 # The update to this release, as a stable install takes it: this release's two files in place of the old ones, then update.
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 gateway_before=$(gateway_starts_count "$engine_before") || fail "the previous Engine's gateway starts are read before the update"

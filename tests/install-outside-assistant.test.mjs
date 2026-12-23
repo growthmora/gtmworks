@@ -193,5 +193,8 @@ test('the install proof runs the check on the proxy area\'s fresh install and on
  const kept=update.indexOf('(umask 077; outside_assistant_check http://localhost:3000 -e CHECK_STEP=session > earlier-session.env)');
  const updated=update.indexOf('sh install.sh update'), checked=update.indexOf('outside_assistant_check http://localhost:3000 --env-file earlier-session.env');
  assert.ok(kept>0&&kept<updated&&updated<checked,'the session is kept, readable by no one else, before the update, and the check runs after it with that session');
+ // #4456: Docker takes the last of two values of one name, so the check runs with the keys as they were before the update.
+ const keysKept=update.indexOf("grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install >> earlier-session.env");
+ assert.ok(keysKept>kept&&keysKept<updated,'the anon and service_role keys are kept before the update too');
  assert.ok(update.indexOf('rm -f earlier-session.env',checked)>checked,'the kept session is removed once read');
 });
