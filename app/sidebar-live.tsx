@@ -125,7 +125,8 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
      const watching=openRef.current;
      const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}`,{cache:'no-store'});
      if(!stopped&&mine===asked) session(response.status,words.current);
-     if(response.ok&&!stopped&&mine===asked) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) {
+     // Read to its end whoever it is for: a body left unread keeps its request open for as long as the page lives.
+     if(response.ok) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) {
       if(watching&&answer.agents&&!Object.hasOwn(answer.agents,watching)&&answer.hidden===true) hiddenOpen.current.add(watching);
       else if(watching&&answer.agents&&Object.hasOwn(answer.agents,watching)) hiddenOpen.current.delete(watching);
       setPolled(was=>kept(was,basis,answer)); redraw(answer); soon=settle(answer);
