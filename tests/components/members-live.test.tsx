@@ -29,7 +29,7 @@ test('a Person who joins while the Members page is open draws the table again an
  expect(mocks.read).not.toHaveBeenCalled();
  await vi.advanceTimersByTimeAsync(5000);
  expect(mocks.read).toHaveBeenCalledTimes(1);
- expect(mocks.toast).toHaveBeenCalledWith('New Person joined as Viewer with your invite link.', { icon: 'team' });
+ expect(mocks.toast).toHaveBeenCalledWith('New Person joined as Viewer.', { icon: 'team' });
  expect(mocks.refresh).toHaveBeenCalledTimes(1);
  await vi.advanceTimersByTimeAsync(5000);
  expect(mocks.read).toHaveBeenCalledTimes(2);

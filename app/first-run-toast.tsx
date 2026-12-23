@@ -8,9 +8,7 @@ import { counted } from '@/lib/i18n.mjs';
 // team whose step made Invite links says how many: one, several, or none when the step was skipped (#953).
 export function FirstRunToast({mode,agent,invites=0}:{mode:'alone'|'team',agent:string,invites?:number}) {
  const {t}=useI18n();
- const text=mode==='alone'?t('firstRunReadyAlone',agent)
-  :invites>0?t(...counted('firstRunInvites',invites,invites,agent))
-  :t('firstRunReadyTeam',agent);
+ const text=mode==='team'&&invites>0?t(...counted('firstRunInvites',invites,invites,agent)):t('firstRunReady',agent);
  useFlagToast(['first','invites'],text,mode==='alone'?'check':'team');
  return null;
 }

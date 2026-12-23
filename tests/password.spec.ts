@@ -76,7 +76,7 @@ test('with a verified authenticator the password changes only after the second s
  await panel.getByLabel('New password').fill('new-password-aal2');
  await panel.getByLabel('Confirm password').fill('new-password-aal2');
  await panel.getByRole('button',{name:'Save password'}).click();
- await expect(alertWith(page,'Your account uses two-step verification: enter the code from your authenticator app to change your password.')).toBeVisible();
+ await expect(alertWith(page,'Enter the code from your authenticator app to change your password.')).toBeVisible();
  expect((await direct.auth.signInWithPassword({email,password:'new-password-aal2'})).error?.code).toBe('invalid_credentials');
  await panel.getByLabel('Verification code').fill(totp(factor!.totp.secret)==='000000'?'111111':'000000');
  await panel.getByRole('button',{name:'Save password'}).click();
@@ -115,7 +115,7 @@ test('a signed-in person changes their own password in settings and signs in wit
   await panel.getByLabel('New password').fill('viewer-new-password');
   await panel.getByLabel('Confirm password').fill('viewer-other-password');
   await panel.getByRole('button',{name:'Save password'}).click();
-  await expect(alertWith(page,'The two passwords do not match.')).toBeVisible();
+  await expect(alertWith(page,'The passwords don’t match.')).toBeVisible();
   await panel.getByLabel('Confirm password').fill('viewer-new-password');
   await panel.getByRole('button',{name:'Save password'}).click();
   await expect(panel.getByRole('status')).toHaveText('Password saved.');
