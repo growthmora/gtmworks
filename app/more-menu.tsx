@@ -258,9 +258,12 @@ export function MoreMenuItems({items,close}:{items:MoreMenuItem[],close:()=>void
 // row's right-click, long press and key door to the same menu (useMoreMenu). `door` draws no ⋯ button: the row has none
 // now (a selection's rows, #2533), and its menu opens only through `area`. `menuLabel` names the menu itself where it
 // has a name of its own, apart from its button's (a queued message's), and `popClass` is a class of the menu.
-export function MoreMenu({items,label,menuLabel=label,look='circle-btn',className='more-menu',popClass,area,door=false}:{items:MoreMenuItem[],label:string,menuLabel?:string,look?:string,className?:string,popClass?:string,area?:string,door?:boolean}) {
+export function MoreMenu({items,label,menuLabel=label,look='circle-btn',className='more-menu',popClass,area,door=false,onOpen}:{items:MoreMenuItem[],label:string,menuLabel?:string,look?:string,className?:string,popClass?:string,area?:string,door?:boolean,onOpen?:(open:boolean)=>void}) {
  const id=useId(); const named=label;
  const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area});
+ // A list told that a menu of it is open holds still until it closes (app/recent-chats.tsx).
+ const tell=useRef(onOpen); useEffect(()=>{ tell.current=onOpen; });
+ useEffect(()=>{ if(!open) return; tell.current?.(true); return ()=>tell.current?.(false); },[open]);
  return <div ref={box} className={door?`${className} more-menu--door`:className}>
   {!door&&<button ref={button} type="button" className={look} aria-label={named} title={named} aria-haspopup="menu" aria-expanded={under} aria-controls={open?id:undefined} onClick={toggle}><ShellIcon name="dots"/></button>}
   {open&&<div ref={pop} className={`menu more-menu__pop${popClass?` ${popClass}`:''}`} id={id} role="menu" aria-label={menuLabel} onKeyDown={keys}>

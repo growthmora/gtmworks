@@ -246,10 +246,14 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
  useEffect(()=>{ shownNow.current=over; },[over]);
  const mark=useCallback((ids:string[],change:Omit<Marked,'over'>)=>setMarked(was=>{ const now=shownNow.current; return {...was,...Object.fromEntries(ids.map(id=>[id,{...(was[id]?.over===now?was[id]:{}),...change,over:now}]))}; }),[]);
  // The marks stay the reader's own Conversations only (#3904): another person's row shows no pin or unread dot.
- const chats=listed&&listed.map(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; const mine=ownsChat(chat,person);
+ // While a row's menu is open the list is drawn as it was (#4138): a Conversation that answers moves to the top, or from
+ // Yesterday to Today, and its row would take the open menu with it.
+ const [menu,setMenu]=useState<{of:string,listed:Chat[]|null}|null>(null);
+ const menuOpen=(of:string,on:boolean)=>setMenu(was=>on?{of,listed:was?was.listed:listed}:was?.of===of?null:was);
+ const chats=(menu?menu.listed:listed)?.map(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; const mine=ownsChat(chat,person);
   const labels=(marks[chat.id]??[]).flatMap(id=>{ const label=allLabels.find(one=>one.id===id); return label?[label]:[]; });
   const snoozedUntil=held&&'snoozedUntil' in held?held.snoozedUntil:chat.snoozedUntil;
-  return {...chat,pinned:mine&&(held?.pinned??!!chat.pinned),unread:mine&&chat.id!==current&&(held?.unread??!!chat.unread),labels,snoozedUntil:snoozedUntil||undefined}; });
+  return {...chat,pinned:mine&&(held?.pinned??!!chat.pinned),unread:mine&&chat.id!==current&&(held?.unread??!!chat.unread),labels,snoozedUntil:snoozedUntil||undefined}; })??null;
  const address=useConversationAddress(slug);
  const {archive,confirm}=useConversationArchive(company);
  const {rename,dialog}=useConversationRename(company);
@@ -309,7 +313,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
    {snoozed&&mine
     ?<button type="button" className="thread-done thread-unsnooze" onClick={()=>void unsnooze(chat)}>{t('conversationUnsnooze')}</button>
     :<button type="button" className="thread-done" onClick={done}>{t('conversationDone')}</button>}
-   <ChatRowMenu chat={chat} label={t('conversationMoreOf',chat.title)}
+   <ChatRowMenu chat={chat} label={t('conversationMoreOf',chat.title)} onOpen={on=>menuOpen(chat.id,on)}
     items={[
      ...marks,
      ...snoozeItems,
