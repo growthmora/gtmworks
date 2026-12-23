@@ -1,0 +1,1 @@
+{"name": "appread", "label": "appread", "description": "The control of #4198's probe.", "version": "1.0.0", "tab": {"path": "/appread", "hidden": true}, "entry": "", "api": "plugin_api.py"}

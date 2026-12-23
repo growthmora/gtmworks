@@ -29,5 +29,7 @@
   "bellMinutes": "{0}m",
   "bellHours": "{0}h",
   "bellYesterday": "Yesterday",
-  "bellMany": "99+"
+  "bellMany": "99+",
+  "bellMarkBoard": "Mark board read: {0}",
+  "bellDue": "Due {0}"
 }

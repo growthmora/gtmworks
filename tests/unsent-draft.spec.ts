@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -9,8 +8,8 @@ import { signIn } from './sign-in';
 // message" and Undo; an attachment the browser no longer holds is named; sending clears it; another Member signing in on
 // the same browser profile finds none of it. Nothing of it reaches the database. No step waits a fixed time. A
 // Conversation's message is a Turn on the Engine's chat socket (#1511), each read in what the Engine's Turns were sent.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
+const query=(sql:string)=>laneRunAsync(sql);
+const list=(sql:string)=>laneRowsAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -22,8 +21,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002')`);
- query(`do $$ begin
+ await query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002')`);
+ await query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -33,9 +32,9 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 // A Conversation already on the Engine, with one exchange in its session.
-const conversationOnEngine=()=>{
+const conversationOnEngine=async()=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
  return conversation;
 };
@@ -51,7 +50,7 @@ const openConversation=async(page:Page,conversation:string)=>{
 
 test('text written in a Conversation is back after switching to another and back, a reload and in a second tab; sending clears it',async({page})=>{
  test.setTimeout(120000);
- const first=conversationOnEngine(); const second=conversationOnEngine();
+ const first=await conversationOnEngine(); const second=await conversationOnEngine();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${first}`);
  await openConversation(page,first);
  await box(page).fill('Start with the three Instagram posts');
@@ -72,7 +71,7 @@ test('text written in a Conversation is back after switching to another and back
  await expect(restoredLine(tab)).toBeVisible();
  await tab.close();
  // Nothing of it is stored on the server.
- expect(list(`select id from public.conversations where id='${first}' and to_jsonb(conversations)::text like '%Instagram posts%'`)).toEqual([]);
+ expect(await list(`select id from public.conversations where id='${first}' and to_jsonb(conversations)::text like '%Instagram posts%'`)).toEqual([]);
  // Sending clears the draft: the next open of the Conversation starts empty.
  const starts=fake.settings.chat.prompts.length;
  await box(page).press('Enter');
@@ -85,7 +84,7 @@ test('text written in a Conversation is back after switching to another and back
 
 test('a message the Engine took whose answer was lost, sent again from its restored draft, starts one Turn',async({page})=>{
  test.setTimeout(120000);
- const conversation=conversationOnEngine();
+ const conversation=await conversationOnEngine();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await openConversation(page,conversation);
  // The first post reaches the server and is taken; its answer never reaches the page.
@@ -113,9 +112,38 @@ test('a message the Engine took whose answer was lost, sent again from its resto
  expect(fake.settings.chat.prompts.slice(created)).toEqual(['Draft the Friday post']);
 });
 
+// #4176: a page closed while the message was on its way lost it, files and all.
+test('a message with a file still being sent when the page closes is back in the box with its file, and sent again starts one Turn',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await conversationOnEngine();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await openConversation(page,conversation);
+ // The request is held on its way, as a slow upload is, and dies with the page: the server never has it.
+ let left=()=>{}; const going=new Promise<void>(resolve=>{ left=resolve; });
+ await page.route('**/api/conversations',route=>{ if(route.request().method()==='POST') { left(); return; } return route.continue(); });
+ const starts=fake.settings.chat.prompts.length;
+ await page.locator('.composer input[type=file]').setInputFiles({name:'تقرير.csv',mimeType:'text/csv',buffer:Buffer.from('week,spend\n1,100\n')});
+ await box(page).fill('Read the report'); await box(page).press('Enter');
+ await going;
+ const asked=page.waitForEvent('dialog'); page.once('dialog',dialog=>void dialog.accept());
+ await page.goto('about:blank');
+ expect((await asked).type()).toBe('beforeunload');
+ await page.unrouteAll({behavior:'ignoreErrors'});
+ await openConversation(page,conversation);
+ await expect(box(page)).toHaveValue('Read the report');
+ // One line or the other, by whether the browser told the page of the cut before it left: it is back either way.
+ await expect(page.locator('.composer__ctx')).toContainText(/This message was on its way when the page closed|Restored your unsent message/);
+ await expect(page.locator('.att-row')).toContainText('تقرير.csv');
+ expect(fake.settings.chat.prompts.slice(starts)).toEqual([]);
+ await box(page).press('Enter');
+ await expect.poll(()=>fake.settings.chat.prompts.slice(starts).filter((said:string)=>said.includes('Read the report')).length,{timeout:20000}).toBe(1);
+ await page.reload(); await ready(page);
+ await expect(box(page)).toHaveValue('');
+});
+
 test('Undo empties the box; an image the browser no longer holds is named and the words stay',async({page})=>{
  test.setTimeout(120000);
- const conversation=conversationOnEngine();
+ const conversation=await conversationOnEngine();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await openConversation(page,conversation);
  await box(page).fill('The new can shot');
@@ -173,7 +201,7 @@ test('the Team chat keeps its words the same way, and another Member signing in 
 
 test('with browser storage blocked the Conversation still writes and sends, and keeps nothing',async({browser})=>{
  test.setTimeout(120000);
- const conversation=conversationOnEngine();
+ const conversation=await conversationOnEngine();
  const context=await browser.newContext();
  await context.addInitScript(()=>{
   const blocked=()=>{ throw new DOMException('The operation is insecure.','SecurityError'); };
