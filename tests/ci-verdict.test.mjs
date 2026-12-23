@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path';
 // each must succeed; its component tests may be skipped only when the first job did not ask for them, and the node tests are
 // skipped there and judged by the one result of their own job's shards (#4182).
 const script = resolve('scripts/ci-verdict.mjs');
-const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+const stages = ['IMAGE', 'SANDBOX_IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
 const fastSteps = 'discovery=success docs=success i18n=success probes=success openapi=success lint=success typecheck=success knip=success node=skipped components=success';
 const green = {
   CHANGES_RESULT: 'success', FAST_RESULT: 'success', NODE_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true',
@@ -36,12 +36,12 @@ test('every stage green passes', () => {
 // the install proof are not asked for and pass skipped, and the stages it did ask for (the database, the repeated specs)
 // are still red when failed or skipped. The queue's `check` asks for every one of them.
 test('a light pull request passes with every queue stage skipped, and a stage it asked for is red when it failed', () => {
-  const skipped = Object.fromEntries(['IMAGE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'].flatMap(stage => [[`${stage}_RUN`, 'false'], [`${stage}_RESULT`, 'skipped']]));
+  const skipped = Object.fromEntries(['IMAGE', 'SANDBOX_IMAGE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'].flatMap(stage => [[`${stage}_RUN`, 'false'], [`${stage}_RESULT`, 'skipped']]));
   assert.equal(verdict(skipped), 0);
   assert.equal(verdict({ ...skipped, SPECS_RUN: 'true', SPECS_RESULT: 'success' }), 0);
   for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ ...skipped, SPECS_RUN: 'true', SPECS_RESULT: result }), 1, result);
   // The queue asks for the whole suite: a shard, the image, the chat, the cloud walk or an install area not green is red.
-  for (const stage of ['IMAGE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL']) {
+  for (const stage of ['IMAGE', 'SANDBOX_IMAGE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL']) {
     assert.equal(verdict({ [`${stage}_RUN`]: 'true', [`${stage}_RESULT`]: 'skipped' }), 1, stage);
     assert.equal(verdict({ [`${stage}_RUN`]: 'true', [`${stage}_RESULT`]: 'failure' }), 1, stage);
   }
@@ -51,7 +51,7 @@ test('a light pull request passes with every queue stage skipped, and a stage it
 // for and must be green; the browser shards, the image, the chat's open time, the cloud walk and the install proof are
 // not, and pass skipped, as they run after the merge in `Full suite after merge` and block nothing.
 test('the fast gate passes with the whole suite skipped, and is red when the smoke set or the boot proof is not green', () => {
-  const gate = Object.fromEntries(['IMAGE', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'].flatMap(stage => [[`${stage}_RUN`, 'false'], [`${stage}_RESULT`, 'skipped']]));
+  const gate = Object.fromEntries(['IMAGE', 'SANDBOX_IMAGE', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'].flatMap(stage => [[`${stage}_RUN`, 'false'], [`${stage}_RESULT`, 'skipped']]));
   assert.equal(verdict(gate), 0);
   for (const stage of ['SMOKE', 'BOOT']) {
     for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ ...gate, [`${stage}_RESULT`]: result }), 1, `${stage} ${result}`);
@@ -155,7 +155,7 @@ test('the integration job runs as 10 shards, and check reads the matrix result (
 test('a pull request over the specs budget is judged by the browser suite, not the repeat (#2317)', () => {
   const over = { SPECS_RUN: 'false', SPECS_RESULT: 'skipped', INSTALL_RUN: 'false', INSTALL_RESULT: 'skipped' };
   assert.equal(verdict(over), 0);
-  for (const stage of ['IMAGE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY']) {
+  for (const stage of ['IMAGE', 'SANDBOX_IMAGE', 'INTEGRATION', 'CHAT_OPEN', 'CLOUD_VERIFY']) {
     for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ ...over, [`${stage}_RESULT`]: result }), 1, `${stage} ${result}`);
   }
 });
@@ -446,7 +446,7 @@ test('the install job runs as one matrix of one entry per area on a fresh Docker
   assert.equal(install.strategy['fail-fast'], false);
   assert.match(install.strategy.matrix.area, /^\$\{\{ fromJSON\(needs\.changes\.outputs\.install-areas \|\| '.+'\) \}\}$/);
   assert.equal(jobs.changes.outputs['install-areas'], '${{ steps.classify.outputs.install-areas }}');
-  assert.deepEqual(install.needs, ['changes', 'image']);
+  assert.deepEqual(install.needs, ['changes', 'image', 'sandbox-image']);
   assert.ok(check.needs.includes('install'), 'the required check waits for the proof');
   const env = check.steps.at(-1).env;
   assert.equal(env.INSTALL_RUN, '${{ needs.changes.outputs.install }}');
@@ -547,8 +547,8 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   // request asks for no browser suite, so it builds no image (#2494).
   assert.equal(jobs.image.if, "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch') }}");
   // The install proof is one job under today's install condition and a successful image build (#406).
-  assert.deepEqual(jobs.install.needs, ['changes', 'image']);
-  assert.equal(jobs.install.if, "${{ !cancelled() && needs.image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}");
+  assert.deepEqual(jobs.install.needs, ['changes', 'image', 'sandbox-image']);
+  assert.equal(jobs.install.if, "${{ !cancelled() && needs.image.result == 'success' && needs.sandbox-image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}");
   // The browser suite takes the image the image job built, and does not start when that build failed (#403).
   assert.deepEqual(jobs.integration.needs, ['changes', 'image']);
   // A manual run whose `repeat` the planner rejected starts no shard (#2680); any other failed `changes` still runs them all.
@@ -559,7 +559,7 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   const step = jobs.check.steps.at(-1);
   assert.equal(step.run, 'node scripts/ci-verdict.mjs');
   assert.equal(jobs.check.if, '${{ always() }}');
-  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'node', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
+  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'node', 'image', 'sandbox-image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
   // The image build is judged by what the full browser suite or the install proof asked for, by the job's own result,
   // and by the manual run the measurement always makes (#403, #411); a pull request asks for none (#2494).
   assert.equal(step.env.IMAGE_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}");
