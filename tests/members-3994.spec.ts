@@ -63,8 +63,8 @@ test('an Agent\'s page names the Members who see it, to those allowed to manage 
  await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${made.id}')`);
  try {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await signIn(page, 'omar@example.com', `/c/rs-learning/settings?section=agents&agent=${made.id}`);
-  const who = page.getByRole('main', { name: 'Settings' }).locator('section[aria-labelledby="set-h-seen"]');
+  await signIn(page, 'omar@example.com', `/c/rs-learning/agents/${made.id}/settings`);
+  const who = page.getByRole('main').locator('section[aria-labelledby="set-h-seen"]');
   await expect(who.getByRole('heading', { name: 'Who sees this agent' })).toBeVisible();
   await expect(who.getByText('Administrators and the Members chosen.')).toBeVisible();
   await expect(who.getByText('عمر')).toBeVisible();
@@ -75,8 +75,8 @@ test('an Agent\'s page names the Members who see it, to those allowed to manage 
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const member = await context.newPage();
   try {
-   await signIn(member, 'viewer@example.com', `/c/rs-learning/settings?section=agents&agent=${made.id}`);
-   await expect(member.getByRole('main', { name: 'Settings' }).locator('section[aria-labelledby="set-h-seen"]')).toHaveCount(0);
+   await signIn(member, 'viewer@example.com', `/c/rs-learning/agents/${made.id}/settings`);
+   await expect(member.getByRole('main').locator('section[aria-labelledby="set-h-seen"]')).toHaveCount(0);
   } finally { await context.close(); }
  } finally {
   await laneRunAsync(`do $$ begin delete from public.member_agent_access where agent_id='${made.id}'; delete from public.hermes_agents where id='${made.id}'; delete from public.agent_profiles where agent_id='${made.id}'; end $$;`);

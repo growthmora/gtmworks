@@ -98,7 +98,7 @@ async function openFallback(page:Page) {
 }
 // An Agent's page shows the Fallback model its profile holds, as a fact.
 async function agentFallback(page:Page,agent:string) {
- await page.goto(`/c/rs-learning/settings?section=agents&agent=${agent}`);
+ await page.goto(`/c/rs-learning/agents/${agent}/settings`);
  return page.locator('#set-fallback-val');
 }
 // The Administrator opens the row and picks a model: it is applied to every Agent at once (#2705).

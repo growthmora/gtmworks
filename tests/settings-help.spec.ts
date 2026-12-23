@@ -9,7 +9,7 @@ const en = appMessages;
 // Company knowledge needs a running Engine to draw at all; tests/company-knowledge.spec.ts checks its head there.
 const sections = ['company', 'members', 'agents', 'learning', 'models', 'apps', 'routines', 'usage', 'backup', 'account'];
 // The explanations that were paragraphs under a name, by catalogue key; none may show until its "i" is opened.
-const help = ['settingsCompanySub', 'settingsAgentsSub', 'settingsTalkTip', 'settingsUsageSub', 'settingsAccountSub', 'settingsModelsSub',
+const help = ['settingsCompanySub', 'settingsAgentsSub', 'settingsUsageSub', 'settingsAccountSub', 'settingsModelsSub',
  'settingsKnowledgeSub', 'settingsLearningSub', 'settingsBackupSub', 'settingsRoutinesSub', 'settingsTeamHint',
  'settingsModelsDefaultHint', 'settingsModelsEachHint', 'settingsSpeechHint', 'settingsLearnOwnerHint'] as const;
 const overlayOf = (page: Page) => page.locator('.sov');
@@ -20,7 +20,7 @@ async function expectConcise(page: Page, catalogue: Record<string, string>) {
  await expect(overlay.locator('#sov-h')).toBeVisible();
  // No subtitle under the page's name, and no banner of tips.
  await expect(overlay.locator('.sov-head p')).toHaveCount(0);
- await expect(overlay.locator('.talk-tip > span')).toHaveCount(0);
+ await expect(overlay.locator('.talk-tip')).toHaveCount(0);
  for (const key of help) await expect(overlay.getByText(catalogue[key], { exact: true }), key).toBeHidden();
  // Each row has its name and at most one short grey line.
  for (const row of await overlay.locator('.panel-row').all()) expect(await row.locator(':scope > .panel-row__text > .panel-row__d').count()).toBeLessThanOrEqual(1);

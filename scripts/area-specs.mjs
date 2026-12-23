@@ -365,6 +365,7 @@ export const NO_BROWSER_SPECS = [
   'lib/i18n-client.tsx',
   'lib/i18n.mjs',
   'lib/install-env.mjs',
+  'lib/install-batch-reads.mjs',
   'lib/install-kanban.mjs',
   'lib/install-proof.mjs',
   'lib/invite-link-cancel.ts',

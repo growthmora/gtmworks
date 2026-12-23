@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { SearchBoxButton } from './command-search';
+import { SearchBoxButton, useMac } from './command-search';
 import { useNarrow, useShellFrame } from './frame';
 import { ShellBell } from './shell-bell';
 import { ScreenNotesButton } from './screen-notes';
@@ -14,7 +14,7 @@ import { ScreenNotesButton } from './screen-notes';
 // Agent yet has the bar without Lead's button: there is nobody to ask. `bell`: the Company's Plan board path while it has the
 // Plan board on, whose notifications the bell holds (app/shell-bell, #3706).
 export function ShellTop({slug,lead,viewer,face,bell}:{slug:string,lead?:string,viewer:boolean,face?:ReactNode,bell?:string}) {
- const {t}=useI18n(); const router=useRouter(); const narrow=useNarrow();
+ const {t}=useI18n(); const router=useRouter(); const mac=useMac(); const narrow=useNarrow();
  const {panel,foldable,togglePanel,dock,setDock}=useShellFrame();
  return <header className="shell-top">
   <span className="shell-word">{t('shellWordmark')}</span>
@@ -23,7 +23,7 @@ export function ShellTop({slug,lead,viewer,face,bell}:{slug:string,lead?:string,
   <button type="button" className="top-btn" aria-label={t('topForward')} title={t('topForward')} onClick={()=>router.forward()}><ShellIcon name="arrowLtr"/></button>
   <div className="top-mid"><SearchBoxButton/></div>
   <div className="top-end">
-   {lead&&<button type="button" className="top-lead" aria-pressed={dock} aria-keyshortcuts="Control+J Meta+J" aria-label={t(viewer?'dockOpenRead':'dockOpen',lead)} onClick={()=>setDock(!dock)}>{face}<span>{viewer?lead:t('askLead',lead)}</span><kbd className="kbd" aria-hidden="true">{t('askLeadKey')}</kbd></button>}
+   {lead&&<button type="button" className="top-lead" aria-pressed={dock} aria-keyshortcuts="Control+J Meta+J" aria-label={t(viewer?'dockOpenRead':'dockOpen',lead)} onClick={()=>setDock(!dock)}>{face}<span>{viewer?lead:t('askLead',lead)}</span><kbd className="kbd" aria-hidden="true">{t(mac?'askLeadKeyMac':'askLeadKey')}</kbd></button>}
    <div className="top-notes"><ScreenNotesButton/></div>
    {bell&&!narrow&&<div className="top-bell"><ShellBell slug={slug} plan={bell}/></div>}
   </div>

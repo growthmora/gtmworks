@@ -33,13 +33,13 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/settings?agent=${lead}`);
+const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/settings`);
 // The sample Listen speaks carries the reader's own first name as the database holds it (the seed's Omar is «عمر»).
 const sample='Hi عمر, I finished the December campaign analysis and I have three new angles.';
 
 test('the Owner changes the speed, saves, and the Engine and the log hold it; Listen plays the saved voice',async({page})=>{
  await agentPage('omar@example.com',page);
- const overlay=page.getByRole('main',{name:'Settings'});
+ const overlay=page.getByRole('main');
  const speed=overlay.locator('#set-speed-2'), bar=overlay.locator('#dp-savebar');
  // The profile's real values: the Engine's default voice, normal speed, and the line on who speaks the sample; no
  // listening language.
@@ -89,7 +89,7 @@ test('a Contributor and a Viewer read the voice rows with no control, and the se
  for(const email of ['reviewer@example.com','viewer@example.com']){
   await page.context().clearCookies();
   await agentPage(email,page);
-  const overlay=page.getByRole('main',{name:'Settings'});
+  const overlay=page.getByRole('main');
   await expect(overlay.locator('#set-voice-val')).toHaveText('en-US-AriaNeural');
   // The speed is read in More (#615), as text.
   await overlay.getByText('More',{exact:true}).click();

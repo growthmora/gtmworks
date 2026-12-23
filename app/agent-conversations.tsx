@@ -24,27 +24,30 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked:dr
  const lacks=(data?:List)=>!!ownChat&&!data?.conversations?.some(chat=>chat.id===ownChat);
  const read=useSettingsPart<List>(partUrl(company,'agentConversations',{agent}),asked,data=>data?.state==='found'&&Array.isArray(data.conversations),
   data=>saidAt>0&&lacks(data));
- const conversations=read.data?.state==='found'?read.data.conversations:null;
- const live=use(ChatView)?.live; const missing=!!conversations&&!saidAt&&lacks(read.data);
+ const found=read.data?.state==='found'?read.data.conversations:null;
+ // The reader's first chat, said in and not listed yet, is loading, never "no conversation yet" (#4134).
+ const starting=saidAt>0&&found?.length===0&&lacks(read.data);
+ const conversations=starting?null:found;
+ const live=use(ChatView)?.live; const missing=!!found&&!saidAt&&lacks(read.data);
  useEffect(()=>{
   if(!live||!missing) return;
   const look=()=>{ if(live.get()?.record.messages.some(message=>message.row!==undefined)) setSaidAt(Date.now()); };
   look();
   return live.subscribe(look);
  },[live,missing]);
- const reading=!conversations&&read.state==='reading';
+ const reading=!conversations&&(starting?read.state!=='failed':read.state==='reading');
+ const status=!conversations?(reading?t('agentConversationsLoading'):t('agentConversationsUnread')):'';
  return <section className="dp-sec agent-convos" aria-labelledby="dp-convos-h" aria-busy={reading||undefined}>
   <h3 className="dp-label" id="dp-convos-h"><span>{t('agentConversations')}{conversations&&conversations.length>0&&<> <span className="muted num">{conversations.length}</span></>}</span></h3>
   <p className="set-hint">{t('agentConversationsSub')}</p>
-  {!conversations
-   ? (reading?<><span className="sr-only">{t('agentConversationsLoading')}</span><div className="panel-card sk-hold" aria-hidden="true"><div className="sk sk-line"/></div></>
-    :<div className="panel-card"><p className="panel-empty">{t('agentConversationsUnread')}</p></div>)
-   :!conversations.length
+  <div className={status&&!reading?'panel-card':'sr-only'} role="status">{status&&(reading?<span>{status}</span>:<p className="panel-empty">{status}</p>)}</div>
+  {reading&&<div className="panel-card sk-hold" aria-hidden="true"><div className="sk sk-line"/></div>}
+  {conversations&&(!conversations.length
    ?<div className="panel-card"><p className="panel-empty">{t('agentConversationsEmpty',agentName)}</p></div>
    :<ul className="panel-card agent-convos__list">{conversations.map(chat=><li key={chat.id} className="agent-convo" data-conversation={chat.id}>
      <p className="agent-convo__t"><Link className="agent-convo__link" href={`/c/${slug}/conversations/${chat.id}`}>{chat.title}</Link></p>
      <ChatOptions company={company} conversation={chat.id} writer={writer} refresh={String(asked)}
       onPlan={writer?()=>router.push(sayHref(`/c/${slug}/conversations/${chat.id}`,'plan')):undefined}/>
-    </li>)}</ul>}
+    </li>)}</ul>)}
  </section>;
 }

@@ -82,8 +82,8 @@ test('Settings draws no waiting badge for a proposal, on Agents or on the Agent\
   await expect(settings.locator('.sov-ag').first()).toBeVisible();
   await expect(settings.getByText('Proposal waiting')).toHaveCount(0);
   await expect(settings.locator('#sov-nav-agents .sov-count, .panel-row__meta--wait')).toHaveCount(0);
-  await page.goto(`/c/rs-learning/settings?agent=${ads}`);
-  await expect(page.locator('#sov-agent-panel')).toBeVisible();
+  await page.goto(`/c/rs-learning/agents/${ads}/settings`);
+  await expect(page.locator('#agp')).toBeVisible();
   await expect(page.locator('.sov-pend')).toHaveCount(0);
   await expect(page.getByText(reason)).toHaveCount(0);
   await expect(page.getByRole('link',{name:'Open the proposal'})).toHaveCount(0);

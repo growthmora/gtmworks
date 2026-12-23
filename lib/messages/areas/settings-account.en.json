@@ -46,8 +46,6 @@
   "accountDeleteLastOwner": "You are the only Administrator of {0}. Make another member an Administrator there first, then delete your account.",
   "accountDeleteInstallOwner": "This installation is yours: Update now, Backup and the Engine dashboard are yours alone. Hand them to another Administrator first by running gtmworks install-owner --email <their email> on the server, then delete your account.",
   "accountDeleteFailed": "Your account was not deleted. Try again.",
-  "settingsThemeLanguageHeld": "Theme and language",
-  "settingsThemeLanguageHeldBody": "gtmworks is dark and English only, so there is no theme or language switch (ADR 0070). Your agents still answer in the language you write to them in.",
   "accountDensity": "Density",
   "accountDensityCompact": "Compact",
   "accountDensityCompactNote": "Rows of 28 px and 13 px text on a computer",

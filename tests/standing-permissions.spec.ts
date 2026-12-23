@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -13,7 +12,6 @@ import { signIn } from './sign-in';
 // them, a Manager is offered it, and a Manager the Agent is hidden from gets nothing.
 // The database side is proven in supabase/tests/standing_permissions.sql, the driver in
 // tests/hermes-standing-permissions.test.mjs and the service in tests/standing-permissions.test.mjs.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -36,11 +34,11 @@ test.beforeAll(async({browser},testInfo)=>{
  // The app's tool on its untrusted server, as a Turn calls it (#1511): it asks the Engine's approval first under its
  // allowlist key, and the Engine asks no more in a profile whose command_allowlist holds that key.
  fake.settings.chat.tools.set('mcp_meta_ads_create_campaign',{approval:()=>({command:'meta-ads create_campaign',description:'Create a Meta ads campaign',pattern_key:entry}),run:()=>{ ran.push('create_campaign'); return {created:true}; }});
- query(`update public.people set language='en' where id::text like '20000000-%'`);
+ await laneRunAsync(`update public.people set language='en' where id::text like '20000000-%'`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${id(4)}','Lead',true,'${profile}'),
@@ -53,7 +51,7 @@ test.beforeAll(async({browser},testInfo)=>{
    set local session_replication_role=origin;
   end $$;`);
   // Ads is shown to every Member; SEO to nobody but the Owner.
-  query(`insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${company}' and removed_at is null and role<>'owner' on conflict do nothing`);
+  await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${company}' and removed_at is null and role<>'owner' on conflict do nothing`);
  } finally { await page.close(); }
 });
 test.afterAll(async()=>{ await fake?.close(); });
@@ -64,7 +62,7 @@ const details=async(page:Page,agent:string,name:string)=>{
  await expect(panel).toBeVisible();
  return panel;
 };
-const settings=async(page:Page,agent:string)=>{ await page.goto(`/c/rs-learning/settings?section=agents&agent=${agent}`); return page.locator('#sov-agent-panel'); };
+const settings=async(page:Page,agent:string)=>{ await page.goto(`/c/rs-learning/agents/${agent}/tools`); return page.locator('#agp'); };
 // Asks Ads to launch: its Turn calls the app's tool (the message's own lines are what the fake model does,
 // tests/fake-hermes-socket.mjs), stops to ask before it, and the card shows under the message; `reply` is its reply.
 async function launch(page:Page,reply:string) {
@@ -74,7 +72,7 @@ async function launch(page:Page,reply:string) {
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
 }
 const shot=async(page:Page,name:string)=>{ if(process.env.STANDING_SHOTS) await page.screenshot({path:`${process.env.STANDING_SHOTS}/${name}.png`}); };
-const revokes=()=>JSON.parse(query(`select actor_id,agent_id,details from public.company_log where company_id='${company}' and action='agent_permission_revoked' order by id`));
+const revokes=()=>laneRowsAsync<{actor_id:string,agent_id:string,details:unknown}>(`select actor_id,agent_id,details from public.company_log where company_id='${company}' and action='agent_permission_revoked' order by id`);
 
 test('after Always allow, the Agent\'s settings and its Activity tab show one row for the tool with who allowed it and when; another Agent shows none',async({page})=>{
  test.setTimeout(120000);
@@ -102,7 +100,7 @@ test('after Always allow, the Agent\'s settings and its Activity tab show one ro
  await expect(inSettings.locator('.panel-row__t')).toHaveText('Meta Ads · create_campaign');
  await expect(inSettings.locator('.panel-row__d')).toHaveText(/^Allowed by عمر · Today · /);
  await inSettings.scrollIntoViewIfNeeded(); await shot(page,'2-settings');
- await expect(page2.locator('section[aria-labelledby="set-h-settingsTools"] + section.sp'),'it sits after Tools').toHaveCount(1);
+ await expect(page2.locator('.dp-sections + section.sp'),'it sits after Tools').toHaveCount(1);
 
  const other=await details(page,seo,'SEO');
  await expect(other.getByText('Standing permissions')).toHaveCount(0);
@@ -133,7 +131,7 @@ test('a Contributor and a Viewer read the row with no Revoke and the route refus
  const hidden=await page.request.post('/api/agent-permissions',{data:{company,agent:seo,entry:'recursive delete'}});
  expect(hidden.status(),'an Agent the Manager does not see is not found').toBe(404);
  expect(allowlist(seo)).toEqual(['recursive delete']);
- expect(revokes()).toEqual([]);
+ expect(await revokes()).toEqual([]);
 });
 
 test('Revoke removes the row in both places, says the Agent will ask again, writes one log row, and the same tool\'s next call asks again',async({page})=>{
@@ -147,7 +145,7 @@ test('Revoke removes the row in both places, says the Agent will ask again, writ
  await shot(page,'4-revoked-toast');
  await expect(page.locator('#dp-settings'),'the focus goes where the reference sends it').toBeFocused();
  expect(allowlist(ads)).toEqual([]);
- expect(revokes()).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',permission:{text:'Meta Ads · create_campaign',entry}}}]);
+ expect(await revokes()).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',permission:{text:'Meta Ads · create_campaign',entry}}}]);
  await expect((await settings(page,ads)).getByText('Standing permissions')).toHaveCount(0);
  await expect((await details(page,ads,'Ads')).getByText('Standing permissions')).toHaveCount(0);
 

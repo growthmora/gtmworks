@@ -144,9 +144,9 @@ test('an empty search lists the Skills that reach it with their Agents, and offe
   await expect.element(screen.getByText('These Skills your Agents already have may reach it:')).toBeVisible();
   await expect.element(screen.getByText('google-workspace')).toBeVisible();
   await expect.element(screen.getByText(workspace)).toBeVisible();
-  await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${lead}#set-h-skills`);
-  await expect.element(screen.getByRole('link', { name: 'google-workspace' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${lead}#set-h-skills`);
-  await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', `/c/rs-learning/settings?agent=${writer}#set-h-skills`);
+  await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', `/c/rs-learning/agents/${lead}/learning#set-h-skills`);
+  await expect.element(screen.getByRole('link', { name: 'google-workspace' })).toHaveAttribute('href', `/c/rs-learning/agents/${lead}/learning#set-h-skills`);
+  await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', `/c/rs-learning/agents/${writer}/learning#set-h-skills`);
   expect(screen.getByRole('link', { name: 'Helper' }).elements()).toHaveLength(0);
   await expect.element(screen.getByText('If it has an MCP server, it can be added as “Your own tool (MCP)”.', { exact: false })).toBeVisible();
   // The empty answer's own way on, beside the header's (#2706): both open the same form.

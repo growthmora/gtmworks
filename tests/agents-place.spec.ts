@@ -95,6 +95,31 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
  } finally { await cleanup(made); }
 });
 
+// #4130: an old Agent address in Settings opens the Agent's own Settings, Memory or Advanced settings, and an old Tools
+// or Skills fragment opens the tab that holds it now, focused at that part.
+test('old Settings addresses for an Agent open its own Settings, Memory and Advanced settings and its Tools and Learning parts',async({page})=>{
+ const made=await agents('Scout');
+ const [scout]=made;
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await page.goto(`/c/rs-learning/settings?section=agents&agent=${scout.id}`);
+  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/settings`);
+  await expect(page.locator('#agt-settings')).toHaveAttribute('aria-selected','true');
+  await page.goto(`/c/rs-learning/settings?agent=${scout.id}&tab=memory`);
+  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/memory`);
+  await expect(page.locator('#agt-memory')).toHaveAttribute('aria-selected','true');
+  await page.goto(`/c/rs-learning/settings?agent=${scout.id}&tab=advanced`);
+  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/settings?view=advanced`);
+  await expect(page.locator('#adv-q')).toBeVisible();
+  await page.goto(`/c/rs-learning/settings?agent=${scout.id}#set-h-tools`);
+  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/tools#set-h-tools`);
+  await expect(page.locator('#set-h-tools')).toBeFocused();
+  await page.goto(`/c/rs-learning/settings?agent=${scout.id}#set-h-skills`);
+  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/learning#set-h-skills`);
+  await expect(page.locator('#set-h-skills')).toBeFocused();
+ } finally { await cleanup(made); }
+});
+
 test('a Viewer sees only the Agents they work with, reads their pages, and is offered nothing that changes them',async({page})=>{
  const made=await agents('Shown','Hidden');
  const [shown,hidden]=made;

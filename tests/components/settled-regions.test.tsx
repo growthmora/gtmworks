@@ -114,9 +114,9 @@ test('the Agent page is busy while a part reads, and settles when its answer is 
   answers.push(() => resolve(Response.json({ data: { state: 'found', categories: [] }, readAt: Date.now() })));
  }));
  const screen = await render(<><PartsReader person="p-1"/>
-  <ReadRegion id="sov-agent-panel" role="tabpanel" aria-label="Lead"><AdvancedSettingsPart company="co-settled" agent="ag-settled" asked={1}/></ReadRegion>
+  <ReadRegion id="agp" role="tabpanel" aria-label="Lead"><AdvancedSettingsPart company="co-settled" agent="ag-settled" asked={1}/></ReadRegion>
  </>);
- const region = screen.container.querySelector('#sov-agent-panel')!;
+ const region = screen.container.querySelector('#agp')!;
  await expect.poll(() => answers.length).toBe(1);
  expect(busyOf(region)).toBe('true');
  answers.shift()!();
@@ -133,9 +133,9 @@ test('the Agent page is busy through the request of a read asked again, and sett
   answers.push(good => resolve(good ? Response.json({ data: { state: 'found', categories: [] }, readAt: Date.now() }) : Response.json({ data: null, readAt: 0 })));
  }));
  const screen = await render(<><PartsReader person="p-2"/>
-  <ReadRegion id="sov-agent-panel" role="tabpanel" aria-label="Lead"><AdvancedSettingsPart company="co-retry" agent="ag-retry" asked={1}/></ReadRegion>
+  <ReadRegion id="agp" role="tabpanel" aria-label="Lead"><AdvancedSettingsPart company="co-retry" agent="ag-retry" asked={1}/></ReadRegion>
  </>);
- const region = screen.container.querySelector('#sov-agent-panel')!;
+ const region = screen.container.querySelector('#agp')!;
  await expect.poll(() => answers.length).toBe(1);
  answers.shift()!(false);
  await expect.poll(() => busyOf(region)).toBe('false');

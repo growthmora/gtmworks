@@ -36,10 +36,10 @@ export function ScreenNotesButton() {
  const { t } = useI18n();
  const state = useNotesState();
  return <button type="button" className="top-btn sn-open-btn" aria-label={t('screenNotesButtonLabel')} title={t('screenNotesButtonLabel')} aria-pressed={state.mode} aria-keyshortcuts="Control+Period Meta+Period" onClick={() => openScreenNotes()}>
-  <ShellIcon name="note" />
+  <ShellIcon name="pencil" />
  </button>;
 }
 export function ScreenNotesMenuButton() {
  const { t } = useI18n();
- return <button type="button" className="sn-menu-row" onClick={() => openScreenNotes()}><ShellIcon name="note"/><span>{t('screenNotesLeaveNote')}</span></button>;
+ return <button type="button" className="sn-menu-row" onClick={() => openScreenNotes()}><ShellIcon name="pencil"/><span>{t('screenNotesLeaveNote')}</span></button>;
 }

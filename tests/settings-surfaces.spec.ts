@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync, laneRowsAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { laneHermes } from './lane-hermes';
@@ -9,9 +9,8 @@ import { settled } from './settled';
 
 // The closing slice's Settings surfaces (#3707): Settings › Providers' read-only sub-agent routing list (and the ADR 0076
 // note for what the pinned Engine does not offer), Settings › Apps' Editors and the API rows with one-press Copy buttons
-// and the held Plugins note, Settings › Usage's Insights from the Engine's analytics, and Your profile's note that the
-// Engine's terminal pets and skins do not show here. Screenshots for the delivery record are written to
-// design/compare/3707 when DELIVERY_SHOTS is set.
+// and the held Plugins note, Settings › Usage's Insights from the Engine's analytics, and Your profile without the pets
+// box (#4130). Screenshots for the delivery record are written to design/compare/3707 when DELIVERY_SHOTS is set.
 const company = '10000000-0000-0000-0000-000000000001';
 const profile = `co-${company.replaceAll('-', '')}`;
 const roles = [['admin', 'omar@example.com'], ['manager', 'manager@example.com'], ['contributor', 'reviewer@example.com'], ['viewer', 'viewer@example.com']] as const;
@@ -138,14 +137,20 @@ test('Settings › Usage shows Insights from the Engine\'s analytics for the Rol
  }
 });
 
-test('Your profile says the Engine\'s terminal pets, badges and skins do not show in gtmworks, for every Role', async ({ page }) => {
+test('Your profile has no pets box, and the pets capability row says gtmworks does not show them', async ({ page }) => {
  for (const [role, email] of roles) {
   await page.context().clearCookies();
   await signIn(page, email, '/c/rs-learning/settings?section=profile');
-  const pets = main(page).getByRole('region', { name: 'Pets, achievements and skins' });
-  await expect(pets.getByRole('heading', { name: 'Pets, achievements and skins' }), role).toBeVisible();
-  await expect(pets.getByText('The Engine has pets, badges and skins for its terminal. They don’t show in gtmworks, which keeps one calm look.'), role).toBeVisible();
-  for (const kind of ['button', 'switch', 'checkbox'] as const) await expect(pets.getByRole(kind), `${role} ${kind}`).toHaveCount(0);
+  await expect(main(page).getByRole('region', { name: 'Pets, achievements and skins' }), role).toHaveCount(0);
+  await expect(main(page).getByText('The Engine has pets, badges and skins for its terminal.', { exact: false }), role).toHaveCount(0);
+ }
+ for (const [role, email] of roles.filter(([role]) => role !== 'viewer')) {
+  await page.context().clearCookies();
+  await signIn(page, email, '/c/rs-learning/settings?section=capabilities');
+  const pets = main(page).getByRole('listitem').filter({ hasText: 'Pets, achievements, skins' });
+  await expect(pets, role).toContainText('Not shown');
+  await expect(pets, role).toContainText('gtmworks does not show the Engine’s pets, achievements or skins; it keeps one calm look.');
+  await expect(pets.getByRole('link'), role).toHaveCount(0);
  }
 });
 
@@ -189,15 +194,26 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
   await page.screenshot({ path: `design/compare/3707/settings-usage-insights-${role}-${width}.png` });
   await context.close();
  }
- for (const [role, email] of roles) for (const width of [1440, 390]) {
+});
+
+// #4130: pictures of Settings › Agents, an Agent's Settings tab, Inbox, Your account and Your profile at both widths.
+if (process.env.DELIVERY_SHOTS) test('the delivery screenshots of #4130', async ({ browser }) => {
+ mkdirSync('design/compare/4130', { recursive: true });
+ const lead = (await laneRowsAsync<{ id: string }>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
+ const shots: [string, string, (page: Page) => Promise<void>][] = [
+  ['settings-agents', '/c/rs-learning/settings?section=agents', async page => { await expect(page.getByRole('main', { name: 'Settings' }).locator(`#sov-ag-${lead}`)).toBeVisible({ timeout: 30000 }); }],
+  ['agent-settings', `/c/rs-learning/agents/${lead}/settings`, async page => { await expect(page.locator('#set-h-identity')).toBeVisible({ timeout: 30000 }); await expect(page.locator('#set-desc, #set-about').first()).toBeVisible({ timeout: 30000 }); }],
+  ['inbox', '/c/rs-learning/approvals', async page => { await expect(page.getByRole('main')).toBeVisible({ timeout: 30000 }); }],
+  ['your-account', '/c/rs-learning/settings?section=account', async page => { await expect(page.getByRole('main', { name: 'Settings' }).getByRole('heading', { name: 'Your account', exact: true })).toBeVisible({ timeout: 30000 }); }],
+  ['your-profile', '/c/rs-learning/settings?section=profile', async page => { await expect(page.locator('#pf-name')).toBeVisible({ timeout: 30000 }); }],
+ ];
+ for (const width of [1440, 390]) for (const [name, path, ready] of shots) {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
   const page = await context.newPage();
-  await signIn(page, email, '/c/rs-learning/settings?section=profile');
-  const pets = main(page).getByRole('region', { name: 'Pets, achievements and skins' });
-  await expect(pets).toBeVisible();
-  await pets.scrollIntoViewIfNeeded();
+  await signIn(page, 'omar@example.com', path);
+  await ready(page);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await page.screenshot({ path: `design/compare/3707/settings-profile-pets-${role}-${width}.png` });
+  await page.screenshot({ path: `design/compare/4130/${name}-admin-${width}.png` });
   await context.close();
  }
 });

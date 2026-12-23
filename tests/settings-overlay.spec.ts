@@ -171,16 +171,18 @@ test('on a phone a section has Back to the list, Back again leaves Settings, and
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await expect(page).not.toHaveURL(/\/c\/rs-learning\/settings/);
   await expect(overlay).toHaveCount(0);
-  // An unsaved Agent draft holds the section's Back: the page stays, the toast says so and Save takes the focus.
+  // An unsaved Agent draft holds its back link: the page stays, the toast says so and Save takes the focus.
   await page.goto(`/c/rs-learning/settings?agent=${agent}`);
-  const field=overlay.locator('#set-desc');
+  await expect(page).toHaveURL(`/c/rs-learning/agents/${agent}/settings`);
+  const agentMain=page.getByRole('main');
+  const field=agentMain.locator('#set-desc');
   await expect(field).toHaveValue('Runs the phone.');
   await field.fill('Unsaved phone change.');
-  await expect(overlay.locator('#dp-savebar')).toBeVisible();
-  await back.click();
-  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${agent}$`));
+  await expect(agentMain.locator('#dp-savebar')).toBeVisible();
+  await page.locator('.ag-back').click();
+  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/agents/${agent}/settings$`));
   await expect(page.locator('.toast')).toContainText('Save or discard your changes first');
-  await expect(overlay.getByRole('button',{name:'Save',exact:true})).toBeFocused();
+  await expect(agentMain.getByRole('button',{name:'Save',exact:true})).toBeFocused();
  } finally {
   await fake.close();
   await laneRunAsync(`do $$ begin delete from public.hermes_agents where id='${agent}'; delete from public.company_profiles where company_id='${rs}'; end $$;`);
@@ -251,32 +253,32 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
   await page.goto('/c/aleem/settings?section=agents');
-  const overlay=page.getByRole('main',{name:'Settings'});
+  const overlay=page.getByRole('main');
   const rows=overlay.locator('.sov-ag');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('Lead');
   await expect(rows.nth(0)).toContainText('Main');
   await expect(rows.nth(1)).toContainText('Ads agent');
   await rows.nth(1).click();
-  await expect(page).toHaveURL(new RegExp(`\\?agent=${ads}$`));
+  await expect(page).toHaveURL(`/c/aleem/agents/${ads}/settings`);
   // Name is changed with the bar on an Agent's own profile once the Engine is read, as About is (#1569); with the Engine's
   // About unread here it is a row. Role is the reference's read-only row: the Engine writes none (#161).
   await expect(overlay.locator('#set-name-val')).toHaveText('Ads · @ads');
   await expect(overlay.locator('#set-name')).toHaveCount(0);
   await expect(overlay.locator('#set-role-val')).toHaveText('Ads agent');
   // The Memory tab (#193) is a real tab with its own address; with no Engine profile to read it says so.
-  await overlay.locator('#sov-tab-memory').click();
-  await expect(page).toHaveURL(new RegExp(`\\?agent=${ads}&tab=memory$`));
-  await expect(overlay.locator('#sov-tab-memory')).toHaveAttribute('aria-selected','true');
-  await expect(overlay.locator('#sov-agent-panel')).toContainText(/What Ads remembers|Its memory can’t be read right now/);
-  await overlay.locator('#sov-tab-settings').click();
-  await expect(page).toHaveURL(new RegExp(`\\?agent=${ads}$`));
+  await overlay.locator('#agt-memory').click();
+  await expect(page).toHaveURL(`/c/aleem/agents/${ads}/memory`);
+  await expect(overlay.locator('#agt-memory')).toHaveAttribute('aria-selected','true');
+  await expect(overlay.locator('#agp')).toContainText(/What Ads remembers|Its memory can’t be read right now/);
+  await overlay.locator('#agt-settings').click();
+  await expect(page).toHaveURL(`/c/aleem/agents/${ads}/settings`);
   // The main mark is the Company's own Agent: there is no control that moves it, and another Agent can be removed.
   await expect(overlay.locator('#set-make-main')).toHaveCount(0);
   await expect(overlay.locator('#danger-delete')).toHaveCount(1);
-  await overlay.locator('#sov-back').click();
+  await page.goto('/c/aleem/settings?section=agents');
   await rows.nth(0).click();
-  await expect(page).toHaveURL(new RegExp(`\\?agent=${lead}$`));
+  await expect(page).toHaveURL(`/c/aleem/agents/${lead}/settings`);
   await expect(overlay.locator('#set-main')).toContainText('The company’s own agent, on its own profile. It can’t be changed or removed.');
   await expect(overlay.locator('#set-make-main, #danger-delete')).toHaveCount(0);
   await overlay.locator('#set-g-advanced').click();
@@ -289,8 +291,9 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
   // Removing another Agent works from its page, for good (#1099): the confirmation names what goes. With the Engine
   // refusing, nothing is removed and the person is told why; once it answers, the profile goes in the Engine first, then
   // the Agent and every Conversation with it.
-  await overlay.locator('#sov-back').click();
+  await page.goto('/c/aleem/settings?section=agents');
   await rows.nth(1).click();
+  await expect(page).toHaveURL(`/c/aleem/agents/${ads}/settings`);
   await overlay.locator('#set-g-advanced').click();
   await expect(overlay.getByText('There’s no undo. Its memory, Skills, Routines, keys and every chat with it go for good.',{exact:true})).toBeVisible();
   await overlay.locator('#danger-delete').click();
@@ -303,9 +306,9 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
   expect(fake.settings.profiles.has(adsProfile)).toBe(true);
   fake.settings.managedFail=null;
   await overlay.locator('#del-go').click();
-  await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=agents$/);
-  await expect(rows).toHaveCount(1);
-  await expect(rows.nth(0)).toContainText('Lead');
+  await expect(page).toHaveURL('/c/aleem/agents');
+  await expect(page.getByRole('main').getByRole('list',{name:'Agents'}).getByRole('link',{name:/^Lead/})).toBeVisible();
+  await expect(page.getByRole('main').getByRole('list',{name:'Agents'}).getByRole('link',{name:/^Ads/})).toHaveCount(0);
   expect(fake.settings.profiles.has(adsProfile)).toBe(false);
   expect(await laneRowsAsync(`select count(*)::int as chats from public.conversations where company_id='${company}' and (agent_id='${ads}' or kept_agent_id='${ads}')`)).toEqual([{chats:0}]);
  } finally {
@@ -412,13 +415,13 @@ const rsLearning='10000000-0000-0000-0000-000000000001';
 const surfaces={
  company:['#co-name','.ro-text','.ro-note:not(.sov-warn)'],
  members:['.ro-note:not(.sov-warn)','.sov-ta table','.inv-sec .inv-open','[aria-labelledby=co-h-mem] .panel-row','[aria-labelledby=co-h-log] .panel-row'],
- agents:['a[href$="/chat?new=agent"]','.ro-note','.talk-tip a'],
- agent:['#danger-pause','#danger-delete','.ro-note','.talk-tip a'],
+ agents:['a[href$="/chat?new=agent"]','.ro-note'],
+ agent:['#danger-pause','#danger-delete','.ro-note'],
 };
 const roleViews=[
- {role:'Owner',email:'omar@example.com',sections,readOnly:false,company:['#co-name'],members:['.sov-ta table','.inv-sec .inv-open','[aria-labelledby=co-h-log] .panel-row'],agents:['a[href$="/chat?new=agent"]','.talk-tip a'],agent:['#danger-pause','#danger-delete','.talk-tip a']},
- {role:'Manager',email:'manager@example.com',sections:staffSections,readOnly:false,company:['.ro-text'],members:['.sov-ta table','[aria-labelledby=co-h-log] .panel-row'],agents:['.talk-tip a'],agent:['.talk-tip a']},
- {role:'Contributor',email:'reviewer@example.com',sections:staffSections.filter(section=>section!=='Usage'&&section!=='Voice'),readOnly:true,company:['.ro-text','.ro-note:not(.sov-warn)'],members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row','[aria-labelledby=co-h-log] .panel-row'],agents:['.ro-note','.talk-tip a'],agent:['.ro-note','.talk-tip a']},
+ {role:'Owner',email:'omar@example.com',sections,readOnly:false,company:['#co-name'],members:['.sov-ta table','.inv-sec .inv-open','[aria-labelledby=co-h-log] .panel-row'],agents:['a[href$="/chat?new=agent"]'],agent:['#danger-pause','#danger-delete']},
+ {role:'Manager',email:'manager@example.com',sections:staffSections,readOnly:false,company:['.ro-text'],members:['.sov-ta table','[aria-labelledby=co-h-log] .panel-row'],agents:[],agent:[]},
+ {role:'Contributor',email:'reviewer@example.com',sections:staffSections.filter(section=>section!=='Usage'&&section!=='Voice'),readOnly:true,company:['.ro-text','.ro-note:not(.sov-warn)'],members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row','[aria-labelledby=co-h-log] .panel-row'],agents:['.ro-note'],agent:['.ro-note']},
  {role:'Viewer',email:'viewer@example.com',sections:['Members','Business lines','Agents','Your profile','Your account','About'],readOnly:true,company:null,members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row'],agents:['.ro-note'],agent:['.ro-note']},
 ];
 
@@ -433,7 +436,7 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
  const main=async ()=>(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${rsLearning}' and is_default`)).map(row=>row.id);
  try {
   await signIn(page,view.email,'/c/rs-learning/home');
-  const overlay=page.getByRole('main',{name:'Settings'});
+  const overlay=page.getByRole('main');
   // Called once the surface is drawn, so an absent selector is read from the finished page.
   const shows=async(surface:keyof typeof surfaces,named:string[])=>{
    for(const selector of surfaces[surface]) {
@@ -454,7 +457,7 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
   await page.goto('/c/rs-learning/settings?section=agents');
   await expect(overlay.locator('.sov-ag')).toHaveCount(2);
   await shows('agents',view.agents);
-  await page.goto(`/c/rs-learning/settings?agent=${ads}`);
+  await page.goto(`/c/rs-learning/agents/${ads}/settings`);
   // Name is a field for a Manager and up only once the Engine says the profile is the Agent's own (#1569,
   // agent-rename.spec.ts); no Engine answers here, so every Role reads it as a row, as it reads About.
   await expect(overlay.locator('#set-name-val')).toHaveText('Ads · @ads');

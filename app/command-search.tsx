@@ -1,9 +1,10 @@
 'use client';
 import './command-search.css';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
+import { noChange } from '@/lib/hydrated';
 import { locale } from '@/lib/i18n.mjs';
 import { recentDay } from '@/lib/sidebar.mjs';
 import { useShellPlace } from './shell-place';
@@ -35,11 +36,15 @@ import { useCompanyApps, useHeldApps } from './company-apps-read';
 // whose overlay makes the workspace inert; a question that holds the whole Shell (first run) keeps the key.
 
 const opens=new Set<()=>void>();
+const isMac=()=>typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/.test(navigator.userAgent||'');
+// The top bar's two keys name what the reader's keyboard prints: Ctrl elsewhere, ⌘ on a Mac, and the server and first
+// draw agree on Ctrl.
+export const useMac=()=>useSyncExternalStore(noChange,isMac,()=>false);
 // The top bar's search button opens the same box (#3701; design-reference-layout: topbar()'s "Search or jump to…").
 export const openSearchBox=()=>opens.forEach(open=>open());
 export function SearchBoxButton() {
- const {t}=useI18n();
- return <button type="button" className="top-search" id="btn-search" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={openSearchBox}><ShellIcon name="search"/><span className="top-search__t">{t('topSearch')}</span><kbd className="kbd" aria-hidden="true">{t('topSearchKey')}</kbd></button>;
+ const {t}=useI18n(); const mac=useMac();
+ return <button type="button" className="top-search" id="btn-search" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={openSearchBox}><ShellIcon name="search"/><span className="top-search__t">{t('topSearch')}</span><kbd className="kbd" aria-hidden="true">{t(mac?'topSearchKeyMac':'topSearchKey')}</kbd></button>;
 }
 
 const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',boards:'searchGroupBoards',cards:'searchGroupCards',tasks:'searchGroupTasks',people:'searchGroupPeople',actions:'searchGroupActions',apps:'searchGroupApps',roles:'searchGroupRoles',settings:'searchGroupSettings'};
@@ -178,9 +183,9 @@ export function CommandSearch(who:Who) {
  const current=Math.min(selected,Math.max(0,items.length-1));
  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
 
- // On the Settings page (#3812) every way out asks the Agent's draft first, which keeps the page and puts the focus on
- // Save while a change is unsaved (app/settings-draft.ts).
- const onSettings=()=>!!document.querySelector('.sov-root');
+ // On the Settings page (#3812) and an Agent's own page (#4130) every way out asks the Agent's draft first, which keeps
+ // the page and puts the focus on Save while a change is unsaved (app/settings-draft.ts).
+ const onSettings=()=>!!document.querySelector('.sov-root, .ag-tabs');
  // The box closes first: Save, outside it, could not take the focus while it is open.
  const held=()=>{ if(!onSettings()) return false; returnTo.current=null; hide(); return holdLeave(t('settingsSaveFirst')); };
  const go=(entry:BoxEntry)=>{

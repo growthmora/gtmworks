@@ -1,18 +1,16 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { act, type ComponentProps } from 'react';
+import { type ComponentProps } from 'react';
 import { userEvent } from 'vitest/browser';
-import { AgentTabs } from '@/app/settings-agent-tabs';
+import { AgentPageTabs } from '@/app/agents-place-tabs';
 import { AgentMemory } from '@/app/agent-memory';
 import { detailsTabs } from '@/app/agent-details-tabs';
-import { agentTabFocus } from '@/lib/settings-sections.mjs';
-import { SettingsFrame } from '@/app/settings-page-frame';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/shell.css';
 
-// The Memory tab of an Agent's Settings page (#193): a real tab beside Settings with its own address, moved between by
-// pointer and by the arrow keys in the reader's direction, opening the same AgentMemory the details panel draws, with
-// the same flags: a Viewer reads and is offered no buttons.
+// The Memory tab of an Agent's own page (#193, #4130): a real tab beside Settings with its own address, moved between by
+// pointer and by the arrow keys, opening the same AgentMemory the details panel draws, with the same flags: a Viewer
+// reads and is offered no buttons.
 const replace = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace, prefetch: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
@@ -24,31 +22,29 @@ const notes = [
 ];
 const agent = { id: 'ag-1', name: 'Ads' };
 const tabs = (tab: 'settings' | 'memory' = 'settings') => render(<>
- <div className="gw"><AgentTabs slug="rs-learning" agent={agent.id} tab={tab} label={agent.name}/></div>
+ <div className="gw"><AgentPageTabs slug="rs-learning" agent={agent.id} tab={tab} name={agent.name}/></div>
 </>);
 
-test('both tabs are drawn, each with its own address, and the open tab is the only one in the tab stop', async () => {
+test('the nine tabs are drawn, each with its own address, and the open tab is the only one in the tab stop', async () => {
  const screen = await tabs();
+ const list = screen.getByRole('tablist', { name: 'Ads’s page' });
+ expect(list.getByRole('tab').elements().map(tab => tab.textContent)).toEqual(['Activity', 'Tasks', 'Files', 'Memory', 'Routines', 'Tools', 'Learning', 'Log', 'Settings']);
  const settings = screen.getByRole('tab', { name: 'Settings', exact: true });
  const memory = screen.getByRole('tab', { name: 'Memory', exact: true });
- await expect.element(settings).toHaveAttribute('href', '/c/rs-learning/settings?agent=ag-1');
- await expect.element(memory).toHaveAttribute('href', '/c/rs-learning/settings?agent=ag-1&tab=memory');
+ await expect.element(settings).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/settings');
+ await expect.element(memory).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/memory');
  await expect.element(settings).toHaveAttribute('aria-selected', 'true');
  await expect.element(memory).toHaveAttribute('aria-selected', 'false');
  expect([settings.element().getAttribute('tabindex'), memory.element().getAttribute('tabindex')]).toEqual(['0', '-1']);
 });
 
-test('the arrow keys move to the other tab, in the reader’s direction, and leave the focus on it', async () => {
- for (const [key] of [['ArrowRight'], ['ArrowLeft']] as const) {
-  replace.mockReset();
-  const screen = await tabs('settings');
-  const settings = screen.getByRole('tab', { name: 'Settings', exact: true });
-  settings.element().focus();
-  await userEvent.keyboard(`{${key}}`);
-  expect(replace).toHaveBeenCalledWith('/c/rs-learning/settings?agent=ag-1&tab=memory');
-  await expect.element(screen.getByRole('tab', { name: 'Memory', exact: true })).toHaveFocus();
-  await screen.unmount();
- }
+test('the arrow keys move to the next tab and leave the focus on it', async () => {
+ const screen = await tabs('settings');
+ const settings = screen.getByRole('tab', { name: 'Settings', exact: true });
+ settings.element().focus();
+ await userEvent.keyboard('{ArrowRight}');
+ expect(replace).toHaveBeenCalledWith('/c/rs-learning/agents/ag-1');
+ await expect.element(screen.getByRole('tab', { name: 'Activity', exact: true })).toHaveFocus();
 });
 
 test('the Settings memory body draws the same rows as the details panel, and a Viewer is offered no buttons', async () => {
@@ -62,14 +58,10 @@ test('the Settings memory body draws the same rows as the details panel, and a V
  expect(rows(panel)).toEqual(notes.map(note => note.text));
 });
 
-test('an address for the Memory tab opens it with the focus on that tab', async () => {
- const screen = await render(<><SettingsFrame label="Settings" initialFocus={agentTabFocus('memory')}>
-  <AgentTabs slug="rs-learning" agent={agent.id} tab="memory" label={agent.name}/>
- </SettingsFrame></>);
- await expect.element(screen.getByRole('tab', { name: 'Memory', exact: true })).toHaveFocus();
- // The effect names the same tab the page draws, so nothing is focused before the address is drawn.
- await act(async () => { screen.rerender(<><SettingsFrame label="Settings" initialFocus={agentTabFocus('settings')}>
-  <AgentTabs slug="rs-learning" agent={agent.id} tab="settings" label={agent.name}/>
- </SettingsFrame></>); });
- await expect.element(screen.getByRole('tab', { name: 'Settings', exact: true })).toHaveFocus();
+test('the Memory tab is the selected tab at its own address', async () => {
+ const screen = await render(<><AgentPageTabs slug="rs-learning" agent={agent.id} tab="memory" name={agent.name}/></>);
+ const memory = screen.getByRole('tab', { name: 'Memory', exact: true });
+ await expect.element(memory).toHaveAttribute('aria-selected', 'true');
+ await expect.element(memory).toHaveAttribute('tabindex', '0');
+ await expect.element(screen.getByRole('tab', { name: 'Settings', exact: true })).toHaveAttribute('tabindex', '-1');
 });

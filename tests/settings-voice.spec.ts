@@ -71,8 +71,8 @@ test('the Owner sets the language to Automatic once and every profile of the Com
  await expect(overlay.getByRole('textbox',{name:'Vocabulary'})).toHaveValue('RS Learning, gtmworks');
  await expect(overlay.getByRole('switch',{name:'Silence trim'})).toHaveAttribute('aria-checked','false');
  // The Writer's own page keeps its voice and speed, and has no listening language of its own.
- await page.goto(`/c/rs-learning/settings?agent=${writer}`);
- await expect(page.getByRole('main',{name:'Settings'}).locator('#set-h-voice')).toBeVisible();
+ await page.goto(`/c/rs-learning/agents/${writer}/settings`);
+ await expect(page.getByRole('main').locator('#set-h-voice')).toBeVisible();
  await expect(page.locator('#set-voice-lang')).toHaveCount(0);
 });
 

@@ -28,7 +28,7 @@ test('beside the chat the details start open, named for the Agent; the title pil
  await expect.element(details).toBeVisible();
  await expect.element(pill).toHaveAttribute('aria-expanded', 'true');
  expect(details.element().textContent).toContain('MonaMainMarketing\u00a0·\u00a0Idle');
- await expect.element(details.getByRole('link', { name: 'Settings for Mona' })).toHaveAttribute('href', '/c/rs-learning/settings?agent=ag-1');
+ await expect.element(details.getByRole('link', { name: 'Settings for Mona' })).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/settings');
  // Memory opens now that it shows the Agent's own notes (#350).
  await expect.element(details.getByRole('tab', { name: 'Memory', exact: true })).toHaveAttribute('aria-selected', 'false');
  await pill.click();
@@ -58,7 +58,7 @@ test('below 1024px the details start closed and open over the chat with the focu
 test('the gear is a link to the Agent\'s page in Settings, with no dialog to open', async () => {
  const screen = await chat(1440);
  const gear = panel(screen).getByRole('link', { name: 'Settings for Mona' });
- await expect.element(gear).toHaveAttribute('href', '/c/rs-learning/settings?agent=ag-1');
+ await expect.element(gear).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/settings');
  await expect.element(gear).not.toHaveAttribute('aria-haspopup');
 });
 
@@ -152,6 +152,7 @@ test('an Agent\'s page shows its own usage and says when a Routine failed on its
  const figure = (name: string) => document.querySelector(`[data-figure="${name}"] dd`)?.textContent;
  await expect.poll(() => figure('tokens')).toBe('1,234');
  expect([figure('tokens'), figure('apiCalls'), figure('cost'), figure('sessions')]).toEqual(['1,234', '5', '$0.77', '2']);
+ expect(screen.container.querySelector('[role="status"]')?.querySelector('[data-figure]')).toBeNull();
  await expect.element(screen.getByText('Needs your attention: Weekly report failed on its last run.')).toBeVisible();
  const open = screen.getByRole('link', { name: 'Open its routines' });
  await expect.element(open).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/routines');
@@ -185,4 +186,22 @@ test('an Agent\'s usage says it is loading while it is read, and stops once the 
  await expect.poll(() => section.element().querySelector('[data-figure="tokens"] dd')?.textContent).toBe('1,234');
  await expect.element(section).not.toHaveAttribute('aria-busy');
  expect(section.getByText('Loading usage').elements()).toHaveLength(0);
+});
+
+// #4149: its loading and unread words share one status region, so a screen reader hears the change; the figures are outside it.
+test('an Agent\'s usage announces loading then unread in one status region', async () => {
+ let answer!: (response: Response) => void;
+ const pending = new Promise<Response>(resolve => { answer = resolve; });
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  if (String(url).includes('kept=1')) return new Response(JSON.stringify({ kept: false }), { status: 200 });
+  return pending;
+ }));
+ const screen = await render(<div className="gw"><div className="sov"><AgentUsagePart company="co-1" agent="ag-unread" asked={1}/></div></div>);
+ const status = screen.container.querySelector('[role="status"]');
+ await expect.poll(() => status?.textContent).toBe('Loading usage');
+ expect(status!.querySelector('dl, [data-figure]')).toBeNull();
+ answer(new Response('{}', { status: 500 }));
+ await expect.poll(() => status?.textContent).toBe('The Agent’s usage can’t be read right now.');
+ expect(screen.container.querySelector('[role="status"]')).toBe(status);
+ expect(status!.querySelector('dl, [data-figure]')).toBeNull();
 });

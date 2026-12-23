@@ -34,10 +34,9 @@ export function SettingsFrame({label,initialFocus,view='page',children}:{label:s
   document.addEventListener('click',hold,true);
   return ()=>document.removeEventListener('click',hold,true);
  },[t]);
- // A fragment the address opens at (the search box opens an Agent's Tools and skills group this way) takes the focus,
- // else the element the page names (an Agent's page: its Settings tab, as the reference's sov-agent does, also when a row
- // of the list opens it). A field a lazy section draws a moment later is waited for, briefly, and focused once it is
- // there, unless the person has moved into another field meanwhile.
+ // A fragment the address opens at takes the focus, else the element the page names (a learned Skill's Back link). A
+ // field a lazy section draws a moment later is waited for, briefly, and focused once it is there, unless the person
+ // has moved into another field meanwhile.
  useEffect(()=>{
   const hash=window.location.hash;
   let fragment:HTMLElement|null=null;
@@ -75,13 +74,6 @@ export function SettingsBack({slug,section,list}:{slug:string;section:SettingsSe
    if(tookFromList(`${location.pathname}${location.search}`)) router.back();
    else redraw.to(listHref);
   }}><SettingsIcon name="back"/></Link>;
-}
-
-// From an Agent's page back to the Agents list, where that Agent's row takes the focus (reference: sov-agent-back and
-// "Back" in The job). A draft that differs keeps the page, as every way out does.
-export function BackLink({slug,agent,id,className,children}:{slug:string,agent:string,id?:string,className:string,children:ReactNode}) {
- const {t}=useI18n();
- return <Link className={className} id={id} href={settingsHref(slug,'agents')} replace onClick={event=>{ if(holdLeave(t('settingsSaveFirst'))) { event.preventDefault(); return; } returnFocusTo(`sov-ag-${agent}`); }}>{children}</Link>;
 }
 
 // From a Skill's page back to Learning, where the learned Skill's own link takes the focus (reference: sov-skill-back,

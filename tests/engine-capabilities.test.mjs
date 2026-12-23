@@ -47,7 +47,7 @@ test('the closing slice leaves no row partly shown: every capability is shown at
     ['quickCommands', '/c/acme/agents/m1/settings#set-h-quick'], ['profiles', '/c/acme/agents'],
     ['insights', '/c/acme/settings?section=usage'], ['logs', '/c/acme/settings?section=hermes'],
     ['doctor', '/c/acme/settings?section=hermes'], ['configEditor', '/c/acme/agents/m1/settings?view=advanced'],
-    ['monitoring', '/c/acme/agents/m1/settings?view=advanced'], ['pets', '/c/acme/settings?section=profile'],
+    ['monitoring', '/c/acme/agents/m1/settings?view=advanced'],
     ['training', '/c/acme/settings?section=hermes'],
   ]) {
     assert.equal(at(id).state, 'shown', id);
@@ -65,6 +65,18 @@ test('the closing slice leaves no row partly shown: every capability is shown at
   }
   assert.ok(words['capAdr.0076'], 'the closing slice ADR is named in the catalogue');
 });
+
+// #4130: the pets box left Your profile, so its row says by itself that gtmworks does not show them and opens nowhere.
+test('the pets row says gtmworks does not show them, with no home and no link', () => {
+  const pets = capabilities.find(item => item.id === 'pets');
+  assert.equal(pets.state, 'off');
+  assert.equal(pets.home, undefined);
+  assert.equal(letters(pets.note), 'gtmworks does not show the Engine’s pets, achievements or skins; it keeps one calm look.');
+  assert.equal(capabilityHref(pets.home, { slug: 'acme', role: 'owner', installOwner: true, main: 'm1' }), undefined);
+  assert.ok(words.capOff);
+});
+
+const letters = key => words[key];
 
 test('the Tools and safety and Models rows that waited on the closing slice now open or name their decision', () => {
   const at = id => capabilities.find(item => item.id === id);

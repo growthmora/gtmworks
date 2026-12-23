@@ -157,7 +157,7 @@ test('a Viewer\'s panel has only the gear and Close as actions, and no other per
  const details=await openDetails(page,'viewer@example.com',ads,'Meta Ads');
  await expect(details.locator('.dp-id__role')).toHaveText('Runs the Meta ads. · Working');
  await expect(details.locator('.dp-top a')).toHaveCount(1);
- await expect(details.getByRole('link',{name:'Settings for Meta Ads',exact:true})).toHaveAttribute('href',`/c/rs-learning/settings?agent=${ads}`);
+ await expect(details.getByRole('link',{name:'Settings for Meta Ads',exact:true})).toHaveAttribute('href',`/c/rs-learning/agents/${ads}/settings`);
  await expect(details.locator('button:not([role=tab])')).toHaveCount(1);
  await expect(details.getByRole('button',{name:'Close details',exact:true})).toBeVisible();
  const panel=details.getByRole('tabpanel');
@@ -225,59 +225,54 @@ test('Settings shows the same dot on each Agent, with its state as text in the l
   await expect(row(agent).locator('.panel-row__meta')).toHaveText(word);
  }
  await row(copy).click();
- await expect(page.locator('.sov-agent-id .fw > .dot')).toHaveClass('dot dot--waiting');
- await expect(page.locator('.sov-agent-id .dp-id__role')).toHaveText('Writes the copy. · Waiting on you');
+ await expect(page).toHaveURL(`/c/rs-learning/agents/${copy}/settings`);
+ await expect(page.locator('.ag-hero .fw > .dot')).toHaveClass('dot dot--waiting');
+ await expect(page.locator('#ag-state')).toHaveText('Waiting on you');
  await page.context().clearCookies();
- await signIn(page,'reviewer@example.com',`/c/rs-learning/settings?agent=${copy}`);
- await expect(page.locator('.sov-agent-id .fw > .dot')).toHaveClass('dot dot--idle');
- await expect(page.locator('.sov-agent-id .dp-id__role')).toHaveText('Writes the copy. · Idle');
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/agents/${copy}/settings`);
+ await expect(page.locator('.ag-hero .fw > .dot')).toHaveClass('dot dot--idle');
+ await expect(page.locator('#ag-state')).toHaveText('Idle');
 });
 
-// The gear (#175): every Role has it; it opens the Agent's page in the settings overlay, read only for a Contributor and
-// a Viewer, and closing gives the focus back to it.
-const agentPage=(agent:string)=>new RegExp(`/c/rs-learning/settings\\?agent=${agent}$`);
+// The gear (#175): every Role has it; it opens the Agent's own page, read only for a Contributor and a Viewer.
+const agentPage=(agent:string)=>new RegExp(`/c/rs-learning/agents/${agent}/settings$`);
 for(const [who,email,reads] of [['the Owner','omar@example.com',false],['a Manager','manager@example.com',false],['a Contributor','reviewer@example.com',true],['a Viewer','viewer@example.com',true]] as const) test(`the gear opens the Agent's settings for ${who}${reads?', read only':''}`,async({page})=>{
  const details=await openDetails(page,email,lead,'Lead');
  await details.getByRole('link',{name:'Settings for Lead',exact:true}).click();
  await expect(page).toHaveURL(agentPage(lead));
- await expect(page.locator('#sov-tab-settings')).toBeFocused();
- await expect(page.locator('.sov-agent-id .dp-id__name')).toHaveText('LeadMain');
- await expect(page.locator('#sov-agent-panel .ro-note')).toHaveText(reads?['Agent settings are changed by Administrators and Managers only.']:[]);
+ await expect(page.locator('#agt-settings')).toHaveAttribute('aria-selected','true');
+ await expect(page.locator('.ag-hero__name')).toContainText('Lead');
+ await expect(page.locator('.ag-hero__name .badge')).toHaveText('Main');
+ await expect(page.locator('#agp .ro-note')).toHaveText(reads?['Agent settings are changed by Administrators and Managers only.']:[]);
 });
 
 for(const [where,path] of [['a Conversation',`/c/rs-learning/conversations/${conversation}`],['the Agent\'s empty chat',`/c/rs-learning/chat/${ads}`]] as const) test(`the Agent's settings opened from ${where} stay on Escape, and Back returns there`,async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com',path);
  const gear=page.getByRole('complementary',{name:'Details: Meta Ads',exact:true}).getByRole('link',{name:'Settings for Meta Ads',exact:true});
- // Settings are a page (#3812): Escape stays on it, and the browser's Back returns to where the gear was pressed.
  await gear.click();
  await expect(page).toHaveURL(agentPage(ads));
- await expect(page.locator('#sov-tab-settings')).toBeFocused();
+ await expect(page.locator('#agt-settings')).toHaveAttribute('aria-selected','true');
  await page.keyboard.press('Escape');
  await expect(page).toHaveURL(agentPage(ads));
  await page.goBack();
  await expect(page).toHaveURL(new RegExp(`${path}$`));
 });
 
-test('"All agents" returns to the Agents list with the focus on that Agent\'s row',async({page})=>{
+test('the back link returns to the Agents place, and a row of Settings › Agents opens the Agent\'s Settings tab',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${ads}`);
- await page.getByRole('link',{name:'All agents',exact:true}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);
- await expect(page.locator(`#sov-ag-${ads}`)).toBeFocused();
- await page.locator(`#sov-ag-${seo}`).click();
- await expect(page).toHaveURL(agentPage(seo));
- await expect(page.locator('#sov-tab-settings')).toBeFocused();
- await page.getByRole('link',{name:'All agents',exact:true}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);
- await expect(page.locator(`#sov-ag-${seo}`)).toBeFocused();
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=agents');
+ await page.locator(`#sov-ag-${ads}`).click();
+ await expect(page).toHaveURL(agentPage(ads));
+ await expect(page.locator('#agt-settings')).toHaveAttribute('aria-selected','true');
+ await expect(page.locator('#agp').getByRole('heading',{name:'Identity'})).toBeVisible();
+ await page.locator('.ag-back').click();
+ await expect(page).toHaveURL('/c/rs-learning/agents');
+ await expect(page.getByRole('main').getByRole('list',{name:'Agents'}).getByRole('link',{name:/^Meta Ads/})).toBeVisible();
 });
 
-test('a Contributor cannot open the page of an Agent hidden from them: the address shows the Agents list without it',async({page})=>{
+test('a Contributor cannot open the page of an Agent hidden from them',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'reviewer@example.com',`/c/rs-learning/settings?agent=${seo}`);
- await expect(page.locator('.sov-ag .panel-row__t bdi')).toHaveText(['Lead','Copy','Meta Ads']);
- await expect(page.locator(`#sov-ag-${seo}`)).toHaveCount(0);
- await expect(page.locator('.sov-agent-id')).toHaveCount(0);
- await expect(page.getByText('SEO',{exact:true})).toHaveCount(0);
+ await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ expect((await page.goto(`/c/rs-learning/agents/${seo}/settings`))?.status()).toBe(404);
 });
