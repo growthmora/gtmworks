@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AREA_SPECS, BUDGET_SECONDS, COMPONENT_AREAS, LANES, NO_BROWSER_SPECS, appAreas, appSegment, areasOf, selectSpecs, specsOf } from '../scripts/area-specs.mjs';
+import { AREA_SPECS, BUDGET_SECONDS, COMPONENT_AREAS, LANES, NO_BROWSER_SPECS, RUNNER_SECONDS, appAreas, appSegment, areasOf, selectSpecs, specsOf } from '../scripts/area-specs.mjs';
 
 // #3536: a pull request runs, once, the browser specs of the app areas it changes. One map (scripts/area-specs.mjs) says
 // which specs an area has, with the stage's time budget beside it; past the budget the first shard that fits runs and the
@@ -53,7 +53,7 @@ test('the specs the specs stage repeats, and the ones the suite runs elsewhere, 
   // #3557: a spec in the three-dot diff that the specs stage does not repeat (main already has the edit, so the merge
   // commit against its first parent leaves it out) runs here, or neither stage would run it.
   assert.deepEqual(selectSpecs(paths, { ...options, repeated: [] }).run, ['tests/numbers-board.spec.ts', 'tests/numbers.spec.ts']);
-  assert.deepEqual(selectSpecs(['components/x.tsx'], options), { run: [], left: [] });
+  assert.deepEqual(selectSpecs(['components/x.tsx'], options), { runners: 0, run: [], left: [] });
   // The real list leaves out the measured and alone specs (scripts/browser-shards.mjs), which only a machine to
   // themselves can judge: `chat` runs chat-motion and never chat-steps.
   const chat = selectSpecs(['app/c/[slug]/chat/page.tsx']).run;
@@ -65,7 +65,7 @@ test('the specs the specs stage repeats, and the ones the suite runs elsewhere, 
 // area's last file while its specs stay still runs them.
 test('a deleted area\'s specs are selected from the changed path, its folder gone from the tree', () => {
   const options = { areas: ['plan'], specs: ['numbers-board.spec.ts', 'plan-board.spec.ts'], times: {} };
-  assert.deepEqual(selectSpecs(['app/c/[slug]/numbers/page.tsx'], options), { run: ['tests/numbers-board.spec.ts'], left: [] });
+  assert.deepEqual(selectSpecs(['app/c/[slug]/numbers/page.tsx'], options), { runners: 1, run: ['tests/numbers-board.spec.ts'], left: [] });
   assert.deepEqual(selectSpecs(['app/api/numbers/route.ts'], options).run, ['tests/numbers-board.spec.ts']);
   assert.equal(appSegment('app/c/[slug]/numbers/page.tsx'), 'numbers');
   // A file at the top, a route group, a slot and a dynamic segment name no area.
@@ -78,8 +78,9 @@ test('past the budget the first shard that fits runs, and the rest are named as 
   const specs = Array.from({ length: 12 }, (_, n) => `numbers-${String(n).padStart(2, '0')}.spec.ts`);
   const times = Object.fromEntries(specs.map(spec => [spec, 300]));
   const options = { areas: ['numbers'], specs, times, budget: 20 * 60, lanes: 4 };
-  // Twelve files of five minutes on four lanes plan 15 minutes: all fit.
-  assert.deepEqual(selectSpecs(['app/c/[slug]/numbers/page.tsx'], options), { run: specs.map(spec => `tests/${spec}`), left: [] });
+  // Twelve files of five minutes on four lanes plan 15 minutes: all fit, on three runners of five minutes each (#4182).
+  assert.deepEqual(selectSpecs(['app/c/[slug]/numbers/page.tsx'], options), { runners: 3, run: specs.map(spec => `tests/${spec}`), left: [] });
+  assert.equal(selectSpecs(['app/c/[slug]/numbers/page.tsx'], { ...options, specs: specs.slice(0, 4) }).runners, 1);
   // With a ten-minute budget the split by measured time makes two shards whose first holds two rounds of four lanes:
   // eight files run, the other four are left, and nothing is lost.
   const cut = selectSpecs(['app/c/[slug]/numbers/page.tsx'], { ...options, budget: 10 * 60 });
@@ -89,6 +90,18 @@ test('past the budget the first shard that fits runs, and the rest are named as 
   // The budget is written beside the map, for the job's four lanes.
   assert.equal(BUDGET_SECONDS, 20 * 60);
   assert.equal(LANES, 4);
+  assert.equal(BUDGET_SECONDS / RUNNER_SECONDS, 4, 'four runners at most');
+});
+
+// #4182: the runners share the list with nothing lost and nothing run twice, a file in parallel mode in pieces.
+test('the runners of the stage split its spec files between them, each test on one', () => {
+  const files = ['tests/role-check.spec.ts', 'tests/app.spec.ts', 'tests/board.spec.ts'];
+  const part = shard => execFileSync(process.execPath, ['scripts/browser-shards.mjs', shard, ...files], { encoding: 'utf8', env: { ...process.env, GTMWORKS_TEST_LANES: '4' } }).trim().split('\n');
+  const parts = ['1/2', '2/2'].map(part);
+  for (const one of parts) assert.ok(one.length > 0);
+  assert.equal(new Set(parts.flat()).size, parts.flat().length);
+  assert.deepEqual([...new Set(parts.flat().map(name => name.replace(/:\d+$/, '')))].sort(), [...files].sort());
+  assert.deepEqual(parts.flat().sort(), part('1/1').sort(), 'the same pieces however many runners');
 });
 
 test('the plan command writes the run flag, the list and what it left, from git diff -z on stdin', () => {
