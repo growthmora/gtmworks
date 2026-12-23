@@ -1,0 +1,8 @@
+{
+ "issue": 4214,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A team chat says what really happened to your message",
+  "body": "A message whose answer was lost on the way read as not sent, though everyone could see it. It is now checked again on its own, and a chat that cannot be read says so instead of saying the agent is writing."
+ }
+}

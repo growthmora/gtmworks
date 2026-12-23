@@ -50,3 +50,17 @@ test('a webhook name and prompt are checked before anything reaches the Engine',
   assert.equal(refused.state, 'refused');
  } finally { await fake.close(); }
 });
+
+// #4222: the pinned Engine takes a webhook under a name it has as a replacement, its secret with it (hermes_cli/web_routers/ops.py
+// create_webhook), so the system that signs with the old one would be refused and nobody told.
+test('a name the Agent has a webhook by is refused before the Engine is asked, and the live one keeps its secret', async () => {
+ const { fake, connection } = await make();
+ try {
+  assert.equal((await enableWebhooks(connection)).state, 'saved');
+  const made = await createWebhook(connection, { name: 'new-lead', events: [], prompt: 'Add the lead to Triage' });
+  const held = structuredClone([...fake.settings.webhooks.values()]);
+  assert.deepEqual(await createWebhook(connection, { name: 'New-Lead', events: [], prompt: 'Something else' }), { state: 'taken', item: null, secret: null });
+  assert.equal(made.state, 'saved');
+  assert.deepEqual([...fake.settings.webhooks.values()], held);
+ } finally { await fake.close(); }
+});

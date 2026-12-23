@@ -16,7 +16,7 @@ import { readCompanyModels } from '@/lib/engine-settings.mjs';
 import { readCompanyKeys } from '@/lib/provider-keys.mjs';
 import { readProviderModels } from '@/lib/provider-models.mjs';
 import { readCompanySpeech } from '@/lib/company-speech.mjs';
-import { managedUsage } from '@/lib/company-app-items';
+import { managedUsage, usageView } from '@/lib/company-app-items';
 import { readAgentUsage } from '@/lib/company-apps.mjs';
 import { readCompanyLearning } from '@/lib/company-learning.mjs';
 import { readCompanySkillPage } from '@/lib/company-skill-page.mjs';
@@ -70,7 +70,7 @@ type Ask={db:Db,company:string,role:string,person:string,agent:string,skill:stri
 // Each part: the least Role it is read by when that is more than its section's (lib/settings-part-sections.mjs: read only by
 // a Role that section opens for), whether it needs an Agent (or a Skill), and its read.
 const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:Ask)=>Promise<unknown>}>={
- signIns:{read:({db,company})=>readCompanySignIns(db,{company})},
+ signIns:{read:({db,company,role})=>readCompanySignIns(db,{company,owner:roleAtLeast(role,'owner')})},
  // The keys the shared space's and each Agent's pool found out of usage (#2965), and each Agent's cooled model (#3433).
  // It is its own read, asked behind the screen's controls (#3884): the sign-ins draw the accounts without waiting on every
  // Agent's pool and model list, and the quota fills in after; a sign-in read that carried it still can (kept from an older
@@ -140,9 +140,9 @@ export async function GET(request:NextRequest) {
   if(!visibleSections(role).some(([key])=>key===section)||(part.role&&!roleAtLeast(role,part.role))) return reply({error:'settingNotAllowed'},403);
   const days=query.get('period')==='90'?90:query.get('period')==='30'?30:7;
   // The last good read is the reader's own, for the Agents they see now: no kept read is given or made without both known.
-  const [seen,record]=await Promise.all([seenAgents(db,company),engineOf(company)]);
-  // Usage reads every Company the reader manages, which no one Company's key stands for (#2477): it is never kept.
-  const key=seen&&record&&name!=='usage'?keptKey({company,engine:record.address,person:user.id,role,seen,part:name!,agent,skill,days}):null;
+  // Usage is read of every Company the reader manages, so what they see of all of them stands for it, not this one alone.
+  const [seen,record]=await Promise.all([name==='usage'?usageView(user.id):seenAgents(db,company),engineOf(company)]);
+  const key=seen&&record?keptKey({company,engine:record.address,person:user.id,role,seen,part:name!,agent,skill,days}):null;
   const written=(source:'engine'|'kept',profiles:number,engine?:ScopeStats,authMs?:number)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:name!,ms,profiles,source,engine,authMs})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
   // The browser's first ask for a part it shows nothing of: what was last read, with no Engine call, or nothing kept.
   if(query.get('kept')==='1') {

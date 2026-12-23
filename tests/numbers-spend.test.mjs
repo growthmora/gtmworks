@@ -9,7 +9,7 @@ import * as spend from '../lib/numbers-spend.mjs';
 import * as permissions from '../lib/route-permissions.mjs';
 import { crossSiteWrite } from '../lib/app-origin.mjs';
 import { isUuid } from '../lib/uuid.mjs';
-import { parsePeriod, spendDigits } from '../lib/numbers.mjs';
+import { moneyDigits, parsePeriod } from '../lib/numbers.mjs';
 
 // #4198: the two routes Numbers asks for the ad spend and the ad accounts, asked directly, with the real permission table,
 // over the Hermes wire fake: who is given money, whose profiles the Engine is asked through, and what each answer becomes.
@@ -100,5 +100,5 @@ test('a malformed ask and one from another site are refused before the Engine',a
 });
 
 test('an amount under 100 keeps its cents, so a small spend is never shown as 0',()=>{
- assert.deepEqual([0,0.4,99.99,100,1234.56].map(spendDigits),[0,2,2,0,0]);
+ assert.deepEqual([0,0.4,99.99,100,1234.56].map(moneyDigits),[0,2,2,0,0]);
 });
