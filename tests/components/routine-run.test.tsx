@@ -104,7 +104,7 @@ const drawn=(initial:RoutineRunData) => render(<><div className="gw"><RoutineRun
 test('a run that failed says so above what it wrote', async () => {
  const screen = await drawn({...ended,outcome:'failed',text:'Half of the report.'});
  await expect.element(screen.getByText('Half of the report.')).toBeVisible();
- expect([...document.querySelectorAll('.plan-run-note, .plan-run-text')].map(node => node.textContent)).toEqual(['Write the weekly report.', 'Failed', 'Half of the report.']);
+ expect([...document.querySelectorAll('.plan-run-note, .plan-run-text, .plan-run-reply')].map(node => node.textContent)).toEqual(['Write the weekly report.', 'Failed', 'Half of the report.']);
 });
 
 // #3996: a Routine's run page lists the earlier runs apart from the one shown, with time, duration, outcome and result.
@@ -120,6 +120,20 @@ test('a run page lists the earlier runs without repeating the run shown', async 
  await expect.element(screen.getByText('No result', { exact: true })).toBeVisible();
  const links = screen.getByRole('link', { name: 'Open the run' }).elements();
  expect(links.map(link => link.getAttribute('href'))).toEqual(earlier.map(run => `/c/rs-learning/routines/${agent}/runs/${run.session}?routine=${routine.id}`));
+});
+
+// Omar, 2026-12-23: a Routine's result is read as a chat's reply is: Markdown drawn, and its files under it.
+test('a run\'s result is drawn as a reply, with the files it handed over under it', async () => {
+ const asked: string[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => { asked.push(`${init?.method} ${url}`); return new Response(null, { headers: { 'X-File-Size': '2048' } }); }));
+ const screen = await drawn({...ended, text: '## This week\n\n| Ad | Leads |\n| --- | --- |\n| One | 22 |', files: [{ id: 0, key: '0', name: 'report.pdf' }], missed: ['draft.pdf']});
+ await expect.element(screen.getByRole('heading', { name: 'This week' })).toBeVisible();
+ await expect.element(screen.getByRole('cell', { name: '22' })).toBeVisible();
+ await expect.element(screen.getByText('2 KB')).toBeVisible();
+ const at = `/c/rs-learning/files/routine/${agent}/cron_aa000000a1_1765184400000/0?routine=${routine.id}`;
+ expect(screen.getByRole('link', { name: 'Open report.pdf' }).element().getAttribute('href')).toBe(at);
+ expect(asked).toEqual([`HEAD ${at}`]);
+ await expect.element(screen.getByText(/draft\.pdf.* couldn’t be attached/)).toBeVisible();
 });
 
 test('a run still going says Running with its steps so far, reads again after five seconds and shows what it ended with', async () => {

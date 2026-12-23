@@ -1,6 +1,6 @@
 import 'server-only';
 import { replyFileTags } from './media-tags.mjs';
-import { ownReplyFile } from './reply-files.mjs';
+import { inAttachments } from './reply-files.mjs';
 import { filesNamed, heldFiles, listOnce, type FolderFiles, type Listings, type NamedFile } from './reply-message-files';
 
 // The files an Agent's message in a Team chat hands over (#4445), read as a private Conversation's are
@@ -17,10 +17,6 @@ export const teamFiles=(profile:string,held?:HeldByProfile):TeamFiles=>({profile
 
 /** A stored message's words with no control character but a tab and a line's end. */
 export const clean=(text:string)=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]+/g,' ').trim();
-
-// An Agent's `attachments/` folder also holds the images its people sent it in private Conversations (#3558): nothing in it
-// is handed over in a chat the whole team reads.
-const inAttachments=(profile:string)=>(path:string)=>{ const at=ownReplyFile(path,profile); return at?.root==='work'&&!at.space&&at.folder.split('/')[0]==='attachments'; };
 
 /** An Agent's words without the files they name, and those files, for the message drawn as `id`. */
 export function handedOver(text:string,id:number,profile:string,files:TeamFiles):{body:string,files?:NamedFile[],missed?:string[]} {
