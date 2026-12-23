@@ -179,7 +179,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     continuePage(`/c/${slug}/conversations/${into}`);
     router.push(`/c/${slug}/conversations/${into}`);
     return new Promise<never>(()=>{});
-   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{current.main?t('viewOnlyLead'):t('viewOnly')}</span></p>)}
+   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>)}
     {/* The place of the usage line the Conversation draws under its box (app/conversation/composer.tsx), so the box stays where it is as a first message turns this page into one. */}
     {current&&<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>}</div>
   </div>

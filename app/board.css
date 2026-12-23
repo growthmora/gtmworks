@@ -82,6 +82,8 @@
    never a board column. */
 .gw .waiting-view .waiting-list { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s8) var(--s8); max-width: 760px; }
 .gw .waiting-view .waiting-list .kcard { width: 100%; cursor: default; }
+/* What every Agent under it waits for, said once (#4463). */
+.gw .waiting-view .waiting-why { margin: var(--s2) 0 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 @media (max-width: 767px) { .gw .waiting-view .waiting-list { padding-inline: var(--s3); } }
 /* "Show archived" (#2154): a tick that puts the archived Tasks in the columns' place, and takes them away again. */
 .gw .board-view .board-tools .bt-check { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-2); cursor: pointer; }

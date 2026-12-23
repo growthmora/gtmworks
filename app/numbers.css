@@ -19,9 +19,8 @@
 .gw .numbers-page .tile--row { margin-block: calc(var(--s4) - var(--s3)); }
 .gw .numbers-page .tile--row + .tile--row, .gw .numbers-page .tile--row:nth-child(1 of :not(:empty)) { margin-top: 0; }
 .gw .numbers-page .tile--row:nth-last-child(1 of :not(:empty)) { margin-bottom: 0; }
-/* The line above the tiles, and the way to lay them out. */
-.gw .numbers-page .tiles-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); max-width: 1240px; padding: var(--s6) var(--s8) var(--s4); }
-.gw .numbers-page .tiles-head .page-sub { padding: 0; }
+/* The way to lay the tiles out, above them; its place stands while they load. */
+.gw .numbers-page .tiles-head { display: flex; align-items: center; justify-content: flex-end; min-height: calc(24px + var(--s6) + var(--s4)); max-width: 1240px; padding: var(--s6) var(--s8) var(--s4); }
 .gw .numbers-page .tiles-head .btn { flex: none; margin-block: -6px; }
 .gw.modal.tiles-dlg .sbc-moves .ibtn[aria-disabled="true"] { opacity: .35; pointer-events: none; }
 .gw.modal.tiles-dlg .modal__foot { justify-content: space-between; }
@@ -42,8 +41,8 @@
 .gw .numbers-page .kpi__delta { display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 /* A figure's tile (#4198): its lines wrap, and what a person may do stands under them. */
 .gw .numbers-page .kpi { align-content: start; }
-/* A reader who is shown no figures has no line above the panels either: they keep their distance from the bar. */
-.gw .numbers-page .dash:not(:has(.page-sub)) .dash__inner { padding-top: var(--s6); }
+/* A reader who is shown no figures has nothing above the panels either: they keep their distance from the bar. */
+.gw .numbers-page .dash:not(:has(.tiles-head)) .dash__inner { padding-top: var(--s6); }
 .gw .numbers-page .kpi__val--none { min-height: 1.25em; }
 .gw .numbers-page .kpi__act { justify-self: start; margin-top: var(--s1); }
 .gw .numbers-page .kpi__acts { display: flex; flex-wrap: wrap; gap: 4px var(--s3); }
@@ -83,13 +82,11 @@
    estimate, and the way to Usage. The figures stand in a row on a desk and two by two on a phone. */
 .gw .numbers-page .panel__h .agents-link { margin-inline-start: auto; flex: none; padding: 4px 8px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); color: var(--gw-text-2); text-decoration: none; }
 @media (hover: hover) { .gw .numbers-page .panel__h .agents-link:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
-.gw .numbers-page .agent-work__sub { margin: -8px 0 var(--s4); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); }
 .gw .numbers-page .agent-work__figures { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s3); margin: 0; }
 .gw .numbers-page .agent-work__figure { display: grid; gap: 4px; min-width: 0; }
 .gw .numbers-page .agent-work__figure dt { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw .numbers-page .agent-work__figure dd { margin: 0; font-size: var(--gw-fs-xl); font-weight: var(--gw-fw-semibold); line-height: 1.3; white-space: nowrap; color: var(--gw-text-1); }
 .gw .numbers-page .agent-work__none { color: var(--gw-text-3); }
-.gw .numbers-page .agent-work__note { margin: var(--s4) 0 0; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 
 /* The spend, the leads and the sales by day and by channel (#4201), side by side. */
 .gw .numbers-page .charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s6); align-items: start; }
@@ -178,8 +175,9 @@
 .gw .numbers-page .panel-row__text { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
 .gw .numbers-page .panel-row__t { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); overflow-wrap: anywhere; }
 .gw .numbers-page .panel-row__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); overflow-wrap: anywhere; }
-.gw .numbers-page .panel-row__meta { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: none; display: inline-flex; align-items: center; gap: 4px; }
-.gw .numbers-page .panel-row__meta--wait { color: var(--gw-wait-text); }
+/* What every Agent under it waits for, said once. */
+.gw .numbers-page .panel-why { margin: var(--s3) 0 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-wait-text); }
+.gw .numbers-page .panel-why:first-child { margin-top: 0; }
 .gw .numbers-page .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
 .gw .numbers-page .dot--waiting { background: var(--p-wait); }
 
@@ -204,7 +202,7 @@
 }
 @media (max-width: 767px) {
   .gw .numbers-page .kpis > * { grid-column: 1 / -1; }
-  .gw .numbers-page .tiles-head { padding: var(--s4) var(--s4) var(--s3); }
+  .gw .numbers-page .tiles-head { min-height: calc(24px + var(--s4) + var(--s3)); padding: var(--s4) var(--s4) var(--s3); }
   .gw .numbers-page .tiles-head .btn { position: relative; }
   .gw .numbers-page .tiles-head .btn::before { content: ""; position: absolute; inset: -7px 0; }
   .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
