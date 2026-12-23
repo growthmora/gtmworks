@@ -556,6 +556,28 @@ test('a run that failed or was cut off is told as failed everywhere, however lon
  } finally { await fake.close(); }
 });
 
+// #4386: back from being off, the Engine writes one row for the times it missed, which is no run of the Routine.
+test('the times the Engine was off for are told as missed, and never counted or read as a run', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Every minute',prompt:'Report',schedule:'* * * * *'});
+  const now=Math.floor(Date.now()/1000);
+  const put=(n,start,fields)=>fake.settings.sessions.set(`cron_${routine.id}_${n}`,{profile:adsProfile,started_at:start,ended_at:start,messages:[],...fields});
+  const words=text=>[{role:'user',content:'Report',timestamp:now},{role:'assistant',content:text,timestamp:now}];
+  put(1,now-900,{endedAs:'failed',messages:words('Half')}); put(2,now-300,{endedAs:'missed',runTitle:'MISSED · missed ×5'});
+  const read=()=>Promise.all([readRoutineWeek(at(fake,adsProfile),{since:now-7*86400}),readLastResult(at(fake,adsProfile),{id:routine.id}),readRoutineRuns(at(fake,adsProfile),{id:routine.id})]);
+  let [week,last,history]=await read();
+  assert.deepEqual(week.routines.map(one=>[one.runs.length,one.failed]),[[1,true]]);
+  assert.equal(last.result.text,'Half'); assert.deepEqual(history.runs.map(run=>run.outcome),['missed','failed']);
+  put(3,now-299,{endedAs:'completed',messages:words('All there')});
+  [week,last,history]=await read();
+  assert.deepEqual(week.routines.map(one=>[one.runs.length,one.failed]),[[2,false]]); assert.equal(last.result.text,'All there');
+  fake.settings.sessions.delete(`cron_${routine.id}_1`); fake.settings.sessions.delete(`cron_${routine.id}_3`);
+  [week,last,history]=await read();
+  assert.deepEqual([week.routines,last.result,history.runs.length],[[],null,1],'it has not run, and its history says what it missed');
+ } finally { await fake.close(); }
+});
+
 // #1825: a run opens from its own session, which must be one of the Agent's own jobs' runs; the page reads its prompt,
 // its steps as the Conversation draws them, and the text it ended with, never a copy kept here.
 test('a Routine\'s run is found under its own job alone, and reads its prompt, steps and final text', async () => {
