@@ -1,7 +1,17 @@
 file: `sidebar-waiting.spec.ts`
-promise: The side panel opens on who waits (#4434): a Conversation whose Agent ended with a question, in English or Arabic, stands in Waiting on you above Pinned, with a small pin when pinned and also when it is in a project; opening it leaves it there, and answering, Done or Snooze takes it out; the other groups stand in their order with their counts, Recent shows five and ten more a press, Older and Snoozed start folded and a fold stays after a reload; the rows keep their places while the pointer is on the list and settle when it leaves; what a Conversation ended with is asked only for the reader's own current ones and not while nothing was written, an opened question is found however many are newer, and neither an archived one nor another person's old one is listed, and a failed read loses no row; under Everyone another person's says whom it waits on in the quiet colour; and a phone's closed menu button says how many wait, else a dot for what finished.
+promise: The side panel opens on who waits: a Conversation whose Agent ended with a question, in English or Arabic, stands in Waiting on you above Pinned, with a small pin when pinned, and also when it is in a project (#4434).
+promise: Opening it leaves it there; answering, Done or Snooze takes it out (#4434).
+promise: The other groups stand in their order with their counts, Snoozed last; Recent shows five and ten more a press, Older and Snoozed start folded, and a fold stays after a reload (#4434).
+promise: The rows keep their places while the pointer is on the list and settle when it leaves (#4434).
+promise: What a Conversation ended with is asked only for the reader's own current ones, and not while nothing was written; a failed read loses no row (#4434).
+promise: An opened question is found however many are newer, and neither an archived one nor another person's old one is listed (#4434).
+promise: Under Everyone another person's says whom it waits on in the quiet colour (#4434).
+promise: A phone's closed menu button says how many wait, else a dot for what finished (#4434).
 runtime: 1.5 min
-also guarded by: plugin-session-reads.test.mjs (what counts as a question, on the store itself), session-word-reads.test.mjs (when it is asked), sidebar.test.mjs (the groups and the held places), docs/engine-probes/session-read.md (the same read on the pinned Engine)
+also guarded by: plugin-session-reads.test.mjs (what counts as a question, on the store itself)
+also guarded by; session-word-reads.test.mjs (when it is asked)
+also guarded by; sidebar.test.mjs (the groups and the held places)
+also guarded by; docs/engine-probes/session-read.md (the same read on the pinned Engine)
 decision: new (#4434)
 
 ## Cases

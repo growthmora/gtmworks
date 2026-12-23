@@ -2,14 +2,16 @@
 -- default (by day, one line, no second group) cannot be told from a choice: each is moved once, and by day can be chosen
 -- again. Any other stored grouping, and every saved view, stays. The revision goes up, so a page left open over the update
 -- makes its next change on the moved view instead of putting the old one back (#3489). A view with neither choice stored
--- reads as the default already and is left as it is.
+-- reads as the default already and is left as it is; so is one so near the most a view may hold (sidebar_views_view_check,
+-- 65,536 bytes) that the longer word would not fit, which its person can move themselves.
 update public.sidebar_views set
  view=jsonb_set(view,'{conversations}',(view->'conversations')||'{"group":"status","rows":"two"}'::jsonb),
  revision=revision+1
 where view->'conversations' ?| array['group','rows']
  and coalesce(view->'conversations'->>'group','day')='day'
  and coalesce(view->'conversations'->>'rows','one')='one'
- and coalesce(view->'conversations'->>'then','none')='none';
+ and coalesce(view->'conversations'->>'then','none')='none'
+ and octet_length(jsonb_set(view,'{conversations}',(view->'conversations')||'{"group":"status","rows":"two"}'::jsonb)::text)<=65536;
 
 -- A Group by Person kept by someone who is no longer an Administrator falls back to the default, which is now by status.
 create or replace function public.sidebar_view_kept(c uuid) RETURNS jsonb

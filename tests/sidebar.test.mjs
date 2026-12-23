@@ -304,6 +304,8 @@ test('the list opens by status on two lines, with Older and Snoozed folded, and 
  const byDay = { ...opened, conversations: { ...opened.conversations, group: 'day' } };
  assert.deepEqual(['older', 'snoozed'].filter(key => groupFolded(byDay, key)), ['snoozed'], 'Older by day starts open');
  assert.equal(groupFolded(sidebarView({ conversations: { group: 'agent', then: 'day', folded: ['agent:lead>today'] } }), 'today', 'agent:lead'), true, 'an inner fold kept before stays');
+ const inner = sidebarView({ conversations: { group: 'agent', then: 'status' } });
+ assert.deepEqual([groupFolded(inner, 'older', 'agent:lead'), groupFolded(inner, 'recent', 'agent:lead'), groupFolded(toggleGroup(inner, 'older', 'agent:lead'), 'older', 'agent:lead'), groupFolded(toggleGroup(inner, 'older', 'agent:lead'), 'older', 'agent:ads')], [true, false, false, true], 'Older under another group starts folded too, each on its own');
  assert.deepEqual([isQuiet(defaultSidebarView, 'recent'), isQuiet(defaultSidebarView, 'finished'), isQuiet(byDay, 'older')], [true, false, false]);
 });
 

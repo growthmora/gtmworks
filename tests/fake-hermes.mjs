@@ -3189,7 +3189,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
      const last=at<0||rows[at].display_kind==='failed_turn'?'':words(rows[at]);
      const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&!words(row).startsWith('[CONTEXT COMPACTION'));
-     told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last)&&!answered,words:last.trim().slice(0,400)};
+     told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400)};
     }
     return send(response,200,{sessions:told});
    }

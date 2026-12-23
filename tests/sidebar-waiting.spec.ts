@@ -130,6 +130,7 @@ test('opening one that waits leaves it there; answering, Done and Snooze take it
  await page.getByRole('menuitem',{name:'Snooze…'}).click();
  await page.getByRole('dialog',{name:'Snooze conversation'}).getByRole('button',{name:'Tomorrow at 9:00'}).click();
  await expect(list(page).getByRole('button',{name:'Snoozed 1'})).toHaveAttribute('aria-expanded','false',{timeout:20000});
+ expect((await heads(page)).at(-1)).toBe('Snoozed 1');
  await expect.poll(()=>rowsIn(page,'waiting')).toEqual(['Three ad angles']);
  await list(page).getByRole('button',{name:'Snoozed 1'}).click();
  await expect(row(page,'Budget split').getByRole('link')).toHaveAccessibleName(/^Budget split ?, Growth Manager ?, Tomorrow, 9:00 AM$/);

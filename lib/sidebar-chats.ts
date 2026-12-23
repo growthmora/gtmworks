@@ -69,9 +69,10 @@ export async function recentChats(db:Db,company:string,person?:string):Promise<S
  // or hides their Conversation from an Administrator who lists it.
  const unmarked=kept.map(chat=>chat.owner===person?chat:{...chat,pinned:false,unread:false,snoozedUntil:undefined});
  // What each ended with (#4434): asked of every current Conversation of the reader's own, before the list is cut to its
- // newest, so an old question is listed however many are newer; of another person's only when it is listed anyway, as
- // their question, like their pin, brings no older row into the reader's list.
- const theirs=sidebarChats(unmarked.filter(chat=>inView(chat.owner))).filter(chat=>chat.owner!==person);
+ // newest, so an old question is listed however many are newer; of another person's only when it is listed anyway (none of
+ // theirs is unread to the reader), as their question, like their pin, brings no older row into the reader's list.
+ const {agents,unread}=view.conversations;
+ const theirs=unread?[]:sidebarChats(unmarked.filter(chat=>inView(chat.owner))).filter(chat=>chat.owner!==person&&(!agents.length||agents.includes(chat.agent)));
  await refreshWords(company,[...unmarked.filter(chat=>chat.owner===person&&!chat.archived),...theirs],listBegan);
  const words=new Map(unmarked.map(chat=>[chat.id,heldWords(company,chat)]));
  const asking=unmarked.map(chat=>({...chat,asks:chat.owner===person&&!!words.get(chat.id)?.asks}));

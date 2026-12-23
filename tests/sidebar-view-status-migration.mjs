@@ -8,6 +8,7 @@ const migration=readFileSync('supabase/migrations/20270812044340_sidebar_view_by
 const verify=readFileSync('supabase/migrations/20270812044340_sidebar_view_by_status.verify.sql','utf8').trim().replace(/;$/,'');
 const company='10000000-0000-0000-0000-000000000001';
 // One person a stored view: what is kept, and what it is to be after the update (null: the same).
+/** @type {Record<string,[any,string|null]>} */
 const views={
  default:[{conversations:{sort:'name',group:'day',then:'none',rows:'one',unread:true,agents:[],folded:[]},saved:[{id:'s',name:'Days',conversations:{group:'day',rows:'one'}}]},'status two name'],
  early:[{conversations:{sort:'activity',group:'day',agents:[]}},'status two activity'],
@@ -17,14 +18,22 @@ const views={
  reset:[{},null],
  sections:[{sections:{hidden:['agents']}},null],
 };
+// The most a view may hold is 65,536 bytes: this one holds one less, so the longer word does not fit.
+const full={conversations:{group:'day',rows:'one',agents:/** @type {string[]} */([]),people:/** @type {string[]} */([])}};
+const room=()=>{ const text=JSON.stringify(full); return 65535-text.length-(text.match(/[,:]/g)?.length??0); };
+for(const list of [full.conversations.agents,full.conversations.people]) while(list.length<200&&room()>4) list.push(String(list.length).padEnd(Math.min(200,room()-(list.length?4:2)),'x'));
+if(room()!==0) throw new Error(`the full view leaves ${room()} bytes`);
+views.full=[full,null];
 const names=Object.keys(views); const idOf=name=>`d4434000-0000-0000-0000-00000000000${names.indexOf(name)}`;
 const read=name=>`(select view::text||' '||revision from public.sidebar_views where person_id='${idOf(name)}')`;
+const fullSize=`(select octet_length(view::text) from public.sidebar_views where person_id='${idOf('full')}')`;
 const sql=`begin;
 create extension if not exists pgtap with schema extensions;
-select plan(${names.length+4});
+select plan(${names.length+5});
 insert into auth.users(id,email) values ${names.map(name=>`('${idOf(name)}','${name}-4434@example.com')`).join(',')};
 insert into public.people(id,name) values ${names.map(name=>`('${idOf(name)}','${name}')`).join(',')} on conflict (id) do nothing;
 insert into public.sidebar_views(person_id,company_id,view,revision) values ${names.map(name=>`('${idOf(name)}','${company}','${JSON.stringify(views[name][0])}',3)`).join(',')};
+select is(${fullSize},65535,'the full view is one byte under the most a view may hold');
 create temp table before as select person_id,view,revision from public.sidebar_views;
 ${migration}
 ${names.map(name=>views[name][1]
