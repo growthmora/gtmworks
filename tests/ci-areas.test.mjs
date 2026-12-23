@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cloudWalk, inArea, overSpecBudget, specFileBudget, specJobSlowdown, specMinutesBudget, specRepeatSeconds } from '../scripts/ci-areas.mjs';
+import { cloudWalk, inArea, overSpecBudget, specFileBudget, specJobSlowdown, specMinutesBudget, specRepeatSeconds, wholeSuite } from '../scripts/ci-areas.mjs';
 
 // The first CI job decides which suites a change needs (#76, as Hermes `detect` and T3 Code `Changes` do): each suite
 // runs only when the files it covers changed; main runs every suite unless the change is documents only.
@@ -86,11 +86,59 @@ test('a screen together with a file of the journeys\' area runs no browser suite
 // The request layer and server code under app/ (route handlers and server actions, where the server checks
 // permissions): its journeys drive them and no component test does, so the queue's browser suite is what proves them.
 for (const [path, components] of [
-  ['proxy.ts', 'false'], ['instrumentation.ts', 'false'], ['postcss.config.mjs', 'true'],
-  ['app/api/health/route.ts', 'true'], ['app/sign-in/actions.ts', 'true'],
+  ['instrumentation.ts', 'false'], ['postcss.config.mjs', 'true'], ['app/api/health/route.ts', 'true'],
 ]) {
   test(`${path} runs only the light stage on a pull request`, () => assert.deepEqual(areas(path), light(components)));
 }
+
+// A change to sign-in, sessions or Roles runs the whole suite on its pull request (ADR 0055, as amended): every suite
+// `check` judges, the browser shards and the install areas among them. The queue and main keep their fast gate for it.
+const whole = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true', smoke: 'false', boot: 'false' };
+for (const path of [
+  'proxy.ts', 'app/sign-in/form.tsx', 'app/join/submit/route.ts', 'app/auth/callback/route.ts', 'app/api/session/route.ts',
+  'app/session-lost.ts', 'lib/supabase.ts', 'lib/cookie-session.mjs', 'lib/session-token.mjs', 'lib/company-reader.ts',
+  'lib/member-roles.mjs', 'lib/plan-board-gate.mjs', 'addons/plan-board/store/access.mjs', 'app/member-actions.ts',
+  // Four migrations of 2026-12-23 that changed them.
+  'supabase/migrations/20270811036720_session_ended_at_the_api.sql', 'supabase/migrations/20270808009520_member_added_by_administrator.sql',
+  'supabase/migrations/20270808009500_links_end_with_their_maker.sql', 'supabase/migrations/20270809039940_link_joins_its_holder.sql',
+]) {
+  test(`${path} runs the whole suite on a pull request, and the fast gate in the merge queue and on main`, () => {
+    assert.deepEqual(areas('docs/testing.md', path), whole);
+    assert.ok(gate(mainAreas(path)), path);
+  });
+}
+
+test('a changed browser spec is still repeated beside the whole suite, unless it is past the repeat\'s budget', () => {
+  assert.deepEqual(areas('proxy.ts', 'tests/frame.spec.ts'), { ...whole, specs: 'true' });
+  assert.deepEqual(areas('proxy.ts', ...Array.from({ length: specFileBudget + 1 }, (_, n) => `tests/s${n}.spec.ts`)), whole);
+});
+
+test('what only sounds like sign-in, a session or a Role does not run the whole suite', () => {
+  for (const path of [
+    'lib/route-permissions.mjs', // a new route's row, held by its own node tests
+    'lib/engine/sessions.mjs', 'lib/company-sign-in.mjs', // the Engine's sessions, and a provider's account
+    'lib/ready-roles.ts', 'lib/web-role.mjs', // an Agent's role, and a process's
+    'tests/sign-in.spec.ts', 'docs/adr/0051-an-outside-assistant-acts-as-the-person-through-gtmworkss-gate.md',
+    'supabase/migrations/20270811036720_session_ended_at_the_api.verify.sql',
+    'supabase/migrations/20270807042020_numbers_layouts.sql', // its policies ask who is a Member, and change nobody's
+    'supabase/migrations/20990101000000_gone.sql',
+  ]) assert.equal(wholeSuite([path]), false, path);
+});
+
+test('a migration\'s SQL says whether it changes sign-in, sessions or Roles, and its comments do not', () => {
+  const says = sql => wholeSuite(['supabase/migrations/1_a.sql'], () => sql);
+  for (const sql of [
+    'create or replace function public.can_manage_company(target uuid) returns boolean as $$ select true $$;',
+    'CREATE FUNCTION public.is_member(c uuid) RETURNS boolean', 'drop function if exists public.claim_password_link(text);',
+    'alter policy member_insert on public.members with check (true);', 'create trigger t after update\n on public.members for each row',
+    'alter table public.members add column a int;', "alter role authenticator set pgrst.db_pre_request = 'public.other';",
+  ]) assert.equal(says(sql), true, sql);
+  for (const sql of [
+    '-- alter table public.members\ncreate table public.things (id uuid);',
+    'create policy things_read on public.things using (public.is_member(company_id));',
+    'create policy a on public.things using (true);\nselect 1 from public.members;', 'alter table public.members_seen add column a int;',
+  ]) assert.equal(says(sql), false, sql);
+});
 
 // Screens tested as components (#81): a screen, a component, the library they import, or a component test runs them,
 // and so does the stylesheet build the motion test reads (#127).
