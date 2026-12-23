@@ -4,6 +4,7 @@ import { received } from './changes.js';
 import { role, visiting } from './who.js';
 import { held } from './state.js';
 import { heardVersion } from './upgraded.js';
+import { drawAgain } from './drawn-again.js';
 
 /** When this area starts: last, once every other area is going, reading the board and opening its socket (../../areas.mjs pageAreas). */
 export const starts = { when: 'last' };
@@ -17,6 +18,20 @@ let tries = 0, over = false, silenceAfter = 40000;
 // The board is still shown as it was last read, or read once, so the page is never left empty.
 // No hello will come: a board read before it is settled as it is (board.js noHello).
 const stayClosed = () => { over = true; show('closed'); noHello(); if (!held.board && !held.loading) load(); };
+/**
+ * The person's role is no longer the one the page was drawn for (#4242): the page is drawn again for the one they have,
+ * so it offers what they may do and hears the board's changes. Once for each role told: a page drawn again for it and told
+ * the same at once stays as it is.
+ */
+function drawnForAnother(...told) {
+  const key = 'plan-board-drawn-again', now = Date.now();
+  try {
+    const [before, at] = JSON.parse(sessionStorage.getItem(key) || '[]');
+    if (before === told.join() && now - at < 10000) return;
+    sessionStorage.setItem(key, JSON.stringify([told.join(), now]));
+  } catch { return; }
+  drawAgain();
+}
 function connect() {
   const url = new URL(`live?board=${encodeURIComponent(boardId)}&page=${pageId}`, document.baseURI);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -31,9 +46,9 @@ function connect() {
     try { message = JSON.parse(event.data); } catch { return; }
     if (message.kind === 'hello') {
       // Told another Role than the page was drawn for: what the page offers is no longer what the person may do.
-      if (message.role !== companyRole) { over = true; socket.close(); return; }
+      if (message.role !== companyRole) { over = true; socket.close(); drawnForAnother(boardId, message.role, message.boardRole); return; }
       // Told another role on this board than the page was drawn for (#1370): the same.
-      if ('boardRole' in message && (message.boardRole ?? null) !== role) { over = true; socket.close(); return; }
+      if ('boardRole' in message && (message.boardRole ?? null) !== role) { over = true; socket.close(); drawnForAnother(boardId, message.role, message.boardRole); return; }
       // Told the Add-on was replaced since it drew the page (#3074): the page reloads once nothing of its own is on its way.
       heardVersion(message.version);
       tries = 0;
@@ -57,7 +72,7 @@ function connect() {
 }
 /**
  * The socket closed. The gate closes it when the person's Role, membership or session ends, and then says so when
- * asked who they are (the missing page, or another Role): the page stays as it is, its socket closed. Otherwise it
+ * asked who they are (the missing page: the page stays as it is, its socket closed; or another Role: it is drawn again). Otherwise it
  * was dropped, and another is opened, at once and then less often while none opens.
  */
 async function dropped() {
@@ -68,7 +83,7 @@ async function dropped() {
   if (!held.board && !held.loading) load();
   let me = null;
   try { me = await api('GET', 'me'); } catch (error) { if (error.status === 404 || error.status === 403) return stayClosed(); }
-  if (me && me.role !== companyRole) return stayClosed();
+  if (me && me.role !== companyRole) { drawnForAnother(boardId, me.role); return stayClosed(); }
   // A board deleted meanwhile has no socket to open again.
   if (me) {
     try { await api('GET', `boards/${boardId}/activity?before=1`); } catch (error) {
