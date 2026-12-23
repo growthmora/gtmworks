@@ -72,12 +72,15 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
  });
  if(undo&&undoLine) rows.splice(Math.min(undo.at,rows.length),0,undoLine);
  const paused=queue.paused&&!held;
+ // Only messages that may have been sent are left: none goes on its own, so the closed panel says so too (#4175).
+ const maybe=!held&&entries.every(each=>each.doubt);
  const label=held?c(...counted('queueHeld',count)):c(...counted('queueCount',count));
  return <div className="strip"><section className={`queue${paused?' is-paused':''}`} aria-label={c('queuePanel')} data-paused={paused||undefined} data-held={held||undefined}>
   <div className="queue__head">
    <button type="button" className="queue__toggle" title={c('queueWhere')} aria-expanded={open} aria-controls={listId} onClick={()=>setOpen(!open)}>
     <ShellIcon name="queue"/><span className="queue__count">{label}</span>
     {paused&&<span className="tag"><ShellIcon name="pause"/>{c('queuePaused')}</span>}
+    {maybe&&<span className="tag" title={c('queueMaybeSentLine',agent)}>{c('queueMaybeSent')}</span>}
     {open&&!held?<span className="queue__gap"/>:<span className="queue__next" dir="auto">{held?c('queueHeldLine',agent):(entries.find(each=>!each.doubt)??entries[0]).text}</span>}
     <ShellIcon name="chevronDown" className="chev"/>
    </button>
