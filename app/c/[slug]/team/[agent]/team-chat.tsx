@@ -288,8 +288,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   if(files.length) { for(const [name,value] of Object.entries({company,agent:agent.id,message,sendKey})) form.set(name,value); for(const file of files) form.append('files',file); }
   const post=()=>fetch('/api/team-chat',files.length?{method:'POST',body:form}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id,message,sendKey})}).catch(()=>null);
   // No answer at all, or one that could not say: the message may have gone. The same key asked again starts no second Run.
+  // A browser off its network sent nothing (#4240).
+  const offline=navigator.onLine===false;
   let response=await post();
-  if(!response) { await new Promise(resolve=>setTimeout(resolve,askAgainAfter)); response=await post(); }
+  if(!response&&!offline) { await new Promise(resolve=>setTimeout(resolve,askAgainAfter)); response=await post(); }
   if(response?.ok) {
    const body=await response.json().catch(()=>null) as {run?:string}|null;
    if(typeof body?.run==='string') run.current=body.run;
@@ -300,7 +302,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    if(!sentRef.current.some(one=>one!==mine)) setOpen(wasOpen);
    if(wasFailed!==null&&failedTurnRef.current===null) { failedTurnRef.current=wasFailed; setFailedTurn(wasFailed); }
    const body=await response?.json().catch(()=>null) as {error?:string}|null;
-   const key=typeof body?.error==='string'&&(/^(teamChat[A-Za-z]+|signedOut)$/.test(body.error)||/^attach[A-Za-z]+Refused$/.test(body.error)||body.error==='conversationTooLong')?body.error:response?'teamChatFailed':'teamChatMaybeSent';
+   const key=typeof body?.error==='string'&&(/^(teamChat[A-Za-z]+|signedOut)$/.test(body.error)||/^attach[A-Za-z]+Refused$/.test(body.error)||body.error==='conversationTooLong')?body.error:response||offline?'teamChatFailed':'teamChatMaybeSent';
    return key;
   }
   return null;

@@ -1232,9 +1232,13 @@ export async function postMessage(body:object,path='/api/conversations') {
 // `lost` (#2878, #2946): no answer could be read (none came, or its body was not the route's), so the server may have
 // taken the send; a caller that cannot read the session says it may have gone, never that it did or did not. An
 // accepted send whose body cannot be read still has no failure, as before, for the callers that read the session.
-export async function postMessageAnswer(body:object,path='/api/conversations'):Promise<{failure:string|null,answer:Accepted|null,lost?:true}> {
+export async function postMessageAnswer(body:object,path='/api/conversations'):Promise<PostedAnswer> {
+ return await answerOf(()=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
+}
+export type PostedAnswer={failure:string|null,answer:Accepted|null,lost?:true};
+async function answerOf(ask:()=>Promise<Response>):Promise<PostedAnswer> {
  let response:Response;
- try { response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
+ try { response=await ask(); }
  catch { return {failure:'conversationFailed',answer:null,lost:true}; }
  try {
   if(!response.ok) return {failure:((await response.json()).error as string)||'conversationFailed',answer:null};
@@ -1242,18 +1246,27 @@ export async function postMessageAnswer(body:object,path='/api/conversations'):P
  const answer=await response.json().catch(()=>undefined) as Accepted|null|undefined;
  return answer===undefined?{failure:null,answer:null,lost:true}:{failure:null,answer};
 }
+// A private message sent (#4240): one whose answer was lost is asked again under its send key, which the server answers with
+// the Turn it started, never a second one. With no answer at all the message may be in the chat, and the box says so. A
+// browser off its network sends nothing, so there the message did not go.
+const askedTimes=3, firstAskWait=1000;
+export async function sendAnswered(fields:Record<string,unknown>,files:File[]):Promise<PostedAnswer> {
+ const offline=navigator.onLine===false;
+ for(let asked=1;;asked++) {
+  const said=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
+  if(!said.lost||offline) return said;
+  if(asked>=askedTimes) return said.failure?{...said,failure:'conversationMaybeSent'}:said;
+  await new Promise(resolve=>setTimeout(resolve,firstAskWait*2**(asked-1)));
+ }
+}
 
 // A message that carries images goes as a form, the images themselves beside the fields a text-only send posts (#155):
 // the route refuses what the Engine cannot read before anything is stored. Every other field is the same, and so is the
 // answer: one the Engine took names its Run (#880).
-export async function postMessageWithFilesAnswer(fields:Record<string,unknown>,files:File[],path='/api/conversations'):Promise<{failure:string|null,answer:Accepted|null}> {
+export async function postMessageWithFilesAnswer(fields:Record<string,unknown>,files:File[],path='/api/conversations'):Promise<PostedAnswer> {
  const form=new FormData();
  // A list (a message's links, #1494) goes as one field each.
  for(const [key,value] of Object.entries(fields)) if(Array.isArray(value)) for(const each of value) form.append(key,String(each)); else if(value!==undefined) form.append(key,String(value));
  for(const file of files) form.append('files',file);
- try {
-  const response=await fetch(path,{method:'POST',body:form});
-  if(!response.ok) return {failure:((await response.json()).error as string)||'conversationFailed',answer:null};
-  return {failure:null,answer:await response.json().catch(()=>null) as Accepted|null};
- } catch { return {failure:'conversationFailed',answer:null}; }
+ return await answerOf(()=>fetch(path,{method:'POST',body:form}));
 }

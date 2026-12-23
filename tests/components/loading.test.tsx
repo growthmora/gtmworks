@@ -167,12 +167,14 @@ test('a message sent before the messages arrive is posted at once, and once the 
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
 });
 
-test('a message sent while the chat loads whose answer is lost after it loaded comes back in the box, and sending it again is the same send', async () => {
+test('a message sent while the chat loads whose answers are lost after it loaded comes back in the box, and sending it again is the same send', async () => {
  const keys: string[] = [];
  let lose!: () => void;
  const { arrive } = held({ post: async init => {
   keys.push(JSON.parse(String(init.body)).sendKey);
-  if (keys.length === 1) await new Promise<void>(resolve => { lose = resolve; }).then(() => { throw new TypeError('Failed to fetch'); });
+  if (keys.length === 1) await new Promise<void>(resolve => { lose = resolve; });
+  // The page asks three times by itself before it gives the words back (#4240).
+  if (keys.length <= 3) throw new TypeError('Failed to fetch');
   return Response.json({});
  } });
  const screen = await opened(frame());
@@ -184,9 +186,10 @@ test('a message sent while the chat loads whose answer is lost after it loaded c
  lose();
  const field = screen.getByRole('textbox', { name: 'Message' });
  await expect.element(field).toHaveValue('And the budget');
+ expect(keys).toHaveLength(3);
  await screen.getByRole('button', { name: 'Send' }).click();
- await expect.poll(() => keys.length).toBe(2);
- expect(keys[1]).toBe(keys[0]);
+ await expect.poll(() => keys.length).toBe(4);
+ expect(new Set(keys).size, 'one send, however often it is asked').toBe(1);
 });
 
 test('text typed into the server-drawn composer before the page is ready stays in the box once the chat is loaded', async () => {

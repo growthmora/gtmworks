@@ -486,7 +486,7 @@ test('a mention added after a send that may have gone keeps naming the Agent the
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, 'Plan the launch');
  await userEvent.keyboard('{Enter}');
- await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not send the message. Try again.');
+ await expect.element(screen.getByRole('alert'), { timeout: 8000 }).toHaveTextContent('The answer was lost, so your message may be in the chat already. Send it again as it is to check: it never goes twice.');
  await userEvent.type(field, ' @Meta');
  await screen.getByRole('option', { name: /Meta Ads/ }).click();
  await userEvent.type(field, 'help');
