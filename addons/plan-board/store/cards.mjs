@@ -63,6 +63,9 @@ export async function changeDates(db,by,card,dates,seen) {
  if(!changed.length&&zone===card.repeat_zone) return;
  const complete=sameDate(due,card.due_at)&&card.complete;
  await db.query('update plan_board.cards set start_at=$2,due_at=$3,repeat=$4,repeat_zone=$5,reminder=$6,complete=$7 where id=$1',[card.id,start,due,repeat,zone,reminder,complete]);
+ // A reminder set nearer to the due date than one that came already is still to come (#4192): the one that came is let go,
+ // as each due date is reminded of once (store/reminders.mjs). One set further away changes nothing: its time has passed.
+ if(due&&reminder!==null&&reminder!==card.reminder) await db.query('delete from plan_board.reminders where card_id=$1 and due_at=$2 and reminder>$3',[card.id,due,reminder]);
  for(const [kind,field,before,after] of changed) {
   // What undo needs to put back (#1391): the zone a repeat was set in, and a card's being done that a new due date
   // took away; and the zone a repeat is set in, which repeat (R) gives another card.
