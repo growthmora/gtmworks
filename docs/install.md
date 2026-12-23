@@ -389,7 +389,15 @@ back, and the log gives the restore command and says what it would lose.
 Update now and `gtmworks update` never wait. An update is reported done only once the app
 and every Company's Engine answer.
 
-Update backs up first and prints the archive's path (`--no-backup` skips it),
+On the main channel, an automatic update that changes nothing of the Agents copies only the
+database first, which takes seconds, and the log says so and names the copy (`Database copy:`).
+"[What each copy holds](#what-each-copy-holds)" says what that saves and what it does not. The update
+goes ahead only once the copy was read back whole; when it cannot be made, nothing is updated.
+Every other update takes the full backup: one that starts a Company's Engine or work sandbox
+again, applies a cutover or changes a service around the app or a file it reads, one the updater cannot tell, Update
+now, `gtmworks update`, and every update of an install that follows tagged releases.
+
+Every other update takes the full backup first and prints the archive's path (`--no-backup` skips it). An update
 downloads the new release's two files, pulls its images by digest, applies its
 migrations from inside the new image and recreates the containers whose image
 changed — every Company's Engine included: an Engine whose image the release
@@ -524,6 +532,7 @@ Engine's data holds that Company's Agents, their profiles, rules, memory, skills
 history, so a restore brings every Company back as it was. An
 optional directory after `backup` changes the destination.
 **A backup holds every company's data and the encryption key. Keep it private.**
+A copy of the database alone holds every company's people, boards and settings: keep it private too.
 Archives have owner-only permissions (600); copy them to private storage on another
 machine. The default `backups/` directory is excluded from Git and image builds.
 
@@ -539,7 +548,37 @@ folder. Change the number with `GTMWORKS_BACKUP_KEEP` (default 3, at least 1) in
 a backup, gtmworks checks that twice the last archive's size is free; when it is not, it
 prunes first, and if that is still not enough it stops with a clear message, changing
 nothing. `gtmworks status` prints how many archives
-`backups/` holds and their total size.
+`backups/` holds and their total size. Copies of the database alone
+(`database-<date>-<number>.dump`) go by the same number, counted apart: a copy never takes the
+place of a full backup.
+
+### Every night
+
+The updater takes a full backup by itself once a night, from 03:00 on the server's clock,
+whether or not anything was updated and whether or not automatic updates are on. One missed
+because the server was off is made when it is back, and an update that did not finish is finished before it. It never runs beside an update: Update now
+pressed meanwhile starts once the backup is made, and `gtmworks update` says to wait for it.
+Agents keep working through it, held still only for the moment every backup holds them; where
+Docker cannot do that, the nightly backup fails rather than stop them, and `gtmworks backup` takes
+one by hand. Its output is in `.gtmworks-backup.log` in the install folder.
+
+When it fails, the install owner's Updates window says so, with the date of the last good full
+backup, and `gtmworks status` names both. The next one is the next night; a full backup made
+before then, by hand or by an update, ends the notice.
+
+### What each copy holds
+
+| | Full backup, `gtmworks-<date>-<number>.tgz` | Copy of the database, `database-<date>-<number>.dump` |
+| --- | --- | --- |
+| Taken | every night, by `gtmworks backup`, and before every update but the ones beside | before an automatic update on the main channel that changes nothing of the Agents, and before a copy is restored |
+| Holds | the database, the stored files, every Company's Agents with their memory, skills, history and work folders, the keys and settings | the database alone: people, Companies, each Conversation's record, boards, Settings |
+| Does not hold | the tool caches and links named above | the stored files, anything of the Agents, the keys and settings |
+| What a restore loses | everything written since it was taken, by people and Agents | what went into the database since it was taken; files and the Agents' own work stay as they are |
+| Restore it with | `gtmworks restore <archive>`, or with `--version` on a running install | `gtmworks restore <copy>` |
+
+So if the Agents' files are damaged, up to a day of their work can be lost: the nightly backup is
+then the newest that holds them. Both kinds are on the server's own disk; copy a full backup to
+another machine to survive the loss of the disk.
 
 ## Restore
 
@@ -565,6 +604,21 @@ still restores: it holds one Engine and comes back as one Company on its own Eng
 An archive made before that data was included still restores: the
 command says in one line that the Agents' Hermes data was not in it, and the worker
 makes each company's profile again, empty. Do not use it to change the pinned Postgres version.
+A copy of the database is restored on the running install that made it:
+
+```sh
+gtmworks restore backups/database-<date>-<number>.dump                       # on the release that runs
+gtmworks restore backups/database-<date>-<number>.dump --version <previous>  # with the release from before an update
+```
+
+It asks you to type `yes`, copies the current database first, and loads the copy into a new, empty
+database while gtmworks keeps serving. Only when all of it loaded does the app stop for a moment
+for the new database to take the other's place, and start again; the Agents' Engines keep running.
+The stored files, the Agents' own files and the keys stay as they are now, so a file deleted since
+the copy is listed and cannot be opened, and one added since is not listed. It changes nothing
+when the copy is not whole, when a later release made it, or when a Company was added or removed
+since: a Company's Engine and its key are in the full backup only.
+
 A relative archive path the current folder does not hold is read from the install
 folder, so `gtmworks restore backups/<name>` works from any folder.
 

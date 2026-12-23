@@ -235,7 +235,14 @@ test('with many recent chats the drawer list scrolls above a footer that stays p
       await page.goto('/c/rs-learning/home');
       await openNavigation(page);
       const drawer = page.getByRole('dialog', { name: 'Main menu' });
-      await expect(drawer.locator('#sb-recent .thread-item')).not.toHaveCount(0);
+      // Read chats show five at rest, which fit this screen (#4436, #4528): Show more adds ten a press, until every one shows.
+      const recent = drawer.locator('#sb-recent .thread-row'), showMore = drawer.locator('#sb-recent').getByRole('button', { name: 'Show more', exact: true });
+      for (const shown of [5, 15]) {
+        await expect(recent).toHaveCount(shown);
+        await showMore.click();
+      }
+      await expect(recent).toHaveCount(chats.length);
+      await expect(showMore).toHaveCount(0);
       const list = drawer.locator('.sb-scroll'), foot = drawer.locator('.sb-foot');
       // The list is longer than its place, so it scrolls, and its place ends where the footer begins.
       expect(await list.evaluate(node => node.scrollHeight > node.clientHeight), `${language}: the list scrolls`).toBe(true);
