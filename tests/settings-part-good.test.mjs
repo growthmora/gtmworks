@@ -48,6 +48,9 @@ test('every part the browser judges is judged the same by the route',()=>{
  assert.equal(goodInShape('models',{models:null}),false);
  assert.equal(goodInShape('models',{models:{default:{options:null},agents:[]}}),true,'unread choices are said by their own picker');
  assert.equal(goodInShape('agentModel',{models:null}),false);
+ // Settings › Tools (#4405): a refused or unread answer names no keys, and no options.
+ assert.deepEqual([{keys:null,unknown:null},{keys:[],unknown:[]}].map(data=>goodInShape('toolKeys',data)),[false,true]);
+ for(const part of ['webSearch','videoBackend']) assert.deepEqual([{state:'failed',readAt:1},{state:'found',options:[],agents:[],readAt:1}].map(data=>goodInShape(part,data)),[false,true],part);
  assert.equal(goodInShape('keys',{keys:null}),false);
  assert.equal(goodInShape('providers',null),false);
  assert.equal(goodInShape('speech',{missing:null}),false);

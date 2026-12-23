@@ -62,7 +62,7 @@ test('an Administrator applies what every Agent makes videos with, from the back
 test('a Manager is offered no video backend picker, and the route refuses their read and their apply',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=tools');
  await expect(page.getByRole('combobox',{name:'Videos are made with'})).toHaveCount(0);
- expect((await page.request.get(`/api/video-provider?company=${company}`)).status()).toBe(403);
+ expect((await page.request.get(`/api/settings-parts?company=${company}&part=videoBackend`)).status()).toBe(403);
  expect((await page.request.post('/api/video-provider',{data:{company,value:'FAL'}})).status()).toBe(403);
  expect(videoOf(co)).toBe('openrouter');
 });

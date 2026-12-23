@@ -81,7 +81,7 @@ test('an Administrator applies what every Agent searches with, from the backends
 test('a Manager is offered no web search picker, and the route refuses their read and their apply',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=tools');
  await expect(page.getByRole('combobox',{name:'Web search uses'})).toHaveCount(0);
- expect((await page.request.get(`/api/web-search?company=${company}`)).status()).toBe(403);
+ expect((await page.request.get(`/api/settings-parts?company=${company}&part=webSearch`)).status()).toBe(403);
  expect((await page.request.post('/api/web-search',{data:{company,value:'exa'}})).status()).toBe(403);
  expect(searchOf(co)).toBe('tavily');
 });
