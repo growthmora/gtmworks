@@ -35,7 +35,7 @@ test.beforeAll(async({},testInfo)=>{
    ('${agent}','${company}','${randomUUID()}','FAQ Tuesday',false,'${profile}'),
    ('${other}','${company}','${randomUUID()}','Writer',false,'ag-${other.replaceAll('-','')}');
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values
-   ('${chat}','${company}','${manager}','${agent}','FAQ Tuesday','${session}',now()-interval '2 hours');
+   ('${chat}','${company}','20000000-0000-0000-0000-000000000001','${agent}','FAQ Tuesday','${session}',now()-interval '2 hours');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true)
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
   -- Both are shown the Agent, so the Contributor's refusal is their Role's, not an Agent they cannot see.
@@ -99,7 +99,7 @@ test('a Manager renames the Agent with the bar: the Engine profile keeps its id,
 });
 
 test('a Conversation with a reply made before the rename shows the new name on its sender line, in its message box and in All conversations',async({page})=>{
- await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${chat}`);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${chat}`);
  const turn=page.locator('.turn--agent').first();
  await expect(turn.locator('.sender bdi')).toHaveText('Docs Desk',{timeout:20000});
  await expect(turn.locator('.sender')).not.toContainText('FAQ Tuesday');

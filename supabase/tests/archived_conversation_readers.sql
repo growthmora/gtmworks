@@ -67,6 +67,7 @@ insert into decisions
   'public.conversation_deletable(uuid,uuid)','public.delete_conversation(uuid,uuid,text,text)']) fn
  union all select 'public.drop_unsent_conversation(uuid,uuid)','exempt','lets go the one row its caller''s refused first send wrote (#3028, was #2925), never an archived one; it lists none'
  union all select 'public.record_main_agent_removal(uuid,text,uuid,uuid,text,double precision)','exempt','removes every Conversation with the Agent the main Agent removed for an Administrator (#1136), archived or not, once the Engine deleted its profile and sessions, as remove_agent_for_good does; it lists none';
+union all select 'public.rename_agent(uuid,uuid,text,uuid)','exempt','renames the Agent on every Conversation it is linked to (#4165), archived or not, and lists none';
 
 select set_eq($$select fn::text from conversation_table_readers$$,$$select coalesce(to_regprocedure(fn)::text,fn) from decisions$$,
  'every function that reads the Conversations table as its owner is decided, and the table names no other');

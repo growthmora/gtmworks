@@ -3,6 +3,7 @@ promise: A Manager renames an Agent on its page in Settings and saves with the b
 promise: An empty, secret-like or taken name is refused on the bar with its message, a name over 64 characters by the server, and a refused name beside a good About saves neither.
 promise: A Contributor and a Viewer read Name as a row, and the server refuses their rename; so does a Manager for an Agent still on the Company's shared profile.
 promise: A name saved beside an About the Engine refuses is drawn at once, and the bar says the rest was not saved.
+promise: A Conversation with a reply made before the rename shows the new name on its sender line, in its message box and in All conversations (#4165).
 promise: (#1569)
 runtime: —
 also guarded by: agent-name.test.mjs (the service)
@@ -19,3 +20,4 @@ decision: new
 | `agent-rename.spec.ts` "a Manager reads Name as a row for an Agent still on the Company's shared profile, whose rename the server refuses" | stays | The field follows the Agent's own profile, as About does (#1569, Claude review round 2): once About's read says the profile is the Company's shared one, a Manager reads Name as a row with no field, and a rename sent all the same is refused, gtmworks's name unchanged. |
 | `agent-rename.spec.ts` "a name saved beside an About the Engine refuses is drawn at once, and the bar says the rest was not saved" | stays | A partial save (#1569, CodeRabbit on #2024): Name and About saved together while the Engine refuses the About write; the name is written in the Engine and gtmworks, the page's heading and the sidebar draw it at once, and the bar stays with About and its own line saying the name was saved and the rest was not. |
 | `agent-rename.spec.ts` "after a move inside Settings, a saved name is drawn in the sidebar at once, beside the line for what was not saved" | stays | A partial save after a move inside Settings opened at their own address (#3139): only the page is read again there, so the sidebar draws the saved name from this tab's renames (`app/agent-renames.ts`) and the bar's line, kept with the draft, stays while the page under it is drawn again. |
+| `agent-rename.spec.ts` "a Conversation with a reply made before the rename shows the new name on its sender line, in its message box and in All conversations" | stays | After a rename, a Conversation made before it reads its Agent's new name in its reply sender line, message box and head, and All conversations names it and offers it in the Agent filter (#4165). |
