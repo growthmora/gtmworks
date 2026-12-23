@@ -40,13 +40,24 @@ export function AgentMadeToast({company,slug,agent}:{company:string,slug:string,
 // The server cannot know the reader's time zone, so it and the first browser render use UTC, hidden (globals.css); once
 // hydrated the reader's own zone picks today or the day.
 export const useZone=()=>useSyncExternalStore(noChange,()=>undefined,()=>'UTC' as string|undefined);
+// The reader's day, which goes on while a page is left open: looked at each minute and when the page is come back to, so a
+// time read yesterday never stands as today's. A part is drawn again only when the day it gave has changed.
+const dayWatchers=new Set<()=>void>(); let dayTimer:ReturnType<typeof setInterval>|undefined;
+const lookAtDay=()=>{ if(document.visibilityState==='visible') dayWatchers.forEach(watcher=>watcher()); };
+const watchDay=(watcher:()=>void)=>{
+ if(!dayWatchers.size) { dayTimer=setInterval(lookAtDay,60000); document.addEventListener('visibilitychange',lookAtDay); window.addEventListener('focus',lookAtDay); }
+ dayWatchers.add(watcher);
+ return ()=>{ dayWatchers.delete(watcher);
+  if(!dayWatchers.size) { clearInterval(dayTimer); document.removeEventListener('visibilitychange',lookAtDay); window.removeEventListener('focus',lookAtDay); } };
+};
+export const useToday=(zone:string|undefined)=>{ const today=()=>dayOf(new Date().toISOString(),zone); return useSyncExternalStore(watchDay,today,today); };
 // A time in the reader's own zone, the one way every screen draws it (#719): in UTC and hidden on the server and the first
 // browser render (globals.css), then in the reader's zone once the page hydrates, so it hydrates without a text mismatch
 // outside UTC (#520, #586). On another day than today's, `orDay` gives the day in the time's place, as a card says when it was
 // answered, and `withDay` the day before it, as a message in a chat that goes on for days says when it was sent (#4081).
 export function ReaderTime({at,className,orDay=false,withDay=false,clock}:{at:string,className?:string,orDay?:boolean,withDay?:boolean,clock?:string}) {
- const zone=useZone();
- const past=(orDay||withDay)&&dayOf(new Date().toISOString(),zone)!==dayOf(at,zone);
+ const zone=useZone(); const today=useToday(zone);
+ const past=(orDay||withDay)&&today!==dayOf(at,zone);
  const text=past?withDay?`${madeDay(at,zone)}, ${clock??clockOf(at,zone)}`:madeDay(at,zone):clock??clockOf(at,zone);
  return <time className={className} dateTime={at} data-utc={zone}>{text}</time>;
 }
@@ -66,14 +77,14 @@ export function madeDay(at:string,zone:string|undefined) {
 // yesterday with the time, else the day. Drawn in the reader's own zone once mounted, in UTC on the server.
 export function useSaidWhen(at:string) {
  const {t}=useI18n(); const zone=useZone();
- const day=dayOf(at,zone); const today=dayOf(new Date().toISOString(),zone);
+ const day=dayOf(at,zone); const today=useToday(zone);
  const yesterday=new Date(new Date(`${today}T00:00:00Z`).getTime()-86400000).toISOString().slice(0,10);
  const time=clockOf(at,zone);
  return {zone,when:day===today?`${t('logToday')} · ${time}`:day===yesterday?`${t('logYesterday')} · ${time}`:madeDay(at,zone)};
 }
 export function MadeLine({made,where}:{made:Made,where:'panel'|'sov'|'empty'}) {
  const {t}=useI18n(); const zone=useZone();
- const today=dayOf(new Date().toISOString(),zone)===dayOf(made.at,zone);
+ const today=useToday(zone)===dayOf(made.at,zone);
  const when=today?clockOf(made.at,zone):madeDay(made.at,zone);
  const text=made.mine?t(today?'agentMadeTodayMine':'agentMadeOnMine',when):t(today?'agentMadeToday':'agentMadeOn',when,made.by||t('member'));
  return <p className={`born born--${where}`} data-utc={zone}><ShellIcon name="spark"/><span>{text}</span></p>;
