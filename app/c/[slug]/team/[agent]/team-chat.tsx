@@ -3,7 +3,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
-import { HeadPill } from '@/app/agent-details';
+import { AgentDetails, HeadPill, useDetailsPanel, type DetailsAgent } from '@/app/agent-details';
+import type { AgentDetailsView } from '@/app/agent-details-server';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import { useTeamLive } from './team-live';
 import { repliesIn, withoutTurnReply } from './team-turn-reply';
@@ -61,9 +62,11 @@ const withoutLive=(record:ConversationRecord,asking:readonly Asking[]):Conversat
  return record.messages.some(drawnLive)?{...record,messages:record.messages.filter(message=>!drawnLive(message))}:record;
 };
 
-export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst}:{slug:string,company:string,agent:{id:string,name:string},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number}) {
+export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst,details=null,detailsOpen=true}:{slug:string,company:string,agent:{id:string,name:string,connection_id?:string,main?:boolean,made?:DetailsAgent['made']},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number,details?:Promise<AgentDetailsView>|AgentDetailsView|null,detailsOpen?:boolean}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
+ const panel=useDetailsPanel(detailsOpen);
  const renamed=useAgentRenames(); const agentName=shownName(renamed,agent.id,agent.name);
+ const detailsAgent=useMemo<DetailsAgent>(()=>({id:agent.id,connection_id:agent.connection_id??'',name:agentName,main:agent.main===true,made:agent.made??null}),[agent.id,agent.connection_id,agent.main,agent.made,agentName]);
  const lost=useAgentLost(agent.id);
  const [record,setRecord]=useState(first);
  const [sent,setSent]=useState<ConversationMessage[]>([]);
@@ -312,7 +315,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  if(lost) return <div className="convo team-chat"><AgentNoAccess name={agentName}/></div>;
  return <div className="convo team-chat">
   <div className="chat">
-   <HeadPill agent={agentName} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>} title={t('teamChatWith',agentName)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agentName} shown={t('teamChatPrivate')}/>}/>
+   <HeadPill panel={details?panel:undefined} agent={agentName} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>} title={t('teamChatWith',agentName)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agentName} shown={t('teamChatPrivate')}/>}/>
    <div className="team-body">
     <div className="transcript" ref={transcript}>
      <div className="transcript__col">
@@ -337,5 +340,6 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
     </div>
    </div>
   </div>
+  {details&&<AgentDetails key={agent.id} panel={panel} agent={detailsAgent} details={details} slug={slug} suggest={writer?text=>box.current?.fill(text):undefined}/>}
  </div>;
 }

@@ -392,7 +392,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   await page.getByLabel('Message',{exact:true}).fill(`${text}${held}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
-  const pill=page.locator('#btn-details');
+  const pill=page.locator('.chat .head-pill');
   await expect(pill.locator('.face')).toHaveAttribute('data-state','thinking');
   await pill.hover();
   await expect.poll(()=>pill.locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('matrix(1, 0, 0, 1, 0, -1)');
@@ -431,7 +431,7 @@ test('With reduced motion an Agent at work still shows its state and its end, an
   expect(await tile.locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('none');
   await page.getByLabel('Message',{exact:true}).fill(`Still ${Date.now()}${held}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  const pill=page.locator('#btn-details');
+  const pill=page.locator('.chat .head-pill');
   await expect(pill.locator('.face')).toHaveAttribute('data-state','thinking');
   if(await pill.getAttribute('aria-expanded')!=='true') await pill.click();
   const face=page.locator('#details .fw--lg .face');

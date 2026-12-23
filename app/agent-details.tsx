@@ -15,6 +15,7 @@ import { useChatKnows } from '@/lib/live-runs';
 import { useAgentState } from '@/app/sidebar-live';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import type { AgentDetailsView } from '@/app/agent-details-server';
+import { panelCookies } from '@/lib/panel-cookies';
 import { DetailsChat, onShowRoutines } from '@/app/details-routines';
 import { DetailsFace } from '@/app/agent-look-window';
 
@@ -23,16 +24,32 @@ export type DetailsAgent={id:string,connection_id:string,name:string,main:boolea
 // overlayDetails, @media (max-width: 1023px) .details).
 const overlayQuery='(max-width: 1023px)';
 const subscribe=(notify:()=>void)=>{const media=window.matchMedia(overlayQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
-export type DetailsPanel={overlay:boolean,expanded:boolean,toggle:()=>void,open:()=>void,close:()=>void};
+export type DetailsPanel={overlay:boolean,expanded:boolean,toggle:(opener?:HTMLElement|null)=>void,open:(opener?:HTMLElement|null)=>void,close:()=>void,returnFocus:()=>void};
 
-// Beside the chat the panel starts open and the title pill hides or shows it; over the chat it starts closed and the
-// pill opens it (design-reference: state.detailsOpen, toggle-details).
-export function useDetailsPanel():DetailsPanel {
+// Beside the chat the panel starts as the person left it (`keptOpen`, from the server's cookie) and the title pill or
+// its own button hides or shows it; over the chat it starts closed and they open it (design-reference: state.detailsOpen,
+// toggle-details). Opening it over the chat leaves the kept choice alone.
+export function useDetailsPanel(keptOpen=true):DetailsPanel {
  const overlay=useSyncExternalStore(subscribe,()=>window.matchMedia(overlayQuery).matches,()=>false);
- const [beside,setBeside]=useState(true); const [over,setOver]=useState(false);
- const close=useCallback(()=>(overlay?setOver:setBeside)(false),[overlay]);
- const open=useCallback(()=>(overlay?setOver:setBeside)(true),[overlay]);
- return {overlay,expanded:overlay?over:beside,toggle:()=>(overlay?setOver:setBeside)(value=>!value),open,close};
+ const [beside,setBeside]=useState(keptOpen); const [over,setOver]=useState(false);
+ const opener=useRef<HTMLElement|null>(null);
+ const set=useCallback((next:boolean,from?:HTMLElement|null)=>{
+  if(next) opener.current=from??null;
+  if(overlay) setOver(next);
+  else {
+   setBeside(next);
+   document.cookie=`${panelCookies.details}=${next?1:0}; path=/; max-age=31536000; samesite=lax`;
+  }
+ },[overlay]);
+ const expanded=overlay?over:beside;
+ const toggle=useCallback((from?:HTMLElement|null)=>set(!expanded,from),[set,expanded]);
+ const open=useCallback((from?:HTMLElement|null)=>set(true,from),[set]);
+ const close=useCallback(()=>set(false),[set]);
+ const returnFocus=useCallback(()=>{
+  const target=opener.current;
+  if(target?.isConnected) target.focus(); else document.getElementById('btn-details')?.focus();
+ },[]);
+ return {overlay,expanded,toggle,open,close,returnFocus};
 }
 
 // The chat's head (design-reference-layout, #3706): one row of the page's head height, the way back first (`back`), then
@@ -45,7 +62,8 @@ export function HeadPill({panel,agent,details,face,title,titleDir,corner,before,
  const {t}=useI18n();
  const inside=<>{face}{before}<span className="head-pill__title" dir={titleDir}>{title}</span></>;
  const label=details??(agent?t('chatDetailsOf',agent):undefined);
- return <div className="chat__top">{back}<h1 className="chat__h">{panel&&label?<button type="button" className="head-pill" id="btn-details" aria-controls="details" aria-expanded={panel.expanded} aria-label={`${title} · ${label}`} onClick={panel.toggle}>{inside}</button>:<span className="head-pill">{inside}</span>}</h1>{sub&&<span className="chat__sub">{sub}</span>}{beside}{corner&&<div className="chat__end">{corner}</div>}</div>;
+ const toggle=panel&&label?<button type="button" className="circle-btn dp-toggle" id="btn-details" aria-controls="details" aria-expanded={panel.expanded} aria-label={t(panel.expanded?'chatDetailsHide':'chatDetailsShow')} title={t(panel.expanded?'chatDetailsHide':'chatDetailsShow')} onClick={event=>panel.toggle(event.currentTarget)}><ShellIcon name="panel" className="dp-toggle__icon"/></button>:null;
+ return <div className="chat__top">{back}<h1 className="chat__h">{panel&&label?<button type="button" className="head-pill" aria-controls="details" aria-expanded={panel.expanded} aria-label={`${title} · ${label}`} onClick={event=>panel.toggle(event.currentTarget)}>{inside}</button>:<span className="head-pill">{inside}</span>}</h1>{sub&&<span className="chat__sub">{sub}</span>}{beside}{(corner||toggle)&&<div className="chat__end">{corner}{toggle}</div>}</div>;
 }
 
 // The head's way back (design-reference-layout: the chevron before the title): a link to the page this one sits under.
@@ -62,8 +80,8 @@ const open=tabs;
 function DetailsShell({panel,label,start,children}:{panel:DetailsPanel,label:string,start:ReactNode,children:ReactNode}) {
  const {t}=useI18n(); const close=useRef<HTMLButtonElement>(null);
  const covering=panel.overlay&&panel.expanded;
- const {close:hide}=panel;
- const done=useCallback(()=>{hide();document.getElementById('btn-details')?.focus();},[hide]);
+ const {close:hide,returnFocus}=panel;
+ const done=useCallback(()=>{hide();returnFocus();},[hide,returnFocus]);
  // "N" (app/new-chat-key) closes the details over the chat, as the reference's setView does, so the composer it focuses is
  // not left behind them.
  useEffect(()=>covering?onComposerFocus(hide):undefined,[covering,hide]);
@@ -97,7 +115,7 @@ type Details=AgentDetailsView|Promise<AgentDetailsView>;
 export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,suggest?:(sentence:string)=>void}) {
  const {t}=useI18n(); const about=useAgentAbout(agent.id);
  const [tab,setTab]=useState<Tab>(()=>pickTab(first??(details as AgentDetailsView).tab) as Tab);
- const {overlay,expanded,open:show,close:hide}=panel;
+ const {overlay,open:show,close:hide}=panel;
  // "See it in details" under a reply in which the Agent made a Routine (#205): the panel opens on Activity, where the
  // Routines section takes the ask.
  useEffect(()=>onShowRoutines(()=>{ show(); setTab('activity'); }),[show]);
