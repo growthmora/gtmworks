@@ -1,5 +1,5 @@
 {
  "issue": 4483,
  "date": "2026-12-23",
- "en": { "title": "An Administrator's Plan board is drawn once when it opens", "body": "A Plan board an Administrator opens no longer draws every card a second time a moment later, so a card pressed as soon as the board is shown is the one that opens." }
+ "en": { "title": "An Administrator's Plan board is drawn once when it opens", "body": "A Plan board an Administrator opens no longer draws every Plan card a second time a moment later, so a Plan card pressed as soon as the board is shown is the one that opens." }
 }

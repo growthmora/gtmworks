@@ -6,7 +6,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 
 // #4483: a Plan board that says it has settled is not drawn again by the person's own AI acts. A board whose read says
 // the person has acts they have not decided (`you.acts`) stays busy until those are drawn, through a read of them that
-// fails. The board's page in node (plan-board-page.mjs), as an Administrator with an act opens it, its clock the test's.
+// fails and one an act asked meanwhile makes stale. The board's page in node (plan-board-page.mjs), as an Administrator with an act opens it, its clock the test's.
 
 const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'owner', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'admin', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }), { clock: true });
@@ -34,7 +34,16 @@ test('a board whose read says the person has acts is busy until they are drawn, 
   page.advance(2000);
   await drawn();
   assert.deepEqual([busy(), acts().length], ['true', 1], 'the read tried again holds it');
-  acts()[0].answer({ acts: [{ ...act, state: 'working', suggestion: null }], administrator: true });
+
+  // An act asked while that read is out: the read is dropped, and the one sent in its place still holds the board.
+  const [popover, asked] = [(await page.module('acts')).drawPopoverAct(card, 'checklist', () => {}), { id: 'a2', act: 'checklist', card: 'k1', list: null, state: 'waiting', suggestion: null }];
+  popover.querySelector('button').click();
+  page.open('POST', 'cards/k1/acts')[0].answer(asked, 201);
+  await drawn();
+  acts()[0].answer({ acts: [act], administrator: true });
+  await drawn();
+  assert.deepEqual([busy(), acts().length, shown()], ['true', 1, 0], 'busy until the acts it had are drawn');
+  acts()[0].answer({ acts: [{ ...act, state: 'working', suggestion: null }, asked], administrator: true });
   await drawn();
   assert.deepEqual([busy(), shown()], ['false', 1], 'settled once the act is drawn');
 
