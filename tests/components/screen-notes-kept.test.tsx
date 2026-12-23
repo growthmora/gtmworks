@@ -160,3 +160,52 @@ test('the list drawn again keeps what is being written in its boxes, and an answ
  await expect.poll(() => area('answer').value).toBe('');
  expect(posts.map(post => post.body.answer)).toEqual(['The second one']);
 });
+
+test('the page is held back only while there are words to lose', async () => {
+ layer.unmount();
+ const held = new Set<unknown>(), { addEventListener: add, removeEventListener: remove } = window;
+ vi.spyOn(window, 'addEventListener').mockImplementation((...asked: Parameters<typeof add>) => {
+  if (asked[0] === 'beforeunload') { held.add(asked[1]); (asked[2] as AddEventListenerOptions | undefined)?.signal?.addEventListener('abort', () => held.delete(asked[1])); }
+  add.apply(window, asked);
+ });
+ vi.spyOn(window, 'removeEventListener').mockImplementation((...asked: Parameters<typeof remove>) => { if (asked[0] === 'beforeunload') held.delete(asked[1]); remove.apply(window, asked); });
+ notes = [{ id: 'a', session: 's', words: 'Old words', state: 'saved' }, { id: 'b', session: 's', words: 'Asked', state: 'needs_answer', question: 'Which?' }, { id: 'd', session: 's', words: 'Done?', state: 'live' }];
+ layer = mountScreenNotes({ slug: 'a', company: 'c', person, admin: false, agent: 'g', version: 'test' });
+ expect(held.size, 'mounted').toBe(0);
+ layer.open();
+ // A new note: its words, taken out again, a recording, and its save.
+ await pick('one');
+ expect(held.size, 'an empty box').toBe(0);
+ type(box()!, 'Cut'); expect(held.size, 'typed').toBe(1);
+ type(box()!, ' '); expect(held.size, 'taken out').toBe(0);
+ microphone(); button('rec').click();
+ await expect.poll(() => button('recstop')).not.toBeNull();
+ expect(held.size, 'recording').toBe(1);
+ await new Promise(resolve => setTimeout(resolve, 300));
+ button('recstop').click();
+ await expect.poll(() => box()?.value).toBe('spoken words');
+ expect(held.size, 'spoken').toBe(1);
+ button('save').click();
+ await expect.poll(box, { timeout: 10000 }).toBeNull();
+ expect(held.size, 'saved').toBe(0);
+ await pick('two', 'Second'); expect(held.size, 'a second note').toBe(1);
+ press('Escape'); expect(held.size, 'cancelled').toBe(0);
+ // The list's boxes: opened, written in, kept, cancelled and sent.
+ button('list').click();
+ const area = (from: string) => document.querySelector<HTMLTextAreaElement>(`[data-note="${from === 'edit' ? 'a' : from === 'answer' ? 'b' : 'd'}"] [data-sn-${from}]`)!;
+ await expect.poll(() => area('answer')).not.toBeNull();
+ document.querySelector<HTMLButtonElement>('[data-sn="edit"][data-id="a"]')!.click(); button('still').click();
+ expect(held.size, 'opened to edit, unchanged').toBe(0);
+ type(area('edit'), 'New words'); expect(held.size, 'edited').toBe(1);
+ button('keep').click();
+ await expect.poll(() => held.size, { message: 'kept' }).toBe(0);
+ type(area('still'), 'It is still cut'); expect(held.size, 'still not fixed').toBe(1);
+ button('unstill').click(); expect(held.size, 'not sent back').toBe(0);
+ type(area('answer'), 'The second one'); expect(held.size, 'answering').toBe(1);
+ button('answer').click();
+ await expect.poll(() => held.size, { message: 'answered' }).toBe(0);
+ // Taken away with words in it, as another Company's page does.
+ type(area('answer'), 'Half'); expect(held.size).toBe(1);
+ layer.unmount();
+ expect(held.size, 'unmounted').toBe(0);
+});
