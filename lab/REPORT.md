@@ -10,8 +10,8 @@ Cost runs as the request ordered it: work lost, then something untrue, then a pe
 |---|---|---|
 | 1 | **A Skill saved to the wrong Agent.** After a refused save, the form's Agent went back to the first in the list without a word, and the corrected Skill was written to that Agent, over a Skill of the same name if it had one. The lead from the log is here too: the six `writeSkill` lines were not crashes but saves that did not go through, for causes the page told all in one vague line and the log did not name. Each cause now has its own words, "may be saved" is said when that is all that is known, and the log line names the Company. Which cause those six were can't be read from the old lines. | Fixed, #4190 |
 | 2 | **A message on its way was lost when the page closed**, its files too: in no chat, in no box, nothing said. | Fixed, #4229 |
-| 3 | **The first message of a new chat was lost** by a press on anything in the sidebar, a reload or a closed tab. It was the only box that kept nothing. | Fix in review, #4319 |
-| 4 | **An Agent's instructions were written over** when a second Administrator, or a second tab, saved from a page opened earlier. The first one's text was gone, with no copy. Its About was the same. | Fix in review, #4315 |
+| 3 | **The first message of a new chat was lost** by a press on anything in the sidebar, a reload or a closed tab. It was the only box that kept nothing. | Fixed, #4319 |
+| 4 | **An Agent's instructions were written over** when a second Administrator, or a second tab, saved from a page opened earlier. The first one's text was gone, with no copy. Its About was the same. | Fixed, #4315 |
 | 5 | **A new webhook replaced a live one** of the same name: the form using it stopped working, and nobody was told. | Fixed, #4244 |
 | 6 | **A command an Agent must never run was dropped** when a second Administrator, or a second tab, saved the list. The same for the sites it never opens. | Fixed, #4314 |
 | 7 | **Stop did nothing before a reply had begun.** The Agent went on to do the whole job, tools included. Archiving a chat and stopping an Agent had the same hole. | Fixed, #4211 |
