@@ -110,7 +110,7 @@ test('make, rename, export, import and delete each reach the Engine on the board
   assert.deepEqual(logged.at(-1),{c:company,act:'board_renamed',slug:'launch',name:'Product launch',old_name:'Launch'});
 
   fake.settings.kanban.on('launch').task({title:'Plan the launch',status:'todo'});
-  const exported=await exportCompanyBoard(db,{company,board:'launch'});
+  const exported=await exportCompanyBoard(db,{company,board:'launch',me});
   assert.equal(exported.state,'exported');
   const archive=new Uint8Array(await new Response(exported.body).arrayBuffer());
   assert.ok(archive.byteLength>0);
@@ -165,5 +165,26 @@ test('a board the Engine never held writes no Activity row, and an act whose row
   assert.equal((await renameCompanyBoard(noLog,{company,board:'rename-me',name:'Later',was:'After'})).state,'failed');
   assert.equal((await renameCompanyBoard(db,{company,board:'rename-me',name:'Later',was:'After'})).state,'renamed');
   assert.deepEqual(logged.at(-1),{c:company,act:'board_renamed',slug:'rename-me',name:'Later',old_name:'After'});
+ } finally { await fake.close(); }
+});
+
+test('a board is exported whole or not at all: a Manager who cannot see one of its Tasks, live or archived, is refused before the Engine writes an archive', async () => {
+ const fake=await engineServing(company);
+ const hidden='ag-'+'a'.repeat(32), manager='20000000-0000-0000-0000-000000000002';
+ const logged=[]; const all=reader(logged);
+ // The Manager's session: the Company's Engine has one more Agent, which their list of Agents does not name.
+ const db={rpc:async(name,args)=>name==='company_engine_target'?{data:[{profile:companyProfile,profiles:[companyProfile,hidden]}],error:null}:all.rpc(name,args),
+  from:table=>{ const read=all.from(table); const answer={data:[{person_id:manager,role:'manager',people:{name:'Mona'}}],error:null}; return table==='members'?{...read,select:()=>read,eq:()=>read,then:(done,failed)=>Promise.resolve(answer).then(done,failed)}:read; }};
+ const exports=()=>kanbanPaths(fake).filter(path=>path.includes('/export')).length;
+ try {
+  for(const slug of ['seen','live','kept']) fake.settings.kanban.makeBoard({slug,name:slug});
+  for(const slug of ['seen','live','kept']) fake.settings.kanban.on(slug).task({title:'Lead\'s own',status:'todo',assignee:companyProfile});
+  fake.settings.kanban.on('live').task({title:'Not for the Manager',status:'todo',assignee:hidden});
+  fake.settings.kanban.on('kept').task({title:'Nor this one',status:'archived',assignee:hidden});
+  for(const slug of ['live','kept']) assert.deepEqual(await exportCompanyBoard(db,{company,board:slug,me:manager}),{state:'unseen'},slug);
+  assert.equal(exports(),0); assert.deepEqual(logged,[]);
+  const seen=await exportCompanyBoard(db,{company,board:'seen',me:manager});
+  assert.equal(seen.state,'exported','a board whose every Task they see is theirs to export');
+  await seen.body.cancel(); await seen.engine.boards.removeArchive(seen.path);
  } finally { await fake.close(); }
 });

@@ -4,7 +4,7 @@ import { cdp, page } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
 import type { ComponentProps } from 'react';
-import { AgentsFigures, AgentsWeek } from '@/app/c/[slug]/numbers/numbers-board';
+import { AgentsFigures, AgentsWeek, WaitingPanel } from '@/app/c/[slug]/numbers/numbers-board';
 import type { UsageRow } from '@/lib/company-app-items';
 import { NoApp, WaitingRow } from '@/app/c/[slug]/numbers/parts';
 import { AppNumbers } from '@/app/c/[slug]/numbers/tiles';
@@ -474,4 +474,19 @@ test('a reader who may not open Usage sees no Agents’ figures, and no usage is
   await expect.poll(() => document.querySelector('.agent-work')).toBeNull();
   expect(usageAsked).toBe(false);
   await expect.poll(() => screen.getByLabelText('Unavailable').elements()).toHaveLength(6);
+});
+
+// #4359
+test('what the server could not read is said, and is neither "nothing waiting" nor a week with nothing in it', async () => {
+ const company = `20000000-0000-0000-0000-${String(++weekCompany).padStart(12, '0')}`;
+ vi.stubGlobal('WebSocket', Socket);
+ vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/every?') ? { cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }] } : { agents: [], partial: false }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+ const panels = (unread: boolean) => <><AgentsWeek company={company} slug="rs-learning" role="owner" logged={[]} logUnread={unread}/><WaitingPanel company={company} slug="rs-learning" writer count={0} listUnread={unread}>{null}</WaitingPanel></>;
+ const screen = await render(panels(true));
+ await expect.element(screen.getByText('What waits for you couldn’t be read. Reload the page to try again.')).toBeVisible();
+ await expect.element(screen.getByText('The agents’ own acts couldn’t be read, so this week may show less than they did. Reload the page to try again.')).toBeVisible();
+ await new Promise(resolve => setTimeout(resolve, 300));
+ expect([screen.getByText('Nothing waiting').elements().length, document.querySelector('.panel--wait .panel__h .num')!.textContent, document.querySelectorAll('.panel .wait-empty').length]).toEqual([0, '', 2]);
+ await screen.rerender(panels(false));
+ await expect.element(screen.getByText(/Nothing waiting/).first()).toBeVisible();
 });
