@@ -85,7 +85,9 @@ export function AgentMemory({company,agent,notes,main,canReset,canEdit,canForget
   } catch { setFailed(true); setPending(false); }
  };
  const openEdit=(note:MemoryNote)=>{ setEditError(null); setDraft(note.text); setEditing(note.id); };
- const closeEdit=(note:MemoryNote)=>{ setEditing(null); setEditError(null); focusAfter.current={edit:note.id}; };
+ // A note refused as changed is read again as its editor closes (#4222), so the next try is on what the Agent holds now; never
+ // while the editor is open, whose words would go with the note they were written over.
+ const closeEdit=(note:MemoryNote)=>{ setEditing(null); setEditError(null); focusAfter.current={edit:note.id}; if(editError==='stale') again(); };
  const save=async(note:MemoryNote)=>{
   if(saving) return;
   // The text is saved as the reference saves it, trimmed; an empty note is refused here, before the Engine, with the
@@ -113,7 +115,7 @@ export function AgentMemory({company,agent,notes,main,canReset,canEdit,canForget
  const removeNote=async(target:ForgetTarget,note:MemoryNote,keepalive=false)=>{
   try {
    const response=await fetch('/api/agent-memory',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({company:target.company,agent:target.agent,note:note.id}),cache:'no-store',keepalive});
-   if(!response.ok) { reveal(note.id); setForgetError(true); return; }
+   if(!response.ok) { reveal(note.id); setForgetError(true); if(response.status===409) again(); return; }
    again();
   } catch { reveal(note.id); setForgetError(true); }
  };
