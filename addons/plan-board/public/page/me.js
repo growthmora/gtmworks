@@ -1,8 +1,9 @@
 import { api, el, locale, say, t } from './shared.js';
 import { sentenceOf } from './activity-words.js';
-import { chip, datesBadge } from './front-parts.js';
+import { chip, datesBadge, dueState } from './front-parts.js';
 import { reading, region } from './settled.js';
 import { readOrder } from './read-order.js';
+import { followClock } from './follow-clock.js';
 
 // A person's own pages (#1395, #2362): their cards and their activity, read from the Add-on's API and drawn here, each
 // showing only what the person may see (store/home.mjs), and Search. Their settings are gtmworks's Settings (#3420).
@@ -151,5 +152,9 @@ function drawMine() {
 // Saved searches are their own chunk: one that fails to load is reported as the page's error, and the rest of the page's
 // one bundled script (#3452), its menus, bell and search among them, is still wired after it.
 if (which === 'search') await import('./saved-searches.js').catch(error => reportError(error));
-else if (which === 'cards') readCards();
+else if (which === 'cards') {
+  readCards();
+  // A due date that goes by while the page is open is shown so (#4191).
+  followClock(() => (read?.cards ?? []).map(dueState).join(), () => { drawCards(); });
+}
 else if (which === 'activity') readMine();
