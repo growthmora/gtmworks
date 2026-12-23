@@ -1,0 +1,79 @@
+"""What an Agent is told of the place it is read in (Omar, 2026-12-23).
+
+The Engine tells every session what its reader's screen can show, by the session's platform (agent/prompt_builder.py
+``PLATFORM_HINTS``). gtmworks's sessions take platforms made for other screens: a private Conversation is ``tui`` and a
+Team chat ``cli``, whose hints say that Markdown does not render, that there is no attachment channel, and that a file is
+delivered by stating its path. None of it is true in gtmworks, and an Agent that believed it sent people paths they cannot
+open. So the managed configuration replaces those hints with ``HINT`` (scripts/engine-managed.yml, ``platform_hints``),
+and this section says what is true, for each kind of session:
+
+- a chat, private or an Agent's Team chat: ``tui`` or ``cli``;
+- a Card's run: ``kanban``, for which the Engine has no words of its own;
+- a Routine's run: ``cron``, whose own hint stays, being true;
+- the Run API's: ``api_server``, whose answers are written in a Plan card's comments;
+- anywhere else (a sub-agent, an outside system's event), nothing.
+
+Each sentence is a promise the pages keep: Markdown is lib/reply-markdown.mjs's, a handed file lib/reply-files.mjs's, a
+fenced page, drawing or diagram lib/reply-embeds.mjs's. Change one with the other. It is paid for on every turn, so it
+stays short.
+"""
+from __future__ import annotations
+
+# "gtmworks-chat" sorts before "gtmworks-rule": the Engine renders sections by id, and this one says where the rest hold.
+SECTION = "gtmworks-chat"
+# What the managed configuration says in place of the Engine's own words on a terminal (tests hold the two together).
+HINT = ("You are in gtmworks, not in a terminal. The section \"Where you are\" says what people see here and how a file "
+        "reaches them.")
+
+HEAD = "## Where you are\n"
+# How a file is handed over, the same words wherever one is read.
+FILES = ("write MEDIA: and its full path alone on a line, one line for each file, as in MEDIA:/work/{profile}/report.pdf. "
+         "It must lie in your own folder, /work/{profile}/, or in the company's shared folder in /work, and be 25 MB at "
+         "most; copy it there first if it lies elsewhere.")
+CHAT = (HEAD + "You are in a chat in gtmworks, read in a web browser on a computer or a phone. Nobody here can open a "
+        "path, so a path is never an answer.\n"
+        "- Markdown is drawn: headings, lists, tables, code and links. A formula or an image linked from the web is not.\n"
+        "- To hand over a file, an image, a video or a sound, " + FILES + " It arrives as an attachment, and an image, a "
+        "video or a sound shows in the chat. Never upload it to another service to share it.\n"
+        "- A fenced code block marked html, svg or mermaid opens as a page, a drawing or a diagram: use one for a chart, "
+        "a report or a prototype. It loads nothing from the internet, so write everything inside it. Name it after the "
+        "mark, as in html title=\"report.html\", and keep the name when you change it.\n"
+        "- To let the person choose, ask with the clarify tool: they get buttons.")
+# A Card's file is its own Agent's, never the shared folder's (lib/company-card.mjs agentFileAt), or one it hands in.
+CARD_RUN = (HEAD + "You are working a Card of the board in gtmworks. People read your summary and comments in its window, in "
+            "a web browser, and cannot open a path. To hand over files, list their full paths in the artifacts of "
+            "kanban_complete, or save each in your own folder, /work/{profile}/, and write MEDIA: and its full path alone on "
+            "a line of the summary, one line for each. 25 MB at most each.")
+ROUTINE = (HEAD + "People read this run's result in gtmworks, in a web browser, and nobody there can open a path. To "
+           "hand over a file, " + FILES)
+COMMENT = (HEAD + "People read your answer in gtmworks, in a web browser, as plain words: Markdown is not drawn, nobody can "
+           "open a path and no file is attached.")
+
+
+PLACES = {"tui": CHAT, "cli": CHAT, "kanban": CARD_RUN, "cron": ROUTINE, "api_server": COMMENT}
+
+
+def text(platform: str, profile: str) -> str:
+    """What a session on this platform is told, or nothing for one no person reads."""
+    return PLACES.get(platform, "").replace("{profile}", profile)
+
+
+# Hermes's own ``message_agent`` lists its bare root profile, the Engine itself, as a teammate called ``@hermes`` (tools/
+# bot_mode_probe.py ``_roster``). It is no Agent of the Company: a message there reached nobody, or came back as a raw
+# provider error (ADR 0082). An Agent may message every other profile, as before.
+MESSAGE_TOOL = "message_agent"
+ENGINE = ("hermes", "default")
+NOBODY = ("There is no Agent behind @{name}: it is the software the Agents run on, and nobody reads a message sent to it, so "
+          "nothing was sent. Ask one of the company's Agents by its handle in your list of teammates, or ask the person in "
+          "this chat. For a technical problem, tell the person in plain words what failed and what they can do next.")
+
+
+def nobody(args) -> str | None:
+    """Why this message is not sent: one of its targets is the Engine itself. None lets it go to Hermes's own checks."""
+    if not isinstance(args, dict) or args.get("cancel"):
+        return None
+    for one in str(args.get("target") or "").split(","):
+        name = one.strip().lstrip("@").lower()
+        if name in ENGINE:
+            return NOBODY.format(name=name)
+    return None
