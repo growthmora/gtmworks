@@ -19,6 +19,10 @@ const encoded=(/** @type {object} */ value)=>Buffer.from(JSON.stringify(value)).
 /** A token as Auth writes one: the claims in Auth's order, with an email of a length of its own before the client's id. */
 const token=(/** @type {string} */ email,/** @type {object} */ rest={})=>`${encoded({alg:'HS256',typ:'JWT'})}.${encoded({iss:'https://app.example.test/auth/v1',sub:'20000000-0000-0000-0000-000000000001',aud:'authenticated',email,role:'authenticated',...rest})}.c2lnbmF0dXJl`;
 const client={client_id:'c2135000-0000-4000-8000-000000000001',scope:'email'};
+/** The same token signed by the install's own ES256 key (#4456): its head is longer and names the key. */
+const signedByKey=(/** @type {string} */ email)=>[encoded({alg:'ES256',kid:'2dfa070d-279e-405a-939f-afd2b9c3b96a',typ:'JWT'}),...token(email,{...client,scope:'openid email offline_access'}).split('.').slice(1)].join('.');
+/** The ID token a client that asks for `openid` is given beside it, as Auth writes one: Auth takes its signature too. */
+const idToken=(/** @type {string} */ email)=>[signedByKey(email).split('.')[0],encoded({iss:'https://app.example.test/auth/v1',sub:'20000000-0000-0000-0000-000000000001',aud:client.client_id,exp:1798043676,iat:1798040076,auth_time:1798040076,email,email_verified:true,phone_number_verified:false,client_id:client.client_id}),'c2lnbmF0dXJl'].join('.');
 const emails=['a@example.com','ab@example.com','abc@example.com'];
 
 let folder='', port=0;
@@ -56,9 +60,12 @@ const reads=[['GET','/auth/v1/user'],['GET','/auth/v1/user/oauth/grants'],['GET'
 test('an assistant\'s token passes the gateway for the reads its connection needs and is refused for every other request to Auth and Storage', { skip }, async () => {
  const starts=new Set(emails.map(email=>Buffer.from(token(email,client).split('.')[1],'base64url').toString().indexOf('"client_id"')%3));
  assert.equal(starts.size,3,'the claim is tried at each of its three places in base64url');
+ assert.equal(new Set(emails.map(email=>Buffer.from(idToken(email).split('.')[1],'base64url').toString().indexOf('"client_id"')%3)).size,3,'in an ID token too');
  for(const email of emails) {
-  for(const [method,path] of acts) assert.equal(await asked(method,path,token(email,client)),403,`${method} ${path} as ${email}'s assistant`);
-  for(const [method,path] of reads) assert.equal(await asked(method,path,token(email,client)),200,`${method} ${path} as ${email}'s assistant`);
+  for(const [kind,bearer] of [['secret-signed',token(email,client)],['key-signed',signedByKey(email)],['ID',idToken(email)]]) {
+   for(const [method,path] of acts) assert.equal(await asked(method,path,bearer),403,`${method} ${path} with ${email}'s assistant's ${kind} token`);
+   for(const [method,path] of reads) assert.equal(await asked(method,path,bearer),200,`${method} ${path} with ${email}'s assistant's ${kind} token`);
+  }
  }
 });
 

@@ -266,7 +266,12 @@ follow the [official Supabase self-hosted stack](https://github.com/supabase/sup
 Secrets are generated on this machine in **`.env.install`**, with owner-only
 permissions (600), ignored by Git and excluded from image builds. Never commit,
 delete or regenerate this file for an existing database; each Engine's key is kept
-apart, in that Engine's own `.engines/<name>/.env` (600). `.env.install.example`
+apart, in that Engine's own `.engines/<name>/.env` (600). An install made before
+Supabase Auth had a signing key of its own gains one there at its next update
+(`SUPABASE_JWT_SIGNING_KEYS`, #4456), and nobody is signed out by it. A release
+from before it, gone back to, refuses a sign-in made since for up to an hour, so a
+person may have to sign in again.
+`.env.install.example`
 documents the keys but deliberately cannot start the app. Public HTTP is rejected;
 HTTP is allowed only for this install's loopback origin. For a public deployment,
 put HTTPS in front and set `APP_ORIGIN` and `SUPABASE_PUBLIC_URL` to that origin.
