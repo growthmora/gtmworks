@@ -68,7 +68,9 @@ test('a long list reads the gauges on the screen, one at a time, and the models 
  const screen = await render(<div className="gw"><div className="ag-panel" style={{ blockSize: 300, overflowY: 'auto' }}><AgentConversations company="co-1" agent="ag-long" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
  await expect.poll(() => asked).toEqual(['long-0']);
  // Every read on the screen is let go in turn; the rows past it are never asked for.
- for (let turn = 0; turn < 12; turn++) { waiting.shift()?.(); await new Promise(resolve => setTimeout(resolve, 20)); }
+ const box = screen.container.querySelector('.ag-panel')!.getBoundingClientRect();
+ const unread = () => [...screen.container.querySelectorAll('[data-conversation]')].filter(row => { const at = row.getBoundingClientRect(); return at.top < box.bottom && at.bottom > box.top && !row.querySelector('button'); }).length;
+ await expect.poll(() => { waiting.shift()?.(); return unread(); }).toBe(0);
  expect(most, 'one at a time').toBe(1);
  expect(asked.length).toBeGreaterThan(1);
  expect(asked.length, 'only what is on the screen').toBeLessThan(12);
