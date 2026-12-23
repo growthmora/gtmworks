@@ -11,5 +11,6 @@ export function setPageBeingOpened(path: string | null) {
   opening = path;
   listeners.forEach(listener => listener());
 }
-const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
-export const usePageBeingOpened = () => useSyncExternalStore(subscribe, pageBeingOpened, () => null);
+/** Told as a page starts to open and as it has landed or was given up; answers how to stop. */
+export const onPageOpening = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+export const usePageBeingOpened = () => useSyncExternalStore(onPageOpening, pageBeingOpened, () => null);

@@ -1,0 +1,8 @@
+{
+ "issue": 4417,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Chats open sooner on a slower computer",
+  "body": "The Agents' faces hold still for the moment a page you pressed is opening, so it opens sooner, and go on as it lands."
+ }
+}
