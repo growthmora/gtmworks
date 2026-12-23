@@ -5,20 +5,26 @@ import { laneHermes } from './lane-hermes';
 import { settled } from './settled';
 
 // #697 (spec #694): the faces' cost, measured as the spec says, with the machine to itself (project `alone`): sixteen
-// Agents in the sidebar, each a 56px face moving, two of them working, on a CPU slowed four times, for ten seconds, the
-// pointer resting near them (a working Agent's Conversation has a Turn the server holds open on the Engine's socket,
-// #1511). The page keeps 50 frames a second or more, and the faces add no long task: the same ten seconds with the faces
-// taken off the page have as many long tasks or more.
+// Agents in the sidebar, each a 56px face moving, two of them working, on a CPU slowed four times, the pointer resting
+// near them (a working Agent's Conversation has a Turn the server holds open on the Engine's socket, #1511). The page
+// keeps 50 frames a second or more, and the faces add no long task: windows with the faces and windows with every face
+// taken off the page are measured in turn, and the faces fail when most pairs of windows have more long tasks with them.
+// One pair does not tell (#4247): a machine that runs slow for a moment, or whose CPUs the test's own stack takes,
+// stretches an ordinary frame of 10 to 20 ms past the 50 ms of a long task, and a page without faces has hardly a frame's
+// work to stretch. A cost of the faces' own comes back in every pair.
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
-const seconds=10;
+// The seconds of one window: the faces are measured for 25 seconds or more.
+const seconds=5;
+// The pairs are measured until this many of them agree: most of nine.
+const most=5;
 let fake:Awaited<ReturnType<typeof laneHermes>>|undefined;
 // The live sessions the fake Engine holds on its socket.
 const liveChats=()=>[...fake!.settings.chat.live.values()] as {live:string,running:boolean}[];
 test.afterAll(async()=>{ if(fake) for(const chat of liveChats()) fake.settings.chat.release(chat.live); await fake?.close(); });
 
 test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CPU slowed four times, and add no long task',async({page},testInfo)=>{
- test.setTimeout(120000);
+ test.setTimeout(240000);
  // A retry starts from the seed again: the sixteen Agents of the attempt before would double the sidebar (a repeat
  // starts from it by itself, tests/fresh-seed.ts).
  if(testInfo.retry>0) freshSeed(testInfo,true);
@@ -79,7 +85,7 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  await settled(page.locator('#sb-recent'),'the sidebar\'s recent chats');
  await Promise.all(projectsReads);
  await page.evaluate(()=>new Promise(idle=>requestIdleCallback(()=>idle(0))));
- // Frames drawn and long tasks over the ten seconds.
+ // Frames drawn and long tasks over one window.
  // Each window starts from a heap just collected: a major collection is a long task, and the first window would
  // otherwise pay for what opening the page left behind, so the faces would be charged for it (#710's chat-open run).
  const measure=async()=>{
@@ -91,20 +97,37 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
    let frames=0; const start=performance.now();
    await new Promise<void>(done=>{ const frame=(now:number)=>{ frames++; if(now-start<seconds*1000) requestAnimationFrame(frame); else done(); }; requestAnimationFrame(frame); });
    observer.disconnect();
-   return {fps:Math.round(frames/((performance.now()-start)/1000)*10)/10,longTasks:long.length,longest:Math.max(0,...long)};
+   return {frames,ms:performance.now()-start,longTasks:long.length,longest:Math.max(0,...long)};
   },seconds);
   return result;
  };
- const moving=await measure();
- // The same ten seconds with no face on the page: what the page costs without them.
- await page.addStyleTag({content:'.sidebar .agent-tile .fw { display: none !important; }'});
- const without=await measure();
+ // Each window opens on a page at rest: the faces it measures are all drawn, or all gone, and what that change cost is done.
+ // Every face of the page goes, Home's own too: one face left would keep the life they share (components/face-life.ts)
+ // running, and its cost would be in both windows.
+ const facesOff=await page.addStyleTag({content:'.gw .fw { display: none !important; }'});
+ const windowOf=async(shown:boolean)=>{
+  await facesOff.evaluate((style,disabled)=>{ (style as HTMLStyleElement).disabled=disabled; },shown);
+  if(shown) await expect.poll(()=>page.locator('.sidebar .agent-tile .face.is-vis').count()).toBe(16);
+  else await expect(page.locator('.face.is-vis')).toHaveCount(0);
+  await page.evaluate(()=>new Promise(idle=>requestIdleCallback(()=>idle(0))));
+  return measure();
+ };
+ // The windows alternate, and each pair starts with the kind the pair before it ended with, so neither kind is always first.
+ type Measured=Awaited<ReturnType<typeof measure>>;
+ const pairs:{moving:Measured,without:Measured}[]=[];
+ const added=()=>pairs.filter(pair=>pair.moving.longTasks>pair.without.longTasks).length;
+ while(added()<most&&pairs.length-added()<most) {
+  if(pairs.length%2===0) { const moving=await windowOf(true); pairs.push({moving,without:await windowOf(false)}); }
+  else { const without=await windowOf(false); pairs.push({moving:await windowOf(true),without}); }
+ }
  await session.send('Emulation.setCPUThrottlingRate',{rate:1});
- const numbers=`faces moving: ${moving.fps} fps, ${moving.longTasks} long tasks (longest ${moving.longest}ms); no faces: ${without.fps} fps, ${without.longTasks} long tasks (longest ${without.longest}ms)`;
+ const fps=(windows:Measured[])=>Math.round(windows.reduce((sum,one)=>sum+one.frames,0)/windows.reduce((sum,one)=>sum+one.ms,0)*10000)/10;
+ const said=(one:Measured)=>`${fps([one])} fps, ${one.longTasks} long tasks (longest ${one.longest}ms)`;
+ const numbers=pairs.map(({moving,without},index)=>`pair ${index+1}: faces moving: ${said(moving)}; no faces: ${said(without)}`).join('\n');
  testInfo.annotations.push({type:'frames',description:numbers});
- console.log(`Face frames (CPU slowed 4x, ${seconds}s): ${numbers}`);
- expect(moving.fps,numbers).toBeGreaterThanOrEqual(50);
- expect(moving.longTasks,numbers).toBeLessThanOrEqual(without.longTasks);
+ console.log(`Face frames (CPU slowed 4x, ${seconds}s a window):\n${numbers}`);
+ expect(fps(pairs.map(pair=>pair.moving)),`frames a second over every window with the faces\n${numbers}`).toBeGreaterThanOrEqual(50);
+ expect(added(),`pairs where the faces added a long task\n${numbers}`).toBeLessThan(most);
  expect(projectsReads,'one read of the projects for the page, whatever its polls tell').toHaveLength(1);
  // The next file starts from the seed again (tests/fresh-seed.ts), so nothing is taken away here.
 });

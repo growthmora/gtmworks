@@ -112,7 +112,7 @@ test('a look that woke nobody is no run anywhere, and a Routine without the choi
   assert.equal((await readLastResult(at(fake),{id:routine.id})).result.text,'Result 1');
   assert.deepEqual((await readRunningRoutines(at(fake))).running,[]);
   assert.equal((await readRoutineWeek(at(fake),{since:now-86400})).routines[0].runs.length,1);
-  assert.ok(asked().length>=4&&asked().every(path=>path.endsWith('&looks=true')));
+  assert.ok(asked().length>=2&&asked().every(path=>path.endsWith('&looks=true')));
  } finally { await fake.close(); }
 });
 

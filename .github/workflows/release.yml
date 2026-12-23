@@ -224,7 +224,7 @@ jobs:
           outputs: type=image,name=${{ env.IMAGE }}-plan-board,push-by-digest=true,name-canonical=true,push=true
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha,scope=release-plan-board-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=release-plan-board-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,ignore-error=true,scope=release-plan-board-${{ matrix.arch }}
       - name: record the pushed digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -458,7 +458,7 @@ jobs:
           # commit's short SHA.
           build-args: PLAN_BOARD_BUILD=${{ needs.plan-board-main.outputs.mark }}
           cache-from: type=gha,scope=release-plan-board-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=release-plan-board-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,ignore-error=true,scope=release-plan-board-${{ matrix.arch }}
       - name: record the pushed digest
         env:
           DIGEST: ${{ steps.plan-board-build.outputs.digest }}
@@ -675,7 +675,7 @@ jobs:
           outputs: type=image,name=${{ env.IMAGE }}-sandbox,push-by-digest=true,name-canonical=true,push=true
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha,scope=release-sandbox-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=release-sandbox-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,ignore-error=true,scope=release-sandbox-${{ matrix.arch }}
       - name: record the pushed digest
         env:
           DIGEST: ${{ steps.sandbox.outputs.digest }}
@@ -836,7 +836,7 @@ jobs:
             GTMWORKS_PLAN_BOARD_IMAGE=${{ needs.plan-board-pin.outputs.image }}
             GTMWORKS_PLUGIN_REVISIONS=${{ needs.plugin-proven.outputs.revisions }}
           cache-from: type=gha,scope=release-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=release-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,ignore-error=true,scope=release-${{ matrix.arch }}
       - name: record the pushed digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}

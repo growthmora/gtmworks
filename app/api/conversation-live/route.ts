@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { agentEngine, companyEngine, followSubagents, turnEnded, turnMessages, turnRows, withShelf } from '@/lib/engine/handle.mjs';
+import { agentEngine, companyEngine, followSubagents, turnEnded, turnMessages, withShelf } from '@/lib/engine/handle.mjs';
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
@@ -107,10 +107,11 @@ export async function GET(request:NextRequest) {
 function sessionHooks(db:Database,{company,conversation,person,engine,session}:{company:string,conversation:string,person:string,engine:Engine,session:string|null}) {
  // The writer of a Turn's message names the Administrator the main Agent's acts are logged under (#3903); an old
  // Conversation's message, with no writer row, is its owner's.
- const writerOf=(row?:number)=>conversationWriterAt(db,{company,conversation,row,fallback:person});
+ const writerOf=(message?:{row:number,uid?:string})=>conversationWriterAt(db,{company,conversation,...message,fallback:person});
  const adopted=async(row?:number):Promise<LiveMade|null>=>{
   if(!session) return null;
-  const owner=await writerOf(row??turnRows(conversation).at(-1));
+  const messages=turnMessages(conversation);
+  const owner=await writerOf(row===undefined?messages.at(-1):messages.find(message=>message.row===row)??{row});
   const [made,acts]=await Promise.all([
    adoptMadeAgents(service(),{company,owner,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; }),
    adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return {written:0,cursor:0,removed:[],added:[] as string[],unread:null}; }),
@@ -122,7 +123,7 @@ function sessionHooks(db:Database,{company,conversation,person,engine,session}:{
  // `turns`: the messages of the Turns to read (#1473), each read from its own message on.
  const signIns=async(turns:ReturnType<typeof turnMessages>):Promise<void>=>{
   if(!session) return;
-  const writer=turns.length?await writerOf(turns.at(-1)!.row):person;
+  const writer=turns.length?await writerOf(turns.at(-1)!):person;
   await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person:writer,on:engine,turns}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
  };
  return {adopted,signIns};
@@ -197,7 +198,7 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
     if('steps' in value&&hooks) {
      const done=value.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;
      const signs=value.steps.filter(step=>step.tool===connectionsTool&&step.state==='done').length;
-     if(done>doneCalls) { doneCalls=done; const made=main?await hooks.adopted(turnRows(conversation).at(-1)):null; if(made) controller.enqueue(line(made)); }
+     if(done>doneCalls) { doneCalls=done; const made=main?await hooks.adopted():null; if(made) controller.enqueue(line(made)); }
      if(signs>doneSignIns) { doneSignIns=signs; await hooks.signIns(turnMessages(conversation)); }
     }
     controller.enqueue(line(await named(db,company,profile,value)));

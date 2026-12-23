@@ -70,6 +70,10 @@ export const steps={
  'one message of a session is found again':{routes:['GET /session-message'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const reply=(/** @type {any} */ one)=>one?.content==='the reply'; const row=(await sessions.messages(session)).messages?.find(reply)?.id; return sessions.find(session,reply,{row}); },
   works:said=>said.state==='found'},
+ // With a plugin that lacks it the newest pages are read, as before (#4482).
+ 'the messages a session\'s files are listed from are read':{routes:['GET /session-files'],
+  does:async({on,kept})=>on().sessions.files(await kept.session),
+  works:said=>said.state==='found'&&said.messages.some((/** @type {any} */ one)=>one.content==='the reply')},
  // A message the plugin cannot say this of is known by its row, as before, in no place of its own.
  'the row a message is on now is told':{routes:['GET /session-rows'],
   does:async({on,kept,read})=>{ const session=await kept.session; const row=(await on().sessions.messages(session)).messages?.at(-1)?.id; const told=await read.readRowsNow(kept.connection(agent),session,[row]);
@@ -82,7 +86,7 @@ export const steps={
  'a session is made ready for its next Turn':{routes:['POST /session-marks'],does:async({read,kept,on})=>read.restoreSessionMarks(kept.connection(agent),await kept.session,on),works:said=>said.state==='found'},
  'a stopped Turn is asked to be marked':{routes:['POST /turn-stops'],does:async({read,kept})=>read.markStop(kept.connection(agent),{profile:agent,session:await kept.session}),works:said=>said.state==='unchanged'},
  'usage is read, with its kinds of work and its failed runs':{routes:['GET /usage-sessions','GET /usage-outcomes'],does:async({on,kept})=>{ await kept.session; return on().sessions.usage(7); },works:said=>said.state==='found'&&said.byKind!==null&&said.failedRun===false},
- 'a Routine\'s runs are read':{routes:['GET /routine-runs/{job}'],
+ 'a Routine\'s runs are read':{routes:['GET /routine-runs/{job}','GET /routine-week'],
   does:async({on,kept})=>{ const {id}=await kept.routine; return [await on().routines.runs({id}),await on().routines.lastResult({id}),await on().routines.week({since:0})]; },
   works:([runs,last,week])=>runs.state==='found'&&last.state==='found'&&week.state==='found'&&week.unread===0&&!week.older},
  // No Agent here has the App: what the gateway's part of the plugin says of that comes from its route.
@@ -172,7 +176,7 @@ async function walk() {
  };
  for(const one of [kept.session,kept.card,kept.routine]) one.catch(()=>{});
  /** @type {At} */ const at={on,engine,kept,inReadScope,read:{readPath,readRowsNow,restoreSessionMarks,markStop,readLooks,manage,refusal}};
- /** @type {[string,{ok:boolean,older:boolean,said:string}][]} */ const said=[]; const left=Object.entries(steps);
+ /** @type {[string,{ok:boolean,older:boolean,said:string}][]} */ const said=[]; const left=Object.entries(steps).filter(([,step])=>!step.parts), alone=Object.entries(steps).filter(([,step])=>step.parts);
  const next=async()=>{ for(let one;(one=left.shift());) said.push(...await taken(...one)); };
  /** @returns {Promise<[string,{ok:boolean,older:boolean,said:string}][]>} */
  const taken=async(/** @type {string} */ name,/** @type {(typeof steps)[string]} */ {does,works,parts})=>{
@@ -182,6 +186,9 @@ async function walk() {
  };
  // A few at a time, as the app's own reads are: the Engine answers a busy listener late, which is no missing route.
  await Promise.all(Array.from({length:4},next));
+ // The many-profile reads go after the steps that write: a write of this process overtakes a read beside it, and after three
+ // the reader leaves the route to an ordinary call (lib/engine/read-batch.mjs), which this step would tell as a missing one.
+ for(const one of alone) said.push(...await taken(...one));
  writeFileSync(out,JSON.stringify(Object.fromEntries(said)));
  process.exit(0);
 }

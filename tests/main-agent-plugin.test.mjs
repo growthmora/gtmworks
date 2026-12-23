@@ -69,7 +69,7 @@ test('the plugin\'s rule is the one the install checks hold, so a wording change
  const text=[...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(found=>JSON.parse(`"${found[1]}"`)).join('');
  assert.equal(text,`## Publishing and spending\n${publishingRule}\n\n## Doing the work\n${doingWorkRule}\n\n## Handing work in for review\n${reviewRule}\n\n## Connecting an app\n${connectingRule}\n\n## A ZIP a person attached\n${zipRule}`,'the plugin\'s RULE and lib/agent-toolsets.mjs say the same');
  // #1128: a board worker working a Card may still make the further Cards it needs; any other Card waits for a person.
- assert.match(doingWorkRule,/make a Card on the board only when a person asks for one/);
+ assert.match(doingWorkRule,/Make a Card on the board only when a person asks for one/);
  assert.match(doingWorkRule,/or when you are working a Card that needs more Cards/);
  // #1823: work a person asked to approve is handed in for review, its summary saying what to check; blocking is only
  // for a question the Agent needs answered, and a Card made for that work starts running.
