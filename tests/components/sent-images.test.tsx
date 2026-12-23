@@ -69,7 +69,9 @@ test.each(kinds)('in %s, a sent image is drawn at once, before any answer, and i
  expect(turn('Our new shop')!.querySelector('.file-chip'), 'the image itself, not its name').toBeNull();
  const drawn = images('Our new shop'); const from = drawn.map(image => image.src);
  expect(drawn.map(image => image.closest('a')!.href), 'a press opens it').toEqual(from);
- const size = drawn.map(image => image.getBoundingClientRect()).map(({ width, height }) => [width, height]);
+ // In whole pixels of the layout: a rect's fractions change with where the message stands.
+ const sizes = (all: HTMLImageElement[]) => all.map(image => [image.offsetWidth, image.offsetHeight]);
+ const size = sizes(drawn);
  // Every moment the message is without one of its images, from here to the stored message.
  const gaps: number[] = [];
  const watch = new MutationObserver(() => { const now = images('Our new shop'); if (now.length !== 2 || now.some((image, n) => image !== drawn[n] || image.src !== from[n])) gaps.push(now.length); });
@@ -79,7 +81,7 @@ test.each(kinds)('in %s, a sent image is drawn at once, before any answer, and i
  await expect.poll(() => turn('Our new shop')?.querySelectorAll('[data-file]').length, { timeout: 8000 }).toBe(2);
  watch.disconnect();
  expect(gaps, 'drawn all along, from the same copy').toEqual([]);
- expect(images('Our new shop').map(image => image.getBoundingClientRect()).map(({ width, height }) => [width, height])).toEqual(size);
+ expect(sizes(images('Our new shop'))).toEqual(size);
  const letter = kind === 'a Team chat' ? 'f' : 'i';
  expect(images('Our new shop').map(image => new URL(image.closest('a')!.href).pathname.split('/').at(-1))).toEqual([`${letter}7-0`, `${letter}7-1`]);
 });
