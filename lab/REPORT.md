@@ -150,13 +150,10 @@ Once a release with these is on it, over a working day, in the web process's log
 
 If `slow` still comes often, the seconds around it name the cause: look for the `settings_part_read` lines with the largest `callsMs`, and what their `slowest` is.
 
-## Question for Omar
-
-**The Engine's one process.** The rest of the wait in Settings is Hermes working through the Agents one at a time. Should this be raised with Hermes (one lock for each profile, not one for all), or is about a second after a save good enough? Nothing here can change it.
-
 ## Decided
 
 - **The faces hold still while a page opens** (#4418): kept, 2026-12-23. They stop for the half second or so a pressed page takes and go on as it lands; a pressed face still hops.
+- **The Engine's one lock for all profiles**: not raised with Hermes, 2026-12-23. About a second for the first Settings read after a save is good enough. It grows with the number of Agents, so it is worth another look if a Company comes to have many more.
 
 ## Left with other sessions
 
