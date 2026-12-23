@@ -7,6 +7,8 @@ import { iso } from './rows.mjs';
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 /** How long before an item's due date its reminder comes (#1374): a day, as the dates popover offers a card. */
 const itemReminder=1440;
+/** A closed board's dates and a card template's are no dates of the work's (#4252), as a board's rules, reports and calendar link have it. */
+const ofTheWork='b.closed_at is null and not c.template';
 
 /** @param {StoreFrame} frame */
 export const remindersStore=({inCompany,pool})=>({
@@ -38,8 +40,8 @@ export const remindersStore=({inCompany,pool})=>({
        -- A watcher who no longer reads the board (it went private, or they left it or the Company) is not reminded.
        and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=w.person_id and ${readsBoardOf('c.board_id')})
        and not exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=w.person_id)),'{}')
-     from plan_board.cards c join plan_board.lists l on l.id=c.list_id
-     where c.company_id=$1 and public.plan_board_on($1::uuid,null) and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null
+     from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
+     where c.company_id=$1 and ${ofTheWork} and public.plan_board_on($1::uuid,null) and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null
       and c.due_at<=now()+c.reminder*interval '1 minute' and c.due_at>now()-interval '1 day'
      on conflict (card_id,due_at) do nothing returning board_id as board,card_id as card,due_at as due,people||watchers as people`,[company]).then(async rows=>{
       await notifyReminded(db,company,rows);
@@ -53,7 +55,8 @@ export const remindersStore=({inCompany,pool})=>({
     try { recorded+=await inCompany({company},async db=>(await db.query(`insert into plan_board.item_reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
      select i.company_id,i.board_id,c.id,i.id,i.due_at,$2::int,case when ${itemMember} then array[i.person_id] else ${cardMembers} end
      from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id join plan_board.lists l on l.id=c.list_id
-     where i.company_id=$1 and public.plan_board_on($1::uuid,null) and i.due_at is not null and not i.checked and not c.complete and c.archived_at is null and l.archived_at is null
+      join plan_board.boards b on b.id=c.board_id
+     where i.company_id=$1 and ${ofTheWork} and public.plan_board_on($1::uuid,null) and i.due_at is not null and not i.checked and not c.complete and c.archived_at is null and l.archived_at is null
       and i.due_at<=now()+$2::int*interval '1 minute' and i.due_at>now()-interval '1 day'
      on conflict (item_id,due_at) do nothing returning board_id as board,card_id as card,item_id as item,due_at as due,people`,[company,itemReminder]).then(async rows=>{
       await notifyReminded(db,company,rows);
