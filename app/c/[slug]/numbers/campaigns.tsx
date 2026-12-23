@@ -22,9 +22,10 @@ import { dateRange, type Value } from './tile';
 const shownRows=10;
 const columns=[['name','numbersCampaign'],['spend','numbersSpend'],['leads','numbersLeads'],['sales','numbersSales'],['revenue','numbersRevenue'],['cost','numbersCostPerSale']] as const;
 
-/** The top row and, under it, its campaigns. */
+/** The top row and, under it, its campaigns, once it is known that one of the apps has any to read: a panel that comes and goes
+ * would move the page under a person. */
 export function AppNumbers({company,period,owner}:{company:string,period:Period,owner:boolean}) {
- return <AppFigures company={company} period={period} owner={owner} below={(spend,sales)=>spend.read&&sales.read?<Campaigns company={company} period={period} spend={spend} sales={sales}/>:null}/>;
+ return <AppFigures company={company} period={period} owner={owner} below={(spend,sales)=>spend.read&&sales.read&&[spend.read.state,sales.read.state].some(state=>state!=='no_app'&&state!=='pick')?<Campaigns company={company} period={period} spend={spend} sales={sales}/>:null}/>;
 }
 
 /** The same amounts, whatever their order and their last digits' writing. */

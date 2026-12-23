@@ -169,11 +169,12 @@ test('Odoo\'s list of campaigns alone unread says so, with a way to try again', 
  expect(lines()[0]).toEqual([long, 'EGP 1,500', 'Could not be read']);
 });
 
-test('a Company with neither app has no table', async () => {
+test('a Company with neither app has no table, nor is one asked for', async () => {
  const asked = stub({ spend: [{ state: 'no_app' }], sales: [{ state: 'no_app' }], campaigns: [{ state: 'none' }] });
  await render(numbers());
- await expect.poll(() => asked.length).toBe(3);
- await expect.poll(() => document.querySelector('.camps')).toBeNull();
+ await expect.poll(() => document.querySelectorAll('.kpi__val--none[aria-label]').length).toBe(6);
+ await new Promise(done => setTimeout(done, 200));
+ expect([asked.length, document.querySelector('.camps')]).toEqual([2, null]);
 });
 
 test('a long list shows its first ten rows, then all of them', async () => {
