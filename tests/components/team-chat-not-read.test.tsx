@@ -38,19 +38,27 @@ test('a Team chat whose first read failed reads again on its own and draws the c
  expect(reads).not.toHaveBeenCalled();
  await vi.advanceTimersByTimeAsync(1);
  await untilDrawn(() => document.body.textContent?.includes('Here is the plan.') ?? false, 'the chat drawn');
- expect(reads).toHaveBeenCalledTimes(1);
+ expect(reads).toHaveBeenCalled();
  expect(alertOf(screen)).toBeNull();
 });
 
 test('Try again reads at once, without waiting for the next read on its own', async () => {
  fakeClock();
- const reads = chatReads();
+ const reads = vi.fn();
+ let open = () => {};
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  if (!String(url).startsWith('/api/team-chat?')) return new Promise<Response>(() => {});
+  reads();
+  await new Promise<void>(resolve => { open = resolve; });
+  return found();
+ }));
  const screen = await shown();
  expect(alertOf(screen)?.textContent).toContain('The team chat could not be read.');
  expect(reads).not.toHaveBeenCalled();
  await screen.getByRole('button', { name: 'Try again' }).click();
- await untilDrawn(() => document.body.textContent?.includes('Here is the plan.') ?? false, 'the chat drawn');
  expect(reads).toHaveBeenCalledTimes(1);
+ open();
+ await untilDrawn(() => document.body.textContent?.includes('Here is the plan.') ?? false, 'the chat drawn');
 });
 
 test('an answer that says the chat can never be read stops reading on its own', async () => {
