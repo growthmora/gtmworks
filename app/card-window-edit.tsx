@@ -72,6 +72,13 @@ const saveRefusal=(c:Say,error?:string)=>error==='cardChanged'?c('cwChanged'):er
 /** A moment in this page's order of events: each Card read asked, and each save refused as changed, takes the next one. */
 let moments=0;
 export const nextMoment=()=>++moments;
+/** A choice shown at once, before the Card's read says it: the Card it was made on, and the moment its save was answered. */
+export type Chosen={card:string,saved?:number};
+/** Whether a choice gives way to what the Card's read says: another Card's, or a read asked after the choice was saved, which
+ * says what the Task has now, though someone else chose again meanwhile (#4210). */
+export const letGo=(chosen:Chosen,card:string,readAt:number)=>chosen.card!==card||chosen.saved!==undefined&&readAt>chosen.saved;
+/** Marks a choice as saved, now, when it is still the one saved (`mine`): not one made again since. */
+export const savedNow=<T extends Chosen>(mine:(one:T)=>boolean)=>{ const saved=nextMoment(); return (now:T|null)=>now&&mine(now)?{...now,saved}:now; };
 /** A title or description field open: the text it started from, the person's words, the moment it opened, and `behind`. */
 type Editing={from:string,value:string,since:number,behind:number|null};
 
@@ -349,12 +356,12 @@ export function ModelEdit({company,board=boardChoice(company),card,model,provide
  * Engine's tenant and leaves the counted comment, and the board takes the answer, so the Card moves in its filter at once.
  * A refusal puts the Card's line back and says why.
  */
-export function LineMenu({company,board=boardChoice(company),card,line,lines,c,label,onSaved}:{company:string,board?:string,card:string,line:CardLine,lines:BoardLine[],c:Say,label:string,onSaved:Done}) {
+export function LineMenu({company,board=boardChoice(company),card,line,lines,readAt,c,label,onSaved}:{company:string,board?:string,card:string,line:CardLine,lines:BoardLine[],readAt:number,c:Say,label:string,onSaved:Done}) {
  const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu(); const [said,setSaid]=useState('');
- const [chosen,setChosen]=useState<{card:string,line:CardLine}|null>(null);
+ const [chosen,setChosen]=useState<Chosen&{line:CardLine}|null>(null);
  const keyOf=(one:CardLine)=>one.kind==='line'?`line:${one.slug}`:one.kind==='whole'?'whole':`other:${one.name}`;
- // A choice shows at once, until the Card's own read says the same.
- if(chosen&&(chosen.card!==card||keyOf(chosen.line)===keyOf(line))) setChosen(null);
+ // A choice shows at once, until the Card's own read says the same, or is one asked after the choice was saved (#4210).
+ if(chosen&&(keyOf(chosen.line)===keyOf(line)||letGo(chosen,card,readAt))) setChosen(null);
  const shown=chosen?.card===card?chosen.line:line;
  const words=useLineWords();
  async function choose(next:CardLine) {
@@ -362,7 +369,7 @@ export function LineMenu({company,board=boardChoice(company),card,line,lines,c,l
   if(keyOf(next)===keyOf(shown)||next.kind==='other') return;
   setChosen({card,line:next}); setSaid('');
   const answer=await changeCard(company,card,{line:next.kind==='line'?next.slug:null},board);
-  if(answer.ok) { onSaved(answer); return; }
+  if(answer.ok) { setChosen(savedNow(one=>keyOf(one.line)===keyOf(next))); onSaved(answer); return; }
   setChosen(null); setSaid(answer.error==='cardInvalid'?c('cwLineGone'):c('cwLineFailed')); onSaved({});
  }
  const choices:CardLine[]=[...lines.map(one=>({kind:'line',slug:one.slug,name:one.name}) as CardLine),{kind:'whole'}];
