@@ -635,11 +635,11 @@ test.describe('on a phone', () => {
   await expect(page).toHaveURL(here);
  });
  /** A phone's Plan board of one card, open and drawn for good, with the notes started. */
- const boardOfOneCard = async (page: Page, tail: string, name: string) => {
-  const board = `70000000-0000-4000-8000-00000000${tail}`, list = `71000000-0000-4000-8000-00000000${tail}`;
-  await laneRunAsync(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values ('${board}','${company}','Phone notes board ${tail}','20000000-0000-0000-0000-000000000001',1);
+ const boardOfOneCard = async (page: Page, idTail: string, cardName: string) => {
+  const board = `70000000-0000-4000-8000-00000000${idTail}`, list = `71000000-0000-4000-8000-00000000${idTail}`;
+  await laneRunAsync(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values ('${board}','${company}','Phone notes board ${idTail}','20000000-0000-0000-0000-000000000001',1);
    insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values ('${list}','${company}','${board}','Ideas',1,'20000000-0000-0000-0000-000000000001');
-   insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values (gen_random_uuid(),'${company}','${board}','${list}','${name}',1,1,'20000000-0000-0000-0000-000000000001');`);
+   insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values (gen_random_uuid(),'${company}','${board}','${list}','${cardName}',1,1,'20000000-0000-0000-0000-000000000001');`);
   // An Administrator's board draws its cards a second time once their acts on it are read, after it says it has settled:
   // the card is picked once that is drawn, never one about to leave the page (#4422, #4484).
   const ofActs = (url: URL) => url.pathname.endsWith(`/api/boards/${board}/acts`);
@@ -652,7 +652,7 @@ test.describe('on a phone', () => {
   const inner = page.frameLocator(card.frame);
   await asked;
   await acts.quiet('the person\'s acts on the board');
-  await expect(inner.locator(card.selector)).toHaveText(name);
+  await expect(inner.locator(card.selector)).toHaveText(cardName);
   await start(page);
   return { board, card, inner };
  };
