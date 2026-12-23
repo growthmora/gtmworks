@@ -376,7 +376,7 @@ function editComment(comment) {
     if (editEditor !== editor) return;
     editingComment = null; editEditor = null; drawHistory(); historyBox.querySelector(`[data-focus="edit-${comment.id}"]`)?.focus();
   };
-  const editor = commentEditor({ body: comment.body, label: t('editComment'), cancel: stop, saved: stop, save: async text => {
+  const editor = commentEditor({ body: comment.body, known: comment.mentions, label: t('editComment'), cancel: stop, saved: stop, save: async text => {
     const made = await write('PATCH', `comments/${comment.id}`, { body: text });
     if (!made) return false;
     replaceComment(made);

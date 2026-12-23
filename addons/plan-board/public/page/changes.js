@@ -331,10 +331,11 @@ function apply({ entry, spreadOut }) {
         if (!held.board.people.some(one => one.id === person)) return false;
         held.board.members.push(person);
       }
-      if (['member.removed', 'member.left'].includes(entry.kind)) held.board.members = held.board.members.filter(one => one !== person);
+      const left = ['member.removed', 'member.left'].includes(entry.kind);
+      if (left) held.board.members = held.board.members.filter(one => one !== person);
       if (shareOpen) readPeople();
       // Who a Guest may choose is the board's members (#4452): the list is read again without the one who left.
-      if (held.board.named && ['member.removed', 'member.left'].includes(entry.kind)) return 'read';
+      if (left && held.board.named) return 'read';
       break;
     }
     // The board menu (#1381): its name, description and settings follow; a board closed or reopened, or whose
@@ -369,7 +370,9 @@ function apply({ entry, spreadOut }) {
       break;
     }
     // A board's rules (#1392) are its Automation panel's, read again there (rulesChanged, above).
-    case 'rule.made': case 'rule.changed': case 'rule.deleted': case 'rule.stopped': break;
+    // A Guest's page may hold no name for whom a rule made or changed names (#4452): the board is read again for them.
+    case 'rule.made': case 'rule.changed': if (held.board.named) return 'read'; break;
+    case 'rule.deleted': case 'rule.stopped': break;
     case 'board.deleted': gone(); return true;
     // Someone's own watch of the board is theirs.
     case 'board.watched': case 'board.unwatched': if (entry.person.id === myself) held.board.you.watching = after.watching; break;

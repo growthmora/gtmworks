@@ -13,6 +13,7 @@ const { held } = await page.module('state');
 const board = await page.module('board');
 const changes = await page.module('changes');
 const { personOf } = await page.module('card');
+const { commentEditor } = await page.module('comment-editor');
 const { drawMarkdown } = await page.module('description');
 const [mona, nour, sami] = ['a', 'b', 'c'].map(one => `0b0a0000-0000-4000-8000-00000000000${one}`);
 const card = { id: 'c1', name: 'Shoot', list: 'l1', position: 16384, members: [nour], labels: [], checklists: [], attachments: [], stickers: [], voters: [], comments: 0, fields: {}, number: 1, description: '' };
@@ -28,12 +29,13 @@ test('a Guest\'s page draws whom the board already names, on a card and in a men
   assert.deepEqual(held.board.people.map(one => one.name), ['Mona']);
 });
 
-test('a change that names someone the Guest was not told of, or takes a member off the board, has the board read again (#4452)', async () => {
+test('a change that names someone the Guest was not told of, takes a member off the board or makes a rule, has the board read again (#4452)', async () => {
   const entries = [
     { kind: 'card.member_added', card: 'c1', after: { person: sami } },
     { kind: 'card.voted', card: 'c1', after: { person: sami } },
     { kind: 'card.described', card: 'c1', after: { description: `Ask [@Sami](mention:${sami})` } },
     { kind: 'member.removed', before: { person: mona } },
+    { kind: 'rule.made', after: { rule: 'r1', name: 'Hand to Sami' } },
   ];
   let last = 1;
   for (const entry of entries) {
@@ -50,6 +52,11 @@ test('a change that names someone the Guest was not told of, or takes a member o
   await drawn();
   assert.equal(reads().length, 0);
   assert.deepEqual(held.board.lists[0].cards[0].voters, [nour]);
+});
+
+test('a comment being edited shows by name someone it mentions whom the board names no more (#4452)', () => {
+  const { area } = commentEditor({ body: `Ask [@Sami](mention:${sami})`, known: [{ id: sami, name: 'Sami' }], label: 'Edit', cancel: () => {} });
+  assert.equal(area.value, 'Ask @Sami');
 });
 
 test('a Guest\'s CSV export names a card\'s member who is not on the board (#4452)', () => {

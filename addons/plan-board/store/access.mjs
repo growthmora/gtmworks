@@ -63,7 +63,8 @@ export const personReads=async(db,company,board,person)=>(await db.query(`select
 /**
  * Whether the person asking may choose `person` for a Plan card, a checklist's item or a description's mention (#4452): one
  * who reads the board (personReads), and to a Guest one of the board's own members alone, as the list they choose from
- * (boards.mjs `contents`) names nobody else of the Company. @param {Connection} db @param {Asker} by @param {string} board @param {string} person
+ * (boards.mjs `contents`) names nobody else of the Company. Asked of a
+ * choice alone: a card copied, merged, moved or made from an item keeps whom it already names, whoever does it. @param {Connection} db @param {Asker} by @param {string} board @param {string} person
  */
 export const mayChoose=async(db,by,board,person)=>await personReads(db,by.company,board,person)
  &&(by.role!==guest||(await db.query('select 1 from plan_board.members where board_id=$1 and person_id=$2',[board,person])).length>0);
