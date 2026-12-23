@@ -1154,8 +1154,9 @@ agents_unchanged() {
 }
 # Whether every Company's Agents can go on as they run while the pages move to this release, and take it later, each when
 # they have finished (#4492): the Engine image is the one that runs, the release names the plugin each Engine loaded as one
-# its pages are proven with (release-source/plugin-revisions, #4491, in the file $1), and each Engine runs from a folder of
-# its own, so nothing the release writes is under a running Engine.
+# its pages are proven with (release-source/plugin-revisions, #4491, in the file $1) or ships it itself (the revision $2,
+# which a release built with no such list has too), and each Engine runs from a folder of its own, so nothing the release
+# writes is under a running Engine.
 agents_can_follow() {
   [ -n "$(engine_names)" ] || { echo 'this install has no Engine of its own yet.'; return 1; }
   cf_image=$(sed -n 's/^    image: //p' "$engine_template" | head -n 1)
@@ -1163,7 +1164,8 @@ agents_can_follow() {
     cf_own=$(engine_line ".engines/$name" ENGINE_TEMPLATE)
     [ -n "$cf_own" ] && [ -f "$cf_own" ] || { echo "$(engine_project "$name") does not run from its own files yet."; return 1; }
     [ -n "$cf_image" ] && [ "$(sed -n 's/^    image: //p' "$cf_own" | head -n 1)" = "$cf_image" ] || { echo "it pins another Engine than $(engine_project "$name") runs."; return 1; }
-    grep -Fxq "$(engine_line ".engines/$name" ENGINE_PLUGIN_REVISION)" "$1" 2> /dev/null \
+    cf_loaded=$(engine_line ".engines/$name" ENGINE_PLUGIN_REVISION)
+    [ -n "$cf_loaded" ] && { [ "$cf_loaded" = "$2" ] || grep -Fxq "$cf_loaded" "$1" 2> /dev/null; } \
       || { echo "its pages are not proven with the version $(engine_project "$name") runs."; return 1; }
   done
 }
@@ -1205,8 +1207,8 @@ leaves_agents() {
     || { echo 'it changes a service around the app, or one does not run as it was made.'; return 1; }
   if [ "$operation" = agents-follow ]; then
     engine_template=$la_next/scripts/engine-template.yml
-    docker run --rm "$release_image" cat /app/release-source/plugin-revisions > "$la_next/plugin-revisions" 2> /dev/null || { echo "$la_unread"; return 1; }
-    agents_can_follow "$la_next/plugin-revisions"
+    docker run --rm "$release_image" cat /app/release-source/plugin-revisions > "$la_next/plugin-revisions" 2> /dev/null || true
+    agents_can_follow "$la_next/plugin-revisions" "$(plugin_revision_in < "$la_next/plugin.yaml")"
     return
   fi
   next_release_lines "$la_next" "$(plugin_revision_in < "$la_next/plugin.yaml")" "$sandbox_image" || { echo "$la_unread"; return 1; }
@@ -1227,13 +1229,13 @@ next_release_lines() {
 # 76, a wait and no failure (scripts/get.sh waits_status), and the next try takes the full backup.
 agents_still_left() {
   [ -n "${GTMWORKS_DATABASE_COPY:-}" ] || return 0
+  as_plugin=$(docker run --rm -v "$PWD/lib:/code:ro" "$node_image" node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin | plugin_revision_in)
   if [ -n "${GTMWORKS_AGENTS_FOLLOW:-}" ]; then
     docker run --rm "$release_image" cat /app/release-source/plugin-revisions > .install-lock/named-revisions 2> /dev/null || true
-    as_why=$(agents_can_follow .install-lock/named-revisions) && return 0
+    as_why=$(agents_can_follow .install-lock/named-revisions "$as_plugin") && return 0
   else
     mkdir -p .install-lock/next && cp -R scripts .install-lock/next/ || return 1
-    next_release_lines "$PWD/.install-lock/next" "$(docker run --rm -v "$PWD/lib:/code:ro" "$node_image" \
-      node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin | plugin_revision_in)" "$(work_sandbox_ref)" || return 1
+    next_release_lines "$PWD/.install-lock/next" "$as_plugin" "$(work_sandbox_ref)" || return 1
     as_why=$(agents_unchanged "$PWD/.install-lock/next-engines" "$PWD/.install-lock/next/agents-release") && return 0
   fi
   echo "The automatic update waits: only the database was copied, and $as_why Nothing was migrated: the next try takes the full backup."

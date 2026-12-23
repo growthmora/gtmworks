@@ -147,10 +147,19 @@ test('the pages can go first when only the Agents change and the release names t
   const run = ask(t, later, { ...follow, env: { PIN: 'sandbox-2' } });
   assert.deepEqual([run.status, run.said, run.stderr], [0, '', '']);
 });
+// A release built with no list (a plain build of the image) is still proven with the plugin it ships itself.
+test('the pages can go first when every Engine loaded the plugin the release ships, whatever the release names', t => {
+  const same = at => { later(at); at.write('release/plugin.yaml', yaml(now)); at.remove('release/plugin-revisions'); };
+  const run = ask(t, same, { ...follow, env: { PIN: 'sandbox-2' } });
+  assert.deepEqual([run.status, run.said, run.stderr], [0, '', '']);
+  const placed = at => { same(at); at.write('install/scripts/engine-template.yml', 'services:\n  engine:\n    image: hermes:1\n'); };
+  const still = ask(t, placed, { run: 'agents_still_left', operation: 'update', env: { GTMWORKS_DATABASE_COPY: '/backups/database.dump', GTMWORKS_AGENTS_FOLLOW: 'yes' } });
+  assert.deepEqual([still.status, still.said], [0, '']);
+});
 for (const [why, change, said] of [
   ['pins another Engine', ({ write }) => write('release/scripts/engine-template.yml', 'services:\n  engine:\n    image: hermes:2\n'), 'it pins another Engine than gtmworks-engine-first runs.'],
   ['does not name the plugin one Engine loaded', own('second', { revision: 'cccccccccccc' }), 'its pages are not proven with the version gtmworks-engine-second runs.'],
-  ['names no plugin it is proven with', ({ remove }) => remove('release/plugin-revisions'), unread],
+  ['names no plugin it is proven with', ({ remove }) => remove('release/plugin-revisions'), 'its pages are not proven with the version gtmworks-engine-first runs.'],
   ['meets an Engine that has no files of its own yet', ({ write }) => write('install/.engines/second/.env', `ENGINE_PLUGIN_REVISION=${now}\n`), 'gtmworks-engine-second does not run from its own files yet.'],
   ['applies a cutover', ({ write }) => write('install/applied', '001.sql\n'), 'it applies a cutover (002_cutover.sql).'],
   ['changes a service around the app', ({ write }) => write('release/services', services.replace('db-1', 'db-2')), around],
