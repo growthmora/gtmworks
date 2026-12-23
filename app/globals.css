@@ -3,6 +3,9 @@
 
 /* Product content adapters. The visual recipes live with the Paperclip copies. */
 body { margin:0; font-size:var(--gw-fs-base); line-height:1.5; }
+/* An empty `<i>` is a drawn mark (a face's layers, a bar, a dot), never a word: left italic, its
+   `::before` or `::after` downloads the italic face. */
+i:empty { font-style:normal; }
 a { color:inherit; text-decoration:none; }
 button,select,input,textarea { font:inherit; color:inherit; }
 button,.button,select,summary { cursor:pointer; }

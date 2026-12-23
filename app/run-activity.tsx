@@ -33,12 +33,7 @@ export type LiveRun=Omit<LiveView,'now'>&{now:(NonNullable<LiveView['now']>&OnCl
 // next Run (a queued turn, or the next Agent a message called) that is not read yet; a Run still streaming is never
 // taken for over, whatever else the place draws meanwhile. Whether the live list is open is kept here, per Run, so a
 // read again of the same Run draws it as it was. Kept as state from the render before, as React keeps it.
-// A reply the person watched being written (`reply`, its words so far), steps or none, stays open once it lands, so it does
-// not fold away under them (#1474): `kept` names it.
-export function useLanding<Id>({working,live,newest,reply}:{working:boolean,live:LiveRun|null,newest:Id|null,reply?:string}) {
- const [writing,setWriting]=useState(false); const [kept,setKept]=useState<Id|null>(null);
- if(working&&!!reply&&!writing) setWriting(true);
- if(!working&&writing) { setWriting(false); setKept(newest); }
+export function useLanding<Id>({working,live,newest}:{working:boolean,live:LiveRun|null,newest:Id|null}) {
  const [shown,setShown]=useState<string|null>(null); const [landed,setLanded]=useState<{id:Id|null,open:boolean}>({id:null,open:false});
  const [openRun,setOpenRun]=useState<string|null>(null);
  const [ended,setEnded]=useState<{run:string,newest:Id|null}|null>(null);
@@ -48,7 +43,7 @@ export function useLanding<Id>({working,live,newest,reply}:{working:boolean,live
  if((!working||over)&&shown!==null) { setShown(null); setLanded({id:newest,open:openRun===shown}); }
  const run=live?.run??null;
  return {view:over?null:live,open:run!==null&&openRun===run,toggled:(open:boolean)=>setOpenRun(open?run:null),
-  landed:(id:Id)=>landed.id!==null&&id===landed.id,kept:(id:Id)=>kept!==null&&id===kept,opened:(id:Id)=>landed.id!==null&&id===landed.id&&landed.open};
+  landed:(id:Id)=>landed.id!==null&&id===landed.id,opened:(id:Id)=>landed.id!==null&&id===landed.id&&landed.open};
 }
 
 // The line under the transcript while an Agent works: the live line, "Thinking" while no Run's view is drawn yet (#756).
@@ -104,7 +99,7 @@ export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,thought,thinki
   {thought&&<ThinkingBlock thought={thought} live={thinking} c={c}/>}
   {(!!view?.steps.length||!!running)&&<StepsList steps={{list:running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}
    opening={details?{live:step=>step.call?details.get(step.call):undefined,since:running?.since,until:view?.until}:undefined}/>}
-  {/* Drawn as Markdown as it is written (#1474), never folded while it is. */}
+  {/* Drawn as Markdown as it is written (#1474), whole (#4169). */}
   {!!written&&<AgentBubble text={written} c={c} writing before={before}/>}
   {children}
  </li>;

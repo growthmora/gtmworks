@@ -1,0 +1,8 @@
+{
+ "issue": 4317,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Chats and Agent pages load less",
+  "body": "A chat and an Agent's page no longer download a font they do not use, almost half of what their fonts weighed."
+ }
+}

@@ -83,10 +83,12 @@ Of Odoo's tools, `aggregate_records` and `get_fields` alone were called.
 
 # 5. What it asks of gtmworks
 
-- The list of tools that may be called is gtmworks's own code, checked before `call_mcp`.
+- The list of tools that may be called is gtmworks's own code (`app_read.py`), checked before `call_mcp`.
 - A result marked `truncated` is a failed read, never a partial figure.
 - The route leans on two private names of the Engine (`_check_auth`, `_profile_runtime_scope`): each bump of the pin
   runs this probe again.
+- A plugin's route factories are wired by their qualified name: a second module's needs a name of its own
+  ([routine-look](routine-look.md), section 2).
 
 # 6. Odoo's own totals (#4199)
 

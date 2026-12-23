@@ -44,6 +44,10 @@ Every Engine command has a written Role (#1490, `lib/engine-commands.mjs`), so t
 
 A Team chat's Steps reach gtmworks through one route of its plugin that attaches to the Agent's Bot Chat as the Engine's own viewer (#2081, ADR 0041), and that route leans on Engine internals (`hermes_cli.gateway_client`, the dashboard's plugin routes, the gateway's `session.resume`). The pull request that bumps the Engine image `scripts/engine-template.yml` pins runs `sh docs/engine-probes/team-chat-viewer/run.sh` on the new image (about five minutes, Docker needed; it mounts the plugin where the template does) and records its run in `docs/engine-probes/team-chat-viewer.md`, section 4. The probe exits non-zero when an Engine answer differs from the record, and `node --test tests/team-chat-probe-pin.test.mjs` (in `./ci.sh fast`) fails when the recorded run names another image than the pin or a question is not answered yes. A changed answer fails the bump: the route is changed in `lib/engine/gtmworks-plugin/` until the probe answers as recorded, never the probe loosened.
 
+## Every Engine pin bump: the Apps read with no model
+
+The Numbers page's ad spend (#4198) and a Routine that runs only when something is new (#4204, ADR 0079) read a connected App from gtmworks's plugin in the gateway, and lean on names of the Engine that are its own. The pull request that bumps the pin runs `sh docs/engine-probes/app-read/run.sh` and `sh docs/engine-probes/routine-look/run.sh` on the new image; each exits non-zero when an answer changed.
+
 ## Deploying
 
 CI deploys nothing. An install picks up a merge when its owner runs `sh scripts/install.sh update` (README), which applies new migrations before the new app version starts; a failed migration rolls back and the previous app keeps serving. A later version does not undo an applied migration; recovery needs a new forward migration. A forward migration cannot bring back deleted data; restore it from a backup.
