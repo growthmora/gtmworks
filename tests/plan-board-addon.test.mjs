@@ -1222,6 +1222,21 @@ test('Create new board offers library photos only while the install\'s photo key
  assert.match(homePage({...at,role:'owner',makesCompanies:true},[]),/id="create-workspace"[^]*gtmworks company add/);
 });
 
+// #4184: Guests, Reported content and Import opened without the navigation that led to them, with one link back.
+test('Guests, Reported content and Import keep the boards\' navigation, each marked in it, with the install owner\'s Create Workspace',async()=>{
+ const {guestsPage,homePage,importPage}=await import('../addons/plan-board/pages.mjs');
+ const {abuseReportsPage}=await import('../addons/plan-board/abuse-reports-page.mjs');
+ const at={prefix:'/c/rs-learning/plan/addon',role:'owner',person,company,companyName:'RS Learning',photos:false,makesCompanies:true};
+ const links=page=>[...(/<aside class="hm-side">[^]*?<\/aside>/.exec(page)?.[0]??'').matchAll(/<a href="([^"]*)"/g)].map(found=>found[1]);
+ const home=links(homePage(at,[]));
+ assert.ok(home.length>8,'Home has its navigation');
+ for(const [where,page] of Object.entries({guests:guestsPage(at,[]),'abuse-reports':abuseReportsPage(at,{reports:[]}),import:importPage(at)})) {
+  assert.deepEqual(links(page),home,where);
+  assert.deepEqual([...page.matchAll(/<a href="([^"]*)" aria-current="page"/g)].map(found=>found[1]),[where]);
+  assert.match(page,/id="create-workspace"/,where);
+ }
+});
+
 // #3420: the Plan board's Personal Settings pages, the Drawer, the Planner and the split screen left it. An old address
 // of one leads to gtmworks's Settings (Your profile or Your account) or to the board's Home, never to an error; the
 // person's cards and activity stay.
