@@ -27,11 +27,16 @@ type Draft = {
  unavailable: boolean; micChecked: boolean; savedEdited: boolean;
 };
 type Drag = { x: number; y: number; moved: boolean; rect: Rect | null };
-type View = { win: Window; frame: HTMLIFrameElement | null; parent: View | null; observer: MutationObserver | null; doc: Document | null };
+type View = { win: Window; frame: HTMLIFrameElement | null; parent: View | null; observer: MutationObserver | null; doc: Document | null; listening: AbortController | null };
 
 const words: Record<string, string> = messages;
 const say = (key: string, ...values: string[]) => (words[key] ?? key).replace(/\{(\d)\}/g, (_, at: string) => values[Number(at)] ?? '');
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] as string));
+// The shell's own icons (components/shell-icon.tsx: x, mic, stop), as markup, since the layer is drawn without React.
+const icon = (paths: string) => `<svg class="gw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const closeIcon = icon('<path d="M6 6l12 12M18 6L6 18"/>');
+const micIcon = icon('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/>');
+const stopIcon = icon('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>');
 const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent || '');
 const uuid = () => typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : '10000000-0000-4000-8000-' + String(Date.now()).padStart(12, '0');
 const stateKeys: Record<string, string> = { saved: 'screenNotesStateSaved', waiting: 'screenNotesStateWaiting', sent: 'screenNotesStateSent', building: 'screenNotesStateBuilding', ready: 'screenNotesStateReady', live: 'screenNotesStateLive', needs_answer: 'screenNotesStateNeedsAnswer', idea: 'screenNotesStateIdea', closed: 'screenNotesStateClosed' };
@@ -152,6 +157,11 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const shellMenu = (event: Event) => event.target instanceof Element && !!event.target.closest('.mobile-menu');
  const attachView = (view: View) => {
   const win = view.win;
+  // A frame's window keeps its name but not its listeners when another page opens in it: they are the page's own, and are
+  // taken off and put on again with each page (#4145).
+  view.listening?.abort();
+  view.listening = new AbortController();
+  const own = AbortSignal.any([signal, view.listening.signal]);
   const inView = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-layer');
   const isShield = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-shield');
   const block = (event: Event) => {
@@ -236,15 +246,19 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   };
   const keys = (event: KeyboardEvent) => onKey(event, view);
 
-  win.addEventListener('pointermove', move, { capture: true, signal });
-  win.addEventListener('pointerdown', down, { capture: true, signal });
-  win.addEventListener('pointerup', up, { capture: true, signal });
+  win.addEventListener('pointermove', move, { capture: true, signal: own });
+  win.addEventListener('pointerdown', down, { capture: true, signal: own });
+  win.addEventListener('pointerup', up, { capture: true, signal: own });
   for (const type of ['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchmove', 'touchend', 'dragstart']) {
-   win.addEventListener(type, blockOther, { capture: true, passive: false, signal });
+   win.addEventListener(type, blockOther, { capture: true, passive: false, signal: own });
   }
-  win.addEventListener('keydown', keys, { capture: true, signal });
+  win.addEventListener('keydown', keys, { capture: true, signal: own });
+  const { frame, doc } = view;
+  if (!frame || !doc) return;
+  win.addEventListener('pagehide', () => follow(frame, doc), { signal: own });
+  if (doc.URL === 'about:blank' && frame.src) follow(frame, doc);
  };
- const topView: View = { win: window, frame: null, parent: null, observer: null, doc: document };
+ const topView: View = { win: window, frame: null, parent: null, observer: null, doc: document, listening: null };
  const addView = (win: Window, frame: HTMLIFrameElement | null, parent: View, doc: Document) => {
   const watch = (viewDoc: Document) => {
    const observer = new MutationObserver(list => {
@@ -259,31 +273,44 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   };
   const existing = views.get(win);
   if (existing) {
+   const moved = existing.doc !== doc;
    existing.parent = parent; existing.frame = frame; existing.doc = doc;
    existing.observer?.disconnect();
    existing.observer = watch(doc);
+   if (moved) attachView(existing);
    return existing;
   }
-  const view: View = { win, frame, parent, observer: null, doc };
+  const view: View = { win, frame, parent, observer: null, doc, listening: null };
   views.set(win, view);
   view.observer = watch(doc);
   attachView(view);
   return view;
  };
  const frameLoads = new WeakSet<HTMLIFrameElement>();
+ // The page that opens next in a frame is listened to as soon as it is there, and not only once all of it has loaded.
+ const follow = (frame: HTMLIFrameElement, was: Document, tries = 100) => {
+  if (signal.aborted || !frame.isConnected || !tries) return;
+  let now: Document | null = null;
+  try { now = frame.contentDocument; } catch { /* another site's page: its load draws the shield */ }
+  if (now !== was) scheduleSync(); else window.setTimeout(() => follow(frame, was, tries - 1), 50);
+ };
  const collectFrames = (rootDoc: Document = document, parent: View = topView) => {
   let frames: HTMLIFrameElement[] = [];
   try { frames = [...rootDoc.querySelectorAll('iframe')]; } catch { return; }
   for (const frame of frames) {
    let doc: Document | null = null;
    try { doc = frame.contentDocument; } catch { doc = null; }
+   if (!frameLoads.has(frame)) {
+    frameLoads.add(frame);
+    frame.addEventListener('load', () => { scheduleSync(); }, { signal });
+   }
    if (doc && doc.documentElement) {
+    shieldsByFrame.get(frame)?.remove(); shieldsByFrame.delete(frame);
     const child = addView(frame.contentWindow || window, frame, parent, doc);
-    if (!frameLoads.has(frame)) {
-     frameLoads.add(frame);
-     frame.addEventListener('load', () => { scheduleSync(); }, { signal });
-    }
     collectFrames(doc, child);
+   } else if (doc) {
+    // A page that has begun to open and holds nothing yet is no other site's: it is looked at again in a moment.
+    window.setTimeout(scheduleSync, 50);
    } else {
     if (!shieldsByFrame.has(frame)) {
      const shield = document.createElement('div'); shield.className = 'sn-shield'; shield.dataset.frame = '1'; shields.append(shield); shieldsByFrame.set(frame, shield);
@@ -603,7 +630,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   pins.innerHTML = sessionNotes.map((note, at) => {
    const box = note.picked.box;
    if (!box || note.pagePath !== path) return '';
-   return `<span class="sn-pin" style="left:${Number(box.left) || 0}px;top:${Number(box.top) || 0}px" title="${esc(note.words.slice(0, 80))}">${at + 1}</span>`;
+   return `<span class="sn-pin" style="left:${Math.max(12, Number(box.left) || 0)}px;top:${Math.max(12, Number(box.top) || 0)}px" title="${esc(note.words.slice(0, 80))}">${at + 1}</span>`;
   }).join('');
  };
  const renderHot = () => {
@@ -636,7 +663,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   } else if (!phone) { box.style.left = `${Math.max(8, window.innerWidth / 2 - 170)}px`; box.style.top = '64px'; box.style.width = '340px'; }
   else { box.style.left = ''; box.style.top = ''; box.style.width = ''; }
   const micLine = target.unavailable
-   ? `<p class="sn-mic-off" role="status">${esc(say(config.admin ? 'screenNotesMicOffOwner' : 'screenNotesMicOffAsk'))}${config.admin ? ` <a href="/c/${esc(config.slug)}/settings?section=models">${esc(say('screenNotesSetProvider'))}</a>` : ''}</p>`
+   ? `<p class="sn-mic-off" role="status">${esc(say(config.admin ? 'screenNotesMicOff' : 'screenNotesMicOffAsk'))}${config.admin ? ` <a href="/c/${esc(config.slug)}/settings?section=models">${esc(say('screenNotesSetProvider'))}</a>` : ''}</p>`
    : '';
   const voiceLine = target.voiceError === 'no_words' ? `<p class="sn-voice-error" role="status">${esc(say('screenNotesVoiceNoWords'))}</p>`
    : target.voiceError === 'failed' ? `<p class="sn-voice-error" role="status">${esc(say('screenNotesVoiceFailed'))}</p>` : '';
@@ -645,16 +672,16 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    box.innerHTML = `<p class="sn-what" dir="auto">${esc(target.name)}</p>
     <div class="sn-rec" aria-live="polite"><span class="sn-rec-dot" aria-hidden="true"></span><span class="sn-rec-bars" aria-hidden="true">${Array.from({ length: 18 }, () => '<i></i>').join('')}</span><span class="sn-grow"></span><span class="num" data-sn-clock>0:00</span></div>
     ${target.transcribing ? `<p class="sn-hint" role="status">${esc(say('screenNotesWriting'))}</p>` : ''}${micLine}${voiceLine}${errorLine}
-    <div class="sn-row"><button type="button" class="sn-ic" data-sn="cancel" aria-label="${esc(say('screenNotesCancel'))}" title="${esc(say('screenNotesCancel'))}">×</button><span class="sn-grow"></span>
-    <button type="button" data-sn="recstop"${target.transcribing ? ' disabled' : ''}>■ ${esc(say('screenNotesStop'))}</button><button type="button" class="solid" data-sn="save" data-sn-title="${esc(say('screenNotesSave'))}">${esc(say('screenNotesSave'))}</button></div>
+    <div class="sn-row"><button type="button" class="sn-ic" data-sn="cancel" aria-label="${esc(say('screenNotesCancel'))}" title="${esc(say('screenNotesCancel'))}">${closeIcon}</button><span class="sn-grow"></span>
+    <button type="button" data-sn="recstop"${target.transcribing ? ' disabled' : ''}>${stopIcon}${esc(say('screenNotesStop'))}</button><button type="button" class="solid" data-sn="save" data-sn-title="${esc(say('screenNotesSave'))}">${esc(say('screenNotesSave'))}</button></div>
     <p class="sn-who">${esc(say('screenNotesWhoSees'))}</p>`;
   } else {
    const placeholder = target.transcribing ? say('screenNotesWriting') : say('screenNotesWhat');
    box.innerHTML = `<p class="sn-what" dir="auto">${esc(target.name)}</p>
     <textarea rows="3" dir="auto" aria-label="${esc(say('screenNotesWhat'))}" placeholder="${esc(placeholder)}">${esc(target.text)}</textarea>
     ${micLine}${voiceLine}${errorLine}
-    <div class="sn-row"><button type="button" class="sn-ic" data-sn="cancel" aria-label="${esc(say('screenNotesCancel'))}" title="${esc(say('screenNotesCancel'))}">×</button><span class="sn-grow"></span>
-    <button type="button" class="sn-ic" data-sn="rec" aria-label="${esc(say('screenNotesRecord'))}" title="${esc(say('screenNotesRecord'))}"${target.unavailable || target.transcribing ? ' disabled' : ''}>${config.agent ? '🎙' : '🎙'}</button>
+    <div class="sn-row"><button type="button" class="sn-ic" data-sn="cancel" aria-label="${esc(say('screenNotesCancel'))}" title="${esc(say('screenNotesCancel'))}">${closeIcon}</button><span class="sn-grow"></span>
+    <button type="button" class="sn-ic" data-sn="rec" aria-label="${esc(say('screenNotesRecord'))}" title="${esc(say('screenNotesRecord'))}"${target.unavailable || target.transcribing ? ' disabled' : ''}>${micIcon}</button>
     <button type="button" class="solid" data-sn="save">${esc(say('screenNotesSave'))}</button></div>
     <p class="sn-who">${esc(say('screenNotesWhoSees'))}</p>`;
   }
@@ -719,7 +746,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   else if (listFailed) body = `<p class="sn-empty" role="alert">${esc(say('screenNotesLoadFailed'))}</p>`;
   else if (!sorted.length) body = `<p class="sn-empty">${esc(say('screenNotesListEmpty'))}</p>`;
   else body = `${unread ? `<p class="sn-no-assistant" role="status">${esc(say('screenNotesNoAssistant'))}</p>` : ''}<div class="sn-items">${sorted.map(noteItem).join('')}</div>`;
-  list.innerHTML = `<div class="sn-list-head"><h2>${esc(say('screenNotesListTitle'))}</h2><button type="button" class="sn-ic" data-sn="closelist" aria-label="${esc(say('screenNotesClose'))}">×</button></div>${body}`;
+  list.innerHTML = `<div class="sn-list-head"><h2>${esc(say('screenNotesListTitle'))}</h2><button type="button" class="sn-ic" data-sn="closelist" aria-label="${esc(say('screenNotesClose'))}">${closeIcon}</button></div>${body}`;
   list.querySelector('[data-sn="closelist"]')?.addEventListener('click', () => { listOpen = false; renderAll(); });
   list.querySelectorAll<HTMLButtonElement>('[data-sn="edit"]').forEach(button => button.addEventListener('click', () => { editId = button.dataset.id || null; editText = notes.find(note => note.id === editId)?.words ?? ''; renderList(); }));
   list.querySelector<HTMLButtonElement>('[data-sn="unediting"]')?.addEventListener('click', () => { editId = null; renderList(); });

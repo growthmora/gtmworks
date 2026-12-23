@@ -118,7 +118,9 @@ test('on a heavy Plan board with one card open the box is ready to type within 2
  const frame = page.frameLocator('iframe');
  await expect(frame.locator('.card-window')).toBeVisible({ timeout: 30000 });
  await start(page);
- const card = (await frame.locator('.card-window').boundingBox())!;
+ // The card's window is drawn again as its parts arrive: its place is read from one that stands.
+ let card = { x: 0, y: 0, width: 0, height: 0 };
+ await expect.poll(async () => { const box = await frame.locator('.card-window').boundingBox(); if (box) card = box; return !!box; }).toBe(true);
  await page.mouse.click(card.x + card.width / 2, card.y + 60);
  await expect(page.locator('.sn-box textarea')).toBeFocused();
  const ready = await page.evaluate(() => { const seen = (window as unknown as { __snMeasure: { down: number; focus: number } }).__snMeasure; return seen.focus - seen.down; });
@@ -128,6 +130,23 @@ test('on a heavy Plan board with one card open the box is ready to type within 2
  await page.locator('.sn-box textarea').fill('Measured on a heavy board');
  await page.keyboard.press('Enter');
  await expect(page.locator('.sn-box')).toBeHidden({ timeout: 30000 });
+});
+test('the shortcut and a pick work on the Plan board however it was opened: as it begins to load, and after a move to another board in it', async ({ page }) => {
+ test.setTimeout(180000);
+ await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ const made = async (name: string) => ((await (await page.request.post('/c/rs-learning/plan/addon/api/boards', { data: { name } })).json()) as { id: string }).id;
+ const first = await made('First notes board'); const second = await made('Second notes board');
+ const head = page.frameLocator('iframe').locator('.board-head');
+ await page.goto(`/c/rs-learning/plan/b/${first}`);
+ await layerShown(page);
+ await expect(head).toContainText('First notes board');
+ await page.evaluate(to => { document.querySelector('iframe')!.contentWindow!.location.href = to; }, `/c/rs-learning/plan/addon/b/${second}`);
+ await expect(head).toContainText('Second notes board');
+ // The keyboard is inside the board, as after a press in it.
+ await page.frameLocator('iframe').locator('body').press('Control+Period');
+ await expect(page.locator('.sn-bar')).toBeVisible();
+ await head.click({ position: { x: 5, y: 5 } });
+ await expect(page.locator('.sn-box')).toBeVisible();
 });
 test('the button and shortcut work over the page, the Plan board, Lead\'s dock and an open window, and picking uses nothing on the page', async ({ page }) => {
  test.setTimeout(180000);
@@ -286,7 +305,7 @@ test('a typed note keeps the microphone off, a spoken one turns it on, Stop edit
   await expect(page.locator('.sn-box .sn-rec')).toBeVisible({ timeout: 10000 });
   await page.locator('.sn-box [data-sn="recstop"]').click();
   await expect(page.locator('.sn-box .sn-mic-off')).toContainText('Speech-to-text is off for this Company', { timeout: 10000 });
-  await expect(page.locator('.sn-box .sn-mic-off a')).toContainText('Settings › Models');
+  await expect(page.locator('.sn-box .sn-mic-off a')).toHaveText('Set it in Settings › Providers');
   await page.locator('.sn-box [data-sn="cancel"]').click();
  } finally { fake.settings.transcriptionStatus = 200; }
 });
