@@ -302,13 +302,13 @@ test('the panel title and Lead\'s dock sit where the approved layout puts them, 
   await signIn(page,'omar@example.com','/c/rs-learning/approvals');
   await expect(page.locator('.astrip button.aface').first()).toBeVisible();
   expect(await box('.astrip')).toEqual({x:1392,y:40,width:48,height:860});
-  expect(await box('.frame-head')).toEqual({x:312,y:40,width:1080,height:44});
+  expect(await box('.frame-head')).toEqual({x:364,y:40,width:1028,height:44});
   expect(await page.locator('.ctx-title').first().evaluate(el=>getComputedStyle(el).fontSize)).toBe('13px');
   await page.locator('.top-lead').click();
   await expect(page.locator('.lead-dock')).toBeVisible();
   // Measured once its slide in has ended.
   await expect.poll(()=>box('.lead-dock')).toEqual({x:1032,y:84,width:360,height:816});
-  expect(await box('.frame-head'),'the head keeps its width under the open dock').toEqual({x:312,y:40,width:1080,height:44});
+  expect(await box('.frame-head'),'the head keeps its width under the open dock').toEqual({x:364,y:40,width:1028,height:44});
   await page.locator('.lead-dock').getByRole('button',{name:/^Close /}).click();
   await page.setViewportSize({width:390,height:844});
   await expect(page.locator('.astrip')).toBeHidden();

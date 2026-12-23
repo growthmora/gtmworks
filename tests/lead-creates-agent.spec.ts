@@ -82,7 +82,7 @@ test('the Agent\'s page and its details say when it was made and at whose reques
 test('"New agent" opens Lead\'s chat with the composer focused and a hint line, and no form',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await openNavigation(page);
- await page.locator('.sidebar .agent-tile--new').click();
+ await page.locator('.sidebar .sb-newagent').click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=agent$/);
  await expect(page.locator('.new-hint[role="note"] .new-hint__t')).toHaveText('Tell Lead what you need an agent for, in your own words, and it makes it right away.');
  const box=page.getByRole('textbox',{name:'Message'});

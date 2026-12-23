@@ -549,6 +549,21 @@ probe() {
     [[ $status == 200 ]] || fail "$path returned HTTP $status $1 (expected 200)"
   done
 }
+# Every Engine, work sandbox and helper of the install, a line each: its name, its container's id and when it last started
+# (#4490). Two reads that are the same say none was made or started again between them.
+agents_containers() {
+  local folder name slug
+  for folder in .engines/*/; do
+    name=$(engine_value "$folder" NAME); slug=${name#gtmworks-engine-}
+    docker inspect -f '{{.Name}} {{.Id}} {{.State.StartedAt}}' "$name" "gtmworks-sandbox-$slug" "gtmworks-exit-$slug" "gtmworks-screen-driver-$slug" || return 1
+  done
+}
+# What first happened to the install's worker since the time given (#4490): `create` when the app's own start made the new
+# one while the old still ran, `die` when it was stopped before that, nothing when it was left alone.
+worker_first_event() {
+  docker events --since "$1" --until "$(date +%s)" --filter type=container --filter label=com.docker.compose.project=gtmworks-install \
+    --filter label=com.docker.compose.service=worker --filter event=create --filter event=die --format '{{.Action}}' | head -n 1
+}
 # One Engine's Company's exit (#394), derived from the Engine's container name as its sandbox is.
 exit_of() { printf '%s' "$1" | sed 's/^gtmworks-engine-/gtmworks-exit-/'; }
 # Whether a container publishes a port on the host (#540): true for any real binding, in its running ports or in the ones

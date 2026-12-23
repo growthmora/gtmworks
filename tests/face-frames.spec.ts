@@ -61,6 +61,8 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  page.on('request',request=>{ if(request.method()==='GET'&&pathOf(request.url())==='/api/projects') projectsReads.push(request.response()); });
  await page.goto('/c/rs-learning/home');
  const faces=page.locator('.sidebar .agent-tile .face--live');
+ // Six of sixteen show until the rest is asked for (#4436).
+ await page.getByRole('button',{name:'10 more',exact:true}).click();
  await expect(faces).toHaveCount(16);
  await expect(page.locator('.sidebar .agent-tile .face[data-state="working"]')).toHaveCount(2);
  // Every one is on screen, so every one moves.

@@ -381,8 +381,8 @@ download_release() {
   if [ "$1" = main ]; then
     main_build
     ref=$main_image:main@$digest
-    # The main image names the work sandbox image built from its own commit (#392, ADR 0059), by tag and digest, so its
-    # install script pins that one and never a sandbox another main build pushed under the same tag.
+    # The main image names the work sandbox image of its own commit's source (#392, #4490, ADR 0059), by tag and digest,
+    # so its install script pins that one and never one the tag was moved to since.
     docker run --rm --user "$(id -u):$(id -g)" -v "$2:/out" -w /app/release-source "$ref" \
       node scripts/release-assets.mjs "$ref" /out \
       || fail "The main build $ref cannot write its install files (it predates the main channel). Install a release instead."

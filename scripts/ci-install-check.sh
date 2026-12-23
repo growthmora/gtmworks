@@ -2708,7 +2708,9 @@ done < engines.txt
 
 # engines-update: an install this release made, with two Companies after `company add`, updates to a release that pins
 # another Engine image: every Company's Engine is recreated from the new template with its own volume, key and network,
-# and a Run on each answers afterwards (#386, ADR 0018). Its own area since the work sandbox image (#389) took the update
+# and a Run on each answers afterwards (#386, ADR 0018). Before that, a release that changes only the pages leaves every
+# Engine, work sandbox and helper the same container with the same start time, and one that changes the plugin makes every
+# Engine again, and one that changes the work sandbox every sandbox (#4490). Its own area since the work sandbox image (#389) took the update
 # area past its 12 minutes; it starts from this release's own files, not from the update area's install.
 engines_update() {
 cd "$root"
@@ -2742,6 +2744,74 @@ while read -r company profile address; do
   docker exec "$container" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$profile" "$code" \
     || fail "write a memory in the Engine of $company"
 done < engines.txt
+# A release that differs only in the pages (#4490): the app is replaced and nothing of the Agents is, by each container's
+# own id and start time, and the worker runs until the app's own replacement makes the new one.
+docker build -q -t localhost:5000/gtmworks:0.0.1-pages - > /dev/null <<'DOCKERFILE' || fail 'build the release that changes only the pages'
+FROM localhost:5000/gtmworks:0.0.0-ci
+RUN echo '<svg xmlns="http://www.w3.org/2000/svg"/>' > /app/public/another-page.svg
+DOCKERFILE
+pages=$(publish 0.0.1-pages) || fail 'push the release that changes only the pages'
+( cd "$root" && node scripts/release-assets.mjs "$pages" release-pages "$sandbox" "$plan_board" ) || fail 'the release files that change only the pages'
+cp "$root/release-pages/docker-compose.install.yml" "$root/release-pages/install.sh" . || fail 'the release files that change only the pages in place'
+agents_containers > agents-before || fail 'read every Engine, work sandbox and helper before the pages update'
+[[ $(grep -c . agents-before) == 8 ]] || fail 'two Companies run an Engine, a work sandbox and two helpers each'
+web_before=$(compose ps -q web)
+update_began=$(date +%s)
+sh install.sh update > pages-update.log 2>&1 || { cat pages-update.log; fail 'update to the release that changes only the pages'; }
+cat pages-update.log
+[[ $(cat .install-release) == "$pages" && $(compose ps -q web) != "$web_before" ]] || fail 'the pages update replaced the app'
+[[ $(docker run --rm --network host "$curl_image" -fsS http://127.0.0.1:3000/another-page.svg) == '<svg '* ]] || fail 'the pages update serves the new page'
+agents_containers > agents-after || fail 'read every Engine, work sandbox and helper after the pages update'
+diff agents-before agents-after || fail 'a pages update leaves every Engine, work sandbox and helper the same container, never started again'
+grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' pages-update.log || fail 'the pages update says the Agents were left running'
+[[ $(worker_first_event "$update_began") == create ]] || fail "a pages update leaves the worker running until the app's own replacement"
+# A release that changes the plugin still makes every Engine again, with the worker stopped first as before; the work
+# sandboxes, whose image is the same, stay.
+docker build -q -t localhost:5000/gtmworks:0.0.1-plugin - > /dev/null <<'DOCKERFILE' || fail 'build the release that changes the plugin'
+FROM localhost:5000/gtmworks:0.0.1-pages
+RUN for lib in /app/lib /app/install/lib; do echo '# another release' >> "$lib/engine/gtmworks-plugin/__init__.py"; done
+DOCKERFILE
+plugin=$(publish 0.0.1-plugin) || fail 'push the release that changes the plugin'
+( cd "$root" && node scripts/release-assets.mjs "$plugin" release-plugin "$sandbox" "$plan_board" ) || fail 'the release files that change the plugin'
+cp "$root/release-plugin/docker-compose.install.yml" "$root/release-plugin/install.sh" . || fail 'the release files that change the plugin in place'
+update_began=$(date +%s)
+sh install.sh update > plugin-update.log 2>&1 || { cat plugin-update.log; fail 'update to the release that changes the plugin'; }
+cat plugin-update.log
+agents_containers > agents-plugin || fail 'read every Engine, work sandbox and helper after the plugin update'
+while read -r name before _; do
+  after=$(grep "^$name " agents-plugin | cut -d' ' -f2)
+  case "$name" in
+    /gtmworks-engine-*) [[ -n $after && $after != "$before" ]] || fail "the plugin update made the Engine $name again";;
+    /gtmworks-sandbox-*) [[ $after == "$before" ]] || fail "the plugin update keeps the work sandbox $name";;
+  esac
+done < agents-before
+grep -Fx 'The Agents were replaced: this update started 2 of 2 Engines and 0 of 2 work sandboxes again, and left the rest running.' plugin-update.log || fail 'the plugin update says every Engine was replaced'
+[[ $(worker_first_event "$update_began") == die ]] || fail 'the plugin update stops the worker before the Engines start'
+main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the plugin update"
+# A release that changes the work sandbox alone makes every sandbox and exit again and leaves every Engine, so the worker
+# runs until the app's own start.
+docker build -q -t localhost:5000/gtmworks-sandbox:0.0.1-sandbox - > /dev/null <<DOCKERFILE || fail 'build the changed work sandbox image'
+FROM $sandbox
+LABEL org.gtmworks.check=0.0.1
+DOCKERFILE
+changed_sandbox=$(publish_sandbox 0.0.1-sandbox) || fail 'push the changed work sandbox image'
+[[ $changed_sandbox != "$sandbox" ]] || fail 'the changed work sandbox image has its own digest'
+( cd "$root" && node scripts/release-assets.mjs "$plugin" release-sandbox "$changed_sandbox" "$plan_board" ) || fail 'the release files that change the work sandbox'
+cp "$root/release-sandbox/docker-compose.install.yml" "$root/release-sandbox/install.sh" . || fail 'the release files that change the work sandbox in place'
+worker_before=$(compose ps -q worker)
+update_began=$(date +%s)
+sh install.sh update > sandbox-only-update.log 2>&1 || { cat sandbox-only-update.log; fail 'update to the release that changes the work sandbox'; }
+cat sandbox-only-update.log
+agents_containers > agents-sandbox || fail 'read every Engine, work sandbox and helper after the work sandbox update'
+while read -r name before _; do
+  after=$(grep "^$name " agents-sandbox | cut -d' ' -f2)
+  case "$name" in
+    /gtmworks-engine-*) grep -Fxq "$(grep "^$name " agents-plugin)" agents-sandbox || fail "the work sandbox update leaves the Engine $name running";;
+    *) [[ -n $after && $after != "$before" ]] || fail "the work sandbox update made $name again";;
+  esac
+done < agents-plugin
+grep -Fx 'The Agents were replaced: this update started 0 of 2 Engines and 2 of 2 work sandboxes again, and left the rest running.' sandbox-only-update.log || fail 'the work sandbox update says every work sandbox was replaced'
+[[ $(compose ps -q worker) == "$worker_before" && -z $(worker_first_event "$update_began") ]] || fail 'the work sandbox update never stops the worker, whose image is the same'
 : > engines-before
 for folder in .engines/*/; do
   name=$(engine_value "$folder" NAME)

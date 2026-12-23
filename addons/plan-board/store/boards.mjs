@@ -194,8 +194,11 @@ export const boardsStore=({inCompany,watchers})=>({
    // The Plan cards the asker watches (#1376), and the board's members, whom a comment mentions.
    const watched=new Set(by.person?(await db.query('select card_id from plan_board.card_watchers where board_id=$1 and person_id=$2',[board.id,by.person])).map(row=>row.card_id):[]);
    const members=(await db.query('select person_id from plan_board.members where board_id=$1 order by added_at,person_id',[board.id])).map(row=>row.person_id);
+   // Whether the asker has AI acts on it they have not decided (acts.mjs `actsOn`): their page reads those next and
+   // is not settled until it has drawn (#4483).
    const [mine]=await db.query(`select exists(select 1 from plan_board.board_stars where board_id=$1 and person_id=$2::uuid) as starred,
     exists(select 1 from plan_board.board_watchers where board_id=$1 and person_id=$2::uuid) as watching,
+    exists(select 1 from plan_board.agent_acts where board_id=$1 and person_id=$2::uuid and decided_at is null) as acts,
     (select p.name from plan_board.people p where p.person_id=$3 and p.company_id=$4) as "madeByName"`,[board.id,by.person||null,access.madeBy,by.company]);
    // The view the person last left the board in (#1387).
    const view=await viewOf(db,by,board.id);
@@ -215,7 +218,7 @@ export const boardsStore=({inCompany,watchers})=>({
       order by 2,1`,[by.company,board.id]).then(rows=>rows.map(({agent,colour,photo,...one})=>agent?{...one,agent:true,colour}:photo?{...one,photo:true}:one));
    const named=by.role===guest?await namedOn(db,by,board.id,[...cards,...archivedCards].flatMap(card=>card.voters)):null;
    return {...board,visibility,features,fields,background,template:access.template,templateCategory:access.templateCategory,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
-    you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},members:by.role==='visitor'?[]:members,
+    you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access),...mine.acts&&{acts:true}},members:by.role==='visitor'?[]:members,
     lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,...named&&{named},lastChange:last};
   },{snapshot:true}),
   /**
