@@ -8,7 +8,6 @@ import { createWebhook, readWebhooks, removeWebhook, toggleWebhook } from '../li
 // each change to the Engine's listener.
 const make = async () => {
  const fake = await fakeHermes();
- fake.settings.bundledPlugin = true;
  const on = profile => {
   fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
   return { address: fake.address, managementAddress: fake.managementAddress, profile, key: fake.settings.key };

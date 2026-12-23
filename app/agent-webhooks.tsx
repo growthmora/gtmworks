@@ -55,7 +55,7 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
  const copyButton=(value:string)=><button type="button" className="btn btn--secondary btn--sm" onClick={()=>void copy(value)}><ShellIcon name="copy"/><span aria-live="polite">{copied===value?t('webhooksCopied'):t('webhooksCopy')}</span></button>;
  return <section className="dp-sec" aria-labelledby="ag-wh-h" id="ag-webhooks">
   <h3 className="dp-label" id="ag-wh-h"><span>{t('webhooksTitle')}</span></h3>
-  <p className="ag-note">{t('webhooksHint')}</p>
+  <p className="ag-note">{t('webhooksHint')} {t('webhooksTools')}</p>
   {read.state==='reading'?<div className="panel-card"><p className="panel-empty" role="status">{t('webhooksReading')}</p></div>
    :read.state==='failed'?<div className="panel-card"><p className="panel-empty" role="alert">{t('webhooksUnread')}<button type="button" className="link-btn" onClick={()=>void load()}>{t('engineRetry')}</button></p></div>
    :<div className="panel-card">

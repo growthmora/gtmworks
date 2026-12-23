@@ -36,6 +36,12 @@ platform_toolsets:
   # itself leaves `clarify` out of a run with no person to ask.
   cron: [web, x_search, vision, video, image_gen, video_gen, skills, todo, memory, session_search, clarify,
     cronjob, terminal, file, code_execution, computer_use, kanban, delegation, connections, gtmworks]
+  # A Run an outside system's event started (#4203, ADR 0078) reads and answers, and no more: anyone who can send the
+  # sender something writes part of its prompt. Hermes's own default for `webhook` adds every App of the Agent's and this
+  # plugin's toolset to these, so `no_mcp` keeps the Apps out and `known_plugin_toolsets` the plugin.
+  webhook: [web, vision, clarify, no_mcp]
+known_plugin_toolsets:
+  webhook: [gtmworks]
 # A board worker's dangerous command runs (spec #831, ADR 0033 item 2, ADR 0020). The dispatcher runs a Card's worker as a
 # single-query Run (gateway/session_kanban.py), and a single-query Run refuses a command Hermes flags as dangerous
 # (tools/approval_detection.py) with no person present to approve it, unless this says approve

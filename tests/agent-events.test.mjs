@@ -18,7 +18,6 @@ async function install(work) {
  const rows = new Map(), engines = new Map(), logged = [], sides = [];
  for (const company of ['one', 'two']) {
   const fake = await fakeHermes(), agent = randomUUID(), profile = `ag-${agent.replaceAll('-', '')}`;
-  fake.settings.bundledPlugin = true;
   fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
   rows.set(agent, { company_id: company, profile });
   engines.set(company, { on: name => surfaceCapabilities({ address: fake.address, managementAddress: fake.managementAddress, webhookAddress: fake.webhookAddress, key: fake.settings.key, profile: name }) });
@@ -42,7 +41,7 @@ test('a signed event reaches its own Agent as it came, starts one Run however of
  for (const name of ['cookie', 'authorization', 'x-forwarded-for', 'x-hermes-session-key', 'x-github-delivery']) assert.equal(got.headers[name], undefined, name);
  assert.deepEqual(await answer(await door(one.agent, { body, headers })), [200, '{"status":"duplicate"}']);
  assert.equal(one.fake.settings.events.length, 1);
- assert.deepEqual(logged, [['record_agent_event', { c: 'one', agent: one.agent, webhook: 'lead' }]]);
+ assert.deepEqual(logged, [['record_agent_event', { c: 'one', agent: one.agent, webhook: 'lead', routine: false }]]);
  assert.equal(two.fake.settings.webhookRequests.length, 0, 'the other Company\'s Engine heard nothing');
 }));
 
@@ -57,6 +56,14 @@ test('Svix, Standard Webhooks and GitHub signatures go on, each with its own hea
  assert.deepEqual(one.fake.settings.events.map(event => [event.id, event.event]), [['s1', 'lead.new'], ['w1', 'Push Hook'], ['g1', 'push']]);
  // A caught Svix event sent again under another scheme's id is still the same event.
  assert.equal((await door(one.agent, { body, headers: { ...sets.svix, 'x-github-delivery': 'new', 'x-request-id': 'new', 'webhook-id': 'new' } })).status, 200);
+}));
+
+test('a webhook that hands its events to a Routine takes one as any other, and the log says it was passed on', () => install(async ({ one, door, logged }) => {
+ // Made by Hermes's own command, with a field the Agent's page does not know.
+ const { secret } = giveWebhook(one.fake.settings, one.profile, 'payment', { cron_job: 'job-1' });
+ assert.deepEqual(await answer(await door(one.agent, { name: 'payment', headers: v2(secret, said()) })), [202, '{"status":"accepted"}']);
+ assert.equal(one.fake.settings.webhookCopies.get(`${one.profile}-payment`).cron_job, 'job-1');
+ assert.deepEqual(logged, [['record_agent_event', { c: 'one', agent: one.agent, webhook: 'payment', routine: true }]]);
 }));
 
 test('every refusal is one answer, and starts nothing', () => install(async ({ one, two, door, logged }) => {

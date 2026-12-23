@@ -904,14 +904,18 @@ marker="memory-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$first" "$marker" || fail "write a memory in the first company's profile"
 engine_node "$engine_key" - verify "$marker" < scripts/check-install-profiles.mjs || fail "runs on each company profile answer, and a company's memory and knowledge stay in its own runs"
 # An outside system's signed event (#4203, ADR 0078), sent to the public address through the gateway, starts a Run of the
-# first Company's main Agent; the Activity log says so once, and the event's own words are in no log of the web server,
-# the gateway or the Engine.
+# Agent whose webhook it names, with four tools; one for a webhook made with Hermes's own command fires a Routine. The
+# Activity log names each webhook, and the events' own words are in no log of the web server, the gateway or the Engine.
 event_marker="event-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-EVENT_PROFILE="$first" engine_node "$engine_key" - "$event_marker" < scripts/check-install-agent-event.mjs || { engine_errors; fail 'a signed event sent to the public address starts one Run of its Agent'; }
-[[ $(db -c "select string_agg(l.details->>'webhook',',') from public.company_log l join public.hermes_agents a on a.id=l.agent_id where l.action='agent_event_run' and a.profile='$first'") == install-check ]] || fail 'the Activity log says once that an event started a Run, and through which webhook'
+event_secret=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+engine_node "$engine_key" - prepare < scripts/check-install-agent-event.mjs || fail 'the main Agent gets a Routine an event can fire'
+docker exec -u hermes -e HERMES_HOME=/opt/data "$engine_id" /opt/hermes/.venv/bin/hermes -p "$first" webhook subscribe install-check-routine --cron-job install-check-event --prompt 'The event says: {words}' --secret "$event_secret" > /dev/null \
+  || fail "Hermes's own command makes a webhook that fires the Routine"
+engine_node "$engine_key" - prove "$event_marker" "$event_secret" < scripts/check-install-agent-event.mjs || { engine_errors; fail 'a signed event sent to the public address starts one Run of its Agent, with four tools'; }
+[[ $(db -c "select string_agg((details->>'webhook')||coalesce(' '||(details->>'routine'),''),',' order by id) from public.company_log where action='agent_event_run'") == 'install-check,install-check,install-check-routine true' ]] || fail 'the Activity log says once for each event which webhook it came through'
 { compose logs --no-color web gateway; docker logs "$engine_id"; docker exec "$engine_id" sh -c 'cat /opt/data/logs/*.log /opt/data/profiles/*/logs/*.log 2> /dev/null || true'; } > event-logs.log 2>&1
-grep -q webhook event-logs.log || fail "the logs the event passed through are read"
-! grep -q "$event_marker" event-logs.log || fail "an event's words are in no log"
+grep -q 'route=co-' event-logs.log || fail 'the logs the events passed through are read'
+if grep -q -e "$event_marker" -e "$event_secret" event-logs.log; then rm -f event-logs.log; fail "an event's words and a webhook's secret are in no log"; fi
 rm -f event-logs.log
 # The toolsets this release turned on for every Agent are offered to an Agent's Run on the pinned Engine, with the fake
 # model standing in for the video provider and the xAI key another ticket of #1126 gives (#1120, ADR 0042). The profile

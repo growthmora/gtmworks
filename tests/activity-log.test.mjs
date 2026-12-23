@@ -854,6 +854,9 @@ test('a Skill renamed off a reserved name says whose it was, why, and its two na
 test('an event that started a Run says whose Run and through which webhook', () => {
  const line = describeEntry({ subject: 'agent', action: 'agent_event_run', actor_kind: 'system', actor_id: null, agent_id: 'a-1', details: { webhook: 'new-lead', agent_name: 'Lead' } });
  assert.deepEqual([line.act, line.obj], [['logActAgentEventRun', { text: 'Lead' }], 'new-lead']);
+ const routine = describeEntry({ subject: 'agent', action: 'agent_event_run', actor_kind: 'system', actor_id: null, agent_id: 'a-1', details: { webhook: 'payment', agent_name: 'Lead', routine: true } });
+ assert.deepEqual([routine.act, routine.obj], [['logActAgentEventRoutine', { text: 'Lead' }], 'payment']);
+ assert.equal(i18n('en').t('logActAgentEventRoutine', 'Lead'), 'passed an outside event to a routine of Lead, through the webhook');
  assert.equal(i18n('en').t('logActAgentEventRun', 'Lead'), 'started a run of Lead for an outside event, through the webhook');
 });
 

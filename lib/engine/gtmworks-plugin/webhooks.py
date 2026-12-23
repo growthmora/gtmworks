@@ -5,8 +5,9 @@ switch and delete them. Its one listener answers for every profile at ``/p/<prof
 up twice: in the root profile's file when the event arrives (``gateway/platforms/webhook.py`` ``_resolve_route``), and in
 the Agent's own when the Run is admitted (``webhook_delivery.py`` ``route_digest``). A route in one file alone is unknown
 or answered 503, so this module keeps the two the same: the Agent's own file is the record, and the root's holds a copy
-of each route, bound to its profile. Both files are Hermes's and are written by Hermes's own function; the signature, the
-secret, the repeats and the Run stay its own.
+of each route, whole, bound to its profile and marked as this module's. A route in the root's file without the mark (one
+made by Hermes's own command) is never changed or taken out. Both files are Hermes's and are written by Hermes's own
+function; the signature, the secret, the repeats and the Run stay its own.
 
 A route's name in both files starts with its profile, as the root's file is every Agent's and two Agents may each have a
 ``new-lead``. A route's prompt starts with LEAD: it tells the Agent the words are an outside system's, and it is longer
@@ -26,7 +27,13 @@ LEAD = ("An event from an outside system started this Run, through a webhook of 
 WHOLE = "\n\nThe event:\n{__raw__}"
 # A part of the event as Hermes's template names it: {name}, {customer.email}, {__raw__} (webhook.py _TEMPLATE_KEY_RE).
 FIELD = re.compile(r"\{[a-zA-Z0-9_.]+\}")
+# The mark of a route this module copied, on the record and the copy alike: Hermes compares the two whole.
+MARK = "copied_by"
 _LOCK = threading.Lock()
+
+
+def _ours(route: object) -> bool:
+    return isinstance(route, dict) and route.get(MARK) == "gtmworks"
 
 
 class Invalid(ValueError):
@@ -76,7 +83,7 @@ def _completed(profile: str, held: dict) -> dict:
         # A route already on the full name is kept over one that would take it.
         if key != name and key in held:
             continue
-        out[key] = {**route, "profile": profile, "prompt": _prompt(route.get("prompt"))}
+        out[key] = {**route, "profile": profile, "prompt": _prompt(route.get("prompt")), MARK: "gtmworks"}
     return out
 
 
@@ -105,11 +112,10 @@ def settle(profile: str) -> list[dict]:
             routes = _write(lambda held: _completed(profile, held))
 
         def copied(held: dict) -> dict:
-            def stays(route) -> bool:
-                bound = route.get("profile") if isinstance(route, dict) else None
-                # Another Agent's stay while its profile does; the root's own are never touched.
-                return not (isinstance(bound, str) and PROFILE.match(bound)) or (bound != profile and _exists(bound))
-            return {**{name: route for name, route in held.items() if stays(route)}, **routes}
+            # Of this module's own copies, another Agent's stay while its profile does.
+            kept = {name: route for name, route in held.items()
+                    if not _ours(route) or (route["profile"] != profile and _exists(route["profile"]))}
+            return {**routes, **kept}
         with _home_of("default"):
             _write(copied)
     return [{

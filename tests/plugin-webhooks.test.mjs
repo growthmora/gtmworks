@@ -25,9 +25,13 @@ webhooks = importlib.util.module_from_spec(spec); spec.loader.exec_module(webhoo
 
 one, two, gone = 'co-' + '1' * 32, 'ag-' + '2' * 32, 'ag-' + '3' * 32
 there |= {one, two}
-files[one] = {'lead': {'secret': 's1', 'prompt': 'Read {name}', 'events': ['form.submitted']}, f'{one}-all': {'secret': 's2', 'prompt': 'Sum it up', 'enabled': False}}
+files[one] = {'lead': {'secret': 's1', 'prompt': 'Read {name}', 'events': ['form.submitted'], 'cron_job': 'job2', 'skills': ['a'], 'deliver_extra': {'chat_id': '1'}}, f'{one}-all': {'secret': 's2', 'prompt': 'Sum it up', 'enabled': False}}
 files[two] = {'lead': {'secret': 's3', 'prompt': ''}}
-files['default'] = {'root-own': {'secret': 's4', 'prompt': 'mine'}, f'{gone}-old': {'secret': 's5', 'profile': gone}, f'{one}-deleted': {'secret': 's6', 'profile': one}}
+mark = {'copied_by': 'gtmworks'}
+# A route Hermes's own command made for the Agent in the root's file, with fields the Agent's page does not know.
+command = {'secret': 's7', 'profile': one, 'cron_job': 'job1', 'prompt': 'as typed'}
+files['default'] = {'root-own': {'secret': 's4', 'prompt': 'mine'}, f'{gone}-old': {'secret': 's5', 'profile': gone, **mark},
+    f'{one}-deleted': {'secret': 's6', 'profile': one, **mark}, f'{one}-payment': command, f'{gone}-kept': {'secret': 's8', 'profile': gone}}
 out = {'one': webhooks.settle(one), 'two': webhooks.settle(two)}
 out['files'] = copy.deepcopy(files)
 before = len(writes); out['again'] = webhooks.settle(one); out['writes'] = len(writes) - before
@@ -43,13 +47,16 @@ print(json.dumps(out))
 test('an Agent\'s webhooks are the same in its own file and the listener\'s, named and bound to it, and no other route is touched', () => {
  const ran = spawnSync('python3', ['-I', '-c', script, plugin], { encoding: 'utf8' });
  assert.equal(ran.status, 0, ran.stderr);
- const out = JSON.parse(ran.stdout), one = `co-${'1'.repeat(32)}`, two = `ag-${'2'.repeat(32)}`;
+ const out = JSON.parse(ran.stdout), one = `co-${'1'.repeat(32)}`, two = `ag-${'2'.repeat(32)}`, gone = `ag-${'3'.repeat(32)}`;
+ const untouched = ['root-own', `${one}-payment`, `${gone}-kept`];
  assert.deepEqual(out.one, [
   { name: 'all', description: '', events: [], prompt: 'Sum it up', deliver: 'log', enabled: false, secret_set: true },
   { name: 'lead', description: '', events: ['form.submitted'], prompt: 'Read {name}', deliver: 'log', enabled: true, secret_set: true },
  ], 'read in the person\'s own words, with no secret');
  const root = out.files.default;
- assert.deepEqual(Object.keys(root).sort(), [`${two}-lead`, `${one}-all`, `${one}-lead`, 'root-own'].sort(), 'a removed Agent\'s and a deleted one are gone, the root\'s own stays');
+ assert.deepEqual(Object.keys(root).sort(), [`${two}-lead`, `${one}-all`, `${one}-lead`, ...untouched].sort(), 'this module\'s copies of a removed Agent\'s and a deleted route are gone, and no other route');
+ assert.deepEqual(root[`${one}-payment`], { secret: 's7', profile: one, cron_job: 'job1', prompt: 'as typed' }, 'a route Hermes\'s own command made is as it was');
+ assert.deepEqual([root[`${one}-lead`].cron_job, root[`${one}-lead`].skills, root[`${one}-lead`].deliver_extra], ['job2', ['a'], { chat_id: '1' }], 'copied whole');
  for (const [profile, file] of [[one, out.files[one]], [two, out.files[two]]]) for (const [name, route] of Object.entries(file)) {
   assert.equal(route.profile, profile);
   assert.deepEqual(root[name], route, 'Hermes compares the whole route when it admits the Run');
@@ -61,6 +68,6 @@ test('an Agent\'s webhooks are the same in its own file and the listener\'s, nam
  assert.equal(out.files[two][`${two}-lead`].prompt, `${out.lead}The event:\n{__raw__}`);
  assert.deepEqual(out.again, out.one);
  assert.equal(out.writes, 0, 'nothing changed is nothing written');
- assert.deepEqual(out.removed, [`${two}-lead`, `${one}-all`, 'root-own'].sort());
+ assert.deepEqual(out.removed, [`${two}-lead`, `${one}-all`, ...untouched].sort());
  assert.deepEqual(out.refused, ['Invalid', 'Invalid', 'Invalid', 'Missing']);
 });

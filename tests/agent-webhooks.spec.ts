@@ -19,7 +19,6 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => {
  freshSeed(testInfo);
  fake = await laneHermes();
- fake.settings.bundledPlugin = true;
  fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
  const id = randomUUID(); lead = id;
  await laneRunAsync(`do $$ begin

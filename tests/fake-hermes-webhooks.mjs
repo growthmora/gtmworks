@@ -81,5 +81,5 @@ export const webhookListener=settings=>async(request,response)=>{
  if(route.events.length&&!route.events.includes(event)) return send(200,{status:'ignored',event});
  if(settings.events.some((/** @type {any} */ one)=>one.id===id&&one.route===name)) return send(200,{status:'duplicate',delivery_id:id});
  settings.events.push({profile,route:name,id,event,body:body.toString()});
- send(202,{status:'accepted',route:name,event,delivery_id:id});
+ send(202,{status:'accepted',route:name,event,delivery_id:id,...(route.cron_job?{cron_job:route.cron_job}:{})});
 };
