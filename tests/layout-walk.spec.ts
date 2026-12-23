@@ -7,7 +7,7 @@ import { signIn } from './sign-in';
 import { motionEnded, settled } from './settled';
 import { createServer, type Server } from 'node:http';
 import { photosHostOf } from './lane.mjs';
-import { consoleErrors, measure, measureLayout, measureScrolled, plantFaults, shellParts, type Layout } from './layout-walk';
+import { consoleErrors, counts, expectNoFaults, faultsIn, measure, measureLayout, measureScrolled, plantFaults, shellParts, type Fault } from './layout-walk';
 
 // #3701: the layout walk of the layout design (design-reference-layout/NOTES.md, Round 10 §E) over the shell's own
 // screens: every place the rail (on a phone the tab bar) and its More menu open, and the states the shell opens over a
@@ -18,7 +18,6 @@ import { consoleErrors, measure, measureLayout, measureScrolled, plantFaults, sh
 const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
 const roles=[['Administrator','omar@example.com'],['Manager','manager@example.com'],['Contributor','reviewer@example.com'],['Viewer','viewer@example.com']] as const;
 const sizes=[{width:1440,height:900},{width:390,height:844}];
-const counts=['overlaps','out','ellipsis','small','sideways'] as const;
 const planBoard='70000000-0000-4000-8000-000000003702';
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -145,13 +144,12 @@ const chats=async(page:Page)=>{ await page.goto(`/c/${slug}/chats`); await expec
 // shows from the server's HTML, and on a busy runner React had not hydrated the rail yet when the planted nodes went into it,
 // so it met elements its server HTML did not hold and reported React error #418 (`args[]=HTML`), one run in ten.
 const plant=async(page:Page)=>{ await expect(page.locator(page.viewportSize()!.width<768?'.shell-tabbar':'.shell-rail')).toBeWired(); await page.evaluate(plantFaults); };
-const say=(layout:Layout)=>counts.flatMap(count=>layout[count].map(found=>`${count}: ${found}`));
 
 test('each count goes red on a planted fault, at both sizes',async({browser})=>{
  for(const size of sizes){
   const {page,errors,close}=await opened(browser,'omar@example.com',size);
   await chats(page);
-  expect(say(await measure(page)),`the page is clean before the plant at ${size.width}`).toEqual([]);
+  expect(faultsIn(await measure(page)),`the page is clean before the plant at ${size.width}`).toEqual([]);
   const before=errors.length;
   await plant(page);
   const found=await measure(page);
@@ -163,6 +161,11 @@ test('each count goes red on a planted fault, at both sizes',async({browser})=>{
   // Too wide, too tall (the app's page itself scrolls neither way), and a part that scrolls on past its end (#4138).
   expect(found.sideways).toHaveLength(3);
   expect(errors.slice(before)).toContain('A planted console error');
+  // What a walk says of them: in its first line the element and the screen, and neither who walked nor how wide (#4182).
+  const faults=faultsIn(found).map(fault=>({state:'the planted page',fault}));
+  let said='';
+  try { expectNoFaults(faults,`Administrator at ${size.width}`); } catch(error) { said=(error as Error).message; }
+  expect(said.split('\n').slice(0,2)).toEqual([`${faults.map(({fault})=>fault).sort((a,b)=>a.localeCompare(b))[0]}, on the planted page`,`Administrator at ${size.width}: ${faults.length} faults`]);
   await close();
  }
 });
@@ -195,8 +198,8 @@ for(const [role,email] of roles) for(const size of sizes){
   test.setTimeout(420000);
   const {page,errors,close}=await opened(browser,email,size);
   const narrow=size.width<768;
-  const found:string[]=[];
-  const walk=async(state:string,parts?:string,beyond?:string)=>{ for(const line of say(await measureScrolled(page,{...(parts?{parts}:{}),...(beyond?{beyond}:{})}))) found.push(`${state}: ${line}`); };
+  const found:Fault[]=[];
+  const walk=async(state:string,parts?:string,beyond?:string)=>{ for(const fault of faultsIn(await measureScrolled(page,{...(parts?{parts}:{}),...(beyond?{beyond}:{})}))) found.push({state,fault}); };
   // The Routines and Tools tabs' own parts (#3707, the Routines and the Tools and safety slices) are measured with the shell:
   // a Routine's facts, its "How it runs" form, the In a chat card, "When it asks first" and "Safety and network" are drawn in
   // the page, which the shell's parts do not hold.
@@ -204,7 +207,7 @@ for(const [role,email] of roles) for(const size of sizes){
   // Settings' own content, its panels and controls, with no part left out: the closing slice's changed parts are measured
   // whole while every scroll frame of Settings walks through each screenful.
   const settingsScroll=`${shellParts}, .sov`, allParts=':not(*)';
-  const walkPart=async(state:string,only:string)=>{ for(const line of say(await measureScrolled(page,{parts:settingsScroll,beyond:allParts,only:`${shellParts}, ${only}`}))) found.push(`${state}: ${line}`); };
+  const walkPart=async(state:string,only:string)=>{ for(const fault of faultsIn(await measureScrolled(page,{parts:settingsScroll,beyond:allParts,only:`${shellParts}, ${only}`}))) found.push({state,fault}); };
   await chats(page);
   // Every place the rail (the tab bar) and its More menu open, read from the shell itself, so a place added later is walked.
   const places=narrow?'.shell-tabbar':'.shell-rail';
@@ -338,7 +341,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await state.open(page);
    await walk(state.name);
   }
-  expect(found,`${role} at ${size.width}`).toEqual([]);
+  expectNoFaults(found,`${role} at ${size.width}`);
   expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
   await close();
  });
@@ -355,7 +358,7 @@ for(const [role,email] of roles) for(const size of sizes){
   test.setTimeout(240000);
   const {page,errors,close}=await opened(browser,email,size);
   const phone=size.width<768;
-  const found:string[]=[];
+  const found:Fault[]=[];
   await page.goto(`/c/${slug}/plan/b/${planBoard}`);
   const inner=page.frameLocator('iframe[name="gw-plan"]');
   await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false');
@@ -364,7 +367,7 @@ for(const [role,email] of roles) for(const size of sizes){
   const walk=async(state:string)=>{
    await motionEnded(inner.locator('html'),'the Plan board',{subtree:true,timeout:5000});
    const layout=await (await frame()).evaluate(measureLayout,{phone,parts:boardParts,beyond:':not(*)'});
-   for(const line of say(layout)) found.push(`${state}: ${line}`);
+   for(const fault of faultsIn(layout)) found.push({state,fault});
   };
   await walk('the board');
   for(const view of views){
@@ -386,7 +389,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await expect(inner.locator('#face-card')).toBeVisible();
    await walk("a member's card");
   }
-  expect(found,`${role} at ${size.width}`).toEqual([]);
+  expectNoFaults(found,`${role} at ${size.width}`);
   expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
   await close();
  });
@@ -402,7 +405,7 @@ for(const [role,email] of roles) for(const size of sizes){
   test.setTimeout(600000);
   const {page,errors,close}=await opened(browser,email,size);
   const phone=size.width<768;
-  const found:string[]=[];
+  const found:Fault[]=[];
   await page.goto(`/c/${slug}/plan/c/${walkedCard}`);
   const inner=page.frameLocator('iframe[name="gw-plan"]');
   const card=inner.locator('.card-window');
@@ -412,9 +415,9 @@ for(const [role,email] of roles) for(const size of sizes){
   const walk=async(state:string)=>{
    await motionEnded(inner.locator('html'),'the Plan board',{subtree:true,timeout:5000});
    const layout=await (await frame()).evaluate(measureLayout,{phone,parts:cardParts,beyond:':not(*)'});
-   for(const line of say(layout)) found.push(`${state}: ${line}`);
+   for(const fault of faultsIn(layout)) found.push({state,fault});
    const moved=await scrolled();
-   if(moved.some(Boolean)) found.push(`${state}: the page scrolled (${moved.join(', ')})`);
+   if(moved.some(Boolean)) found.push({state,fault:`the page scrolled (${moved.join(', ')})`});
   };
   // Each button that opens a popover or a menu, by its place in the card; Show more and the emoji picker too.
   const openers=async()=>card.evaluate(box=>[...box.querySelectorAll('[aria-haspopup][data-focus], [data-focus="description-fold"], [data-focus^="react-"]')]
@@ -474,7 +477,7 @@ for(const [role,email] of roles) for(const size of sizes){
   }
   expect(walked,'the popovers walked').toBeGreaterThan(role==='Viewer'?1:12);
   expect(await onCard(),'the card keeps its members').toEqual(membersBefore);
-  expect(found,`${role} at ${size.width}`).toEqual([]);
+  expectNoFaults(found,`${role} at ${size.width}`);
   expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
   await close();
  });
@@ -491,13 +494,13 @@ for(const [role,email] of roles) for(const size of sizes){
   test.setTimeout(480000);
   const {page,errors,close}=await opened(browser,email,size);
   const phone=size.width<768;
-  const found:string[]=[];
+  const found:Fault[]=[];
   const frame=async()=>(await (await page.locator('iframe[name="gw-plan"]').elementHandle())!.contentFrame())!;
   const walk=async(state:string)=>{
    await motionEnded(page.frameLocator('iframe[name="gw-plan"]').locator('html'),'the Plan board',{subtree:true,timeout:5000});
    for(let step=0;step<50;step++){
     const layout=await (await frame()).evaluate(measureLayout,{phone,parts:aroundParts,beyond:':not(*)'});
-    for(const line of say(layout)) found.push(`${state}${step?`, scrolled ${step}`:''}: ${line}`);
+    for(const fault of faultsIn(layout)) found.push({state:`${state}${step?`, scrolled ${step}`:''}`,fault});
     // A screenful further down the page and each of its parts that scrolls, until none moves.
     const moved=await (await frame()).evaluate(step=>{
      let moved=false;
@@ -515,11 +518,11 @@ for(const [role,email] of roles) for(const size of sizes){
    await page.goto(`/c/${slug}/plan${path?`/${path}`:''}`);
    await expect(page.frameLocator('iframe[name="gw-plan"]').locator('main').first()).toBeVisible();
    await settledPlan(page);
-   // The Administrator's seeded unread count, card and activity (#3764) are drawn before the page is measured: the bell
-   // reads its count after the page settles, and a page measured without them would pass without walking them.
+   // The Administrator's seeded unread count, card and activity (#3764, #4131) are drawn before the page is measured:
+   // the app's bell reads its count after the page settles, and a page measured without them would pass without walking them.
    if(role==='Administrator'){
     const inner=page.frameLocator('iframe[name="gw-plan"]');
-    if(['','home','templates','cards','activity','export'].includes(path)) await expect(inner.locator('#bell-count')).toBeVisible();
+    if(['','home','templates','cards','activity','export'].includes(path)) await expect(page.locator('.top-bell .bell-count')).toBeVisible();
     if(path==='cards') await expect(inner.locator('.my-card-name',{hasText:'Brief the next reel'})).toBeVisible();
     if(path==='activity') await expect(inner.locator('#my-activity a',{hasText:'Walked board'})).toBeVisible();
    }
@@ -538,7 +541,7 @@ for(const [role,email] of roles) for(const size of sizes){
   await inner.getByRole('button',{name:'Menu',exact:true}).click();
   await expect(inner.locator('#board-menu')).toBeVisible();
   await walk('the board menu');
-  expect(found,`${role} at ${size.width}`).toEqual([]);
+  expectNoFaults(found,`${role} at ${size.width}`);
   expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
   await close();
  });

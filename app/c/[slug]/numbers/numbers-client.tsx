@@ -102,8 +102,11 @@ export function FigureRow({period,connected,figures,children}:{period:Period,con
 // is the one shown. It is written as the tile writes it at every step, its decimals included, and ends on the exact
 // value. A screen reader is given the value itself from the first frame; with reduced motion the value is drawn at once,
 // by the stylesheet before the page runs (app/numbers.css) and by the count after.
-export function FigureCount({name,value,digits,locale,period}:{name:NumbersTile['name'],value:number,digits:number,locale:string,period:Period}) {
- const [start]=useState(()=>picked===period?drawn.get(name)??0:0);
+// A figure read after the row is drawn (the spend, #4198) takes where it counts from as its tile is made (`figureStart`),
+// before the row forgets the period just picked.
+export const figureStart=(name:NumbersTile['name'],period:Period)=>picked===period?drawn.get(name)??0:0;
+export function FigureCount({name,value,digits,locale,period,from}:{name:NumbersTile['name'],value:number,digits:number,locale:string,period:Period,from?:number}) {
+ const [start]=useState(()=>from??figureStart(name,period));
  const [shown,setShown]=useState(start);
  // Where the count stands, so a count cut short (the figure drawn again) goes on from there.
  const at=useRef(start);

@@ -27,7 +27,8 @@
 .gw .bell-pop__empty { margin: 0; padding: 24px 12px; text-align: center; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .bell-groups, .gw .bell-notes { list-style: none; margin: 0; padding: 0; }
 .gw .bell-group__head { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 8px 2px; }
-.gw .bell-group__t { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); }
+.gw .bell-group__t { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); text-decoration: none; }
+@media (hover: hover) { .gw .bell-group__t:hover { color: var(--gw-text-1); text-decoration: underline; } }
 .gw .bell-group__b { font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
 .gw .bell-note { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: var(--gw-r-sm); }
 .gw .bell-note.is-unread { background: var(--gw-bg-hover); }
@@ -39,6 +40,9 @@
 .gw .bell-note__said { font-size: var(--gw-fs-sm); line-height: 1.4; overflow-wrap: anywhere; }
 .gw .bell-note.is-unread .bell-note__said { font-weight: var(--gw-fw-semibold); }
 .gw .bell-note__at { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .bell-note__quote { padding: 4px 8px; border-radius: var(--gw-r-sm); background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline); color: var(--gw-text-2); font-size: var(--gw-fs-xs); line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.gw .bell-note__due { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .bell-pop__close { margin-inline-start: 2px; }
 .gw .bell-icon-btn {
   flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0;
   border: 0; border-radius: var(--gw-r-xs); background: none; color: var(--gw-text-3); cursor: pointer;

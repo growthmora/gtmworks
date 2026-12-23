@@ -7,6 +7,7 @@ export type AppSource = (request: { company: string, period: Period }) => Promis
 export const connectedApps: AppSource;
 export function readNumbers(request: { company: string, period: Period, source?: AppSource }): Promise<{ connected: boolean, tiles: NumbersTile[] }>;
 export function figureDigits(name: NumbersTile['name']): 0 | 1;
+export function spendDigits(value: number): 0 | 2;
 export function formatNumber(value: number, digits: number, locale: string): string;
 export function formatFigure(tile: NumbersTile, locale: string): string | null;
 export function countAt(from: number, to: number, elapsed: number): number;

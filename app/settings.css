@@ -595,6 +595,9 @@
 .gw :is(.sov, .ag-page) .pv-list > li + li { border-top: 0.5px solid var(--gw-border-2); }
 .gw :is(.sov, .ag-page) .pv-row { width: 100%; text-align: start; }
 .gw :is(.sov, .ag-page) .pv-row .panel-row__d { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; }
+/* A subscription account's email under its name (#4163): wraps on a phone instead of widening the page. */
+.gw :is(.sov, .ag-page) .pv-row__email { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+.gw :is(.sov, .ag-page) .pv-row__email bdi { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 .gw :is(.sov, .ag-page) .pv-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-inline-end: 4px; border-radius: 50%; background: var(--gw-accent); }
 .gw :is(.sov, .ag-page) .pv-dot--part { background: var(--gw-wait); }
 .gw :is(.sov, .ag-page) .pv-dot--off { background: var(--gw-text-4); }
