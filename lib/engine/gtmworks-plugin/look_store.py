@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import time
 
 NAME = "gtmworks"
 JOB = re.compile(r"^[0-9a-f]{6,64}$")
-FIELDS = ("job", "source", "look", "set_at", "seen", "pending", "pending_run", "looked_at", "outcome", "saved", "ran_at", "ran")
+FIELDS = ("job", "source", "look", "set_at", "seen", "pending", "pending_run", "looked_at", "outcome", "saved", "ran_at", "ran", "told", "before")
 
 
 def script_name(job: str) -> str:
@@ -24,14 +25,23 @@ def script_name(job: str) -> str:
 def _db():
     from plugins.plugin_storage import plugin_db
     db = plugin_db(NAME)
-    # `pending` is what is seen once the Run `pending_run` starts; `ran` is the last Run that did.
+    # `pending` is what is seen once the Run `pending_run` starts; `ran` is the last Run that did. `told` is the last one that
+    # was told of something new, and `before` what was seen before it, for when it did not finish.
     db.execute("CREATE TABLE IF NOT EXISTS routine_looks (job TEXT PRIMARY KEY, source TEXT NOT NULL, look TEXT NOT NULL, "
                "set_at REAL NOT NULL, seen TEXT NOT NULL, pending TEXT, pending_run TEXT, looked_at REAL, outcome TEXT, "
-               "saved INTEGER NOT NULL DEFAULT 0, ran_at REAL, ran TEXT)")
+               "saved INTEGER NOT NULL DEFAULT 0, ran_at REAL, ran TEXT, told TEXT, before TEXT)")
+    had = {column[1] for column in db.execute("PRAGMA table_info(routine_looks)")}
+    for name in ("told", "before"):
+        if name not in had:
+            try:
+                db.execute(f"ALTER TABLE routine_looks ADD COLUMN {name} TEXT")
+            except sqlite3.OperationalError as error:  # the other of the two processes added it first
+                if "duplicate column" not in str(error):
+                    raise
     return db
 
 
-def _write(statement: str, values: tuple) -> int:
+def _write(statement: str, values: tuple | dict) -> int:
     db = _db()
     try:
         with db:
@@ -46,7 +56,7 @@ def _read(where: str = "", values: tuple = ()) -> list[dict]:
         rows = [dict(zip(FIELDS, row)) for row in db.execute(f"SELECT {', '.join(FIELDS)} FROM routine_looks {where}", values)]
     finally:
         db.close()
-    return [{**row, **{name: json.loads(row[name]) if row[name] else None for name in ("look", "seen", "pending")}} for row in rows]
+    return [{**row, **{name: json.loads(row[name]) if row[name] else None for name in ("look", "seen", "pending", "before")}} for row in rows]
 
 
 def get(job: str) -> dict | None:
@@ -76,17 +86,30 @@ def looked(row: dict, outcome: str, pending: dict | None = None, run: str | None
 
 
 def began(job: str, run: str) -> bool:
-    """The Routine's Run started: what its look saw is seen from here on."""
-    return _write("UPDATE routine_looks SET seen = CASE WHEN pending IS NOT NULL AND (pending_run = ? OR pending_run IS NULL) THEN pending ELSE seen END, "
-                  "pending = NULL, pending_run = NULL, ran_at = ?, ran = ? WHERE job = ? AND ran IS NOT ?",
-                  (run, time.time(), run, job, run)) > 0
+    """The Routine's Run started: what its look saw is seen from here on, unless this Run does not finish (`base`)."""
+    own = "CASE WHEN pending IS NOT NULL AND (pending_run = :run OR pending_run IS NULL) THEN"
+    return _write(f"UPDATE routine_looks SET before = {own} seen ELSE before END, told = {own} :run ELSE told END, "
+                  f"seen = {own} pending ELSE seen END, pending = NULL, pending_run = NULL, ran_at = :at, ran = :run "
+                  "WHERE job = :job AND ran IS NOT :run", {"run": run, "at": time.time(), "job": job}) > 0
 
 
-def listed() -> list[dict]:
-    """Each look as the Routine's row shows it."""
+def base(row: dict, ended_as) -> tuple[dict, bool]:
+    """What a look counts as seen, and whether it goes back to before the last Run that was told of something new. A Run
+    that failed or was cut off after its model first answered may have left what it was told undone, so that is told once
+    more. The Run told it again starts with it seen (`seen` is kept as it is), so each record is told twice at most, whatever
+    becomes of that Run. One a person stopped was told, and so was one Hermes's ledger (`ended_as(run)`) forgot."""
+    if row["before"] is not None and row["told"] and ended_as(row["told"]) in ("failed", "unknown"):
+        return row["before"], True
+    return row["seen"], False
+
+
+def listed(ended_as=lambda run: None) -> list[dict]:
+    """Each look as the Routine's row shows it, with how the last Run it woke ended (`ended_as(run)`, of Hermes's own
+    ledger; None for one still going or forgotten there)."""
     return [{"job": row["job"], "source": row["source"], "kind": row["look"]["kind"], "name": row["look"]["name"],
              "filter": row["look"]["filter"], "where": row["look"]["where"], "looked_at": row["looked_at"],
-             "outcome": row["outcome"], "saved": row["saved"], "ran_at": row["ran_at"]} for row in _read("ORDER BY job")]
+             "outcome": row["outcome"], "saved": row["saved"], "ran_at": row["ran_at"],
+             "ran_as": ended_as(row["ran"]) if row["ran"] else None} for row in _read("ORDER BY job")]
 
 
 def runs(rows: list[dict], sessions: list[dict], limit: int) -> list[dict]:

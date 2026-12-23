@@ -1,0 +1,5 @@
+{
+ "issue": 4344,
+ "date": "2026-12-23",
+ "en": { "title": "A routine that failed says so", "body": "A run that failed, or that an engine restart cut off, now reads as failed in the routine's row, its earlier runs, its run page and the agents' week on Numbers, however long it took." }
+}
