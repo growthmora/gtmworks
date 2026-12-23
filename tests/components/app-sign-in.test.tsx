@@ -138,6 +138,14 @@ test('a server a person added opens no window when its own sign-in kind is not t
  expect(opened.close).toHaveBeenCalled();
 });
 
+test('a server a person added under a preset\'s name is what the list says it is: a browser sign-in opens its window at the press', async () => {
+ vi.spyOn(window, 'open').mockReturnValue(null);
+ const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
+ // Blocked at the press, before anything is asked, so the window was opened first.
+ await expect(signInToApp({ ...given, app: 'odoo', auth: 'oauth' })).resolves.toEqual({ error: 'connectBlocked' });
+ expect(fetch).not.toHaveBeenCalled();
+});
+
 test('a browser sign-in app that needs a declared field opens the apps sheet and connects nothing', async () => {
  const opened = vendor();
  const openApp = vi.fn();
