@@ -22,7 +22,7 @@ test('only an Administrator sees People and Group by Person, and a stored person
  ];
  const stored = (admin: boolean) => ({ known: true, view: { conversations: { group: 'person', everyone: true, ...(admin ? {} : { people: ['p-2'] }) } }, revision: 1 });
  const as = (admin: boolean) => <SidebarViewProvider company="co-1" person="p-1" initial={stored(admin)} agents={[]} drawn={['conversations']} admin={admin}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats} lead="Lead" admin={admin} people={people}/>
+  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats} admin={admin} people={people}/>
  </SidebarViewProvider>;
  const member = await render(as(false));
  await expect.element(member.getByText('My own chat')).toBeVisible();

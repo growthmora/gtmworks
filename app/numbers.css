@@ -178,8 +178,6 @@
 /* What every Agent under it waits for, said once. */
 .gw .numbers-page .panel-why { margin: var(--s3) 0 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-wait-text); }
 .gw .numbers-page .panel-why:first-child { margin-top: 0; }
-.gw .numbers-page .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
-.gw .numbers-page .dot--waiting { background: var(--p-wait); }
 
 .gw .numbers-page .wait-empty { padding: var(--s5); border-radius: var(--gw-r-md); border: 1px dashed var(--gw-border-2); text-align: center; display: grid; gap: 2px; }
 .gw .numbers-page .wait-empty b { font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); }

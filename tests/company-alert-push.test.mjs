@@ -65,7 +65,7 @@ test('it says what the bell says and opens the page that puts it right, with no 
  const db=aDatabase([anAlert([phone],{error:'401 invalid_grant',token:'sk-secret'})]), {pushes,send}=aService();
  await pushCompanyAlerts(db,{install,send,now:()=>raised});
  const said=read(pushes[0].message.body,phone);
- assert.deepEqual(said,{title:'Acme',body:'Signed out: ChatGPT\nNo other account can take over, so Agents have stopped. Sign in again in Settings › Providers.',open:'/c/acme/settings?section=models#md-providers',tag:`alert-${anAlert([]).id}`,lang:'en',
+ assert.deepEqual(said,{title:'Acme',body:'Signed out: ChatGPT\nAgents have stopped. Sign in again in Settings › Providers.',open:'/c/acme/settings?section=models#md-providers',tag:`alert-${anAlert([]).id}`,lang:'en',
   for:sara,neutral:'An alert for an Administrator is waiting in gtmworks',endpoint:phone.endpoint,made:phone.made,mark:install.mark(company,sara,phone.endpoint,phone.made)});
  // Every kind and reason has its words here, and a long name is cut to one push record.
  for(const [kind,{reasons}] of Object.entries(alertKinds)) for(const reason of Object.keys(reasons)) assert.ok(JSON.parse(alertMessage(anAlert([],{kind,reason}),phone,install)).body.includes('ChatGPT'),`${kind} ${reason}`);

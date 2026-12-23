@@ -506,7 +506,7 @@
   .gw .sov-find input { height: 36px; }
   .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) { padding: 12px; }
   .gw :is(.sov-page, .ag-page) :is(input.set-input, select.set-input) { min-height: 44px; }
-    .gw :is(.sov, .ag-page) .ln-rules { grid-template-columns: minmax(0, 1fr); }
+  .gw :is(.sov, .ag-page) .ln-rules { grid-template-columns: minmax(0, 1fr); }
   /* The part chips keep the reference's 34px, with a 44px tap area inside the rail's own padding. */
   .gw :is(.sov, .ag-page) .know-tabs { padding-block: 5px; margin-top: -3px; margin-bottom: calc(var(--s2) * -1 - 3px); }
   .gw :is(.sov, .ag-page) .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }

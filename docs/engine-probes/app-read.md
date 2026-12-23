@@ -128,4 +128,4 @@ Read live by Hermes on 2026-12-23, on the issue, on two real accounts:
 - `filtering` by `campaign.id` with `IN` gives the ads of those campaigns, though the App's own field list does not name it.
 - **An archived campaign or ad is left out unless its status is asked for**, whatever it spent, and nothing in the answer says
   so. Each list is therefore read twice, the second time with `effective_status IN ["ARCHIVED", "DELETED"]`. No deleted row was
-  seen, so what an account or a campaign spent beyond the rows the App lists is shown as "Other ad spend".
+  seen, so what an account or a campaign spent beyond the rows the App lists is shown as "Unlisted ad spend".

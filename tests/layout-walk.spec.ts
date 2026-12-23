@@ -47,7 +47,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  // Its quick commands alias (#3707 closing slice): the walk measures the rows and, for an Administrator, the forms.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{quick_commands:{weekly:{type:'alias',target:'/goal Write the weekly report'}}},credentials:{}});
- // Usage's Insights (#3707 closing slice): one session with tokens and the Engine's ranked tools and Skills.
+ // Usage's busiest hours (#3707 closing slice): one session with tokens and the Engine's ranked tools and Skills.
  fake.settings.sessions.set('walk-usage',{profile,messages:[{role:'assistant',tool_calls:[
   {function:{name:'web_search',arguments:'{"query":"weekly report"}'}},
   {function:{name:'skill_view',arguments:'{"name":"weekly-report"}'}},
@@ -286,7 +286,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await walkPart('the Engine logs and system','.sov-page');
   }
   // The closing slice's Settings sections (#3707), measured with their own panels and controls at every stop: Apps'
-  // Editors and the API, Providers' sub-agent routing list, Usage's Insights, and Your profile's pets note.
+  // Editors and the API, Providers' sub-agent routing list, Usage's busiest hours, and Your profile's pets note.
   if(role!=='Viewer'){
    await page.goto(`/c/${slug}/settings?section=apps`);
    await expect(page.getByRole('region',{name:'Editors and the API'}).getByRole('button',{name:'Copy address'})).toHaveCount(2,{timeout:20000});
@@ -300,9 +300,8 @@ for(const [role,email] of roles) for(const size of sizes){
   }
   if(role==='Administrator'||role==='Manager'){
    await page.goto(`/c/${slug}/settings?section=usage`);
-   const insights=page.getByRole('region',{name:'Insights'});
-   await expect(insights.getByRole('group',{name:'Tool use'})).toBeVisible({timeout:30000});
-   await walkPart('Settings Usage insights','section[aria-labelledby="use-h-insights"]');
+   await expect(page.getByRole('region',{name:'Busiest hours'}).getByRole('group')).toBeVisible({timeout:30000});
+   await walkPart('Settings Usage busiest hours','section[aria-labelledby="use-h-hours"]');
   }
   // #4130: Your profile no longer draws a pets box. #3706: the Chats screens the rail does not name: All conversations, Inbox's mentions and Board updates, the new-chat
   // page; and, for a role that writes, a private Conversation of its own with its "+" menu, "Link a conversation" and

@@ -51,7 +51,7 @@ test('with no Task an Agent finished or stopped on, the agents\' week says so',a
  await page.setViewportSize({width:1440,height:900});
  const main=await open(page);
  const week=main.locator('section[aria-labelledby="h-feed"]');
- await expect(week.locator('.wait-empty')).toHaveText('No agent finished or stopped on a task, or ran a routine, this week. Their work shows here as soon as one does.');
+ await expect(week.locator('.wait-empty')).toHaveText('Nothing yet this week.');
 });
 
 test('a Task an Agent finished two days ago and one it stopped on are its week, and the stopped one waits on the reader, counted as the sidebar counts it',async({page})=>{
@@ -70,7 +70,6 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  await expect(figure('runs')).toHaveText('1');
  await expect(figure('tokens')).toHaveText('6,100');
  await expect(figure('cost')).toHaveText('$3.78');
- await expect(work.getByText('Runs and chats counts every run of a Task or a Routine and every chat with an Agent. The cost is the Engine’s estimate, in US dollars.',{exact:true})).toBeVisible();
  await expect(work.getByRole('link',{name:'See usage'})).toHaveAttribute('href','/c/rs-learning/settings?section=usage');
  await expect(main.locator('.kpis .kpi__val--none'),'the apps\' figures stay unavailable').toHaveText(Array(6).fill('—'));
  const week=main.locator('section[aria-labelledby="h-feed"]');
@@ -141,7 +140,7 @@ test('at 390 the empty state in the charts\' place and its button lie inside the
  const main=await open(page);
  const panel=main.locator('.dash-empty');
  const box=(await panel.boundingBox())!;
- for(const part of [panel.locator('b'),panel.locator('span'),panel.getByRole('link',{name:'See your apps'})]) {
+ for(const part of [panel.locator('b'),panel.getByRole('link',{name:'See your apps'})]) {
   await expect(part).toBeVisible();
   const inner=(await part.boundingBox())!;
   expect(inner.x).toBeGreaterThanOrEqual(box.x);
@@ -162,7 +161,7 @@ test('a board never read says so in both panels, and neither claims nothing is t
   await expect(main.locator('section[aria-labelledby="h-feed"]').getByRole('status')).toHaveText(unread);
   await expect(main.locator('.panel--wait .panel__h .muted')).toHaveText('');
   await expect(main.getByText('Nothing waiting on you')).toHaveCount(0);
-  await expect(main.getByText('No agent finished or stopped on a task',{exact:false})).toHaveCount(0);
+  await expect(main.getByText('Nothing yet this week.')).toHaveCount(0);
  } finally { fake.settings.managedFail=null; }
 });
 
@@ -305,7 +304,7 @@ test('an Administrator reads the campaigns beside their sales, orders them and o
   expect((await main.getByRole('heading',{level:2}).allTextContents()).slice(0,3)).toEqual(['By day','By channel','Campaigns']);
   await expect(line('Summer').getByRole('cell')).toHaveText(['EGP 500','Not in Odoo']);
   await table.getByRole('button',{name:'Sales'}).press('Enter');
-  await expect(table.getByRole('rowheader').first()).toHaveText('No campaign');
+  await expect(table.getByRole('rowheader').first()).toHaveText('No campaign in Odoo');
   await table.getByRole('button',{name:winter}).press('Enter');
   await expect(line(`ad of ${winter}`).getByRole('cell').first()).toHaveText('EGP 1,000');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

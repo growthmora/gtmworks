@@ -12,7 +12,8 @@ export type Value={currency?:string,value:number,digits:number};
 /** The whole days read, in the App's own days: "Dec 16 – 22". */
 export const dateRange=({since,until}:{since:string,until:string},locale:string)=>{
  const name=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',timeZone:'UTC'});
- return name.formatRange(new Date(`${since}T00:00:00Z`),new Date(`${until}T00:00:00Z`));
+ // One browser puts thin spaces round the dash and another plain ones.
+ return name.formatRange(new Date(`${since}T00:00:00Z`),new Date(`${until}T00:00:00Z`)).replace(/\s*–\s*/,' – ');
 };
 const written=({currency,value,digits}:Value,locale:string)=>`${currency?`${currency} `:''}${formatNumber(value,digits,locale)}`;
 

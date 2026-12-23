@@ -62,12 +62,15 @@ test('the kind and period filters read only their rows, and the count agrees',as
 });
 
 // #3370: an automatic line carries its own plain words, a line whose thing is gone has no link, and one whose thing lives does.
-test('an automatic line carries its plain words and a living thing its link',()=>{
+test('an automatic line carries its plain words only where there is something to do, and a living thing its link',()=>{
  const people={members:[{person_id:karim,removed_at:null,people:{name:'Karim'}},{person_id:'gone',removed_at:'removed',people:{name:'Gone'}}],
   agents:[{id:lead,name:'Lead',connection_id:'c',is_default:true}]};
  const rename=entryLine({id:1,created_at:'2026-12-14T09:00:00Z',actor_kind:'system',actor_id:null,subject:'agent',agent_id:lead,
   action:'reserved_skill_renamed',details:{agent_name:'Lead',skill:'task-drafts',renamed_to:'task-drafts-own'}},people,i18n().t);
- expect(rename.auto).toBe('logAutoSkillRenamed');
+ expect(rename.auto).toBeUndefined();
+ const fallback=entryLine({id:4,created_at:'2026-12-14T09:00:00Z',actor_kind:'system',actor_id:null,subject:'agent',agent_id:lead,
+  action:'fallback_model_used',details:{agent_name:'Lead',from_model:'a',to_model:'b'}},people,i18n().t);
+ expect(fallback.auto).toBe('logAutoFallbackUsed');
  const setting=entryLine({id:2,created_at:'2026-12-14T09:00:00Z',actor_kind:'person',actor_id:karim,subject:'agent',agent_id:lead,
   action:'agent_setting_changed',details:{agent_name:'Lead',field:'about'}},people,i18n().t);
  expect([setting.auto,setting.link]).toEqual([undefined,{kind:'agent',id:lead,inAct:'Lead'}]);

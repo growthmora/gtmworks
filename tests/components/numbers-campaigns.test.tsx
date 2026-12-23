@@ -52,16 +52,15 @@ test('each campaign stands with its spend, leads, sales, revenue and cost of a s
  expect(lines()).toEqual([
   [long, 'EGP 1,500', '9', '0', '0', 'No sales'], [winter, 'EGP 1,000', '40', '4', 'EGP 8,000', 'EGP 250'],
   ['Not in Odoo', 'EGP 20.00', 'Not in Odoo'],
-  ['Other ad spend', 'EGP 5.50', 'Unavailable'],
+  ['Unlisted ad spend', 'EGP 5.50', 'Unavailable'],
   ['Referral', 'Not in Meta Ads', '0', '2', 'EGP 900', 'Not in Meta Ads'],
-  ['No campaign', 'Unavailable', '60', '10', 'EGP 30,000', 'Unavailable']]);
+  ['No campaign in Odoo', 'Unavailable', '60', '10', 'EGP 30,000', 'Unavailable']]);
  expect(cells(document.querySelector('.camps__table tfoot tr')!)).toEqual(['Total', 'EGP 2,526', '109', '16', 'EGP 38,900', 'EGP 158']);
  const notes = document.querySelector('.camps__notes')!.textContent!;
- expect(notes).toMatch(/From Meta Ads · Dec 16 – Dec 22 · Read .*From Odoo · Dec 16 – Dec 22 · Read /);
- expect(notes).toContain('so no spend can be told for them'); expect(notes).toContain('so no sale can be told for it');
+ expect(notes).toMatch(/Meta Ads · Dec 16 – 22 · Read .*Odoo · Dec 16 – 22 · Read /);
  // A campaign that had nothing in the period comes with all of them.
  await screen.getByRole('button', { name: 'Show all 7' }).click();
- expect(lines().at(3)).toEqual(['Other ad spend', 'EGP 5.50', 'Unavailable']);
+ expect(lines().at(3)).toEqual(['Unlisted ad spend', 'EGP 5.50', 'Unavailable']);
  expect(lines().at(4)).toEqual(['Idle', 'EGP 0', '0', '0', '0', 'No sales']);
 });
 
@@ -73,14 +72,14 @@ test('it is ordered by any column by keyboard, and the column in use is told', a
  await expect.element(head('Spend')).toHaveAttribute('aria-sort', 'descending');
  (head('Sales').element().querySelector('button') as HTMLElement).focus();
  await userEvent.keyboard('{Enter}');
- expect(names().slice(0, 3)).toEqual(['No campaign', winter, 'Referral']);
+ expect(names().slice(0, 3)).toEqual(['No campaign in Odoo', winter, 'Referral']);
  await expect.element(head('Sales')).toHaveAttribute('aria-sort', 'descending');
  await userEvent.keyboard('{Enter}');
  await expect.element(head('Sales')).toHaveAttribute('aria-sort', 'ascending');
  expect(names().slice(0, 3)).toEqual([long, 'Referral', winter]);
  expect(head('Spend').element().hasAttribute('aria-sort')).toBe(false);
  await userEvent.keyboard('{Shift>}{Tab}{Tab}{Tab}{/Shift} ');
- expect(names()).toEqual(['Not in Odoo', long, 'Referral', winter, 'No campaign', 'Other ad spend']);
+ expect(names()).toEqual(['Not in Odoo', long, 'Referral', winter, 'No campaign in Odoo', 'Unlisted ad spend']);
 });
 
 test('a campaign opens to its ads by keyboard, with no sale beside one, and closes again', async () => {
@@ -94,8 +93,8 @@ test('a campaign opens to its ads by keyboard, with no sale beside one, and clos
  await screen.getByRole('alert').getByRole('button', { name: 'Try again' }).click();
  await expect.element(screen.getByText('فيديو 1')).toBeVisible();
  const within = [...document.querySelectorAll('.camps__ads tr')].map(line => [...line.children].map(cell => cell.textContent));
- expect(within.slice(0, 3)).toEqual([['فيديو 1', 'EGP 900', ''], ['Small', 'EGP 90.00', ''], ['Other ad spend', 'EGP 10.00', '']]);
- expect(within[3][0]).toMatch(/^Show all 3Other ad spend is .*From Meta Ads · Dec 16 – Dec 22 · Read /);
+ expect(within.slice(0, 3)).toEqual([['فيديو 1', 'EGP 900', ''], ['Small', 'EGP 90.00', ''], ['Unlisted ad spend', 'EGP 10.00', '']]);
+ expect(within[3][0]).toMatch(/^Show all 3Meta Ads · Dec 16 – 22 · Read /);
  await screen.getByRole('button', { name: 'Show all 3' }).click();
  expect([...document.querySelectorAll('.camps__ads tr')].map(line => line.children[0].textContent).slice(0, 3)).toEqual(['فيديو 1', 'Small', 'Never ran']);
  expect(asked.at(-1)).toBe(`/api/numbers/campaigns/ads?company=c1&period=7&campaign=${encodeURIComponent(winter)}&tz=${encodeURIComponent(browserZone()!)}`);
@@ -105,7 +104,7 @@ test('a campaign opens to its ads by keyboard, with no sale beside one, and clos
  await opener.click();
  expect(document.querySelector('.camps__ads')).toBeNull();
  // What Meta Ads does not know has no ads to open to.
- for (const name of ['Referral', 'No campaign', 'Other ad spend']) expect(screen.getByRole('button', { name }).elements()).toHaveLength(0);
+ for (const name of ['Referral', 'No campaign in Odoo', 'Unlisted ad spend']) expect(screen.getByRole('button', { name }).elements()).toHaveLength(0);
 });
 
 test('the table waits for the top row, is read again with it, and asks it for a total it no longer comes to', async () => {

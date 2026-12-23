@@ -161,6 +161,19 @@ function administrator(withPlan: boolean) {
  return render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell={withPlan ? 'plan' : undefined} alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
 }
 
+// #4463: what puts an alert right is the same for every alert of its reason, so only the first says it.
+test('alerts put right one way say how once, on the first of them', async () => {
+ await page.viewport(1440, 900);
+ alerts = [stoppedAlert, { ...stoppedAlert, id: 'a2', subject: 'anthropic', names: ['Claude'] }, { ...stoppedAlert, id: 'a3', subject: 'openrouter', reason: 'quota', names: ['OpenRouter'] }];
+ const screen = await administrator(false);
+ await screen.getByRole('button', { name: 'Notifications, 3 unread' }).click({ timeout: 5000 });
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ await expect.element(panel.getByRole('link', { name: /Signed out: Claude/ })).toBeVisible();
+ expect(panel.getByText('Agents have stopped. Sign in again in Settings › Providers.').elements()).toHaveLength(1);
+ await expect.element(panel.getByRole('link', { name: /Signed out: ChatGPT/ }).getByText(/Sign in again/)).toBeVisible();
+ await expect.element(panel.getByRole('link', { name: /Out of quota: OpenRouter/ }).getByText(/wait for the quota/)).toBeVisible();
+});
+
 test('in a Company without the Plan board an Administrator has the bell, which holds the alert until its fault is over (#4438)', async () => {
  await page.viewport(1440, 900); alerts = [stoppedAlert];
  const screen = await administrator(false);
@@ -170,7 +183,7 @@ test('in a Company without the Plan board an Administrator has the bell, which h
  const panel = screen.getByRole('dialog', { name: 'Notifications' });
  const alert = panel.getByRole('link', { name: /Signed out: ChatGPT, ChatGPT 2/ });
  await expect.element(alert).toHaveAttribute('href', '/c/acme/settings?section=models#md-providers');
- await expect.element(alert.getByText('No other account can take over, so Agents have stopped. Sign in again in Settings › Providers.')).toBeVisible();
+ await expect.element(alert.getByText('Agents have stopped. Sign in again in Settings › Providers.')).toBeVisible();
  // Nothing of the Plan board's: no filter, no Preferences, and none of its routes asked.
  await expect.element(panel.getByRole('switch')).not.toBeInTheDocument();
  await expect.element(panel.getByRole('button', { name: 'Mentions' })).not.toBeInTheDocument();
