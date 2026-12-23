@@ -1,0 +1,5 @@
+{
+ "issue": 4153,
+ "date": "2026-12-23",
+ "en": { "title": "The top bar names Ctrl K and Ctrl J on Windows and Linux", "body": "A Mac still reads ⌘K and ⌘J in the top bar; Windows and Linux now read Ctrl K and Ctrl J there, as the rest of the app already does." }
+}
