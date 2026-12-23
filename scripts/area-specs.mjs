@@ -137,6 +137,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/curator.mjs',
   'lib/engine/files.mjs',
   'lib/engine/gtmworks-plugin/__init__.py',
+  'lib/engine/gtmworks-plugin/account_states.py',
   'lib/engine/gtmworks-plugin/acts.py',
   'lib/engine/gtmworks-plugin/ad_spend.py',
   'lib/engine/gtmworks-plugin/app_read.py',

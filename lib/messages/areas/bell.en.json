@@ -31,5 +31,12 @@
   "bellYesterday": "Yesterday",
   "bellMany": "99+",
   "bellMarkBoard": "Mark board read: {0}",
-  "bellDue": "Due {0}"
+  "bellDue": "Due {0}",
+  "bellAlerts": "Alerts",
+  "bellAccountQuota": "Out of quota: {0}",
+  "bellAccountQuotaFix": "No other account can take over, so Agents have stopped. Add another account in Settings › Providers, or wait until the quota is back.",
+  "bellAccountSignedOut": "Signed out: {0}",
+  "bellAccountSignedOutFix": "No other account can take over, so Agents have stopped. Sign in again in Settings › Providers.",
+  "bellAccountKeyRefused": "Key refused: {0}",
+  "bellAccountKeyRefusedFix": "No other account can take over, so Agents have stopped. Change the key in Settings › Providers."
 }

@@ -259,7 +259,8 @@ export function PageFrame({title,breadcrumb,actions,back,children}:{title:string
  </>;
 }
 
-// A phone's top bar ends with search, Lead and, while the Company has the Plan board on, its bell (#4131; the desktop
+// A phone's top bar ends with search, Lead and, while the Company has the Plan board on or the reader is an
+// Administrator (#4438), its bell (#4131; the desktop
 // top bar holds the same one), so a phone and an installed Plan board still reach the person's notifications.
 function PhoneTop() {
  const {t}=useI18n(); const {setDock,dock}=useShellFrame(); const shown=useContext(PhoneTopContext); const narrow=useNarrow();
@@ -267,12 +268,12 @@ function PhoneTop() {
  return <div className="m-top-end">
   <button type="button" className="circle-btn" aria-label={t('search')} aria-haspopup="dialog" onClick={openSearchBox}><ShellIcon name="search"/></button>
   {shown.lead&&<button type="button" className="circle-btn m-lead" aria-label={t(shown.viewer?'dockOpenRead':'dockOpen',shown.lead)} aria-pressed={dock} onClick={()=>setDock(!dock)}>{shown.face}</button>}
-  {narrow&&shown.slug&&shown.bell&&<div className="top-bell"><ShellBell slug={shown.slug} plan={shown.bell}/></div>}
+  {narrow&&shown.slug&&(shown.bell||shown.alertsOf)&&<div className="top-bell"><ShellBell slug={shown.slug} plan={shown.bell} alertsOf={shown.alertsOf}/></div>}
  </div>;
 }
 // `lead`: the main Agent's name, none while the Company has no Agent (then the head holds search alone); `bell`: the Plan
-// board's path while the Company has it on.
-export const PhoneTopContext=createContext<{lead?:string,viewer:boolean,face:ReactNode,slug?:string,bell?:string}|null>(null);
+// board's path while the Company has it on; `alertsOf`: the Company's id for an Administrator, as the top bar's.
+export const PhoneTopContext=createContext<{lead?:string,viewer:boolean,face:ReactNode,slug?:string,bell?:string,alertsOf?:string}|null>(null);
 
 // The title of the page at `path` (below the Company's address) as its loading frame names it, or '' when only its data
 // says it (a Conversation's is "Chats", as its page's own top bar).
