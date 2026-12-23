@@ -46,7 +46,8 @@ export async function signInToApp({company,agent,app,signal,openApp}:{company:st
   if(signal?.aborted) { stop(); return {error:'connectFailed'}; }
   // A token or a declared field is typed in the app's own page, not guessed here.
   if(started.ok&&started.body.needs==='details') { opened.close(); openApp?.(app); return {state:'manual'}; }
-  // A token or no-sign-in app is turned on at the press: its answer is the state, and no vendor window follows. One the
+  // A token or no-sign-in app is turned on at the press, and so is one another Agent is signed in to (#4449): its answer is
+  // the state, and no vendor page follows. One the
   // Engine cannot reach (attention) did not connect, so it says so.
   if(started.ok&&started.body.status==='connected') { opened.close(); return {state:'connected'}; }
   if(started.ok&&started.body.status==='attention') { opened.close(); return {error:'connectFailed'}; }

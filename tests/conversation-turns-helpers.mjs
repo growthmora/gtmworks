@@ -5,6 +5,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
 import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
 import { sendStaged } from '../lib/conversation-start.mjs';
+import { retryWriter } from '../lib/engine/turns/retry.mjs';
 import { attachReference, detachImage, forgetTurns, letRetryGo, sendTurn, subagents, turnEvents } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
@@ -34,7 +35,8 @@ export function onTheFakeEngine() {
   connection={address:fake.address,managementAddress:fake.managementAddress,key:KEY,profile:PROFILE};
  });
  after(()=>{ forgetTurns(); return fake.close(); });
- beforeEach(()=>{ forgetTurns(); forgetListeners(); });
+ // These run with no database: a retry's writer may still send, unless a case says otherwise (#4324).
+ beforeEach(()=>{ forgetTurns(); forgetListeners(); retryWriter.maySend=async()=>true; });
 }
 
 // Polled, never a fixed wait.

@@ -9,8 +9,8 @@ What the probe measured on the pinned Engine (docs/engine-probes/copied-app.md) 
   other profile at once and keeps working, as both profiles read the same key.
 - an App with a browser sign-in: its entry only, never its token. Two profiles sharing one refresh token keep it only
   while the vendor keeps it; with a vendor that rotates it, the first to renew keeps the App and the other loses it for
-  good, and either can lose. The other Agent waits for its own sign-in, which the Administrator finishes in the same
-  Conversation (app/conversation-thread.tsx SignInLine, the Apps screen's own sign-in for that Agent).
+  good, and either can lose. The other Agent waits for the Administrator to press Sign in for it, in the same
+  Conversation (app/conversation-thread.tsx SignInLine), which gives it the App's one sign-in (app_sign_ins.py, #4449).
 
 A command server runs in the Company's Work sandbox from its Agent's own work folder (lib/sandbox-command.mjs
 sandboxServer); its copy starts in the other Agent's folder, the one line of its remote command that names it.
@@ -110,7 +110,7 @@ def _write_env(path: Path, values: dict[str, str]) -> None:
 
 def give(source_home, target_home, names) -> list[dict]:
     """Gives each named App of the source profile to the target profile: ``[{app, state}]``, state ``working`` (its
-    entry and keys copied), ``sign_in`` (its entry only, waiting for that Agent's own sign-in) or ``had`` (the target has
+    entry and keys copied), ``sign_in`` (its entry only, waiting for the Administrator to sign that Agent in) or ``had`` (the target has
     it on already, left as it was). An App the source does not have is not in the answer."""
     from utils import atomic_yaml_write
     source, target = Path(str(source_home)), Path(str(target_home))

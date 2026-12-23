@@ -1,0 +1,8 @@
+{
+ "issue": 4449,
+ "date": "2026-12-23",
+ "en": {
+  "title": "One sign-in connects an app for every agent you pick",
+  "body": "In Settings › Apps, pick the agents and sign in once: they all get the app. Turning it on later for another agent asks for no sign-in, and Reconnect brings back every agent that shares it."
+ }
+}

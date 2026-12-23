@@ -35,7 +35,9 @@ reads it through the same route and writes the Activity log entry with the Admin
 Hermes's own ``connections`` tool (#1133) is on for every Agent, and is gtmworks's in two ways: a ``pre_tool_call`` hook
 refuses whatever reaches the Nous portal, whoever asks (#1361), and the sign-in of an App on the Apps screen in a
 session no Administrator asked in, with the Apps screen's own words; a ``post_tool_call`` hook keeps the port of each
-sign-in it left waiting, so the person's way back finishes it (connections.py).
+sign-in it left waiting, so the person's way back finishes it (connections.py). An App signed in once for several Agents
+(#4449) is one sign-in their profiles link to: a picked Agent whose profile has files of its own again, after a sign-in
+here or one nobody finished, has its links back before its next turn calls a tool (app_sign_ins.py).
 
 A ZIP a person attached to a private Conversation's message (#3534) is read by ``gtmworks_read_zip`` on every profile:
 its plain text, in the Engine where it was staged, for that Turn's session only (zips.py); the work sandbox cannot see
@@ -89,7 +91,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routine_looks, routines, sales, saves, servers, teamchat, webhooks, zips
+from . import acts, ad_spend, app_sign_ins, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routine_looks, routines, sales, saves, servers, teamchat, webhooks, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1132,6 +1134,10 @@ def remove_agent(args: dict, **kwargs) -> str:
         profiles.delete_profile(found.name, yes=True)
     except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
         return _refused(f"The Engine could not remove the Agent ({type(exc).__name__}).")
+    try:
+        app_sign_ins.prune()
+    except Exception:  # noqa: BLE001 - the Agent is gone; the next change of an App's Agents prunes again
+        app_sign_ins.logger.warning("gtmworks: a sign-in with no Agent left was not removed", exc_info=True)
     removals.done(session)
     # The record gtmworks removes the Agent's row and its Conversations from, and writes the Activity log with.
     unlogged = {}
@@ -1188,6 +1194,10 @@ def _turn(kwargs) -> tuple:
 
 
 def _turn_started(**kwargs) -> None:
+    try:
+        app_sign_ins.settle(_home())
+    except Exception:  # noqa: BLE001 - files not linked again are tried at the next turn's start; the Agent has its own
+        app_sign_ins.logger.warning("gtmworks: an App's sign-in was not shared again", exc_info=True)
     servers.turn_started(_home(), _turn(kwargs))
 
 
