@@ -33,9 +33,17 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  const load=async()=>{ setRead(await fetchHooks(company,agent)); };
  useEffect(()=>{ let live=true; void (async()=>{ const found=await fetchHooks(company,agent); if(live) setRead(found); })(); return ()=>{ live=false; }; },[company,agent]);
+ // One act at a time (#4222): a second press on Make the webhook would make another in its place, its secret with it.
+ const acting=useRef(false); const [busy,setBusy]=useState(false);
  const act=async(body:Record<string,unknown>)=>{
-  setError('');
-  const response=await fetch('/api/agent-webhooks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})});
+  if(acting.current) return null;
+  acting.current=true; setBusy(true); setError('');
+  try { return await ask(body); } finally { acting.current=false; setBusy(false); }
+ };
+ const ask=async(body:Record<string,unknown>)=>{
+  const response=await fetch('/api/agent-webhooks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})}).catch(()=>null);
+  // No answer came: it may be done, so the list is read again and says.
+  if(!response) { setError('webhooksLost'); await load(); return null; }
   const answer=await response.json().catch(()=>({})) as {error?:string,item?:Hook,secret?:string};
   if(!response.ok) { setError(answer.error??'webhooksFailed'); return null; }
   return answer;
@@ -64,11 +72,11 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
       <span className="panel-row__d"><code dir="ltr">{hook.url}</code></span>
       <span className="panel-row__d">{hook.events.length?hook.events.join(', '):t('webhooksAny')}{hook.prompt?` · ${hook.prompt}`:''}</span></span>
      <span className="od-row ag-wrap">{copyButton(hook.url)}
-      {owner&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>void toggle(hook)}>{hook.enabled?t('webhooksDisableRow'):t('webhooksEnableRow')}</button>}
+      {owner&&<button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={()=>void toggle(hook)}>{hook.enabled?t('webhooksDisableRow'):t('webhooksEnableRow')}</button>}
       {owner&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>setConfirm(confirm===hook.name?null:hook.name)} aria-expanded={confirm===hook.name}>{t('webhooksDelete')}</button>}</span>
      {confirm===hook.name&&<div className="danger-confirm" role="group" aria-label={t('webhooksDeleteAsk',hook.name)}>
       <p>{t('webhooksDeleteAsk',hook.name)}</p><div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setConfirm(null)}>{t('webhooksCancel')}</button>
-       <button type="button" className="btn btn--primary btn--sm" onClick={()=>void remove(hook)}>{t('webhooksDeleteGo')}</button></div></div>}
+       <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={()=>void remove(hook)}>{t('webhooksDeleteGo')}</button></div></div>}
     </li>)}</ul>:<p className="panel-empty">{t('webhooksNone')}</p>}
     {made&&<div className="ag-setup" role="status"><p className="semi">{t('webhooksCreated')}</p><p className="t-12">{t('webhooksUrl')}: <code dir="ltr">{made.item.url}</code></p>
      {made.secret&&<p className="t-12">{t('webhooksSecret')}: <code dir="ltr">{made.secret}</code></p>}<p className="muted t-12">{t('webhooksSecretOnce')}</p>
@@ -77,9 +85,10 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
     {owner&&(open?<div className="ag-setup" id="ag-wh-form">
      <label className="set-field"><span className="set-label">{t('webhooksName')}</span><input className="set-input" value={form.name} placeholder={t('webhooksNamePlaceholder')} onChange={event=>setForm({...form,name:event.target.value})}/></label>
      <label className="set-field"><span className="set-label">{t('webhooksEvents')}</span><input className="set-input" value={form.events} placeholder={t('webhooksEventsPlaceholder')} onChange={event=>setForm({...form,events:event.target.value})}/></label>
-     <label className="set-field"><span className="set-label">{t('webhooksPrompt')}</span><textarea className="set-input set-textarea" rows={2} value={form.prompt} placeholder={t('webhooksPromptPlaceholder')} onChange={event=>setForm({...form,prompt:event.target.value})}/><span className="muted t-12">{t('webhooksPromptHint')}</span></label>
+     <label className="set-field"><span className="set-label">{t('webhooksPrompt')}</span><textarea className="set-input set-textarea" rows={2} value={form.prompt} placeholder={t('webhooksPromptPlaceholder')} aria-describedby="ag-wh-hint" onChange={event=>setForm({...form,prompt:event.target.value})}/></label>
+     <p className="muted t-12" id="ag-wh-hint">{t('webhooksPromptHint')}</p>
      <div className="panel-form__row"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setOpen(false)}>{t('webhooksCancel')}</button>
-      <button type="button" className="btn btn--primary btn--sm" onClick={()=>void create()}>{t('webhooksMake')}</button></div>
+      <button type="button" className="btn btn--primary btn--sm" disabled={busy} aria-busy={busy||undefined} onClick={()=>void create()}>{t('webhooksMake')}</button></div>
     </div>:<button type="button" className="btn btn--secondary btn--sm" id="ag-wh-add" onClick={()=>setOpen(true)}><ShellIcon name="plus"/><span>{t('webhooksAdd')}</span></button>)}
     {!owner&&<p className="ag-note">{t('webhooksAdminOnly')}</p>}
    </div>}
