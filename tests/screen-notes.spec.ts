@@ -306,9 +306,11 @@ test('a new note never opens the microphone by itself, pressing it records, Stop
   await expect(page.locator('.sn-box textarea')).toBeFocused();
   expect(await micOpened(), 'the microphone opened by itself').toBe(before);
  };
+ /** Presses the microphone, and returns once a second of sound is in the recording. */
  const record = async () => {
   await page.locator('.sn-box [data-sn="rec"]').click();
   await expect(page.locator('.sn-box .sn-rec')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.sn-box [data-sn-clock]')).toContainText('0:01', { timeout: 10000 });
  };
  const saveByEnter = async () => {
   await page.keyboard.press('Enter');
@@ -327,19 +329,21 @@ test('a new note never opens the microphone by itself, pressing it records, Stop
  // After a typed note. Record and Stop: the words are shown to edit, then Enter saves them.
  await newNote();
  await record();
- await expect(page.locator('.sn-box [data-sn-clock]')).toContainText('0:0');
- await expect(page.locator('.sn-box [data-sn-clock]')).toContainText('0:01', { timeout: 10000 });
  await page.locator('.sn-box [data-sn="recstop"]').click();
  await expect(page.locator('.sn-box textarea')).toHaveValue('Spoken note words', { timeout: 10000 });
  await page.locator('.sn-box textarea').fill('Spoken note words, edited');
  await saveByEnter();
- // After a spoken note. Save while recording saves at once with the words following.
+ // After a spoken note. Enter or Save while recording saves at once with the words following.
  await newNote();
  await record();
  await saveByEnter();
+ await newNote();
+ await record();
+ await page.locator('.sn-box [data-sn="save"]').click();
+ await expect(page.locator('.sn-box')).toBeHidden({ timeout: 15000 });
  const saved = await savedCount(page);
  expect(saved.some(note => note.words === 'Spoken note words, edited')).toBe(true);
- expect(saved.filter(note => note.words === 'Spoken note words').length).toBeGreaterThanOrEqual(1);
+ expect(saved.filter(note => note.words === 'Spoken note words').length).toBeGreaterThanOrEqual(2);
  // After a spoken note and a reload, and on another page of the same tab.
  await page.reload();
  await layerShown(page);
