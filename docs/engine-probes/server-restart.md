@@ -53,4 +53,4 @@ sha256 of the value the server started with and its process id.
   still counted, and a turn whose end was never told stops counting after two hours.
 - **What it leans on.** The hooks are the documented plugin contract (`hermes_cli/plugins.py`, `VALID_HOOKS`); the
   reload uses Engine internals (`tools.mcp_tool_common._core`, `tools.mcp_tool_lifecycle`, `gateway.run`,
-  `gateway.session_authorities`), so each bump of the Engine pin runs this probe and `app-reload/` again.
+  `gateway.session_authorities`, and for the open sessions the refreshes `app-reload.md` names), so each bump of the Engine pin runs this probe and `app-reload/` again.

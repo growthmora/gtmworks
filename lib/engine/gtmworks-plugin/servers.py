@@ -116,27 +116,28 @@ def _live(names: set[str]) -> set[str]:
                 if owner == scope and key in _core._servers and _key_name(key) in names}
 
 
-def _refresh_agents(home: str) -> None:
+def _runner():
+    """The gateway of this process, or None in the management process, which runs the private Conversations. Never
+    imported here: a process that has not loaded the gateway is none."""
+    gateway = sys.modules.get("gateway.run")
+    return gateway._gateway_runner_ref() if gateway is not None else None
+
+
+def _refresh_sessions(home: str) -> None:
     """The Engine's own reload refresh: each open session of the profile in this process re-derives its tools from the
     registry, so a server added, removed or changed appears, or goes, on the Conversation's next turn with no new
     Conversation. A session's agent lives in the gateway (``_mcp_reload_refresh_cached_agents``) or, for a private
     Conversation, in the management process (``_refresh_live_sessions``), whose refresh also reads the servers the
-    profile has on now. A failure here loses only that refresh."""
-    try:
+    profile has on now. A fault is the reload's: it is asked again at the profile's next turn."""
+    runner = _runner()
+    if runner is not None:
         from pathlib import Path
-        from gateway.run import _gateway_runner_ref
         from gateway.session_authorities import served_profile_name
-        runner = _gateway_runner_ref()
-        refresh = getattr(runner, "_mcp_reload_refresh_cached_agents", None)
-        if refresh is not None:
-            refresh(bool(getattr(getattr(runner, "config", None), "multiplex_profiles", False)),
-                    served_profile_name(Path(home)))
-        # Never imported here: a process that has not loaded it holds none of its sessions.
-        management = sys.modules.get("tui_gateway.server")
-        if management is not None:
-            management._refresh_live_sessions(home)
-    except Exception:  # noqa: BLE001 - a refresh that cannot be made leaves this process's agents to their next turn
-        logger.warning("gtmworks: refreshing the open Conversations' tools failed", exc_info=True)
+        runner._mcp_reload_refresh_cached_agents(bool(getattr(runner.config, "multiplex_profiles", False)),
+                                                 served_profile_name(Path(home)))
+    management = sys.modules.get("tui_gateway.server")
+    if management is not None:
+        management._refresh_live_sessions(home)
 
 
 def _take_servers(home: str, session: str) -> None:
@@ -144,11 +145,9 @@ def _take_servers(home: str, session: str) -> None:
     chat's `mcp_servers` as they were when the chat was made, even for one that follows its profile, and re-reads them
     only for a client of the gateway's own session socket (gateway/session_policy_refresh.py), which gtmworks is not. The
     selection is the Engine's own, worked out by that refresh's own function, so a chat made with a pick of its own keeps
-    it; nothing is written, and the chat's model, reasoning and history are not touched. Called in the turn's own scope,
-    before its first model call."""
-    # Never imported here: the management process, which runs the private Conversations, is no gateway.
-    gateway = sys.modules.get("gateway.run")
-    runner = gateway._gateway_runner_ref() if gateway is not None else None
+    it, and one that refresh passes over is passed over here; the chat's kept policy, its model, reasoning and history are
+    not touched. Called in the turn's own scope, before its first model call."""
+    runner = _runner()
     if runner is None:
         return
     try:
@@ -156,7 +155,7 @@ def _take_servers(home: str, session: str) -> None:
         from gateway.config import Platform
         from gateway.session_authorities import active_authority
         from gateway.session_local import load_profile_config
-        from gateway.session_policy import policy_for_source, policy_turn_toolsets
+        from gateway.session_policy import SURFACES, policy_for_source, policy_turn_toolsets
         from gateway.session_policy_refresh import refreshed_policy
         from tools.mcp_tool_agent import refresh_agent_mcp_tools
         authority = active_authority(runner)
@@ -167,8 +166,10 @@ def _take_servers(home: str, session: str) -> None:
             agent = entry[0] if isinstance(entry, tuple) else entry
             if getattr(agent, "session_id", None) != session:
                 continue
-            policy, _, _ = refreshed_policy(policy_for_source(runner, live.source), load_profile_config(Path(home)), {},
-                                            mcp_only=True)
+            kept = policy_for_source(runner, live.source)
+            if kept.ignore_user_config or kept.source not in SURFACES:
+                return
+            policy, _, _ = refreshed_policy(kept, load_profile_config(Path(home)), {}, mcp_only=True)
             enabled = policy_turn_toolsets(authority, policy, policy.config(authority, secrets=False), live.source.chat_id)
             if set(enabled) != set(agent.enabled_toolsets or ()):
                 refresh_agent_mcp_tools(agent, enabled_override=enabled)
@@ -210,7 +211,7 @@ def _restart(home: str, wanted: dict[str, float]):
                 with _guard:
                     _stopped.pop(home, None)
                 logger.info("gtmworks: MCP server(s) %s loaded from their saved entry", ", ".join(sorted(set(wanted) | stopped)))
-                _refresh_agents(home)
+                _refresh_sessions(home)
             with _guard:
                 for server, at in wanted.items():
                     _applied[(home, server)] = max(at, _applied.get((home, server), 0))

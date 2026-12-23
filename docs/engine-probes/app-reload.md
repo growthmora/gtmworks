@@ -20,7 +20,8 @@ header says. An answer other than the recorded one exits non-zero.
 Profile `alpha` has the stand-in `standin` (`python3 /opt/probe/server.py <arg>`), added through the Engine's own server
 route and turned on in `config.yaml` as gtmworks adds it, and removed with that route; the plugin's route is asked after
 each (`POST /api/plugins/gtmworks/server-restarts?profile=alpha {server: standin}`). Its one tool, `stamp`, answers the
-argument it was started with, `argv`, and its process id. Four Conversations are open, with a turn behind them, before the
+argument it was started with, `argv`, and its process id. The model reaches it as it does on an install, where the
+Engine keeps an App's tools behind its `tool_search`: a search, then the Engine's `tool_call`. Four Conversations are open, with a turn behind them, before the
 App exists, each made as gtmworks makes it:
 
 - **private**: `session.create` on the management socket, as `lib/engine/turns/open.mjs` sends it;
@@ -28,7 +29,7 @@ App exists, each made as gtmworks makes it:
 - **Team chat**: `lib/engine/bot-chat.mjs` itself (`openBotChat`, then `sendBotChat` for each turn);
 - **Run's session**: a session a Run on the Run API made.
 
-| Step, then the next turn of each calls `mcp__standin__stamp` | Private | Private, its own model | Team chat | Run's session |
+| Step, then the next turn of each searches for `mcp__standin__stamp` and calls it | Private | Private, its own model | Team chat | Run's session |
 | --- | --- | --- | --- | --- |
 | The App is added | `argv=["one"]` | `argv=["one"]`, asked of `fake-model-b` | `argv=["one"]` | `argv=["one"]` |
 | It is removed and added again under the same name with another argument | `argv=["two"]`, a new process | the same, `fake-model-b` | `argv=["two"]`, a new process | `argv=["two"]`, a new process |
@@ -63,8 +64,8 @@ A Conversation opened after the change calls it with `argv=["two"]`, and the App
     `gateway/session_policy_refresh.py`, for a client of the gateway's own session socket (`session.resume`,
     `reload.mcp`), and refuses while a turn runs. So each of the chat's turns starts by asking that module's own
     `refreshed_policy(..., mcp_only=True)` for the servers of now, and hands them to the turn's agent
-    (`refresh_agent_mcp_tools`). Nothing is written, so a chat left behind before this change is right at its next turn,
-    as the restart row shows.
+    (`refresh_agent_mcp_tools`). The chat's kept policy is left as it is and asked at every turn, so a chat left behind
+    before this change is right at its next turn, as the restart row shows.
 - **The next turn, while the profile is idle.** The reload is made at a turn boundary of the profile only when no other
   turn of that profile is in progress (the rule the #1108 restart already follows), so the connection is there before the
   Conversation's next turn starts; the Engine's own between-turns tool refresh then has the server's tools

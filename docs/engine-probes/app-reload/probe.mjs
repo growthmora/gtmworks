@@ -68,7 +68,10 @@ const chatTurn = async (session, input) => {
  if (typeof run !== 'string') throw new Error(`the Team chat's Run: ${JSON.stringify(run)}`);
  await ended(run);
 };
-const calling = marker => `CALL mcp__${server}__stamp ${JSON.stringify({ marker })}\nREPLY done ${marker}`;
+// The tool as an Agent reaches it: the Engine keeps an App's tools behind its tool_search, as it does on an install, so the
+// model searches for it and then calls it through the Engine's tool_call.
+const calling = marker => [`CALL tool_search ${JSON.stringify({ queries: ['stamp'] })}`,
+ `CALL tool_call ${JSON.stringify({ name: `mcp__${server}__stamp`, arguments: { marker } })}`, `REPLY done ${marker}`].join('\n');
 // The model the fake provider was asked for on the turn that holds a marker.
 const modelOf = async marker => (await (await fetch(`${process.env.MODEL_ADDRESS}/requests`)).json())
  .find(request => request.tools.length && request.users.some(text => text.includes(marker)))?.model;
@@ -76,8 +79,6 @@ const modelOf = async marker => (await (await fetch(`${process.env.MODEL_ADDRESS
 await main(async () => {
  console.log(`Engine ${engine.image}`);
  await makeProfile(profile);
- // The tool is offered by name, so the fake model calls it directly; tool_search would defer it behind a lookup.
- await must('tool search off', manage(`/api/config${scope}`, { method: 'PUT', body: { config: { tools: { tool_search: { enabled: false } } } } }));
 
  // 1. Every kind of Conversation is open before the App exists. A second private one has a model picked for it alone.
  let socket = await openSocket();
