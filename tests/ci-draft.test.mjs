@@ -562,7 +562,7 @@ test('a pull request and the queue ask the install proof for no area, whatever t
     assert.deepEqual(JSON.parse(queue['install-areas']), [], path);
     const whole = classify('push', [path], '', '', { FULL: 'true' });
     assert.equal(whole.install, 'true', path);
-    assert.equal(JSON.parse(whole['install-areas']).length, 20, path);
+    assert.equal(JSON.parse(whole['install-areas']).length, 21, path);
   }
 });
 
@@ -574,7 +574,7 @@ test('a manual run with full=true asks for every suite, the whole suite\'s, and 
     Object.fromEntries(Object.entries(full).filter(([key]) => key !== 'install-areas')),
     { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true', smoke: 'false', boot: 'false', 'cloud-walk': 'false', 'plugin-before': 'true', 'edit-only': 'false' },
   );
-  assert.equal(JSON.parse(full['install-areas']).length, 20);
+  assert.equal(JSON.parse(full['install-areas']).length, 21);
   const none = classify('workflow_dispatch', ['lib/engine.mjs'], '', '', { FULL: 'false' });
   assert.deepEqual([none.integration, none.install, none['install-areas']], ['false', 'false', '[]']);
   // The manual run's jobs, from those answers, are the whole suite's, and the specs stage is a pull request's own. The flaky

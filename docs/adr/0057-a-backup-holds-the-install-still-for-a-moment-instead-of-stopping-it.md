@@ -102,15 +102,17 @@ to a day of their work can be lost.
 
 | When | What is copied |
 | --- | --- |
-| An automatic update of an install on the main channel that leaves every Company's Agents as they are | the database alone |
+| An automatic update of an install on the main channel that moves the pages alone (#4492, ADR 0058) | the database alone |
+| One Company's Agents taking the version the pages run (#4492) | nothing: the last full backup must have finished within 26 hours, or that Company waits |
 | Any other automatic update, Update now, `gtmworks update`, an install that follows tagged releases, a cutover that drops tables | the full backup, as above |
 | Every night, on every install with the updater | the full backup, as above |
 
-1. **The release's own installer says whether the database is enough** (`install.sh leaves-agents`), before anything of
-   it is placed, by what it would start against what runs: the same comparison that leaves the Agents running (#4490).
-   It says no for a cutover the database has not applied, a service around the app (database, sign-in, the database's
-   API, storage, gateway) that would be made again, reads a changed file or does not run, an Engine, work sandbox or helper that would be
-   started again, and anything it cannot read. The update asks again right before its first migration, and stops there as
+1. **The release's own installer says whether the database is enough** (`install.sh agents-follow`, since #4492; an
+   updater from before it asks `leaves-agents`), before anything of it is placed, by what it would start against what
+   runs. It says no for a cutover the database has not applied, a service around the app (database, sign-in, the
+   database's API, storage, gateway) that would be made again, reads a changed file or does not run, another pinned
+   Engine, an Engine whose plugin the release does not name as one its pages work with (#4491), and anything it cannot
+   read. The update asks again right before its first migration, and stops there as
    a wait when the answer changed, and every try after it takes the full backup until an update is installed.
 2. **A copy counts only once it was read back whole** (`pg_restore` to nowhere). When it cannot be made or read, nothing
    is updated. It is a `pg_dump` of the one database, taken while everything serves: it holds nothing still.

@@ -1292,7 +1292,11 @@ restore_database() {
   rm -f "$waiting_record"
   [ -z "$version" ] || place_release "$stage"
   # What the copy lacks of the release's migrations is applied, and everything stopped above starts again.
-  run_installer update || fail "The copy is in place, but gtmworks did not start on it: run gtmworks install. The database from before stays in the database service as $replaced_database until the next restore of a copy."
+  # The Agents are left as they run (#4492): the same release changes nothing of theirs, and the updater says so itself when
+  # it puts back an update that touched none (put_back).
+  agents_stay=${GTMWORKS_AGENTS_FOLLOW:-}
+  [ -n "$version" ] || ! agents_on_their_own || agents_stay=yes
+  GTMWORKS_AGENTS_FOLLOW=$agents_stay run_installer update || fail "The copy is in place, but gtmworks did not start on it: run gtmworks install. The database from before stays in the database service as $replaced_database until the next restore of a copy."
   printf 'drop database if exists %s with (force);\n' "$replaced_database" | admin_sql template1 > /dev/null \
     || say "The database from before could not be removed: it stays in the database service as $replaced_database until the next restore of a copy." >&2
   incomplete=
