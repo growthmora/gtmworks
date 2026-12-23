@@ -8,7 +8,7 @@ import { withdrawMentions } from './comments.mjs';
 import { boardCopied, cardCopied, copyLabels, copyStored, listDropped } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
 import { featureColumns } from './features.mjs';
-import { spread } from './positions.mjs';
+import { spreadAfter } from './positions.mjs';
 import { cardRow, mirrored, nameOf } from './rows.mjs';
 
 // The board menu (#1381, #1701): a board's name, description, visibility and settings, a person's star and watch, a copy,
@@ -246,10 +246,13 @@ export const boardMenuStore=({inCompany})=>({
    if(body.act==='delete'&&listIds.length) throw new Refused(400,'actInvalid');
    if(!cardIds.length&&!listIds.length) throw new Refused(400,'itemsInvalid');
    const lists=listIds.length?await db.query(`update plan_board.lists set archived_at=null where board_id=$1 and id=any($2::uuid[]) and archived_at is not null returning id,position`,[access.id,listIds]):[];
-   for(const list of lists) await recordActivity(db,by,{board:access.id,list:list.id,kind:'list.restored',before:{archived:true},after:{archived:false}});
+   let listsBack=null;
+   for(const list of lists) listsBack=await recordActivity(db,by,{board:access.id,list:list.id,kind:'list.restored',before:{archived:true},after:{archived:false}});
    const found=cardIds.length?await db.query(`select c.id,c.name,c.list_id as list,c.position,l.archived_at is not null as "listArchived" from plan_board.cards c
     join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.id=any($2::uuid[]) and c.archived_at is not null order by c.position,c.id`,[access.id,cardIds]):[];
    const done=[], waiting=[];
+   /** The last change of each list a card came back to, told with where its cards stand after it (#4263). @type {Map<string,import('./frame.mjs').Change>} */
+   const cardsBack=new Map();
    for(const card of found) {
     if(body.act==='delete') {
      // Written before the card goes, while its mirrors (#1379), which go with it, still name it, so their boards are told.
@@ -266,13 +269,13 @@ export const boardMenuStore=({inCompany})=>({
     } else if(card.listArchived) waiting.push(card.id);
     else {
      await db.query('update plan_board.cards set archived_at=null where id=$1',[card.id]);
-     await recordActivity(db,by,{board:access.id,list:card.list,card:card.id,kind:'card.restored',before:{archived:true},after:{archived:false,list:card.list,position:card.position}});
+     cardsBack.set(card.list,await recordActivity(db,by,{board:access.id,list:card.list,card:card.id,kind:'card.restored',before:{archived:true},after:{archived:false,list:card.list,position:card.position}}));
      done.push({id:card.id,list:card.list});
     }
    }
    // A card restored between others, or several restored at one place, may stand too close to tell apart.
-   if(body.act==='restore') for(const list of new Set(done.map(card=>/** @type {string} */(card.list)))) await spread(db,'cards',list);
-   if(body.act==='restore'&&lists.length) await spread(db,'lists',access.id);
+   for(const [list,change] of cardsBack) await spreadAfter(db,change,'cards',list);
+   if(listsBack) await spreadAfter(db,listsBack,'lists',access.id);
    return {act:body.act,lists:lists.map(list=>list.id),cards:done.map(card=>card.id),waiting};
   }),
 });

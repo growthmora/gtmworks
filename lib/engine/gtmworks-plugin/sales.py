@@ -447,6 +447,7 @@ class Company(app_read.Company):
                             if own:
                                 raise
                             found[part] = None
+                    self._left()
                 except Unread as unread:
                     said = refusal(unread)
                     if said:

@@ -232,6 +232,10 @@ class Company(app_read.Company):
             if any(ident not in allowed for ident in ids):
                 return {"state": "unknown"}
             chosen = [allowed[ident] for ident in dict.fromkeys(ids)]
+        try:
+            self._left()
+        except Unread:
+            return {"state": "unread"}
         with self.scope(self.main):
             _keep_picked(chosen)
         return {"state": "saved"}
@@ -263,14 +267,19 @@ class Company(app_read.Company):
 
     def _account(self, account: dict, span: dict, asked: float, fresh: bool, conversation: str) -> dict:
         key = _key(account, span)
-        return self._kept(key, asked, fresh) or self._keep(
+        return self._own(key, asked, fresh) or self._keep(
             key, self._any(account, lambda call: account_spend(call, account, span, conversation)))
 
-    def _any(self, account: dict, read):
-        """`read(call)` through the sign-in that listed the account, then through the others."""
+    def _own(self, key: str, asked: float, fresh: bool = False) -> dict | None:
+        """A reading is the sign-in's that made it: with the App off for that Agent since, it is not given again."""
+        kept = self._kept(key, asked, fresh)
+        return kept if kept and kept.get("profile") in self.holders else None
+
+    def _any(self, account: dict, read) -> dict:
+        """`read(call)` through the sign-in that listed the account, then through the others, with whose it was."""
         for profile in sorted(self.holders, key=lambda name: name != account["profile"]):
             try:
-                return self._through(profile, read)
+                return {**self._through(profile, read), "profile": profile}
             except Unread as unread:
                 logger.info("gtmworks: an ad account could not be read through %s: %s", profile, unread)
         raise Unread("app")
@@ -296,13 +305,13 @@ class Company(app_read.Company):
         """One account's campaigns, with what it spent beyond them. They are given again only while no newer total of the
         account is kept, and a total they do not come to is read again, so they always add up to the one that is kept."""
         key = f"campaigns|{_key(account, span)}"
-        whole, kept = self._account(account, span, asked, False, conversation), self._kept(key, asked, False)
+        whole, kept = self._account(account, span, asked, False, conversation), self._own(key, asked)
         if kept and kept["at"] >= whole["at"] and not again:
             return kept
-        rows = self._any(account, lambda call: parts_spend(call, account, "campaign", span, conversation))
-        if beyond([whole], rows):
+        read = self._any(account, lambda call: {"rows": parts_spend(call, account, "campaign", span, conversation)})
+        if beyond([whole], read["rows"]):
             whole = self._account(account, span, self.clock(), True, conversation)
-        return self._keep(key, {"rows": rows, "other": _others(beyond([whole], rows))})
+        return self._keep(key, {**read, "other": _others(beyond([whole], read["rows"]))})
 
     def campaigns(self, days: int) -> dict:
         """What each campaign spent, those of one name together."""
@@ -328,15 +337,15 @@ class Company(app_read.Company):
                     continue
                 ids = sorted(row["id"] for row in own)
                 key = "|".join(["ads", _key(account, span), hashlib.sha256(json.dumps(ids).encode()).hexdigest()])
-                kept = self._kept(key, asked, False)
+                kept = self._own(key, asked)
                 if not kept or kept["at"] < within["at"]:
-                    rows = self._any(account, lambda call: parts_spend(
-                        call, account, "ad", span, conversation, ({"field": "campaign.id", "operator": "IN", "value": ids},)))
-                    if any(Decimal(one["value"]) < 0 for one in beyond(own, rows)):
+                    read = self._any(account, lambda call: {"rows": parts_spend(
+                        call, account, "ad", span, conversation, ({"field": "campaign.id", "operator": "IN", "value": ids},))})
+                    if any(Decimal(one["value"]) < 0 for one in beyond(own, read["rows"])):
                         # The campaigns were read a while ago; the app may have counted more for them since.
                         within = self._account_campaigns(account, span, asked, conversation, again=True)
                         own = [row for row in within["rows"] if row["id"] in ids]
-                    kept = self._keep(key, {"rows": rows, "other": _others(beyond(own, rows))})
+                    kept = self._keep(key, {**read, "other": _others(beyond(own, read["rows"]))})
                 readings.append(kept)
             if not readings:
                 raise Unread("campaign")
