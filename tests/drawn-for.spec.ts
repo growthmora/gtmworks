@@ -34,3 +34,27 @@ test('a tab left open for one person writes nothing once another signs in on the
  await expect.poll(stored).toBe('contributor');
  expect((await laneRowsAsync(`select actor_name from public.company_log where company_id='${company}' and person_id='${viewer}' order by id desc limit 1`))[0].actor_name).toBe('مدير');
 });
+
+test('a password typed in a tab left open for one person never becomes the password of whoever signed in since',async({context,page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
+ const form=page.locator('form.password-form');
+ await expect(form).toBeVisible();
+ const other=await context.newPage();
+ expect((await other.request.post('/api/account/sign-out',{data:{all:false},headers:{'content-type':'application/json'}})).status()).toBe(200);
+ await signIn(other,'reviewer@example.com','/c/rs-learning/settings?section=account');
+ const kept=async(email:string)=>(await laneRowsAsync(`select encrypted_password as kept from auth.users where email='${email}'`))[0].kept;
+ const before=[await kept('viewer@example.com'),await kept('reviewer@example.com')];
+ await form.getByLabel('New password').fill('typed-by-the-viewer-1');
+ await form.getByLabel('Confirm password').fill('typed-by-the-viewer-1');
+ await form.getByRole('button',{name:'Save password'}).click();
+ await expect(form.getByRole('alert')).toHaveText('Another account is signed in on this browser, so this page no longer works.');
+ expect([await kept('viewer@example.com'),await kept('reviewer@example.com')]).toEqual(before);
+ // The person signed in now changes their own from their own page.
+ const own=other.locator('form.password-form');
+ await own.getByLabel('New password').fill('typed-by-the-reviewer-1');
+ await own.getByLabel('Confirm password').fill('typed-by-the-reviewer-1');
+ await own.getByRole('button',{name:'Save password'}).click();
+ await expect(own.getByRole('status')).toHaveText('Password saved.');
+ expect(await kept('reviewer@example.com')).not.toBe(before[1]);
+});

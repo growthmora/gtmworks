@@ -5,6 +5,7 @@ import { passwordProblem, passwordNeedsSecondStep } from '@/lib/password.mjs';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
 import { reportClientError } from '@/lib/client-errors';
+import { pagePerson } from '@/app/session-lost';
 // The Supabase browser client is large: it loads only when a password is saved.
 const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserSupabase();
 // Sets the signed-in person's password: after a reset link or from their own settings. The password
@@ -12,7 +13,7 @@ const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserS
 // without it the form says the password was saved.
 export default function SetPasswordForm({done}:{done?:string}) {
  const {t}=useI18n();
- const [message,setMessage]=useState<{key:'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'couldNotSavePassword'|'passwordSaved'|'passwordNeedsVerificationCode'|'couldNotStartVerification'|'incorrectCodeTryAgain',saved?:boolean}|null>(null);
+ const [message,setMessage]=useState<{key:'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'couldNotSavePassword'|'passwordSaved'|'passwordNeedsVerificationCode'|'couldNotStartVerification'|'incorrectCodeTryAgain'|'sessionOther',saved?:boolean}|null>(null);
  const [pending,setPending]=useState(false);
  // Shown once the session turns out to need the second step: a verified authenticator and an aal1 session (a password
  // sign-in or a reset link). The auth service refuses the password from such a session on its own.
@@ -25,6 +26,9 @@ export default function SetPasswordForm({done}:{done?:string}) {
   setPending(true);
   try {
    const db=await browserSupabase();
+   // Another person signed in on this browser since the page was drawn: the session is theirs, and so is its password.
+   const {data:{session}}=await db.auth.getSession(); const mine=pagePerson();
+   if(mine&&session&&session.user.id!==mine) {setMessage({key:'sessionOther'});setPending(false);return;}
    const {data:level}=await db.auth.mfa.getAuthenticatorAssuranceLevel();
    if(passwordNeedsSecondStep(level)) {
     const code=String(data.get('code') ?? '').replace(/\s+/g,'');
