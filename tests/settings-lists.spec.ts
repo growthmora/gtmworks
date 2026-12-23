@@ -175,7 +175,7 @@ test('a Member removed in another tab is said to be gone on a Save, a switch and
   await expect(rowOf(page,name)).toHaveCount(1);
   await remove(name);
   await press();
-  await expect(page.getByText(`${name} is no longer in the team. The list now shows the team as it is.`)).toBeVisible();
+  await expect(page.getByText(`${name} is no longer in the team. The list is up to date now.`)).toBeVisible();
   await expect(rowOf(page,name)).toHaveCount(0);
  };
  await gone('مشاهد',async()=>{

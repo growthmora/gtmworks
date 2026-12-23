@@ -24,7 +24,7 @@ async function firstRun(page:Page,email:string) {
  await page.getByLabel('Email').fill(email);
  await page.getByLabel('Password',{exact:true}).fill('already-here-password');
  await page.getByLabel('Confirm password').fill('already-here-password');
- await page.getByLabel('First company name').fill('First Company');
+ await page.getByLabel('Company name').fill('First Company');
  await page.getByRole('button',{name:'Create and sign in'}).click();
  await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
 }
@@ -74,12 +74,12 @@ test('a first-owner link makes the Company with its sender as Owner, signed in; 
  expect(requests.filter(url=>url.includes(secret))).toEqual([]);
  // Opening the used link again says so in the page's own words, and shows no form.
  await page.goto(`/first-owner#code=${secret}`);
- await expect(page.getByRole('main').getByRole('alert')).toHaveText('This first-Administrator link has been used, or a newer one replaced it. Ask the install owner to print a new one.');
+ await expect(page.getByRole('main').getByRole('alert')).toHaveText('This link was used or replaced. Ask the install owner for a new one.');
  await expect(page.getByLabel('Your name')).toHaveCount(0);
  // A second send of the same link is refused and creates no second account, person or Company.
  const again=await page.request.post('/first-owner/submit',{form:{...input,email:'late@example.test',code:secret},maxRedirects:0});
  expect(again.status()).toBe(410);
- expect(await again.text()).toContain('This first-Administrator link has been used, or a newer one replaced it. Ask the install owner to print a new one.');
+ expect(await again.text()).toContain('This link was used or replaced. Ask the install owner for a new one.');
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});
 });
 
@@ -93,7 +93,7 @@ test('an email that already has an account is refused, points to naming the Owne
  await page.getByRole('button',{name:'Create and sign in'}).click();
  // Back on the form, keeping the link's secret in the fragment, with a message that names the command to use instead.
  await expect(page).toHaveURL(new RegExp(`/first-owner\\?invalid=emailTaken#code=${secret}$`));
- await expect(page.getByRole('main').getByRole('alert')).toHaveText('This email already has an account. Ask the install owner to name it as the Administrator with gtmworks company add --owner <email>.');
+ await expect(page.getByRole('main').getByRole('alert')).toHaveText('This email already has an account. The install owner can make it the Administrator: gtmworks company add --owner <email>');
  await expect(page.getByLabel('Your name')).toBeVisible();
  // Nothing was made and the link is still open: the same link works once, for someone else.
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});

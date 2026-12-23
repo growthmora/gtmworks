@@ -9,7 +9,7 @@ const log = (audit: Parameters<typeof MemberChangeLog>[0]['audit']) => render(<>
 // #1351: a change log the server could not read says so, and is never shown as a history with nothing in it.
 test('an unread change log says it was not read, and an empty one that nothing was recorded', async () => {
  const unread = await log(null);
- await expect.element(unread.getByRole('status')).toHaveTextContent('The change log could not be read. Reload and try again.');
+ await expect.element(unread.getByRole('status')).toHaveTextContent('Couldn’t read the change log. Reload the page.');
  expect(unread.container.textContent).not.toContain('No changes recorded yet');
  unread.unmount();
  const empty = await log([]);

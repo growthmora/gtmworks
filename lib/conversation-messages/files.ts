@@ -32,7 +32,7 @@ export async function readConversationFile(db:Database,{company,person,conversat
  if(key[1]==='i') {
   // A person's image is read only as the thread draws it: a Run-based Conversation's typed `@image:` line is words, and
   // one an imported Conversation's log wrote draws none (#2009).
-  const sent=await sessions.find(session,(each:SessionMessage)=>each.role==='user'&&idOf(each)===id);
+  const sent=await sessions.find(session,(each:SessionMessage)=>each.role==='user'&&idOf(each)===id,{message:id});
   if(sent.state!=='found') return {state:sent.state==='missing'?'missing':'notNow'};
   const trust=await personImageTrust(target.engine,session,[sent.message]);
   // A marker image of a session whose record or images folder could not be read is not gone, only not readable now.
@@ -44,11 +44,11 @@ export async function readConversationFile(db:Database,{company,person,conversat
   return {state:read.state==='missing'||read.state==='tooLarge'?read.state:'notNow'};
  }
  if(key[1]==='c') {
-  const changed=await sessions.find(session,(each:SessionMessage)=>each.role==='tool'&&idOf(each)===id&&n<diffFiles(each).length);
+  const changed=await sessions.find(session,(each:SessionMessage)=>each.role==='tool'&&idOf(each)===id&&n<diffFiles(each).length,{message:id});
   if(changed.state!=='found') return {state:changed.state==='missing'?'missing':'notNow'};
   return readReplyFile(target.engine,diffFiles(changed.message)[n].path,company);
  }
- const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id);
+ const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id,{message:id});
  if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};
  const {paths,beside}=messageParts(reply.message,target.engine.profile);
  const path=[...paths,...beside][n];

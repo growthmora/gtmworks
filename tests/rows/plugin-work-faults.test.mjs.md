@@ -1,0 +1,5 @@
+file: `plugin-work-faults.test.mjs`
+promise: #4440: the plugin's route says what stands failed in a profile's work: an App that lost its connection apart from one starting or never signed in to, a Routine's last bad run with why, when and whether a person stopped it, and a request from outside whose Run failed, was cut off, is being made again or succeeded since; never an event, a sender's id or an error's text.
+runtime: 1 s
+also guarded by: docs/engine-probes/work-faults/run.sh (the same plugin on the pinned Engine, with an App dropped and brought back), company-work-alerts.test.mjs (the driver reads it, and what follows)
+decision: new (#4440)
