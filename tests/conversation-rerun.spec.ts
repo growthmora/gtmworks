@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -11,7 +10,7 @@ import { png } from '../docs/engine-probes/conversation-socket/attach-files.mjs'
 // message they sent to run the Conversation again from it (the Engine's prompt.submit with truncate_before_row_id, faked
 // in tests/fake-hermes-socket/turns.mjs as the probe's part 11 read it; design-reference-conversation/
 // 6-acting-on-a-message.html). Every step waits on what the page shows, never a time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=laneRunAsync;
 const list=laneRowsAsync;
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -25,8 +24,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id in ('${omar}','${viewer}')`);
- query(`do $$ begin
+ await query(`update public.people set language='en' where id in ('${omar}','${viewer}')`);
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -38,9 +37,9 @@ const holding:ReturnType<typeof gate>[]=[];
 const letGoAtEnd=(one:ReturnType<typeof gate>)=>{ holding.push(one); return one; };
 test.afterEach(()=>{ for(const one of holding.splice(0)) one.release(); });
 
-const fresh=()=>{
+const fresh=async()=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
  return conversation;
 };
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
@@ -87,7 +86,7 @@ async function threeTurns(page:Page,conversation:string) {
 
 test('Regenerate under the latest reply asks again: one reply to the message, after a reload as before it',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  await threeTurns(page,conversation);
  // Only the latest reply offers it.
  await expect(replies(page).nth(1).getByRole('button',{name:'Regenerate'})).toHaveCount(0);
@@ -108,7 +107,7 @@ test('Regenerate under the latest reply asks again: one reply to the message, af
 
 test('an earlier message edited runs the Conversation again from its new words: what came after leaves it',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  await threeTurns(page,conversation);
  const second=said(page).nth(1);
  await second.hover();
@@ -139,7 +138,7 @@ test('an earlier message edited runs the Conversation again from its new words: 
 
 test('an edit while a Turn runs stops it first and keeps the person\'s change',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY First answer.');
@@ -160,14 +159,69 @@ test('an edit while a Turn runs stops it first and keeps the person\'s change',a
  await expect(replies(page).first()).toContainText('After the stop.');
 });
 
+// #4477: after a model switch the Engine writes its own note as a `user` row, and the session's rows again in the middle of
+// the next Turn, each message on a new row with its own uid.
+test('after a model switch the Engine\'s note is not drawn, the message shows once while its Turn runs, and Edit acts on its row now',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'REPLY First answer.');
+ await expect(replies(page)).toHaveCount(1,{timeout:20000});
+ await expect.poll(()=>sessionSaid(conversation),{timeout:20000}).toHaveLength(1);
+ const stored=String((await list(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
+ const rows=fake.settings.sessions.get(stored)!.messages; const last=rows.at(-1)!;
+ rows.push({...last,id:last.id+500000,row_id:last.id+500000,message_uid:'note'.repeat(8),role:'user',content:'[System: The active model for this chat has changed to other-model.]',display_kind:'model_switch'});
+ await send(page,'DELAY 1\nREPLY Second answer.');
+ await expect.poll(()=>sessionSaid(conversation),{timeout:20000}).toHaveLength(3);
+ fake.settings.chat.rewriteRows(stored);
+ const note=/The active model for this chat/;
+ // `page` read the session before the rewrite: it reads it again as a tab that comes back does.
+ let asked=0; page.on('request',request=>{ if(reads(new URL(request.url()))) asked++; });
+ await comeBack(page,()=>asked>0);
+ const tab=await page.context().newPage();
+ await tab.goto(`/c/rs-learning/conversations/${conversation}`);
+ for(const each of [page,tab]) {
+  await expect(each.locator('.msg[data-live]')).toHaveCount(1,{timeout:20000});
+  await drawn(each);
+  await expect(said(each)).toHaveCount(2);
+  await expect(each.getByText(note)).toHaveCount(0);
+ }
+ await page.reload();
+ await expect(page.locator('.msg[data-live]')).toHaveCount(1,{timeout:20000});
+ await drawn(page);
+ await expect(said(page)).toHaveCount(2);
+ // The Agent still holds the note, and the rows move once more under the page: the edit names the row the page drew.
+ expect((await sessionSaid(conversation)).filter(words=>note.test(words))).toHaveLength(1);
+ fake.settings.chat.rewriteRows(stored);
+ const second=said(page).nth(1);
+ await second.hover();
+ await second.getByRole('button',{name:'Edit',exact:true}).click();
+ await page.getByRole('textbox',{name:/^Edit your .+ message$/}).fill('REPLY Edited answer.');
+ await page.getByRole('button',{name:'Rerun from this prompt'}).click();
+ await expect(replies(page).last()).toContainText('Edited answer.',{timeout:30000});
+ await expect(said(page)).toHaveCount(2);
+ // The same words sent again are a message of their own.
+ await send(page,'REPLY Edited answer.');
+ await expect(replies(page)).toHaveCount(3,{timeout:20000});
+ await expect(said(page)).toHaveCount(3);
+ for(const each of [page,tab]) {
+  await each.reload();
+  await expect(replies(each)).toHaveCount(3,{timeout:20000});
+  await expect(said(each)).toHaveCount(3);
+  await expect(each.getByText(note)).toHaveCount(0);
+ }
+ await tab.close();
+});
+
 test('someone who may not write is offered neither, and is refused',async({page,browser})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  await threeTurns(page,conversation);
  const row=(await sessionUser(conversation)).at(-1)!.row_id;
  // The same Conversation as a Viewer's own: its messages drawn, neither Regenerate nor Edit.
- query(`update public.conversations set person_id='${viewer}' where id='${conversation}'`);
- query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${agent}') on conflict do nothing`);
+ await query(`update public.conversations set person_id='${viewer}' where id='${conversation}'`);
+ await query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${agent}') on conflict do nothing`);
  const other=await browser.newPage();
  await signIn(other,'viewer@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(replies(other)).toHaveCount(3,{timeout:20000});
@@ -183,7 +237,7 @@ test('someone who may not write is offered neither, and is refused',async({page,
 
 test('a message with an image runs again with its image',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await page.locator('.composer input[type=file]').setInputFiles({name:'shot.png',mimeType:'image/png',buffer:png()});
@@ -214,7 +268,7 @@ test('a message with an image runs again with its image',async({page})=>{
 
 test('a message of only an image is run again, not refused as empty',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await page.locator('.composer input[type=file]').setInputFiles({name:'shot.png',mimeType:'image/png',buffer:png()});
@@ -237,7 +291,7 @@ test('a message of only an image is run again, not refused as empty',async({page
 // lands after it draws none of the rows it cut.
 test('a read asked before Regenerate that lands after it draws none of the rows it cut',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  await threeTurns(page,conversation);
  const cut=await said(page).nth(2).getAttribute('data-prompt');
  // A tab that comes back asks the session: the Engine answers before the Regenerate, and the answer is held until after it.
@@ -269,7 +323,7 @@ test('a read asked before Regenerate that lands after it draws none of the rows 
 // #1914: the same for an Edit, whose cut takes the person's later message and the reply to it.
 test('a read asked before an Edit that lands after it draws none of the rows it cut',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  await threeTurns(page,conversation);
  const landing=letGoAtEnd(gate());
  let held:'waiting'|'asked'|'read'='waiting';
@@ -303,7 +357,7 @@ test('a read asked before an Edit that lands after it draws none of the rows it 
 // the session. A cut asked before the reload forgets it, so a read that has not landed draws none of what the cut took.
 test('after Regenerate whose read failed, a reload draws none of the rows it cut',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  await threeTurns(page,conversation);
  // The page's kept read holds the reply the cut takes; every read fails from the cut on, the reload's own included.
  await expect.poll(async()=>(await keptPage(page,conversation)).includes('Third answer.'),{timeout:20000}).toBe(true);
@@ -334,7 +388,7 @@ test('after Regenerate whose read failed, a reload draws none of the rows it cut
 // it that lands after still draws the session.
 test('a refused Regenerate still reads the session once and starts no new generation',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  // The sidebar's poll is held for this test: while the press's send is on its way it names that send as an open Turn, and
  // the page then reads the session for it (#1947) — the sidebar's read, asked beside the refusal's (#2316).
  await page.route(url=>url.pathname==='/api/sidebar',route=>route.abort());

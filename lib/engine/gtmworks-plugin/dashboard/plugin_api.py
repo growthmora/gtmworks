@@ -593,6 +593,24 @@ async def session_words(asked: LastWords):
         raise HTTPException(status_code=422, detail=str(error)) from None
 
 
+# What each of these rows of a session's messages is now (#4477, session_reads.py rows_now): the message's own uid, and the row
+# that holds it once the Engine wrote the session's rows again. 404 for a session the store does not hold.
+@router.get("/session-rows")
+async def session_rows(profile: str = Query(min_length=1, max_length=64), session: str = Query(min_length=1, max_length=200),
+                       row: list[int] = Query(min_length=1, max_length=session_reads.MOST_ROWS)):
+    if not session_reads.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    try:
+        told = await asyncio.to_thread(engine_sessions._with_db, profile,
+                                       lambda db: session_reads.rows_now(db, session, row), read_only=True)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    if told is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"rows": told}
+
+
 # The profile's latest failed turn (#4041), read from its own store, for Settings › Usage's no-failed-run streak:
 # `{lastFailedAt}` is the epoch second of the Engine's newest failed-turn boundary not marked by a person's stop, or null.
 @router.get("/usage-outcomes")

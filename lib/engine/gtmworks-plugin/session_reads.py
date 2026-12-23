@@ -29,11 +29,16 @@ The side panel (#4434) asks a third thing of the same walk: whether each of its 
 person, and the Agent's last words. The Engine's session list gives a session's first message and never its last, so
 `last_words` reads one row a session, the newest message of the Agent's, by the Engine's own index on (session_id, id).
 
+A message keeps its `message_uid` for its life, and its row number only until the Engine writes the session's rows again
+(#4477): a compaction or a repair in the middle of a Turn (hermes_state_messages.py `replace_messages`) leaves the old row
+inactive and writes the message on a new one, with the same uid. The Engine's socket names a message by its row alone, so
+`rows_now` says, of rows gtmworks was told, each one's uid and the row that holds that message now.
+
 A file a message names is opened by the message's number (#4414), however long ago it was written: `find` answers the message
 that has it, and how many are newer, in one answer, where the pages of `page` were walked over HTTP and only the newest
 1,000 messages were.
 
-This module needs no web framework: `tip`, `page`, `find`, `last_words` and `unmarked` are given the Engine's store and SQL, so they are tested
+This module needs no web framework: `tip`, `page`, `find`, `last_words`, `rows_now` and `unmarked` are given the Engine's store and SQL, so they are tested
 alone."""
 from __future__ import annotations
 
@@ -232,6 +237,39 @@ def last_words(db, sessions, *, sql=None) -> dict:
             row = conn.execute(LAST, (tip(conn, session_id, chain_step, child_step, chain_cap),)).fetchone()
             text = "" if row is None or row[1] == "failed_turn" else _text(db._decode_content(row[0]))
             told[session_id] = {"asks": _asks(text) and not row[2], "words": text.strip()[:EXCERPT]}
+    return told
+
+
+# How many rows one ask names: a Conversation's Turns that are still followed are a few.
+MOST_ROWS = 50
+UID = "SELECT message_uid FROM messages WHERE id = ?"
+# The one active row of a message in a session, by the Engine's own index on (session_id, message_uid).
+NOW = "SELECT id FROM messages WHERE session_id = ? AND message_uid = ? AND active = 1 ORDER BY id DESC LIMIT 1"
+
+
+def rows_now(db, session_id: str, rows, *, sql=None):
+    """Of each row named, the `uid` of the message written on it and the `row` that holds that message now where the
+    session's next Turn would be written: another number once the Engine wrote the session's rows again, null once a cut took
+    the message. A row the store does not hold, or one with no uid, is left out. None when the store holds no session of
+    exactly this id."""
+    if not isinstance(session_id, str) or not SESSION.match(session_id):
+        raise ValueError("a stored session is named")
+    if not isinstance(rows, list) or not 0 < len(rows) <= MOST_ROWS:
+        raise ValueError(f"1 to {MOST_ROWS} rows are named")
+    if any(isinstance(row, bool) or not isinstance(row, int) or row <= 0 for row in rows):
+        raise ValueError("a row is a positive whole number")
+    chain_step, child_step, chain_cap = sql or engine_sql()
+    with db._read_ctx() as conn:
+        if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone() is None:
+            return None
+        landed = tip(conn, session_id, chain_step, child_step, chain_cap)
+        told = {}
+        for row in dict.fromkeys(rows):
+            held = conn.execute(UID, (row,)).fetchone()
+            if held is None or not held[0]:
+                continue
+            now = conn.execute(NOW, (landed, held[0])).fetchone()
+            told[str(row)] = {"uid": held[0], "row": None if now is None else now[0]}
     return told
 
 
