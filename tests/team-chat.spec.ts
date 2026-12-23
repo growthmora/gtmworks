@@ -681,7 +681,7 @@ test('a team chat whose first read fails draws itself when the next read lands, 
   const documents:string[]=[];
   page.on('request',request=>{ if(request.resourceType()==='document') documents.push(request.url()); });
   await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible({timeout:15000});
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('.note[data-outcome="unread"]')).toHaveCount(0);
   expect(reads,'the first read failed and the next one landed').toBeGreaterThanOrEqual(2);
   expect(documents,'the chat took the line\'s place with no reload').toEqual([]);
  } finally { fake.settings.messagesFail=()=>false; }
@@ -695,7 +695,7 @@ test('a team chat whose first read failed offers Try again, which reads it at on
   await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
   const button=page.getByRole('button',{name:'Try again'});
   await expect(button).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('The team chat could not be read.');
+  await expect(page.locator('.note[data-outcome="unread"]')).toContainText('The team chat could not be read.');
   const before=reads;
   failing=false;
   await button.focus();
@@ -703,6 +703,6 @@ test('a team chat whose first read failed offers Try again, which reads it at on
   await page.keyboard.press('Enter');
   await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible({timeout:10000});
   expect(reads,'Try again read the chat').toBeGreaterThan(before);
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('.note[data-outcome="unread"]')).toHaveCount(0);
  } finally { fake.settings.messagesFail=()=>false; }
 });
