@@ -64,6 +64,7 @@
   "plusPartAttach": "attach",
   "plusAttach": "Attach a file",
   "draftRestored": "Restored your unsent message",
+  "conversationMaybeSent": "The answer was lost, so your message may be in the chat already. Send it again as it is to check: it never goes twice.",
   "draftMaybeSent": "This message was on its way when the page closed. Check the chat before you send it again.",
   "draftUndo": "Undo",
   "draftCleared": "Draft cleared",
