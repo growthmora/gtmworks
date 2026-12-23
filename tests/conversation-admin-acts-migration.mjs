@@ -18,6 +18,9 @@ create extension if not exists pgtap with schema extensions;
 select plan(37);
 ${migration}
 ${cutover}
+-- The replay makes this function again beside the one that took its place with the message's uid (#4482): the calls below
+-- are the standing one's.
+drop function public.record_conversation_writer(uuid,uuid,uuid,uuid,bigint);
 do $$ begin
  if not exists(select 1 from public.hermes_agents where company_id='${company}' and is_default) then
   insert into public.hermes_agents(id,company_id,name,is_default,profile) values('${agent}','${company}','Lead',true,'co-${company.replaceAll('-','')}');

@@ -28,7 +28,7 @@ export function reactToReply(db:Database,asked:{company:string,conversation:stri
  void done.finally(()=>{ if(writing.get(key)===done) writing.delete(key); }).catch(()=>undefined);
  return done;
 }
-async function reactOnce(db:Database,{company,conversation,row,reaction,person}:{company:string,conversation:string,row:number,reaction:Reaction|null,person?:string}):Promise<{mine:Reaction|null,agent:Reaction|null}|Refused> {
+async function reactOnce(db:Database,{company,conversation,row:drawn,reaction,person}:{company:string,conversation:string,row:number,reaction:Reaction|null,person?:string}):Promise<{mine:Reaction|null,agent:Reaction|null}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
  const read=await conversationForAct<{agent_id:string|null,hermes_session_id:string|null}>(db,{company,person:person??'',conversation,columns:'agent_id,hermes_session_id'});
@@ -42,6 +42,10 @@ async function reactOnce(db:Database,{company,conversation,row,reaction,person}:
  // The row is a reply the person reads: the Engine keeps a reaction on any row of the session, its person's own message
  // and a tool step too.
  const session=found.hermes_session_id;
+ // The Engine may have written the reply on another row since the page drew it (#4477): the reaction goes on the row that
+ // holds it now, or on the one drawn where the plugin cannot say.
+ const moved=await target.engine.sessions.rowsNow(session,[drawn]);
+ const row=(moved.state==='found'?moved.rows.get(drawn)?.row:null)??drawn;
  const reply=await target.engine.sessions.find(session,(each:SessionMessage)=>isReplyRow(each,row,target.engine.profile),{row});
  if(reply.state==='missing'||reply.state==='refused') return {error:'conversationNotFound',status:404};
  if(reply.state!=='found') return {error:'conversationEngineNotReached',status:502};

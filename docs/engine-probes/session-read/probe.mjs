@@ -177,5 +177,56 @@ print('{}')
   const took=[]; for(let n=0;n<15;n++) { const from=performance.now(); await find(session,`message=${numberOf(message)}`); took.push(performance.now()-from); }
   took.sort((a,b)=>a-b); answer('time',`${label}, found over HTTP, 15 times`,`median ${took[7].toFixed(0)} ms, slowest ${took[14].toFixed(0)} ms`);
  }
+
+ // Phase 5 (#4482): the rows a session's files are listed from (session_reads.py files), against the pages the same plugin
+ // serves: a session of 10,000 messages, one compressed after 3,000, and one of long messages.
+ store(`
+def made(sid, count, words=40):
+    db.create_session(sid, 'tui'); at(sid)
+    rows = []
+    for n in range(count // 4):
+        call = {'id': f'call-{n}', 'type': 'function', 'function': {'name': 'terminal', 'arguments': json.dumps({'command': 'make ' * 50})}}
+        named = n % 25 == 0
+        rows += [{'role': 'user', 'content': f'Ask {n}. ' * words + (f'\\n@image:/opt/data/profiles/${PROFILE}/images/upload_20261223_101010_{n:08x}.png' if named else '')},
+                 {'role': 'assistant', 'content': f'Look {n}. ' * words + (f' MEDIA:/work/${PROFILE}/beside-{n}.md' if n % 25 == 1 else ''), 'tool_calls': [call], 'finish_reason': 'tool_calls'},
+                 {'role': 'tool', 'content': json.dumps({'output': 'made ' * 400}), 'tool_call_id': f'call-{n}', 'tool_name': 'terminal'},
+                 {'role': 'assistant', 'content': f'Done {n}. ' * words + (f'\\nMEDIA:/work/${PROFILE}/file-{n}.pdf' if named else ''), 'finish_reason': 'stop'}]
+    db.append_messages_batch(sid, rows)
+made('files-long', 10000)
+made('files-heavy', 2000, 12000 // 25)
+made('files-carried', 3000)
+tail = [{key: each[key] for key in ('role', 'content', 'timestamp', 'message_uid')} for each in db.get_messages('files-carried', limit=1, latest=True)]
+db.publish_compression_child(parent_session_id='files-carried', child_session_id='files-carried-t', source='tui',
+    messages=[{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}] + tail + [{'role': 'user', 'content': 'After it'}, {'role': 'assistant', 'content': 'MEDIA:/work/${PROFILE}/after.pdf'}], require_compression_lease=False)
+print('{}')
+`);
+ const filesOf=async session=>{
+  let rows=[]; let answers=0; let most=0;
+  for(;;) {
+   const answer=await must(`the files' rows of ${session}`,manage(`/api/plugins/gtmworks/session-files?profile=${PROFILE}&session=${encodeURIComponent(session)}&skip=${rows.length}`));
+   rows=[...answer.messages,...rows]; answers++; most=Math.max(most,Buffer.byteLength(JSON.stringify(answer)));
+   if(!answer.more) return {rows,answers,most};
+  }
+ };
+ const names=row=>/MEDIA:|\/work\/|@image:/.test(String(row.content));
+ for(const session of ['files-long','files-heavy','files-carried']) {
+  const shown=[];
+  for(let offset=0;;offset+=500) {
+   const page=await must(`a page of ${session}`,manage(`/api/plugins/gtmworks/session-messages?profile=${PROFILE}&session=${session}&limit=500&offset=${offset}&include_compacted=true&inline_images=false`));
+   shown.unshift(...page.messages); if(page.messages.length<500) break;
+  }
+  const {rows,answers,most}=await filesOf(session);
+  const key=row=>`${row.id} ${row.role} ${row.message_uid} ${row.timestamp} ${row.content}`;
+  const beside=new Set(shown.filter(row=>row.role==='assistant'&&names(row)).flatMap(row=>(row.tool_calls??[]).map(call=>call.id)));
+  const wanted=shown.filter(row=>names(row)||row.role==='tool'&&beside.has(row.tool_call_id)); const got=new Map(rows.map(row=>[row.id,row]));
+  answer(`${line+7}`,`${session}: ${shown.length} messages; each of the ${wanted.length} that name a file, or answered a call beside one, is told as its page shows it, in order, and every message of the person's with them`,
+   wanted.length>0&&wanted.every(row=>got.has(row.id)&&key(got.get(row.id))===key(row))&&shown.filter(row=>row.role==='user').every(row=>got.has(row.id))
+   &&JSON.stringify(rows.map(row=>row.id))===JSON.stringify(shown.filter(row=>got.has(row.id)).map(row=>row.id)));
+  answer(`${line+7}`,`${session}: told in answers`,`${answers}, the largest ${(most/1024/1024).toFixed(1)} MB`);
+ }
+ const lost=await manage(`/api/plugins/gtmworks/session-files?profile=${PROFILE}&session=no-such-session`);
+ answer(`${line+8}`,'the files of a session the store does not hold',`${lost.status} ${JSON.stringify(lost.json)}`);
+ const drawn=[]; for(let n=0;n<10;n++) { const from=performance.now(); await filesOf('files-long'); drawn.push(performance.now()-from); }
+ drawn.sort((a,b)=>a-b); answer('time','the rows of the files of 10,000 messages over HTTP, 10 times',`median ${drawn[5].toFixed(0)} ms, slowest ${drawn[9].toFixed(0)} ms`);
 });
 process.exit(0);

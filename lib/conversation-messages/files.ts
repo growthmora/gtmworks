@@ -64,8 +64,8 @@ export async function readConversationFile(db:Database,{company,person,conversat
 export type ConversationFile={key:string,name:string,author:'person'|'agent',image:boolean,size:number|null,at:string,state:'found'|'notNow'|'gone'};
 
 // Every file attached to a message of one Conversation (#1331), newest first: the thread's own files, the person's images
-// and the files the Agent's replies named (pageMessages over the whole session), read from the Engine's session each time
-// and kept nowhere (#880, ADR 0033). The Conversation's owner or an Administrator of its Company reads them
+// and the files the Agent's replies named (pageMessages over the rows of the whole session that decide them, #4482), read
+// from the Engine's session each time and kept nowhere (#880, ADR 0033). The Conversation's owner or an Administrator of its Company reads them
 // (lib/conversation-access); another Member's Conversation with the same Agent is missing. An Agent's file is looked for
 // in the folder it lies in, one listing a folder, for its size, and is `gone` when the folder no longer holds it.
 export async function conversationFiles(db:Database,{company,person,conversation}:{company:string,person:string,conversation:string}):Promise<{state:'found',files:ConversationFile[]}|{state:'missing'|'notNow'}> {
@@ -80,7 +80,7 @@ export async function conversationFiles(db:Database,{company,person,conversation
  if(target.state==='invalid'||target.state==='profileMissing') return {state:'found',files:[]};
  if(target.state!=='found') return {state:'notNow'};
  const {engine}=target;
- const read=await engine.sessions.all(found.hermes_session_id);
+ const read=await engine.sessions.files(found.hermes_session_id);
  if(read.state==='missing') return {state:'found',files:[]};
  if(read.state!=='found') return {state:'notNow'};
  // A message read twice (a page moved under a Run that wrote meanwhile) is taken once, so its files are listed once.
