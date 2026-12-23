@@ -393,7 +393,7 @@ test('one job builds the app image for the whole suite, and the browser suite lo
   // The fast gate's boot proof (#2800) builds the image in its own job, read from the same layer cache, and loads it on its
   // own runner: it writes no cache and hands no archive on.
   const builders = Object.entries(ci.jobs).filter(([, job]) => job.steps.some(usesBuildPush)).map(([name]) => name);
-  assert.deepEqual(builders, ['boot', 'image']);
+  assert.deepEqual(builders, ['boot', 'image', 'sandbox-image']);
   const boot = ci.jobs.boot.steps.find(usesBuildPush);
   assert.deepEqual([boot.with.tags, boot.with.load, boot.with['cache-from'], boot.with['cache-to'], boot.with.outputs], ['gtmworks:ci', true, 'type=gha', undefined, undefined]);
   for (const step of ci.jobs.integration.steps) {
@@ -451,7 +451,7 @@ test('a pull request runs the light stage only, whatever it changes', () => {
   }
 });
 
-const everyJob = ['changes', 'chat-open', 'check', 'cloud-verify', 'database', 'fast', 'flaky-record', 'image', 'install', 'integration', 'node', 'supabase-images'];
+const everyJob = ['changes', 'chat-open', 'check', 'cloud-verify', 'database', 'fast', 'flaky-record', 'image', 'install', 'integration', 'node', 'sandbox-image', 'supabase-images'];
 
 // #2800 (decision 0175): the whole suite runs in `Full suite after merge`, which calls this workflow with `full` on a push
 // to main, nightly and by hand. Every job of the whole suite runs there, the budgets and the profile measurement
