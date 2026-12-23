@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { answerWebhooks, webhookListener } from './fake-hermes-webhooks.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { servedEnvs } from '../lib/served-models.mjs';
 import { WebSocketServer } from 'ws';
@@ -81,7 +82,7 @@ const pluginTurn=async(settings,work)=>{
  finally { const next=held.waiting.shift(); if(next) next(); else held.open--; }
 };
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
-const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/subscription-accounts(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|analytics/usage\\?${batchableProfile}&days=(?:7|30|90)|plugins/gtmworks/usage-(?:sessions\\?${batchableProfile}&days=(?:7|30|90)|outcomes\\?${batchableProfile})|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/subscription-accounts(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
 // The ChatGPT token's profile claim, built from parts so the provider-host guard (#266) reads no real host in tests.
 const codexProfileClaim='https://'+['api','openai','com'].join('.')+'/profile';
@@ -719,7 +720,7 @@ function dashboardAnswer(settings,request,response) {
 // `host` is the loopback address both listeners take: a spec that needs the management listener on its fixed port 9119
 // (the driver's default beside the Hermes address) takes an address of its own, so lanes never share that port. `port`
 // fixes the gateway's (tests/lane.mjs laneHermes: the address the app under test is given).
-export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) {
+export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='127.0.0.1'}={}) {
  // The lane server's clock, which an earlier spec may have moved on: the socket's resets and deadlines keep its time (#3153).
  await readLaneClock();
  // The disorderly mode (#2756, tests/fake-hermes-disorder.mjs): off unless FAKE_ENGINE_DISORDER holds a seed.
@@ -809,7 +810,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Either way the plugin's own route keeps each profile's Owner sessions in `ownerSessions` and answers 404 Plugin not
   // found on a profile where the plugin is not loaded, as the dashboard does. The fake starts with it on, as every install
   // has it (#2939): only a test of the older per-profile place, or of an Engine with no plugin, turns it off.
-  // #4198: what gtmworks's plugin answers for the ad spend and the ad accounts (gtmworks-plugin/ad_spend.py), by route.
+  // #4198, #4199: what gtmworks's plugin answers for the ad spend, the ad accounts and the sales (gtmworks-plugin/ad_spend.py,
+  // sales.py), by route.
   adAnswers:/** @type {Record<string,(body:any)=>any>} */({}),adAsked:/** @type {{path:string,body:any}[]} */([]),
   bundledPlugin:true,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
@@ -964,7 +966,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // What an Owner changed on the dashboard's other pages (#871): each messaging platform's switch and keys, the plugins
   // installed, whether webhooks are on and each webhook, and the main model.
   platforms:/** @type {Map<string,{enabled:boolean,env:Record<string,string>}>} */(new Map()),plugins:/** @type {Set<string>} */(new Set()),
-  webhooksOn:false,webhooks:/** @type {Map<string,{name:string,description?:string,events?:string[],prompt:string,deliver:string,url?:string,secret_set?:boolean,enabled?:boolean}>} */(new Map()),
+  webhooksOn:true,webhooks:/** @type {Map<string,any>} */(new Map()),webhookCopies:/** @type {Map<string,any>} */(new Map()),
+  // Each request the webhook listener got, each event that started a Run, and an answer to give every request instead.
+  webhookRequests:/** @type {any[]} */([]),events:/** @type {any[]} */([]),webhookAnswer:/** @type {[number,any]|null} */(null),
   // #3707 closing slice: the Engine's logs, host stats, diagnostic actions, configured hooks and delegation routing.
   logFiles:/** @type {Map<string,string[]>} */(new Map([
    ['agent',['2026-12-22 10:00:00 INFO agent started','2026-12-22 10:01:00 ERROR a sample error']],
@@ -1982,9 +1986,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const status=key&&request.headers.authorization===`Bearer ${key}`?settings.status:401;
    if(managed&&status===401) return send(response,401,{error:{message:request.headers.authorization,code:'gateway_auth_failed'}});
    if(status!==200) return send(response,status,{error:{message:request.headers.authorization}});
-   // #4198: gtmworks's plugin's routes on the gateway's own listener. An install with no Meta Ads app has no spend; a test
+   // #4198, #4199: gtmworks's plugin's routes on the gateway's own listener. An install with neither App has no figure; a test
    // gives `adAnswers` a function of the body for the route it needs answered.
-   if(request.method==='POST'&&request.url.startsWith('/gtmworks/ad-')) {
+   if(request.method==='POST'&&/^\/gtmworks\/(ad-|sales)/.test(request.url)) {
     const body=JSON.parse(raw||'{}'); settings.adAsked.push({path:request.url,body});
     return send(response,200,settings.adAnswers[request.url]?.(body)??{state:'no_app'});
    }
@@ -2999,12 +3003,20 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // total. Each row is the session's id, its title, a preview of its first message (the first 63 characters, as the
    // Engine's _sql_preview_raw cuts it), its last activity and start in seconds, its message count and archived mark. A
    // profile the Engine does not know is 404.
-   if(url.pathname==='/api/sessions'&&request.method==='GET') {
+   // gtmworks's plugin's read of a period's sessions for Usage (gtmworks-plugin/usage_outcomes.py sessions) is this same list,
+   // archived ones included, cut to the period and to the columns Usage counts by.
+   const forUsage=url.pathname==='/api/plugins/gtmworks/usage-sessions';
+   if(forUsage&&(settings.pluginRouteGone||!pluginLoaded(settings,url.searchParams.get('profile')||'default'))) return send(response,404,{detail:'Plugin not found'});
+   // And its read of the newest sessions for the sidebar and the worker (dashboard/plugin_api.py session_list): this same list
+   // in one answer, or `unchanged` while it reads as it did when `mark` was given.
+   const forLists=url.pathname==='/api/plugins/gtmworks/session-list';
+   if(forLists&&(settings.pluginRouteGone||!pluginLoaded(settings,url.searchParams.get('profile')||'default'))) return send(response,404,{detail:'Plugin not found'});
+   if((url.pathname==='/api/sessions'||forUsage||forLists)&&request.method==='GET') {
     if(settings.sessionListStatus) return send(response,settings.sessionListStatus,{detail:'Session store is busy (disk I/O or lock). Retry; the list was not cleared.'});
     const profile=url.searchParams.get('profile')||'default';
     if(profile!=='default'&&!settings.profiles.has(profile)&&![...settings.sessions.values()].some(session=>session.profile===profile)&&!settings.runs.some(run=>run.profile===profile&&!settings.unknownProfiles.includes(profile))) return send(response,404,{detail:`Profile '${profile}' not found`});
-    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=url.searchParams.get('archived')??'exclude';
-    if(!Number.isInteger(limit)||limit<0||limit>100) return send(response,422,{detail:'limit'});
+    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=forUsage||forLists?'include':url.searchParams.get('archived')??'exclude';
+    if(!Number.isInteger(limit)||limit<0||limit>(forLists?1000:100)) return send(response,422,{detail:'limit'});
     if(!['exclude','only','include'].includes(archived)) return send(response,400,{detail:'archived must be one of: exclude, only, include'});
     // A Run on a session makes it, as the Engine stores a Run's turns in its session: one this fake holds no messages
     // for is listed from its Runs, the first one's input as its first words and their starts as its activity.
@@ -3032,8 +3044,17 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       // The Engine's own branch mark, lifted out of model_config for a list row (#1694): present only on a branch.
       ...(session.branched_from?{_branched_from:session.branched_from}:{})};
     }).filter(row=>(archived==='include'||(archived==='only')===row.archived)&&!settings.listSkips.has(row.id));
-    if(url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
+    if(forUsage) {
+     const since=Date.now()/1000-Number(url.searchParams.get('days'))*86400;
+     return send(response,200,{whole:true,sessions:rows.filter(row=>row.started_at>=since).map(row=>Object.fromEntries(['source','created_source','title','model','input_tokens','output_tokens','cache_read_tokens','cache_write_tokens','cost_status','started_at'].map(name=>[name,/** @type {any} */(row)[name]??null])))});
+    }
+    if(forLists||url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
+    if(forLists) {
+     const mark=createHash('sha256').update(JSON.stringify([...held].map(([id,session])=>[id,session.messages.length]).concat(/** @type {any} */(rows)))).digest('hex').slice(0,32);
+     if(url.searchParams.get('mark')===mark) return send(response,200,{unchanged:true,mark});
+     return send(response,200,{mark,total:rows.length,sessions:rows.slice(0,limit)});
+    }
     return send(response,200,{sessions:rows.slice(offset,offset+limit),total:rows.length,limit,offset,storage:{}});
    }
    // Whole sessions imported from another export (#3921; hermes_cli/web_routers/sessions.py import_sessions_endpoint,
@@ -3919,36 +3940,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.plugins.add(body.identifier);
     return send(response,200,{ok:true,name:body.identifier});
    }
-   if(url.pathname==='/api/webhooks/enable'&&request.method==='POST') { settings.webhooksOn=true; return send(response,200,{ok:true,platform:'webhook',enabled:true,needs_restart:false}); }
-   if(url.pathname==='/api/webhooks'&&request.method==='GET') {
-    const base='https://engine.example';
-    const subscriptions=[...settings.webhooks.values()].map(hook=>({description:hook.description??'',events:hook.events??[],deliver:hook.deliver,deliver_only:false,prompt:hook.prompt,script:'',skills:[],created_at:null,url:hook.url??`${base}/webhooks/${hook.name}`,secret_set:hook.secret_set===true,enabled:hook.enabled!==false,...hook}));
-    return send(response,200,{enabled:settings.webhooksOn,base_url:base,subscriptions,webhooks:subscriptions});
-   }
-   if(url.pathname==='/api/webhooks'&&request.method==='POST') {
-    if(!settings.webhooksOn) return send(response,400,{detail:'Webhook platform is not enabled. Enable it from the Webhooks page first.'});
-    const name=String(body?.name??'').trim().toLowerCase().replaceAll(' ','-');
-    if(!/^[a-z0-9][a-z0-9_-]*$/.test(name)) return send(response,400,{detail:'Invalid name. Use lowercase alphanumeric with hyphens/underscores.'});
-    const secret=`whsec_${randomUUID().replaceAll('-','').slice(0,20)}`; const base='https://engine.example';
-    const route={name,description:body?.description??`Dashboard-created subscription: ${name}`,events:Array.isArray(body?.events)?body.events:[],prompt:body?.prompt??'',deliver:body?.deliver??'log',url:`${base}/webhooks/${name}`,secret_set:true,enabled:true};
-    settings.webhooks.set(name,route);
-    return send(response,200,{ok:true,name,secret,...route});
-   }
-   // One webhook's switch and its deletion (#3707 closing slice), as the Engine's own webhook routes answer.
-   const hookEnabled=url.pathname.match(/^\/api\/webhooks\/([^/]+)\/enabled$/);
-   if(hookEnabled&&request.method==='PUT') {
-    const found=settings.webhooks.get(decodeURIComponent(hookEnabled[1]));
-    if(!found) return send(response,404,{detail:`No subscription named '${hookEnabled[1]}'`});
-    found.enabled=body?.enabled!==false;
-    return send(response,200,{ok:true,name:found.name,enabled:found.enabled});
-   }
-   const hookDelete=url.pathname.match(/^\/api\/webhooks\/([^/]+)$/);
-   if(hookDelete&&request.method==='DELETE') {
-    const key=decodeURIComponent(hookDelete[1]);
-    if(!settings.webhooks.has(key)) return send(response,404,{detail:`No subscription named '${key}'`});
-    settings.webhooks.delete(key);
-    return send(response,200,{ok:true});
-   }
+   // Webhooks (#3707, #4203): tests/fake-hermes-webhooks.mjs.
+   if(answerWebhooks(settings,{url,method:request.method,body,loaded:name=>pluginLoaded(settings,name),send:(status,answer)=>send(response,status,answer)})) return;
    if(url.pathname==='/api/model/set'&&request.method==='POST') {
     if(body?.scope!=='main') return send(response,400,{detail:"scope must be 'main' or 'auxiliary'"});
     settings.mainModel={provider:body.provider,model:body.model};
@@ -4723,6 +4716,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  }
  await new Promise(resolve=>server.listen(port,host,resolve));
  await new Promise(resolve=>management.listen(managementPort,host,resolve));
+ const events=createServer(webhookListener(settings));
+ await new Promise(resolve=>events.listen(webhookPort,host,resolve));
  const shut=listener=>new Promise(resolve=>{listener.close(resolve);listener.closeAllConnections();});
  // The Engine's own sweep of stale sessions (#1470), as one tick of its housekeeping runs it for every served profile
  // (gateway/run.py _housekeeping_state_db_maintenance, hermes_state_maintenance.py archive_stale_sessions): on a profile
@@ -4740,10 +4735,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    }
    }
  };
- const ports={api:server.address().port,management:management.address().port};
- // An Engine that is not running (#387, #3006): `stop` closes both listeners, so every call is a refused connection, as
+ const ports={api:server.address().port,management:management.address().port,webhook:events.address().port};
+ // An Engine that is not running (#387, #3006): `stop` closes its listeners, so every call is a refused connection, as
  // to a stopped container; `start` listens again on the same ports, the Engine started again with what it held.
- const stop=async()=>{ for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); };
- const start=async()=>{ await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); };
- return {settings,sweepStaleSessions,stop,start,address:`http://${host}:${ports.api}`,managementAddress:`http://${host}:${ports.management}`,close:async()=>{ try { await payOwed(); } finally { await stop(); } }};
+ const stop=async()=>{ for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management),shut(events)]); };
+ const start=async()=>{ await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); await new Promise(resolve=>events.listen(ports.webhook,host,resolve)); };
+ return {settings,sweepStaleSessions,stop,start,address:`http://${host}:${ports.api}`,managementAddress:`http://${host}:${ports.management}`,webhookAddress:`http://${host}:${ports.webhook}`,close:async()=>{ try { await payOwed(); } finally { await stop(); } }};
 }

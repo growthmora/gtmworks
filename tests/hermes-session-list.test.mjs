@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
-import { markSession, readSessionList, titleSession } from '../lib/engine/sessions.mjs';
+import { markSession, readNewestSessions, readSessionList, titleSession } from '../lib/engine/sessions.mjs';
 
 // #881 on the fake Engine server, which serves a profile's sessions as the pinned release lists them
 // (hermes_cli/web_routers/sessions.py get_sessions) and takes a session's title and archived mark on the API listener
@@ -68,6 +68,34 @@ test('a deleted profile lists missing, and a busy or stopped Engine unreachable'
  } finally { await fake.close(); }
  const gone=await readSessionList({address:'http://127.0.0.1:9',managementAddress:'http://127.0.0.1:9',profile,key:'k'});
  assert.equal(gone.state,'unreachable');
+});
+
+// The sidebar reads every Agent's list each 15 s and the worker each 5 s, and most Agents did nothing in between: the read
+// names the store it last saw, and one not written since answers so, with no list. One tab open on 11 idle Agents moved
+// 21 MB off the Engine in 90 s.
+test('the newest sessions come in one answer, then as unchanged until something is written, and page by page from a plugin without the route',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  for(let at=0;at<130;at++) fake.settings.sessions.set(`s${String(at).padStart(3,'0')}`,{profile,messages:[user(1000+at,`Chat ${at}`)]});
+  const paths=()=>fake.settings.managementRequests.splice(0).map(request=>String(request.path).split('?')[0]);
+  const first=await readNewestSessions(connection(fake),{limit:1000});
+  assert.deepEqual([first.state,first.state==='found'&&first.sessions.length,first.state==='found'&&first.total],['found',130,130]);
+  assert.deepEqual(paths(),['/api/plugins/gtmworks/session-list'],'one answer');
+  const mark=first.state==='found'?first.mark:'';
+  assert.ok(mark);
+  assert.deepEqual(await readNewestSessions(connection(fake),{limit:1000,mark}),{state:'unchanged'});
+  fake.settings.sessions.get('s000').messages.push(replied(9000,'Written since.'));
+  const again=await readNewestSessions(connection(fake),{limit:100,mark});
+  assert.deepEqual([again.state==='found'&&again.sessions[0].id,again.state==='found'&&again.sessions.length,again.state==='found'&&again.total],['s000',100,130],'read again once written');
+  fake.settings.pluginRouteGone=true; paths();
+  const paged=await readNewestSessions(connection(fake),{limit:1000,mark});
+  assert.deepEqual(paged.state==='found'&&paged.sessions,(await readNewestSessions(connection(fake),{limit:1000})).sessions);
+  assert.deepEqual([paged.state==='found'&&paged.sessions.length,paged.state==='found'&&paged.mark],[130,''],'the Engine\'s own list, whole, with nothing to name next time');
+  assert.deepEqual(paths().slice(0,3),['/api/plugins/gtmworks/session-list','/api/sessions','/api/sessions']);
+  fake.settings.pluginRouteGone=false;
+  assert.equal((await readNewestSessions({...connection(fake),profile:'co-nobody'})).state,'missing','a profile the Engine does not know');
+ } finally { await fake.close(); }
 });
 
 test('a session is renamed and archived on the Engine, and a title another session holds is refused',async()=>{

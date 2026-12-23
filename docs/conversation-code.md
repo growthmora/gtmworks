@@ -95,10 +95,10 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A message not sent, its answer lost and its Turn never begun, and its "Send again" (#1940) | `unsent.tsx` | |
 | A command's answer in the thread | `command-line.tsx` | |
 | The "?" quick help in an empty box | `quick-help.tsx` | `conversation.css` |
-| A steer: the person's words in the running Turn, waiting or where they landed (#1499) | `steer-in.tsx` | `steer.css` |
+| A steer: the person's words in the running Turn, waiting or where they landed (#1499), and how they are sent, once however often the answer is lost (#4235) | `steer-in.tsx`, `steer-send.ts` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
 | The message box's "/" and "@" lists and the chips a pick leaves in it, in every box | `app/conversation-composer.tsx` | `box-menus.css` |
-| A Conversation's context gauge and own options, drawn in its Agent's Activity Conversations section (#3707, #4042): model, fast mode, show reasoning, Plan first, and its context count | `app/agent-conversations.tsx`, `chat-options.tsx` | `chat-options.css` |
+| A Conversation's context gauge and own options, drawn in its Agent's Activity Conversations section (#3707, #4042): model, fast mode, show reasoning, Plan first, and its context count, each read once its row is on the screen, one at a time | `app/agent-conversations.tsx`, `chat-options.tsx` | `chat-options.css` |
 | A chat opened from an Agent's Learning tab with /refine, /learn or /bundles written in its box (`?say=`, #3707) | `app/said-command.ts`, `lib/said-command.mjs` | |
 | The queue above the box: its panel, a row's ⋯ menu (which a right-click on the row opens too, #2534), and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
 | The shelf above the queue: the Agent's goal, to-do list and background processes, and what the person's browser keeps of it (hidden, dismissed) (#1508) | `shelf.tsx`, `shelf-store.ts` | `shelf.css` |

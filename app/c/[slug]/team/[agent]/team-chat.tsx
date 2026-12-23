@@ -17,6 +17,7 @@ import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { useAgentLost } from '@/app/sidebar-live';
 import { AgentNoAccess } from '@/app/agent-no-access';
+import { shownName, useAgentRenames } from '@/app/agent-renames';
 
 // The Team chat's starters (#3706; design-reference-layout: Team chat starters, "they fill the box"): what each says, and
 // the words it puts in the box for the person to change or send.
@@ -62,6 +63,7 @@ const withoutLive=(record:ConversationRecord,asking:readonly Asking[]):Conversat
 
 export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst}:{slug:string,company:string,agent:{id:string,name:string},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
+ const renamed=useAgentRenames(); const agentName=shownName(renamed,agent.id,agent.name);
  const lost=useAgentLost(agent.id);
  const [record,setRecord]=useState(first);
  const [sent,setSent]=useState<ConversationMessage[]>([]);
@@ -250,7 +252,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   await syncRef.current().catch(()=>null);
   return null;
  };
- const stopFor=writer&&(open&&!unread||live.working)?{label:c('conversationStop',agent.name),run:stopTurn}:undefined;
+ const stopFor=writer&&(open&&!unread||live.working)?{label:c('conversationStop',agentName),run:stopTurn}:undefined;
  // An answer to the card (#2083): the bodies the private Conversation's card sends, to the Team chat's own route, by the chat
  // and the Engine's id of the prompt alone.
  const answerPost:AskingPost=async body=>{
@@ -307,29 +309,29 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const box=useRef<MessageBoxHandle>(null);
  // Only work already visible in the shared transcript belongs here. The private Conversation's shelf is personal.
  const writing=open&&!unread; const running=writing||live.working;
- if(lost) return <div className="convo team-chat"><AgentNoAccess name={agent.name}/></div>;
+ if(lost) return <div className="convo team-chat"><AgentNoAccess name={agentName}/></div>;
  return <div className="convo team-chat">
   <div className="chat">
-   <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>} title={t('teamChatWith',agent.name)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agent.name} shown={t('teamChatPrivate')}/>}/>
+   <HeadPill agent={agentName} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>} title={t('teamChatWith',agentName)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agentName} shown={t('teamChatPrivate')}/>}/>
    <div className="team-body">
     <div className="transcript" ref={transcript}>
      <div className="transcript__col">
-      <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agent.name)}</span></p>
+      <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
       {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
       <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/>
      </div>
     </div>
-    {running&&<section className="team-work" data-shelf aria-label={t('teamChatWork',agent.name)}>
+    {running&&<section className="team-work" data-shelf aria-label={t('teamChatWork',agentName)}>
      <div><ShellIcon name="cpu"/><span>{t('teamChatRunning','1')}</span></div>
     </section>}
     <div className="composer-area">
      {unread&&<p className="note convo-status" role="alert" data-outcome="unread">{t('teamChatUnread')} <button type="button" className="link-btn" onClick={()=>void sync()}>{t('tryAgain')}</button></p>}
-     {writing&&!live.working&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
+     {writing&&!live.working&&<WorkingLine view={null} writing agent={agentName} face={agent.id} c={c} cb={cb}/>}
      {writer&&shown.messages.length===0&&<div className="chat-starters" role="group" aria-label={t('teamChatStartFrom')}>
-      {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agent.name))}>{t(name)}</button>)}
+      {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agentName))}>{t(name)}</button>)}
      </div>}
      {writer
-      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach anyFile links={false} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey,files)=>send(message,sendKey,files)}/>
+      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agentName)} attach anyFile links={false} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey,files)=>send(message,sendKey,files)}/>
       :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
      {writer&&<p className="team-hint">{t('teamChatHint')}</p>}
     </div>

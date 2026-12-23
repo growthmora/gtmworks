@@ -1,0 +1,8 @@
+{
+ "issue": 4309,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Projects show sooner in the sidebar",
+  "body": "The projects of all your agents are read in a moment when most of them have none, so the sidebar is complete almost as soon as a page opens."
+ }
+}

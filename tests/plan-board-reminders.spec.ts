@@ -83,3 +83,40 @@ test('a person emailed about once an hour is sent a reminder before its due date
   expect(await dueNow(soon)).toEqual(['addedToCard','dueChanged','dueSoon']);
  } finally { await store.end(); await Promise.all([context.close(),member.context.close()]); }
 });
+
+test('a closed board and a card template remind no one (#4252)',async({browser})=>{
+ const [admin,member]=await Promise.all([signedIn(browser,'reviewer@example.com'),signedIn(browser,'manager@example.com')]);
+ try {
+  const [open,closed,template]=await Promise.all(['Goes on','Closed','Pattern'].map(name=>cardOf(admin.request,name)));
+  // Each card's reminder time comes a few seconds from now, once the board is closed and the card made a template.
+  const due=new Date(Date.now()+5*minutes+8000).toISOString();
+  for(const card of [open,closed,template]) expect((await dated(admin.request,card,due,5,null)).status).toBe(200);
+  const {board}=(await call(admin.request,'GET',`cards/${closed}`)).body as {board:string|{id:string}};
+  expect((await call(admin.request,'PATCH',`boards/${typeof board==='string'?board:board.id}`,{closed:true})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`cards/${template}`,{template:true})).status).toBe(200);
+  expect(await came(admin.request,open),'not yet').toEqual([]);
+  await expect.poll(()=>told(member.request,open),{timeout:30000}).toBe(1);
+  expect([await told(member.request,closed),await told(member.request,template)]).toEqual([0,0]);
+ } finally { await Promise.all([admin.context.close(),member.context.close()]); }
+});
+
+test('an email says a card is due soon only while it is (#4252)',async({browser})=>{
+ const [{context,request},member]=await Promise.all([signedIn(browser,'reviewer@example.com'),signedIn(browser,'manager@example.com')]);
+ const {boardStore}=await import(pathToFileURL(resolve('addons/plan-board/db.mjs')).href) as typeof import('../addons/plan-board/db.mjs');
+ const store=boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`,{mail:async()=>{}});
+ try {
+  await call(member.request,'POST','notifications/read',{});
+  const reminded=async(card:string)=>((await store.mailDue({period:0})) as {person:string,notes:{kind:string,card:{id:string}|null}[]}[]).filter(one=>one.person===people.manager).flatMap(one=>one.notes)
+   .filter(note=>note.card?.id===card&&note.kind==='dueSoon').length;
+  const due=new Date(Date.now()+20*hour).toISOString();
+  const changes:Record<string,object>={stays:{name:'Renamed post'},done:{complete:true,due},moved:{dates:{start:null,due:new Date(Date.now()+9*24*hour).toISOString(),repeat:null,reminder:1440},due},archived:{archived:true}};
+  for(const [how,change] of Object.entries(changes)) {
+   const card=await cardOf(request,how);
+   await dated(request,card,due,1440,null);
+   await expect.poll(()=>came(request,card),{timeout:15000}).toEqual([1440]);
+   expect(await reminded(card),`${how}: before`).toBe(1);
+   expect((await call(request,'PATCH',`cards/${card}`,change)).status).toBe(200);
+   expect(await reminded(card),how).toBe(how==='stays'?1:0);
+  }
+ } finally { await store.end(); await Promise.all([context.close(),member.context.close()]); }
+});

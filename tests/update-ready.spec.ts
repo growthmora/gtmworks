@@ -86,11 +86,17 @@ const row=(set:string)=>laneRunAsync(`insert into public.install_updates(singlet
 const toastOf=(page:import('@playwright/test').Page)=>page.locator('.toast');
 // A toast is shown for 8 seconds from the first frame drawn after it, then leaves (app/toast.tsx).
 // The page reads the update every few seconds while one runs: its clock is moved a quarter second at a time until the toast
-// shows, never a minute at once, so at most a quarter of a second of the toast's 8 has passed when it is seen. The clock
-// also flows with real time between the test's steps (paused, the page's own reads never ended its update here); that is milliseconds.
+// shows, never a minute at once. The clock also flows with real time between the test's steps (paused, the page's own
+// reads never ended its update here), and on a busy machine a step takes a second or more, so the page itself notes, on
+// that clock, when each toast's words came, and the 8 seconds are counted from there.
 // It answers the time it moved the clock. A step of a second suits a toast whose 8 seconds are not measured after it.
 const toastShows=async(page:import('@playwright/test').Page,text:string,step=250)=>{
  let moved=0;
+ await page.evaluate(()=>{
+  const kept=window as unknown as {toastsAt?:Record<string,number>}; if(kept.toastsAt) return; const at:Record<string,number>=kept.toastsAt={};
+  const note=()=>{ for(const toast of document.querySelectorAll('.toast')) at[toast.textContent??'']??=Date.now(); };
+  note(); new MutationObserver(note).observe(document.body,{childList:true,subtree:true,characterData:true});
+ });
  await expect.poll(async()=>{
   const shown=await toastOf(page).textContent().catch(()=>null)??'';
   if(!shown.includes(text)) { await page.clock.runFor(step); moved+=step; }
@@ -104,10 +110,12 @@ const pageRead=(page:import('@playwright/test').Page)=>page.waitForResponse(resp
 // The install owner comes back to the tab: the page reads the update at once, as it does then, instead of the minute's beat.
 const cameBack=(page:import('@playwright/test').Page)=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
 const leavesAfterEight=async(page:import('@playwright/test').Page,text:string)=>{
- await expect(toastOf(page)).toContainText(text);
- await page.clock.runFor(7000);
+ const came=await page.evaluate(text=>Object.entries((window as unknown as {toastsAt:Record<string,number>}).toastsAt).findLast(([said])=>said.includes(text))![1],text);
+ // The clock stands still at the seventh second, so the toast is looked at there however long the look takes.
+ await page.clock.pauseAt(came+7000);
  await expect(toastOf(page)).toContainText(text);
  await page.clock.runFor(1500);
+ await page.clock.resume();
  await expect(toastOf(page)).toHaveCount(0);
 };
 

@@ -51,6 +51,39 @@ test('the Agent Activity Conversations lists a chat with its gauge and changes i
  await expect.element(options.getByRole('button', { name: 'Plan first' })).toBeVisible();
 });
 
+// Each chat's gauge resumes its session on the Engine, so a list of every chat is read as it is looked at: read all at once,
+// beside every chat opened, 58 chats held the Engine for 12 s.
+test('a long list reads the gauges on the screen, one at a time, and the models only of the options opened', async () => {
+ const asked: string[] = []; const waiting: (() => void)[] = []; let open = 0, most = 0;
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  const address = String(url);
+  if (address.includes('kept=1')) return Response.json({ kept: false });
+  if (address.includes('part=agentConversations')) return Response.json({ data: { state: 'found', conversations: Array.from({ length: 40 }, (_, at) => ({ id: `long-${at}`, title: `Chat ${at}` })) }, readAt: 1 });
+  if (!address.startsWith('/api/conversation-options?')) return new Response('{}', { status: 404 });
+  asked.push(address.slice(address.indexOf('conversation=') + 13)); open++; most = Math.max(most, open);
+  if (!address.includes('models=1')) await new Promise<void>(resolve => { waiting.push(resolve); });
+  open--;
+  return Response.json({ state: 'found', options: { model: 'gpt-5.5', provider: 'openai-codex', fast: false, showReasoning: false }, usage: { context: { used: 10, max: 100, percent: 10 } }, models: address.includes('models=1') ? [{ provider: 'openai-codex', providerName: 'ChatGPT', model: 'gpt-5.5-codex-max' }] : [] });
+ }));
+ const screen = await render(<div className="gw"><div className="ag-panel" style={{ blockSize: 300, overflowY: 'auto' }}><AgentConversations company="co-1" agent="ag-long" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ await expect.poll(() => asked).toEqual(['long-0']);
+ // Every read on the screen is let go in turn; the rows past it are never asked for.
+ const box = screen.container.querySelector('.ag-panel')!.getBoundingClientRect();
+ const unread = () => [...screen.container.querySelectorAll('[data-conversation]')].filter(row => { const at = row.getBoundingClientRect(); return at.top < box.bottom && at.bottom > box.top && !row.querySelector('button'); }).length;
+ await expect.poll(() => { waiting.shift()?.(); return unread(); }).toBe(0);
+ expect(most, 'one at a time').toBe(1);
+ expect(asked.length).toBeGreaterThan(1);
+ expect(asked.length, 'only what is on the screen').toBeLessThan(12);
+ expect(asked.some(one => one.includes('models=1')), 'no model list until options are opened').toBe(false);
+ // A row scrolled to is read then.
+ screen.container.querySelector('[data-conversation="long-39"]')!.scrollIntoView();
+ await expect.poll(() => { waiting.shift()?.(); return asked.includes('long-39'); }).toBe(true);
+ await expect.poll(() => { waiting.shift()?.(); return screen.container.querySelector('[data-conversation="long-39"] button') !== null; }).toBe(true);
+ screen.container.querySelector<HTMLButtonElement>('[data-conversation="long-39"] button')!.click();
+ await expect.poll(() => asked.at(-1)).toBe('long-39&models=1');
+ await expect.element(screen.getByRole('option', { name: 'gpt-5.5-codex-max · ChatGPT' })).toBeInTheDocument();
+});
+
 // #4149: its loading and unread words share one status region, so a screen reader hears the change; the list is outside it.
 test('the Agent Activity Conversations announces loading then unread in one status region', async () => {
  let answer!: (response: Response) => void;

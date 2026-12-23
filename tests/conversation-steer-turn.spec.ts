@@ -122,6 +122,30 @@ test('a steer during a Turn with no tool call, sent with Ctrl+Enter, is answered
  await expect.poll(()=>thread(page),{timeout:20000}).toEqual(order);
 });
 
+test('a steer whose answers are lost on the network is given to the Agent once, however often it is asked',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await working(page,'Write the ad copy.\nDELAY 30\nCALL skills_list {}\nREPLY never seen');
+ // The server takes each asking, and the page never hears so: its three tries, then the person's own press.
+ let lost=3; const keys:unknown[]=[];
+ await page.route('**/api/conversations',async route=>{
+  const body=route.request().method()==='POST'?route.request().postDataJSON() as {intent?:string,sendKey?:string}:null;
+  if(body?.intent!=='steer') return route.fallback();
+  keys.push(body.sendKey);
+  const answer=await route.fetch();
+  return lost-->0?route.abort('connectionreset'):route.fulfill({response:answer});
+ });
+ await box(page).fill('Make it shorter.\nREPLY Shorter copy, as asked.');
+ await steerButton(page).click();
+ await expect(page.getByText(/^The answer was lost, so the agent may have these words\./)).toBeVisible({timeout:20000});
+ await steerButton(page).click();
+ await expect(box(page)).toHaveValue('',{timeout:20000});
+ expect(keys.length).toBe(4); expect(new Set(keys).size).toBe(1);
+ fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
+ await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Shorter copy, as asked.',{timeout:20000});
+ const kept=(fake.settings.sessions.get(await storedOf(conversation)) as {messages:{role:string,display_kind?:string}[]}).messages;
+ expect(kept.filter(row=>row.role==='user').map(row=>row.display_kind??'message')).toEqual(['message','steer']);
+});
+
 test('Steer is not offered when no Turn runs, and a steer naming no running Turn is refused',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();

@@ -1,0 +1,5 @@
+{
+ "issue": 4263,
+ "date": "2026-12-23",
+ "en": { "title": "A card sent back keeps its own place", "body": "A Plan card sent back from the archive no longer shares a place with one added since, so everyone sees the list in the same order." }
+}

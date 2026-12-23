@@ -269,6 +269,10 @@ test('"Archive everything in Done" archives exactly the Tasks shown in Done, and
  // A Task finished on the Engine after the board last read it is not shown, so it is not archived: the board's own reads fail
  // from here on, so it keeps showing what it last read.
  await page.route(/\/api\/board\?company=/,route=>route.abort());
+ // A read asked just before that could still answer with what comes next, so the board is told of a change it does not
+ // show (a Task with no Agent and no row) and has failed to read it before the late Task is made.
+ kanban.task({title:'Not on the board',status:'todo'});
+ await expect(page.getByText('Couldn’t refresh the board. Showing what it last read.')).toBeVisible();
  const late=kanban.task({title:'Autumn post',status:'done'}).id;
  await rows([late]);
  kanban.run(late,{status:'done',outcome:'completed',summary:'Autumn post is out.',ended_at:Math.floor(Date.now()/1000)});

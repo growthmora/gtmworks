@@ -17,7 +17,7 @@ const [company,agent,person]=['10000000-0000-0000-0000-000000000001','30000000-0
 
 // The route with `routeAllowed` answering `permitted`; `read` is every text it asked secretLike about, `written` every
 // field it wrote.
-function loadRoute(permitted,openKept=false) {
+function loadRoute(permitted,openKept=false,skillState='changed') {
  // `openKept` is true for every prompt-changing save, or names the ones whose refresh could not be asked.
  const kept=(/** @type {string} */ field)=>openKept===true||(typeof openKept==='object'&&openKept[field]===true)?{openKept:true}:{};
  const read=[]; const written=[];
@@ -35,7 +35,7 @@ function loadRoute(permitted,openKept=false) {
   '@/lib/agent-voice.mjs':{changeAgentVoice:async()=>{ written.push('voice'); return set('voice'); }},
   '@/lib/agent-effort.mjs':{changeAgentEffort:async()=>{ written.push('effort'); return set('effort'); }},
   '@/lib/agent-archive.mjs':{changeAgentArchive:async()=>{ written.push('archive'); return set('archive'); },validArchive:()=>true},
-  '@/lib/company-skills.mjs':{changeCompanySkillEnabled:async()=>{ written.push('skill'); return {state:'changed',...kept('skill')}; }},
+  '@/lib/company-skills.mjs':{changeCompanySkillEnabled:async()=>{ written.push('skill'); return {state:skillState,...kept('skill')}; }},
  };
  const {outputText}=ts.transpileModule(readFileSync('app/api/agent-page/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
  const real=name=>require(name.replace(/^@\//,'../'));
@@ -84,4 +84,15 @@ test('a save that changes the stored prompt says when the open Conversations cou
  assert.equal((await later.json()).openKept,true,'the Skill\'s refresh failed after the instructions\'');
  const aboutOnly=await post(loadRoute(true,true).route,{company,agent,changes:{about:'Runs the ads.'}});
  assert.equal((await aboutOnly.json()).openKept,undefined,'a field that is not in the stored prompt says nothing');
+});
+
+// #4220: the fields go to the Engine one after another, so a refusal names the ones it holds already.
+test('a save refused part way names every field written before it', async () => {
+ const {route,written}=loadRoute(true,false,'unreachable');
+ const answer=await post(route,{company,agent,changes:{about:'Runs the ads.',instructions:'Be brief.','skill:recap':'off'}});
+ assert.equal(answer.status,502);
+ assert.deepEqual(await answer.json(),{error:'agentPageFailed',saved:{about:'saved',instructions:'saved'}});
+ assert.deepEqual(written,['about','instructions','skill']);
+ const nothing=await post(loadRoute(true,false,'unreachable').route,{company,agent,changes:{'skill:recap':'off'}});
+ assert.deepEqual(await nothing.json(),{error:'agentPageFailed'});
 });

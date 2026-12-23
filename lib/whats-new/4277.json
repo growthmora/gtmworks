@@ -1,0 +1,5 @@
+{
+ "issue": 4277,
+ "date": "2026-12-23",
+ "en": { "title": "A date that was not saved is said", "body": "When someone changes a Plan card’s due date just before you do, the board tells you yours was not saved, and shows theirs." }
+}

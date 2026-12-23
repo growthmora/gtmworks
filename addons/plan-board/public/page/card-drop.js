@@ -1,5 +1,5 @@
 import { held } from './state.js';
-import { upload } from './attachments.js';
+import { uploadAll } from './attachments.js';
 import { drawCard } from './card.js';
 
 // Files dragged onto the open card, or pasted while it is open, are attached to it (#1375), split from card.js (#3703).
@@ -17,13 +17,13 @@ export function takeFiles(box, card) {
     if (event.defaultPrevented || !event.dataTransfer?.files?.length) return;
     event.preventDefault();
     held.droppingOver = false;
-    for (const file of event.dataTransfer.files) upload(card, file);
+    uploadAll(card, event.dataTransfer.files);
     drawCard();
   });
   box.addEventListener('paste', event => {
     const pasted = [...(event.clipboardData?.files ?? [])];
     if (event.defaultPrevented || !pasted.length) return;
     event.preventDefault();
-    for (const file of pasted) upload(card, file);
+    uploadAll(card, pasted);
   });
 }

@@ -30,18 +30,21 @@ test('the driver probes at the proof\'s cadence and every sample lands on the pr
     /** @type {Record<string, any[]>} */ const journeys = {};
     /** @type {number[][]} */ const load = [];
     const probes = remote.probes({ origin: page.origin, cadence: 100, clockBase, journeys, builds: { A: null, B: null }, inFlight: 11, load }, [{ name: 'health', path: '/api/health', check: 'ok' }]);
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    const stoppedAt = performance.now() - started;
+    // What the driver hands over is proved: the proof's cadence, and samples on the proof's clock. How promptly a busy machine
+    // sends each is the machine's, and the pace itself is judged on a clock of its own (tests/pair-probes.test.mjs, #4182).
+    for (const end = Date.now() + 20_000; !(journeys.health?.length >= 12 && load.length >= 1);) { assert.ok(Date.now() < end, 'twelve probes answered, and the thread\'s own loop said'); await new Promise(resolve => setTimeout(resolve, 5)); }
     await probes.stop();
+    const stoppedAt = performance.now() - started;
     const samples = journeys.health;
-    assert.ok(samples.length >= 12 && samples.length <= 16, `about one every 100 ms (${samples.length} in 1.5 s)`);
+    assert.ok(samples.length <= stoppedAt / 100 + 2, `never more than one every 100 ms (${samples.length} in ${Math.round(stoppedAt)} ms)`);
+    const gaps = samples.slice(1).map((sample, index) => sample.at - samples[index].at);
+    assert.ok(Math.min(...gaps) < 200, `sent at the proof's cadence, not a slower one (the closest two ${Math.min(...gaps)} ms apart)`);
     assert.ok(samples.every(sample => sample.ok && sample.status === 200));
     assert.deepEqual(samples.map(sample => sample.at), [...samples.map(sample => sample.at)].sort((a, b) => a - b), 'in the order they were sent');
-    // On the proof's run clock: the first sent just after the start, the last before the stop, each wait its own.
-    assert.ok(samples[0].at >= 0 && samples[0].at < 150, `the first at ${samples[0].at} ms`);
-    assert.ok(samples.at(-1).end <= stoppedAt + 50, `the last answered by the stop (${samples.at(-1).end} against ${stoppedAt})`);
-    assert.ok(samples.every(sample => sample.end - sample.at >= 15 && sample.end - sample.at < 500));
-    assert.ok(load.length >= 1, 'the thread\'s own loop, every second');
+    // On the proof's run clock: the first sent after the start, the last answered before the stop returned, each wait its own.
+    assert.ok(samples[0].at >= -5, `the first at ${samples[0].at} ms`);
+    assert.ok(samples.at(-1).end <= stoppedAt + 5, `the last answered by the stop (${samples.at(-1).end} against ${stoppedAt})`);
+    assert.ok(samples.every(sample => sample.end - sample.at >= 15));
   } finally { remote.close(); await driver.close(); await page.close(); }
 });
 

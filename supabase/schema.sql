@@ -9948,6 +9948,26 @@ $$;
 ALTER FUNCTION public.ready_role_looks(c uuid, roles text[]) OWNER TO postgres;
 
 --
+-- Name: record_agent_event(uuid, uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_agent_event(c uuid, agent uuid, webhook text, routine boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare held public.hermes_agents;
+begin
+ if webhook is null or webhook !~ '^[a-z0-9][a-z0-9_-]{0,63}$' then raise exception 'agentEventInvalid' using errcode='22023'; end if;
+ select * into held from public.hermes_agents a where a.company_id=c and a.id=record_agent_event.agent;
+ if not found then raise exception 'agentEventAgentUnknown' using errcode='P0002'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,null,'system','gtmworks','agent',held.id,'agent_event_run',
+   jsonb_strip_nulls(jsonb_build_object('webhook',webhook,'agent_name',held.name,'routine',nullif(routine,false))),'hermes_agent_audit',nextval('public.agent_log_ids'),now());
+end $_$;
+
+ALTER FUNCTION public.record_agent_event(c uuid, agent uuid, webhook text, routine boolean) OWNER TO postgres;
+
+--
 -- Name: record_agent_profile(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11372,6 +11392,7 @@ begin
  perform pg_advisory_xact_lock(hashtextextended('agent_name:'||c::text,0));
  perform public.check_agent_rename(c,agent,new_name,actor);
  select a.name into old from public.hermes_agents a where a.id=agent and a.company_id=c for update;
+ update public.conversations set agent_name=kept where company_id=c and agent_id=agent;
  if old=kept then return kept; end if;
  update public.hermes_agents set name=kept where id=agent and company_id=c;
  -- A name the Agent had before the list grew is stored already and is not copied: the row says it was withheld.
@@ -24584,6 +24605,13 @@ REVOKE ALL ON FUNCTION public.ready_role_looks(c uuid, roles text[]) FROM PUBLIC
 GRANT ALL ON FUNCTION public.ready_role_looks(c uuid, roles text[]) TO authenticated;
 
 --
+-- Name: FUNCTION record_agent_event(c uuid, agent uuid, webhook text, routine boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_agent_event(c uuid, agent uuid, webhook text, routine boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_agent_event(c uuid, agent uuid, webhook text, routine boolean) TO service_role;
+
+--
 -- Name: FUNCTION record_agent_profile(agent uuid, engine_profile text, subagents_written boolean); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -26541,13 +26569,32 @@ GRANT ALL ON TABLE public.role_permissions TO service_role;
 -- Name: TABLE screen_note_picture_drops; Type: ACL; Schema: public; Owner: postgres
 --
 
-GRANT SELECT,DELETE ON TABLE public.screen_note_picture_drops TO service_role;
+GRANT SELECT,INSERT,DELETE ON TABLE public.screen_note_picture_drops TO service_role;
 
 --
 -- Name: TABLE screen_notes; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT ON TABLE public.screen_notes TO authenticated;
+GRANT SELECT ON TABLE public.screen_notes TO service_role;
+
+--
+-- Name: COLUMN screen_notes.picture; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(picture) ON TABLE public.screen_notes TO service_role;
+
+--
+-- Name: COLUMN screen_notes.picture_deleted_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(picture_deleted_at) ON TABLE public.screen_notes TO service_role;
+
+--
+-- Name: COLUMN screen_notes.updated_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(updated_at) ON TABLE public.screen_notes TO service_role;
 
 --
 -- Name: TABLE team_chat_answers; Type: ACL; Schema: public; Owner: postgres

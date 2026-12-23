@@ -43,7 +43,7 @@ const conversationRoute=()=>loadRoute('app/api/conversations/route.ts',{imports:
  '@/lib/conversation-start.mjs':{takenSend:()=>null},
  '@/lib/conversation-commands.mjs':{attachedCommandRefusal:async()=>null},
  '@/lib/engine.mjs':{},
-}, answers:{sendToEngine:()=>({state:'started',run:'run-1'}),unarchiveOnWrite:()=>null,readyRoleAsk:()=>''}});
+}, answers:{sendToEngine:()=>({state:'started',run:'run-1'}),bringBack:()=>undefined,readyRoleAsk:()=>''}});
 const post=(route,path,body)=>route.POST(new NextRequest(`http://app.test${path}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}));
 const sentToEngine=calls=>calls.filter(([,key])=>key==='sendToEngine');
 
