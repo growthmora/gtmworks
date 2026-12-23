@@ -1,0 +1,8 @@
+{
+ "issue": 4237,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Usage opens at once",
+  "body": "Usage and an agent's own usage show what was last read right away and then update, and they no longer slow the chats down while they are counted."
+ }
+}

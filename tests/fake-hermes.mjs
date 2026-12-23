@@ -81,7 +81,7 @@ const pluginTurn=async(settings,work)=>{
  finally { const next=held.waiting.shift(); if(next) next(); else held.open--; }
 };
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
-const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|analytics/usage\\?${batchableProfile}&days=(?:7|30|90)|plugins/gtmworks/usage-(?:sessions\\?${batchableProfile}&days=(?:7|30|90)|outcomes\\?${batchableProfile})|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
 // #1384: the three Plan card tools the plugin registers on every profile it loads on, the main Agent's among them.
 // #1385: the cover image an AI act's Run hands: a 1×1 PNG.
@@ -2907,11 +2907,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // total. Each row is the session's id, its title, a preview of its first message (the first 63 characters, as the
    // Engine's _sql_preview_raw cuts it), its last activity and start in seconds, its message count and archived mark. A
    // profile the Engine does not know is 404.
-   if(url.pathname==='/api/sessions'&&request.method==='GET') {
+   // gtmworks's plugin's read of a period's sessions for Usage (gtmworks-plugin/usage_outcomes.py sessions) is this same list,
+   // archived ones included, cut to the period and to the columns Usage counts by.
+   const forUsage=url.pathname==='/api/plugins/gtmworks/usage-sessions';
+   if(forUsage&&(settings.pluginRouteGone||!pluginLoaded(settings,url.searchParams.get('profile')||'default'))) return send(response,404,{detail:'Plugin not found'});
+   if((url.pathname==='/api/sessions'||forUsage)&&request.method==='GET') {
     if(settings.sessionListStatus) return send(response,settings.sessionListStatus,{detail:'Session store is busy (disk I/O or lock). Retry; the list was not cleared.'});
     const profile=url.searchParams.get('profile')||'default';
     if(profile!=='default'&&!settings.profiles.has(profile)&&![...settings.sessions.values()].some(session=>session.profile===profile)&&!settings.runs.some(run=>run.profile===profile&&!settings.unknownProfiles.includes(profile))) return send(response,404,{detail:`Profile '${profile}' not found`});
-    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=url.searchParams.get('archived')??'exclude';
+    const limit=Number(url.searchParams.get('limit')??20); const offset=Number(url.searchParams.get('offset')??0); const archived=forUsage?'include':url.searchParams.get('archived')??'exclude';
     if(!Number.isInteger(limit)||limit<0||limit>100) return send(response,422,{detail:'limit'});
     if(!['exclude','only','include'].includes(archived)) return send(response,400,{detail:'archived must be one of: exclude, only, include'});
     // A Run on a session makes it, as the Engine stores a Run's turns in its session: one this fake holds no messages
@@ -2940,6 +2944,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       // The Engine's own branch mark, lifted out of model_config for a list row (#1694): present only on a branch.
       ...(session.branched_from?{_branched_from:session.branched_from}:{})};
     }).filter(row=>(archived==='include'||(archived==='only')===row.archived)&&!settings.listSkips.has(row.id));
+    if(forUsage) {
+     const since=Date.now()/1000-Number(url.searchParams.get('days'))*86400;
+     return send(response,200,{whole:true,sessions:rows.filter(row=>row.started_at>=since).map(row=>Object.fromEntries(['source','created_source','title','model','input_tokens','output_tokens','cache_read_tokens','cache_write_tokens','cost_status','started_at'].map(name=>[name,/** @type {any} */(row)[name]??null])))});
+    }
     if(url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
     return send(response,200,{sessions:rows.slice(offset,offset+limit),total:rows.length,limit,offset,storage:{}});

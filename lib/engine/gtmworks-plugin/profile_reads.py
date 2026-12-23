@@ -8,8 +8,8 @@ network between (the dashboard's application called in process), so every answer
 would have been, status and body. A part reads the Engine's answers exactly as it read the single ones.
 
 Only the read routes in ALLOWED are answered, each as a plain GET with at most the query parameters named there (but for
-the one reveal below): nothing that writes, no route of the plugin's own, and the routes' own answers hold only previews of
-a secret. The one reveal a batch carries is a profile's key and address for a provider that lists its own models
+the one reveal below): nothing that writes, no route of the plugin's own but the two that read a profile's usage
+(usage_outcomes.py), and the routes' own answers hold only previews of a secret. The one reveal a batch carries is a profile's key and address for a provider that lists its own models
 (REVEALED, #2499): the Models page reads the list a key is served from the provider (lib/served-models.mjs), and asking
 the Engine for each profile's key and address one call at a time grew with the number of profiles. It is named as
 `/api/env/reveal?profile=<name>&key=<variable>` and answered as the Engine's own reveal route (POST /api/env/reveal)
@@ -44,6 +44,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 import weakref
 from collections import deque
 from typing import AsyncIterator, Awaitable, Callable
@@ -92,6 +93,8 @@ ALLOWED = re.compile(
     rf"|learning/graph(?:\?{_PROFILE})?"
     rf"|cron/jobs(?:\?{_PROFILE})?"
     r"|profiles"
+    rf"|analytics/usage\?{_PROFILE}&days=(?:7|30|90)"
+    rf"|plugins/gtmworks/usage-(?:sessions\?{_PROFILE}&days=(?:7|30|90)|outcomes\?{_PROFILE})"
     rf"|env/reveal\?{_PROFILE}&key=(?:{'|'.join(REVEALED)})"
     r")$"
 )
@@ -298,6 +301,42 @@ def line(answer: dict) -> str:
     elif "\n" in body or "\r" in body:
         body = json.dumps(json.loads(body))
     return f'{{"path":{json.dumps(answer["path"])},"status":{int(answer["status"])},"body":{body}}}\n'
+
+
+class Unchanged:
+    """The usage answers of profiles whose store has not been written since. The Engine counts a period's tools and Skills by
+    reading every message of it again (a profile of 900 sessions took 300 ms of the dashboard's one process), and most Agents
+    of a Company are idle between two looks at Usage. `stamp` gives a store's own mark, its files' times and sizes, read
+    before the count, so a write during one is never missed; it answers None when there is none, and nothing is then held.
+    An answer is held MINUTES at most, since a period's start moves on, and only a good one is."""
+
+    KINDS = ("/api/analytics/usage", "/api/plugins/gtmworks/usage-sessions", "/api/plugins/gtmworks/usage-outcomes")
+    MINUTES = 10
+    MOST = 120
+
+    def __init__(self, stamp: Callable[[str], object], now: Callable[[], float] = time.monotonic) -> None:
+        self.stamp = stamp
+        self.now = now
+        self.held: "dict[str, tuple[object, float, tuple[int, object]]]" = {}
+
+    async def answer(self, path: str, call: Call) -> tuple[int, object]:
+        if urlsplit(path).path not in self.KINDS:
+            return await call(path)
+        try:
+            mark = await asyncio.to_thread(self.stamp, parse_qs(urlsplit(path).query)["profile"][0])
+        except Exception:  # noqa: BLE001 - a profile the Engine does not hold: the route itself says so
+            mark = None
+        had = self.held.pop(path, None)
+        if had and mark is not None and had[0] == mark and self.now() - had[1] < self.MINUTES * 60:
+            self.held[path] = had
+            return had[2]
+        counted_at = self.now()
+        status, body = await call(path)
+        if mark is not None and status == 200:
+            self.held[path] = (mark, counted_at, (status, body))
+            while len(self.held) > self.MOST:
+                del self.held[next(iter(self.held))]
+        return status, body
 
 
 async def reveal(path: str, env_of: EnvOf) -> tuple[int, object]:

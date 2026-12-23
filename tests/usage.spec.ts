@@ -1,9 +1,11 @@
 import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
-import { fakeHermes } from './fake-hermes.mjs';
+import { fakeHermes, isEngineReadBatch } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { dropKept } from './drop-kept';
+import { holdManaged } from './hold-managed';
 
 // #347 (decision 0042): token use is the Engine's own, never counted by gtmworks. #32: each Agent's profile also answers
 // by_model, which the Usage section keeps per model. #3369: the Engine's estimated cost is shown in total, per day and per
@@ -217,7 +219,8 @@ test('an empty period shows the empty state, with no model table',async({page})=
 test('the usage address answers at once with every usage read held, and the rows fill in once the Engine answers',async({page})=>{
  fake.settings.sessions.set(`u-${randomUUID()}`,{profile:writerProfile,messages:[],input_tokens:4100,output_tokens:41,model:gpt,started_at:Date.now()/1000-3600});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- fake.settings.managedDelay=(method,path)=>method==='GET'&&path.startsWith('/api/analytics/usage')?5000:null;
+ await dropKept(page,rs,writer);
+ fake.settings.managedDelay=(method,path)=>isEngineReadBatch({method,path})?5000:null;
  try {
   const opened=Date.now();
   await page.goto('/c/rs-learning/usage',{waitUntil:'commit'});
@@ -231,6 +234,16 @@ test('the usage address answers at once with every usage read held, and the rows
   await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=usage&period=30$/);
   await expect(page.locator('.usage-table'),'the rows are their own request').toHaveCount(0);
   await expect(page.getByRole('row').filter({hasText:'RS Learning'}).filter({has:page.getByRole('cell',{name:'Writer',exact:true})})).toBeVisible({timeout:15000});
+  // Opened again with the reads still held, it shows what was read last at once, and reads again behind it: nothing here
+  // waits for the held read, which has not answered while the rows are on the page.
+  const reading=holdManaged(fake,(method,path)=>isEngineReadBatch({method,path}));
+  try {
+   const answered=fake.settings.batches.length;
+   await page.reload();
+   await expect(page.locator('.usage-table').first()).toBeVisible();
+   await expect.poll(()=>reading.held()).toBeGreaterThan(0);
+   expect(fake.settings.batches.length,'no held read was answered').toBe(answered);
+  } finally { reading.release(); }
  } finally { fake.settings.managedDelay=null; }
 });
 
@@ -251,7 +264,11 @@ test('with the Engine down, Usage keeps the last good read and says so, and with
   await page.getByRole('link',{name:'Last 7 days'}).click();
   await expect(page.getByRole('status').filter({hasText:'Couldn’t read this just now. Reading it again…'})).toBeVisible();
   await expect(writerRow.getByRole('cell'),'the last good read stays').toHaveText(good);
-  // A new page keeps nothing: the Engine's silence reads as unknown usage, never as zero.
+  // A new page shows the last good read too: the web process keeps it.
+  await page.reload();
+  await expect(writerRow.getByRole('cell')).toHaveText(good);
+  // With nothing kept, the Engine's silence reads as unknown usage, never as zero.
+  await dropKept(page,rs,writer);
   await page.reload();
   await expect(writerRow.getByRole('cell').nth(2)).toHaveText('Usage unknown');
  } finally { fake.settings.managedFail=null; }
