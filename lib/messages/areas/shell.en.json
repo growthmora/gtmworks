@@ -57,8 +57,10 @@
   "dockTeamFoot": "Team: everyone who works with {0} reads this, in the Team chat.",
   "dockPrivateFoot": "Private: only you and {0} read this. Press Team to write where the team reads.",
   "shellWordmark": "gtmworks",
-  "topSearchKey": "⌘K",
-  "askLeadKey": "⌘J",
+  "topSearchKey": "Ctrl K",
+  "topSearchKeyMac": "⌘K",
+  "askLeadKey": "Ctrl J",
+  "askLeadKeyMac": "⌘J",
   "agentCardOpenPage": "Open its page",
   "agentCardTalk": "Talk",
   "agentCardScreen": "Screen"

@@ -22,6 +22,26 @@ test('a Company with no Agent has the top bar with its panel fold, Back, Forward
  expect(document.querySelector('.top-lead')).toBeNull();
 });
 
+test('the top bar names Ctrl K and Ctrl J on Windows and Linux, and ⌘K and ⌘J on a Mac', async () => {
+ await page.viewport(1440, 900);
+ const original = navigator.userAgent;
+ const agent = (userAgent: string) => Object.defineProperty(navigator, 'userAgent', { configurable: true, value: userAgent });
+ try {
+  agent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36');
+  const windows = await show(<ShellTop slug="acme" lead="Lead" viewer={false} face={null}/>);
+  expect(document.querySelector('.top-search kbd')?.textContent).toBe('Ctrl K');
+  expect(document.querySelector('.top-lead kbd')?.textContent).toBe('Ctrl J');
+  await windows.unmount();
+  agent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15');
+  const mac = await show(<ShellTop slug="acme" lead="Lead" viewer={false} face={null}/>);
+  expect(document.querySelector('.top-search kbd')?.textContent).toBe('⌘K');
+  expect(document.querySelector('.top-lead kbd')?.textContent).toBe('⌘J');
+  await mac.unmount();
+ } finally {
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: original });
+ }
+});
+
 test('a Company with a main Agent has Lead\'s button, which opens the dock, and a Viewer\'s opens it to read', async () => {
  await page.viewport(1440, 900);
  const screen = await show(<ShellTop slug="acme" lead="Lead" viewer={false} face={null}/>);
