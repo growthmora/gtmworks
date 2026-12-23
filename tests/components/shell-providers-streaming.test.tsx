@@ -1,4 +1,3 @@
-/// <reference types="vite/client" />
 import { afterEach, expect, test, vi } from 'vitest';
 import { Suspense, use, type ReactNode } from 'react';
 import type {} from '@vitest/browser-playwright';
