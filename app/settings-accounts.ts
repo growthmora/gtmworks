@@ -24,7 +24,7 @@ export type Entry={id:string,kind:'subscription'|'key',provider:string,account:s
 // null when it could not read them now, `reading` while the new account's own usage is being read after a sign-in or
 // removal (#4163), undefined when it says nothing of it (a provider without a usage read, or usage too old to show). A
 // provider's own windows are its one account's, so they are given only to its one entry.
-export type UsageWindow={label:string,used:number,resets:string|null,account:boolean};
+type UsageWindow={label:string,used:number,resets:string|null,account:boolean};
 export type UsageState=UsageWindow[]|null|'reading';
 export type ProvidersUsage={providers:Record<string,UsageState>,accounts:Record<string,UsageState>};
 export function usageOf(entry:Entry,entries:Entry[],usage:ProvidersUsage|null|undefined):UsageState|undefined {
