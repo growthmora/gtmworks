@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { LIMIT, ROUNDS, componentStep, copiesOf, copyNames, nodeStep, repeat } from '../scripts/repeat-tests.mjs';
+import { LIMIT, ROUNDS, componentStep, copiesFor, copiesOf, nodeStep, repeat } from '../scripts/repeat-tests.mjs';
 
 // #4182: a node or component test ran once on the pull request that wrote it, so one that failed one run in ten was merged
 // and threw three other pull requests out of the merge queue within twenty minutes (#4362).
@@ -14,14 +14,17 @@ const folder = t => { const dir = mkdtempSync(join(tmpdir(), 'repeat-tests-')); 
 const quiet = () => { const said = []; return { said, write: text => said.push(text) }; };
 
 test('component tests are repeated as copies side by side, each beside its file, and node tests at a low priority beside a busy machine', async () => {
-  assert.deepEqual(copyNames(['tests/components/a.test.tsx']), Array.from({ length: 10 }, (_, n) => `tests/components/a.again-${n + 1}.test.tsx`));
+  const names = (name, count) => Array.from({ length: count }, (_, n) => `tests/components/${name}.again-${n + 1}.test.tsx`), free = () => false;
+  assert.deepEqual(copiesFor(['tests/components/a.test.tsx'], free), [{ file: 'tests/components/a.test.tsx', copies: names('a', 10) }]);
   assert.deepEqual([1, 4, 5, 13, 100].map(copiesOf), [10, 10, 8, 3, 2], 'fewer copies of many files, and never one alone');
-  assert.equal(copyNames(['tests/components/a.test.tsx', 'tests/components/b.test.tsx']).length, 20);
-  assert.match(componentStep(['tests/components/c.test.tsx']).command, /^npm run test:components -- .* 'tests\/components\/c\.again-1\.test\.tsx' .*'tests\/components\/c\.again-10\.test\.tsx'$/);
+  assert.deepEqual(copiesFor(['tests/components/a.test.tsx', 'tests/components/b.test.tsx'], free).map(({ copies }) => copies.length), [10, 10]);
+  // The browser has one clipboard: a file that pastes for real has no copy beside it to take what it copied.
+  assert.deepEqual(copiesFor(['tests/components/message-box-input.test.tsx', 'tests/components/agent-face.test.tsx']).map(({ copies }) => copies.length), [1, 10]);
+  assert.match(componentStep(names('c', 10)).command, /^npm run test:components -- .* 'tests\/components\/c\.again-1\.test\.tsx' .*'tests\/components\/c\.again-10\.test\.tsx'$/);
   const node = nodeStep(['tests/a.test.mjs', "tests/b's.test.mjs"], 2);
   assert.match(node.command, / nice -n 10 node --import \.\/tests\/offline\.mjs --test .* 'tests\/a\.test\.mjs' 'tests\/b'\\''s\.test\.mjs'$/);
   assert.match(node.command, /--test-reporter-destination="\$LEDGER\/node-failures\.jsonl"/, 'a red round names its failing tests');
-  assert.equal([node, componentStep(['tests/components/c.test.tsx'])].some(({ command }) => /retry|retries/.test(command)), false, 'no retry');
+  assert.equal([node, componentStep(names('c', 1))].some(({ command }) => /retry|retries/.test(command)), false, 'no retry');
   // The busy processes run beside the tests and go with them, and the tests' own result is the step's.
   const busy = nodeStep([], 2).command.replace(/ nice -n 10 .*$/, ''), counted = ` pgrep -c -s 0 -f '^node -e for'`;
   const beside = spawn('bash', ['-c', `${busy} sleep 0.2;${counted}; exit 3`], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
