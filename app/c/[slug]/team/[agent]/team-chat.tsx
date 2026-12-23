@@ -20,6 +20,7 @@ import { useAgentLost } from '@/app/sidebar-live';
 import { AgentNoAccess } from '@/app/agent-no-access';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useHydrated } from '@/lib/hydrated';
+import { keepSentImages, sentImageName, storedImages } from '@/lib/sent-images';
 import { useComposerPlace } from '@/app/composer-place';
 import type { TeamRunEnd } from '@/lib/team-chat';
 import { keepRun, keepSent, notAnswered, readRun, readSent, sentPlace, withSent, type SentMessage } from './team-sent';
@@ -137,7 +138,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
     // fast no longer keeps its copy, and an older or another Member's identical words are not taken for it.
     const at=free.findIndex(one=>one.author==='person'&&sameSentWords(sentAs(one),sentAs(mine))&&!known.includes(one.id)&&(!one.author_name||one.author_name===mine.author_name));
     if(at<0) return true;
-    held.set(mine.id,free[at].id); free.splice(at,1); return false;
+    held.set(mine.id,free[at].id); storedImages(mine.files,free[at].files); free.splice(at,1); return false;
    });
    // One sent after it keeps its place after the stored message, whose id is another.
    return held.size?left.map(one=>({...one,known:one.known.map(id=>held.get(id)??id)})):list;
@@ -325,7 +326,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   const id=Math.min(nextId.current,...sent.map(one=>one.message.id-1)); nextId.current=id-1;
   // A message's files are named under it at once (#2084), each by the name the page has and the line it would be sent as,
   // matched to the one the Engine kept it under once the session holds the message (sentAs).
-  const named=files.map((file,n)=>({id:n,name:file.name,ref:referenceText('file',file.name)}));
+  // An image is drawn from this browser's own copy from now on (#4534).
+  keepSentImages(sendKey,files);
+  const named=files.map((file,n)=>({id:n,name:file.name,ref:referenceText('file',file.name),own:sentImageName(sendKey,n)}));
   const mine:ConversationMessage={id,author:'person',author_name:personName,body:cleanText(message),created_at:new Date().toISOString(),kind:'queued',...(named.length?{files:named}:{})};
   const known=[...record.messages,...sent.map(one=>one.message)].map(message=>message.id);
   // The same words sent again take the place of the copy that was never stored.

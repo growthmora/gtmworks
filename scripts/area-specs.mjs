@@ -262,6 +262,7 @@ export const NO_BROWSER_SPECS = [
   'lib/second-step.ts',
   'lib/secret-text.mjs',
   'lib/sending.ts',
+  'lib/sent-images.ts',
   'lib/served-models.mjs',
   'lib/setup-code.mjs',
   'lib/setup-link.mjs',

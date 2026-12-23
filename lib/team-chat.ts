@@ -6,9 +6,9 @@ import type { supabase } from './supabase';
 import { isAside, type ConversationMessage, type MessageFile } from './conversations';
 import { pastedContent } from './attachments.mjs';
 import { namedFileTags } from './media-tags.mjs';
-import { readReplyFile } from './reply-files.mjs';
+import { readReplyFile, servedFile } from './reply-files.mjs';
 import { withSandboxState } from './reply-message-files';
-import { clean, handedOver, heldBesideIn, says, teamFiles, textOf, type HeldByProfile, type TeamFiles } from './team-chat-files';
+import { attachedFiles, clean, handedOver, heldBesideIn, says, teamFiles, textOf, type HeldByProfile, type TeamFiles } from './team-chat-files';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
@@ -214,14 +214,15 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
     const result=handedOver(output,id,handed.profile,handed);
     return says(result)?[{id,author:'agent' as const,author_name:agentName,...result,to:name,created_at:atOf(message),kind:'routine' as const}]:[];
    }
-   const {files,rest}=withFiles(raw);
+   const {files:named,rest}=withFiles(raw);
    const head=personHead.exec(rest);
    if(head) {
     const delivery=deliveryOf(message);
     // A message an Outside assistant sent carries its name in the head after the Member's (#2137): drawn as the mark under it.
     const {assistant}=teamChatHeadOf(head[1]);
     const words=clean(rest.slice(head[0].length));
-    return [{id:idOf(message),author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{})}];
+    const id=idOf(message); const files=attachedFiles(named,id,handed);
+    return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{})}];
    }
    const body=clean(raw);
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
@@ -406,10 +407,10 @@ export async function teamChatStep(db:Database,{company,agent,reply,step}:{compa
  return detail?{state:'found',detail}:{state:'missing'};
 }
 
-/** One file an Agent's message in the Team chat hands over (#4445), by its key under its message, for anyone who may read that
+/** One file an Agent's message in the Team chat hands over (#4445), or a Member's message carried (#4534), by its key under its message, for anyone who may read that
  * chat: read from the Engine each time and kept nowhere. The message is found again in the Bot Chat's session and drawn as the
  * page draws it, so a key opens exactly what the page offered, from the folder of the Agent that wrote it, and nothing of an
- * Agent the reader is not shown or of an `attachments/` folder. `notNow` is an Engine or a work sandbox that cannot be read
+ * Agent the reader is not shown or of an `attachments/` folder, but for the file a Member's own message carried there. `notNow` is an Engine or a work sandbox that cannot be read
  * now, never a file that is gone.
  * @param {Database} db @param {{company:string,agent:string,file:string}} target */
 export async function readTeamChatFile(db:Database,{company,agent,file}:{company:string,agent:string,file:string}):ReturnType<typeof readReplyFile> {
@@ -438,6 +439,7 @@ export async function readTeamChatFile(db:Database,{company,agent,file}:{company
   named=inPage(read.messages,read.prefix,read.suffix);
  }
  if(!named) return {state:'missing'};
+ if(named.attached) return servedFile(await engine.files.attached(named.path));
  const writer=named.profile===engine.profile?target:await targetOfProfile(db,company,shown,named.profile);
  if(writer.state!=='found') return {state:writer.state==='failed'?'notNow':'missing'};
  return readReplyFile(writer.engine,named.path,company);

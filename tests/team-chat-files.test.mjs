@@ -12,6 +12,7 @@ import { isUuid } from '../lib/uuid.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 import { findSessionMessage } from '../lib/engine/sessions.mjs';
 import { readBotChat } from '../lib/engine/bot-chat.mjs';
+import * as engineFiles from '../lib/engine/files.mjs';
 
 // #4445: a Team chat hands over the files its Agents name, as a private Conversation does: drawn from the Bot Chat's session
 // under each message, read with the folder of the Agent that wrote it, and served by one route to whoever may read the chat.
@@ -106,7 +107,7 @@ test('names alone are looked for in the folder of the Agent that wrote them, the
 });
 
 /** The real route, asked by `who` for `key` in the Lead's Team chat, whose session is `session`. */
-function world(session,{sandbox='running',held={},unread,reads}={}) {
+function world(session,{sandbox='running',held={},unread,reads,files={}}={}) {
  const downloads=[];
  const engineOf=one=>({profile:one.profile,
   botChat:{held:async()=>({state:'found',session:'bot-1'}),read:async(_session,{offset})=>offset>=session.length?{state:'found',messages:[],prefix:[],suffix:[]}:{state:'found',messages:session,prefix:[],suffix:[],more:false}},
@@ -116,7 +117,7 @@ function world(session,{sandbox='running',held={},unread,reads}={}) {
    downloads.push(`${sharedSpace??one.profile}/${folder?`${folder}/`:''}${name}`);
    if(sandbox!=='running'&&where==='work') return {state:'unreachable'};
    const body=held[downloads.at(-1)]; return body?{state:'found',name,body}:{state:'missing'};
-  }}});
+  },...files}});
  const seen=db=>db.person===people.hidden?[reach]:[lead,reach];
  globalThis.teamChatWorld={seenAgents:async db=>seen(db),
   agentEngine:async(db,{agent})=>{ if(agent===unread) return {state:'failed',agent:null,engine:null}; const one=seen(db).find(each=>each.agent===agent); return one?{state:'found',agent:one,engine:engineOf(one)}:{state:'missing',agent:null,engine:null}; }};
@@ -204,4 +205,62 @@ test('a file named more than 1,000 messages ago is drawn on its page and opens b
   assert.equal((await get(people.member,handed[0])).body,'pdf');
   assert.equal((await get(people.member,'f999999-0')).status,404,'a number no message has');
  } finally { await fake.close(); }
+});
+
+// #4534: what a Member sends with a Team chat message opens for everyone who reads the chat, by a key under that stored message,
+// from the Agent's `attachments/` on the Engine's own disk, which also holds what its private Conversations carried (#3558).
+const staged=(one,name)=>`/opt/data/profiles/${one.profile}/attachments/${name}`;
+const sent=(paths,text)=>({role:'user',content:`${paths.map(path=>`@file:${/\s/.test(path)?`\`${path}\``:path}`).join('\n')}\n\nMessage from Mona: ${text}`,...at()});
+
+test('a Member\'s stored image and file have a key under their message, which reads each from the Engine\'s own attachments, for a Viewer too',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const connection={address:fake.address,managementAddress:fake.managementAddress,profile:lead.profile,key:fake.settings.key};
+  fake.settings.profiles.set(lead.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  const held={'store front.png':'png','sheet.csv':'a,b','page.html':'<h1>x</h1>','private.png':'secret'};
+  fake.settings.files.set(staged(lead,'').slice(0,-1),Object.keys(held).map(name=>({name,size:held[name].length})));
+  for(const [name,body] of Object.entries(held)) fake.settings.fileBytes.set(staged(lead,name),{body});
+  // As the pinned Engine names one, by its path from its home or from the profile's, and as an absolute path.
+  const asked=sent([staged(lead,'store front.png'),`profiles/${lead.profile}/attachments/sheet.csv`,'attachments/page.html'],'Look at these');
+  const {thread:[message]}=draw([asked]);
+  assert.deepEqual([message.body,message.files.map(each=>[each.name,each.image??null,/^f\d+-\d$/.test(each.key)])],['Look at these',[['store front.png',true,true],['sheet.csv',null,true],['page.html',null,true]]]);
+  assert.ok(message.files.every(each=>!each.key.includes('/')),'a key carries no path');
+  const {get,downloads}=world([person('hi'),asked],{files:{attached:path=>engineFiles.readAttachedFile(connection,path)}});
+  for(const who of [people.member,people.viewer]) {
+   const image=await get(who,message.files[0].key);
+   assert.deepEqual([image.status,image.body,image.headers['content-type'],image.headers['content-disposition'].slice(0,6)],[200,'png','image/png','inline']);
+  }
+  assert.equal((await get(people.member,message.files[1].key)).body,'a,b');
+  const page=await get(people.member,message.files[2].key);
+  assert.deepEqual([page.body,page.headers['content-type'],page.headers['content-disposition'].slice(0,10)],['<h1>x</h1>','application/octet-stream','attachment'],'a page is downloaded, never run on the app\'s address');
+  assert.deepEqual(downloads,[],'never read as a file an Agent named');
+  // Whoever is not shown the chat, and an image the Engine no longer holds, find the missing page.
+  for(const who of [people.outsider,people.hidden,null]) assert.equal((await get(who,message.files[0].key)).status,404);
+  fake.settings.files.set(staged(lead,'').slice(0,-1),[]);
+  assert.equal((await get(people.member,message.files[0].key)).status,404);
+ } finally { await fake.close(); }
+});
+
+test('an image a private Conversation carried is refused by every key: only the file lines gtmworks wrote over a Member\'s words name one, and only in the chat\'s own Agent\'s attachments',async()=>{
+ const asked=[]; const attached=async path=>{ asked.push(path); return {state:'found',name:'private.png',body:bytes('secret')}; };
+ const own=sent([staged(lead,'mine.png')],`Look\n@file:${staged(lead,'private.png')}`);
+ const session=[own,
+  person(`@file:${staged(lead,'private.png')}\n\nMessage from Mona: hers`),
+  {role:'user',content:`@file:${staged(lead,'private.png')}\n\nno head of a Member's`,...at()},
+  sent([staged(reach,'private.png'),work(lead,'attachments/private.png'),`/opt/data/profiles/${lead.profile}/attachments/../memories/x.png`,`/opt/data/profiles/${lead.profile}/images/private.png`,'attachments/deep/private.png','/etc/private.png'],'Not these'),
+  reply(`${staged(lead,'private.png')}\nMEDIA:attachments/private.png\n@file:${staged(lead,'private.png')}`)];
+ const {files,thread}=draw(session);
+ assert.deepEqual([...files.named.values()].map(each=>each.path),[staged(lead,'mine.png')]);
+ assert.deepEqual(thread.find(each=>each.body==='Not these').files.map(each=>[each.name,each.key,each.image]),['private.png','private.png','x.png','private.png','private.png','private.png'].map(name=>[name,undefined,undefined]),'named, as before, and never opened');
+ const {get,downloads}=world(session,{files:{attached}});
+ for(const message of session) for(const letter of ['f','i']) for(const n of [0,1,2,3,4,5]) {
+  const key=keyOf(message,n).replace('f',letter);
+  assert.equal((await get(people.member,key)).status,message===own&&key===keyOf(own,0)?200:404,key);
+ }
+ assert.deepEqual([asked,downloads],[[staged(lead,'mine.png')],[]],'nothing else is asked of the Engine');
+});
+
+test('an Engine that cannot be read now answers a Member\'s image 503, never gone, and one too large 413',async()=>{
+ const asked=sent([staged(lead,'mine.png')],'Look');
+ for(const [state,status] of [['unreachable',503],['refused',503],['tooLarge',413],['missing',404]]) assert.equal((await world([asked],{files:{attached:async()=>({state})}}).get(people.member,keyOf(asked,0))).status,status,state);
 });

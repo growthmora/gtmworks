@@ -19,6 +19,10 @@
 .gw .note :is(.msg-files--reply, .reply-media) { justify-content: center; margin-top: 6px; }
 .gw .file-thumb { display: inline-flex; flex-direction: column; gap: 4px; max-width: 220px; text-decoration: none; }
 .gw .file-thumb img { display: block; max-width: 220px; max-height: 160px; border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); object-fit: cover; }
+/* A person's sent image is drawn at one size, reserved before it comes in, so the chat never moves under it (#4534;
+   design-reference-conversation/1-box-draft-attachments.html: .file-thumb > .pic). */
+.gw .turn--user .file-thumb img { width: 160px; height: 120px; }
+@media (max-width: 767px) { .gw .turn--user .file-thumb img { width: 140px; height: 105px; } }
 /* An image chosen for the message above the composer's field (#1327) is the same thumbnail, smaller, pressed to open it
    large; its chip under it keeps the cross. */
 .gw .file-thumb__open { display: block; padding: 0; border: 0; background: none; border-radius: var(--gw-r-lg); cursor: zoom-in; }

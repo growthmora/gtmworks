@@ -940,3 +940,60 @@ test('a Turn a Member stops keeps the Steps it made before the stop, beside who 
  await page.reload();
  await expect(last.locator('.steps__toggle')).toHaveText(/^Used 1 tool · \d+ sec/);
 });
+
+// Last in the file: a message sent earlier would push the first ones off the newest page, which tests above read.
+// #4534: the image itself, never its name: on the sender's screen from the press of Send, before the server has answered, and on
+// a second Member's open chat without a reload, read from the Engine's attachments through the chat's own route.
+for(const [screen,size] of [['a phone',{width:390,height:844}],['a desktop',{width:1440,height:900}]] as const)
+test(`on ${screen}, an image a Member sends is drawn as they press Send, and a second Member with the chat open sees it without a reload`,async({page,browser})=>{
+ test.setTimeout(120000);
+ const before=await kept(); const words=`Our new shop front, from ${screen}`;
+ await page.setViewportSize(size);
+ // An image of the browser's own making, wider than its place.
+ const shot=Buffer.from(await page.evaluate(()=>{ const canvas=Object.assign(document.createElement('canvas'),{width:640,height:400}); const paint=canvas.getContext('2d')!; paint.fillStyle='#2a8c6a'; paint.fillRect(0,0,640,400); return canvas.toDataURL('image/png').split(',')[1]; }),'base64');
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const second=await browser.newPage({viewport:size});
+ await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await expect(second.getByLabel('Message',{exact:true})).toBeVisible();
+ await second.evaluate(()=>{ (window as unknown as {stayed:boolean}).stayed=true; });
+ await giveFile(page.locator('.composer'),'pick',{name:'shop front.png',type:'image/png',text:shot});
+ await page.getByLabel('Message',{exact:true}).fill(words);
+ // The send is not answered until the test lets it through.
+ let letGo=()=>{}; const held=new Promise<void>(resolve=>{ letGo=resolve; });
+ await page.route('**/api/team-chat',async route=>{ if(route.request().method()==='POST') await held; await route.continue(); });
+ // From the press to the first frame that has the image, by the page's own clock.
+ await page.evaluate(said=>{
+  const seen=window as unknown as {drawnAfter?:number}; const send=[...document.querySelectorAll('.composer__send')].at(-1)!;
+  send.addEventListener('click',event=>{ const look=()=>{ const turn=[...document.querySelectorAll('.msg[data-author=person]')].findLast(each=>each.textContent?.includes(said)); const image=turn?.querySelector<HTMLImageElement>('.file-thumb img');
+   if(image?.complete&&image.naturalWidth) seen.drawnAfter=performance.now()-event.timeStamp; else requestAnimationFrame(look); }; look(); },{capture:true,once:true});
+ },words);
+ await page.locator('.composer__send').click();
+ const drawnAfter=()=>page.evaluate(()=>(window as unknown as {drawnAfter?:number}).drawnAfter);
+ await expect.poll(drawnAfter).toBeDefined();
+ expect(await drawnAfter(),'milliseconds from the press').toBeLessThan(300);
+ const mine=page.locator('.msg[data-author=person]').filter({hasText:words}).last(); const image=mine.locator('.file-thumb img');
+ await expect(mine.locator('.file-chip')).toHaveCount(0);
+ // Pressed while it is on its way, it opens the browser's own copy.
+ const [opened]=await Promise.all([page.waitForEvent('popup'),image.click()]);
+ await expect.poll(()=>opened.evaluate(()=>document.images[0]?.naturalWidth)).toBe(640);
+ await opened.close();
+ const place=await image.evaluate(element=>[element.clientWidth,element.clientHeight]);
+ const drawn=await image.elementHandle(); const copy=await image.getAttribute('src');
+ letGo();
+ const theirs=second.locator('.msg[data-author=person]').filter({hasText:words}).last(); const seen=theirs.locator('.file-thumb img');
+ await expect.poll(()=>seen.evaluateAll(all=>all.map(element=>(element as HTMLImageElement).naturalWidth)),{timeout:20000}).toEqual([640]);
+ await expect(theirs.locator('.file-chip')).toHaveCount(0);
+ expect(await second.evaluate(()=>(window as unknown as {stayed?:boolean}).stayed),'not reloaded').toBe(true);
+ expect(await seen.evaluate(element=>[element.clientWidth,element.clientHeight]),'the same place on both screens').toEqual(place);
+ const href=(await theirs.locator('a.file-thumb').getAttribute('href'))!;
+ expect(href).toMatch(new RegExp(`^/c/rs-learning/files/team/${lead}/f\\d+-0$`));
+ expect(Buffer.from(await (await second.request.get(href)).body())).toEqual(shot);
+ expect(await theirs.innerHTML()).not.toMatch(/@file:|attachments\/|\/opt\/data/);
+ // Stored, the sender's own image is the one drawn at the press, in the same place, and opens the stored file.
+ await expect(mine.locator('a.file-thumb')).toHaveAttribute('href',href,{timeout:20000});
+ expect(await image.evaluate((element,first)=>element===first,drawn),'never drawn again').toBe(true);
+ expect(await image.getAttribute('src')).toBe(copy);
+ expect(await image.evaluate(element=>[element.clientWidth,element.clientHeight])).toEqual(place);
+ expect(await kept(),'gtmworks keeps no copy').toEqual(before);
+ await second.close();
+});
