@@ -85,6 +85,7 @@ look_store = _beside("look_store")
 webhooks = _beside("webhooks")
 subscription_accounts = _beside("subscription_accounts")
 account_states = _beside("account_states")
+settings_files = _beside("settings_files")
 
 router = APIRouter()
 
@@ -656,7 +657,9 @@ def _store_mark(profile: str):
     return tuple(marks) if marks[0] else None
 
 
-unchanged = profile_reads.Unchanged(_store_mark)
+unchanged = profile_reads.Unchanged(profile_reads.Unchanged.USAGE, lambda profile, _route: _store_mark(profile))
+# A Company of 40 Agents, each with its seven settings reads, and as many again.
+settled = profile_reads.Unchanged(profile_reads.Unchanged.SETTINGS, settings_files.of, most=600)
 
 # What gtmworks reads of a listed session (lib/engine/sessions.mjs sessionOf).
 LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_at", "archived", "message_count", "input_tokens",
@@ -727,7 +730,7 @@ async def reads(request: Request, body: Reads):
         async def landing():
             async with client() as through:
                 call = calling(through)
-                async for answer in profile_reads.stream(asked, lambda path: unchanged.answer(path, call)):
+                async for answer in profile_reads.stream(asked, lambda path: unchanged.answer(path, lambda path: settled.answer(path, call)), ready=settled.ready):
                     yield profile_reads.line(answer)
         return StreamingResponse(landing(), media_type=LINES)
     async with client() as through:

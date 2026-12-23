@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { applyBodyLimit, applyCompanySetting } from '@/lib/company-apply.mjs';
+import { inReadScope } from '@/lib/engine/handle.mjs';
 import { readCompanyMoa } from '@/lib/moa-preset.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -21,7 +22,7 @@ export async function GET(request:NextRequest) {
   if(!isUuid(company)) return reply({error:'moaInvalid'},400);
   if(!await routeAllowed(db,'app/api/moa/route.ts','GET',company,user.id)) return reply({error:'moaNotAllowed'},403);
   const readAt=Date.now();
-  const read=await readCompanyMoa(db,{company});
+  const read=await inReadScope(()=>readCompanyMoa(db,{company}));
   if(read.state!=='found') { const [error,status]=refused[read.state]??['moaFailed',502]; return reply({error},status); }
   return reply({data:{agents:read.agents,readAt},readAt});
  } catch { return reply({error:'moaFailed'},502); }

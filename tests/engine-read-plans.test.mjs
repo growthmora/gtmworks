@@ -13,6 +13,7 @@ import { readCompanyModels } from '../lib/engine-settings.mjs';
 import { readCompanySpeech } from '../lib/company-speech.mjs';
 import { readAgentUsage, readCompaniesUsage, readCompanyApps } from '../lib/company-apps.mjs';
 import { readCompanyWebSearch } from '../lib/web-search.mjs';
+import { readCompanyMoa } from '../lib/moa-preset.mjs';
 import { readCompanyVideo } from '../lib/video-provider.mjs';
 import { readToolKeys } from '../lib/tool-keys.mjs';
 import { readCompanyLearning } from '../lib/company-learning.mjs';
@@ -225,6 +226,8 @@ test(`the keys, the web search and the video backend of Settings › Tools are o
   const web=await once(()=>readCompanyWebSearch(db,{company}));
   const video=await once(()=>readCompanyVideo(db,{company}));
   for(const read of [web,video]) { assert.equal(read.state,'found'); assert.equal(read.agents.length,AGENTS); }
+  // The Mixture of Agents of Settings › Models, asked one call for each Agent until #4510.
+  assert.equal((await once(()=>readCompanyMoa(db,{company}))).agents.length,AGENTS);
   const keys=await once(()=>readToolKeys(db,service,{company}));
   assert.deepEqual(keys.keys.find(key=>key.name==='FIRECRAWL_API_KEY').leftover.map(row=>row.name),[people[2].name],'each Agent\'s own keys are told apart');
   assert.deepEqual(keys.unknown,[]);
