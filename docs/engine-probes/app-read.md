@@ -34,7 +34,8 @@ connected".
 - `ctx.register_platform_handler("api_server", factory)` (`hermes_cli/plugins.py`) hands the factory the Run API's own
   `web.Application` before its router is frozen (`gateway/platforms/api_server.py`, `_wire_plugin_handlers`).
 - The path carries no `/p/<profile>/`: the Engine's own catch-all under that prefix is registered first and would win. The
-  profile is named in the body, and the handler enters its scope with the Engine's `_async_profile_runtime_scope`.
+  profile is named in the body, and the handler enters its scope with the Engine's own
+  (`gateway/run.py`: this probe's plugin the async `_async_profile_runtime_scope`, gtmworks's `_profile_runtime_scope`).
 - Auth is the Engine's: the handler calls the adapter's `_check_auth`, the check every route of the listener makes.
 - `call_mcp` blocks, so it runs on a worker thread, which keeps the profile's scope.
 - The gateway connects each served profile's Apps at its start and on its own reconcile pass, a Run or not.
@@ -65,5 +66,5 @@ The stand-in's `next_actions` names a tool that changes ads. It was never called
 
 - The list of tools that may be called is gtmworks's own code, checked before `call_mcp`.
 - A result marked `truncated` is a failed read, never a partial figure.
-- The route leans on two private names of the Engine (`_check_auth`, `_async_profile_runtime_scope`): each bump of the pin
+- The route leans on two private names of the Engine (`_check_auth`, `_profile_runtime_scope`): each bump of the pin
   runs this probe again.

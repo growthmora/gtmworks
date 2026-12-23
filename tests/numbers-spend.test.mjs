@@ -21,10 +21,10 @@ const hex=(/** @type {string} */ id)=>id.replaceAll('-','');
 const people={owner:'30000000-0000-4000-8000-000000000001',manager:'30000000-0000-4000-8000-000000000002',contributor:'30000000-0000-4000-8000-000000000003',viewer:'30000000-0000-4000-8000-000000000004'};
 const profiles={[one]:[`co-${hex(one)}`,`ag-${'1'.repeat(32)}`],[two]:[`co-${hex(two)}`,`ag-${'2'.repeat(32)}`]};
 const period=(since,until,value)=>({since,until,state:'read',at:1766455200.5,spend:[{currency:'EGP',value}]});
-const answered=value=>({state:'read',app:'meta-ads',accounts:2,current:period('2026-12-16','2026-12-22',value),previous:period('2026-12-09','2026-12-15','100')});
+const answered=value=>({state:'read',app:'meta-ads',current:period('2026-12-16','2026-12-22',value),previous:period('2026-12-09','2026-12-15','100')});
 const fakes={[one]:await engineServing(one),[two]:await engineServing(two)};
 after(async()=>{ for(const fake of Object.values(fakes)) await fake.close(); });
-const accounts={state:'read',picked:['1'],accounts:[{id:'1',name:'Shop',business:'Example',currency:'EGP',usable:true,reason:null}]};
+const accounts={state:'read',partial:false,picked:['1'],accounts:[{id:'1',name:'Shop',business:'Example',currency:'EGP',usable:true,reason:null}]};
 for(const [company,value] of [[one,'1234.56'],[two,'9']]) fakes[company].settings.adAnswers={'/gtmworks/ad-spend':()=>answered(value),'/gtmworks/ad-accounts':()=>accounts,'/gtmworks/ad-accounts/pick':()=>({state:'saved'})};
 
 /** The route as this person's session asks it: a Member of both Companies in the one Role. */
@@ -54,7 +54,7 @@ test('an Administrator and a Manager are given the spend of both periods; only a
  for(const role of ['owner','manager']) {
   const [status,body]=await get('spend',role);
   assert.equal(status,200);
-  assert.deepEqual(body,{state:'read',accounts:2,current:period('2026-12-16','2026-12-22','1234.56'),previous:period('2026-12-09','2026-12-15','100')});
+  assert.deepEqual(body,{state:'read',current:period('2026-12-16','2026-12-22','1234.56'),previous:period('2026-12-09','2026-12-15','100')});
  }
  assert.deepEqual(await get('accounts','manager'),[403,{error:'numbersNotAllowed'}]);
  assert.deepEqual(await post('manager',{company:one,accounts:['1']}),[403,{error:'numbersNotAllowed'}]);

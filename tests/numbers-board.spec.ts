@@ -158,9 +158,9 @@ test('an Administrator picks the ad accounts and reads the spend; a Manager read
  let picked:string[]=[];
  const period=(since:string,until:string,value:string)=>({since,until,state:'read',at:Date.now()/1000,spend:[{currency:'EGP',value}]});
  fake.settings.adAnswers={
-  '/gtmworks/ad-accounts':()=>({state:'read',picked,accounts:[{id:'1',name:'RS Learning ads',business:'RS',currency:'EGP',usable:true,reason:null},{id:'2',name:'Another business',business:'',currency:'USD',usable:true,reason:null}]}),
+  '/gtmworks/ad-accounts':()=>({state:'read',partial:false,picked,accounts:[{id:'1',name:'RS Learning ads',business:'RS',currency:'EGP',usable:true,reason:null},{id:'2',name:'Another business',business:'',currency:'USD',usable:true,reason:null}]}),
   '/gtmworks/ad-accounts/pick':({accounts}:{accounts:string[]})=>{ picked=accounts; return {state:'saved'}; },
-  '/gtmworks/ad-spend':()=>picked.length?{state:'read',app:'meta-ads',accounts:1,current:period('2026-12-16','2026-12-22','1234.56'),previous:period('2026-12-09','2026-12-15','900')}:{state:'pick'},
+  '/gtmworks/ad-spend':()=>picked.length?{state:'read',app:'meta-ads',current:period('2026-12-16','2026-12-22','1234.56'),previous:period('2026-12-09','2026-12-15','900')}:{state:'pick'},
  };
  try {
   await page.setViewportSize({width:1440,height:900});
@@ -170,7 +170,7 @@ test('an Administrator picks the ad accounts and reads the spend; a Manager read
   await dialog.getByRole('checkbox',{name:/RS Learning ads/}).check();
   await dialog.getByRole('button',{name:'Save'}).click();
   await expect(tile.locator('.kpi__final')).toHaveText('1,235');
-  await expect(tile).toContainText('EGP 900 in the 7 days before');
+  await expect(tile).toContainText('Before: EGP 900 · Dec 9 – Dec 15');
   expect(picked).toEqual(['1']);
   for(const [email,sees] of [['manager@example.com',true],['reviewer@example.com',false],['viewer@example.com',false]] as const) {
    const context=await browser.newContext(); const theirs=await context.newPage();

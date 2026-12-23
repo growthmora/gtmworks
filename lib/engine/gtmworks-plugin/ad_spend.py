@@ -9,13 +9,18 @@ Engine's ``register_platform_handler`` and calling the app through ``ctx.call_mc
   as many days before those.
 
 ``company`` is the Company's main profile and ``profiles`` its Agents' profiles, both named by gtmworks, which alone knows
-whose they are and which Role may ask (app/api/numbers). The app's sign-in is one profile's own (ADR 0016), so each profile
-that has the app on is tried in turn. The picked accounts and the last readings are kept in the main profile's plugin data,
-so no Company reads another's; gtmworks's database holds neither (ADR 0039).
+whose they are and which Role may ask (app/api/numbers). The app's sign-in is one profile's own (ADR 0016), and two Agents
+may hold two sign-ins that see different accounts, so the list is every sign-in's together, and an account is read through
+the profile that listed it, then through the others. The picked accounts and each one's last readings are kept in the main
+profile's plugin data, so no Company reads another's; gtmworks's database holds neither (ADR 0039). A read that ran out of
+time kept what it read, so trying again goes on from there.
 
 The Engine's allowlist (scripts/engine-managed.yml ``mcp_allowlist``) names servers, not tools, so the tools that may be
 called are READS below, checked before every call. What the app answers beside the figures, its ``next_actions`` included,
 is never read or followed.
+
+It leans on private names of the Engine, which docs/engine-probes/app-read/run.sh runs again at each bump of the pin: the
+listener's ``_check_auth`` and ``gateway.run._profile_runtime_scope``.
 
 A figure is whole or it is not shown: an app that fails, is signed out, answers with a cut result or in a shape not known
 here, for any one account, makes the whole period unread. Amounts are added per currency and never across two.
@@ -129,6 +134,13 @@ def list_accounts(call) -> list[dict]:
     return list(found.values())
 
 
+def _next_entities(page: dict):
+    after = page.get("pagination")
+    if after is not None and not isinstance(after, dict):
+        raise Unread("pagination")
+    return after.get("next_cursor") if after else None
+
+
 def account_spend(call, account: dict, since: str, until: str, conversation: str) -> tuple[str, Decimal]:
     """One account's spend over whole days, both included: its currency and amount, in the currency's own major units.
 
@@ -138,7 +150,7 @@ def account_spend(call, account: dict, since: str, until: str, conversation: str
              "time_range": json.dumps({"since": since, "until": until}), "include_additional_context": False,
              "client_conversation_id": conversation}
     rows = []
-    for answer in _pages(call, ENTITIES_TOOL, asked, lambda page: (page.get("pagination") or {}).get("next_cursor")):
+    for answer in _pages(call, ENTITIES_TOOL, asked, _next_entities):
         if answer.get("additional_info"):
             raise Unread("left out")
         try:
@@ -159,12 +171,11 @@ def account_spend(call, account: dict, since: str, until: str, conversation: str
     return unit, Decimal(value)
 
 
-def total(call, accounts: list[dict], since: str, until: str, conversation: str) -> list[dict]:
-    """What the accounts spent together, one amount a currency, or Unread when any of them could not be read."""
+def total(readings: list[dict]) -> list[dict]:
+    """What the accounts spent together, one amount a currency."""
     sums: dict[str, Decimal] = {}
-    for account in accounts:
-        currency, value = account_spend(call, account, since, until, conversation)
-        sums[currency] = sums.get(currency, Decimal(0)) + value
+    for one in readings:
+        sums[one["currency"]] = sums.get(one["currency"], Decimal(0)) + Decimal(one["value"])
     return [{"currency": currency, "value": format(value, "f")} for currency, value in sums.items()]
 
 
@@ -180,17 +191,18 @@ def _db():
     from plugins.plugin_storage import plugin_db
     db = plugin_db(NAME)
     db.execute("CREATE TABLE IF NOT EXISTS ad_accounts (app TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, "
-               "currency TEXT NOT NULL, PRIMARY KEY (app, id))")
-    db.execute("CREATE TABLE IF NOT EXISTS ad_readings (key TEXT PRIMARY KEY, at REAL NOT NULL, spend TEXT NOT NULL)")
+               "currency TEXT NOT NULL, profile TEXT NOT NULL, PRIMARY KEY (app, id))")
+    db.execute("CREATE TABLE IF NOT EXISTS ad_readings (key TEXT PRIMARY KEY, at REAL NOT NULL, currency TEXT NOT NULL, "
+               "value TEXT NOT NULL)")
     return db
 
 
 def picked() -> list[dict]:
-    """The accounts picked for the Company whose main profile's scope is entered."""
+    """The accounts picked for the Company whose main profile's scope is entered, each with the profile that listed it."""
     db = _db()
     try:
-        return [{"id": row[0], "name": row[1], "currency": row[2]}
-                for row in db.execute("SELECT id, name, currency FROM ad_accounts WHERE app = ? ORDER BY name, id", (APP,))]
+        return [{"id": row[0], "name": row[1], "currency": row[2], "profile": row[3]}
+                for row in db.execute("SELECT id, name, currency, profile FROM ad_accounts WHERE app = ? ORDER BY name, id", (APP,))]
     finally:
         db.close()
 
@@ -200,8 +212,8 @@ def _keep_picked(accounts: list[dict]) -> None:
     try:
         with db:
             db.execute("DELETE FROM ad_accounts WHERE app = ?", (APP,))
-            db.executemany("INSERT INTO ad_accounts VALUES (?, ?, ?, ?)",
-                           [(APP, one["id"], one["name"], one["currency"]) for one in accounts])
+            db.executemany("INSERT INTO ad_accounts VALUES (?, ?, ?, ?, ?)",
+                           [(APP, one["id"], one["name"], one["currency"], one["profile"]) for one in accounts])
     finally:
         db.close()
 
@@ -209,18 +221,19 @@ def _keep_picked(accounts: list[dict]) -> None:
 def _kept(key: str) -> dict | None:
     db = _db()
     try:
-        row = db.execute("SELECT at, spend FROM ad_readings WHERE key = ?", (key,)).fetchone()
-        return {"at": row[0], "spend": json.loads(row[1])} if row else None
+        row = db.execute("SELECT at, currency, value FROM ad_readings WHERE key = ?", (key,)).fetchone()
+        return {"at": row[0], "currency": row[1], "value": row[2]} if row else None
     finally:
         db.close()
 
 
-def _keep(key: str, at: float, spend: list[dict]) -> None:
+def _keep(key: str, reading: dict) -> None:
     db = _db()
     try:
         with db:
-            db.execute("DELETE FROM ad_readings WHERE at < ?", (at - KEPT_FOR,))
-            db.execute("INSERT OR REPLACE INTO ad_readings VALUES (?, ?, ?)", (key, at, json.dumps(spend)))
+            db.execute("DELETE FROM ad_readings WHERE at < ?", (reading["at"] - KEPT_FOR,))
+            db.execute("INSERT OR REPLACE INTO ad_readings VALUES (?, ?, ?, ?)",
+                       (key, reading["at"], reading["currency"], reading["value"]))
     finally:
         db.close()
 
@@ -239,40 +252,62 @@ class Company:
             raise Unread("time")
         return left
 
-    def _through(self, read):
-        """`read(call)` through the first profile whose sign-in answers it whole."""
+    def _through(self, profile: str, read):
+        """`read(call)` through one profile's sign-in. A fault met in the app's answer is a shape not known here: unread."""
+        def call(server, tool, arguments):
+            left = self._left()
+            with self.scope(profile):
+                return self.call(server, tool, arguments, min(CALL_SECONDS, left))
+        try:
+            return read(call)
+        except (Unread, Refused):
+            raise
+        except Exception as error:
+            raise Unread(type(error).__name__) from error
+
+    def _listed(self) -> tuple[list[dict], bool]:
+        """Every sign-in's accounts together, and whether one of the sign-ins could not be read."""
+        found: dict[str, dict] = {}
+        read = 0
         for profile in self.holders:
-            def call(server, tool, arguments, profile=profile):
-                left = self._left()
-                with self.scope(profile):
-                    return self.call(server, tool, arguments, min(CALL_SECONDS, left))
             try:
-                return read(call)
+                for one in self._through(profile, list_accounts):
+                    if one["id"] not in found or one["usable"] and not found[one["id"]]["usable"]:
+                        found[one["id"]] = {**one, "profile": profile}
+                read += 1
             except Unread as unread:
-                logger.info("gtmworks: %s could not be read through %s: %s", APP, profile, unread)
-        raise Unread("app")
+                logger.info("gtmworks: the ad accounts could not be read through %s: %s", profile, unread)
+        if not read:
+            raise Unread("app")
+        return list(found.values()), read < len(self.holders)
 
     def accounts(self) -> dict:
+        """The accounts to pick from. One picked before that no sign-in lists now is still there, so that saving the list
+        again takes it off only when a person does."""
         if not self.holders:
             return {"state": "no_app"}
         with self.scope(self.main):
-            ids = [one["id"] for one in picked()]
+            chosen = picked()
         try:
-            return {"state": "read", "accounts": self._through(list_accounts), "picked": ids}
+            listed, partial = self._listed()
         except Unread:
             return {"state": "unread"}
+        known = {one["id"] for one in listed}
+        gone = [{**one, "business": "", "usable": False, "reason": None} for one in chosen if one["id"] not in known]
+        return {"state": "read", "partial": partial, "accounts": listed + gone, "picked": [one["id"] for one in chosen]}
 
     def pick(self, ids: list[str]) -> dict:
-        """The Company's accounts replaced by `ids`, each one the app lists now and lets be read; none takes them all off."""
+        """The Company's accounts replaced by `ids`, each one that can be read now or was picked before; none takes them
+        all off."""
         chosen = []
         if ids:
             read = self.accounts()
             if read["state"] != "read":
                 return read
-            usable = {one["id"]: one for one in read["accounts"] if one["usable"]}
-            if any(ident not in usable for ident in ids):
+            allowed = {one["id"]: one for one in read["accounts"] if one["usable"] or one["id"] in read["picked"]}
+            if any(ident not in allowed for ident in ids):
                 return {"state": "unknown"}
-            chosen = [usable[ident] for ident in dict.fromkeys(ids)]
+            chosen = [allowed[ident] for ident in dict.fromkeys(ids)]
         with self.scope(self.main):
             _keep_picked(chosen)
         return {"state": "saved"}
@@ -286,34 +321,44 @@ class Company:
             today = self.today() if self.today else _today()
         if not accounts:
             return {"state": "pick"}
-        answer = {"state": "read", "app": APP, "accounts": len(accounts)}
-        for name, span in periods(today, days).items():
-            answer[name] = {**span, **self._period(accounts, span, asked, fresh)}
-        return answer
-
-    def _period(self, accounts: list[dict], span: dict, asked: float, fresh: bool) -> dict:
-        key = "|".join([APP, span["since"], span["until"], *sorted(one["id"] for one in accounts)])
         with _guard:
-            lock = _locks.setdefault(f"{self.main}|{key}", threading.Lock())
+            lock = _locks.setdefault(self.main, threading.Lock())
         # Two people who open the page together ask the app once: the second is given what the first read.
         if not lock.acquire(timeout=max(0.0, self.until - time.monotonic())):
             return {"state": "unread"}
         try:
-            with self.scope(self.main):
-                kept = _kept(key)
-            if kept and (kept["at"] > asked or not fresh and asked - kept["at"] < KEPT_FOR):
-                return {"state": "read", **kept}
-            conversation = _conversation()
-            try:
-                spend = self._through(lambda call: total(call, accounts, span["since"], span["until"], conversation))
-            except Unread:
-                return {"state": "unread"}
-            at = self.clock()
-            with self.scope(self.main):
-                _keep(key, at, spend)
-            return {"state": "read", "at": at, "spend": spend}
+            return {"state": "read", "app": APP, **{name: {**span, **self._period(accounts, span, asked, fresh)}
+                                                    for name, span in periods(today, days).items()}}
         finally:
             lock.release()
+
+    def _period(self, accounts: list[dict], span: dict, asked: float, fresh: bool) -> dict:
+        conversation = _conversation()
+        try:
+            readings = [self._account(one, span, asked, fresh, conversation) for one in accounts]
+        except Unread:
+            return {"state": "unread"}
+        # The oldest reading of the sum: nothing in it is older than it says.
+        return {"state": "read", "at": min(one["at"] for one in readings), "spend": total(readings)}
+
+    def _account(self, account: dict, span: dict, asked: float, fresh: bool, conversation: str) -> dict:
+        key = "|".join([APP, account["id"], span["since"], span["until"]])
+        with self.scope(self.main):
+            kept = _kept(key)
+        if kept and (kept["at"] > asked or not fresh and asked - kept["at"] < KEPT_FOR):
+            return kept
+        for profile in sorted(self.holders, key=lambda name: name != account["profile"]):
+            try:
+                currency, value = self._through(
+                    profile, lambda call: account_spend(call, account, span["since"], span["until"], conversation))
+            except Unread as unread:
+                logger.info("gtmworks: an ad account's spend could not be read through %s: %s", profile, unread)
+                continue
+            reading = {"at": self.clock(), "currency": currency, "value": format(value, "f")}
+            with self.scope(self.main):
+                _keep(key, reading)
+            return reading
+        raise Unread("app")
 
 
 def _today():

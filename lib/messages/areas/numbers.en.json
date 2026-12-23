@@ -61,10 +61,10 @@
   "numbersSpendPick": "Choose which ad accounts are this Company’s to see its spend.",
   "numbersSpendPickAsk": "An Administrator chooses the ad accounts first.",
   "numbersSpendFrom": "From Meta Ads · {0}",
-  "numbersSpendRead": "Read {0}",
+  "numbersSpendRead": "Read",
   "numbersSpendAgain": "Read again",
-  "numbersSpendBefore": "{0} in the {1} days before",
-  "numbersSpendBeforeUnread": "The {0} days before could not be read",
+  "numbersSpendBefore": "Before: {0} · {1}",
+  "numbersSpendBeforeUnread": "Before: could not be read · {0}",
   "numbersAdAccounts": "Ad accounts",
   "numbersAdAccountsChoose": "Choose ad accounts",
   "numbersAdAccountsSub": "Only the accounts you tick count in this Company’s spend.",
@@ -72,5 +72,6 @@
   "numbersAdAccountsNone": "This Meta Ads sign-in has no ad accounts.",
   "numbersAdAccountsClosed": "Can’t be read",
   "numbersAdAccountsSave": "Save",
-  "numbersAdAccountsUnsaved": "The accounts were not saved. Try again."
+  "numbersAdAccountsUnsaved": "The accounts were not saved. Try again.",
+  "numbersAdAccountsPartial": "One Agent’s Meta Ads sign-in could not be read, so some accounts may be missing."
 }

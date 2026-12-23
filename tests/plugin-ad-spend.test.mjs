@@ -56,6 +56,8 @@ class Meta:
             if at + self.page < len(self.accounts):
                 body['next_cursor'] = str(at + self.page)
             return {'ok': True, 'result': json.dumps(body)}
+        if arguments['ad_account_id'] not in [one['ad_account_id'] for one in self.accounts]:
+            return {'ok': False, 'error': 'Invalid ad account'}
         since = json.loads(arguments['time_range'])['since']
         row = {'id': arguments['ad_account_id'], 'name': 'x'}
         amount = self.spent.get((arguments['ad_account_id'], since))
@@ -141,7 +143,8 @@ bad = {
     'renamed field': entities(row(), additional_info={'unsupported_fields': 'amount_spent'}),
     'number': entities(row(amount_spent=12)), 'formatted': entities(row(amount_spent={'value': '1,234.56', 'unit': 'EGP'})),
     'null': entities(row(amount_spent=None)), 'no unit': entities(row(amount_spent={'value': '5'})), 'not json': said({'ad_entities': 'x'}),
-    'same cursor': entities(row(), pagination={'next_cursor': 'c'}),
+    'same cursor': entities(row(), pagination={'next_cursor': 'c'}), 'odd pagination': entities(row(), pagination=['c']),
+    'odd row': said({'ad_entities': '[7]'}),
 }
 company(A, {A: app}).pick(['1', '60'])
 out['bad'] = {}
@@ -177,6 +180,29 @@ app.change = None
 # The Agent whose sign-in is gone is passed over for one whose sign-in answers.
 gone = Meta([]); gone.change = lambda tool, arguments: {'ok': False, 'error': 'signed out'}
 out['second_sign_in'] = company(A, {'ag-1': gone, 'ag-2': app}).spend(7, True)['current']['spend']
+
+# Two Agents' sign-ins that see different accounts: both are listed, each account is read through the one that lists it, and
+# one picked whose sign-in is gone stays picked until a person takes it off.
+C = 'co-' + 'c' * 32
+one, two = Meta([account(1)], {('1', now7): ('10', 'EGP')}), Meta([account(2)], {('2', now7): ('5', 'EGP')})
+both = lambda: company(C, {'ag-1': one, 'ag-2': two})
+out['both'] = [both().pick(['1', '2']), both().spend(7, False)['current']['spend'], [a['ad_account_id'] for t, a in two.calls if t == 'ads_get_ad_entities'], both().accounts()['partial']]
+two.change = lambda tool, arguments: {'ok': False, 'error': 'signed out'}
+left = both().accounts()
+out['left'] = [left['partial'], [[a['id'], a['usable']] for a in left['accounts']], left['picked'], both().pick(['1', '2']), both().pick(['1', '9']), both().spend(7, True)['current']['state']]
+out['taken_off'] = [both().pick(['1']), both().spend(7, False)['current']['spend']]
+
+# A read that ran out of time goes on from what it kept.
+D = 'co-' + 'd' * 32
+many = Meta([account(n) for n in range(1, 7)], {(str(n), now7): ('1', 'EGP') for n in range(1, 7)})
+company(D, {D: many}).pick([str(n) for n in range(1, 7)])
+short = company(D, {D: many})
+def tick(tool, arguments):
+    if len(many.calls) == 4: short.until = 0
+many.calls.clear(); many.change = tick
+out['out_of_time'] = [short.spend(7, False)['current']['state'], len(many.calls)]
+many.change = None
+out['goes_on'] = [company(D, {D: many}).spend(7, False)['current']['spend'], len(many.calls)]
 
 # Two people at once ask the app once.
 slow = threading.Event(); app.calls.clear()
@@ -233,14 +259,14 @@ test('with no app, or no account picked, there is no spend and the app is not as
 
 test('every page of the accounts is read, and only an account the app lists and lets be read is picked',()=>{
  const out=said();
- assert.deepEqual(out.listed,['read',62,3,[],{id:'91',name:'Account 91',business:'Example',currency:'EGP',usable:false,reason:'Closed'}]);
+ assert.deepEqual(out.listed,['read',62,3,[],{id:'91',name:'Account 91',business:'Example',currency:'EGP',usable:false,reason:'Closed',profile:`co-${'a'.repeat(32)}`}]);
  assert.deepEqual([out.pick_closed,out.pick_unknown,out.pick],[{state:'unknown'},{state:'unknown'},{state:'saved'}]);
  assert.deepEqual(out.picked,['1','60']);
 });
 
 test('the spend is read for the last whole days and as many before them, added to the cent, with when it was read',()=>{
  const out=said();
- assert.deepEqual(out.spend,{state:'read',app:'meta-ads',accounts:2,
+ assert.deepEqual(out.spend,{state:'read',app:'meta-ads',
   current:{since:'2026-12-16',until:'2026-12-22',state:'read',at:1000000,spend:egp('1234.66')},
   previous:{since:'2026-12-09',until:'2026-12-15',state:'read',at:1000000,spend:egp('100')}});
  assert.deepEqual(out.asked,['ads_get_ad_entities',{ad_account_id:'1',level:'ad_account',fields:['id','name','amount_spent'],time_range:'{"since": "2026-12-16", "until": "2026-12-22"}',include_additional_context:false}]);
@@ -268,7 +294,7 @@ test('two Companies on one Engine never see each other\'s accounts or figures',(
 test('an app that fails, is signed out, or answers cut or in another shape is unread, never zero and never a part',()=>{
  const out=said();
  for(const [name,got] of Object.entries(out.bad)) assert.deepEqual(got,['unread','unread',false],name);
- assert.equal(Object.keys(out.bad).length,13);
+ assert.equal(Object.keys(out.bad).length,15);
  assert.deepEqual([out.raised,out.late],['unread','unread']);
  assert.deepEqual(out.list_unread,[{state:'unread'},{state:'unread'}]);
  assert.deepEqual(out.half,['read','unread'],'one period failing leaves the other');
@@ -279,4 +305,17 @@ test('a request that names no profile, another period or a made-up account id is
  const out=said();
  assert.deepEqual([out.invalid,out.made],[[],[]]);
  assert.equal(out.routed,'read');
+});
+
+test('two Agents\' sign-ins are listed together, and an account whose sign-in is gone stays picked until it is taken off',()=>{
+ const out=said();
+ assert.deepEqual(out.both,[{state:'saved'},egp('15'),['2','2'],false]);
+ assert.deepEqual(out.left,[true,[['1',true],['2',false]],['1','2'],{state:'saved'},{state:'unknown'},'unread']);
+ assert.deepEqual(out.taken_off,[{state:'saved'},egp('10')]);
+});
+
+test('a read that ran out of time is unread, and trying again goes on from what it kept',()=>{
+ const out=said();
+ assert.deepEqual(out.out_of_time,['unread',4]);
+ assert.deepEqual(out.goes_on,[egp('6'),12]);
 });

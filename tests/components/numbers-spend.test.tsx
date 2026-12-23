@@ -12,7 +12,7 @@ import '@/app/numbers.css';
 // #4198: the spend's own tile, over its two routes: what each state says and offers, that a figure is never a zero it was
 // not told, and the choosing of the ad accounts.
 afterEach(() => { vi.unstubAllGlobals(); });
-const read = (spend: { currency: string, value: string }[]): AdSpend => ({ state: 'read', accounts: 2,
+const read = (spend: { currency: string, value: string }[]): AdSpend => ({ state: 'read',
  current: { since: '2026-12-16', until: '2026-12-22', state: 'read', at: Date.now() / 1000, spend },
  previous: { since: '2026-12-09', until: '2026-12-15', state: 'read', at: Date.now() / 1000, spend: [{ currency: 'EGP', value: '900.00' }] } });
 const egp = [{ currency: 'EGP', value: '1234.56' }];
@@ -20,7 +20,7 @@ const shop = { id: '1', name: 'متجر', business: 'Example', currency: 'EGP', 
 const other = { id: '2', name: 'Another business', business: '', currency: 'USD', usable: true, reason: null };
 const closed = { id: '3', name: 'Old', business: '', currency: 'EGP', usable: false, reason: 'The account is closed.' };
 /** Each ask's answer in turn, the last one again; `asked` holds what was asked. */
-const stub = (spends: unknown[], accounts: unknown = { state: 'read', picked: ['1'], accounts: [shop, other, closed] }, saved: unknown = { state: 'saved' }) => {
+const stub = (spends: unknown[], accounts: unknown = { state: 'read', partial: false, picked: ['1'], accounts: [shop, other, closed] }, saved: unknown = { state: 'saved' }) => {
  const asked: [string, unknown?][] = [];
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   asked.push(init?.method === 'POST' ? [url, JSON.parse(String(init.body))] : [url]);
@@ -37,7 +37,7 @@ test('the spend shows with its app, its days, when it was read and the period be
  const screen = await render(tile());
  await expect.poll(() => document.querySelector('.kpi__final')?.textContent).toBe('1,235');
  await expect.element(screen.getByText('From Meta Ads · Dec 16 – Dec 22')).toBeVisible();
- await expect.element(screen.getByText('EGP 900 in the 7 days before')).toBeVisible();
+ await expect.element(screen.getByText('Before: EGP 900 · Dec 9 – Dec 15')).toBeVisible();
  expect(document.querySelector('.kpi__when')!.textContent).toMatch(/Today · /);
  await screen.getByRole('button', { name: 'Read again' }).click();
  await expect.poll(() => document.querySelector('.kpi__final')?.textContent).toBe('1,300');
@@ -68,10 +68,12 @@ test('what could not be read says so, never 0, and is tried again', async () => 
  await expect.element(screen.getByText('From Meta Ads · Dec 16 – Dec 22')).toBeVisible();
  await expect.element(screen.getByText('Could not be read')).toBeVisible();
  expect(document.querySelector('.kpi__final')).toBeNull();
+ // The period before was read, so it still shows.
+ await expect.element(screen.getByText('Before: EGP 900 · Dec 9 – Dec 15')).toBeVisible();
  await again.click();
- await expect.element(screen.getByText('The 7 days before could not be read')).toBeVisible();
+ await expect.element(screen.getByText('Before: could not be read · Dec 9 – Dec 15')).toBeVisible();
  await again.click();
- await expect.element(screen.getByText('EGP 900 in the 7 days before')).toBeVisible();
+ await expect.element(screen.getByText('Before: EGP 900 · Dec 9 – Dec 15')).toBeVisible();
  // A kept half is not asked of the App again: only a reading that was whole is asked fresh.
  expect(asked.every(([url]) => !url.includes('fresh'))).toBe(true);
 });
@@ -95,7 +97,7 @@ test('no app says no connected app reports it', async () => {
 
 for (const width of [390, 1440]) test(`an Administrator picks the accounts that count, by keyboard too, and the spend is read again (${width})`, async () => {
  await page.viewport(width, 900);
- const asked = stub([{ state: 'pick' }, read(egp)], { state: 'read', picked: [], accounts: [shop, other, closed] });
+ const asked = stub([{ state: 'pick' }, read(egp)], { state: 'read', partial: false, picked: [], accounts: [shop, other, closed] });
  const screen = await render(tile());
  await screen.getByRole('button', { name: 'Choose ad accounts' }).click();
  const dialog = screen.getByRole('dialog', { name: 'Ad accounts' });
@@ -111,7 +113,7 @@ for (const width of [390, 1440]) test(`an Administrator picks the accounts that 
  await expect.element(box).toBeChecked();
  await dialog.getByRole('button', { name: 'Save' }).click();
  await expect.poll(() => document.querySelector('.kpi__final')?.textContent).toBe('1,235');
- expect(document.querySelector('dialog')).toBeNull();
+ await expect.poll(() => document.querySelector('dialog')).toBeNull();
  expect(asked.find(([, body]) => body)).toEqual(['/api/numbers/accounts', { company: 'c1', accounts: ['1'] }]);
  // They can be changed later from the tile.
  await expect.element(screen.getByRole('button', { name: 'Ad accounts' })).toBeVisible();
@@ -125,4 +127,33 @@ test('a refused save keeps the choice open and says so', async () => {
  await screen.getByRole('button', { name: 'Save' }).click();
  await expect.element(screen.getByText('The accounts were not saved. Try again.')).toBeVisible();
  await expect.element(screen.getByRole('checkbox', { name: /متجر/ })).toBeChecked();
+});
+
+test('an account picked before that no sign-in lists stays ticked until it is taken off, and a sign-in not read is said', async () => {
+ const asked = stub([{ state: 'pick' }], { state: 'read', partial: true, picked: ['1', '3'], accounts: [shop, other, closed] });
+ const screen = await render(tile());
+ await screen.getByRole('button', { name: 'Choose ad accounts' }).click();
+ const old = screen.getByRole('checkbox', { name: /Old/ });
+ await expect.element(old).toBeChecked();
+ await expect.element(old).toBeEnabled();
+ await expect.element(screen.getByText(/One Agent’s Meta Ads sign-in could not be read/)).toBeVisible();
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await expect.poll(() => asked.find(([, body]) => body)?.[1]).toEqual({ company: 'c1', accounts: ['1', '3'] });
+});
+
+test('a choice saved while the dialog was being closed still reads the spend again', async () => {
+ let answer = () => {};
+ const held = new Promise<void>(resolve => { answer = resolve; });
+ let saves = 0;
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (init?.method === 'POST') { await held; saves++; return Response.json({ state: 'saved' }); }
+  return Response.json(url.startsWith('/api/numbers/accounts') ? { state: 'read', partial: false, picked: ['1'], accounts: [shop] } : saves ? read(egp) : { state: 'pick' });
+ });
+ const screen = await render(tile());
+ await screen.getByRole('button', { name: 'Choose ad accounts' }).click();
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await screen.getByRole('button', { name: 'Cancel' }).click();
+ await expect.poll(() => document.querySelector('dialog')).toBeNull();
+ answer();
+ await expect.poll(() => document.querySelector('.kpi__final')?.textContent).toBe('1,235');
 });
