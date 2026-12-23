@@ -603,8 +603,8 @@ test('each release image builds each platform on its own kind of runner, and mov
   assert.equal(step.with.tags,undefined,`${name} moves no tag before the join`);
   assert.equal(step.with.push,undefined,`${name} pushes only by digest`);
   assert.match(step.with['cache-from'],/^type=gha,scope=release(?:-plan-board|-sandbox)?-\$\{\{ matrix\.arch \}\}$/,name);
-  assert.match(step.with['cache-to'],/^type=gha,mode=max,scope=release(?:-plan-board|-sandbox)?-\$\{\{ matrix\.arch \}\}$/,name);
-  assert.equal(step.with['cache-to'].replace('mode=max,',''),step.with['cache-from'],name);
+  assert.match(step.with['cache-to'],/^type=gha,mode=max,ignore-error=true,scope=release(?:-plan-board|-sandbox)?-\$\{\{ matrix\.arch \}\}$/,name);
+  assert.equal(step.with['cache-to'].replace('mode=max,ignore-error=true,',''),step.with['cache-from'],name);
  }
  // The joins need both platform builds (the matrix job succeeds only when both do), and are the only steps that tag.
  const joins={ 'plan-board':{built:'plan-board-build',ref:'ref="$IMAGE-plan-board:$VERSION"',image:'$IMAGE-plan-board'},
