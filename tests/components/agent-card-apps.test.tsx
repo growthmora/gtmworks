@@ -5,7 +5,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { ToastHost } from '@/app/toast';
 import { MadeCard } from '@/app/agent-card';
-import { ComposerPlaceProvider } from '@/app/conversation-composer';
+import { ComposerPlaceProvider } from '@/app/composer-place';
 import type { MadeAgent } from '@/lib/conversations';
 import '@/app/globals.css';
 import '@/app/tokens.css';

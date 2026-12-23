@@ -673,7 +673,9 @@ jobs:
 
   app-build:
     needs: [provenance, sandbox-index, plan-board-pin]
-    if: ${{ needs.provenance.outputs.tag != '' }}
+    # GitHub's own rule (no status function in the condition) also skips this job when any job far above it was skipped, as
+    # plan-board-main-build is when addons/plan-board is unchanged (#4343). So it and each job below name what they need.
+    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.sandbox-index.result == 'success' && needs.plan-board-pin.result == 'success' && needs.provenance.outputs.tag != '' }}
     strategy:
       matrix:
         include:
@@ -740,7 +742,7 @@ jobs:
 
   image:
     needs: [provenance, sandbox-index, plan-board-pin, app-build]
-    if: ${{ needs.provenance.outputs.tag != '' }}
+    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.sandbox-index.result == 'success' && needs.plan-board-pin.result == 'success' && needs.app-build.result == 'success' && needs.provenance.outputs.tag != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -806,9 +808,25 @@ jobs:
           done
           echo "sandbox index: $IMAGE-sandbox:$TAG@$SANDBOX_DIGEST"
 
+  # A skipped job reads as success, so a run that had a tag to publish and skipped its image ended green, and main went
+  # unpublished for 8 of them in a row (#4343). This job runs only then, and ends the run red.
+  image-skipped:
+    needs: [provenance, image]
+    if: ${{ !cancelled() && needs.provenance.outputs.tag != '' && needs.image.result == 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: the run had a tag to publish and skipped its image
+        env:
+          TAG: ${{ needs.provenance.outputs.tag }}
+        run: |
+          echo "::error::$IMAGE:$TAG was not published: the image job was skipped. A job above it failed, or its condition left it out." >&2
+          exit 1
+
   install-test:
     needs: [provenance, image]
-    if: ${{ needs.provenance.outputs.release != '' }}
+    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.image.result == 'success' && needs.provenance.outputs.release != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # No packages permission and no login: the pull below is what an install with no account does.
@@ -877,6 +895,7 @@ jobs:
 
   release:
     needs: [provenance, image, install-test]
+    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.image.result == 'success' && needs.install-test.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

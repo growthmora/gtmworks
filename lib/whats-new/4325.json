@@ -1,0 +1,8 @@
+{
+ "issue": 4325,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Pages without a message box answer sooner",
+  "body": "Home, Settings, the Activity log and other pages no longer load the message box's code, so their buttons work a little sooner after an update."
+ }
+}
