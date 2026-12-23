@@ -1,0 +1,5 @@
+{
+ "issue": 4158,
+ "date": "2026-12-23",
+ "en": { "title": "A reply's table wraps its long cells, so there is no sideways scroll", "body": "Long cells in an Agent's answer wrap inside their column; short columns stay readable and number columns stay on one line, with sideways scrolling left only for a table too wide to fit." }
+}
