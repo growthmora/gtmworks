@@ -44,10 +44,10 @@ export const useZone=()=>useSyncExternalStore(noChange,()=>undefined,()=>'UTC' a
 // browser render (globals.css), then in the reader's zone once the page hydrates, so it hydrates without a text mismatch
 // outside UTC (#520, #586). On another day than today's, `orDay` gives the day in the time's place, as a card says when it was
 // answered, and `withDay` the day before it, as a message in a chat that goes on for days says when it was sent (#4081).
-export function ReaderTime({at,className,orDay=false,withDay=false}:{at:string,className?:string,orDay?:boolean,withDay?:boolean}) {
+export function ReaderTime({at,className,orDay=false,withDay=false,clock}:{at:string,className?:string,orDay?:boolean,withDay?:boolean,clock?:string}) {
  const zone=useZone();
  const past=(orDay||withDay)&&dayOf(new Date().toISOString(),zone)!==dayOf(at,zone);
- const text=past?withDay?`${madeDay(at,zone)}, ${clockOf(at,zone)}`:madeDay(at,zone):clockOf(at,zone);
+ const text=past?withDay?`${madeDay(at,zone)}, ${clock??clockOf(at,zone)}`:madeDay(at,zone):clock??clockOf(at,zone);
  return <time className={className} dateTime={at} data-utc={zone}>{text}</time>;
 }
 // The time of day in the reader's zone, one way on every screen ("2:40 PM", never "02:40 PM"), from a formatter built once (lib/activity-log dateFormatter), for a

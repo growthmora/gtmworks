@@ -279,3 +279,16 @@ test('a Save whose answer was lost says it may be saved and reads the page again
  seedDraft(`ag-${count}`, { about: 'Runs every ad.' });
  await expect.poll(() => bar().hidden).toBe(true);
 });
+
+// What the browser does as the tab closes or reloads: a page that holds the event back is asked about first.
+const leaving = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+test('a tab closed or reloaded over unsaved changes is asked about first, and one with nothing unsaved is not (#4332)', async () => {
+ const screen = await agentPage('Runs the Meta ads.');
+ expect(leaving()).toBe(false);
+ await screen.getByRole('textbox', { name: 'What Lead does' }).fill('Runs every ad.');
+ await expect.poll(() => bar().hidden).toBe(false);
+ expect(leaving()).toBe(true);
+ await screen.getByRole('button', { name: 'Cancel' }).click();
+ await expect.poll(() => bar().hidden).toBe(true);
+ expect(leaving()).toBe(false);
+});

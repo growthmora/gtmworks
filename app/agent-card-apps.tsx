@@ -15,7 +15,7 @@ import type { MadeAgent, MadeApp } from '@/lib/conversations';
 import { toast } from '@/app/toast';
 import { removeAgentApp } from '@/app/agent-app-remove';
 import { useAgentToolsRead, toolStateWords, toolStatesWaiting } from '@/app/agent-tools-read';
-import { useComposerPlace } from '@/app/conversation-composer';
+import { useComposerPlace } from '@/app/composer-place';
 import { appsChanged, useHeldApps } from '@/app/company-apps-read';
 import { useAppsReader } from '@/app/apps-sheet-open';
 import { useCardText } from '@/app/agent-card-text';
