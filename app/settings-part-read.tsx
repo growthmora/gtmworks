@@ -61,20 +61,27 @@ const keptOf=(url:string)=>{ const entry=kept.get(keyOf(url)); return entry&&Dat
 // the page behind the reads of the parts already shown.
 const refreshReads=partQueue(1,{after:settingsReads});
 const againAfter=[3000,10000,30000];
-const inflight=new Map<string,{answer:Promise<Answer|null>,users:number,stop:AbortController}>();
-function share(url:string,round:string,behind:boolean,since:number) {
- const key=`${keyOf(url)}#${round}`;
+type Asked=Answer&{kept?:boolean};
+const inflight=new Map<string,{answer:Promise<Asked|null>,users:number,stop:AbortController}>();
+// One request for every place that asks the same thing while it is out: it is given up once each of them has left.
+function shareAsk(key:string,ask:(signal:AbortSignal)=>Promise<Asked|null>) {
  let entry=inflight.get(key);
  if(!entry) {
   const stop=new AbortController();
-  const asked=since>0&&url.startsWith(settingsPartsPath)?`${url}&since=${since}`:url;
-  const answer=(behind?refreshReads:settingsReads)(()=>fetch(asked,{cache:'no-store',signal:stop.signal}).then(response=>response.ok?response.json() as Promise<Answer>:null),stop.signal)
-   .catch(()=>null).finally(()=>{ if(inflight.get(key)===made) inflight.delete(key); });
+  const answer=ask(stop.signal).catch(()=>null).finally(()=>{ if(inflight.get(key)===made) inflight.delete(key); });
   const made={answer,users:0,stop}; entry=made; inflight.set(key,made);
  }
  const used=entry; used.users++; let left=false;
  return {answer:used.answer,leave:()=>{ if(left) return; left=true; if(--used.users===0) { used.stop.abort(); if(inflight.get(key)===used) inflight.delete(key); } }};
 }
+const readOf=(url:string,signal:AbortSignal)=>fetch(url,{cache:'no-store',signal}).then(response=>response.ok?response.json() as Promise<Asked>:null);
+function share(url:string,round:string,behind:boolean,since:number) {
+ const asked=since>0&&url.startsWith(settingsPartsPath)?`${url}&since=${since}`:url;
+ return shareAsk(`${keyOf(url)}#${round}`,signal=>(behind?refreshReads:settingsReads)(()=>readOf(asked,signal),signal));
+}
+// What the web process last read of a part, asked once for every place that shows the part (#4320): a list whose every row
+// shows one part asked it once a row, and the Engine's reads waited for the last of them.
+const shareKept=(url:string)=>shareAsk(`${keyOf(url)}#kept`,signal=>readOf(`${url}&kept=1`,AbortSignal.any([signal,AbortSignal.timeout(2000)])));
 
 const settingsPartsPath='/api/settings-parts?';
 export const partUrl=(company:string,part:string,with_:Record<string,string|undefined>={})=>`${settingsPartsPath}${new URLSearchParams({company,part,...Object.fromEntries(Object.entries(with_).filter((entry):entry is [string,string]=>typeof entry[1]==='string'))})}`;
@@ -155,17 +162,18 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
   // (#3216, #3228): no read behind what a person already sees (another part's refresh, the Company's apps list) is sent
   // before its own read is queued. A part of the section the page was drawn for that the page brought nothing of had
   // nothing kept then, and asks the Engine at once (#3216).
-  const probe=new AbortController();
+  let leaveKept=()=>{};
   let release=()=>{};
   if(read.data===undefined&&!noneKept&&url.startsWith(settingsPartsPath)) {
    release=settingsReads.hold();
-   void fetch(`${url}&kept=1`,{cache:'no-store',signal:AbortSignal.any([probe.signal,AbortSignal.timeout(2000)])}).then(response=>response.ok?response.json() as Promise<Answer&{kept?:boolean}>:null).then(body=>{
+   const lastRead=shareKept(url); leaveKept=lastRead.leave;
+   void lastRead.answer.then(body=>{
     if(stopped||readerOf!==reader||!body?.kept||!good(body.data as T)) return;
     probed=true;
     setRead(was=>was.state==='reading'&&!was.kept?{data:body.data as T,readAt:body.readAt,asked:0,state:'reading',kept:true}:was);
-   }).catch(()=>{}).finally(()=>{ if(!stopped) ask(String(asked)); release(); });
+   }).finally(()=>{ if(!stopped) ask(String(asked)); release(); });
   } else ask(String(asked));
-  return ()=>{ stopped=true; probe.abort(); release(); clearTimeout(timer); leave(); };
+  return ()=>{ stopped=true; leaveKept(); release(); clearTimeout(timer); leave(); };
  },[id,asked]); // eslint-disable-line react-hooks/exhaustive-deps
  // The region this part is in is busy while its read is open (#2752): a first read, or a newer drawing's read asked behind the one shown.
  useReadOpen(url!==null&&(out||answeredFor!==`${id}|${asked}`||read.state==='reading'||read.state==='read'&&read.asked!==asked));
