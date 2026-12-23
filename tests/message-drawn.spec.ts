@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -10,7 +9,6 @@ import { giveFile } from './composer-files';
 // worker beside it (#1945): on a browser shard four lanes share the runner's four CPUs, and the same press was drawn in
 // 204-274 ms there seven times (#1438), as the navigation budgets were before #69 measured them alone. What the page
 // draws meanwhile (its own `sending` copy, "Thinking…", the message once after the reply) is message-sending.spec.ts's.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -22,8 +20,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;

@@ -19,7 +19,6 @@
  "tests/kanban-card-files.spec.ts",
  "tests/kanban-conversation.spec.ts",
  "tests/member-load/workload.ts",
- "tests/message-drawn.spec.ts",
  "tests/message-sending.spec.ts",
  "tests/no-model.spec.ts",
  "tests/offline.spec.ts",
