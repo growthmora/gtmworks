@@ -79,10 +79,11 @@ class Odoo:
 
 JOB, OTHER = 'abc123abc123', 'def456def456'
 class Engine:
-    def __init__(self): self.jobs, self.going = {JOB: {'id': JOB, 'script': None}, OTHER: {'id': OTHER, 'script': 'mine.py'}}, None
+    def __init__(self): self.jobs, self.going = {JOB: {'id': JOB, 'script': None}, OTHER: {'id': OTHER, 'script': 'mine.py'}}, None; self.ended = {}
     def job(self, job): return self.jobs.get(job)
     def set_script(self, job, script): self.jobs[job]['script'] = script; return True
     def run(self, job): return self.going
+    def ended_as(self, run): return self.ended.get(run)
     def refuses(self, text): return 'ignore all previous instructions' in text.lower()
 app, engine, holds = Odoo(), Engine(), ['odoo']
 waits = []
@@ -149,6 +150,17 @@ app.put(150, '2026-12-23 10:00:03'); scheduled('t2'); out['slow'] = told(ask());
 scheduled('t3'); out['slow_then'] = ask()['say'] == looks.ASLEEP
 # Records counted and not given are not nothing new.
 app.fault = {'ok': True, 'result': json.dumps({'records': [], 'total': 3})}; scheduled('t4'); out['withheld'] = ask(); app.fault = None
+
+# #4347: a Run that started and then failed, or that a restart cut off: what it was told is told once more, with what came since,
+# and only what was told once is told again if that Run fails too.
+app.put(160, '2026-12-23 11:00:00'); scheduled('u1'); out['undone'] = [told(ask())]; store.began(JOB, 'u1'); engine.ended['u1'] = 'failed'
+app.fault = faults['app']; scheduled('u2'); ask(); store.began(JOB, 'u2'); engine.ended['u2'] = 'completed'; app.fault = None
+app.put(161, '2026-12-23 11:01:00'); scheduled('u3'); said = ask(); out['undone'].append(told(said)); out['undone_text'] = said['say'].splitlines()[:2]
+scheduled('u4'); out['undone'].append(told(ask())); store.began(JOB, 'u4'); engine.ended['u4'] = 'unknown'
+app.put(162, '2026-12-23 11:02:00'); scheduled('u5'); out['undone'].append(told(ask())); store.began(JOB, 'u5'); engine.ended['u5'] = 'completed'
+scheduled('u6'); out['undone_then'] = ask()['say'] == looks.ASLEEP
+app.put(163, '2026-12-23 11:03:00'); scheduled('u7'); said = ask()['say']; out['undone_over'] = said.startswith('New in'); store.began(JOB, 'u7'); engine.ended['u7'] = 'cancelled'
+scheduled('u8'); out['stopped'] = ask()['say'] == looks.ASLEEP
 
 # More than one look names: the first 200, then the rest, none twice. All in one second, as an import is.
 for n in range(1000, 1460): app.put(n, '2026-12-23 12:00:00.123456')
@@ -230,6 +242,10 @@ out['off'] = [look().turn_off(JOB), engine.jobs[JOB]['script'], stub.exists(), s
 look().turn_on(JOB, 'odoo', SALES); engine.jobs['aaaaaa'] = {'id': 'aaaaaa', 'script': None}; del engine.jobs[JOB]
 look().turn_on('aaaaaa', 'odoo', SALES); out['swept'] = [stub.exists(), store.jobs()]
 
+# A record kept by the release before this one, whose table has neither column.
+older = plugin_db('gtmworks'); older.execute('ALTER TABLE routine_looks DROP COLUMN told'); older.execute('ALTER TABLE routine_looks DROP COLUMN before'); older.close()
+out['older'] = [store.get('aaaaaa')[name] for name in ('told', 'before')]
+
 # What an Agent asks Hermes's scheduling tool for.
 gated = {'id': JOB, 'script': store.script_name(JOB)}
 def refused(**args): return looks.refusal(args, lambda ref: gated if ref in (JOB, 'by name') else {'id': OTHER, 'script': None}) is not None
@@ -279,6 +295,11 @@ test('the looks of a Routine that runs only when something is new',async t=>{
  await t.test('what was seen moves forward only once the Run it woke started',()=>{
   assert.deepEqual(out.again,out.new); assert.deepEqual(out.another_run,out.new);
   assert.deepEqual(out.began,[true,false]); assert.deepEqual(out.ran_as,['failed',null],'how that Run ended is the Engine\'s ledger\'s to say'); assert.equal(out.then,asleep); assert.equal(out.saved,2);
+ });
+ await t.test('what a Run that did not finish was told is told once more, and never a third time',()=>{
+  assert.deepEqual(out.undone,[[160],[160,161],[160,161],[161,162]]); assert.equal(out.undone_then,true);
+  assert.match(out.undone_text[0],/^The Run before this one did not finish\./); assert.match(out.undone_text[1],/^New in Odoo, .*: 2 created or changed/);
+  assert.deepEqual([out.undone_over,out.stopped],[true,true],'one that finished, or that a person stopped, was told'); assert.deepEqual(out.older,[null,null]);
  });
  await t.test('a record seen before that a slow save changed is told, and records counted and not given are no "nothing new"',()=>{
   assert.deepEqual([out.slow,out.slow_then],[[150],true]); assert.equal(out.withheld.failed,true);
