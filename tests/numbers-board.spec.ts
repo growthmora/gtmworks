@@ -334,7 +334,10 @@ test('an Administrator and a Manager lay out the tiles for each other at once, a
   await signIn(theirs,'manager@example.com',numbers); await expect.poll(()=>tiles(theirs)).toEqual(first);
   await main.getByRole('button',{name:'Edit tiles'}).click();
   const mine=page.getByRole('dialog',{name:'Tiles on Numbers'});
+  // The tile goes at once, before the change is kept, so the Manager's waits for the answer.
+  const kept=page.waitForResponse('**/api/numbers/layout');
   await mine.getByRole('checkbox',{name:'Show Revenue'}).uncheck();
+  expect((await kept).status()).toBe(200);
   await expect.poll(()=>tiles(page)).toEqual(first.filter(tile=>tile!=='revenue'));
   // The Manager's page was drawn before that change: theirs is made on it, and it stays.
   await theirs.getByRole('button',{name:'Edit tiles'}).click();

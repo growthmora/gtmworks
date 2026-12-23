@@ -1,5 +1,6 @@
 'use client';
-import { lazy, Suspense, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import type { Period } from '@/lib/numbers.mjs';
 import { changed, isFigure, numbersTiles, tileWidths, type KeptLayout, type Layout, type Tile, type TilesChange } from '@/lib/numbers-tiles.mjs';
@@ -44,28 +45,38 @@ export function NumbersHead({children}:{children?:ReactNode}) {
  return <div className="tiles-head"><p className="page-sub">{t('numbersSub')}</p>{children}</div>;
 }
 
-// The newest layout a change here was answered, by Company: a page the browser kept from before the change (Back) is drawn
-// with it, and one the server drew since has a later revision.
-const answered=new Map<string,KeptLayout>();
+// What this tab knows of each Company's layout past what the server drew: the newest one a change was answered, and the
+// changes still on their way. It is the tab's and not the page's, which a change of period draws anew: the new page is told
+// when an earlier change is kept, its own wait behind those (`queues`), and a page the browser kept from before a change
+// (Back) is drawn with it.
+type Own={newest:KeptLayout|null,waiting:TilesChange[]};
+const nothing:Own={newest:null,waiting:[]};
+const owns=new Map<string,Own>(), queues=new Map<string,Promise<void>>(), listeners=new Set<()=>void>();
+const ownOf=(company:string)=>owns.get(company)??nothing;
+const put=(company:string,own:Own)=>{ owns.set(company,own); listeners.forEach(told=>told()); };
+const subscribe=(told:()=>void)=>{ listeners.add(told); return ()=>{ listeners.delete(told); }; };
+const newer=(drawn:KeptLayout,newest:KeptLayout|null)=>newest&&newest.revision>drawn.revision?newest:drawn;
 
 // The Company's layout and the changes to it. Each change is drawn at once and sent one at a time, as itself and never as a
 // whole layout, so the server makes it on what another person kept meanwhile and both stay; the answer is what is drawn.
 function useLayout(company:string,drawn:KeptLayout) {
- const {t}=useI18n(); const [waiting,setWaiting]=useState<TilesChange[]>([]); const queue=useRef(Promise.resolve());
- const newest=()=>{ const own=answered.get(company); return own&&own.revision>drawn.revision?own:drawn; };
+ const {t}=useI18n(); const router=useRouter();
+ const {newest,waiting}=useSyncExternalStore(subscribe,()=>ownOf(company),()=>nothing);
  const send=async(one:TilesChange)=>{
-  const before=newest().revision;
+  const before=newer(drawn,ownOf(company).newest).revision;
   const kept=await ask<KeptLayout&{state:string}>('/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,change:one})});
-  if(!kept) toast(t('numbersTilesNotSaved'),{icon:'x'});
-  else {
-   answered.set(company,kept);
-   if('reset' in one) toast(t('numbersTilesResetDone'),{icon:'restore'});
-   else if(before>=0&&kept.revision>before+1) toast(t('numbersTilesOthers'));
-  }
-  setWaiting(all=>all.filter(other=>other!==one));
+  const own=ownOf(company);
+  put(company,{newest:kept?newer(kept,own.newest):own.newest,waiting:own.waiting.filter(other=>other!==one)});
+  // With no answer the change may still have been kept, so the page is read again and shows which.
+  if(!kept) { toast(t('numbersTilesNotSaved'),{icon:'x'}); router.refresh(); }
+  else if('reset' in one) toast(t('numbersTilesResetDone'),{icon:'restore'});
+  else if(before>=0&&kept.revision>before+1) toast(t('numbersTilesOthers'));
  };
- const change=(one:TilesChange)=>{ setWaiting(all=>[...all,one]); queue.current=queue.current.then(()=>send(one)); };
- return {layout:waiting.reduce<Layout>(changed,newest()),change};
+ const change=(one:TilesChange)=>{
+  const own=ownOf(company); put(company,{...own,waiting:[...own.waiting,one]});
+  queues.set(company,(queues.get(company)??Promise.resolve()).then(()=>send(one)));
+ };
+ return {layout:waiting.reduce<Layout>(changed,newer(drawn,newest)),change};
 }
 
 /** The Company's tiles under their line, then the rest of the page (`children`). */
