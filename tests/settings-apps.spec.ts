@@ -54,11 +54,11 @@ async function noEngineText(page:Page,where='.sov') {
  expect(shown).not.toMatch(/\/(opt|data|home|root|tmp)\/|config\.yaml|mcp_servers/i);
 }
 const sheetOf=(page:Page)=>page.locator('dialog.apps-sheet');
-// What a list of apps shows: its count, then each group's title with each app's name, state and button.
-const catalogueOf=async(root:Locator)=>({count:await root.locator('.apps-count').innerText(),groups:await root.locator('.apps-sec').evaluateAll(sections=>sections.map(section=>[
- section.querySelector('.apps-sec__h')!.textContent,[...section.querySelectorAll('.app-card')].map(card=>[card.querySelector('.app__name')!.textContent,card.querySelector('.app__state')!.textContent,card.querySelector('.app__foot .btn')?.textContent??null])]))});
-// The sidebar's count is the badge's, with the apps that wait or need attention told after it in a few words (#1362).
-async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogueOf>>,sidebar=section.count) {
+// What a list of apps shows: each group's title and count with each app's name, state and button.
+const catalogueOf=(root:Locator)=>root.locator('.apps-sec').evaluateAll(sections=>sections.map(section=>[
+ section.querySelector('.apps-sec__h')!.textContent,[...section.querySelectorAll('.app-card')].map(card=>[card.querySelector('.app__name')!.textContent,card.querySelector('.app__state')?.textContent??null,card.querySelector('.app__foot .btn')?.textContent??null])]));
+// The sidebar's count is the connected apps', with the apps that wait or need attention told after it in a few words (#1362).
+async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogueOf>>,sidebar:string) {
  await page.goto('/c/rs-learning/home');
  await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(sidebar); await page.keyboard.press('Escape');
  await openApps(page);
@@ -70,7 +70,7 @@ async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogu
 }
 
 // #1362: Notion is on and nobody signed in to it yet, so it waits for its sign-in; Airtable's token worked and was then
-// refused, so it needs attention. Only Klaviyo is counted connected; the other two are told beside the count.
+// refused, so it needs attention. Only Klaviyo is counted connected; the other two are counted under Waiting for you.
 test('the apps and their states are the Engine\'s: connected, waiting for a sign-in, needing attention or not connected, then all off',async({page})=>{
  fake.settings.catalog=fake.settings.catalog.filter(name=>name!=='gamma');
  fake.settings.profiles.get(profile)!.config.mcp_servers={airtable:installed('airtable'),klaviyo:installed('klaviyo'),notion:installed('notion')};
@@ -81,7 +81,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  // The Engine's catalogue changes only with its image, so the web process keeps it (#4354): one an earlier file's Engine
  // gave is dropped by a save, as everything kept is.
  await dropKept(page,company,lead);
- // The apps' requests of this page, each with when it was asked and answered, so a chip that stays "Checking…" says which
+ // The apps' requests of this page, each with when it was asked and answered, so a card that stays "Checking…" says which
  // test the Engine never answered (#2498).
  const asked=Date.now(), told:string[]=[];
  const mark=(what:string,url:string)=>{ if(url.includes('/api/company-apps')) told.push(`${Date.now()-asked} ms ${what} ${new URL(url).search.replace(/company=[^&]*&?/,'')}`); };
@@ -90,24 +90,26 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  page.on('requestfailed',request=>mark(`failed ${request.failure()?.errorText}`,request.url()));
  await page.goto('/c/rs-learning/settings?section=apps');
  await expect(page.locator('#sov-h')).toHaveText('Apps');
- await expect(page.locator('.apps-count'),'the chip counts only the apps connected').toHaveText('1 connected').catch(async error=>{
+ await expect(page.locator('#apps-h-on'),'Connected counts only the apps connected').toHaveText('Connected 1').catch(async error=>{
   const states=await page.locator('.app-card').evaluateAll(cards=>cards.map(card=>`${card.querySelector('.app__name')?.textContent}: ${card.querySelector('.app__state')?.textContent}`).filter(line=>/Checking/.test(line)));
   throw new Error(`${error.message}\nstill checking: ${states.join(', ')}\nthe apps' requests:\n${told.join('\n')}`);
  });
- await expect(page.locator('.apps-tally'),'the rest are told beside it').toHaveText(['1 waiting for a sign-in','1 needing attention']);
+ await expect(page.locator('#apps-h-wait'),'the rest are counted under their own group').toHaveText('Waiting for you 2');
  // #2513: "Connected" holds only the app that works; the two that wait for the Owner sit under "Waiting for you".
  const on=page.locator('.apps-sec').filter({has:page.getByRole('heading',{name:/^Connected/})});
  await expect(on.locator('.app__name')).toHaveText(['Klaviyo']);
  const waits=page.locator('.apps-sec').filter({has:page.getByRole('heading',{name:/^Waiting for you/})});
  await expect(waits.locator('.app__name'),'an app waiting for its sign-in or needing attention is never under Connected').toHaveText(['Airtable','Notion']);
- await expect(card(page,'Klaviyo').locator('.app__state')).toHaveText('Connected');
+ // #4458: the group's heading says it is connected; its card shows who uses it, and an app that is off says nothing.
+ await expect(card(page,'Klaviyo').locator('.app__state .face')).toHaveCount(1);
  await expect(card(page,'Klaviyo').getByRole('link',{name:'Manage Klaviyo'})).toBeVisible();
  await expect(card(page,'Notion').locator('.app__state')).toHaveText('Waits for a sign-in');
  await expect(card(page,'Notion').getByRole('link',{name:'Manage Notion'}),'#2516: a waiting app is managed, never asked to sign in from its card').toHaveText('Manage');
  await expect(card(page,'Notion').getByText('Sign in')).toHaveCount(0);
  await expect(card(page,'Airtable').locator('.app__state')).toHaveText('Needs attention');
  await expect(card(page,'Airtable').getByRole('link',{name:'Reconnect Airtable'})).toBeVisible();
- await expect(card(page,'Canva').locator('.app__state')).toHaveText('Not connected');
+ await expect(page.locator('#apps-h-off')).toHaveText('Available to connect 34');
+ await expect(card(page,'Canva').locator('.app__state')).toHaveCount(0);
  await expect(page.locator('.app__name'),'every app the Engine offers, the ready-made ones and the form').toHaveCount(37);
  const section=await catalogueOf(page.locator('.sov'));
  await page.locator('#apps-q').fill('كانفا');
@@ -118,15 +120,16 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await noEngineText(page);
  await page.locator('#apps-cat-all').click();
  await card(page,'Notion').getByRole('link',{name:'Manage Notion'}).click();
- await expect(page.locator('.sheet__meta .badge')).toHaveText('Waits for a sign-in');
- await expect(page.locator('.ro-note')).toHaveText('Nobody has signed in to it yet, so the agents can’t reach it. Sign in to start.');
- await expect(page.locator('#app-who-h + .panel-card .panel-row__d').first()).toHaveText('Waits for a sign-in');
+ // One note says it for the App and for every Agent that has it (#4458).
+ await expect(page.locator('.ro-note')).toHaveText('Agents can’t use it until someone signs in.');
+ await expect(page.locator('.sheet__meta .badge')).toHaveCount(0);
+ await expect(page.locator('#app-who-h + .panel-card .panel-row__d')).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Reconnect',exact:true})).toHaveCount(0);
  await noEngineText(page);
  await page.locator('#apps-back').click();
  await card(page,'Airtable').getByRole('link',{name:'Reconnect Airtable'}).click();
- await expect(page.locator('.sheet__meta .badge')).toHaveText('Needs attention');
+ await expect(page.locator('.ro-note')).toContainText('The sign-in stopped working, so agents can’t use it.');
  await expect(page.getByRole('button',{name:'Reconnect',exact:true})).toBeVisible();
  await noEngineText(page);
 
@@ -139,18 +142,18 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(sheet.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
  await sheet.locator('#apps-cat-all').click();
  await sheet.getByRole('button',{name:'Manage Notion'}).click();
- await expect(sheet.locator('.sheet__meta .badge')).toHaveText('Waits for a sign-in');
+ await expect(sheet.locator('.ro-note')).toHaveText('Agents can’t use it until someone signs in.');
  await expect(sheet.locator('#apps-back')).toBeFocused();
  await noEngineText(page,'.apps-sheet');
  await sheet.locator('#apps-back').click();
  await expect(sheet.getByRole('button',{name:'Manage Notion'})).toBeFocused();
  await expect(page,'the sheet never changes the address').toHaveURL(/\/c\/rs-learning\/home$/);
 
- // With only the App nobody signed in to, nothing is connected: the count says 0 and the App still waits (#1362).
+ // With only the App nobody signed in to, nothing is connected: no app is under Connected and the App still waits (#1362).
  fake.settings.profiles.get(profile)!.config.mcp_servers={notion:installed('notion')};
  await page.goto('/c/rs-learning/settings?section=apps');
- await expect(page.locator('.apps-count')).toHaveText('0 connected');
- await expect(page.locator('.apps-tally')).toHaveText(['1 waiting for a sign-in']);
+ await expect(page.locator('#apps-h-wait')).toHaveText('Waiting for you 1');
+ await expect(page.locator('#apps-h-on')).toHaveCount(0);
  await expect(card(page,'Notion').locator('.app__state')).toHaveText('Waits for a sign-in');
  await noEngineText(page);
  // Connect apps, in the rail's More behind Settings (#3701), says the same once Settings is closed.
@@ -161,9 +164,10 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.appTokens.delete(`${profile}:airtable`);
  delete fake.settings.appErrors.airtable;
  await page.goto('/c/rs-learning/settings?section=apps');
- await expect(page.locator('.apps-count')).toHaveText('0 connected');
- await expect(page.locator('.app__state')).toHaveText(Array(37).fill('Not connected'));
- await sheetMatches(page,await catalogueOf(page.locator('.sov')));
+ await expect(page.locator('#apps-h-off')).toHaveText('Available to connect 37');
+ await expect(page.locator('.sov .apps-sec'),'every app is off, and no card repeats it').toHaveCount(1);
+ await expect(page.locator('.app__state')).toHaveCount(0);
+ await sheetMatches(page,await catalogueOf(page.locator('.sov')),'0 connected');
 
  // An Engine that does not answer: the button stays, with no count, and the sheet says the apps can't be read.
  // The web process keeps the last list it read until a save drops it (#2498), and shows it while the Engine does not answer: a save
@@ -196,9 +200,9 @@ for (const [language,width,height] of [['en',390,844],['en',1440,900]] as const)
    await expect(notion.getByText(words.signIn,{exact:true}),'the card offers no Sign in').toHaveCount(0);
    await page.screenshot({path:test.info().outputPath(`waiting-card-${language}-${width}.png`)});
    await notion.getByRole('link',{name:words.manage}).click();
-   await expect(page.locator('.sheet__meta .badge')).toHaveText(words.waits);
+   await expect(page.locator('.ro-note'),'its page says it waits').toHaveText('Agents can’t use it until someone signs in.');
    await expect(page.locator('#app-who-h')).toHaveText(words.who);
-   await expect(page.locator('#app-who-h + .panel-card .panel-row__d').first(),'each Agent is listed, waiting').toHaveText(words.waits);
+   await expect(page.locator('#app-who-h + .panel-card .panel-row__t').first(),'each Agent is listed').toBeVisible();
    await expect(page.getByRole('button',{name:words.signIn,exact:true}),'the page keeps its own Sign in').toBeVisible();
    expect(page.context().pages(),'opening the page opens no vendor window').toHaveLength(1);
    await page.screenshot({path:test.info().outputPath(`waiting-page-${language}-${width}.png`)});
@@ -219,7 +223,7 @@ test('the Owner connects an app through the vendor\'s window and disconnects it;
  await page.goto('/c/rs-learning/settings?section=apps');
  await card(page,'Canva').getByRole('link',{name:'Connect Canva'}).click();
  await expect(page.locator('#sov-h')).toHaveText('Connect Canva');
- await expect(page.locator('.app-kv')).toContainText('You sign in through Canva’s own window. The password never passes through us.');
+ await expect(page.locator('.app-kv')).toContainText('In Canva’s own window. gtmworks never sees the password.');
  const [vendor]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:'Connect',exact:true}).click()]);
  await expect(vendor).toHaveURL(new RegExp(`/c/rs-learning/settings\\?section=apps&app=canva$`));
  await expect(vendor.locator('.sheet__meta .badge')).toHaveText('Connected');
@@ -231,10 +235,10 @@ test('the Owner connects an app through the vendor\'s window and disconnects it;
  await vendor.close();
 
  await page.locator('#app-off').click();
- await expect(page.locator('#app-off-t')).toHaveText('Disconnect Canva? Lead won’t be able to reach it until you connect it again.');
+ await expect(page.locator('#app-off-t')).toHaveText('Disconnect Canva? Lead can’t use it until you connect it again.');
  await page.locator('#app-off-go').click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps$/);
- await expect(card(page,'Canva').locator('.app__state')).toHaveText('Not connected');
+ await expect(card(page,'Canva').getByRole('link',{name:'Connect Canva'}),'it is off again').toBeVisible();
  expect(servers().canva).toBeUndefined();
 
  expect((await laneRowsAsync(`select actor_id,action,details->>'app' as app from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') order by id`)))
@@ -282,14 +286,14 @@ test('picking Open Design opens the command card filled in, in English and Arabi
  await page.goto('/c/rs-learning/settings?section=apps');
  await page.locator('#apps-q').fill('open design');
  await expect(page.locator('.app__name')).toHaveText(['Open Design']);
- await expect(card(page,'Open Design').locator('.app__use')).toHaveText('Open Design makes designs in the work sandbox, with the model you set up inside Open Design. You put it in the company’s work sandbox and start its daemon; the guide says how.');
+ await expect(card(page,'Open Design').locator('.app__use')).toHaveText('Makes designs, with the model you set up inside it.');
  await card(page,'Open Design').getByRole('link',{name:'Connect Open Design'}).click();
  await expect(page.locator('#sov-h')).toHaveText('Connect Open Design');
  await expect(page.locator('#own-name')).toHaveValue('open-design');
  await expect(page.locator('#own-kind')).toHaveValue('command');
  await expect(page.locator('#own-command')).toHaveValue('node');
  await expect(page.locator('#own-args')).toHaveValue(preset.args.join('\n'));
- await expect(page.locator('#app-guide')).toHaveText('How to put Open Design in the work sandbox and start it');
+ await expect(page.locator('#app-guide')).toHaveText('First set up Open Design in the work sandbox');
  await expect(page.locator('#app-guide')).toHaveAttribute('href',`https://github.com/${repository}/blob/main/docs/open-design.md`);
  await page.screenshot({path:test.info().outputPath('open-design-preset.png')});
  await drawnWithoutReload(page,async()=>{
@@ -307,7 +311,7 @@ test('picking Open Design opens the command card filled in, in English and Arabi
  expect([...fake.settings.profiles.keys()].filter(name=>name.startsWith('od-')),'no design profile').toEqual([]);
  await page.locator('#apps-q').fill('open design');
  await expect(page.locator('.app__name')).toHaveText(['Open Design']);
- await expect(card(page,'Open Design').locator('.app__state')).toHaveText(/Connected/);
+ await expect(page.locator('#apps-h-on')).toHaveText('Connected 1');
  // The list names no Engine path; the card below shows the command as the Owner kept it, a path in the sandbox's home.
  await noEngineText(page);
  await card(page,'Open Design').getByRole('link',{name:'Manage Open Design'}).click();
@@ -341,7 +345,7 @@ test('the Owner connects and disconnects an app from the sheet over a page, thro
  await sheet.locator('#app-off').click();
  await sheet.locator('#app-off-go').click();
  await expect(sheet.getByRole('button',{name:'Connect Airtable'})).toBeFocused();
- await expect(card(page,'Airtable').locator('.app__state')).toHaveText('Not connected');
+ await expect(card(page,'Airtable').locator('.app__state')).toHaveCount(0);
  expect(servers().airtable).toBeUndefined();
  await expect(page,'the sheet never changes the address').toHaveURL(/\/c\/rs-learning\/home$/);
  expect((await laneRowsAsync(`select actor_id,action,details->>'app' as app from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') and details->>'app'='airtable' order by id`)))
@@ -355,8 +359,8 @@ test('a Viewer opens the sheet and reads the states with no button',async({brows
   await signIn(viewer,'viewer@example.com','/c/rs-learning/home');
   await openApps(viewer);
   const sheet=sheetOf(viewer);
-  await expect(sheet.locator('.apps-sub')).toHaveText('Connecting apps and choosing which agents use them is done by an Administrator only.');
-  await expect(card(viewer,'Canva').locator('.app__state')).toHaveText('Not connected');
+  await expect(sheet.locator('.apps-sub')).toHaveText('Only an Administrator connects apps and chooses who uses them.');
+  await expect(sheet.locator('.apps-sec').filter({has:viewer.getByRole('heading',{name:/^Available to connect/})}).getByRole('heading',{name:'Canva'})).toBeVisible();
   await expect(sheet.locator('.app-card').getByRole('button')).toHaveCount(0);
   await noEngineText(viewer,'.apps-sheet');
  } finally { await context.close(); }
@@ -368,9 +372,9 @@ test('a Manager reads the states with no button, and the server refuses their co
   const flows=fake.settings.appFlows.size, callbacks=fake.settings.appCallbacks.length;
   await signIn(manager,'manager@example.com','/c/rs-learning/home');
   await manager.goto('/c/rs-learning/settings?section=apps');
-  // In Settings the line is the title's help (#614), behind its "i".
-  await expect(manager.locator('#apps-sub')).toHaveText('Connecting apps and choosing which agents use them is done by an Administrator only.');
-  await expect(card(manager,'Canva').locator('.app__state')).toHaveText('Not connected');
+  // Who may connect is a limit, not help (#4458): it is read with nothing to press.
+  await expect(manager.locator('.apps-sub')).toHaveText('Only an Administrator connects apps and chooses who uses them.');
+  await expect(manager.locator('.apps-sec').filter({has:manager.getByRole('heading',{name:/^Available to connect/})}).getByRole('heading',{name:'Canva'})).toBeVisible();
   await expect(manager.locator('.app-card').getByRole('link')).toHaveCount(0);
   const refused=await manager.request.post('/api/company-apps',{data:{company,app:'canva',action:'connect'}});
   expect(refused.status()).toBe(403);
@@ -447,18 +451,18 @@ test('one sign-in connects an app for every picked Agent, and turning it on for 
   await page.goto('/c/rs-learning/settings?section=apps&app=gamma');
   for(const name of ['Writer','Analyst']) await page.getByRole('checkbox',{name}).click();
   const [vendor]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:'Connect',exact:true}).click()]);
-  const line=(name:string)=>page.locator('#app-who-h + .panel-card li').filter({hasText:name}).locator('.panel-row__d');
-  for(const name of ['Lead','Writer','Analyst']) await expect(line(name)).toHaveText('Can use it',{timeout:20000});
-  await expect(line('Planner')).not.toHaveText('Can use it');
+  const uses=(name:string)=>page.getByRole('switch',{name,exact:true});
+  for(const name of ['Lead','Writer','Analyst']) await expect(uses(name)).toHaveAttribute('aria-checked','true',{timeout:20000});
+  await expect(uses('Planner')).toHaveAttribute('aria-checked','false');
   expect([windows,having()]).toEqual([1,3]);
   await vendor.close();
   await page.getByRole('switch',{name:'Planner'}).click();
-  await expect(line('Planner')).toHaveText('Can use it',{timeout:20000});
+  await expect(uses('Planner')).toHaveAttribute('aria-checked','true',{timeout:20000});
   expect([windows,having(),context.pages().length],'no window for the fourth Agent').toEqual([1,4,1]);
   await page.screenshot({path:test.info().outputPath('one-sign-in.png')});
   expect((await laneRowsAsync(`select details->>'agent' as agent from public.company_log where company_id='${company}' and action='app_connected' and details->>'app'='gamma' order by id`)).length,'each Agent has its line').toBe(4);
   await page.locator('#app-off').click(); await page.locator('#app-off-go').click();
-  await expect(card(page,'Gamma').locator('.app__state')).toHaveText('Not connected');
+  await expect(card(page,'Gamma').getByRole('link',{name:'Connect Gamma'}),'it is off again').toBeVisible();
   expect(having()).toBe(0);
  } finally { await query(`delete from public.hermes_agents where id in (${added.map(one=>`'${one.id}'`).join(',')});`); }
 });
