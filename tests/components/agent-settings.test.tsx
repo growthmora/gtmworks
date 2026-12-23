@@ -83,7 +83,7 @@ test('Save sends About and shows what the Engine kept, then says the Agent uses 
  await field.fill('  Plans and runs the Meta ads.  ');
  await screen.getByRole('button', { name: 'Save', exact: true }).click();
  const sent = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
- expect(sent).toEqual({ company: '10000000-0000-0000-0000-000000000001', agent: sent.agent, changes: { about: '  Plans and runs the Meta ads.  ' } });
+ expect(sent).toEqual({ company: '10000000-0000-0000-0000-000000000001', agent: sent.agent, changes: { about: '  Plans and runs the Meta ads.  ' }, was: { about: 'Runs the Meta ads.' } });
  await expect.element(field).toHaveValue('Plans and runs the Meta ads.');
  await expect.poll(() => bar().hidden).toBe(true);
  await expect.poll(() => document.querySelector('.toast')?.textContent).toContain('Saved. Lead will use the new settings from the next message');
@@ -230,6 +230,26 @@ test('a Save that kept some of the fields shows those as saved, and Cancel goes 
  await expect.element(about).toHaveValue('Runs every ad.');
  await expect.element(screen.getByRole('switch', { name: 'recap' })).toHaveAttribute('aria-checked', 'true');
  expect(bar().hidden).toBe(true);
+});
+
+test('a Save over an About someone else changed keeps both texts on the page, and the next Save goes over it knowingly (#4292)', async () => {
+ const screen = await agentPage('Runs the Meta ads.');
+ const about = screen.getByRole('textbox', { name: 'What Lead does' });
+ await about.fill('Runs every ad.');
+ const sent: { was?: unknown }[] = [];
+ vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
+  if (String(input) !== '/api/agent-page') return Response.json({});
+  sent.push(JSON.parse(String(init?.body)) as { was?: unknown });
+  return sent.length === 1 ? Response.json({ error: 'agentPageChanged', now: { about: 'Runs Google too.' } }, { status: 409 }) : Response.json({ saved: { about: 'Runs every ad.' } });
+ });
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.poll(() => bar().textContent).toContain('Someone changed this while you were editing.');
+ await expect.element(about).toHaveValue('Runs every ad.');
+ expect(document.querySelector('#set-desc-now')?.textContent).toContain('Runs Google too.');
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.poll(() => bar().hidden).toBe(true);
+ expect(document.querySelector('#set-desc-now')).toBeNull();
+ expect(sent.map(each => each.was)).toEqual([{ about: 'Runs the Meta ads.' }, { about: 'Runs Google too.' }]);
 });
 
 test('Cancel waits while Save is on its way, so the page never shows values the Engine has just replaced', async () => {
