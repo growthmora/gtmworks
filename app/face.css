@@ -148,10 +148,11 @@
 .gw .face.is-up { --sy: -.32; }
 .gw .face.is-squint { --eOpen: 0; --eHappy: 1; --eSleep: 0; }
 .gw .face.is-shut { --eOpen: 0; --eHappy: 0; --eSleep: 1; }
-/* under 24px a still orb with eyes; off screen and in a hidden tab nothing moves */
+/* under 24px a still orb with eyes; off screen, in a hidden tab and while a pressed page opens nothing moves */
 .gw .face--still, .gw .face--still * { animation: none !important; }
 .gw .face--still .f-eyes { transition: none; }
 .gw .face--live:not(.is-vis) * { animation-play-state: paused !important; }
+html[data-opening] .gw .face--live .f-breath { animation-play-state: paused; }
 
 /* The state dot (gtmworks 6.2), one look per state; its ring is the colour behind the face (--ring). */
 .gw .dot { position: relative; display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--gw-idle-dot); }
