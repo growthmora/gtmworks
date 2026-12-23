@@ -55,7 +55,7 @@ test('a file of the generated images is deleted after the reader says yes, and t
  await screen.getByRole('button', { name: /^Generated images/ }).click();
  await screen.getByRole('button', { name: 'Delete promo.png' }).click();
  // The question names the file and the Agent, and takes the focus on its Cancel.
- await expect.element(screen.getByText('Delete “promo.png”? It is deleted from Lead’s Library for good.')).toBeVisible();
+ await expect.element(screen.getByText('Delete “promo.png” from Lead’s Library? It can’t be brought back.')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
  expect(state.deletes).toEqual([]);
  await screen.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -117,7 +117,7 @@ test('a folder that still holds files says so, and a failure says to try again',
  const screen = await drawn();
  await screen.getByRole('button', { name: /^Generated images/ }).click();
  await screen.getByRole('button', { name: 'Delete drafts' }).click();
- await expect.element(screen.getByText('Delete “drafts”? It is deleted from Lead’s Library for good.')).toBeVisible();
+ await expect.element(screen.getByText('Delete “drafts” from Lead’s Library? It can’t be brought back.')).toBeVisible();
  await screen.getByRole('button', { name: 'Delete', exact: true }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('“drafts” has files in it. Delete them first.');
  await expect.element(screen.getByText('drafts', { exact: true })).toBeVisible();

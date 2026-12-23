@@ -208,7 +208,7 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
  await expect(row('مشاهد').locator('.ta-role')).toHaveText('Viewer');
  // A removal names the Member before it happens; the Member leaves the table and the log says so.
  await settings.getByRole('button',{name:'Remove · ليلى'}).click();
- await expect(settings.getByRole('group',{name:'Remove ليلى'})).toContainText('Remove ليلى from the team? They stop seeing this Company and its Agents at once.');
+ await expect(settings.getByRole('group',{name:'Remove ليلى'})).toContainText('Remove ليلى? They lose access to this Company at once. The Activity log keeps their name.');
  await settings.getByRole('group',{name:'Remove ليلى'}).getByRole('button',{name:'Remove ليلى'}).click();
  await expect(row('ليلى')).toHaveCount(0);
  await expect(log.getByRole('listitem').first()).toContainText('عمر: Removed a member · ليلى');

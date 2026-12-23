@@ -37,7 +37,7 @@ test('Remove asks first: Cancel keeps the Add-on, and only the second press remo
  removeAddon.mockResolvedValue({ outcome: 'addonActionFailed' });
  const screen = await render(<AddonsSection company="c-1" companyName="RS Learning" initial={[row]} available/>);
  const remove = screen.getByRole('button', { name: words.addonRemove, exact: true });
- const asked = screen.getByText(/^This removes Plan board for everyone in RS Learning\./);
+ const asked = screen.getByText(/^Removes Plan board for everyone in RS Learning\./);
  await remove.click();
  await expect.element(asked).toBeVisible();
  expect(removeAddon).not.toHaveBeenCalled();

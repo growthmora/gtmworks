@@ -4,15 +4,16 @@ import { exportCompanyBoard } from '@/lib/company-boards.mjs';
 import { reply, writing } from '../../guard';
 
 // A board exported to a file a person saves (#2162): the Engine writes its own archive and gtmworks streams it through,
-// under the board's slug. An Administrator or a Manager alone; every other Role is refused before the Engine is asked.
+// under the board's slug. An Administrator or a Manager alone, and only one who sees every
+// Task on it; every other Role is refused before the Engine is asked.
 const file='app/api/board/boards/export/route.ts';
-const failures:Record<string,[string,number]>={invalid:['boardInvalid',400],missing:['boardNotFound',404],refused:['boardUnreachable',503],
+const failures:Record<string,[string,number]>={invalid:['boardInvalid',400],missing:['boardNotFound',404],unseen:['boardExportUnseen',403],refused:['boardUnreachable',503],
  noEngine:['boardNoEngine',503],unreachable:['boardUnreachable',503],failed:['boardFailed',500]};
 
 export async function POST(request:NextRequest) {
  try {
   const who=await writing(request,({db,company,person})=>routePermission(db,file,'POST',company,person)); if('answer' in who) return who.answer;
-  const exported=await exportCompanyBoard(who.db,{company:who.company,board:who.board});
+  const exported=await exportCompanyBoard(who.db,{company:who.company,board:who.board,me:who.person});
   if(exported.state!=='exported'||!exported.body) { const [error,status]=failures[exported.state as keyof typeof failures]??failures.failed; return reply({error},status); }
   const engine=exported.engine;
   const stream=new TransformStream();

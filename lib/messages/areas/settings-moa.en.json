@@ -4,7 +4,6 @@
   "moaValue": "{0} advisers, combined by {1}",
   "moaValueOne": "One adviser, combined by {0}",
   "moaNone": "Not set",
-  "moaHint": "For a hard question: each adviser answers, then the combiner writes one answer from theirs. Use it in a chat with /moa. Every adviser’s answer is a model call the company pays for.",
   "moaAdviser": "Adviser {0}",
   "moaAddAdviser": "Add an adviser",
   "moaRemoveAdviser": "Remove adviser {0}",
@@ -24,5 +23,6 @@
   "moaUnread": "Couldn’t read the Mixture of Agents of {0} now.",
   "moaNotEnabled": "A model in it is not one the company’s providers offer now. Choose another.",
   "moaError": "Mixture of Agents was not applied. Try again.",
-  "moaOwnerOnly": "Only an Administrator chooses the agents’ Mixture of Agents."
+  "moaOwnerOnly": "Only an Administrator chooses the agents’ Mixture of Agents.",
+  "moaHint": "Each adviser is a paid model call. Use /moa in a chat."
 }

@@ -46,7 +46,7 @@ test('the Owner changes the speed, saves, and the Engine and the log hold it; Li
  await expect(overlay.locator('#set-voice-lang')).toHaveCount(0);
  await expect(overlay.locator('#set-voice')).toHaveValue('en-US-AriaNeural');
  await expect(overlay.locator('#set-voice')).toBeDisabled();
- await expect(overlay.getByText('The agent engine offers no list of voices for this provider, so the saved voice stays.')).toBeVisible();
+ await expect(overlay.getByText('The Engine lists no voices for this provider.')).toBeVisible();
  await expect(overlay.getByText('“Listen” sends the sample text to Microsoft to be spoken.')).toBeVisible();
  await expect(speed).toHaveAttribute('aria-checked','true');
  await expect(bar).toBeHidden();
@@ -68,7 +68,7 @@ test('the Owner changes the speed, saves, and the Engine and the log hold it; Li
  await overlay.getByRole('radio',{name:'1.25×'}).click();
  await expect(bar).toBeVisible();
  await expect(overlay.getByRole('button',{name:'Listen',exact:true})).toBeDisabled();
- await expect(overlay.getByText('Save your changes first: “Listen” plays the saved voice.')).toBeVisible();
+ await expect(overlay.getByText('Save first: Listen plays the saved voice.')).toBeVisible();
  await overlay.getByRole('button',{name:'Save',exact:true}).click();
  await expect(bar).toBeHidden();
  await expect(page.locator('.toast')).toContainText('Saved. Lead will use the new settings from the next message');

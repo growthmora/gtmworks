@@ -80,7 +80,7 @@ test('the model is the provider\'s own list, the vocabulary is saved with its ow
  await expect.element(screen.getByRole('switch', { name: 'Silence trim' })).toHaveAttribute('aria-checked', 'false');
  // Hermes's own note on which providers ignore the vocabulary is the row's help.
  await screen.getByRole('button', { name: 'More about Vocabulary' }).click();
- await expect.element(screen.getByText('Sent with each recording to OpenAI and Groq; ElevenLabs and Deepgram transcribe without it.')).toBeVisible();
+ await expect.element(screen.getByText('Sent with each recording to OpenAI and Groq.')).toBeVisible();
 });
 
 test('Transcribe with offers only the providers with a key, and a switch reads the new provider\'s models', async () => {
@@ -135,7 +135,7 @@ test('the GPT-Live switch is quiet until the Company has a speech-to-text provid
  const screen = await voicePage();
  const off = screen.getByRole('switch', { name: 'GPT-Live' });
  await expect.element(off).toHaveAttribute('aria-disabled', 'true');
- await expect.element(screen.getByText('Needs a speech-to-text provider and an OpenAI key in Providers first.')).toBeVisible();
+ await expect.element(screen.getByText('Needs a speech-to-text provider and an OpenAI key in Providers.')).toBeVisible();
  // A press does nothing: nothing is sent.
  (document.querySelector('#vc-live') as HTMLButtonElement).click();
  await expect.element(off).toHaveAttribute('aria-checked', 'false');
@@ -146,7 +146,7 @@ test('the GPT-Live switch says it is billed by the minute on the Company\'s own 
  const sent = engine(voice({ liveReady: true, trimSilence: false }));
  const screen = await voicePage();
  await expect.element(screen.getByRole('switch', { name: 'Silence trim' })).toHaveAttribute('aria-checked', 'false');
- await expect.element(screen.getByText('Billed by the minute on the Company\'s own OpenAI key.', { exact: false })).toBeVisible();
+ await expect.element(screen.getByText('Talk with Agents out loud. Billed per minute on the Company’s OpenAI key.')).toBeVisible();
  (screen.getByRole('switch', { name: 'GPT-Live' }).element() as HTMLButtonElement).click();
  await expect.poll(() => sent.map(item => [item.url, item.body])).toEqual([['/api/voice-settings', { company, live: true }]]);
  await expect.element(screen.getByRole('switch', { name: 'GPT-Live' })).toHaveAttribute('aria-checked', 'true');

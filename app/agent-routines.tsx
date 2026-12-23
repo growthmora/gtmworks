@@ -126,14 +126,11 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
       the Agent's chat with the command in its box, for the person to finish and send. */}
   {(canManage||canWrite)&&slug&&<div className="panel-card rt-chats" aria-labelledby="dp-rt-chat-h">
    <h4 className="rt-chats__h" id="dp-rt-chat-h">{t('routineInChat')}</h4>
-   <p className="set-hint">{t('routineInChatHint')}</p>
    <p className="rt-chats__row">
-    {canManage&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'loop')} aria-describedby="dp-rt-loop-d">{t('routineLoop')}</Link>}
-    {canManage&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'heartbeat')} aria-describedby="dp-rt-hb-d">{t('routineHeartbeat')}</Link>}
+    {canManage&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'loop')}>{t('routineLoop')}</Link>}
+    {canManage&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'heartbeat')}>{t('routineHeartbeat')}</Link>}
     {canWrite&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'suggestions')}>{t('routineSuggestions')}</Link>}
    </p>
-   {canManage&&<p className="set-hint" id="dp-rt-loop-d">{t('routineLoopHint')}</p>}
-   {canManage&&<p className="set-hint" id="dp-rt-hb-d">{t('routineHeartbeatHint')}</p>}
   </div>}
  </section>;
 }

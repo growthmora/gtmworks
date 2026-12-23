@@ -85,8 +85,7 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
     {owner&&(open?<div className="ag-setup" id="ag-wh-form">
      <label className="set-field"><span className="set-label">{t('webhooksName')}</span><input className="set-input" value={form.name} placeholder={t('webhooksNamePlaceholder')} onChange={event=>setForm({...form,name:event.target.value})}/></label>
      <label className="set-field"><span className="set-label">{t('webhooksEvents')}</span><input className="set-input" value={form.events} placeholder={t('webhooksEventsPlaceholder')} onChange={event=>setForm({...form,events:event.target.value})}/></label>
-     <label className="set-field"><span className="set-label">{t('webhooksPrompt')}</span><textarea className="set-input set-textarea" rows={2} value={form.prompt} placeholder={t('webhooksPromptPlaceholder')} aria-describedby="ag-wh-hint" onChange={event=>setForm({...form,prompt:event.target.value})}/></label>
-     <p className="muted t-12" id="ag-wh-hint">{t('webhooksPromptHint')}</p>
+     <label className="set-field"><span className="set-label">{t('webhooksPrompt')}</span><textarea className="set-input set-textarea" rows={2} value={form.prompt} placeholder={t('webhooksPromptPlaceholder')} onChange={event=>setForm({...form,prompt:event.target.value})}/></label>
      <div className="panel-form__row"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setOpen(false)}>{t('webhooksCancel')}</button>
       <button type="button" className="btn btn--primary btn--sm" disabled={busy} aria-busy={busy||undefined} onClick={()=>void create()}>{t('webhooksMake')}</button></div>
     </div>:<button type="button" className="btn btn--secondary btn--sm" id="ag-wh-add" onClick={()=>setOpen(true)}><ShellIcon name="plus"/><span>{t('webhooksAdd')}</span></button>)}

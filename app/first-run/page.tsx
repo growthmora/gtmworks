@@ -4,7 +4,7 @@ import SignInScreen from '@/app/sign-in/screen';
 export default async function FirstRun({searchParams}:{searchParams:Promise<{invalid?:string}>}) {
  if(!await setupIsOpen()) notFound();
  const {invalid}=await searchParams;
- const problem=invalid==='passwordTooShort'||invalid==='passwordsDoNotMatch'?invalid:invalid==='1'?'setupInvalid':undefined;
+ const problem=invalid==='passwordTooShort'||invalid==='passwordTooLong'||invalid==='passwordsDoNotMatch'?invalid:invalid==='1'?'setupInvalid':undefined;
  // The form reads the setup link's fragment in the browser (issue #50); the server never sees it.
  return <SignInScreen mode="first-run" invalid={problem} next="/" wordmark={<div className="brand">gtm<span>works</span></div>}/>;
 }
