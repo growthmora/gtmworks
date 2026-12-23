@@ -1,0 +1,8 @@
+{
+  "sessionSignedOut": "You are signed out, so this page no longer follows what happens. What you wrote and did not send is kept.",
+  "sessionOther": "Another account is signed in on this browser, so this page no longer works.",
+  "sessionReload": "Reload",
+  "signedOut": "You are signed out, so this was not done. What you wrote is kept.",
+  "signInAgain": "Sign in",
+  "conversationUnchecked": "This could not be checked just now, so nothing was done. Try again."
+}

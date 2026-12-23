@@ -4,6 +4,7 @@
 refused as Odoo refuses it. Every tool called is written to /tmp/probe-odoo.log in the Engine's container."""
 import json
 import sys
+from datetime import datetime, timedelta
 
 READ = {"readOnlyHint": True, "destructiveHint": False}
 TOOLS = [{"name": name, "description": name, "inputSchema": {"type": "object", "properties": {}}, "annotations": hint}
@@ -30,6 +31,12 @@ def answer(name, asked):
             {"campaign_id": winter, "currency_id": egp, "__count": 50, "amount_total:sum": 505.0}, {"campaign_id": False, "currency_id": egp, "__count": 200, "amount_total:sum": 2020.0},
             {"campaign_id": False, "currency_id": usd, "__count": 3, "amount_total:sum": 22.5}]
         return {"groups": groups, "model": asked["model"], "groupby": asked["groupby"], "aggregates": asked["aggregates"], "has_more": False, "next_hint": None}
+    by = (asked.get("groupby") or [""])[0]
+    if by != "currency_id" and by:
+        start = datetime.fromisoformat(next(term[2] for term in asked["domain"] if term[1] == ">="))
+        many = (250, 3) if asked["model"] == "sale.order" else (100, 30)
+        named = [[str(start + timedelta(days=after)), "x"] for after in (2, 6)] if by.endswith(":day") else [[7, "Spring page"], False]
+        return {"groups": [{by: name, "__count": count, "__extra_domain": []} for name, count in zip(named, many)], "model": asked["model"], "groupby": [by], "aggregates": asked["aggregates"], "has_more": False, "next_hint": None}
     groups = [{"__count": 130, "__extra_domain": []}] if not asked.get("groupby") else [
         {"currency_id": [74, "EGP"], "__count": 250, "amount_total:sum": 2525.0000000000005, "__extra_domain": []},
         {"currency_id": [1, "USD"], "__count": 3, "amount_total:sum": 22.5, "__extra_domain": []}]

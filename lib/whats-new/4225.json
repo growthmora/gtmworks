@@ -1,0 +1,8 @@
+{
+ "issue": 4225,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A page says when you are signed out",
+  "body": "A page left open after you signed out used to go quiet, and a message sent from it said the chat was not found. It now says you are signed out, keeps what you wrote and offers Sign in."
+ }
+}

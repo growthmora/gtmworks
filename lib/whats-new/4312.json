@@ -1,0 +1,8 @@
+{
+ "issue": 4312,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A Plan board opens sooner",
+  "body": "The board is asked for while the page is still loading, not after it, so its lists and cards appear sooner."
+ }
+}

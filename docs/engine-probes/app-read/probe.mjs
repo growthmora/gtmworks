@@ -61,6 +61,9 @@ await main(async () => {
  const opened = await ads('ad-campaigns/ads', 'alpha', { days: 7, campaign: 'حملة الشتاء' });
  expect('the ads of a campaign', [opened.ads.map(ad => [ad.name, ad.value]), opened.other], [[['فيديو 1', '900'], ['Static', '100']], []]);
  expect('the App\'s write tool was never called', tools().includes('ads_update_entity'), false);
+ const { spend: { at: chartsAt, ...drawn } } = await ads('ad-spend/charts', 'alpha', { days: 7 });
+ expect('by day and by channel (#4201), a hair short of the total', [drawn, chartsAt === (await ads('ad-spend', 'alpha', { days: 7 })).current.at], [{ state: 'read',
+  series: [{ unit: 'EGP', total: '1234.56', days: ['1000', '0', '0', '234.56', '0', '0', '0'], channels: [{ name: 'facebook', value: '1234.5' }, { name: null, value: '0.06' }] }], zones: ['America/Los_Angeles'] }, true]);
  expect('another Company', await ads('ad-spend', 'beta', { days: 7 }), { state: 'no_app' });
  expect('the route with no key', (await api('/gtmworks/ad-spend', { method: 'POST', key: '', body: {} })).status, 401);
  // The leads, sales and revenue (#4199, gtmworks-plugin/sales.py) on the same listener, over a stand-in of mcp-server-odoo.
@@ -76,6 +79,8 @@ await main(async () => {
   [{ campaign: 'حملة الشتاء', count: 50, revenue: [{ currency: 'EGP', value: '505.0' }] }, { campaign: null, count: 203, revenue: [{ currency: 'EGP', value: '2020.0' }, { currency: 'USD', value: '22.5' }] }],
   [{ campaign: 'حملة الشتاء', count: 30 }, { campaign: null, count: 100 }], ['حملة الشتاء']]);
  const filter = '[["state", "=", "sale"]]';
+ const parts = await ads('sales/charts', 'alpha', { days: 7 });
+ expect('the sales by day and by channel (#4201)', parts.sales.series, [{ unit: null, total: 253, days: [0, 0, 250, 0, 0, 0, 3], channels: [{ name: 'Spring page', value: 250 }, { name: null, value: 3 }] }]);
  expect('a rule Odoo refuses, with its reason', await ads('sales/rule', 'alpha', { sales: { filter: '[["wrong", "=", 1]]', date: 'date_order' }, leads: null }), { state: 'refused', part: 'sales', why: 'odoo', said: 'Invalid field \'sale.order.wrong\' in request' });
  expect('none of it is kept', (await ads('sales', 'alpha', { days: 7 })).rule, { sales: null, leads: null });
  expect('a rule Odoo takes, with what it counts', await ads('sales/rule', 'alpha', { sales: { filter, date: 'date_order' }, leads: null }), { state: 'saved', days: 30, sales: 253, leads: 130 });

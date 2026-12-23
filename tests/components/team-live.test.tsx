@@ -49,3 +49,14 @@ test('the page is told when each Turn begins, once, and again for the Turn that 
  await vi.waitFor(() => expect(events).toEqual(['began', 'ended', 'began', 'ended']), { timeout: 4000 });
  await screen.unmount();
 });
+
+// Signed out, then signed in again in another tab (#4225): the page's own read used to end for good at the first 401, so no
+// Step, no word and no card to answer came until a reload.
+test('a read refused as signed out is asked again, and draws the Turn once the person is signed in', async () => {
+ let asked = 0;
+ vi.stubGlobal('fetch', vi.fn(async (_url: string) => asked++ === 0 ? new Response('{"error":"signedOut"}', { status: 401 })
+  : new Response(new ReadableStream({ start: stream => stream.enqueue(new TextEncoder().encode('{"delta":"One"}\n')) }), { headers: { 'Content-Type': 'application/x-ndjson' } })));
+ const screen = await render(<Page/>);
+ await expect.element(screen.getByTestId('working'), { timeout: 6000 }).toHaveTextContent('true');
+ await screen.unmount();
+});

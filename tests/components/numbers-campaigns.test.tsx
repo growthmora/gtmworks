@@ -31,6 +31,8 @@ const ads: CampaignAds = { ...source, other: egp(10), ads: [{ id: '3', name: 'Ne
 const stub = (answers: { spend?: unknown[], sales?: unknown[], campaigns: unknown[], ads?: unknown[] }) => {
  const asked: string[] = []; const left: Record<string, unknown[]> = { spend: [spent(2525.5)], sales: [sold(16, 38900, 109)], ads: [ads], ...answers };
  vi.stubGlobal('fetch', async (url: string) => {
+  // The charts between the two are numbers-charts.test.tsx's.
+  if (url.startsWith('/api/numbers/charts')) return Response.json({ state: 'unread' });
   asked.push(url); const queue = left[url.split('?')[0].split('/').at(-1)!]; const said = queue.length > 1 ? queue.shift() : queue[0];
   return new Response(JSON.stringify(said ?? {}), { status: said ? 200 : 502, headers: { 'Content-Type': 'application/json' } });
  });

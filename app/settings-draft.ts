@@ -7,7 +7,8 @@ import { toast } from './toast';
 // the server read; the bar compares it with what was saved and is hidden until they differ. Nothing leaves the page
 // while they differ: every way out asks this store first.
 type Values = Record<string, string>;
-type DraftState = { agent: string, saved: Values, draft: Values };
+// `now` (#4292): the texts someone else saved while this page held a change of its own, shown under the field that differs.
+type DraftState = { agent: string, saved: Values, draft: Values, now?: Values };
 
 let state: DraftState | null = null;
 // A save answers the draft it started from: the generation moves whenever another Agent is seeded, the server reads a new
@@ -42,17 +43,20 @@ export function seedDraft(agent: string, values: Values) {
  }
  const saved = { ...state.saved, ...values };
  const draft = { ...state.draft };
+ const now = { ...state.now };
  let changed = false;
  let added = false;
  for (const key of Object.keys(values)) {
   // A key the draft never held (a section drawn later, such as Good morning's, #182) joins it as saved: no request in
   // flight carried it, so a save's answer still belongs to the draft and is not dropped.
   if (!Object.prototype.hasOwnProperty.call(state.saved, key) && !Object.prototype.hasOwnProperty.call(state.draft, key)) { draft[key] = values[key]; added = true; continue; }
+  // A text read again as someone else left it, under a change made here (#4292), is shown rather than taken in silence.
+  if (state.saved[key] !== values[key] && state.draft[key] !== state.saved[key] && state.draft[key] !== values[key]) now[key] = values[key];
   if (state.saved[key] === state.draft[key] && state.draft[key] !== values[key]) { draft[key] = values[key]; changed = true; }
   if (state.saved[key] !== values[key]) changed = true;
  }
  if (changed) generation += 1;
- if (changed || added) { state = { agent, saved, draft }; if (!differs()) failure = null; emit(); }
+ if (changed || added) { state = { ...state, saved, draft, now }; if (!differs()) failure = null; emit(); }
 }
 
 // The fields whose draft differs from what was saved, as the one object the save bar sends.
@@ -75,7 +79,7 @@ export function setDraftValue(agent: string, field: string, value: string) {
 /** Back to the values last saved, and the focus on the first field the page edits. */
 export function restoreDraft() {
  if (!state) return;
- state = { ...state, draft: { ...state.saved } };
+ state = { ...state, draft: { ...state.saved }, now: undefined };
  generation += 1;
  failure = null;
  emit();
@@ -104,8 +108,20 @@ export function commitDraft(saved: Values, sent: Values = {}, stamp: {agent:stri
  for (const [key, value] of Object.entries(saved)) {
   if (!Object.prototype.hasOwnProperty.call(sent, key) || state.draft[key] === sent[key]) draft[key] = value;
  }
- state = { agent: state.agent, saved: { ...state.saved, ...saved }, draft };
+ state = { agent: state.agent, saved: { ...state.saved, ...saved }, draft, now: Object.fromEntries(Object.entries(state.now ?? {}).filter(([key]) => !Object.hasOwn(saved, key))) };
  emit();
+}
+
+/** Someone else changed these since the page read them (#4292): what they are now is what was saved, so the draft goes over it knowingly
+ * at the next Save, and Cancel goes back to it. */
+export function changedMeanwhile(now: Values, stamp: {agent:string,generation:number}|null) {
+ if (!state || !isCurrentDraft(stamp)) return;
+ state = { ...state, saved: { ...state.saved, ...now }, now: { ...state.now, ...now } };
+ emit();
+}
+/** The texts this page opened on, of the fields a save sends. */
+export function openedOn(agent: string, keys: string[]): Values {
+ return state?.agent === agent ? Object.fromEntries(keys.filter(key => typeof state!.saved[key] === 'string').map(key => [key, state!.saved[key]])) : {};
 }
 
 /** Says why the Agent's last save failed (a message key), or clears it with null. */
@@ -144,3 +160,5 @@ export function useBarFlash() { return useSyncExternalStore(subscribe, () => fla
 export function useDraftValue(agent: string, field: string, fallback: string) {
  return useSyncExternalStore(subscribe, () => state?.agent === agent ? state.draft[field] ?? fallback : fallback, () => fallback);
 }
+/** What someone else saved for this field while it held a change, or undefined. @param {string} agent @param {string} field */
+export function useDraftNow(agent: string, field: string) { return useSyncExternalStore(subscribe, () => state?.agent === agent ? state.now?.[field] : undefined, () => undefined); }
