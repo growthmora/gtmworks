@@ -1,0 +1,5 @@
+{
+ "issue": 4349,
+ "date": "2026-12-23",
+ "en": { "title": "A webhook's event arrives whole", "body": "An agent woken by a webhook reads the whole event in its own letters, where a long or an Arabic one was cut short before." }
+}

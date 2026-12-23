@@ -204,7 +204,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  const onTap=useCallback((event:MouseEvent<HTMLElement>,key:string)=>tapRef.current(event,key),[]);
  const onReact=useCallback((reaction:MessageReaction,mine:Reaction|null)=>reactRef.current(reaction,mine),[]);
  const askBranch=useCallback((message:ConversationMessage)=>askRef.current?.(message),[]);
- const sendAgainOf=useCallback((id:number)=>sendRef.current?.(id),[]);
+ const sendAgain=useCallback((id:number)=>sendRef.current?.(id)?.(),[]);
  const laterAfter=useMemo(()=>{
   const out=new Array<boolean>(messages.length); let seen=false;
   for(let at=messages.length-1;at>=0;at--) { out[at]=seen; seen=seen||messages[at].author!=='engine'; }
@@ -240,7 +240,9 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
     canBranch:writer&&!!branching?.lines?.may&&branchable(message)&&!(working&&message.id===newest),
     branchMadeAt,
     fromConversation:fromThis?.conversation,fromTitle:fromThis?.title,fromAt:fromThis?.at,
-    tap:onTap,onReact,askBranch,setSaid,rerun,rises,sendAgainOf,
+    tap:onTap,onReact,askBranch,setSaid,rerun,rises,sendAgain,
+    // Whether it can be sent again is a value, so the turn is drawn again as it changes; the refs are for presses alone (#4350).
+    canSendAgain:!!message.unsent&&!!engineLive?.sendAgain?.of(message.id),
     sendAgainBusy:message.unsent?!!engineLive?.sendAgain?.busy:false,
     stopAgain:message.stopped&&writer&&isLast&&engineLive?.ending&&engineLive.stopped?engineLive.again:undefined,
     cutAgain:message.cut&&writer&&isLast?(engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry):undefined,
