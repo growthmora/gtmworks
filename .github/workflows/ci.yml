@@ -106,6 +106,7 @@ jobs:
       install-areas: ${{ steps.classify.outputs.install-areas }}
       smoke: ${{ steps.classify.outputs.smoke }}
       boot: ${{ steps.classify.outputs.boot }}
+      cloud-walk: ${{ steps.classify.outputs.cloud-walk }}
       edit-only: ${{ steps.classify.outputs.edit-only }}
       area-specs-run: ${{ steps.classify.outputs.area-specs-run }}
       area-specs-shards: ${{ steps.classify.outputs.area-specs-shards }}
@@ -177,6 +178,10 @@ jobs:
             areas=$'components=true\ndatabase=true\nintegration=false\nspecs=true\ninstall=false\nsmoke=false\nboot=false'
           fi
           main=
+          # A pull request that can break the cloud walk runs it (scripts/ci-areas.mjs `cloudWalk`): one whose files are not
+          # known does, and the queue and main leave it to the whole suite.
+          walk=false
+          if [[ "$EVENT_NAME" == pull_request ]]; then walk=true; fi
           # A title or body edited alone (#2407) changes no file: no suite runs, and `check` reads the text again. A new
           # base branch moves the diff, so an edit that retargets the pull request classifies as a push does.
           if [[ "$EVENT_NAME" == pull_request && "$EVENT_ACTION" == edited && -z "$BASE_FROM" ]]; then
@@ -218,6 +223,7 @@ jobs:
             if git diff --no-ext-diff --no-renames --name-only -z "$range" -- > "$RUNNER_TEMP/changed-files"; then
               # An answer the script cannot give keeps the event's own default above.
               if answer=$(node scripts/ci-areas.mjs $main < "$RUNNER_TEMP/changed-files"); then areas=$answer; fi
+              if [[ "$EVENT_NAME" == pull_request ]]; then walk=$(node scripts/ci-areas.mjs --cloud-walk < "$RUNNER_TEMP/changed-files") || walk=true; fi
               # #3536/#3941: a pull request runs the browser specs of the app areas, Add-ons, shared components and shared
               # shell it changes, once (scripts/area-specs.mjs), unless it already runs the whole browser suite (over the
               # specs budget, #2317). The queue and main never do (#2800).
@@ -240,6 +246,7 @@ jobs:
             fi
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
+          echo "cloud-walk=$walk" | tee -a "$GITHUB_OUTPUT"
           echo 'edit-only=false' >> "$GITHUB_OUTPUT"
           # The install job's matrix (#2368): every area, or none. Only the whole suite and a manual run ask for any (#2494, #2800).
           all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater)
@@ -1651,12 +1658,12 @@ jobs:
 
   # The walk a cloud session runs before a push (`npm run cloud:verify`, docs/agents/cloud-verify.md) as a stage of its own
   # (#1221, vault decision 0100), so main cannot fail it unseen: `./ci.sh cloud-verify` brings the cloud stack up with its fake
-  # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It is switched by the full browser suite's
-  # own answer, as `chat-open` is (#2364), and `check` is red when it was asked for and is not green. Its screenshots are
+  # Engine and walks first run, sign-in, a message, Numbers, the board and Apps. It runs whenever the full browser suite
+  # does, as `chat-open` does (#2364), and on a pull request that can break it (scripts/ci-areas.mjs `cloudWalk`), and `check` is red when it was asked for and is not green. Its screenshots are
   # kept with the run, passed or failed.
   cloud-verify:
     needs: [changes]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true')) }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || ((needs.changes.outputs.integration == 'true' || needs.changes.outputs.cloud-walk == 'true') && needs.changes.outputs.repeat != 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 3.4 min measured on run 46774449606, its first (warm dependency, browser and image caches).
@@ -2170,7 +2177,7 @@ jobs:
           FLAKY_REPEAT_RESULT: ${{ needs.flaky-repeat.result }}
           CHAT_OPEN_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}
-          CLOUD_VERIFY_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
+          CLOUD_VERIFY_RUN: ${{ ((needs.changes.outputs.integration == 'true' || needs.changes.outputs.cloud-walk == 'true') && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
           CLOUD_VERIFY_RESULT: ${{ needs.cloud-verify.result }}
           INSTALL_RUN: ${{ needs.changes.outputs.install }}
           INSTALL_RESULT: ${{ needs.install.result }}

@@ -1298,7 +1298,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   turnStops:/** @type {{profile:string,session:string,after?:number|null}[]} */([]),
   // #3233: while set, a promise the plugin's turn-stops route waits on before it marks (a slow mark).
   turnStopHold:/** @type {Promise<unknown>|null} */(null),
-  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number,estimated_cost?:unknown,actual_cost?:unknown,cost_status?:string,source?:string,cwd?:string}>} */(new Map()),
+  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number,estimated_cost?:unknown,actual_cost?:unknown,cost_status?:string,source?:string,cwd?:string,byRun?:boolean}>} */(new Map()),
   // A ChatGPT sign-in on the root, as the pinned Engine with scripts/engine-codex-accounts.sh saves it (#618): the first
   // account is the singleton and its `device_code` pool row; another account is a `manual:device_code` row of its own
   // and the first stays as it was. `account` names the ChatGPT account the person signed in with; the same one again

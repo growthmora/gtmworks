@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { inArea, overSpecBudget, specFileBudget, specJobSlowdown, specMinutesBudget, specRepeatSeconds } from '../scripts/ci-areas.mjs';
+import { cloudWalk, inArea, overSpecBudget, specFileBudget, specJobSlowdown, specMinutesBudget, specRepeatSeconds } from '../scripts/ci-areas.mjs';
 
 // The first CI job decides which suites a change needs (#76, as Hermes `detect` and T3 Code `Changes` do): each suite
 // runs only when the files it covers changed; main runs every suite unless the change is documents only.
@@ -208,6 +208,13 @@ test('a pull request changing only the role check runs the browser suite once, p
   // A short spec still repeats.
   assert.deepEqual(areas('tests/agent-voice.spec.ts'), light('false', 'false', 'true'));
   assert.equal(overSpecBudget(['tests/agent-voice.spec.ts']), false);
+});
+
+test('a list of changed files that is empty or cannot be read runs the cloud walk, one with none of its files does not', () => {
+  assert.equal(run(['--cloud-walk']), 'true\n');
+  assert.equal(run(['--cloud-walk'], 'docs/a page.md\0app/c/[slug]/numbers/page.tsx\0'), 'true\n');
+  assert.equal(run(['--cloud-walk'], 'docs/a page.md\0tests/app/page.test.mjs\0'), 'false\n');
+  assert.equal(cloudWalk(['app/README.md']), false);
 });
 
 test('the budget changes nothing in the merge queue, on main or for an unknown change list', () => {
