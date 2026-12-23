@@ -179,7 +179,7 @@ test('a reload before the Run was read as ended still follows it, and one whose 
  const again = await shown([]);
  await expect.poll(() => rows(again)[0], { timeout: 8000 }).toContain('Ask an Administrator');
  // The same words again are one message, and the session's copy takes the page's place.
- read = () => page({ messages: [person(9, 'Lost words', 0), agent(10, 'Answered', 0)] });
+ read = run => page({ messages: [person(9, 'Lost words', 0), agent(10, 'Answered', 0)], runEnd: run ? { unstored: false } : null });
  await write(again, 'Lost words');
  await expect.poll(() => rows(again).at(-1), { timeout: 8000 }).toContain('Answered');
  expect(rows(again)).toHaveLength(2); await expect.poll(() => sessionStorage.length).toBe(0);
@@ -285,3 +285,20 @@ test('the Run of an answered message is not kept, and that of an older send is l
  await expect.poll(() => named.length).toBeGreaterThan(0);
  expect(named[0]).toBeNull(); expect(rows(again)[0]).not.toContain('did not answer');
 }, 30000);
+
+test('the Run read as answered when the page opens again never drops the line of another Member\'s newer message', async () => {
+ let messages: ConversationMessage[] = []; let done = false;
+ server({ read: run => run === 'run-1' ? page({ messages, writing: !done, runEnd: done ? { unstored: false } : null }) : page({ messages, writing: messages.length > 0 }), send: () => { messages = [person(1, 'Plan the launch', 1)]; return started('run-1'); } });
+ const first = await shown([]);
+ await write(first, 'Plan the launch');
+ await expect.poll(() => sessionStorage.getItem('gw-team-sending:p-1:co-1:ag-1:run'), { timeout: 8000 }).toBe('run-1');
+ await first.unmount();
+ done = true; messages = [...messages, agent(2, 'Here is the plan', 0), { ...person(3, 'Newer words', 0), author_name: 'Nour' }];
+ const again = await shown(messages, { writing: true });
+ let gone = false; const watch = new MutationObserver(() => { gone ||= !working(again); });
+ watch.observe(document.body, { subtree: true, childList: true, attributes: true });
+ await expect.poll(() => sessionStorage.length).toBe(0);
+ await new Promise(resolve => setTimeout(resolve, 3000));
+ watch.disconnect();
+ expect(gone).toBe(false); expect(working(again)).not.toBeNull();
+}, 20000);

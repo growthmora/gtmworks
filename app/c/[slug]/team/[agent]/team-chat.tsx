@@ -189,7 +189,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // message the Run delivered, which the server names (#3250), never under another Member's newer one.
   const ended=!!named&&named===run.current&&!body.writing;
   // The tab keeps the latest send's Run once the page's copy of its message is gone, until it is read as answered (#4414).
-  if(keepAt&&run.current) keepRun(keepAt,ended&&body.failedMessage===null||sentRef.current.some(one=>one.run===run.current)?null:run.current);
+  const answered=ended&&!!runEnd&&body.failedMessage===null; const ownCopy=sentRef.current.some(one=>one.run===run.current);
+  if(keepAt&&run.current) keepRun(keepAt,answered||ownCopy?null:run.current);
   if(ended) {
    if(body.failedMessage!==null) { setFailedTurn({id:body.failedMessage,cause:runEnd?.cause,resets:runEnd?.resets}); unansweredIds.current.add(body.failedMessage); }
    run.current=null;
@@ -216,8 +217,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    if(document.visibilityState==='visible') {
     try {
      let body=await syncRef.current();
-     // A Run that ended with no reply says nothing of a message newer than its own: the chat is asked who is writing now.
-     if(body&&body.failedMessage!==null&&body.messages.at(-1)?.id!==body.failedMessage) body=await syncRef.current()??body;
+     // A Run that ended says nothing of a message newer than its own: the chat is asked at once who is writing now.
+     if(body?.runEnd&&!failedNewest(body.messages)) body=await syncRef.current()??body;
      if(gone) return;
      // Read or not: a chat that cannot be read is not asked every two seconds for ever.
      if(open&&Date.now()-started>pollFor) { setOpen(false); return; }

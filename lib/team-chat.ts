@@ -162,6 +162,8 @@ export async function answeredNames(db:Database,{company,agent,session,messages,
 // Routine's result under its name or its failure as one line, a past question or Permission request as its settled card
 // (#2834), and every other user turn as a plain line. Only bookkeeping is dropped: the Engine's hidden and delegation rows, and gtmworks's wake.
 type Agents=Map<string,{id:string,name:string}>;
+/** How many lines past its first a message's files are looked for on: the plugin's own bound (session_reads.py MOST_BELOW). */
+const mostLines=49;
 /** One stored message of an exchange between Agents as the thread draws it (#1031), or null when it is none. */
 function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agentName,files}:{agents:Agents,agentName:string,files:TeamFiles}):ConversationMessage[]|null {
  const turn=agentTurn(message,context);
@@ -386,8 +388,7 @@ export async function readTeamChatFile(db:Database,{company,agent,file}:{company
  const chat=await engine.botChat.held();
  if(chat.state!=='found'||!('session' in chat)) return {state:chat.state==='missing'?'missing':'notNow'};
  // A message to several Agents is drawn as one line for each, numbered from the message's own id (agentLines).
- const below=49;
- const at=await engine.sessions.find(chat.session,(each:SessionMessage)=>{ const line=id-idOf(each); return line===0||line>0&&line<=below&&(agentTurn(each,[each])?.length??0)>line; },{message:id,below});
+ const at=await engine.sessions.find(chat.session,(each:SessionMessage)=>{ const line=id-idOf(each); return line===0||line>0&&line<=mostLines&&(agentTurn(each,[each])?.length??0)>line; },{message:id,below:mostLines});
  if(at.state!=='found') return {state:at.state==='missing'?'missing':'notNow'};
  const shown=await seenAgents(db,company);
  if(!shown) return {state:'notNow'};

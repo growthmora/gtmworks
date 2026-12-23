@@ -163,18 +163,18 @@ def find(db, session_id: str, *, message=None, below: int = 0, row=None, sql=Non
     # The rows alone say whether there is one, before any message is read.
     sessions = db._resume_lineage_ids(landed)
     with db._read_ctx() as conn:
-        rows = sum(1 for each in conn.execute(
+        matching = sum(1 for each in conn.execute(
             f"SELECT id, message_uid FROM messages WHERE session_id IN ({','.join('?' * len(sessions))}) "
             "AND (active = 1 OR compacted = 1)", sessions) if named(each[0], each[1]))
     found = []
     offset = 0
     # The Engine reads a compressed session's lineage whole for any page of it, so it is asked for once.
     size = MOST if len(sessions) == 1 else None
-    while rows:
+    while matching:
         read = db.get_messages(landed, limit=size, offset=offset, latest=True, include_compacted=True, include_ancestors=True)
         found += [(offset + at, each) for at, each in enumerate(reversed(read)) if named(each["id"], each.get("message_uid"))]
         offset += len(read)
-        if size is None or len(read) < size or len(found) >= rows:
+        if size is None or len(read) < size or len(found) >= matching:
             break
     return landed, found
 
