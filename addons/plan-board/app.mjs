@@ -21,7 +21,6 @@ import { builtInTemplate } from './store/templates.mjs';
 import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarText } from './routes/calendar.mjs';
 import { cardEmail, cardExport, idFromWords } from './routes/card-actions.mjs';
 import { readMessage } from './mail-in.mjs';
-import { pushKeys } from './push.mjs';
 import { boardAsked, id, pageOf } from './routes/requests.mjs';
 
 
@@ -84,8 +83,6 @@ const boardAddress=/^[a-z2-7]{24}$/;
  */
 export function planBoardServer({key,store}) {
  const largestForm=8*1024;
- // The install's push key's public half, which a browser subscribes with (#1377); its private half signs every message.
- const push=pushKeys(key), pushKey=push.publicKey;
  /** A posted form's fields, or null when it is not a form or is too large. @param {import('node:http').IncomingMessage} request */
  async function formOf(request) {
   if(!String(request.headers['content-type']??'').startsWith('application/x-www-form-urlencoded')) return null;
@@ -172,7 +169,7 @@ export function planBoardServer({key,store}) {
    if(!matched||method!==(request.method==='HEAD'?'GET':request.method)) continue;
    if(method!=='GET'&&!viewerMay&&!agent&&!writes(by.role)) { request.resume(); json(response,403,{error:'readOnly'}); return true; }
    try {
-    const [status,answered,headers]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request),pushMarked:(person,endpoint,made,mark)=>push.marked(by.company,person,endpoint,made,mark)},matched.slice(1).map(one=>one.toLowerCase()),request);
+    const [status,answered,headers]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request)},matched.slice(1).map(one=>one.toLowerCase()),request);
     for(const [name,value] of Object.entries(headers??{})) response.setHeader(name,value);
     let body=answered;
     // A card's export: its email address only once the install receives email, to someone who may change the card (a
@@ -445,7 +442,6 @@ export function planBoardServer({key,store}) {
   }
   // Who the gate said the person is, and the Company's boards: the API every later route of the board reads people from.
   if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,version}));
-  if(reading&&path==='/api/push'&&at.person) return json(response,200,{key:pushKey});
   if(reading&&path==='/api/boards') {
    const asked=new URL(request.url??'/','http://plan-board').searchParams;
    // The boards the person opened lately, latest first, for the search page's board picker (#1866): five of them.

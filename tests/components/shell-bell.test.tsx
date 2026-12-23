@@ -130,7 +130,7 @@ test('a new notification heard from the Plan board reaches the bell at once, and
  const panel = screen.getByRole('dialog', { name: 'Notifications' });
  await expect.element(panel.getByText('Look @Mona')).toBeVisible();
  expect(document.querySelector('.bell-note__due')?.textContent).toMatch(/^Due /);
- expect(panel.getByRole('link', { name: 'Preferences' }).element().getAttribute('href')).toBe('/c/acme/settings?section=account#account-planboard');
+ expect(panel.getByRole('link', { name: 'Preferences' }).element().getAttribute('href')).toBe('/c/acme/settings?section=account#account-notifications');
  // The Plan board page says a notification was made while it is open.
  notes = [{ id: 4, kind: 'commented', at, read: false, board, card: cash, actor: mona, about: {} }, ...notes];
  window.dispatchEvent(new Event('planboard:notes'));
@@ -145,6 +145,7 @@ test('a new notification heard from the Plan board reaches the bell at once, and
 // #4438: an Administrator's alerts, from gtmworks's own route, in the same bell.
 const stoppedAlert = { id: 'a1', kind: 'ai_account', reason: 'signed_out', names: ['ChatGPT', 'ChatGPT 2'], raised_at: at, read: false };
 let alerts = [stoppedAlert];
+let device: boolean | null = true;
 const three = [cash, email, email].map((card, index) => ({ id: index + 1, kind: 'addedToCard', at, read: false, board, card, actor: mona, about: {} }));
 function administrator(withPlan: boolean) {
  addon(); const plan = globalThis.fetch;
@@ -154,7 +155,7 @@ function administrator(withPlan: boolean) {
   const body = init.body ? JSON.parse(String(init.body)) : undefined;
   asked.push({ method: init.method ?? 'GET', path: pathname, body: body ?? searchParams.get('company') });
   if (body) alerts = alerts.map(alert => body.alert === null || body.alert === alert.id ? { ...alert, read: body.read } : alert);
-  return json({ alerts });
+  return json({ alerts, device });
  }));
  return render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell={withPlan ? 'plan' : undefined} alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
 }
@@ -223,4 +224,22 @@ test('an Administrator whose Plan board does not answer is told so, never that t
  const panel = screen.getByRole('dialog', { name: 'Notifications' });
  await expect.element(panel.getByRole('alert')).toHaveTextContent('Your notifications couldn’t be read. Try again.');
  await expect.element(panel.getByText('No notifications.')).not.toBeInTheDocument();
+});
+
+test('an Administrator with no device turned on is told so in the alerts\' place, with the way to the switch (#4439)', async () => {
+ await page.viewport(1440, 900); alerts = [stoppedAlert]; device = false;
+ const screen = await administrator(false);
+ await screen.getByRole('button', { name: 'Notifications, 1 unread' }).click();
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ await expect.element(panel.getByText(/None of your devices gets alerts while gtmworks is closed/)).toBeVisible();
+ await expect.element(panel.getByRole('link', { name: 'Turn on notifications' })).toHaveAttribute('href', '/c/acme/settings?section=account#account-notifications');
+ await expect.element(panel.getByRole('link', { name: /Signed out/ })).toBeVisible();
+ // One turned on, or an install that sends none: the next read has no line.
+ for (const known of [true, null]) {
+  device = known;
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await screen.getByRole('button', { name: 'Notifications, 1 unread' }).click();
+  await expect.element(panel.getByText(/None of your devices gets alerts while gtmworks is closed/)).not.toBeInTheDocument();
+ }
+ device = true;
 });

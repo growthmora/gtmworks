@@ -4,11 +4,14 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
+import { pushInstall } from '@/lib/push-devices.mjs';
 
 // A Company's open alerts for its Administrators (#4438): what stopped its Agents and needs a person, which the worker
 // keeps (lib/company-alerts.mjs), and one or all of them marked read or unread by the Administrator for themselves.
 // Reading one never ends it: it leaves the answer when its fault is over. Only an Administrator of that Company is
-// answered, here and again in the database (administrator_alerts, mark_administrator_alerts).
+// answered, here and again in the database (administrator_alerts, mark_administrator_alerts). `device` is whether any
+// browser of theirs is sent the same alerts with gtmworks closed (#4439), and null when that is not known or the install
+// sends none.
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 async function asked(request:NextRequest,method:'GET'|'POST',company:unknown) {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
@@ -18,10 +21,17 @@ async function asked(request:NextRequest,method:'GET'|'POST',company:unknown) {
  if(allowed!=='allowed') return {refused:reply({error:allowed==='failed'?'alertsFailed':'alertsNotAllowed'},allowed==='failed'?503:403)} as const;
  return {db,company} as const;
 }
+/** Whether the Administrator turned notifications on in any browser for the Company (has_push_subscription). */
+async function device(db:Awaited<ReturnType<typeof supabase>>,company:string):Promise<boolean|null> {
+ if(!pushInstall()) return null;
+ const {data,error}=await db.rpc('has_push_subscription',{c:company});
+ if(error) logActionFailure('companyAlerts',error);
+ return error?null:data===true;
+}
 /** The open alerts as they are now, or the refusal of the call before them. */
 async function answer(db:Awaited<ReturnType<typeof supabase>>,company:string,before:{code?:string}|null=null) {
- const {data,error}=before?{data:null,error:before}:await db.rpc('administrator_alerts',{c:company});
- if(!error) return reply({alerts:data});
+ const [{data,error},on]=before?[{data:null,error:before},null]:await Promise.all([db.rpc('administrator_alerts',{c:company}),device(db,company)]);
+ if(!error) return reply({alerts:data,device:on});
  if(error.code==='42501') return reply({error:'alertsNotAllowed'},403);
  logActionFailure('companyAlerts',error);
  return reply({error:'alertsFailed'},502);

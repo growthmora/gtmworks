@@ -53,8 +53,10 @@
   "accountPushDesktopBlocked": "This browser blocks notifications from this site. Allow them in the browser’s site settings, then try again.",
   "accountPushDesktopUnavailable": "This browser can’t show desktop notifications.",
   "accountPushPhoneUnavailable": "This phone’s browser can’t show notifications.",
-  "accountPushPhoneInstallFirst": "Add the Plan board to your home screen from the browser’s Share menu, then open it there.",
+  "accountPushPhoneInstallFirst": "Add gtmworks to your home screen from the browser’s Share menu, then open it there.",
   "accountPushDesktopFailed": "Desktop notifications couldn’t be turned on. Try again.",
   "accountPushPhoneFailed": "Notifications couldn’t be turned on on this phone. Try again.",
-  "accountPushReading": "Checking this browser…"
+  "accountPushReading": "Checking this browser…",
+  "accountNotifications": "Notifications",
+  "accountNotificationsAlerts": "If your Agents stop, you’re told here too, even while gtmworks is closed."
 }

@@ -1,6 +1,6 @@
 import { wordsOf } from './pages.mjs';
 import { noteSaid } from './public/page/note-words.js';
-import { pushRequest, pushSend } from './push.mjs';
+import { fittedMessage, pushRequest, pushSend } from './push.mjs';
 
 // Each notification sent on to the browsers its person allowed to show it (#1377): written in English (ADR 0070),
 // encrypted to each browser and sent to its push service (push.mjs). A Company the Plan board is off for is sent
@@ -10,24 +10,6 @@ import { pushRequest, pushSend } from './push.mjs';
 // person who no longer reads the board is sent nothing of it. Each push names its person: the service worker shows what
 // it says only while that person is the one signed in to the browser (public/sw.js, #1799).
 /** @typedef {import('./store/frame.mjs').Note} Note */
-/** The largest message one push record holds: a body of 4096 octets (RFC 8291 §4, rs 4096) less its header and tag. */
-const largestMessage=3993;
-/**
- * The message as it is sent, within one push record: the text cut first, then the board's name, then without the
- * subscription and its mark (the worker then forgets nothing), so a long push address or name never makes it too large.
- * @param {Record<string,unknown>&{title:string,body:string}} message
- */
-export function fittedMessage(message) {
- const size=(/** @type {Record<string,unknown>} */ one)=>Buffer.byteLength(JSON.stringify(one));
- const cut=(/** @type {string} */ text,/** @type {number} */ over)=>{ const chars=[...text]; let length=chars.length; while(length>0&&Buffer.byteLength(chars.slice(0,length).join(''))>Buffer.byteLength(text)-over) length--; return chars.slice(0,length).join(''); };
- let fitted={...message};
- for(const field of /** @type {const} */(['body','title'])) {
-  const over=size(fitted)-largestMessage;
-  if(over>0) fitted={...fitted,[field]:cut(fitted[field],over)};
- }
- if(size(fitted)>largestMessage) { const {endpoint:_e,made:_m,mark:_k,...kept}=fitted; fitted=kept; }
- return JSON.stringify(fitted);
-}
 /**
  * @param {{store:Pick<import('./routes/requests.mjs').BoardStore,'noticeAll'|'browsersOf'|'browserGone'|'companyOn'>,install:ReturnType<typeof import('./push.mjs').pushKeys>,
  *  send?:(url:string,message:ReturnType<typeof pushRequest>&{signal:AbortSignal})=>Promise<{status:number}>}} options

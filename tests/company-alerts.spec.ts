@@ -3,12 +3,17 @@ import { randomUUID } from 'node:crypto';
 import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { planBoardKey } from './lane.mjs';
+import { pushService, watchingShown } from './plan-board-push';
 
 // #4438, on the app: the one ChatGPT account the Company's Agents run on is signed out while nobody is on a page. The
 // lane's own worker finds it in the Engine and raises one alert, within the five minutes the ticket sets, and the
 // Administrator finds it in the bell of a Company whose Plan board is off. A Manager, a Contributor and a Viewer have no
 // bell there and get nothing from the route. How an alert ends and comes back is tests/company-alerts.test.mjs's and
 // supabase/tests/company_alerts.sql's, on the same functions, without the worker's minutes.
+// #4439: the Administrator had turned notifications on in a browser and closed gtmworks. The lane's worker sends the alert
+// there, tries again while the push service does not take it, and is done once; the browser's own service worker shows it
+// and opens Settings › Providers.
 const company='10000000-0000-0000-0000-000000000001', other='10000000-0000-0000-0000-000000000002';
 const co=`co-${company.replaceAll('-','')}`;
 const token='codex-token-playwright-company-alerts-0123';
@@ -44,10 +49,63 @@ async function asPerson(browser:Browser,email:string) {
 }
 
 test('an account signed out with nobody on a page is one alert within five minutes, for the Administrator alone',async({page,browser},testInfo)=>{
- test.setTimeout(420000);
+ test.setTimeout(540000);
+ // With no device turned on, the bell of a Company whose Plan board is off says so in the alerts' place and leads to the
+ // switch, the one the Plan board's notifications have.
+ const device=await browser.newContext(); const theirs=await device.newPage();
+ await signIn(theirs,'omar@example.com','/c/rs-learning/home');
+ await device.grantPermissions(['notifications'],{origin:new URL(theirs.url()).origin});
+ await device.addInitScript(pushService);
+ await theirs.reload();
+ await theirs.locator('.bell-btn').click({timeout:15000});
+ const none=theirs.getByRole('dialog',{name:'Notifications'}).locator('.bell-device');
+ await expect(none).toContainText('None of your devices gets alerts while gtmworks is closed.');
+ await testInfo.attach('bell with no device',{body:await theirs.screenshot(),contentType:'image/png'});
+ await none.getByRole('link',{name:'Turn on notifications'}).click();
+ await expect(theirs).toHaveURL(/section=account#account-notifications$/);
+ const toggle=theirs.locator('#account-notifications').getByRole('switch');
+ await expect(toggle).toHaveAttribute('aria-checked','false',{timeout:15000});
+ await toggle.click();
+ await expect(toggle).toHaveAttribute('aria-checked','true');
+ await testInfo.attach('switch with the Plan board off',{body:await theirs.screenshot(),contentType:'image/png'});
+ await theirs.locator('.bell-btn').click();
+ await expect(none).toHaveCount(0);
+ await expect(theirs.getByRole('dialog',{name:'Notifications'})).toBeVisible();
+ await theirs.goto('about:blank');
+
  // What the Engine does when a Routine's Run finds the account refused.
  Object.assign(fake.settings.defaultPool['openai-codex'][0],{last_status:'exhausted',errorCode:401});
  await expect.poll(kept,{timeout:5*60000,intervals:[2000]}).toEqual([{company_id:company,subject:'openai-codex',reason:'signed_out',names:['ChatGPT'],ended_at:null}]);
+
+ // What the worker is given to send, once per browser of the Administrator, written as it writes it and handed to the
+ // browser as its push service would (headless Chromium has none): shown as the bell says it, and pressed, the page.
+ const [toSend]=await laneRowsAsync<import('../lib/company-alert-push.mjs').Alert>('select * from public.company_alerts_to_send()');
+ expect(toSend.browsers).toHaveLength(1);
+ // The product's own module is loaded here: Playwright compiles this file for require, which a static import of it is not.
+ const { alertMessage }=await import('../lib/company-alert-push.mjs'); const { pushInstall }=await import('../lib/push-devices.mjs');
+ const text=alertMessage(toSend,toSend.browsers[0],pushInstall({PLAN_BOARD_KEY:planBoardKey} as unknown as NodeJS.ProcessEnv)!)!;
+ expect(text).not.toMatch(/someone@example\.com|codex-token|401|exhausted/);
+ await theirs.goto('/c/rs-learning/home');
+ const addon='/c/rs-learning/plan/addon';
+ const cdp=await device.newCDPSession(theirs);
+ const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
+ cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
+ await cdp.send('ServiceWorker.enable');
+ const ours=()=>registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`));
+ await expect.poll(()=>!!ours(),{timeout:10000}).toBe(true);
+ const watching=await watchingShown(device,addon);
+ await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(ours()!.scopeURL).origin,registrationId:ours()!.registrationId,data:text});
+ await watching.settled();
+ const shown=await theirs.evaluate(async script=>(await (await navigator.serviceWorker.getRegistration(location.origin+script))!.getNotifications()).map(one=>[one.body,new URL(one.data.url).pathname+new URL(one.data.url).search+new URL(one.data.url).hash]),`${addon}/sw.js`);
+ expect(shown).toEqual([['Signed out: ChatGPT\nNo other account can take over, so Agents have stopped. Sign in again in Settings › Providers.','/c/rs-learning/settings?section=models#md-providers']]);
+ // Its push service cannot be reached here, so the worker goes on trying; with the browser turned off there is nobody left
+ // to send it to, and its next pass is done with the alert, which is not sent again though the fault is still there.
+ const sentAt=()=>laneRowsAsync<{sent:boolean}>('select sent_at is not null as sent from public.company_alerts');
+ expect(await sentAt()).toEqual([{sent:false}]);
+ await laneRunAsync(`delete from public.push_subscriptions where company_id='${company}'`);
+ await expect.poll(sentAt,{timeout:90000,intervals:[2000]}).toEqual([{sent:true}]);
+ expect(await laneRowsAsync('select * from public.company_alerts_to_send()')).toEqual([]);
+ await device.close();
 
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const bell=page.locator('.shell-top').getByRole('button',{name:'Notifications, 1 unread'});
@@ -62,7 +120,7 @@ test('an account signed out with nobody on a page is one alert within five minut
  expect(answered.headers()['cache-control']).toContain('no-store');
  expect(await answered.text()).not.toMatch(/token|someone@example\.com|401|exhausted/);
  // Omar is the other Company's Administrator too, and its answer holds nothing of this one's.
- expect(await (await page.request.get(`/api/company-alerts?company=${other}`)).json()).toEqual({alerts:[]});
+ expect(await (await page.request.get(`/api/company-alerts?company=${other}`)).json()).toMatchObject({alerts:[]});
 
  // Pressed, it opens where the account is put right, and is read; read, it is still in the bell.
  await alert.click();

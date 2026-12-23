@@ -5,38 +5,47 @@ import { useI18n } from '@/lib/i18n-client';
 import { named } from '@/lib/bidi';
 import { ShellIcon } from '@/components/shell-icon';
 import { settingsHref } from '@/lib/settings-sections.mjs';
+import { alertKinds as kinds } from '@/lib/company-alert-words.mjs';
+import { refreshPush } from '@/addons/plan-board/public/page/push-client.js';
 import { noteWhen as when } from './plan-notes';
 
 // The Administrators' part of the bell (#4438, app/shell-bell.tsx): what stopped the Company's Agents and needs one of
 // them, whether or not the Company has the Plan board. The worker makes and ends each alert (lib/company-alerts.mjs), and
 // app/api/company-alerts answers nobody but an Administrator. Reading one takes it off the count and leaves it here until
-// its fault is over. Each kind has the words of its reasons and the place that puts it right.
+// its fault is over. Each kind has the words of its reasons and the place that puts it right (lib/company-alert-words.mjs),
+// which the push to the Administrators' phones says too (#4439); one with no device turned on is told so here.
 export type CompanyAlert={id:string,kind:string,reason:string,names:string[],raised_at:string,read:boolean};
-const kinds:Record<string,{place:(slug:string)=>string,reasons:Record<string,readonly [string,string]>}>={
- ai_account:{place:slug=>`${settingsHref(slug,'models')}#md-providers`,reasons:{
-  quota:['bellAccountQuota','bellAccountQuotaFix'],signed_out:['bellAccountSignedOut','bellAccountSignedOutFix'],key_refused:['bellAccountKeyRefused','bellAccountKeyRefusedFix']}},
-};
 
 /** The open alerts of the Company named, read when asked and marked for this Administrator; null before the first answer,
- * and always null for a reader who is no Administrator (no `company`), for whom nothing is asked. */
-export function useCompanyAlerts(company:string|undefined) {
+ * and always null for a reader who is no Administrator (no `company`), for whom nothing is asked. `device`: whether a
+ * browser of theirs is sent them with gtmworks closed, null while not known. */
+export function useCompanyAlerts(slug:string,company:string|undefined) {
  const [alerts,setAlerts]=useState<CompanyAlert[]|null>(null);
+ const [device,setDevice]=useState<boolean|null>(null);
  const asks=useRef(0);
  const ask=useCallback(async(init?:RequestInit)=>{
   const mine=++asks.current;
   const response=await fetch(init?'/api/company-alerts':`/api/company-alerts?company=${company}`,{cache:'no-store',...init});
   if(!response.ok) throw new Error('alerts');
-  const answered=(await response.json()).alerts as CompanyAlert[];
+  const answered=await response.json() as {alerts:CompanyAlert[],device:boolean|null};
   // An answer asked before a later one never takes its place: a slow read does not undo a mark.
   if(mine!==asks.current) return;
   // An alert this page has no words for (a newer release's, before the page is loaded again) is not drawn or counted.
-  setAlerts(answered.filter(alert=>kinds[alert.kind]?.reasons[alert.reason]));
+  setAlerts(answered.alerts.filter(alert=>kinds[alert.kind]?.reasons[alert.reason]));
+  setDevice(answered.device);
  },[company]);
  // A read that failed leaves what is shown: an alert is taken away only by an answer that lacks it.
- const read=useCallback(()=>{ if(company) void ask().catch(()=>{}); },[ask,company]);
+ // The first read also renews this browser when it has notifications on, as a page of the Plan board does: a Company
+ // without the Plan board opens none.
+ const renewed=useRef(false);
+ const read=useCallback(()=>{
+  if(!company) return;
+  if(!renewed.current) { renewed.current=true; void refreshPush(`/c/${slug}/plan/addon/`); }
+  void ask().catch(()=>{});
+ },[ask,company,slug]);
  /** One alert, or every one (null), marked read or unread. */
  const mark=(alert:string|null,to:boolean)=>ask({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,alert,read:to})});
- return {alerts,read,mark};
+ return {alerts,device,read,mark};
 }
 
 export function BellAlerts({slug,alerts,onMark,onOpen}:{slug:string,alerts:CompanyAlert[],onMark:(alert:CompanyAlert,read:boolean)=>void,onOpen:()=>void}) {
@@ -53,4 +62,10 @@ export function BellAlerts({slug,alerts,onMark,onOpen}:{slug:string,alerts:Compa
    <button type="button" className="bell-icon-btn" aria-label={mark} title={mark} onClick={()=>onMark(alert,!alert.read)}><ShellIcon name={alert.read?'unread':'check'}/></button>
   </li>;
  })}</ul>;
+}
+
+/** Told to an Administrator none of whose browsers is sent the alerts (#4439), with the way to the switch. */
+export function BellNoDevice({slug,onOpen}:{slug:string,onOpen:()=>void}) {
+ const {t}=useI18n();
+ return <p className="bell-device">{t('bellNoDevice')} <Link href={`${settingsHref(slug,'account')}#account-notifications`} onClick={onOpen}>{t('bellNoDeviceOn')}</Link></p>;
 }

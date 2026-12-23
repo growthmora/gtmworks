@@ -38,5 +38,8 @@
   "bellAccountSignedOut": "Signed out: {0}",
   "bellAccountSignedOutFix": "No other account can take over, so Agents have stopped. Sign in again in Settings › Providers.",
   "bellAccountKeyRefused": "Key refused: {0}",
-  "bellAccountKeyRefusedFix": "No other account can take over, so Agents have stopped. Change the key in Settings › Providers."
+  "bellAccountKeyRefusedFix": "No other account can take over, so Agents have stopped. Change the key in Settings › Providers.",
+  "bellNoDevice": "None of your devices gets alerts while gtmworks is closed.",
+  "bellNoDeviceOn": "Turn on notifications",
+  "bellAlertWaiting": "An alert for an Administrator is waiting in gtmworks"
 }

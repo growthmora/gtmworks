@@ -2,7 +2,8 @@ import { Refused } from '../refused.mjs';
 import { bodyOf } from './requests.mjs';
 import { mostUnmarked } from '../store/notifications.mjs';
 
-// The routes of a person's notifications and the browsers they allowed to show them (#1377). Each is the person's own,
+// The routes of a person's notifications (#1377); the browsers they allowed to show them are gtmworks's own (#4439,
+// lib/push-devices.mjs). Each is the person's own,
 // so a Company Viewer reads and marks theirs too (the last element, true); a visitor has none.
 /** @typedef {import('./requests.mjs').Route} Route */
 /** The query of the bell's read: a page before an id, only the unread, one filter. @param {import('node:http').IncomingMessage} request */
@@ -22,7 +23,4 @@ export const notificationsRoutes=[
  ['POST',/^\/api\/notifications\/read$/,async(store,by,_,request)=>[200,await store.markAllNotes(by,await bodyOf(request))],true],
  // The Undo of a mark of all read: the ids it answered, unread again in one write (#3732).
  ['POST',/^\/api\/notifications\/unread$/,async(store,by,_,request)=>[200,await store.unmarkNotes(by,await bodyOf(request,largestUndo))],true],
- // A browser allowed, or no longer.
- ['PUT',/^\/api\/push$/,async(store,by,_,request)=>[200,await store.subscribe(by,await bodyOf(request))],true],
- ['DELETE',/^\/api\/push$/,async(store,by,_,request)=>[200,await store.unsubscribe(by,await bodyOf(request))],true],
 ];

@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 108 |
+| Tables | 109 |
 |---|---|
-| people | 45 |
+| people | 46 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (45)
+## Tables: people (46)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -85,6 +85,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `team_chat_writers` | Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message. |  |
 | `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |  |
 | `company_alerts` | That a Company's Administrators were told of a fault that stopped its Agents: which fault, in which words, when, and when it was over, one open row per fault (#4438). Whether an account works is read from the Engine each time and is not here. |  |
+| `push_subscriptions` | The browsers a person allowed to show their notifications on their computer or phone, by the browser's own push: the Plan board's, and an Administrator's alerts with the Plan board on or off (#4439). They were the Plan board Add-on's own rows before. |  |
 | `company_alert_reads` | Which Administrator read which alert; reading one never ends it (#4438). |  |
 | `conversations` | Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). last_message_at lets the unread mark be drawn without waiting on the Engine (ADR 0030); its Turn is held by gtmworks's server, never on the row (#1511); agent_name and kept_agent_id are how history shows a Conversation's Agent. pinned_at and read_at are its person's own pin and the last time they read it (#1479): unread is the session's last activity newer than read_at. snoozed_until and snoozed_at are its person's own snooze of it (#3909): hidden until snoozed_until, or back early when the session's last activity is newer than snoozed_at, read when the list is drawn. | `good_morning`, `good_morning_day`, `model`, `model_before`, `archived_at`, `archived_by`, `session_archived`, `session_mark_after`, `session_missing_since` |
 | `conversation_writers` | Who wrote each person's message in a Conversation (#3903), joined to the Engine's message by the send key (#2755) or its row number; the message's words are never kept. |  |
@@ -185,7 +186,7 @@ An Add-on's tables are made by its own migrations in its own schema when its con
 | Conversation branches | checks and corrects | Adopts a branch's Engine copy left with no Conversation row, as when its row's write was refused or interrupted, by making the missing row for its parent's person and Agent (#1694). |  |
 | Made Agents | copies from the Engine | Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made, and writes each act of its team tools into the Activity log that the Conversation did not see (#885, #1134). | A written exception of ADR 0036 item 3 (#1100): an Agent needs its row in gtmworks for what is about people (its Look, who talks to it, who asked for it), and the pinned Engine tells nobody when its tool made one; the Activity log of an act the main Agent carried out is about a person, and the Engine's plugin keeps the act until gtmworks writes it. It goes when the Engine reports a made profile and tells gtmworks its acts. |
 | Provider accounts | copies from the Engine | Gives each Company's Engine its subscription accounts in the Owner's order, and copies each move the Engine made from one account to the next into the Activity log once (#621). | The Engine keeps only its last 100 moves and logs none of them for a person; a written exception of ADR 0036, it goes with the edits of item 7 once Hermes takes them. |
-| Company alerts | checks and corrects | Asks each Company's Engine once a minute whether an AI account stopped with no other to take over, raises one alert for its Administrators when it did and ends it when the fault is over (#4438). | The Engine tells no person that an account failed, and nobody need be on a page when it does. |
+| Company alerts | checks and corrects | Asks each Company's Engine once a minute whether an AI account stopped with no other to take over, raises one alert for its Administrators when it did and ends it when the fault is over (#4438). Each new alert is then sent once to the browsers they turned notifications on in (#4439). | The Engine tells no person that an account failed, and nobody need be on a page when it does. |
 | Held changes | serves the Activity log | Logs once a memory or Skill change whose log the app could not write (#370). |  |
 | Plan board files | checks and corrects | Writes to the install's storage the Plan board files a row names that wait to be, a description image's copy or one carried from the Add-on's schema (#1719), then deletes from it the Plan board files no row names: those whose attachment, sticker or description image was deleted or erased, and those sent that no row took within ten minutes (#1375, #1367). |  |
 | Plan board mentions | drives Runs | Starts the Run of each Agent a Member mentioned in a Plan card's comment, through the one way to the Engine, with a grant its three tools carry for that board and that card, and closes it once the Engine says the Run ended, taking the grant back (#1384). |  |

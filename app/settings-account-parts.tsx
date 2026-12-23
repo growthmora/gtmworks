@@ -91,8 +91,8 @@ async function addon<T>(slug:string,method:'GET'|'PUT',path:string,body?:object)
 const deviceKey=()=>{ const one=pushDevice(); return `${one.phone?'p':'d'}${one.installed?'i':'b'}${one.apple?'a':'o'}`; };
 
 type PushStatus='reading'|'on'|'off'|'blocked'|'unavailable';
-/** This browser's notifications for the Plan board's notifications (#4131): on, off, blocked or unavailable here, saved in
- * this browser's own push subscription and the Add-on's push routes, the same ones the Plan board's old bell used. */
+/** This browser's notifications (#4131, #4439): on, off, blocked or unavailable here, saved in this browser's own push
+ * subscription and gtmworks's push route (lib/push-devices.mjs), the same ones the Plan board's old bell used. */
 function BrowserPush({slug}:{slug:string}) {
  const {t}=useI18n(); const id=useId();
  const root=`/c/${slug}/plan/addon/`;
@@ -128,6 +128,19 @@ function BrowserPush({slug}:{slug:string}) {
   <button type="button" role="switch" className="switch" aria-checked={state==='on'} aria-labelledby={`${id}-push`} aria-describedby={`${id}-push-d`} disabled={cannot} {...whileSaving(pending)} onClick={flip}/>
   {error&&<span className="set-err" role="alert">{error}</span>}
  </div>;
+}
+
+// The one switch of this browser's notifications: the Plan board's, where this Company has it on, and, for an Administrator,
+// the alerts that the Agents stopped (#4439), so it is drawn for them with the Plan board off too.
+export function DeviceNotifications({slug,alerts}:{slug:string,alerts:boolean}) {
+ const {t}=useI18n(); const id=useId();
+ return <section className="dp-sec" id="account-notifications" tabIndex={-1} aria-labelledby={`${id}-h`}>
+  <h4 className="dp-label" id={`${id}-h`}>{t('accountNotifications')}</h4>
+  <div className="panel-card">
+   <BrowserPush slug={slug}/>
+   {alerts&&<div className="panel-row"><span className="panel-row__text"><span className="panel-row__d">{t('accountNotificationsAlerts')}</span></span></div>}
+  </div>
+ </section>;
 }
 
 // The person's own Plan board choices, read and written through the Add-on's routes behind the gate (#3418): email
@@ -186,7 +199,6 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
        {emailEvents.map(event=><label key={event} className="pb-event"><input type="checkbox" checked={email.events.includes(event)} {...whileSaving(pending)} onChange={changed=>changeEmail({events:changed.target.checked?[...email.events,event]:email.events.filter(kept=>kept!==event)})}/>{t(eventWords[event])}</label>)}
       </fieldset></>
       :<div className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountEmailFrequency')}</span><span className="panel-row__d">{t('accountEmailNotSending')}</span></span></div>}
-     <BrowserPush slug={slug}/>
     </div>
     <div className="panel-card">
      {toggle('colourBlind','accountColourBlind')}
