@@ -98,11 +98,16 @@ export const madeOf = answer => answer?.[cutMark]?.made ?? null;
  * as the person goes to another page of gtmworks's is still saved, where one asked by this page ends with it.
  */
 export const frame = (() => { try { const at = window.parent; return at && at !== window && at.location.origin === location.origin ? at : null; } catch { return null; } })();
-/** A call of the API as `fetch` takes it: its address and what is sent. */
+/**
+ * A call of the API as `fetch` takes it: its address and what is sent. It says an open page asks, so the gate tells it a
+ * session that ended or could not be checked as that, not as the missing page (lib/plan-board-gate.mjs `openPage`). The
+ * board's own read says nothing: it is the one the page's head asks for beside its scripts, and must match it (#4313).
+ */
 export function requestOf(method, path, body, own, headers) {
   const file = body instanceof Blob;
+  const asks = method === 'GET' && /^boards\/[^/?]+$/.test(path) ? {} : { 'X-Plan-Board-Open': '1' };
   return [new URL(`api/${path}`, document.baseURI).href, {
-    method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}), ...(own ? { 'X-Plan-Board-Page': pageId } : {}), ...headers },
+    method, headers: method === 'GET' ? asks : { ...asks, ...(body ? { 'Content-Type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}), ...(own ? { 'X-Plan-Board-Page': pageId } : {}), ...headers },
     body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
   }];
 }
@@ -257,7 +262,9 @@ const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descr
   promptMissing: 'promptMissing', planMissing: 'planMissing', tooManyLists: 'tooManyLists', tooManyCards: 'tooManyCards',
   // Voting's settings and Report abuse (#2449, #2450).
   voteRefused: 'voteRefused', reportReasonInvalid: 'reportReasonInvalid',
-  nothingToUndo: 'nothingToUndo', nothingToRedo: 'nothingToRedo', nothingToRepeat: 'nothingToRepeat' };
+  nothingToUndo: 'nothingToUndo', nothingToRedo: 'nothingToRedo', nothingToRepeat: 'nothingToRepeat',
+  // The session ended while the page was open: nothing of it goes, and it is saved once they sign in again.
+  signedOut: 'signedOutHere' };
 /**
  * What a person who may not change the board does next, from one place (#3702, design-reference-layout GW.editRefusal,
  * CRITIQUE Fix 7 and 10): a closed board is reopened by an Admin; a Company Viewer reads; a Member of the Company whom
