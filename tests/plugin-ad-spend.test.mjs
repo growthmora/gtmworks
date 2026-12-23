@@ -276,7 +276,7 @@ class Adapter:
     def _check_auth(self, request): return None if request.key else [401, None]
 class Kept:
     APP = 'meta-ads'
-    def __init__(self, *args, seconds): self.seconds = seconds
+    def __init__(self, *args, now, seconds): self.seconds = seconds
 def answered(body, act, company_of):
     ran.append([act, threading.current_thread().name.rsplit('_', 1)[0]])
     if body == 'bad': raise ValueError('days')

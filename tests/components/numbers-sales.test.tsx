@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { AppNumbers } from '@/app/c/[slug]/numbers/tiles';
+import { browserZone } from '@/lib/time-zone.mjs';
 import { isFigure, numbersTiles } from '@/lib/numbers-tiles.mjs';
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
 import type { SalesRead } from '@/lib/engine/sales.mjs';
@@ -168,7 +169,7 @@ for (const width of [390, 1440]) test(`an Administrator sets the rule, reads why
  await expect.element(dialog.getByText('Saved. In the last 30 days this counts:')).toBeVisible();
  expect([...document.querySelectorAll('.rule-count dd')].map(node => node.textContent)).toEqual(['57', 'Could not be read']);
  await expect.element(dialog.getByRole('button', { name: 'Done' })).toHaveFocus();
- expect(asked.filter(([, body]) => body).at(-1)).toEqual(['/api/numbers/sales', { company: 'c1', sales: own.sales, leads: null, was: { sales: null, leads: null } }]);
+ expect(asked.filter(([, body]) => body).at(-1)).toEqual(['/api/numbers/sales', { company: 'c1', sales: own.sales, leads: null, was: { sales: null, leads: null }, tz: browserZone() }]);
  // The figures are read again by the new rule, behind the dialog.
  await expect.poll(() => tile('sales').querySelector('.kpi__final')?.textContent).toBe('12');
  await dialog.getByRole('button', { name: 'Done' }).click();

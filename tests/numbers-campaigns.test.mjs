@@ -8,6 +8,7 @@ import { engineServing, withNoEngine } from './engine-records.mjs';
 import * as campaigns from '../lib/numbers-campaigns.mjs';
 import * as permissions from '../lib/route-permissions.mjs';
 import { isUuid } from '../lib/uuid.mjs';
+import { knownZone } from '../lib/time-zone.mjs';
 import { parsePeriod } from '../lib/numbers.mjs';
 
 // #4200: the routes Numbers asks for its campaigns and for one campaign's ads, asked directly, with the real permission table,
@@ -33,7 +34,7 @@ function load(file,role) {
  const db={auth:{getUser:async()=>({data:{user:role?{id:people[role]}:null}})},
   rpc:async(fn,{c}={})=>fn==='company_engine_target'?{data:[{profile:profiles[c][0],profiles:profiles[c]}],error:null}:{data:null,error:{message:fn}},
   from:()=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:{role},error:null})}; return chain; }};
- const imports={'next/server':server,'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/numbers-campaigns.mjs':campaigns,'@/lib/numbers.mjs':{parsePeriod},'@/lib/uuid.mjs':{isUuid}};
+ const imports={'next/server':server,'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/numbers-campaigns.mjs':campaigns,'@/lib/numbers.mjs':{parsePeriod},'@/lib/uuid.mjs':{isUuid},'@/lib/time-zone.mjs':{knownZone}};
  const {outputText}=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}});
  const exports={}; runInNewContext(outputText,{exports,require:asked=>imports[asked]}); return exports;
 }
@@ -97,4 +98,10 @@ test('a malformed ask is refused before the Engine',async()=>{
  const before=asked(one).length;
  assert.deepEqual([(await table('owner','nope'))[0],(await ads('owner','nope'))[0],(await ads('owner',one,''))[0],(await ads('owner',one,`&campaign=${'x'.repeat(1001)}`))[0]],[400,400,400,400]);
  assert.equal(asked(one).length,before);
+});
+
+test('both Apps\' campaigns and a campaign\'s ads are asked with the reader\'s time zone (#4341)',async()=>{
+ const before=asked(one).length;
+ await table('owner',one,'&tz=Africa%2FCairo'); await ads('owner',one,`${named}&tz=Africa%2FCairo`);
+ assert.deepEqual(asked(one).slice(before).map(one=>one.body.zone),['Africa/Cairo','Africa/Cairo','Africa/Cairo']);
 });

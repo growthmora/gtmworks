@@ -6,6 +6,7 @@ import { wakeAgentReplies } from '../lib/agent-replies.mjs';
 import { switchGoodMornings } from '../lib/good-morning-switch.mjs';
 import { selfHosted as isSelfHosted, enginePass } from '../lib/company-engine.mjs';
 import { keepCompanyProfiles, releaseKeyWaits, keepLeadSouls } from '../lib/company-profiles.mjs';
+import { giveFirstZones } from '../lib/first-zone.mjs';
 import { cleanUpProfiles } from '../lib/profile-cleanup.mjs';
 import { finishProfileShares } from '../lib/profile-shares.mjs';
 import { keepMadeAgents } from '../lib/made-agents.mjs';
@@ -90,8 +91,9 @@ await Promise.all([
  // profile's reply to its message lands in its team chat, so this check starts that one Run.
  loop('Agent replies',()=>wakeAgentReplies(db,{seen:replies}),5000),
  // A new Company's Engine may not answer yet when the Company is made: its shared space and its first profile are made
- // once it does, and nothing else is done here (#1057).
- selfHosted&&loop('Hermes',()=>keepCompanyProfiles(db),2000),
+ // once it does, and that profile is given the time zone of the browser that made the Company (#4341); nothing else is
+ // done here (#1057).
+ selfHosted&&loop('Hermes',async()=>{ await keepCompanyProfiles(db); await giveFirstZones(db); },2000),
  // The exception for Provider keys (probe #936): an Agent waiting for the Company's keys starts once its profile has them.
  // No Agent is moved between profiles (#1058).
  selfHosted&&loop('Agent key waits',()=>releaseKeyWaits(db,{waiting:keyWaits}),2000),

@@ -72,6 +72,7 @@ revenue of #4199 (`gtmworks-plugin/sales.py`), whose routes stand on the same li
 | --- | --- |
 | `POST /gtmworks/sales` | 253 sales, `2525.0` EGP and `22.5` USD, and 130 leads, for both periods |
 | asked again | the same reading, and the App is not called |
+| with a reader's `zone`, `alpha` having no time zone set (#4341) | the days are that zone's; with one set on `alpha`, `alpha`'s |
 | `POST /gtmworks/sales/charts` (#4201) | the same sales and leads by day and by channel, `null` naming what has none |
 | `POST /gtmworks/sales/campaigns` (#4200) | the same sales and leads by campaign, those with none in a row whose campaign is null |
 | `POST /gtmworks/sales/rule` with a filter Odoo refuses | `{"state": "refused", "part": "sales", "why": "odoo", "said": "Invalid field 'sale.order.wrong' in request"}`, and the rule in use stays |

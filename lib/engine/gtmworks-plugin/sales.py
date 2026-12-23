@@ -24,7 +24,8 @@ reach a related record by a dotted name. When the date is on a record an order m
 - a condition that mixes that record with the order in one ``|`` is refused, as its date could not be held to it;
 - the order counts once, on the first such date, so an order paid in two parts is one sale.
 
-Days are the main profile's own, cut at its midnight; Odoo keeps its times in UTC. The rule is kept in the main profile's
+Days are the main profile's own, cut at its midnight, or at its reader's while it has no time zone set (app_read.py ``now``);
+Odoo keeps its times in UTC. The rule is kept in the main profile's
 plugin data, with the profile whose sign-in counted by it: two Agents' Odoo users may be shown different records, so every
 figure is read through that one sign-in while it holds the App, and never through another when it fails.
 """
@@ -387,8 +388,10 @@ def leads_of(rule: dict | None, span: dict, zone) -> list:
             ["create_date", "<", edge(span["until"], "datetime", zone, 1)]]
 
 
-def _key(profile: str, read, domain: list) -> str:
-    return hashlib.sha256(json.dumps([profile, read.__name__, domain]).encode()).hexdigest()
+def _key(profile: str, read, domain: list, zone=None) -> str:
+    """What a reading is kept by. `zone` is the one its days were cut in: two may start and end a period at one moment and
+    cut the days between them apart."""
+    return hashlib.sha256(json.dumps([profile, read.__name__, domain, zone and str(zone)]).encode()).hexdigest()
 
 
 class Company(app_read.Company):
@@ -457,7 +460,7 @@ class Company(app_read.Company):
             except Unread:
                 return None
         total, parts = self._parts(
-            _key(profile, counts_by, [model, *domain]), "count", lambda asked, fresh: count(profile, rule, span, zone, asked, fresh),
+            _key(profile, counts_by, [model, *domain], zone), "count", lambda asked, fresh: count(profile, rule, span, zone, asked, fresh),
             {"days": daily, "channels": lambda *_: self._through(profile, lambda call: counts_by(call, model, domain, CHANNEL))})
         return {"at": total["at"], "series": [{"unit": None, "total": total["count"], "days": by_day(*parts["days"], span), "channels": by_channel(*parts["channels"])}]}
 
@@ -467,24 +470,24 @@ class Company(app_read.Company):
 
         def read(rule, here, part) -> dict:
             span = periods(here.date(), days)["current"]
-            return {**span, "sales": part(self._grouped, sales_campaigns, sales_total, orders_of(rule["sales"], span, here.tzinfo), asked),
-                    "leads": part(self._grouped, leads_campaigns, leads_total, leads_of(rule["leads"], span, here.tzinfo), asked),
+            return {**span, "sales": part(self._grouped, sales_campaigns, sales_total, orders_of(rule["sales"], span, here.tzinfo), here.tzinfo, asked),
+                    "leads": part(self._grouped, leads_campaigns, leads_total, leads_of(rule["leads"], span, here.tzinfo), here.tzinfo, asked),
                     "known": part(self._names, asked)}
         return self._read(read, " campaigns")
 
     def _sales(self, profile: str, rule: dict | None, span: dict, zone, asked: float, fresh: bool) -> dict:
-        return self._total(profile, sales_total, orders_of(rule, span, zone), asked, fresh)
+        return self._total(profile, sales_total, orders_of(rule, span, zone), zone, asked, fresh)
 
     def _leads(self, profile: str, rule: dict | None, span: dict, zone, asked: float, fresh: bool) -> dict:
-        return self._total(profile, leads_total, leads_of(rule, span, zone), asked, fresh)
+        return self._total(profile, leads_total, leads_of(rule, span, zone), zone, asked, fresh)
 
-    def _total(self, profile: str, read, domain: list, asked: float, fresh: bool) -> dict:
-        key = _key(profile, read, domain)
+    def _total(self, profile: str, read, domain: list, zone, asked: float, fresh: bool) -> dict:
+        key = _key(profile, read, domain, zone)
         return self._kept(key, asked, fresh) or self._keep(key, self._through(profile, lambda call: read(call, domain)))
 
-    def _grouped(self, profile: str, read, total, domain: list, asked: float) -> dict:
+    def _grouped(self, profile: str, read, total, domain: list, zone, asked: float) -> dict:
         """The rows of `read`, given again only while no newer `total` of the same filter is kept, and kept as that total."""
-        key, whole_key = _key(profile, read, domain), _key(profile, total, domain)
+        key, whole_key = _key(profile, read, domain, zone), _key(profile, total, domain, zone)
         whole, kept = self._kept(whole_key, asked, False), self._kept(key, asked, False)
         if kept and not (whole and whole["at"] > kept["at"]):
             return kept

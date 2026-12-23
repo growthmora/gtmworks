@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { setupCodeFromHash } from '@/lib/setup-link.mjs';
+import { browserZone } from '@/lib/time-zone.mjs';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
 import { BackToSignIn } from '@/app/sign-in/form';
@@ -41,6 +42,8 @@ export default function FirstRunForm({invalid,owner=false}:{invalid?:Invalid,own
  if(!code || checked?.state!=='open') return <div className="mt-6 space-y-4"><p role="alert">{t(owner?'firstOwnerNeedsLink':'setupNeedsLink')}</p>{owner&&<BackToSignIn/>}</div>;
  return <form action={endpoint} method="post" onSubmit={()=>setPending(true)} className="mt-6 space-y-4">
   <input type="hidden" name="code" value={code}/>
+  {/* The new Company's days are this browser's (#4341); the form is drawn in the browser alone. */}
+  <input type="hidden" name="timezone" value={browserZone()??''}/>
   <label className="block text-xs text-muted-foreground">{t('yourName')}<Input className="field max-md:min-h-11" dir="auto" name="name" autoComplete="name" required maxLength={120}/></label>
   <label className="block text-xs text-muted-foreground">{t('email')}<Input className="field max-md:min-h-11" dir="ltr" name="email" type="email" autoComplete="email" required maxLength={254}/></label>
   {/* The length rule is checked on the server, so its message is the page's own rather than the browser's. */}

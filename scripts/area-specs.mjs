@@ -278,6 +278,7 @@ export const NO_BROWSER_SPECS = [
   'lib/thinking-fold.ts',
   'lib/thinking-label.mjs',
   'lib/thinking-sound.ts',
+  'lib/time-zone.mjs',
   'lib/tool-key-groups.mjs',
   'lib/turn-cards.mjs',
   'lib/turn-filing.ts',
