@@ -237,8 +237,8 @@ for(const mode of ['alone','team'] as const) test(`first run asks only alone or 
  expect(workspace(baseURL!)).toEqual([{work_mode:mode,agents:'Lead:true',conversations:1}]);
  await expect(page.getByRole('dialog')).toHaveCount(0);
  // One Agent in the list, one chat in the recents, and Lead's first line, which invites asking for an Agent.
- await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveCount(1);
- await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveAccessibleName(/^Team chat with Lead · /);
+ await expect(page.locator('.agent-grid .agent-tile')).toHaveCount(1);
+ await expect(page.locator('.agent-grid .agent-tile')).toHaveAccessibleName(/^Team chat with Lead · /);
  await expect(page.locator('#sb-recent .thread-item')).toHaveCount(1);
  await expect(page.locator('#sb-recent .thread-item')).toHaveAttribute('aria-current','true');
  await expect(page.locator('[data-lead-line]')).toHaveText(leadLine);

@@ -31,6 +31,7 @@ promise: A command picked from "/" or the quick help asks for what can follow it
 promise: (#1918)
 promise: A Conversation whose session read its input from the cache shows the Engine's full total and its hover names the cached part (#2143).
 promise: (#2737) A sign-in line for an App taken from the Agent since the reply offers no sign-in and says a new connection would be the person's own, in both languages.
+promise: (#4487) A sign-in line for an App another Agent has on connects with no vendor window; one only the waiting Agent has on opens it at the press.
 runtime: 0.5 s
 also guarded by: conversations.spec.ts (a reply arriving in the Owner's journey)
 also guarded by; conversation-engine-files.spec.ts (images on the Engine)

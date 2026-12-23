@@ -236,9 +236,9 @@ test(`the keys, the web search and the video backend of Settings › Tools are o
 
 // #3274 (measured in #3268, reversing #3227's second call): the profiles' own sign-ins were asked in a second call once the
 // root lacked a provider, so a Company with Claude alone on the root waited a whole round trip more on every cold visit of
-// Settings › Providers. The root's three routes and every profile's own are one call, wherever the sign-ins are held; the
+// Settings › Providers. The root's four routes and every profile's own are one call, wherever the sign-ins are held; the
 // profiles' answers are used only when the root lacks a provider, and both reads read what the calls one by one do.
-test(`the sign-ins of a Company of ${AGENTS} Agents are one call holding the root's three routes and every profile's own, wherever the sign-ins are held`,async()=>{
+test(`the sign-ins of a Company of ${AGENTS} Agents are one call holding the root's four routes and every profile's own, wherever the sign-ins are held`,async()=>{
  const fake=await engineServing(company);
  try {
   seed(fake);
@@ -250,8 +250,8 @@ test(`the sign-ins of a Company of ${AGENTS} Agents are one call holding the roo
   clear();
   assert.deepEqual(await inReadScope(read),onRoot,'the same answer');
   assert.deepEqual(engineCalls(fake),[],'no call to the Engine but the batch');
-  const signInRoutes=['/api/providers/oauth','/api/credentials/pool','/api/credentials/pool?profile=default',...[main,...people.map(row=>row.profile)].map(profile=>`/api/providers/oauth?profile=${profile}`)];
-  assert.deepEqual(fake.settings.batches,[signInRoutes],'the root\'s three routes and every profile\'s own, in one call');
+  const signInRoutes=['/api/providers/oauth','/api/credentials/pool','/api/credentials/pool?profile=default','/api/plugins/gtmworks/account-states?profile=default',...[main,...people.map(row=>row.profile)].map(profile=>`/api/providers/oauth?profile=${profile}`)];
+  assert.deepEqual(fake.settings.batches,[signInRoutes],'the root\'s four routes and every profile\'s own, in one call');
   // ChatGPT left by an older version on two Agents' own profiles, which the root does not hold.
   delete fake.settings.defaultCredentials['openai-codex'];
   for(const row of people.slice(0,2)) fake.settings.profiles.get(row.profile).credentials['openai-codex']='agent-codex-token';
@@ -352,13 +352,13 @@ test(`the Models screen's first read for ${AGENTS} Agents asks one settings desc
   const count=Object.fromEntries([...new Set(asked.map(kind))].map(route=>[route,asked.filter(path=>kind(path)===route).length]));
   assert.deepEqual(count,{
    '/api/profiles':1,'/api/config/defaults':1,'/api/config':1+AGENTS+AGENTS,'/api/config/schema':1,
-   '/api/tools/toolsets/image_gen/config':AGENTS,'/api/model/options':1,'/api/env/reveal':2,
+   '/api/tools/toolsets/image_gen/config':AGENTS,'/api/model/options':1,'/api/env/reveal':2,'/api/plugins/gtmworks/account-states':1,
    '/api/providers/oauth':1+AGENTS,'/api/credentials/pool':2,'/api/env':1,
    '/api/plugins/gtmworks/subscription-accounts':1,
   },'one description, the shared space\'s list, each profile\'s config, saved settings and image backend, and the sign-ins of the root and each profile (#3274)');
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/model/options'),[`/api/model/options?profile=${space}`]);
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/config/schema'),[`/api/config/schema?profile=${main}`]);
-  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+AGENTS+2+1+1,`${asked.length} routes`);
+  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+1+AGENTS+2+1+1,`${asked.length} routes`);
   // One Agent's picker: its own list beside the space's, in its one call.
   fake.settings.batches.length=0;
   await inReadScope(()=>readCompanyModels(db,{company,agent:people[0].agent,owner:true}));

@@ -2,6 +2,7 @@ import { api, el, failedWith, notice, say, t, visitor } from './shared.js';
 import { afterBoardRead, boardId } from './board.js';
 import { redraw as redrawCard } from './card.js';
 import { draw } from './lists.js';
+import { hold } from './settled.js';
 import { held } from './state.js';
 
 /** When the person's own AI acts start on a board's page (#1385, #1829): after the board's templates, read once and while one works. */
@@ -24,8 +25,11 @@ const actsAllowed = Boolean(role) && !['guest', 'viewer', 'visitor'].includes(ro
 export const actsOffered = actsAllowed && document.getElementById('board')?.dataset.aiActs !== 'false' && document.body.dataset.companyAi !== 'off';
 /** The person's own acts on this board that they have not decided yet, and whether they are an Administrator. */
 // `read` is what is drawn, as its acts and whether the person is an Administrator: a read that holds the same draws nothing
-// again (#3492), so the board's first read of no acts, which comes once the board is drawn, never redraws an open card.
-const mine = { acts: [], administrator: false, read: JSON.stringify([[], false]), timer: 0, reading: false, changed: 0 };
+// again (#3492), so the board's first read of no acts, which comes once the board is drawn, never redraws an open card. The
+// page knows an Administrator from its start, as the read says it (store/acts.mjs), so theirs of no acts is the same (#4483).
+const administrator = role === 'owner';
+// `known` is whether a read of the acts that was not dropped as stale has been back yet.
+const mine = { acts: [], administrator, read: JSON.stringify([[], administrator]), timer: 0, reading: false, changed: 0, known: false };
 /** How often the person's acts are read while one is still working. */
 const poll = 2000;
 const working = act => act.state === 'waiting' || act.state === 'working';
@@ -45,11 +49,15 @@ export async function readActs() {
   // A read that began before the person asked or decided an act may not hold that change: it is dropped, and read again.
   const since = mine.changed;
   let stale = false, failed = false;
+  // The board's read says the person has acts: the first read of them draws the board again, so it is not settled until
+  // then (#2890, #4483). With none it is settled as it is, however long this read takes (#3081).
+  const done = !mine.known && held.board?.you?.acts ? hold('board') : null;
   try {
     const read = await api('GET', `boards/${boardId}/acts`);
     const said = JSON.stringify([read.acts, read.administrator]);
     if (since !== mine.changed) stale = true;
-    else if (said !== mine.read) {
+    else mine.known = true;
+    if (!stale && said !== mine.read) {
       mine.read = said;
       mine.acts = read.acts;
       mine.administrator = read.administrator;
@@ -63,6 +71,7 @@ export async function readActs() {
     mine.reading = false;
     if (stale) readActs();
     else if (failed || mine.acts.some(working)) mine.timer = setTimeout(readActs, poll);
+    done?.();
   }
 }
 function redraw() {

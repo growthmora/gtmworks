@@ -1,0 +1,8 @@
+{
+ "issue": 4474,
+ "date": "2026-12-23",
+ "en": {
+  "title": "An opened Step no longer squeezes its name",
+  "body": "On a computer, what a Step opens to in a Conversation now sits beneath the Step's name, which keeps its place and its line, instead of beside it."
+ }
+}

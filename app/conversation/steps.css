@@ -53,8 +53,10 @@
 /* How long the call running now has run (#1549): only its number changes, it never breathes. */
 .gw .step__state--run > .step__time { animation: none; font-variant-numeric: tabular-nums; }
 .gw .step__time::before { content: "·"; margin-inline-end: 3px; }
+/* The panel is on a line of its own: a flex line breaks by an item's width after its maximum, so what the row has past the
+   560px reading width is the panel's margin, or a wide row keeps the panel beside the name and squeezes it (#4474). */
 .gw .sdet {
-  display: grid; flex: 1 0 100%; gap: 12px; min-width: 0; max-width: 560px; margin: 4px 0 8px; padding: 12px;
+  display: grid; flex: 1 0 100%; gap: 12px; min-width: 0; max-width: 560px; margin: 4px 0 8px; margin-inline-end: max(0px, calc(100% - 560px)); padding: 12px;
   border-radius: var(--gw-r-md); background: var(--gw-bg-pane); box-shadow: var(--gw-block-ring); animation: gw-rise var(--gw-dur) var(--gw-ease-out);
 }
 .gw .sdet__sum { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); overflow-wrap: anywhere; }
