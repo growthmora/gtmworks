@@ -263,3 +263,31 @@ test('a page open after another account signed in on the browser says so, with R
  await expect.element(screen.getByText('Another account is signed in on this browser, so this page no longer works.')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
 });
+
+test('a page open after its person was removed from the Company says so, with Reload', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ vi.stubGlobal('fetch', async () => new Response('{"error":"sidebarRefused"}', { status: 404 }));
+ const screen = await render(<>
+  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><p>Page</p></SidebarLive><ToastHost/>
+ </>);
+ await vi.advanceTimersByTimeAsync(10000);
+ await expect.element(screen.getByText('You are no longer a member of this company, so this page no longer works.')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
+});
+
+test('a page drawn for another Role than the reader has now is drawn again once, and one drawn for theirs is not', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ let role = 'manager'; let polls = 0;
+ vi.stubGlobal('fetch', async () => { polls++; return Response.json({ agents: { reach: 'idle' }, role }); });
+ const drawn = (as: string) => <SidebarLive person="p-1" company="co-1" agents={['reach']} role={as} states={{ reach: 'idle' }}><p>Page</p></SidebarLive>;
+ const screen = await render(drawn('manager'));
+ const next = async () => { const before = polls; await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(polls).toBe(before + 1)); };
+ await next(); await next();
+ expect(refresh).not.toHaveBeenCalled();
+ role = 'viewer';
+ await next(); await next();
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+ await screen.rerender(drawn('viewer'));
+ await next(); await next();
+ expect(refresh).toHaveBeenCalledTimes(1);
+});
