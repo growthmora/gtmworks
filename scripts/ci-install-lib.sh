@@ -199,7 +199,7 @@ lifecycle() { engine_node "$(first_engine_key)" - "$1" < scripts/check-install.m
 # origin $1, as its first run's Owner in Proxy Company; the arguments after it go to `docker run` (the HTTPS proxy's host
 # and CA, a session kept from before an update, CHECK_STEP). Nothing it prints holds a token, a code or a client id.
 outside_assistant_check() {
-  docker run --rm -i --network host --env-file <(grep -E '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.install) "${@:2}" \
+  docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) "${@:2}" \
     -e APP_ORIGIN="$1" -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password -e COMPANY='Proxy Company' \
     "$node_image" node --input-type=module - < "$root/scripts/check-install-outside-assistant.mjs"
 }

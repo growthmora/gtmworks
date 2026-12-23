@@ -142,13 +142,13 @@ engine_key=$(first_engine_key)
 # The Engine's key is in the Engine's own file, owner-only, and never in the install's environment file (#385).
 [[ $engine_key =~ ^[a-f0-9]{64}$ && $(stat -c %a .engines/first/.env) == 600 ]] || fail 'the Engine key is in .engines/first/.env'
 if grep -q '^HERMES_API_KEY=' .env.install; then fail '.env.install holds no Engine key'; fi
-# The app and the worker hold only the values they read (#446): neither the database password, pgsodium's root key nor
-# the JWT secret is in their environment, by name or by value, while they still answer.
+# The app and the worker hold only the values they read (#446): neither the database password, pgsodium's root key, the
+# JWT secret nor Auth's signing keys (#4456) is in their environment, by name or by value, while they still answer.
 for service in web worker; do
   environment=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(compose ps -q "$service")") || fail "inspect the $service container"
-  for name in POSTGRES_PASSWORD PGSODIUM_ROOT_KEY SUPABASE_JWT_SECRET; do
+  for name in POSTGRES_PASSWORD PGSODIUM_ROOT_KEY SUPABASE_JWT_SECRET SUPABASE_JWT_SIGNING_KEYS SUPABASE_JWT_VERIFY_KEYS; do
     value=$(sed -n "s/^$name=//p" .env.install)
-    [[ $value =~ ^[a-f0-9]{64}$ ]] || fail ".env.install holds $name"
+    [[ $value =~ ^([a-f0-9]{64}|[[{].+[]}])$ ]] || fail ".env.install holds $name"
     if grep -q "^$name=" <<< "$environment" || grep -qF "$value" <<< "$environment"; then fail "the $service container holds no $name"; fi
   done
   grep -q '^SUPABASE_SERVICE_ROLE_KEY=' <<< "$environment" || fail "the $service container holds the service-role key it reads"
@@ -838,7 +838,7 @@ for folder in .engines/*/; do
   name=$(engine_value "$folder" NAME)
   [[ -n $(docker ps -q --filter "name=^${name}$") ]] || fail "the Engine container $name"
   engines_scanned=$((engines_scanned+1))
-  { grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install | docker exec -i -u hermes "$name" /opt/hermes/.venv/bin/python -c "$(cat scripts/check-hermes-keys.py)"; } || fail "the Engine $name holds none of gtmworks's keys and passwords"
+  { grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_JWT_SIGNING_KEYS|SUPABASE_JWT_VERIFY_KEYS|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install | docker exec -i -u hermes "$name" /opt/hermes/.venv/bin/python -c "$(cat scripts/check-hermes-keys.py)"; } || fail "the Engine $name holds none of gtmworks's keys and passwords"
   # The sandbox runs the Agents' code, so it is scanned too, with its own Engine's keys added (#393, #394): its API key,
   # a line of the private key it dials the sandbox with (the line that holds its secret half, past the header every
   # OpenSSH key shares), and the model credential the Engine was given. Its exit is scanned the same way: nothing the
@@ -846,7 +846,7 @@ for folder in .engines/*/; do
   engine_ssh_line=$(docker exec -u 0 "$name" sed -n 5p /opt/data/ssh/id_ed25519) || fail "read the private key of $name"
   [[ ${#engine_ssh_line} -ge 40 ]] || fail "a line of the private key of $name"
   for scanned in "$(sandbox_of "$name")" "$(exit_of "$name")"; do
-    { { grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install
+    { { grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_JWT_SIGNING_KEYS|SUPABASE_JWT_VERIFY_KEYS|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install
         printf 'ENGINE_KEY=%s\nENGINE_SSH_KEY=%s\nMODEL_KEY=fake-model-key\n' "$(engine_value "$folder" KEY)" "$engine_ssh_line"; } \
       | docker exec -i -u pn "$scanned" python3 -c "$(cat scripts/check-hermes-keys.py)"; } \
       || fail "$scanned holds none of gtmworks's keys, not its Engine's key, not its Engine's private key and no model credential"
@@ -2425,7 +2425,8 @@ fi
 ENGINE_KEY="$key" compose exec -T -e ENGINE_KEY web node --input-type=module - "$marker" < "$root/scripts/check-install-update.mjs" \
   || fail "the Agent remembers what it was told on $stable and the Company's sign-in still serves"
 # #3065: the update gives Auth the install's own issuer, so an Outside assistant finds sign-in from /mcp alone and reaches
-# consent, and the Owner's session made on $stable still reads and renews.
+# consent. #4456: it gives Auth a signing key of its own, so one that asks for openid connects too, while the anon and
+# service_role keys and the Owner's session made on $stable still pass at Auth, the database's API and Storage.
 outside_assistant_check http://localhost:3000 --env-file earlier-session.env \
   || { rm -f earlier-session.env; fail "an Outside assistant connects to the install updated from $stable, and the session made before the update still serves"; }
 rm -f earlier-session.env
@@ -4152,7 +4153,7 @@ per_with=$(( (disk_with-disk_before)/10 )) || fail 'the disk one profile with Sk
 per_without=$(( (disk_without-disk_with)/10 )) || fail 'the disk one profile without Skills takes'
 echo "capacity: engine memory $memory_before before and $memory_after after 20 agent profiles; $per_with KiB per profile with the bundled Skills, $per_without KiB without"
 # The twenty profiles are scanned as the Agents area scans its own: the Engine holds none of gtmworks's keys (#2, #408).
-{ grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install | docker exec -i -u hermes "$engine_id" /opt/hermes/.venv/bin/python -c "$(cat scripts/check-hermes-keys.py)"; } || fail "the Engine holds none of gtmworks's keys and passwords after the capacity profiles"
+{ grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_JWT_SIGNING_KEYS|SUPABASE_JWT_VERIFY_KEYS|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install | docker exec -i -u hermes "$engine_id" /opt/hermes/.venv/bin/python -c "$(cat scripts/check-hermes-keys.py)"; } || fail "the Engine holds none of gtmworks's keys and passwords after the capacity profiles"
 }
 
 # pair-handoff (#3502, spec #3498): the isolated pair handoff proof, a feasibility proof that enables no updater path. It
