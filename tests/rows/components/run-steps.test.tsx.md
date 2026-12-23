@@ -5,10 +5,9 @@ promise; the danger colour keeps WCAG AA on the chat in light and dark (#1640)
 promise; a call with no reported end has no state; a reply with no steps shows no button; the length reads in seconds below a minute and in minutes and seconds after; the steps rise and their checks draw only for 700 ms after opening.
 promise: (#141)
 promise: A step Hermes labelled reads its label in either interface, with its state as before; pressing it (click or Enter) shows the raw line beneath and pressing again folds it, with no button look of its own (#1329).
-promise: In a person's own Conversation every step opens, to what the session holds of it, read when pressed: a search to its query and links, a command to its command and terminal output, a bare call to its arguments and raw answer at once, otherwise one more press away; each Copy copies exactly its part and says so in both languages; a failed step shows its error; while it cannot be read it opens to its raw line, as #1329 drew it, and is read again when opened again (#1475); a Team chat's Step is read from the Team chat's own route, never a private Conversation's, and its fold has no Company knowledge line (#4530).
+promise: In a person's own Conversation every step opens, to what the session holds of it, read when pressed: a search to its query and links, a command to its command and terminal output, a bare call to its arguments and raw answer at once, otherwise one more press away; each Copy copies exactly its part and says so in both languages; a failed step shows its error; while it cannot be read it opens to its raw line, as #1329 drew it, and is read again when opened again; the Team chat's steps read nothing (#1475).
 runtime: 1 s
 also guarded by: run-steps.test.mjs (what is sealed)
 also guarded by, supabase/tests/run_steps.sql (who reads it)
 decision: new
 decision, extended (#2742)
-decision, extended (#4530)

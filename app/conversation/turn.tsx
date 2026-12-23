@@ -63,9 +63,11 @@ export const madeArrivals=(messages:ConversationMessage[]):Arrival[]=>messages.f
 // A team chat's line for a message to or from a profile that is no Agent of the Company (#1031), by its kind.
 export const profileLines={profileFrom:'teamChatFromProfile',profileTo:'teamChatToProfile',profileReply:'teamChatReplyFromProfile'} as const;
 
-// What a Step of a reply opens to, by the chat's own read: a private Conversation's, or a Team chat's by its Agent (#4530).
-const stepLoader=(company:string,chat:'conversation'|'team',id:string,reply:number)=>async(step:number):Promise<StepDetail|null>=>{
- const response=await fetch(`${chat==='team'?'/api/team-chat-step':'/api/conversation-step'}?company=${encodeURIComponent(company)}&${chat==='team'?'agent':'conversation'}=${encodeURIComponent(id)}&reply=${reply}&step=${step}`,{cache:'no-store'});
+// What a Step of a reply opens to, by the chat's own read: a private Conversation's, or a Team chat's by its Agent (#4530),
+// which counts the Step from the end of the `count` drawn.
+const stepLoader=(company:string,chat:'conversation'|'team',id:string,reply:number,count:number)=>async(step:number):Promise<StepDetail|null>=>{
+ const [route,name,place]=chat==='team'?['team-chat-step','agent',count-1-step]:['conversation-step','conversation',step];
+ const response=await fetch(`/api/${route}?company=${encodeURIComponent(company)}&${name}=${encodeURIComponent(id)}&reply=${reply}&step=${place}`,{cache:'no-store'});
  if(!response.ok) return null;
  const read=await response.json() as {state?:string,detail?:StepDetail};
  return read.state==='found'&&read.detail?read.detail:null;
@@ -184,7 +186,7 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
     {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} clock={clock} withDay className="sender__time"/></div>
    {/* The Turn's thinking (#1487), above its Steps, as the Engine kept it. */}
    {message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
-   {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={stepsOpened} opening={{load:stepLoader(company,names?'team':'conversation',conversationId,message.id)}}
+   {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={stepsOpened} opening={{load:stepLoader(company,names?'team':'conversation',conversationId,message.id,message.steps.list.length)}}
     knowledge={knowledge&&!names?cb('conversationKnowledge',agentName,knowledge):undefined}/>}
    {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133). */}
    {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} before={before} agent={message.author_name}/>}

@@ -6,7 +6,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 
 // A Step of an Agent's reply in its Team chat opened (#4530): what it opens to, read from the Bot Chat's session when the Step
 // is pressed (lib/team-chat.ts teamChatStep), never carried by the page's messages. The page names the Agent, the reply and the
-// Step's place in its list. Whoever may read the Team chat opens it, a Viewer included, as they saw it open live; a Member who
+// Step's place from the end of its list. Whoever may read the Team chat opens it, a Viewer included, as they saw it open live; a Member who
 // is not shown the Agent finds nothing. Nothing is kept, and the answer is no-store. A private Conversation's is its own route
 // (app/api/conversation-step), which only its person reads.
 const file='app/api/team-chat-step/route.ts';

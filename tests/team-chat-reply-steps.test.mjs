@@ -126,10 +126,17 @@ test('a page of messages carries no Step\'s detail and reads the session once; a
  assert.ok(!JSON.stringify(page).includes('"detail"'));
  const earlier=await chat.page(50);
  assert.deepEqual(told(earlier.record.messages).filter(([body])=>body),[['Here.',['web_search','terminal'],9]],'an earlier page has them too');
- const first=await chat.open(id,0); const second=await chat.open(id,1);
- assert.deepEqual(first.detail.fields[0],{name:'query',text:'plans'},'numbered as the page lists them, the question left out');
+ const first=await chat.open(id,1); const second=await chat.open(id,0);
+ assert.deepEqual(first.detail.fields[0],{name:'query',text:'plans'},'counted from the end of the page\'s list, the question left out');
  assert.deepEqual(second.detail.fields,[{name:'command',text:'cat plans.txt'}],'the output that held a token is left out');
  assert.ok(!JSON.stringify(second).includes(secret));
+});
+
+test('a Step opens to its own call when the page\'s read reached less far back than its own',async()=>{
+ const session=[person('long',0),...step('l1','skills_list',1,undefined,{query:'one'}),...step('l2','web_search',3,undefined,{query:'two'}),...step('l3','web_search',5,undefined,{query:'three'}),reply('Done.',9)];
+ const [message]=draw(session.slice(3));
+ assert.deepEqual([message.steps.list.length,message.steps.seconds],[2,null]);
+ assert.equal((await world(session).open(message.id,message.steps.list.length-1)).detail.fields[0].text,'two','the first Step drawn');
 });
 
 test('a Step no reply holds, an Agent the reader is not shown and an Engine that cannot answer are refused, with nothing opened',async()=>{

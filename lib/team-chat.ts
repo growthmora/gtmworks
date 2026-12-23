@@ -8,7 +8,7 @@ import { pastedContent } from './attachments.mjs';
 import { namedFileTags } from './media-tags.mjs';
 import { readReplyFile } from './reply-files.mjs';
 import { withSandboxState } from './reply-message-files';
-import { clean, handedOver, heldBesideIn, says, teamFiles, type HeldByProfile, type TeamFiles } from './team-chat-files';
+import { clean, handedOver, heldBesideIn, says, teamFiles, textOf, type HeldByProfile, type TeamFiles } from './team-chat-files';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
@@ -80,11 +80,6 @@ const withFiles=(raw:string):{files:MessageFile[],rest:string}=>{
 const deliveryOf=(message:SessionMessage)=>{
  const value=typeof message?.platform_message_id==='string'?/^bot:(.+)$/.exec(message.platform_message_id):null;
  return value&&deliveryLike.test(value[1])?value[1]:null;
-};
-const textOf=(content:unknown)=>{
- if(typeof content==='string') return content.toWellFormed();
- if(Array.isArray(content)) return content.flatMap(part=>part&&typeof part==='object'&&typeof (part as {text?:unknown}).text==='string'?[(part as {text:string}).text]:[]).join('');
- return '';
 };
 const atOf=(message:{timestamp?:unknown})=>{
  const seconds=Number(message?.timestamp);
@@ -394,7 +389,8 @@ async function heldChat(db:Database,{company,agent}:{company:string,agent:string
 
 /** One Step of a reply in the Team chat opened (#4530): its arguments, its answer and the parts a person copies, with keys and
  * tokens left out (lib/step-detail.mjs), read from the Engine when the Step is pressed and kept nowhere, for anyone who may read
- * that chat. The reply is found by its number however old, and `step` is the Step's place in the list the page drew.
+ * that chat. The reply is found by its number however old, and `step` is how many Steps the
+ * page drew after it: counted from the end, it names the same call however far back the page's read and this one reached.
  * @param {Database} db @param {{company:string,agent:string,reply:number,step:number}} target */
 export async function teamChatStep(db:Database,{company,agent,reply,step}:{company:string,agent:string,reply:number,step:number}):Promise<{state:'found',detail:StepDetail}|{state:'missing'|'notNow'}> {
  if(!Number.isSafeInteger(reply)||reply<0||!Number.isSafeInteger(step)||step<0) return {state:'missing'};
@@ -406,7 +402,7 @@ export async function teamChatStep(db:Database,{company,agent,reply,step}:{compa
  const read=await engine.botChat.read(chat.session,{offset:at.offset,limit:50});
  if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
  const rows=[...read.prefix,...read.messages];
- const detail=replySteps(rows,rows.findIndex(own),{details:true}).steps?.list[step]?.detail;
+ const detail=replySteps(rows,rows.findIndex(own),{details:true}).steps?.list.at(-1-step)?.detail;
  return detail?{state:'found',detail}:{state:'missing'};
 }
 

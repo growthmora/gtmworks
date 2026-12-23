@@ -6,7 +6,7 @@ import type { SessionMessage } from './engine.mjs';
 import { engineNote } from './engine-notes.mjs';
 import type { StepDetail } from './step-detail.mjs';
 import { isStopRow } from './stopped-turn';
-import { clean } from './team-chat-files';
+import { clean, textOf } from './team-chat-files';
 
 // The Steps an Agent's reply in a Team chat keeps once it lands (#4530): the calls its Turn made, read from the Bot Chat's own
 // rows beside it with the read a private Conversation's reply uses (stepsBetween), and kept nowhere here. A Team chat draws every
@@ -14,7 +14,6 @@ import { clean } from './team-chat-files';
 // is drawn twice.
 
 type Step=RunSteps['list'][number]&{detail?:StepDetail};
-const textOf=(content:unknown)=>typeof content==='string'?content:Array.isArray(content)?content.flatMap(part=>typeof part?.text==='string'?[part.text]:[]).join(''):'';
 /** An Agent's row that made a call: no reply, even with narration, since the Turn's reply comes after its results. */
 export const madeCall=(message?:SessionMessage)=>message?.role==='assistant'&&(message.finish_reason==='tool_calls'||Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop');
 // Whatever wakes the Agent starts a Turn: a Member's message, a Routine's result, another Agent's message or reply, a

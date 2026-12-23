@@ -315,7 +315,7 @@ test('a Step of a Team chat\'s reply opens from the Team chat\'s own read, never
   <ConversationTurns slug="rs-learning" company="co-1" record={record({ list: opened, seconds: 41 })} writer asked={() => {}} live={{ view: null, reply: '', working: false }} names/></div></div></>);
  await screen.getByRole('button', { expanded: false }).click();
  expect(names(await press(screen, 'terminal · ls -la /work'))).toEqual(['Command', 'Output']);
- expect(fetched.mock.calls.map(([url]) => String(url)).filter(url => url.includes('-step'))).toEqual(['/api/team-chat-step?company=co-1&agent=cv-1&reply=2&step=1']);
+ expect(fetched.mock.calls.map(([url]) => String(url)).filter(url => url.includes('-step'))).toEqual([`/api/team-chat-step?company=co-1&agent=cv-1&reply=2&step=${opened.length - 2}`]);
  expect(document.querySelector('.steps__note')).toBeNull();
 });
 
