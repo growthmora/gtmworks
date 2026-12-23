@@ -6,8 +6,8 @@ select json_build_object(
  'writer_read_policy',exists(select 1 from pg_policies where schemaname='public' and tablename='conversation_writers' and policyname='conversation_writers_read' and cmd='SELECT'
   and qual like '%c.person_id = auth.uid()%' and qual like '%is_company_owner(c.company_id)%'),
  'writer_no_words',not exists(select 1 from information_schema.columns where table_schema='public' and table_name='conversation_writers' and column_name in ('body','message','content','text')),
- 'writer_service_writes',not has_function_privilege('authenticated','public.record_conversation_writer(uuid,uuid,uuid,uuid,bigint)','execute')
-  and has_function_privilege('service_role','public.record_conversation_writer(uuid,uuid,uuid,uuid,bigint)','execute'),
+ 'writer_service_writes',not has_function_privilege('authenticated','public.record_conversation_writer(uuid,uuid,uuid,uuid,bigint,text)','execute')
+  and has_function_privilege('service_role','public.record_conversation_writer(uuid,uuid,uuid,uuid,bigint,text)','execute'),
  'act_gate',position('v.person_id=person' in pg_get_functiondef('public.conversation_can_act(uuid,uuid,uuid)'::regprocedure))>0
   and position('m.role=''owner''' in pg_get_functiondef('public.conversation_can_act(uuid,uuid,uuid)'::regprocedure))>0,
  'start_uses_gate',pg_get_functiondef('public.start_engine_conversation(uuid,uuid,uuid,text)'::regprocedure) ~ 'conversation_(can_act\(c,conversation\)|may_send\(c,conversation,auth\.uid\(\)\))',

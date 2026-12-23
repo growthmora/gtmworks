@@ -38,8 +38,12 @@ A file a message names is opened by the message's number (#4414), however long a
 that has it, and how many are newer, in one answer, where the pages of `page` were walked over HTTP and only the newest
 1,000 messages were.
 
-This module needs no web framework: `tip`, `page`, `find`, `last_words`, `rows_now` and `unmarked` are given the Engine's store and SQL, so they are tested
-alone."""
+The files of a Conversation are named by its messages, however many there are (#4482): `files` reads the whole session here
+and answers only the rows the Files tab's list is drawn from, where its pages were walked over HTTP and only the newest 1,000
+messages were.
+
+This module needs no web framework: `tip`, `page`, `find`, `files`, `last_words`, `rows_now` and `unmarked` are given the
+Engine's store and SQL, so they are tested alone."""
 from __future__ import annotations
 
 import hashlib
@@ -182,6 +186,97 @@ def find(db, session_id: str, *, message=None, below: int = 0, row=None, sql=Non
         if size is None or len(read) < size or len(found) >= matching:
             break
     return landed, found
+
+
+# The words a row that may name a file holds: a person's image as the Engine keeps it on their row, an Agent's tag or a path in
+# the work folder (ADR 0028). More rows may hold them than name a file: which do is gtmworks's to say (lib/media-tags.mjs,
+# lib/conversation-messages.ts messageParts). A new way to name a file there gets its mark here, or its row is told cut short.
+FILE_MARKS = {"user": ("@image:", "[Image attached at: ", "[screenshot"), "assistant": ("MEDIA:", "/work/")}
+# What is told of a row, and how much of the words of one that names no file: what says whose turn it is of, and how it ended.
+FILE_FIELDS = ("id", "message_uid", "role", "content", "timestamp", "finish_reason", "tool_call_id", "display_kind",
+               "display_metadata", "compacted")
+FILE_WORDS = 400
+# How much one answer carries, far under the most gtmworks reads of one (lib/engine/transport.mjs bodyLimit); past it, the
+# older rows are asked for next.
+FILE_ANSWER = 2 * 1024 * 1024
+
+
+def _names_file(row) -> bool:
+    words = _text(row.get("content"))
+    return any(mark in words for mark in FILE_MARKS.get(row.get("role"), ()))
+
+
+def _calls(row) -> list:
+    calls = row.get("tool_calls")
+    return [each for each in calls if isinstance(each, dict)] if isinstance(calls, list) else []
+
+
+def _told(row, whole: bool) -> dict:
+    """A row as the list needs it: its words whole or their opening, and of its calls what was called and, of a question, what
+    was asked."""
+    told = {name: row[name] for name in FILE_FIELDS if row.get(name) is not None}
+    if not whole:
+        told["content"] = _text(row.get("content"))[:FILE_WORDS]
+    called = []
+    for each in _calls(row):
+        function = each.get("function") if isinstance(each.get("function"), dict) else {}
+        name = function.get("name")
+        called.append({"id": each.get("id"), "function": {"name": name, "arguments": function.get("arguments") if name == "clarify" else "{}"}})
+    if called:
+        told["tool_calls"] = called
+    return told
+
+
+def files(db, session_id: str, *, skip: int = 0, show=None, sql=None):
+    """The session the read lands on (`page`), the rows its files are listed from, oldest first, and whether older ones are left
+    to ask for (`skip`: how many of the newest were told already). A file is drawn where its Turn's reply, or the words beside a
+    question, names it, so what decides that goes with it: every message of a person's and every one of the Agent's with words
+    or with the Engine's mark on it, the last row before a person writes, and what answered the calls beside a file's name.
+    Only a row that may name a file, and those answers, carry their words whole. `show` projects a page's rows for display as
+    `session-messages` does. None when the store holds no session of exactly this id."""
+    if not isinstance(session_id, str) or not SESSION.match(session_id):
+        raise ValueError("a stored session is named")
+    if isinstance(skip, bool) or not isinstance(skip, int) or skip < 0:
+        raise ValueError("the rows to pass over are a whole number from 0")
+    if db.get_session(session_id) is None:
+        return None
+    chain_step, child_step, chain_cap = sql or engine_sql()
+    with db._read_ctx() as conn:
+        landed = tip(conn, session_id, chain_step, child_step, chain_cap)
+    # The Engine reads a compressed session's lineage whole for any page of it, so it is asked for once.
+    size = MOST if len(db._resume_lineage_ids(landed)) == 1 else None
+    # The rows to tell by how many are newer; the tools' answers newer than the last call met, until the call says they matter.
+    kept = {}
+    answers = {}
+    offset = 0
+    before_person = True  # Read from the newest: the row met next is the last before a person writes, or the session's last.
+    while True:
+        read = db.get_messages(landed, limit=size, offset=offset, latest=True, include_compacted=True, include_ancestors=True)
+        for at, row in enumerate(reversed(show(read) if show else read)):
+            place, role, whole = offset + at, row.get("role"), _names_file(row)
+            if whole or before_person or role == "user" or role == "assistant" and (row.get("display_kind") or row.get("display_metadata") or _text(row.get("content")).strip()):
+                kept[place] = _told(row, whole)
+            if role == "tool":
+                answers[row.get("tool_call_id")] = (place, row)
+            elif role == "assistant" and _calls(row):
+                for each in _calls(row) if whole else ():
+                    if each.get("id") in answers:
+                        answered, answer = answers[each["id"]]
+                        kept[answered] = _told(answer, True)
+                answers = {}
+            before_person = role == "user"
+        offset += len(read)
+        if size is None or len(read) < size:
+            break
+    places = sorted(kept)[skip:]
+    told = []
+    length = 0
+    for place in places:
+        length += len(json.dumps(kept[place], ensure_ascii=False, default=str).encode("utf-8", "replace"))
+        if told and length > FILE_ANSWER:
+            break
+        told.append(kept[place])
+    return landed, told[::-1], len(told) < len(places)
 
 
 # How many sessions one ask names (a side panel lists far fewer), and how much of the last message is told.

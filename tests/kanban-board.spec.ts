@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -13,7 +12,6 @@ import { signIn } from './sign-in';
 // person who is not a Member finds no such page and no such route. Company A's board never holds a Task of Company B,
 // each on its own Engine, and no answer to the browser holds the Engine's key or address. An old work/board link goes to
 // work/kanban.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -30,7 +28,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  other=await fakeHermes({host:`127.0.0.${130+lane}`,port:8642,managementPort:9119});
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    update public.company_engines set address='http://127.0.0.${130+lane}:8642' where id=(select engine_id from public.companies where id='${aleem}');
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
@@ -70,15 +68,16 @@ test('a Member sees the Engine\'s eight columns in its order and labels, and eve
  const placed:Record<string,string>={idea:'triage',planned:'ready',running:'running',question:'blocked',review:'review',done:'done'};
  for(const [name,where] of Object.entries(placed)) await expect(column(page,where).locator(`[data-card="${cards[name]}"]`),name).toHaveCount(1);
  await expect(column(page,'blocked').locator('.col__count')).toHaveText('1');
- // Its Agent: the face with the Agent's name, which the Task's name also says.
+ // Its Agent: the lane's head, which the Task's name also says.
  const running=card(page,'Meta campaign for the course');
- await expect(running.locator('.kt-face')).toHaveAttribute('title','Ads');
+ await expect(column(page,'running').locator('.lane__name')).toHaveText('Ads');
  await expect(running).toHaveAccessibleName(/Assignee: Ads/);
  await expect(card(page,'Reel: a day in an accountant’s life')).toHaveAccessibleName(/Assignee: No one/);
  // Its symbol, named for assistive technology and in a tooltip.
- await expect(running.getByRole('img',{name:'Working on it now'})).toHaveAttribute('title','Working on it now');
- await expect(card(page,'Google Ads numbers for October').getByRole('img',{name:'Has a question'})).toBeVisible();
- await expect(card(page,'SEO article: online accounting course').getByRole('img',{name:'Needs review'})).toBeVisible();
+ await expect(running).toHaveAccessibleName(/Working on it now/);
+ await expect(running.locator('[data-sym]')).toHaveCount(0);
+ await expect(card(page,'Google Ads numbers for October').getByRole('img',{name:'Waiting on your answer'})).toBeVisible();
+ await expect(card(page,'SEO article: online accounting course').getByRole('img',{name:'Waiting on your review'})).toBeVisible();
  await expect(card(page,'December ad copy').getByRole('img')).toHaveCount(0);
  // An archived Task is on no column, and "Show archived" shows it.
  await expect(board(page).getByText('Old webinar campaign')).toHaveCount(0);

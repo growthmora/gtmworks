@@ -1,0 +1,5 @@
+{
+ "issue": 4537,
+ "date": "2026-12-23",
+ "en": { "title": "Agents know what a chat can show", "body": "Your Agents now hand over files, images, pages and diagrams in the chat itself instead of giving you a path or a link to another site, and when something is out of their reach they say what is missing and what to do next. Chats you already have open learn it from your next message." }
+}

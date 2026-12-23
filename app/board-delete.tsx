@@ -80,7 +80,7 @@ export function useDelete({company,cards,onBoard,refresh}:{company:string,cards:
  if(asking) {
   const more=asking.ids.length-asking.stops.length;
   confirm=<ArchiveConfirm stops={asking.stops} heading={d(...counted('deleteHeading',asking.ids.length))} confirmLabel={d('deleteGo')} sentence={()=>'{1}'}
-   lead={<><p>{d(...counted('deleteLead',asking.ids.length))}</p>{more>0&&<p>{d('deleteMore',more)}</p>}</>}
+   lead={<p>{d(...counted('deleteLead',asking.ids.length))}</p>} more={more>0&&<p>{d('deleteMore',more)}</p>}
    confirm={()=>{ const now=asking; setAsking(null); void run(now); }} cancel={()=>setAsking(null)}/>;
  }
  return {ask,confirm,left:line||null,clearLeft:()=>setLeft([])};
