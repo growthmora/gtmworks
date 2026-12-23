@@ -8,7 +8,7 @@ import { listenerHealth } from '../lib/engine/transport.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { readCompanyKeysOut, readCompanySignIns } from '../lib/company-sign-in.mjs';
 import { readCompanyKeys } from '../lib/provider-keys.mjs';
-import { readProviderModels } from '../lib/provider-models.mjs';
+import { readModelAccess, readProviderModels } from '../lib/provider-models.mjs';
 import { readCompanyModels } from '../lib/engine-settings.mjs';
 import { readCompanySpeech } from '../lib/company-speech.mjs';
 import { readAgentUsage, readCompaniesUsage, readCompanyApps } from '../lib/company-apps.mjs';
@@ -189,6 +189,25 @@ test(`the Apps part of a Company of ${AGENTS} Agents asks for one catalogue, and
   dropEngine(target.address);
   await again();
   assert.equal(catalogues().length,1,'read once more after a write');
+ } finally { await fake.close(); }
+});
+
+// A save, a Routine's form and a message read what the Providers offer outside any Settings part (#4403): the read makes its
+// own scope then, so it is one call there too, not three for each Agent.
+test(`which models a Company of ${AGENTS} Agents is offered is one call to the Engine whoever asks, and one more for the lists a key and a subscription share`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake); const db=database();
+  const asked=async(read=()=>readModelAccess(db,{company}))=>{ fake.settings.managed.length=0; fake.settings.batches.length=0;
+   const access=await read(); assert.ok(access?.entries.length,'the Company is offered something');
+   return {access,alone:engineCalls(fake),lists:fake.settings.batches.map(paths=>paths.filter(path=>path.startsWith('/api/model/options')))}; };
+  // The seed's Anthropic key and sign-in share a provider: what each serves is read from the shared space's list.
+  const shared=await asked();
+  assert.deepEqual([shared.alone,shared.lists],[[],[[],[`/api/model/options?profile=${space}`]]]);
+  assert.deepEqual((await asked(()=>inReadScope(()=>readModelAccess(db,{company})))).access,shared.access,'the same inside a part\'s own scope');
+  delete fake.settings.profiles.get(space).env.ANTHROPIC_API_KEY;
+  const apart=await asked();
+  assert.deepEqual([apart.alone,apart.lists],[[],[[]]],'with none shared, no list is read');
  } finally { await fake.close(); }
 });
 
