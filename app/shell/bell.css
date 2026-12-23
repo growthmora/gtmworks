@@ -36,11 +36,17 @@
   flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
   background: var(--gw-bg-active); color: var(--gw-text-1); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold);
 }
+.gw .bell-note__face--alert { color: var(--gw-danger-text); }
+.gw .bell-note__face--alert .gw-icon { width: 14px; height: 14px; }
+.gw .bell-alerts { padding: 4px 0; }
+.gw .bell-alerts + .bell-groups { border-top: 1px solid var(--gw-line-1); }
 .gw .bell-note__t { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--gw-text-1); text-decoration: none; }
 .gw .bell-note__said { font-size: var(--gw-fs-sm); line-height: 1.4; overflow-wrap: anywhere; }
 .gw .bell-note.is-unread .bell-note__said { font-weight: var(--gw-fw-semibold); }
 .gw .bell-note__at { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .bell-note__quote { padding: 4px 8px; border-radius: var(--gw-r-sm); background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline); color: var(--gw-text-2); font-size: var(--gw-fs-xs); line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* What to do about an alert is read whole, so it keeps the brighter of the two quiet inks. */
+.gw .bell-alerts .bell-note__due { color: var(--gw-text-2); line-height: 1.4; }
 .gw .bell-note__due { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .bell-pop__close { margin-inline-start: 2px; }
 .gw .bell-icon-btn {

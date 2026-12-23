@@ -12,8 +12,9 @@ import { ScreenNotesButton } from './screen-notes';
 // panel, Back and Forward, the one search box (⌘K, app/command-search), and Lead's dock (⌘J). It is the desktop's: a
 // phone's page head holds search and Lead (app/frame PhoneTop). `viewer`: a Viewer's Lead button opens the dock to read (CRITIQUE Fix 8, ROUND 10). A Company with no
 // Agent yet has the bar without Lead's button: there is nobody to ask. `bell`: the Company's Plan board path while it has the
-// Plan board on, whose notifications the bell holds (app/shell-bell, #3706).
-export function ShellTop({slug,lead,viewer,face,bell}:{slug:string,lead?:string,viewer:boolean,face?:ReactNode,bell?:string}) {
+// Plan board on, whose notifications the bell holds (app/shell-bell, #3706); `alerts`: the Company's id for an Administrator,
+// who is told there of what stopped its Agents (#4438).
+export function ShellTop({slug,lead,viewer,face,bell,alerts}:{slug:string,lead?:string,viewer:boolean,face?:ReactNode,bell?:string,alerts?:string}) {
  const {t}=useI18n(); const router=useRouter(); const mac=useMac(); const narrow=useNarrow();
  const {panel,foldable,togglePanel,dock,setDock}=useShellFrame();
  return <header className="shell-top">
@@ -25,7 +26,7 @@ export function ShellTop({slug,lead,viewer,face,bell}:{slug:string,lead?:string,
   <div className="top-end">
    {lead&&<button type="button" className="top-lead" aria-pressed={dock} aria-keyshortcuts="Control+J Meta+J" aria-label={t(viewer?'dockOpenRead':'dockOpen',lead)} onClick={()=>setDock(!dock)}>{face}<span>{viewer?lead:t('askLead',lead)}</span><kbd className="kbd" aria-hidden="true">{t(mac?'askLeadKeyMac':'askLeadKey')}</kbd></button>}
    <div className="top-notes"><ScreenNotesButton/></div>
-   {bell&&!narrow&&<div className="top-bell"><ShellBell slug={slug} plan={bell}/></div>}
+   {(bell||alerts)&&!narrow&&<div className="top-bell"><ShellBell slug={slug} plan={bell} alerts={alerts}/></div>}
   </div>
  </header>;
 }
