@@ -1,0 +1,178 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+// #4449 (ADR 0080): one sign-in of an App for every Agent an Administrator picked, by the plugin's own code inside the
+// Engine. What each profile's folder holds after a step is asserted: a picked Agent's files are links to one set of
+// files, an Agent nobody picked has none, and no file is left when nobody has the App. The plugin's Python runs on real
+// folders with stand-ins for the Engine's own modules; the probe runs it on the pinned Engine with a vendor that rotates
+// its refresh token (docs/engine-probes/shared-app-sign-in.md).
+const root=join(dirname(fileURLToPath(import.meta.url)),'..');
+const plugin=join(root,'lib/engine/gtmworks-plugin');
+const prelude=String.raw`
+import importlib.util, json, os, pathlib, shutil, sys, tempfile, types
+import yaml
+base = pathlib.Path(tempfile.mkdtemp())
+def stub(name, **values):
+    module = types.ModuleType(name)
+    for key, value in values.items():
+        setattr(module, key, value)
+    sys.modules[name] = module
+stub('hermes_constants', get_default_hermes_root=lambda: base)
+stub('hermes_cli')
+stub('hermes_cli.config', read_user_config_raw=lambda path: yaml.safe_load(path.read_text()) if path.exists() else {})
+spec = importlib.util.spec_from_file_location('app_sign_ins', pathlib.Path(sys.argv[1]) / 'app_sign_ins.py')
+s = importlib.util.module_from_spec(spec); spec.loader.exec_module(s)
+A, B, C, D = 'co-' + 'a' * 32, 'ag-' + 'b' * 32, 'ag-' + 'c' * 32, 'ag-' + 'd' * 32
+URL = 'https://mcp.vendor.example/mcp'
+def on(name, url=URL, enabled=True):
+    home = base / 'profiles' / name
+    home.mkdir(parents=True, exist_ok=True)
+    (home / 'config.yaml').write_text(yaml.safe_dump({'mcp_servers': {'miro': {'url': url, 'auth': 'oauth', 'enabled': enabled}}}))
+for name in (A, B, C, D):
+    on(name)
+def tokens(name):
+    return base / 'profiles' / name / 'mcp-tokens'
+def signed(name, token, ends=100):
+    """A sign-in as the Engine finishes one: the profile's files removed (its lock kept), then files of its own."""
+    folder = tokens(name); folder.mkdir(exist_ok=True)
+    for ending in ('.json', '.client.json', '.meta.json', '.cimd-off'):
+        (folder / f'miro{ending}').unlink(missing_ok=True)
+    (folder / 'miro.json').write_text(json.dumps({'access_token': token, 'refresh_token': 'r-' + token, 'expires_at': ends}))
+    (folder / 'miro.client.json').write_text(json.dumps({'client_id': 'c-' + token}))
+    (folder / 'miro.meta.json').write_text('{}')
+def holds(name):
+    path = tokens(name) / 'miro.json'
+    return json.loads(path.read_text())['access_token'] if path.exists() else None
+def own(name):
+    path = tokens(name) / 'miro.json'
+    return path.is_file() and not path.is_symlink()
+def files():
+    return sorted(str(path.relative_to(base)) for path in base.rglob('*') if 'mcp-tokens' in path.parts and not path.is_dir())
+def said(**values):
+    print(json.dumps(values))
+`;
+/** @param {string} script @returns {any} */
+const run=script=>{
+ const ran=spawnSync('python3',['-c',`${prelude}\n${script}`,plugin],{encoding:'utf8'});
+ assert.equal(ran.status,0,ran.stderr);
+ return JSON.parse(ran.stdout);
+};
+
+test('one sign-in reaches every picked Agent as a link, an Agent nobody picked has none, and a renewal by any is everyone\'s', () => {
+ const out=run(String.raw`
+waiting = s.join('miro', [A, B, C])
+before = [holds(name) for name in (A, B, C, D)]
+signed(A, 'first')
+shared = s.share('miro', A)
+after = [holds(name) for name in (A, B, C, D)]
+# The Engine writes a renewed token through the link, to the file it points at.
+pathlib.Path(os.path.realpath(tokens(B) / 'miro.json')).write_text(json.dumps({'access_token': 'renewed', 'expires_at': 200}))
+real = [str(path.relative_to(base)) for path in base.rglob('miro*') if path.is_file() and not path.is_symlink()]
+said(waiting=waiting, before=before, shared=shared, after=after, renewed=[holds(name) for name in (A, B, C, D)], own=[own(name) for name in (A, B, C)],
+     locks=len({os.path.realpath(tokens(name) / 'miro.json.refresh.lock') for name in (A, B, C)}), unpicked=tokens(D).exists(), real=sorted(real), again=s.share('miro', A))
+`);
+ assert.equal(out.waiting.shared,false);
+ assert.deepEqual(out.before,[null,null,null,null],'an Agent picked before the sign-in waits for it');
+ assert.equal(out.shared.shared,true);
+ assert.equal(out.shared.profiles.length,3);
+ assert.deepEqual(out.after,['first','first','first',null]);
+ assert.deepEqual(out.renewed,['renewed','renewed','renewed',null]);
+ assert.deepEqual(out.own,[false,false,false]);
+ assert.equal(out.locks,1,'one renewal lock for all of them');
+ assert.equal(out.unpicked,false);
+ assert.equal(out.real.length,4,'the token, the client, the vendor\'s addresses and the lock are kept once');
+ assert.ok(out.real.every((/** @type {string} */ path)=>path.startsWith('mcp-tokens/shared/')));
+ assert.deepEqual(out.again,out.shared,'asked again, nothing changes');
+});
+
+test('an Agent picked later is given the sign-in there is, one made for a single Agent before this included', () => {
+ const out=run(String.raw`
+signed(A, 'alone')
+(tokens(A) / 'miro.json.refresh.lock').write_text('')
+first = own(A)
+joined = s.join('miro', [B])
+said(first=first, joined=joined, holds=[holds(name) for name in (A, B, C)], own=[own(A), own(B)])
+`);
+ assert.equal(out.first,true);
+ assert.equal(out.joined.shared,true);
+ assert.deepEqual(out.holds,['alone','alone',null]);
+ assert.deepEqual(out.own,[false,false],'moved, never copied');
+});
+
+test('a new sign-in in one Agent is everyone\'s, those signed in on their own before included, and the others keep theirs until it finishes', () => {
+ const out=run(String.raw`
+signed(D, 'alone')
+s.join('miro', [A, B]); signed(A, 'first')
+s.share('miro', A)
+separate = holds(D)
+for ending in ('.json', '.client.json', '.meta.json'):
+    (tokens(B) / f'miro{ending}').unlink()
+during = [holds(A), holds(B)]
+signed(B, 'second')
+s.share('miro', B)
+said(separate=separate, during=during, after=[holds(name) for name in (A, B, C, D)], own=[own(name) for name in (A, B, D)])
+`);
+ assert.deepEqual(out.during,['first',null]);
+ assert.deepEqual(out.after,['second','second',null,'second']);
+ assert.deepEqual(out.own,[false,false,false]);
+});
+
+test('a sign-in that did not finish leaves the shared one as it is, and one made in the Agent\'s Conversation is shared', () => {
+ const out=run(String.raw`
+s.join('miro', [A, B]); signed(A, 'first', 100); s.share('miro', A)
+# The Engine puts back what it read before the sign-in, as files; meanwhile the other Agent renewed.
+pathlib.Path(os.path.realpath(tokens(B) / 'miro.json')).write_text(json.dumps({'access_token': 'renewed', 'expires_at': 200}))
+signed(A, 'first', 100)
+s.settle(base / 'profiles' / A)
+back = [holds(A), holds(B), own(A)]
+signed(B, 'chat', 300)
+s.settle(base / 'profiles' / B)
+said(back=back, chat=[holds(A), holds(B), own(B)])
+`);
+ assert.deepEqual(out.back,['renewed','renewed',false]);
+ assert.deepEqual(out.chat,['chat','chat',false]);
+});
+
+test('one Agent turned off or deleted leaves the others, and the last one leaves no file', () => {
+ const out=run(String.raw`
+s.join('miro', [A, B, C]); signed(A, 'first'); s.share('miro', A)
+(tokens(A) / 'miro.client.json.bak').write_text('{}')
+s.leave('miro', [A])
+off = [holds(name) for name in (A, B, C)]
+gone = [path for path in files() if A in path]
+shutil.rmtree(base / 'profiles' / B); s.prune()
+deleted = holds(C)
+s.leave('miro', [C])
+left = files()
+s.join('miro', [C, D]); signed(C, 'again'); s.share('miro', C)
+shutil.rmtree(base / 'profiles' / C); shutil.rmtree(base / 'profiles' / D); s.prune()
+said(off=off, gone=gone, deleted=deleted, left=left, pruned=files())
+`);
+ assert.deepEqual(out.off,[null,'first','first']);
+ assert.deepEqual(out.gone,[]);
+ assert.equal(out.deleted,'first');
+ assert.deepEqual(out.left,[]);
+ assert.deepEqual(out.pruned,[]);
+});
+
+test('two servers under one name are two sign-ins, and an Agent with the App off is given none', () => {
+ const out=run(String.raw`
+on(B, 'https://other.example/mcp')
+on(D, enabled=False)
+s.join('miro', [A, B]); signed(A, 'first'); s.share('miro', A)
+split = [holds(A), holds(B)]
+refused = []
+for ask in (lambda: s.join('miro', [D]), lambda: s.join('../miro', [A]), lambda: s.join('miro', ['cs-' + 'a' * 32]), lambda: s.leave('miro', ['../../etc'])):
+    try:
+        ask(); refused.append(False)
+    except ValueError:
+        refused.append(True)
+said(split=split, refused=refused, off=tokens(D).exists())
+`);
+ assert.deepEqual(out.split,['first',null]);
+ assert.deepEqual(out.refused,[true,true,true,true]);
+ assert.equal(out.off,false);
+});

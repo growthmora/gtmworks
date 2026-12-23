@@ -8,6 +8,7 @@ promise: An Engine that does not answer, once a save has dropped what the web pr
 promise: The Owner turns Open Design on for Lead and off again (#544).
 promise: In the Connect apps list and Settings, Apps, only an App that works is under Connected; one waiting for its sign-in or needing attention is under Waiting for you (#2513).
 promise: An App waiting for its sign-in reads Manage on its card, which still says it waits and offers no Sign in, and opens its page with Who uses it and its own Sign in; in English and Arabic at 390 and 1440 (#2516).
+promise: One sign-in connects an App for every picked Agent, and a later Agent needs none (#4449).
 runtime: —
 also guarded by: company-apps.test.mjs
 also guarded by; supabase/tests/company_apps.sql
@@ -15,6 +16,7 @@ decision: keep (#218, case by case above)
 decision, extended (#2498)
 decision, extended (#2513)
 decision, extended (#2516)
+decision, extended (#4449)
 
 ## Cases
 
@@ -32,3 +34,4 @@ decision, extended (#2516)
 | `settings-apps.spec.ts` "an App waiting for its sign-in opens to its Who uses it from a Manage card, at 1440" | stays | A real page at a phone's and a desktop's width, in both languages (#2516): Notion is on and nobody signed in to it, so its card says it waits, reads Manage with no Sign in, and opens its page with Who uses it, each Agent waiting, and the page's own Sign in; no vendor window opens. `components/settings-apps.test.tsx` holds the card's action alone, a server the Owner added included. Since #3700 one English, dark test (ADR 0070). |
 | `settings-apps.spec.ts` "an App waiting for its sign-in opens to its Who uses it from a Manage card, in ar at 390" | removed | #3700: one interface language, English, and one theme, dark (ADR 0070); `settings-apps.spec.ts` "an App waiting for its sign-in opens to its Who uses it from a Manage card, at 390" keeps the proof. |
 | `settings-apps.spec.ts` "an App waiting for its sign-in opens to its Who uses it from a Manage card, in ar at 1440" | removed | #3700: one interface language, English, and one theme, dark (ADR 0070); `settings-apps.spec.ts` "an App waiting for its sign-in opens to its Who uses it from a Manage card, at 1440" keeps the proof. |
+| `settings-apps.spec.ts` "one sign-in connects an app for every picked Agent, and turning it on for another opens no window" | new | Sign-in to a vendor and a real save (#4449): three Agents on their own profiles are picked, the vendor's window opens once and all three read "Can use it"; a fourth is turned on with no window; each has its Activity line; Disconnect leaves none signed in. `company-apps.test.mjs` holds the server's steps and `plugin-app-sign-ins.test.mjs` the files. |
