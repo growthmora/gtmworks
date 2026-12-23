@@ -36,7 +36,6 @@ Cost runs as the request ordered it: work lost, then something untrue, then a pe
 - **An Agent's page keeps a settings part up to a minute old** when it is opened again, and its unsaved changes are not asked about when the tab closes. Neither lost anything when tried.
 - **The Inbox's list does not follow its count** until the page is drawn again. Almost every kind of item in it is switched off today.
 - **An open private chat does not follow a reply again** after its person signs in from another tab. The page says it stopped following, and Sign in or a reload brings it back.
-- **Seen once, not reproduced: Try again after Stop started nothing** for 20 seconds, in one run where the fake Engine's answers came late and out of order. About 80 replays of the same test passed, 30 of them with the machine kept busy, so its cause is not known and nothing was changed.
 - **Not proved: the Engine forgetting a chat's live session between two messages** (its code 4007). gtmworks answers "not sent" and does not open the session again. It never happened in a test, so nothing was changed.
 
 ## Questions for Omar
@@ -52,6 +51,7 @@ Cost runs as the request ordered it: work lost, then something untrue, then a pe
 - **Roles, asked on the server's routes and not only the page:** the check in every route of a private chat and a Team chat was read, and a person made a Viewer in mid-reply, a Member whose Agent was hidden in mid-reply and a person asking for another's chat were tried. Nothing was let through.
 - **Team chat:** drafts, files and their retry, Load earlier, two Members' names, the Engine down and back, the network off and back.
 - **Agents:** drafts kept apart when moving between Agents, the order saves land in, a Routine pressed twice, deleting an Agent a second time after a failure, import of a broken file.
+- **Try again after Stop** once seemed to start nothing. The test had pressed another button of the same name, which #4244 added to the Agent's details; #4298 corrected the test.
 - **A Team chat after the Engine restarts in mid-reply** looked wedged on paper. On the real image it is not: the old Run reads as interrupted and the next message is answered.
 
 ## What the fake Engine cannot judge
