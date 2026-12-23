@@ -253,7 +253,7 @@ test('an Administrator reads the campaigns beside their sales, orders them and o
   await page.setViewportSize({width:390,height:844});
   const main=await open(page); const table=main.getByRole('table'),line=(name:string)=>table.getByRole('row').filter({has:page.getByRole('rowheader',{name})});
   await expect(line('Total').getByRole('cell')).toHaveText([/1,500/,'100','16',/38,000/,/93\.75/]);
-  await expect(line('Summer').getByRole('cell')).toHaveText([/500/,/Not in Odoo/,/Not in Odoo/,/Not in Odoo/,/Not in Odoo/]);
+  await expect(line('Summer').getByRole('cell')).toHaveText(['EGP 500','Not in Odoo']);
   await table.getByRole('button',{name:'Sales'}).press('Enter');
   await expect(table.getByRole('rowheader').first()).toHaveText('No campaign');
   await table.getByRole('button',{name:winter}).press('Enter');

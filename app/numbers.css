@@ -97,7 +97,7 @@
 .gw .numbers-page .camps__way.is-on { opacity: 1; }
 .gw .numbers-page .camps__way.is-up { transform: rotate(180deg); }
 .gw .numbers-page .camps__open { position: relative; display: flex; align-items: flex-start; justify-content: flex-start; gap: 6px; width: 100%; min-height: 0; padding: 0; border: 0; background: none; font: inherit; text-align: start; color: var(--gw-text-1); cursor: pointer; }
-.gw .numbers-page .camps__open .gw-icon { margin-top: 3px; color: var(--gw-text-3); transition: transform var(--gw-dur-fast); }
+.gw .numbers-page .camps__open .gw-icon { margin-top: 3px; color: var(--gw-text-3); }
 .gw .numbers-page .camps__open[aria-expanded="false"] .gw-icon { transform: rotate(-90deg); }
 @media (hover: hover) { .gw .numbers-page .camps__sort:hover { color: var(--gw-text-1); } .gw .numbers-page .camps__sort:hover .camps__way:not(.is-on) { opacity: 0.6; } .gw .numbers-page .camps__open:hover bdi { text-decoration: underline; text-underline-offset: 3px; } }
 .gw .numbers-page :is(.camps__open, .camps__name) bdi { display: inline-block; min-width: 0; overflow-wrap: anywhere; vertical-align: top; }
@@ -105,7 +105,8 @@
 .gw .numbers-page .camps__name--own { color: var(--gw-text-2); }
 .gw .numbers-page .camps__sum { display: block; color: var(--gw-text-1); }
 .gw .numbers-page .camps__unit { font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
-.gw .numbers-page .camps__none { color: var(--gw-text-3); }
+.gw .numbers-page .camps__none { font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
+.gw .numbers-page .camps__table .camps__lacks { padding-inline-start: var(--s6); text-align: start; }
 .gw .numbers-page .camps__ads .camps__name { padding-inline-start: 40px; color: var(--gw-text-2); }
 .gw .numbers-page .camps__ads :is(th, td) { padding-block: 4px; }
 .gw .numbers-page .camps__ads .camps__line { padding: 4px 0 var(--s3); font-size: var(--gw-fs-xs); color: var(--gw-text-3); }

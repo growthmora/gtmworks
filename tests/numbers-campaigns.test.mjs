@@ -51,10 +51,10 @@ test('a Contributor and a Viewer are refused the campaigns and their ads, and th
 test('an Administrator and a Manager are given each campaign with both apps\' figures, and the ads of one',async()=>{
  for(const role of ['owner','manager']) {
   const [status,body]=await table(role);
-  assert.deepEqual([status,body.state,body.ads,body.odoo,body.quiet],[200,'read',{state:'read',...days,at},{state:'read',...days,at},0]);
-  assert.deepEqual(body.rows,[{kind:'campaign',name:winter,spend:egp('1000'),leads:0,sales:4,revenue:egp('8000'),cost:{currency:'EGP',value:250}},
-   {kind:'none',name:null,spend:{why:'absent'},leads:9,sales:6,revenue:egp('100'),cost:{why:'absent'}},
-   {kind:'other',name:null,spend:egp('5'),leads:{why:'absent'},sales:{why:'absent'},revenue:{why:'absent'},cost:{why:'absent'}}]);
+  assert.deepEqual([status,body.state,body.ads,body.odoo],[200,'read',{state:'read',...days,at},{state:'read',...days,at}]);
+  assert.deepEqual(body.rows,[{kind:'campaign',name:winter,spend:egp('1000'),leads:0,sales:4,revenue:egp('8000'),cost:{currency:'EGP',value:250},idle:false},
+   {kind:'none',name:null,spend:{why:'apart'},leads:9,sales:6,revenue:egp('100'),cost:{why:'apart'},idle:false},
+   {kind:'other',name:null,spend:egp('5'),leads:{why:'apart'},sales:{why:'apart'},revenue:{why:'apart'},cost:{why:'apart'},idle:false}]);
   assert.deepEqual(body.total,{spend:egp('1005'),leads:9,sales:10,revenue:egp('8100'),cost:{currency:'EGP',value:100.5}});
   const {app:_,...given}=opened;
   assert.deepEqual(await ads(role),[200,given]);

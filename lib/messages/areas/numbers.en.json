@@ -114,17 +114,17 @@
   "numbersCampaign": "Campaign",
   "numbersNoCampaign": "No campaign",
   "numbersOtherSpend": "Other ad spend",
-  "numbersOtherSpendNote": "Other ad spend is what Meta Ads counts in none of the campaigns or ads it lists.",
+  "numbersOtherSpendNote": "Other ad spend is what Meta Ads counts in none of the campaigns or ads it lists, so no sale can be told for it.",
   "numbersTotal": "Total",
   "numbersNotIn": "Not in {0}",
-  "numbersNotInNote": "“—” for a campaign’s spend or sales: that app has no campaign with exactly this name.",
-  "numbersCampaignsQuietOne": "1 campaign had nothing in this period and is left out.",
-  "numbersCampaignsQuiet": "{0} campaigns had nothing in this period and are left out.",
   "numbersCampaignsAll": "Show all {0}",
   "numbersCampaignsNone": "No campaign spent or sold anything in this period.",
   "numbersAppUnread": "{0} could not be read.",
   "numbersPartUnread": "{0} could not be read from {1}.",
   "numbersAdsNone": "This campaign has no ads.",
-  "numbersAdsQuietOne": "1 ad spent nothing",
-  "numbersAdsQuiet": "{0} ads spent nothing"
+  "numbersNotConnected": "{0} is not connected",
+  "numbersNotChosen": "No ad accounts chosen",
+  "numbersNoSales": "No sales",
+  "numbersTwoCurrencies": "Not in one currency",
+  "numbersNoCampaignNote": "No campaign is the leads and sales with no campaign in Odoo, so no spend can be told for them."
 }

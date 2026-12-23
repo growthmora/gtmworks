@@ -16,17 +16,17 @@ import '@/app/numbers.css';
 afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1440, 900); });
 const at = Date.now() / 1000, days = { since: '2026-12-16', until: '2026-12-22' }, before = { since: '2026-12-09', until: '2026-12-15' };
 const egp = (value: number | string) => [{ currency: 'EGP', value: String(value) }];
-const absent = { why: 'absent' } as const, winter = 'حملة الشتاء – خصم 20%', long = 'Prospecting_Leads_Cairo_25-45_Reels_v3_DO-NOT-TOUCH_2026';
+const absent = { why: 'absent' } as const, apart = { why: 'apart' } as const, winter = 'حملة الشتاء – خصم 20%', long = 'Prospecting_Leads_Cairo_25-45_Reels_v3_DO-NOT-TOUCH_2026';
 const spent = (value: number): AdSpend => ({ state: 'read', current: { ...days, state: 'read', at, spend: egp(value) }, previous: { ...before, state: 'read', at, spend: egp(1) } });
 const sold = (count: number, revenue: number, leads: number): SalesRead => ({ state: 'read', rule: { sales: null, leads: null }, previous: { ...before, sales: { state: 'unread' }, leads: { state: 'unread' } },
  current: { ...days, sales: { state: 'read', at, count, revenue: egp(revenue) }, leads: { state: 'read', at, count: leads } } });
-const row = (name: string | null, spend: CampaignRow['spend'], leads: CampaignRow['leads'], sales: CampaignRow['sales'], revenue: CampaignRow['revenue'], cost: CampaignRow['cost'], kind: CampaignRow['kind'] = 'campaign'): CampaignRow => ({ kind, name, spend, leads, sales, revenue, cost });
+const row = (name: string | null, spend: CampaignRow['spend'], leads: CampaignRow['leads'], sales: CampaignRow['sales'], revenue: CampaignRow['revenue'], cost: CampaignRow['cost'], kind: CampaignRow['kind'] = 'campaign'): CampaignRow => ({ kind, name, spend, leads, sales, revenue, cost, idle: false });
 const rows = [row(winter, egp(1000), 40, 4, egp(8000), { currency: 'EGP', value: 250 }), row(long, egp(1500), 9, 0, [], { why: 'none' }), row('Not in Odoo', egp(20), absent, absent, absent, absent),
- row('Referral', absent, 0, 2, egp(900), absent), row(null, absent, 60, 10, egp(30000), absent, 'none'), row(null, egp(5.5), absent, absent, absent, absent, 'other')];
+ row('Referral', absent, 0, 2, egp(900), absent), row(null, apart, 60, 10, egp(30000), apart, 'none'), row(null, egp(5.5), apart, apart, apart, apart, 'other'), { ...row('Idle', egp(0), 0, 0, [], { why: 'none' }), idle: true }];
 const source = { state: 'read' as const, ...days, at };
-const table = (more: Partial<Extract<CampaignTable, { state: 'read' }>> = {}): CampaignTable => ({ state: 'read', ads: source, odoo: source, rows, quiet: 3,
+const table = (more: Partial<Extract<CampaignTable, { state: 'read' }>> = {}): CampaignTable => ({ state: 'read', ads: source, odoo: source, rows,
  total: { spend: egp(2525.5), leads: 109, sales: 16, revenue: egp(38900), cost: { currency: 'EGP', value: 2525.5 / 16 } }, ...more });
-const ads: CampaignAds = { ...source, other: egp(10), ads: [{ id: '1', name: 'Small', currency: 'EGP', value: '90' }, { id: '2', name: 'فيديو 1', currency: 'EGP', value: '900' }, { id: '3', name: 'Idle', currency: 'EGP', value: '0' }] };
+const ads: CampaignAds = { ...source, other: egp(10), ads: [{ id: '3', name: 'Never ran', currency: 'EGP', value: '0' }, { id: '1', name: 'Small', currency: 'EGP', value: '90' }, { id: '2', name: 'فيديو 1', currency: 'EGP', value: '900' }] };
 /** Each route's answers in turn, the last one again; `asked` holds the addresses asked. */
 const stub = (answers: { spend?: unknown[], sales?: unknown[], campaigns: unknown[], ads?: unknown[] }) => {
  const asked: string[] = []; const left: Record<string, unknown[]> = { spend: [spent(2525.5)], sales: [sold(16, 38900, 109)], ads: [ads], ...answers };
@@ -37,7 +37,7 @@ const stub = (answers: { spend?: unknown[], sales?: unknown[], campaigns: unknow
  return asked;
 };
 const numbers = () => <div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner"><AppNumbers company="c1" period="7" owner/></div></div></main></div>;
-const cells = (line: Element) => [...line.children].map(cell => (cell.querySelector('.sr-only') ?? cell).textContent!.trim());
+const cells = (line: Element) => [...line.children].map(cell => cell.textContent!.trim());
 const lines = () => [...document.querySelectorAll('.camps__table tbody:not(.camps__ads) tr')].map(cells);
 const names = () => lines().map(([name]) => name);
 const ready = () => expect.poll(() => lines().length).toBeGreaterThan(0);
@@ -47,16 +47,19 @@ test('each campaign stands with its spend, leads, sales, revenue and cost of a s
  const screen = await render(numbers());
  await ready();
  expect(lines()).toEqual([
-  [long, 'EGP 1,500', '9', '0', '0', 'No sales in this period'], [winter, 'EGP 1,000', '40', '4', 'EGP 8,000', 'EGP 250'],
-  ['Not in Odoo', 'EGP 20.00', 'Not in Odoo', 'Not in Odoo', 'Not in Odoo', 'Not in Odoo'],
-  ['Other ad spend', 'EGP 5.50', 'Not in Odoo', 'Not in Odoo', 'Not in Odoo', 'Not in Odoo'],
+  [long, 'EGP 1,500', '9', '0', '0', 'No sales'], [winter, 'EGP 1,000', '40', '4', 'EGP 8,000', 'EGP 250'],
+  ['Not in Odoo', 'EGP 20.00', 'Not in Odoo'],
+  ['Other ad spend', 'EGP 5.50', 'Unavailable'],
   ['Referral', 'Not in Meta Ads', '0', '2', 'EGP 900', 'Not in Meta Ads'],
-  ['No campaign', 'Not in Meta Ads', '60', '10', 'EGP 30,000', 'Not in Meta Ads']]);
+  ['No campaign', 'Unavailable', '60', '10', 'EGP 30,000', 'Unavailable']]);
  expect(cells(document.querySelector('.camps__table tfoot tr')!)).toEqual(['Total', 'EGP 2,526', '109', '16', 'EGP 38,900', 'EGP 158']);
  const notes = document.querySelector('.camps__notes')!.textContent!;
  expect(notes).toMatch(/From Meta Ads · Dec 16 – Dec 22 · Read .*From Odoo · Dec 16 – Dec 22 · Read /);
- await expect.element(screen.getByText('“—” for a campaign’s spend or sales: that app has no campaign with exactly this name.')).toBeVisible();
- await expect.element(screen.getByText('3 campaigns had nothing in this period and are left out.')).toBeVisible();
+ expect(notes).toContain('so no spend can be told for them'); expect(notes).toContain('so no sale can be told for it');
+ // A campaign that had nothing in the period comes with all of them.
+ await screen.getByRole('button', { name: 'Show all 7' }).click();
+ expect(lines().at(3)).toEqual(['Other ad spend', 'EGP 5.50', 'Unavailable']);
+ expect(lines().at(4)).toEqual(['Idle', 'EGP 0', '0', '0', '0', 'No sales']);
 });
 
 test('it is ordered by any column by keyboard, and the column in use is told', async () => {
@@ -89,7 +92,9 @@ test('a campaign opens to its ads by keyboard, with no sale beside one, and clos
  await expect.element(screen.getByText('فيديو 1')).toBeVisible();
  const within = [...document.querySelectorAll('.camps__ads tr')].map(line => [...line.children].map(cell => cell.textContent));
  expect(within.slice(0, 3)).toEqual([['فيديو 1', 'EGP 900', ''], ['Small', 'EGP 90.00', ''], ['Other ad spend', 'EGP 10.00', '']]);
- expect(within[3][0]).toMatch(/^1 ad spent nothingFrom Meta Ads · Dec 16 – Dec 22 · Read /);
+ expect(within[3][0]).toMatch(/^Show all 3Other ad spend is .*From Meta Ads · Dec 16 – Dec 22 · Read /);
+ await screen.getByRole('button', { name: 'Show all 3' }).click();
+ expect([...document.querySelectorAll('.camps__ads tr')].map(line => line.children[0].textContent).slice(0, 3)).toEqual(['فيديو 1', 'Small', 'Never ran']);
  expect(asked.at(-1)).toBe(`/api/numbers/campaigns/ads?company=c1&period=7&campaign=${encodeURIComponent(winter)}`);
  // Another order leaves it open under its own row.
  await screen.getByRole('button', { name: 'Leads' }).click();
@@ -130,7 +135,7 @@ test('one app that could not be read says so and leaves the other\'s figures, an
  stub({ sales: [{ state: 'unread' }], campaigns: [table({ odoo: { state: 'unread' }, rows: [row(winter, egp(1000), unread, unread, unread, unread)], total: { spend: egp(2525.5), leads: unread, sales: unread, revenue: unread, cost: unread } }), { state: 'unread' }, table()] });
  const screen = await render(numbers());
  await ready();
- expect(lines()[0]).toEqual([winter, 'EGP 1,000', 'Could not be read', 'Could not be read', 'Could not be read', 'Could not be read']);
+ expect(lines()[0]).toEqual([winter, 'EGP 1,000', 'Could not be read']);
  const panel = document.querySelector('.camps')!; const again = () => (panel.querySelector('[role="alert"] button') as HTMLElement);
  expect(panel.querySelector('[role="alert"]')!.textContent).toBe('Odoo could not be read. Try again');
  again().click();
@@ -139,6 +144,29 @@ test('one app that could not be read says so and leaves the other\'s figures, an
  again().click();
  await expect.poll(() => names().length).toBe(6);
  await expect.element(screen.getByText('Odoo could not be read.')).not.toBeInTheDocument();
+});
+
+test('open ads are read again with the table, and a campaign that spent more than the table says has the table read again', async () => {
+ const more = { ...ads, other: egp(210) } as CampaignAds;
+ const newer = table({ ads: { ...source, at: at + 60 }, rows: [row(winter, egp(1200), 40, 4, egp(8000), { currency: 'EGP', value: 300 })] });
+ const asked = stub({ campaigns: [table(), newer], ads: [more] });
+ const screen = await render(numbers());
+ await ready();
+ await screen.getByRole('button', { name: winter }).click();
+ await expect.poll(() => lines()[0]?.[1]).toBe('EGP 1,200');
+ await expect.poll(() => asked.filter(url => url.includes('/ads?')).length).toBe(2);
+ await expect.element(screen.getByText('EGP 210')).toBeVisible();
+ await new Promise(done => setTimeout(done, 200));
+ expect(asked.map(url => url.split('?')[0].split('/').at(-1)).slice(2)).toEqual(['campaigns', 'ads', 'campaigns', 'ads']);
+});
+
+test('Odoo\'s list of campaigns alone unread says so, with a way to try again', async () => {
+ const unread = { why: 'unread' } as const;
+ stub({ campaigns: [table({ rows: [row(long, egp(1500), unread, unread, unread, unread), ...rows.slice(3)] })] });
+ await render(numbers());
+ await ready();
+ expect(document.querySelector('.camps [role="alert"]')!.textContent).toBe('Campaigns could not be read from Odoo. Try again');
+ expect(lines()[0]).toEqual([long, 'EGP 1,500', 'Could not be read']);
 });
 
 test('a Company with neither app has no table', async () => {

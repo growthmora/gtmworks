@@ -17,7 +17,7 @@ import { FigureTile, oldest, type Value } from './tile';
 export const odoo='Odoo';
 const count=(value:number):Value[]=>[{value,digits:0}];
 // An order's total, one amount a currency; nothing sold is 0 in no currency.
-const money=(sums:Amount[]):Value[]=>sums.length?sums.map(({currency,value})=>({currency,value:Number(value),digits:moneyDigits(Number(value))})):count(0);
+export const money=(sums:Amount[]):Value[]=>sums.length?sums.map(({currency,value})=>({currency,value:Number(value),digits:moneyDigits(Number(value))})):count(0);
 
 export function AppFigures({company,period,owner,below}:{company:string,period:Period,owner:boolean,below?:(spend:AppRead<AdSpend>,sales:AppRead<SalesRead>)=>ReactNode}) {
  const {t}=useI18n(); const [ruling,setRuling]=useState<SalesRule|null>(null);

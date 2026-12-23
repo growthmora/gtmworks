@@ -101,7 +101,7 @@ reason is shown, and a rule it takes shows at once how many sales and leads it g
 
 **Campaigns** on the same page joins the two apps by the campaign's name, letter for letter: the name on Odoo's lead or order
 (its **Campaign** field) and the campaign's name in Meta Ads. Forms and links carry it there as `utm_campaign`, so set that to
-the campaign's name. A name only one app has keeps its own row, with **—** on the other side, and leads and sales with no
+the campaign's name. A name only one app has keeps its own row, which says **Not in Odoo** or **Not in Meta Ads**, and leads and sales with no
 campaign, such as referrals and returning customers, are in **No campaign**. Odoo does not know which ad brought a sale, so
 sales stop at the campaign.
 

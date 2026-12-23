@@ -10,8 +10,8 @@ const ads=(rows,other=[])=>({state:'read',...days,at:200,other,rows:Object.entri
 const row=(campaign,count,revenue)=>({campaign,count,...revenue?{revenue}:{}});
 const odoo=(sales,leads,known=[],more={})=>({state:'read',...days,known,sales:{state:'read',at:100,rows:sales},leads:{state:'read',at:90,rows:leads},...more});
 const winter='حملة الشتاء – خصم 20%';
-const why=reason=>({why:reason}),absent=why('absent'),unread=why('unread');
-const of=(table,name,kind='campaign')=>{ const {kind:_,name:__,...cells}=table.rows.find(one=>one.name===name&&one.kind===kind); return cells; };
+const why=reason=>({why:reason}),absent=why('absent'),apart=why('apart'),unread=why('unread');
+const of=(table,name,kind='campaign')=>{ const {kind:_,name:__,idle:___,...cells}=table.rows.find(one=>one.name===name&&one.kind===kind); return cells; };
 
 const both=campaignTable(ads({[winter]:egp(1000),Summer:egp(300),'Not sold':egp(50),'Not in Odoo':egp(20),Idle:egp(0)},egp('5.5')),
  odoo([row(winter,4,egp(8000)),row('summer',1,egp(70)),row('Referral',2,egp(900)),row(null,10,egp(30000))],[row(winter,40),row('Summer',9),row(null,60)],[winter,'Summer','summer','Referral','Not sold','Idle']));
@@ -28,11 +28,10 @@ test('a name one app alone knows keeps its row, the other side unavailable; one 
  assert.deepEqual([of(both,'Summer').sales,of(both,'summer').spend],[0,absent]);
 });
 
-test('what has no campaign, and what the accounts spent beyond their campaigns, are rows of their own, and an idle campaign is counted',()=>{
- assert.deepEqual(of(both,null,'none'),{spend:absent,leads:60,sales:10,revenue:egp(30000),cost:absent});
- assert.deepEqual(of(both,null,'other'),{spend:egp('5.5'),leads:absent,sales:absent,revenue:absent,cost:absent});
- assert.equal(both.quiet,1);
- assert.equal(both.rows.some(one=>one.name==='Idle'),false);
+test('what has no campaign, and what the accounts spent beyond their campaigns, are rows of their own, and an idle campaign is marked',()=>{
+ assert.deepEqual(of(both,null,'none'),{spend:apart,leads:60,sales:10,revenue:egp(30000),cost:apart});
+ assert.deepEqual(of(both,null,'other'),{spend:egp('5.5'),leads:apart,sales:apart,revenue:apart,cost:apart});
+ assert.deepEqual(both.rows.filter(one=>one.idle).map(one=>one.name),['Idle']);
 });
 
 test('the rows add up to the total, an amount a currency, and the total is what the apps counted',()=>{
@@ -47,7 +46,7 @@ test('an app that could not be read, is not connected or has no accounts chosen 
   const table=campaignTable(ads({A:egp(9),Idle:egp(0)}),{state});
   assert.deepEqual([of(table,'A'),table.total],[{spend:egp(9),leads:why(state),sales:why(state),revenue:why(state),cost:why(state)},{spend:egp(9),leads:why(state),sales:why(state),revenue:why(state),cost:why(state)}]);
   // Of an Odoo that could not be read nothing is known, so no campaign is said to have had nothing.
-  assert.equal(table.quiet,state==='unread'?0:1);
+  assert.deepEqual(table.rows.filter(one=>one.idle).map(one=>one.name),state==='unread'?[]:['Idle']);
  }
  for(const state of ['unread','no_app','pick']) {
   const table=campaignTable({state},odoo([row('A',1,egp(7))],[row('A',2)]));
