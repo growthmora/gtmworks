@@ -9,6 +9,7 @@ import { held } from './state.js';
 import { hold, region } from './settled.js';
 import { readOrder } from './read-order.js';
 import { boardDrawn } from './timings.js';
+import { itsTurn, waits } from './leaving.js';
 
 // The board as the page holds it (#1368, #1369, #1701): read from the Add-on's API, read again when it may be missing
 // something, and every write of it, one after another in the order they were made.
@@ -238,7 +239,9 @@ export const write = (method, path, body, { gone, headers, changes, answered, us
   held.waiting++;
   held.writesMade++;
   const drawnAll = holdRedrawn();
+  const one = waits({ method, path, body, headers });
   const run = held.writes.then(async () => {
+    if (!itsTurn(one)) return null;
     try {
       const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body, true, headers);
       if (usable && !usable(made)) throw Object.assign(new Error('unusable answer'), { lost: true });

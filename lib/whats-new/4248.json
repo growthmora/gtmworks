@@ -1,0 +1,8 @@
+{
+ "issue": 4248,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Settings opens filled in while your agents work",
+  "body": "Sending a message, moving a task or adding a file no longer makes Settings forget what it last read, so it opens with its values instead of \"Reading…\"."
+ }
+}

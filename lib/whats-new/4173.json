@@ -1,0 +1,5 @@
+{
+ "issue": 4173,
+ "date": "2026-12-23",
+ "en": { "title": "A Plan card keeps its start day when the clocks change", "body": "A repeating card, or one moved to another day on the calendar, no longer starts a day early after the clocks change." }
+}

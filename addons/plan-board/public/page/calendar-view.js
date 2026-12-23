@@ -8,12 +8,13 @@ import { day } from './activity-words.js';
 import { shown } from './filter.js';
 import { held } from './state.js';
 import { carriedCopy, scrollNearEdges, whenHeld } from './touch-drag.js';
+import { dayOf, movedDates } from '../timeline.mjs';
 import { focusNext, viewBar, viewBarButton, viewClose, viewIcon, viewSelect, viewStep } from './views.js';
 
 // The Calendar view (#1387, spec #1365 story 70; Trello's look from spec #2350): the board's Plan cards the filter shows
 // (#1390) on the days they are due and their checklist items on theirs, by month or by week, with the month's picker,
 // Previous, Today and Next. A Member drags a card to another day, or presses Alt and an arrow on it, and its due date
-// moves there at the same time of day, its start by as much; a card opens from its day, and an item opens its card. A
+// moves there at the same time of day, its start by as many days; a card opens from its day, and an item opens its card. A
 // Member adds a card on a day: named, put at the end of the list chosen, due that day at noon. Days are the person's own,
 // in their time zone, and a week starts on Sunday, in Arabic as in English. A card on its day shows its labels, name, a
 // box marking it complete and its members' faces; an item its tick box, its text, its card's name and its member. A day of
@@ -74,28 +75,28 @@ function entriesByDay() {
 }
 
 /**
- * A card's due date moved to another day at the same time of day, its start by as much; a due date moved is no longer
+ * A card's due date moved to another day at the same time of day, its start by as many days; a due date moved is no longer
  * done, as the dates popover's is (store/cards.mjs). `seen` is the card's dates when the move began, so one made for an
  * occurrence a completion has moved on from — during a drag, or before it — changes nothing (#1881).
  */
 function moveDue(card, key, seen) {
   card = current(card);
-  const due = new Date(seen.due), [year, month, date] = key.split('-').map(Number);
+  const [year, month, date] = key.split('-').map(Number);
+  // By whole days of the person's calendar, as a Timeline's bar moves (../timeline.mjs): a start moved by the hours between
+  // the two due dates would land on the day before once a change of the clocks lies between them (#4173).
+  const { start, due } = movedDates(seen, 'bar', dayOf(new Date(year, month - 1, date)) - dayOf(seen.due));
+  if (due === seen.due || card.id.startsWith('pending-')) return;
   const moved = new Date(due);
-  moved.setFullYear(year, month - 1, date);
-  const by = moved.getTime() - due.getTime();
-  if (!by || card.id.startsWith('pending-')) return;
-  const start = seen.start ? new Date(Date.parse(seen.start) + by).toISOString() : null;
   card.start = start;
-  card.due = moved.toISOString();
+  card.due = due;
   // The Calendar follows the card to its new day, so the keyboard stays on it there.
   if (!daysShown().some(at => localDate(at) === key)) held.calendar.around = moved;
   if (held.calendar.mode === 'month') held.calendar.expanded = key;
   card.complete = false;
   draw();
   // Said only when the store kept the move: a stale one answers the card's next occurrence instead (#1881).
-  saveDates(card, { start, due: card.due, repeat: card.repeat, reminder: card.reminder, zone }, seen.due)
-    .then(made => { if (made?.due === moved.toISOString()) say(t('dueMovedTo', card.name, day(moved))); });
+  saveDates(card, { start, due, repeat: card.repeat, reminder: card.reminder, zone }, seen.due)
+    .then(made => { if (made?.due === due) say(t('dueMovedTo', card.name, day(moved))); });
 }
 /** A card carried by the pointer to another day, and its due date moved to the day it is let go on. */
 // A finger picks it up when held still on it a moment (touch-drag.js, #1397).

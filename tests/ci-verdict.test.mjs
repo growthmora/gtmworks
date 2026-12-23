@@ -12,12 +12,13 @@ import { join, resolve } from 'node:path';
 // required check waits for it. The install proof is one stage (#406): its job runs one matrix entry per area — the first
 // install with Companies, Agents and backup; the proxy; the update; and the one-line install — so its one result is red
 // when any area failed or was cancelled. The fast job's steps (scripts/ci-fast.mjs, #258) are listed one by one, and
-// each must succeed; its component tests may be skipped only when the first job did not ask for them.
+// each must succeed; its component tests may be skipped only when the first job did not ask for them, and the node tests are
+// skipped there and judged by the one result of their own job's shards (#4182).
 const script = resolve('scripts/ci-verdict.mjs');
 const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
-const fastSteps = 'discovery=success docs=success i18n=success probes=success openapi=success lint=success typecheck=success knip=success node=success components=success';
+const fastSteps = 'discovery=success docs=success i18n=success probes=success openapi=success lint=success typecheck=success knip=success node=skipped components=success';
 const green = {
-  CHANGES_RESULT: 'success', FAST_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true',
+  CHANGES_RESULT: 'success', FAST_RESULT: 'success', NODE_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true',
   ...Object.fromEntries(stages.flatMap(stage => [[`${stage}_RUN`, 'true'], [`${stage}_RESULT`, 'success']])),
 };
 const run = overrides => {
@@ -95,11 +96,12 @@ test('a skipped heavy suite nobody asked for still passes on a draft', () => {
 // #2407: a title or body edited alone starts `check` and no suite, so the fast job passes skipped there alone. A fast
 // job that ran is judged as any other run is, and only the edit's own flag may excuse a skipped one.
 test('a pull request edited alone passes with the fast job and every suite skipped, and only there', () => {
-  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
+  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', NODE_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
   assert.equal(verdict(edit), 0);
   for (const result of ['failure', 'cancelled']) assert.equal(verdict({ ...edit, FAST_RESULT: result }), 1, result);
-  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true' }), 0);
-  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', FAST_STEPS: fastSteps.replace('lint=success', 'lint=failure') }), 1);
+  for (const result of ['failure', 'cancelled']) assert.equal(verdict({ ...edit, NODE_RESULT: result }), 1, `node ${result}`);
+  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', NODE_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true' }), 0);
+  assert.equal(verdict({ ...edit, FAST_RESULT: 'success', NODE_RESULT: 'success', FAST_STEPS: fastSteps.replace('lint=success', 'lint=failure') }), 1);
   for (const flag of ['false', '', undefined]) assert.equal(verdict({ ...edit, EDIT_ONLY: flag }), 1, String(flag));
 });
 
@@ -238,7 +240,12 @@ test('the area specs job runs on a pull request only, from the list `changes` gi
   assert.equal(step.env.AREA_SPECS, '${{ needs.changes.outputs.area-specs }}');
   assert.equal(step.env.AREA_SPECS_LEFT, '${{ needs.changes.outputs.area-specs-left }}');
   assert.doesNotMatch(step.run, /\$\{\{/);
-  assert.match(step.run, /\.\/ci\.sh area-specs "\$\{specs\[@\]\}"/);
+  assert.match(step.run, /\.\/ci\.sh area-specs "--shard=\$AREA_SPECS_SHARD" "\$\{specs\[@\]\}"/);
+  // The specs are split over the runners the plan asks for (#4182): every one runs, and one red part does not hide another.
+  assert.equal(step.env.AREA_SPECS_SHARD, '${{ matrix.shard }}/${{ strategy.job-total }}');
+  assert.equal(job.strategy.matrix.shard, "${{ fromJSON(needs.changes.outputs.area-specs-shards || '[1]') }}");
+  assert.equal(job.strategy['fail-fast'], false);
+  assert.equal(jobs.changes.outputs['area-specs-shards'], '${{ steps.classify.outputs.area-specs-shards }}');
   assert.equal(jobs.changes.outputs['area-specs-run'], '${{ steps.classify.outputs.area-specs-run }}');
   assert.equal(jobs.changes.outputs['area-specs'], '${{ steps.classify.outputs.area-specs }}');
   const classify = jobs.changes.steps.find(entry => entry.id === 'classify').run;
@@ -294,6 +301,14 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.equal(specs.if, "${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.specs != 'false') }}");
   const step = specs.steps.find(entry => entry.name === 'specs');
   assert.equal(step.run, './ci.sh specs "$BASE_SHA"');
+  // The runners the plan asks for share the ten repeats (#4182), each a whole number of them, so all ten run.
+  assert.equal(specs.strategy.matrix.shard, "${{ fromJSON(needs.changes.outputs.specs-shards || '[1]') }}");
+  assert.equal(specs.strategy['fail-fast'], false);
+  assert.equal(step.env.SPECS_RUNNERS, '${{ strategy.job-total }}');
+  assert.match(readFileSync('ci.sh', 'utf8'), /\n  repeats=\$\(\(10 \/ \$\{SPECS_RUNNERS:-1\}\)\)\n/);
+  const { specRepeats, specRunners } = await import('../scripts/ci-areas.mjs');
+  for (const seconds of [1, 60, 200, 300, 900]) assert.equal(specRepeats % specRunners(['tests/a.spec.ts'], { 'a.spec.ts': seconds }), 0, `${seconds} s`);
+  assert.deepEqual([60, 300, 900].map(seconds => specRunners(['tests/a.spec.ts'], { 'a.spec.ts': seconds })), [1, 2, 5]);
   assert.equal(step.env.BASE_SHA, '${{ github.event.pull_request.base.sha }}');
   const env = jobs.check.steps.at(-1).env;
   assert.equal(env.SPECS_RUN, "${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}");
@@ -331,9 +346,9 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   // them, apart, with every lane but lane 0 stopped and one lane, as `chat-open` and `budgets` give it the machine to
   // itself: beside the other lanes' stacks its first opens read past its one-second budget.
   assert.ok(arm.includes('npx playwright test "${filters[@]}" --project=alone --project=measured --list --reporter=json --pass-with-no-tests'), 'the measured specs are the ones those projects list');
-  assert.match(arm, /GTMWORKS_TEST_LANES=\$lanes npx playwright test "\$\{functional\[@\]\}" --repeat-each=10 --retries=0 \|\| status=\$\?/);
+  assert.match(arm, /GTMWORKS_TEST_LANES=\$lanes npx playwright test "\$\{functional\[@\]\}" --repeat-each=\$repeats --retries=0 \|\| status=\$\?/);
   const measuredRun = arm.indexOf('if (( ${#measured[@]} > 0 )); then');
-  assert.ok(measuredRun > arm.indexOf('"${functional[@]}" --repeat-each=10'), 'the measured repeats run after the functional ones');
+  assert.ok(measuredRun > arm.indexOf('"${functional[@]}" --repeat-each=$repeats'), 'the measured repeats run after the functional ones');
   const measuredArm = arm.slice(measuredRun);
   assert.ok(measuredArm.indexOf('npx --no-install supabase stop --project-id "repo-lane-$n"') < measuredArm.indexOf('--project=alone --project=measured --no-deps'), 'the other lanes are stopped first');
   assert.match(measuredArm, /for \(\(n = 1; n < lanes; n\+\+\)\)/, 'every lane but lane 0');
@@ -345,12 +360,12 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.ok(measuredArm.includes('mv playwright-report/server.log playwright-report/server-functional.log'), 'lane 0\'s functional server log is kept');
   assert.doesNotMatch(measuredArm, /mktemp/, 'nothing leaves the folders the job uploads');
   assert.ok(measuredArm.indexOf('rm -rf playwright-report/html-functional') < measuredArm.indexOf('mv playwright-report/html playwright-report/html-functional'), 'a report from an earlier run is replaced, never nested');
-  const log = specs.steps.find(entry => entry.with?.name === 'lane-server-log-specs-functional');
+  const log = specs.steps.find(entry => entry.with?.name === 'lane-server-log-specs-functional-${{ matrix.shard }}');
   assert.deepEqual([log?.if, log?.with.path], ['always()', 'playwright-report/server-functional.log'], 'the functional server log is kept whatever the result');
-  const upload = specs.steps.find(entry => entry.with?.name === 'playwright-report-specs-functional');
+  const upload = specs.steps.find(entry => entry.with?.name === 'playwright-report-specs-functional-${{ matrix.shard }}');
   assert.equal(upload?.with.path, 'playwright-report/html-functional/');
   assert.equal(upload.if, 'always()');
-  assert.match(measuredArm, /GTMWORKS_TEST_LANES=1 npx playwright test "\$\{measured\[@\]\}" --project=alone --project=measured --no-deps --repeat-each=10 --retries=0 \|\| status=\$\?/);
+  assert.match(measuredArm, /GTMWORKS_TEST_LANES=1 npx playwright test "\$\{measured\[@\]\}" --project=alone --project=measured --no-deps --repeat-each=\$repeats --retries=0 \|\| status=\$\?/);
   assert.match(arm, /\(\( \$\{#functional\[@\]\} > 0 \)\) \|\| lanes=1\n  load_images/, 'a change to measured specs alone starts lane 0 only');
   assert.match(arm, /exit "\$status"$/, 'either repeat\'s failure fails the stage, and neither hides the other');
   assert.doesNotMatch(arm, /GTMWORKS_HOSTED_ELSEWHERE/);
@@ -486,9 +501,9 @@ test('check passes with no navigation budgets at all: a pull request never runs 
   assert.equal(verdict({ BUDGETS_RESULT: 'failure' }), 0);
 });
 
-test('classification and the fast job must succeed', () => {
-  for (const key of ['CHANGES_RESULT', 'FAST_RESULT']) {
-    for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ [key]: result }), 1, `${key}=${result}`);
+test('classification, the fast job and the node tests must succeed', () => {
+  for (const key of ['CHANGES_RESULT', 'FAST_RESULT', 'NODE_RESULT']) {
+    for (const result of ['failure', 'cancelled', 'skipped', undefined]) assert.equal(verdict({ [key]: result }), 1, `${key}=${result}`);
   }
 });
 
@@ -501,7 +516,7 @@ test('a failing lint step is listed red and every other fast step green', () => 
 
 test('a fast step that failed is red even when the job reports success', () => {
   assert.equal(verdict({ FAST_STEPS: fastSteps.replace('knip=success', 'knip=failure') }), 1);
-  assert.equal(verdict({ FAST_STEPS: fastSteps.replace('node=success', 'node=cancelled') }), 1);
+  assert.equal(verdict({ FAST_STEPS: fastSteps.replace('node=skipped', 'node=cancelled') }), 1);
 });
 
 test('a fast job that listed no steps is red and says so', () => {
@@ -557,7 +572,7 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   const step = jobs.check.steps.at(-1);
   assert.equal(step.run, 'node scripts/ci-verdict.mjs');
   assert.equal(jobs.check.if, '${{ always() }}');
-  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
+  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'node', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
   // The image build is judged by what the full browser suite or the install proof asked for, by the job's own result,
   // and by the manual run the measurement always makes (#403, #411); a pull request asks for none (#2494).
   assert.equal(step.env.IMAGE_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}");
@@ -581,6 +596,16 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   assert.equal(step.env.COMPONENTS_RUN, '${{ needs.changes.outputs.components }}');
   const fast = jobs.fast.steps.find(entry => entry.id === 'fast');
   assert.equal(fast.run, './ci.sh fast');
+  // The node tests run on every change the fast job runs on, each file in one shard, and only there (#4182).
+  assert.equal(jobs.fast.env.NODE_TESTS, 'false');
+  assert.deepEqual(jobs.node.needs, jobs.fast.needs);
+  assert.equal(jobs.node.if, jobs.fast.if);
+  assert.equal(step.env.NODE_RESULT, '${{ needs.node.result }}');
+  const nodeTests = jobs.node.steps.find(entry => entry.id === 'tests');
+  assert.equal(nodeTests.run, './ci.sh node');
+  assert.equal(nodeTests.env.NODE_SHARD, '${{ matrix.shard }}/${{ strategy.job-total }}');
+  assert.deepEqual(jobs.node.strategy.matrix.shard, jobs.node.strategy.matrix.shard.map((_, index) => index + 1), 'every share of the files has its shard');
+  assert.equal(jobs.node.strategy['fail-fast'], false);
   assert.equal(jobs.fast.env.COMPONENTS, "${{ needs.changes.result == 'success' && needs.changes.outputs.components || 'true' }}");
 });
 
@@ -794,7 +819,7 @@ test('the superseded step takes the newer head an edit read, without reading the
   assert.equal(moved.args, '', 'no runs are read');
   // The verdict step of such a run, the one step of `check` the superseded answer does not skip, passes naming the head;
   // every other step that can fail is skipped on that answer (the test below).
-  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
+  const edit = { EDIT_ONLY: 'true', FAST_RESULT: 'skipped', NODE_RESULT: 'skipped', FAST_STEPS: '', COMPONENTS_RUN: 'false', ...notAsked, ...skippedHeavy };
   const passed = run({ ...edit, SUPERSEDED_BY: 'head ccccccc' });
   assert.equal(passed.status, 0, passed.stderr);
 });

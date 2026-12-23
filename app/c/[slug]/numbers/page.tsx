@@ -7,17 +7,17 @@ import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import { approvalQueue } from '@/lib/approval-queue';
-import { locale } from '@/lib/i18n.mjs';
-import { feedSince, parsePeriod, readNumbers } from '@/lib/numbers.mjs';
+import { feedSince, parsePeriod } from '@/lib/numbers.mjs';
 import type { LogRow } from '@/lib/activity-log.mjs';
 import { FeedWhen } from '../log/log-client';
 import { FeedText, WhoFace } from '../log/entries';
 import { logColumns, logPeople, whoOf } from '@/lib/activity-log-read';
 import { SystemMark } from '../log/icons';
 import { AgentFace } from '@/components/agent-face';
-import { NoApp, NumbersFigures, WaitingRow } from './parts';
+import { NoApp, WaitingRow } from './parts';
 import { DashPlace, NumbersPlaceholder, PeriodSwitch } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
+import { AppFigures } from './figures';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { PersonFace } from '@/app/person-face';
 import { pageReadAt, visibleSections } from '@/lib/settings-sections.mjs';
@@ -29,9 +29,10 @@ import { pageReadAt, visibleSections } from '@/lib/settings-sections.mjs';
 // board that wait on them; "What the agents did this week" lists the Tasks an Agent finished or stopped on that week on
 // the board, the Routines that ran that week in the Engine (#3402) and an Agent's own acts in the log (#3284): the board's
 // and the Routines' are read in the browser (numbers-board.tsx), as the
-// sidebar's count and Waiting on you read them. The app figures are read through readNumbers (lib/numbers.mjs), which
-// reads no connected app yet (#3384), so the empty state says no app reports figures here and never that none is
-// connected.
+// sidebar's count and Waiting on you read them. The spend is read in the browser from the Company's Meta Ads app
+// (spend.tsx, #4198); no app is read for the other figures yet, so the empty state says no app reports figures here and
+// never that none is connected (#3384). The figures are money, so an Administrator and a Manager alone are drawn them, and
+// the spend's own route refuses anyone else.
 // The page, its title and its period switch are drawn first; the figures follow, with the reference's placeholder in
 // their place until they arrive (#172).
 
@@ -48,7 +49,7 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
   <main className="numbers-page">
    <div className="dash">
     <DashPlace/>
-    <p className="page-sub">{t('numbersSub')}</p>
+    {roleAtLeast(role,'manager')&&<p className="page-sub">{t('numbersSub')}</p>}
     <Suspense key={period} fallback={<NumbersPlaceholder/>}>
      <Figures db={db} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} role={role} queue={queue} t={t}/>
     </Suspense>
@@ -60,9 +61,8 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
 type Db=Awaited<ReturnType<typeof supabase>>;
 type I18n=import('@/lib/i18n.mjs').I18n;
 async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,company:string,slug:string,period:'7'|'30',writer:boolean,role:string,queue:ReturnType<typeof approvalQueue>,t:I18n['t']}) {
- const [{data:agentRows},{connected,tiles},{items}]=await Promise.all([
+ const [{data:agentRows},{items}]=await Promise.all([
   db.from('company_log').select(logColumns).eq('company_id',company).eq('actor_kind','agent').gte('created_at',feedSince()).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(500),
-  readNumbers({company,period}),
   queue,
  ]);
  const feed=(agentRows||[]) as LogRow[];
@@ -75,7 +75,7 @@ async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,compa
   return <SystemMark/>;
  };
  return <div className="dash__inner">
-  <NumbersFigures t={t} locale={locale} period={period} connected={connected} tiles={tiles}/>
+  {roleAtLeast(role,'manager')&&<AppFigures company={company} period={period} owner={roleAtLeast(role,'owner')}/>}
   {/* The Agents' own figures for the period (#3369): from the board's read and Settings' Usage read, for the Roles that
       may open Usage. */}
   <AgentsFigures company={company} slug={slug} period={period} canUsage={roleAtLeast(role,'manager')}/>

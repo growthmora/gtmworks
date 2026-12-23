@@ -2,26 +2,13 @@ import type { ReactNode } from 'react';
 import Link from '@/lib/link';
 import type { I18n } from '@/lib/i18n.mjs';
 import type { WaitingItem } from '@/lib/approval-queue';
-import { figureDigits, type NumbersTile, type Period } from '@/lib/numbers.mjs';
 import { chatPlace } from '@/lib/board-columns.mjs';
 import { PageIcon } from '../log/icons';
 import { settingsHref } from '@/lib/settings-sections.mjs';
-import { FigureCount, FigureRow } from './numbers-client';
 
 // The parts of the Numbers page (page.tsx) drawn from what the server read. They import no server code, so a component
 // test draws them as the page does.
 type T=I18n['t'];
-
-export function NumbersFigures({t,locale,period,connected,tiles}:{t:T,locale:string,period:Period,connected:boolean,tiles:NumbersTile[]}) {
- const periodLabel=t(period==='7'?'numbersLast7':'numbersLast30');
- const money=(value:ReactNode,currency:string|null)=>currency?<><span className="kpi__unit kpi__unit--pre">{currency}</span>{value}</>:value;
- // Each figure with a value counts up to it (FigureCount, #134); an unavailable one is drawn as it is.
- return <FigureRow period={period} connected={connected} figures={tiles.map(({name,value})=>({name,value}))}>{tiles.map(tile=>{const value=tile.value; const count=value==null?null:<FigureCount name={tile.name} value={value} digits={figureDigits(tile.name)} locale={locale} period={period}/>; return <div className="kpi" key={tile.name} data-figure={tile.name}>
-  <span className="kpi__label">{t(tile.label)}</span>
-  {count==null?<span className="kpi__val kpi__val--none" aria-label={t('unavailable')}>—</span>:<span className="kpi__val num">{tile.money?money(count,tile.currency):count}</span>}
-  <span className="kpi__delta">{count==null?t('numbersNoSource'):t('numbersSource',tile.sources.join(', '),periodLabel)}</span>
- </div>;})}</FigureRow>;
-}
 
 // Its way to Settings › Apps is drawn only for a reader whose Settings has Apps (`apps`, visibleSections): a Viewer has
 // none, so they read who connects the Company's apps instead of a button that lands on another section (#3402).

@@ -337,7 +337,7 @@ after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 const gate=(over={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
  'x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
 
-test('a person\'s page hears each of their notifications on its socket, and stops when it closes; a visitor\'s page has no bell',{timeout:10000},async()=>{
+test('a person\'s page hears each of their notifications on its socket, and stops when it closes; a visitor\'s page opens none',{timeout:10000},async()=>{
  const socket=await new Promise((resolve,reject)=>{
   const asked=request({host:'127.0.0.1',port,path:'/live',headers:{...gate(),connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64')}});
   asked.on('upgrade',(_,upgraded,head)=>resolve(Object.assign(upgraded,{head})));
@@ -362,14 +362,12 @@ test('a person\'s page hears each of their notifications on its socket, and stop
  } finally { socket.destroy(); }
  for(let tries=0;noticed.size&&tries<100;tries++) await new Promise(resolve=>setTimeout(resolve,20));
  assert.equal(noticed.size,0);
- // The bell is on a person's page, with its script; a visitor's page has neither.
+ // A person's page carries the notification socket; the Plan board's own bell is gone, and a visitor's page opens none.
  const page=await (await fetch(`http://127.0.0.1:${port}/`,{headers:gate()})).text();
- assert.match(page,/id="bell"/);
- // Its one script (#3452) runs the bell's module; a visitor's runs none.
+ assert.doesNotMatch(page,/id="bell"/);
  assert.match(page,/src="assets\/[0-9a-f]{16}\/built\/home\.js"/);
- assert.ok(modulesRun('home',false).includes('/page/bell.js'));
- assert.ok(!modulesRun('start',true).includes('/page/bell.js'));
- for(const [name,kinds] of Object.entries(noteFilters)) assert.ok(page.includes(`<option value="${name}" data-kinds="${kinds.join(' ')}">`),name);
+ assert.ok(modulesRun('home',false).includes('/page/notes-live.js'));
+ assert.ok(!modulesRun('start',true).includes('/page/notes-live.js'));
  // Its service worker and the install's push key are served to a person through the gate; the key is the public half alone.
  const worker=await fetch(`http://127.0.0.1:${port}/sw.js`,{headers:gate()});
  assert.equal(worker.status,200);

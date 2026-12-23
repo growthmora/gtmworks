@@ -85,6 +85,7 @@ test('removing it turns it off for the Company and keeps every board: its entry,
   const other=await context.newPage();
   await other.goto(addonsPage);
   await other.locator('#addon-plan-board-remove').click();
+  await other.locator('#addon-plan-board-remove-go').click();
   const removedAt=Date.now();
   await expect(other.locator('#addon-plan-board-version')).toHaveText('Version 0.10.0 · Not installed for this company');
   await expect(other.locator('#addon-plan-board-kept')).toHaveText('Removing it keeps its data: installing it again brings everything back as it was.');
@@ -117,6 +118,7 @@ test('deleting the Company\'s Plan board data is its own act, confirmed with the
   // While it is on there is nothing to delete: only a removed Add-on offers it.
   await expect(page.locator('#addon-plan-board-delete')).toHaveCount(0);
   await page.locator('#addon-plan-board-remove').click();
+  await page.locator('#addon-plan-board-remove-go').click();
   await page.locator('#addon-plan-board-delete').click();
   const go=page.locator('#addon-plan-board-delete-go');
   await expect(page.getByText('Deletes everything this add-on keeps for this company, for good.')).toBeVisible();

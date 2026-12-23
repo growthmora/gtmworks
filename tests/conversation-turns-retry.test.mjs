@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { letRetryGo, openTurn, openTurns, rerunTurn, scheduledRetry, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { cancelScheduledRetry, letRetryGo, openTurn, openTurns, rerunTurn, scheduledRetry, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 import { fake, connection, until, read, ended, rows, onTheFakeEngine, KEY, PROFILE } from './conversation-turns-helpers.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -239,6 +239,35 @@ test('a message sent while a retry waits lets the retry go: the new message is t
 // Regenerate reads the session and sends its cut, let go only once the Engine has taken the cut.
 const userRowOf=(session,text)=>fake.settings.sessions.get(session).messages.find(each=>each.role==='user'&&each.content===text).row_id;
 const endsOf=(conversation,turn)=>turnEvents(conversation,0).filter(event=>event.kind==='end'&&event.turn===turn);
+
+// #4197: the message that would replace the retry never went, so the person's earlier one is still retried as they were told.
+test('a message the Engine refuses, or that never reaches it, leaves the retry scheduled, and the retry goes at its reset',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'LIMIT 2\nREPLY after the reset'});
+ const failed=await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===sent.turn),'the limited end');
+ // The Engine refuses the next message: it does not know the live session for a moment.
+ const live=[...fake.settings.chat.live.values()].find(chat=>chat.stored===session);
+ fake.settings.chat.live.delete(live.live);
+ assert.deepEqual(await sendTurn({conversation,text:'REPLY refused'}),{state:'unreachable'});
+ fake.settings.chat.live.set(live.live,live);
+ assert.deepEqual(scheduledRetry(conversation),{turn:failed.retry.turn,at:failed.retry.at});
+ assert.equal(openTurn(conversation),failed.retry.turn);
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===failed.retry.turn&&event.outcome==='done'),'the retry to end done');
+ assert.deepEqual(rows(session),['user REPLY after the reset','assistant after the reset']);
+});
+
+test('a deleted Conversation\'s retry is let go: nothing is sent at the reset (#4197)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'LIMIT 1\nREPLY never'});
+ await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===sent.turn&&event.retry),'the retry scheduled');
+ const submitted=fake.settings.chat.submitted.length;
+ cancelScheduledRetry(conversation);
+ assert.equal(scheduledRetry(conversation),null); assert.equal(openTurn(conversation),null);
+ await new Promise(resolve=>setTimeout(resolve,2300));
+ assert.equal(fake.settings.chat.submitted.length,submitted);
+});
 
 test('a Regenerate that starts no Turn leaves the retry scheduled, and the retry fires once at its reset (#1931)',async()=>{
  for(const answer of ['missing','unreachable','refused']) {

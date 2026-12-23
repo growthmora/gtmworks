@@ -37,7 +37,7 @@ html[data-in-work] .st-close { display: none; }
 .st-main .my-activity > li { border-color: var(--pb-line-1); }
 .st-main .my-activity > li.acc-day { color: var(--pb-text-3); font-size: var(--pb-fs-2xs); }
 
-/* ───────── the Company's other pages: Guests, Reported content, Import a board, a private board, an invitation ───────── */
+/* ───────── the pages with no navigation: a private board, an invitation, a page that is not there ───────── */
 /* trello.css pads every page but a board's (`body:not(:has(#board))`), which these sit under. */
 html body:not(:has(#board)):is(:has(> main.home:not(.hm-wrap)), :has(> main.wv)) { padding: 0; background: var(--pb-pane); color: var(--pb-text-1); }
 body:has(> main.home:not(.hm-wrap)) > .hint, body:has(> main.wv) > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

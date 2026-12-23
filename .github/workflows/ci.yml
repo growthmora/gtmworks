@@ -101,12 +101,14 @@ jobs:
       database: ${{ steps.classify.outputs.database }}
       integration: ${{ steps.classify.outputs.integration }}
       specs: ${{ steps.classify.outputs.specs }}
+      specs-shards: ${{ steps.classify.outputs.specs-shards }}
       install: ${{ steps.classify.outputs.install }}
       install-areas: ${{ steps.classify.outputs.install-areas }}
       smoke: ${{ steps.classify.outputs.smoke }}
       boot: ${{ steps.classify.outputs.boot }}
       edit-only: ${{ steps.classify.outputs.edit-only }}
       area-specs-run: ${{ steps.classify.outputs.area-specs-run }}
+      area-specs-shards: ${{ steps.classify.outputs.area-specs-shards }}
       area-specs: ${{ steps.classify.outputs.area-specs }}
       area-specs-left: ${{ steps.classify.outputs.area-specs-left }}
       flaky-repeat: ${{ steps.flaky.outputs.flaky-repeat }}
@@ -231,6 +233,9 @@ jobs:
                   : > "$RUNNER_TEMP/repeated-specs"
                 fi
                 node scripts/area-specs.mjs plan "$RUNNER_TEMP/repeated-specs" < "$RUNNER_TEMP/changed-files"
+                # The runners that share the repeats (#4182), by their measured minutes; one when it cannot say.
+                runners=$(node scripts/ci-areas.mjs --spec-runners < "$RUNNER_TEMP/repeated-specs") || runners='[1]'
+                echo "specs-shards=$runners" >> "$GITHUB_OUTPUT"
               fi
             fi
           fi
@@ -247,8 +252,9 @@ jobs:
           if ((${#run_areas[@]})); then json=$(printf '"%s",' "${run_areas[@]}"); fi
           echo "install-areas=[${json%,}]" >> "$GITHUB_OUTPUT"
 
-  # The fast layers (#258, spec #255 D1): the static checks, the node tests and the component tests at the same time, in
-  # one command (scripts/ci-fast.mjs) whose steps each report a result that `check` lists. The dependencies are restored
+  # The fast layers (#258, spec #255 D1): the static checks and the component tests at the same time, in one command
+  # (scripts/ci-fast.mjs) whose steps each report a result that `check` lists; the node tests run beside it in the `node`
+  # job (#4182). The dependencies are restored
   # by the lock file's hash and the browser by Playwright's version, each saved straight after a fresh install, before
   # any test runs: the cache never holds the bundler's own (node_modules/.vite), so the component tests always start it
   # cold, as #218 found they must. Only the component step follows the first job's answer; an unknown answer runs it.
@@ -262,6 +268,7 @@ jobs:
       contents: read
     env:
       COMPONENTS: ${{ needs.changes.result == 'success' && needs.changes.outputs.components || 'true' }}
+      NODE_TESTS: 'false'
     outputs:
       steps: ${{ steps.fast.outputs.steps }}
     steps:
@@ -269,18 +276,12 @@ jobs:
       - id: checkout
         continue-on-error: true
         uses: actions/checkout@v4
-        with:
-          # The blocking-calls guard compares a pull request's changed specs with its base, which a shallow checkout
-          # does not hold (tests/blocking-calls.test.mjs, #2659).
-          fetch-depth: 0
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
         run: sleep $(( 60 + RANDOM % 60 ))
       - name: check out again
         if: ${{ steps.checkout.outcome == 'failure' }}
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -340,12 +341,9 @@ jobs:
         id: fast
         env:
           NPX_CACHE: ${{ runner.temp }}/npx-cache
-          # The base a pull request's blocking-calls guard compares its changed specs with (#2659); empty on a push or a
-          # queue group, where that part of the guard is skipped.
-          GTMWORKS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: ./ci.sh fast
       # The failing tests' reports and each step's result (#3633), which `Full suite after merge` reads to name each failing
-      # component or node test in its ticket, as it names a browser shard's, and to keep a red step no test accounts for.
+      # component test in its ticket, as it names a browser shard's, and to keep a red step no test accounts for.
       # A components step stopped at its limit writes no JSON report; components-unfinished.json names what it ran (#3690).
       - name: keep the failing tests' reports
         if: ${{ failure() && steps.fast.outcome == 'failure' }}
@@ -355,7 +353,6 @@ jobs:
           path: |
             ci-ledger/fast/components.json
             ci-ledger/fast/components-unfinished.json
-            ci-ledger/fast/node-failures.jsonl
             ci-ledger/fast/steps.json
           if-no-files-found: ignore
           retention-days: 7
@@ -365,6 +362,76 @@ jobs:
         with:
           path: ${{ runner.temp }}/npx-cache
           key: npx-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-redocly-2.76.0
+
+  # The node tests, in shards on runners of their own (#4182). In the `fast` job they shared four cores with lint, types,
+  # knip and the component tests: that job was 11.3 of a queue group's 12.2 minutes at the median of the 154 green groups of
+  # 2026-12-21 and 22, the node tests its last half alone, and a test that met the crowded cores failed for the machine's
+  # sake (tests/pair-probes.test.mjs, five of eight failed groups). They need about 1030 s of processor time over some 570
+  # files, so three shards take each near three minutes. The matrix's one result is red when any shard is (`check`).
+  node:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.edit-only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          # The blocking-calls guard compares a pull request's changed specs with its base, which a shallow checkout
+          # does not hold (tests/blocking-calls.test.mjs, #2659).
+          fetch-depth: 0
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      # The dependencies the `fast` job keeps, by the same key; a miss installs them, and that job saves them.
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: the node tests
+        id: tests
+        env:
+          NODE_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          # The base a pull request's blocking-calls guard compares its changed specs with (#2659); empty on a push or a
+          # queue group, where that part of the guard is skipped.
+          GTMWORKS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: ./ci.sh node
+      # The failing tests by name, for `Full suite after merge`'s tickets, as the `fast` job keeps its own (#3633).
+      - name: keep the failing tests' reports
+        if: ${{ failure() && steps.tests.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-tests-${{ matrix.shard }}
+          path: |
+            ci-ledger/node/node-failures.jsonl
+            ci-ledger/node/steps.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The stack's images, one archive in the Actions cache keyed by the Supabase CLI's version and the configuration lines
   # that choose images (scripts/supabase-images.sh, #259). With the key cached it only looks the key up; after a key
@@ -1062,10 +1129,15 @@ jobs:
     runs-on: ubuntu-latest
     # A pull request that changes ten Plan board specs repeats 960 tests: 55.5 minutes of tests on run 48607156510, which the
     # hour of a three-minute setup just held, and the next run on a slower runner was cancelled at the hour (run 48621945363,
-    # #2355). Ninety minutes leaves such a pull request room; a pull request with fewer specs is no slower for it.
+    # #2355). Ninety minutes leaves such a pull request room; a pull request with fewer specs is no slower for it. Past ten
+    # planned minutes the ten repeats are shared between two or five runners (#4182, scripts/ci-areas.mjs specRunners).
     timeout-minutes: 90
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.specs-shards || '[1]') }}
     steps:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
@@ -1139,6 +1211,7 @@ jobs:
       - name: specs
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SPECS_RUNNERS: ${{ strategy.job-total }}
           # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
@@ -1148,7 +1221,7 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-playwright-report
         with:
-          name: playwright-report-specs
+          name: playwright-report-specs-${{ matrix.shard }}
           path: playwright-report/html/
           retention-days: 30
       # The functional repeats' own report, when measured repeats ran after them (`ci.sh specs`, #3598).
@@ -1156,7 +1229,7 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-playwright-report
         with:
-          name: playwright-report-specs-functional
+          name: playwright-report-specs-functional-${{ matrix.shard }}
           path: playwright-report/html-functional/
           retention-days: 30
       # And lane 0's server log of those repeats, kept whatever the job's result, beside their report.
@@ -1164,7 +1237,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lane-server-log-specs-functional
+          name: lane-server-log-specs-functional-${{ matrix.shard }}
           path: playwright-report/server-functional.log
           if-no-files-found: ignore
           retention-days: 14
@@ -1174,7 +1247,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: lane-server-logs-specs
+          name: lane-server-logs-specs-${{ matrix.shard }}
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14
@@ -1185,16 +1258,21 @@ jobs:
   # the cross-screen set (scripts/area-specs.mjs, the one map, with the stage's time budget beside it) and passes the list
   # here. A fault in a spec the change breaks is caught on the pull request, never as a `Full suite after merge` p0. It
   # runs on a pull request only: the merge queue stays the fast gate (#2800, ADR 0055). It starts no image: the app is
-  # built from the checkout, as `specs` builds it.
+  # built from the checkout, as `specs` builds it. The specs are split over the runners the plan asks for (#4182), as the
+  # whole suite's are over its shards, so a pull request waits for the longest part and not for the sum.
   area-specs:
     needs: [changes]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}
     runs-on: ubuntu-latest
-    # The specs it runs are planned to 20 minutes of tests on four lanes (scripts/area-specs.mjs, beside the map), after a
-    # setup of about 8 (the images, four lanes, the build): 45 leaves half again for a slow runner.
+    # A ceiling for a hang: a runner is planned about five minutes of tests (scripts/area-specs.mjs, beside the map) after a
+    # setup of about four.
     timeout-minutes: 45
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.area-specs-shards || '[1]') }}
     steps:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
@@ -1265,19 +1343,20 @@ jobs:
           # The `changes` job's list (scripts/area-specs.mjs), passed through the environment, never into the script's text.
           AREA_SPECS: ${{ needs.changes.outputs.area-specs }}
           AREA_SPECS_LEFT: ${{ needs.changes.outputs.area-specs-left }}
+          AREA_SPECS_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: |
           if [[ -n $AREA_SPECS_LEFT ]]; then echo "::notice::Past the stage's budget, left to Full suite after merge: $AREA_SPECS_LEFT"; fi
           read -ra specs <<< "$AREA_SPECS"
-          ./ci.sh area-specs "${specs[@]}"
+          ./ci.sh area-specs "--shard=$AREA_SPECS_SHARD" "${specs[@]}"
       # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright report
         if: always()
         uses: ./.github/actions/upload-playwright-report
         with:
-          name: playwright-report-area-specs
+          name: playwright-report-area-specs-${{ matrix.shard }}
           path: playwright-report/html/
           retention-days: 30
       # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
@@ -1286,7 +1365,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: lane-server-logs-area-specs
+          name: lane-server-logs-area-specs-${{ matrix.shard }}
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14
@@ -1927,7 +2006,7 @@ jobs:
         run: node scripts/pr-edit-code-result.mjs
 
   check:
-    needs: [changes, fast, image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
+    needs: [changes, fast, node, image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -2040,6 +2119,7 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           FAST_RESULT: ${{ needs.fast.result }}
           FAST_STEPS: ${{ needs.fast.outputs.steps }}
+          NODE_RESULT: ${{ needs.node.result }}
           COMPONENTS_RUN: ${{ needs.changes.outputs.components }}
           IMAGE_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
           IMAGE_RESULT: ${{ needs.image.result }}

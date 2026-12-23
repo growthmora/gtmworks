@@ -26,11 +26,10 @@ let openSelect = null;
 const selectSearch = { members: '', labels: '' };
 /** How many members and labels the panel shows as checkboxes; the rest go in its dropdown (#1866). */
 const shownMembers = 3, shownLabels = 4;
-/** The cards shown under the filter when the board was last drawn, to see when time has changed them. */
-let drawn = '';
 /** Whether the open panel was drawn with a board: one opened while the board is still read is drawn again once it is. */
 let panelHadBoard = false;
-const shownNow = () => (held.board?.lists ?? []).flatMap(list => list.cards).filter(card => shown(card)).map(card => card.id).join();
+/** The cards the filter shows now, by their ids: a due-date or activity filter's change as time passes (clock.js). */
+export const shownNow = () => (held.board?.lists ?? []).flatMap(list => list.cards).filter(card => shown(card)).map(card => card.id).join();
 
 /** Whether a Plan card is shown under the board's filter. */
 // A mirror card is named by the card it shows (#1379), so the keyword reads that name (#1878).
@@ -302,7 +301,6 @@ export function start() {
   // Drawn with the board's head, each time the board is drawn. An open panel keeps the field being typed in, and its
   // summary follows the cards a due-date or activity filter has changed (#2460).
   heads.push(() => {
-    drawn = shownNow();
     drawState();
     if (!panelOpen) return;
     // A panel opened before the board was read is drawn again with its people and labels, keeping the field it had (#2460).
@@ -318,14 +316,6 @@ export function start() {
     placePanel();
   });
   drawState();
-  // A due-date or activity filter changes what it shows as time passes: each minute the board is drawn again when the
-  // cards it shows are no longer those drawn, so the fronts, the counts and the arrows agree (#1878).
-  setInterval(() => {
-    // Not while a card or list is dragged or a list renamed: a later minute draws it (#1888).
-    if (!held.board || held.dragging || held.renaming != null || !(held.filter.due.length || held.filter.active.length)) return;
-    // The open card's window is left as it is: a title being written there is the person's (#1888).
-    if (shownNow() !== drawn) draw(undefined, { keepCard: true });
-  }, 60_000);
   // Back and forward reach an address with its own filter.
   addEventListener('popstate', () => {
     const was = filterValue(held.filter), now = filterOf(new URLSearchParams(location.search).get('filter'));

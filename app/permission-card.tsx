@@ -1,14 +1,15 @@
 'use client';
 // What an Agent's Run asks to be allowed to do before it does it (#163; design-reference: cardHTML's approval branch,
-// OUTCOME, kvHTML, waitLineHTML, decide): the tile, the Engine's description as the title (its command when there is
-// none), the command as a row, and "Don't allow", "Always allow" and "Allow once" as far as the Engine offers them and
-// the person's role may send them. Someone who may not decide sees the reference's wait line instead. Decided: the
+// OUTCOME, kvHTML, waitLineHTML, decide): the tile, the Engine's description as the title (a plain sentence when it gives
+// none, never the command, #4167), the command as a row folded behind Show all (its line breaks, code font and
+// left-to-right direction, #4167), and "Don't allow", "Always allow" and "Allow once" as far as the Engine offers them
+// and the person's role may send them. Someone who may not decide sees the reference's wait line instead. Decided: the
 // outcome and its time; a Team chat's past request allowed, the Engine keeping no choice, "Allowed" and its time (#2834).
 // Closed: the Engine stopped waiting before an answer reached it. The Engine names no app, so the
 // tile is the reference's plain one; its words keep their own direction, and the card follows the interface's, as the
 // reference's approval card does. The reference's line under the title has no source in the Engine and is not drawn.
 // `permission-<id>` is where "Waiting on you" opens it (#165).
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AppTile } from '@/components/app-tile';
 import { useI18n } from '@/lib/i18n-client';
@@ -30,7 +31,8 @@ const plainTile={key:'',mark:'·'};
 export function PermissionCard({card,fresh,offered,decide}:{card:PermissionRequest,fresh:boolean,offered:PermissionChoice[],decide?:DecidePermission}) {
  const {t}=useI18n();
  const [pressed,setPressed]=useState<PermissionOutcome|null>(null); const [error,setError]=useState(''); const [just,setJust]=useState(false);
- const [pending,setPending]=useState<PermissionChoice|null>(null); const busy=useRef(false);
+ const [pending,setPending]=useState<PermissionChoice|null>(null); const [all,setAll]=useState(false); const busy=useRef(false);
+ const codeId=useId();
  useEffect(()=>{
   if(!just) return;
   const timer=setTimeout(()=>setJust(false),settling);
@@ -49,13 +51,17 @@ export function PermissionCard({card,fresh,offered,decide}:{card:PermissionReque
   if('state' in result) { setPressed(result); setJust(result.first&&result.state==='decided'); }
   else { setError(result.error==='conversationFailed'?'permissionFailed':result.error); busy.current=false; }
  };
- const title=card.description.trim()||card.command.trim();
- const command=card.description.trim()?card.command.trim():'';
+ const title=card.description.trim()||t('permissionRunCommand');
+ const command=card.command.trim();
+ const folds=command.length>160||command.split('\n').length>3;
  const line=(icon:'check'|'x'|'clock',words:ReactNode)=><div className="card__outcome"><ShellIcon name={icon}/><span>{words}</span></div>;
- return <div id={`permission-${card.id}`} tabIndex={-1} className={`reply-card reply-card--permission${shown?' is-resolved':''}${just?' is-just':''}${fresh?' card-in':''}`} role="group" aria-label={t('permissionLabel',card.title)}>
+ return <div id={`permission-${card.id}`} tabIndex={-1} className={`reply-card reply-card--permission${shown?' is-resolved':''}${just?' is-just':''}${fresh?' card-in':''}`} role="group" aria-label={t('permissionLabel',title)}>
   <div className="card__head"><AppTile app={plainTile} size="lg"/>
    <div className="card__titles"><span className="card__title" dir="auto">{title}</span></div></div>
-  {command&&<dl className="kv"><div className="kv__row"><dt>{t('permissionCommand')}</dt><dd><bdi dir="auto">{command}</bdi></dd></div></dl>}
+  {command&&<dl className="kv"><div className="kv__row"><dt>{t('permissionCommand')}</dt><dd>
+   <div className={`pcmd${folds&&!all?' is-folded':''}`} id={codeId}><pre className="pcmd__code" dir="ltr"><code>{command}</code></pre></div>
+   {folds&&<button type="button" className="pcmd__more" aria-expanded={all} aria-controls={codeId} onClick={()=>setAll(!all)}>{t(all?'permissionShowLess':'permissionShowAll')}</button>}
+  </dd></div></dl>}
   {shown?.state==='decided'?line(shown.choice==='deny'?'x':'check',<>{t(outcomes[shown.choice])} · <ReaderTime at={shown.at} orDay/></>)
    // A Team chat's past request the Engine says was allowed, with no choice kept (#2834).
    :shown?.state==='allowed'?line('check',<>{t('permissionAllowed')} · <ReaderTime at={shown.at} orDay/></>)

@@ -574,16 +574,20 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   }
  };
  const sendSession = async () => {
-  if (!mode) return;
   const count = savedCount();
-  if (!count) {
-   mode = false; on = false; listOpen = false; closeDraft(); sessionId = null; saveSession(); emitState(); emitOverlay(false); renderAll(); return;
-  }
+  if (!mode || !count) return;
   try {
    const answer = await api<{ sent?: number }>('/api/screen-notes/send', 'POST', { company: config.company, session: ensureSession() });
    showToast(say('screenNotesSent', String(answer.sent ?? count)));
    mode = false; on = false; listOpen = false; closeDraft(); sessionId = null; saveSession(); emitState(); emitOverlay(false); renderAll();
   } catch { showToast(say('screenNotesSendFailed')); }
+ };
+ // Close puts the bar away and sends nothing (#4188). Saved notes stay in their session, which the button opens again; left
+ // alone they count as sent ten minutes after the newest one (ADR 0077), and the person is told so.
+ const putAway = () => {
+  if (!mode) return;
+  if (savedCount()) showToast(say('screenNotesPutAway')); else { sessionId = null; saveSession(); }
+  mode = false; on = false; listOpen = false; closeDraft(); emitState(); emitOverlay(false); renderAll();
  };
  const readSession = async () => {
   if (!sessionId) return;
@@ -617,11 +621,13 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    <button type="button" data-sn="pick" aria-pressed="${on}">${esc(on ? say('screenNotesPicking') : say('screenNotesPaused'))} <kbd>${esc(key)}</kbd></button>
    <button type="button" data-sn="whole"${draft ? ' disabled' : ''}>${esc(say('screenNotesWholePage'))}</button>
    <button type="button" data-sn="list" aria-expanded="${listOpen}">${esc(say('screenNotesNotes'))} <span class="num">${notes.length}</span></button>
-   <button type="button" data-sn="send" class="${count ? 'solid' : ''}">${esc(count ? say('screenNotesSend', String(count)) : say('screenNotesClose'))}</button>`;
+   ${count ? `<button type="button" data-sn="send" class="solid">${esc(say('screenNotesSend', String(count)))}</button>` : ''}
+   <button type="button" data-sn="close" aria-label="${esc(say('screenNotesClose'))}"><span>${esc(say('screenNotesClose'))}</span>${closeIcon}</button>`;
   bar.querySelector<HTMLButtonElement>('[data-sn="pick"]')?.addEventListener('click', () => { if (!draft) { on = !on; pickedHot = null; selectedForKeyboard = null; renderAll(); } });
   bar.querySelector<HTMLButtonElement>('[data-sn="whole"]')?.addEventListener('click', () => { if (!draft) pickPage(); });
   bar.querySelector<HTMLButtonElement>('[data-sn="list"]')?.addEventListener('click', () => { if (!draft) openList(); });
   bar.querySelector<HTMLButtonElement>('[data-sn="send"]')?.addEventListener('click', () => { void sendSession(); });
+  bar.querySelector<HTMLButtonElement>('[data-sn="close"]')?.addEventListener('click', putAway);
  };
  const renderPins = () => {
   if (!mode) { pins.innerHTML = ''; return; }

@@ -79,7 +79,8 @@ test('twenty notes over three screens stay one session across reloads, are edite
  await layerShown(page);
  await start(page);
  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 13');
- for (let at = 1; at <= 7; at++) await pick(page, '.kpis .kpi', `Numbers note ${at}`);
+ // A part every Role is drawn: the four figures are an Administrator's and a Manager's alone (#4198).
+ for (let at = 1; at <= 7; at++) await pick(page, 'main :is(h2, h3):has-text("What the agents did this week")', `Numbers note ${at}`);
  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 20');
  // Numbered marks show this session's notes on the screen they were left on.
  await expect(page.locator('.sn-pin')).toHaveCount(7);
@@ -130,6 +131,23 @@ test('on a heavy Plan board with one card open the box is ready to type within 2
  await page.locator('.sn-box textarea').fill('Measured on a heavy board');
  await page.keyboard.press('Enter');
  await expect(page.locator('.sn-box')).toBeHidden({ timeout: 30000 });
+});
+test('Close stays beside Send: it puts the bar away with nothing sent, and the button opens the same notes again', async ({ page }) => {
+ test.setTimeout(120000);
+ await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ await layerShown(page);
+ await start(page);
+ await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveCount(0);
+ await pick(page, 'main .home-recent .panel', 'Kept, not sent');
+ await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 1');
+ const sent: string[] = [];
+ page.on('request', request => { if (request.url().includes('/api/screen-notes/send')) sent.push(request.url()); });
+ await page.locator('.sn-bar').getByRole('button', { name: 'Close', exact: true }).click();
+ await expect(page.locator('.sn-bar')).toBeHidden();
+ await expect(page.locator('.sn-toast')).toContainText('Your notes are kept');
+ await page.locator('.shell-top .top-notes .sn-open-btn').click();
+ await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 1');
+ expect(sent).toEqual([]);
 });
 test('the shortcut and a pick work on the Plan board however it was opened: as it begins to load, and after a move to another board in it', async ({ page }) => {
  test.setTimeout(180000);

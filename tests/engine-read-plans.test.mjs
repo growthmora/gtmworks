@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { isEngineReadBatch } from './fake-hermes.mjs';
-import { companyEngine, inReadScope } from '../lib/engine/handle.mjs';
+import { companyEngine, inReadScope, readStats } from '../lib/engine/handle.mjs';
+import { measuredRead } from '../lib/settings-part-kept.mjs';
 import { listenerHealth } from '../lib/engine/transport.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { readCompanyKeysOut, readCompanySignIns } from '../lib/company-sign-in.mjs';
@@ -10,7 +11,7 @@ import { readCompanyKeys } from '../lib/provider-keys.mjs';
 import { readProviderModels } from '../lib/provider-models.mjs';
 import { readCompanyModels } from '../lib/engine-settings.mjs';
 import { readCompanySpeech } from '../lib/company-speech.mjs';
-import { readCompanyApps } from '../lib/company-apps.mjs';
+import { readAgentUsage, readCompaniesUsage, readCompanyApps } from '../lib/company-apps.mjs';
 import { readCompanyLearning } from '../lib/company-learning.mjs';
 import { readCompanyRoutines } from '../lib/agent-routines.mjs';
 
@@ -37,13 +38,15 @@ const seed=fake=>{
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
  fake.settings.defaultCredentials['openai-codex']='root-codex-token';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
+ // Work of the period on two of them, one session older than it.
+ for(const [at,days] of [[1,2],[2,3],[2,60]]) fake.settings.sessions.set(`s-${at}-${days}`,{profile:people[at].profile,source:'cron',model:'claude-opus-4-6',started_at:Math.floor(Date.now()/1000)-days*86400,input_tokens:100*days,output_tokens:10,messages:[]});
 };
 // The person's own session, as the database answers an Owner who sees every Agent.
 function database() {
  const rows=[{agent:'a1',name:'Lead',profile:main},...people];
  const db={
   rpc:async(name)=>{
-   if(name==='is_company_owner') return {data:true,error:null};
+   if(name==='is_company_owner'||name==='can_manage_company') return {data:true,error:null};
    if(name==='company_engine_target') return {data:[{profile:main,profiles:[main,...people.map(row=>row.profile)]}],error:null};
    if(name==='company_key_profiles') return {data:[{profile:space,kind:'space',agent:null,name:null},{profile:main,kind:'company',agent:'a1',name:'Lead'},
     ...people.map(row=>({profile:row.profile,kind:'agent',agent:row.agent,name:row.name}))],error:null};
@@ -71,6 +74,8 @@ const parts={
  apps:db=>readCompanyApps(db,{company,test:false}),
  learning:db=>readCompanyLearning(db,{company}),
  routines:db=>readCompanyRoutines(db,{company}),
+ // Usage asked the Engine three to twenty-two times a profile, 72 calls for 11 of them.
+ usage:db=>readCompaniesUsage(db,{companies:[company],days:30}),
 };
 // The management calls the Engine took apart from the batch's own, and the batches.
 const engineCalls=fake=>fake.settings.managed.filter(call=>!isEngineReadBatch(call));
@@ -291,10 +296,11 @@ test(`the Models screen's first read for ${AGENTS} Agents asks one settings desc
    '/api/profiles':1,'/api/config/defaults':1,'/api/config':1+AGENTS+AGENTS,'/api/config/schema':1,
    '/api/tools/toolsets/image_gen/config':AGENTS,'/api/model/options':1,'/api/env/reveal':2,
    '/api/providers/oauth':1+AGENTS,'/api/credentials/pool':2,'/api/env':1,
+   '/api/plugins/gtmworks/subscription-accounts':1,
   },'one description, the shared space\'s list, each profile\'s config, saved settings and image backend, and the sign-ins of the root and each profile (#3274)');
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/model/options'),[`/api/model/options?profile=${space}`]);
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/config/schema'),[`/api/config/schema?profile=${main}`]);
-  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+AGENTS+2+1,`${asked.length} routes`);
+  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+AGENTS+2+1+1,`${asked.length} routes`);
   // One Agent's picker: its own list beside the space's, in its one call.
   fake.settings.batches.length=0;
   await inReadScope(()=>readCompanyModels(db,{company,agent:people[0].agent,owner:true}));
@@ -302,39 +308,41 @@ test(`the Models screen's first read for ${AGENTS} Agents asks one settings desc
  } finally { await fake.close(); }
 });
 
-// #2521: one route of the batch that never answers is the plugin's 504 for that route alone, inside the web side's deadline:
-// the other 19 answers are kept and used, and the listener is not marked slow by the batch call.
-test(`one stalled route of a batch of ${AGENTS} Agents' Routines is a 504 beside the others, which are used without a second read`,async()=>{
+test('one Agent\'s own usage is one call of its three routes',async()=>{
  const fake=await engineServing(company);
  try {
   seed(fake);
-  const db=database();
-  const alone=await parts.routines(db);
-  const stalled=people[3].profile;
-  fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.batchedReads.length=0;
-  fake.settings.batchedStall=path=>path.includes(`profile=${stalled}`);
-  const together=await inReadScope(()=>parts.routines(db));
-  assert.deepEqual(together,alone,'the part reads what it read apart, the stalled Agent\'s Routines included');
-  assert.equal(fake.settings.batches.length,1,'one batch call: the healthy answers were not dropped and asked again');
-  assert.deepEqual(engineCalls(fake).map(call=>call.path),[`/api/cron/jobs?profile=${stalled}`],'only the stalled route is read again, as an ordinary call; the other 19 answers are used');
-  assert.equal(listenerHealth({address:fake.address,managementAddress:fake.managementAddress},'management').state,'answering','the listener is not marked slow');
+  const db=database(); const ask={company,agent:people[1].agent,days:30};
+  const alone=await readAgentUsage(db,ask);
+  assert.equal(alone.usage.byKind.routines,210,'its Routine\'s session of the period, by kind');
+  fake.settings.managed.length=0; fake.settings.batches.length=0;
+  assert.deepEqual(await inReadScope(()=>readAgentUsage(db,ask)),alone);
+  assert.deepEqual([fake.settings.batches.map(batch=>batch.length),engineCalls(fake)],[[3],[]]);
  } finally { await fake.close(); }
 });
 
-// #3433: the quota asks every Agent's model list in its one call; a list that stalls there is asked once more on its own,
-// never in a second batch that would wait out the stall again.
-test(`one stalled model list of the quota of ${AGENTS} Agents is read once more alone, with no second batch`,async()=>{
- const fake=await engineServing(company);
- try {
-  seed(fake);
-  const db=database();
-  const alone=await parts.keysOut(db);
-  const stalled=people[3].profile;
-  fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.batchedReads.length=0;
-  fake.settings.batchedStall=path=>path===`/api/model/options?profile=${stalled}`;
-  const together=await inReadScope(()=>parts.keysOut(db));
-  assert.deepEqual(together,alone,'the quota reads what it read apart');
-  assert.equal(fake.settings.batches.length,1,'one batch call: the stalled list is not batched again');
-  assert.deepEqual(engineCalls(fake).map(call=>call.path),[`/api/model/options?profile=${stalled}`],'only the stalled list is read again, as an ordinary call');
- } finally { await fake.close(); }
-});
+// #2521: one route of the batch that never answers is the plugin's 504 for that route alone, inside the web side's deadline:
+// the other 19 answers are kept and used, and the listener is not marked slow by the batch call. Nor by a second ask of the
+// stalled route: that ordinary call waited 5 s more on the same stall, and its timeout made every chat and part of the
+// listener wait its turn one at a time. The Agent reads as not answered, the read is no good one, and the browser asks again.
+for(const [part,route] of [['routines','/api/cron/jobs'],['keysOut','/api/model/options']]) {
+ test(`one stalled route of the ${part} of ${AGENTS} Agents is lost to that Agent alone: one call, no second ask, no slow listener`,async()=>{
+  const fake=await engineServing(company);
+  try {
+   seed(fake);
+   const db=database();
+   const stalled=people[3].profile;
+   const whole=await measuredRead(()=>inReadScope(()=>parts[part](db)));
+   assert.equal(whole.good,true);
+   fake.settings.managed.length=0; fake.settings.batches.length=0;
+   fake.settings.batchedStall=path=>path===`${route}?profile=${stalled}`;
+   const read=await measuredRead(()=>inReadScope(async()=>({value:await parts[part](db),lost:readStats()?.lost})));
+   assert.equal(read.value.lost,1,'the stalled route is lost');
+   assert.equal(read.good,false,'a read to be asked again, never kept over a good one');
+   if(part==='routines') assert.deepEqual(read.value.value.agents.filter(one=>one.agent!==people[3].agent),whole.value.agents.filter(one=>one.agent!==people[3].agent),'every other Agent reads as it does whole');
+   assert.equal(fake.settings.batches.length,1,'one batch call');
+   assert.deepEqual(engineCalls(fake),[],'and no other call to the Engine');
+   assert.equal(listenerHealth({address:fake.address,managementAddress:fake.managementAddress},'management').state,'answering','the listener is not marked slow');
+  } finally { await fake.close(); }
+ });
+}
