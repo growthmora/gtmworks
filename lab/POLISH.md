@@ -42,15 +42,15 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 
 | # | Where | What is wrong | Outcome |
 | --- | --- | --- | --- |
-| 27 | Inbox side panel | An internal note is shown to everyone: "Trello's Inbox, Planner and Split screen are not in gtmworks, on purpose (decision 0201)" | Question 1: Omar said yes, being built in #4130 |
+| 27 | Inbox side panel | An internal note is shown to everyone: "Trello's Inbox, Planner and Split screen are not in gtmworks, on purpose (decision 0201)" | Question 1: Omar said yes, done in #4136 |
 | 28 | Agent page | The Tools list is drawn twice, on Tools and on Settings; Settings is over 3,600 px long | Fixed: #4075 |
 | 29 | Agent page, Tools | 22 locked rows quote ADR numbers | Left: the approved layout's own README asks for the decision's number on a held row |
-| 30 | Your account | A box says there is no theme and no language to choose (ADR 0070); password is at the far end | Question 2: Omar said yes, being built in #4130 |
-| 31 | Your profile | A box says the Engine's pets and skins do not show here | Omar said yes: being built in #4130 |
+| 30 | Your account | A box says there is no theme and no language to choose (ADR 0070); password is at the far end | Question 2: Omar said yes, done in #4136 |
+| 31 | Your profile | A box says the Engine's pets and skins do not show here | Omar said yes: done in #4136 |
 | 32 | Usage | Top Skills, Top tools and Insights say the same emptiness three times; notes stick to the figures; the Per day column is misaligned; "By kind of work" is five boxes whose figures do not line up | Fixed: #4115 |
 | 33 | Settings › Company | Labels stick to the field above; "AI for the whole Company" holds "Company-wide AI"; a reader gets boxes to type in | Fixed: #4115, #4117 |
 | 34 | Settings › Apps | "Connect apps" on the page, "Apps" in the menu; "Add your own tool" out of line | Fixed: #4115 |
-| 35 | Settings › Agents | "Talk to Ads Analyst" appears beside "Ask Lead for an agent" for no reason a person can see | Question 3: Omar said yes, being built in #4130 |
+| 35 | Settings › Agents | "Talk to Ads Analyst" appears beside "Ask Lead for an agent" for no reason a person can see | Question 3: Omar said yes, done in #4136 |
 | 36 | Settings › Company knowledge | Two cards explain the page and fill half of it | Fixed: #4115 |
 | 37 | Routines | Six actions in a loose row, "How it runs" alone on a second line | Fixed: #4115, #4120 |
 | 38 | Library, Numbers, Activity log | The title twice (Library on a computer, the others on a phone); Numbers and the log have no page bar like every other page | Fixed: #4095 |
@@ -87,7 +87,7 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 
 ## 5. Found on the later walks, after the first fixes
 
-The last nineteen came from opening every popover, menu, window and confirmation one after another, and from dragging and deleting for real.
+The last twenty came from opening every popover, menu, window and confirmation one after another, from dragging and deleting for real, and from the test runs of the last pull requests.
 
 | # | Where | What was wrong | Outcome |
 | --- | --- | --- | --- |
@@ -118,7 +118,7 @@ The last nineteen came from opening every popover, menu, window and confirmation
 | 88 | Team chat | Send is bright while the box is empty | Left: the approved layout draws it so |
 | 89 | Settings, and a long conversation on a phone | Scrolling past the end pushed the whole app up over an empty screen: the document was up to 4,875 px tall in an 844 px window | Fixed: #4142 |
 | 90 | Chats, a long link in the message box | A line with no break widened the whole chat under the side panel, Send with it | Fixed: #4142 |
-| 91 | Any row with a ⋯ menu | The menu vanished, with the keyboard, when the list under it was sorted again (a chat answers and goes first) | Fixed: #4142 |
+| 91 | Any row with a ⋯ menu | The menu vanished, with the keyboard, when a chat answered and moved up the list or from Yesterday to Today | Fixed: #4142 |
 | 92 | Settings › Apps | An app pressed far down the list opened at its end, its name off the screen | Fixed: #4142 |
 | 93 | Plan board, dragging | A card being dragged was not drawn at all, a list fell apart, and a checklist row was see-through | Fixed: #4144 |
 | 94 | Plan board, a deleted board or card | An old link opened a bare white page saying "Not found" | Fixed: #4144 |
@@ -135,6 +135,7 @@ The last nineteen came from opening every popover, menu, window and confirmation
 | 105 | Conversation menu, Rename, Labels, Import, Search | Rows broken in two, a field half as wide as its window, labels of two sizes, the browser's bare file button | Fixed: #4143 |
 | 106 | The chat's side panel, Routines | Three buttons were bare boxes | Fixed: #4143 |
 | 107 | Leave a note, new since the first walk | A phone's bar folded into three rows over the page's name; its signs were a musical note, an emoji and typed characters | Fixed: #4148 |
+| 108 | Leave a note, on the Plan board | The shortcut and a pick sometimes did nothing inside the board, and never after a move to another board | Fixed: #4148 |
 
 ## 6. The ten changes a daily user will feel most
 
@@ -155,10 +156,10 @@ The other pictures are in `lab/pictures/`: Tools' keys, a Task's lists and small
 
 ## 7. Questions for Omar
 
-Omar answered five of these on 22 December. They are being built from their own tickets, by other sessions:
+Omar answered five of these on 22 December, and other sessions took them:
 
-- **Inbox's note, the "Theme and language" and "Pets" boxes, "Talk to Copywriter", and an Agent's settings in two places** (questions 1, 2, 3 and 5): #4130.
-- **Two bells** (question 4): #4131.
+- **Inbox's note, the "Theme and language" and "Pets" boxes, "Talk to Copywriter", and an Agent's settings in two places** (questions 1, 2, 3 and 5): done in #4136, and looked at again after it merged.
+- **Two bells** (question 4): being built, #4131.
 
 Still open. Each needs a decision or goes against one, so nothing was built:
 
