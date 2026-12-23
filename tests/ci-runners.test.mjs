@@ -38,12 +38,16 @@ test('no workflow names the paid runner', () => {
  for (const { path, text } of workflows) assert.equal(pattern.test(text), false, path);
 });
 
-test('every job runs on a GitHub-hosted ubuntu-latest runner', () => {
+test('every job runs on a GitHub-hosted ubuntu runner, and only the release arm64 builds on ubuntu-24.04-arm', () => {
  for (const { path, yaml } of workflows) assert.ok(Object.keys(yaml.jobs ?? {}).length > 0, `${path} has jobs`);
  // A job that calls another workflow (`Full suite after merge` calls CI, #2800) runs on that workflow's own jobs' runners.
  for (const job of jobs) {
   if (job.job.uses) assert.equal(job.job.uses, './.github/workflows/ci.yml', `${job.path} ${job.name}`);
-  else assert.equal(job.job['runs-on'], 'ubuntu-latest', `${job.path} ${job.name}`);
+  else if (job.job['runs-on'] === '${{ matrix.runner }}') {
+   assert.equal(job.path, `${dir}/release.yml`, `${job.path} ${job.name}`);
+   assert.ok(job.job.strategy?.matrix?.include?.length > 0, `${job.path} ${job.name}`);
+   for (const entry of job.job.strategy.matrix.include) assert.equal(entry.runner, entry.arch === 'arm64' ? 'ubuntu-24.04-arm' : 'ubuntu-latest', `${job.path} ${job.name} ${entry.arch}`);
+  } else assert.equal(job.job['runs-on'], 'ubuntu-latest', `${job.path} ${job.name}`);
  }
 });
 
@@ -61,10 +65,15 @@ test('no ledger, CI health, lane-proof or PC-routing job is left, nor the script
  assert.doesNotMatch(readFileSync('ci.sh', 'utf8'), /lane-proof|self-hosted/);
 });
 
-test('the release and publish workflows run on ubuntu-latest', () => {
+test('the release and publish workflows run on GitHub\'s standard runners', () => {
  const release = jobs.filter(({ path }) => [`${dir}/release.yml`, `${dir}/release-tag.yml`].includes(path));
  assert.ok(release.length >= 2);
- for (const { path, name, job } of release) assert.equal(job['runs-on'], 'ubuntu-latest', `${path} ${name}`);
+ for (const { path, name, job } of release) {
+  if (job['runs-on'] === '${{ matrix.runner }}') {
+   assert.equal(path, `${dir}/release.yml`, `${path} ${name}`);
+   assert.deepEqual(job.strategy.matrix.include.map(({ arch, runner }) => [arch, runner]), [['amd64', 'ubuntu-latest'], ['arm64', 'ubuntu-24.04-arm']], `${path} ${name}`);
+  } else assert.equal(job['runs-on'], 'ubuntu-latest', `${path} ${name}`);
+ }
 });
 
 test('no workflow runs on pull_request_target', () => {

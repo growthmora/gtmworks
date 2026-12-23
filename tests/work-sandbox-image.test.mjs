@@ -82,8 +82,9 @@ test('every release file the install proof writes for this release names the wor
 // not know fails here, before a release run does.
 test('the build file names the Chromium folder of every platform the release builds the sandbox for, and refuses others', () => {
   const release = load(readFileSync('.github/workflows/release.yml', 'utf8'));
-  const sandbox = release.jobs.image.steps.find(step => step.id === 'sandbox');
-  const architectures = sandbox.with.platforms.split(',').map(platform => platform.trim().replace(/^linux\//, ''));
+  const sandbox = release.jobs['sandbox-build'].steps.find(step => step.id === 'sandbox');
+  assert.equal(sandbox.with.platforms, '${{ matrix.platform }}');
+  const architectures = release.jobs['sandbox-build'].strategy.matrix.include.map(entry => entry.platform.replace(/^linux\//, ''));
   assert.deepEqual(architectures, ['amd64', 'arm64']);
   const folders = chromiumFolders(readFileSync(dockerfile, 'utf8'));
   for (const architecture of architectures) assert.ok(folders[architecture], `the build file names a Chromium folder for ${architecture}`);
@@ -99,12 +100,13 @@ test('a build file whose browser step knows no folder for a platform, or takes a
 // Pull requests build the work sandbox for amd64 alone, so CI also builds its browser stage for every platform the
 // release builds (#572): a platform whose Chromium is not where the step looks fails a pull request, not a release.
 test('CI builds the work sandbox\'s browser stage for every platform the release builds it for', () => {
-  const release = load(readFileSync('.github/workflows/release.yml', 'utf8')).jobs.image.steps.find(step => step.id === 'sandbox');
+  const release = load(readFileSync('.github/workflows/release.yml', 'utf8')).jobs['sandbox-build'];
+  const releasePlatforms = release.strategy.matrix.include.map(entry => entry.platform);
   const steps = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs.image.steps;
   const browser = steps.find(step => step.uses?.startsWith('docker/build-push-action@') && step.with?.target === 'browser');
   assert.ok(browser, 'the image job builds the browser stage');
   assert.equal(browser.with.context, 'sandbox');
-  assert.equal(browser.with.platforms, release.with.platforms);
+  assert.deepEqual(browser.with.platforms.split(',').map(platform => platform.trim()), releasePlatforms);
   assert.match(readFileSync(dockerfile, 'utf8'), /^FROM \S+ AS browser$/m);
   // The emulator is set up before the build that needs it.
   const qemu = steps.findIndex(step => step.uses?.startsWith('docker/setup-qemu-action@'));
