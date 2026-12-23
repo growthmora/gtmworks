@@ -21,7 +21,7 @@ export function NoApp({t,slug,apps}:{t:T,slug:string,apps:boolean}) {
 // approvals are no part of it (#846), nor is an item a Channel left (#923).
 function WaitingRow({slug,item,face}:{slug:string,item:WaitingItem,face:ReactNode}) {
  const href=chatPlace(slug,item)??`/c/${slug}/approvals`;
- return <Link className="panel-row" href={href}>{face}
+ return <Link className="panel-row" href={href} aria-describedby={item.kind==='agent_key'?'agent-key-why':undefined}>{face}
   <span className="panel-row__text"><bdi className="panel-row__t">{item.title}</bdi>{item.kind!=='agent_key'&&<span className="panel-row__d"><bdi>{item.body||item.asked_by}</bdi></span>}</span></Link>;
 }
 
@@ -31,5 +31,5 @@ export function WaitingItems({t,slug,items,face}:{t:T,slug:string,items:WaitingI
  const row=(item:WaitingItem)=><WaitingRow key={`${item.kind}:${item.id}`} slug={slug} item={item} face={face(item)}/>;
  const keyless=items.filter(item=>item.kind==='agent_key');
  return <>{items.filter(item=>item.kind!=='agent_key').map(row)}
-  {keyless.length>0&&<p className="panel-why">{t('waitingAgentKeyReason')}</p>}{keyless.map(row)}</>;
+  {keyless.length>0&&<p id="agent-key-why" className="panel-why">{t('waitingAgentKeyReason')}</p>}{keyless.map(row)}</>;
 }

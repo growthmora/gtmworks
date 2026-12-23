@@ -936,6 +936,6 @@ test('an automatic line says more only where the reader may act (#3370, #4463)',
  for (const action of ['reserved_skill_renamed', 'provider_switched', 'channel_card_added', 'app_connected']) assert.equal(automaticLineKey(action), undefined, action);
  // The Fallback line names the model whose accounts ran out and what to do, and a password link's line never claims the
  // link still works (review of #3370).
- assert.match(i18n('en').t('logAutoFallbackUsed'), /usual model’s accounts ran out\. Add another/);
+ assert.match(i18n('en').t('logAutoFallbackUsed'), /usual model’s accounts ran out\. To keep using that model, add another/);
  assert.match(i18n('en').t('logAutoPasswordLinkMade'), /may have ended/);
 });

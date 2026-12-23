@@ -95,7 +95,6 @@ const shownAt=(list:Chat[]|null|undefined,ids:string[])=>Object.fromEntries((lis
 const inBrowser=typeof window!=='undefined';
 export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,admin=false,writer=true,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,admin?:boolean,writer?:boolean,people?:readonly PersonPhoto[]}) {
  const place=useShellPlace(); const current=drawn??place.conversation;
- // A name saved for the main Agent at Settings' own address shows in the empty list at once (#3173).
  // The Shell's list until the sidebar's poll has read them again (#789: a page move does not draw the Shell again).
  const polled=useSidebarChats(); const read=polled!==undefined?polled:drawnChats;
  // A Conversation opened that the list does not hold (one just started, an older one) asks the poll at once, so a new

@@ -161,17 +161,19 @@ function administrator(withPlan: boolean) {
  return render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell={withPlan ? 'plan' : undefined} alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
 }
 
-// #4463: what puts an alert right is the same for every alert of its reason, so only the first says it.
-test('alerts put right one way say how once, on the first of them', async () => {
+// #4463: an alert says what to do where its own name and the page it opens do not: a list of failed Routines or requests
+// says no sentence on every row.
+test('an account alert says what to do, and failed Routines and requests are their own words alone', async () => {
  await page.viewport(1440, 900);
- alerts = [stoppedAlert, { ...stoppedAlert, id: 'a2', subject: 'anthropic', names: ['Claude'] }, { ...stoppedAlert, id: 'a3', subject: 'openrouter', reason: 'quota', names: ['OpenRouter'] }];
+ const failed = (id: string, kind: string, name: string) => ({ ...stoppedAlert, id, kind, subject: `a/${id}`, reason: 'failed', names: [name, 'Lead'] });
+ alerts = [stoppedAlert, ...Array.from({ length: 15 }, (_, n) => failed(`r${n}`, 'routine', `Report ${n}`)), failed('w1', 'request', 'new-leads')];
  const screen = await administrator(false);
- await screen.getByRole('button', { name: 'Notifications, 3 unread' }).click({ timeout: 5000 });
+ await screen.getByRole('button', { name: 'Notifications, 17 unread' }).click({ timeout: 5000 });
  const panel = screen.getByRole('dialog', { name: 'Notifications' });
- await expect.element(panel.getByRole('link', { name: /Signed out: Claude/ })).toBeVisible();
- expect(panel.getByText('Agents have stopped. Sign in again in Settings › Providers.').elements()).toHaveLength(1);
- await expect.element(panel.getByRole('link', { name: /Signed out: ChatGPT/ }).getByText(/Sign in again/)).toBeVisible();
- await expect.element(panel.getByRole('link', { name: /Out of quota: OpenRouter/ }).getByText(/wait for the quota/)).toBeVisible();
+ await expect.element(panel.getByRole('link', { name: /Signed out: ChatGPT/ }).getByText('Agents have stopped. Sign in again in Settings › Providers.')).toBeVisible();
+ await expect.element(panel.getByRole('link', { name: /Routine failed: Report 14 \(Lead\)/ })).toBeInTheDocument();
+ await expect.element(panel.getByRole('link', { name: /Request from outside failed, not tried again: new-leads \(Lead\)/ })).toBeInTheDocument();
+ expect(document.querySelectorAll('.bell-alerts .bell-note__due')).toHaveLength(1);
 });
 
 test('in a Company without the Plan board an Administrator has the bell, which holds the alert until its fault is over (#4438)', async () => {
@@ -217,7 +219,7 @@ test('an App, a Routine and a request from outside each open where they are put 
  const panel = screen.getByRole('dialog', { name: 'Notifications' });
  await expect.element(panel.getByRole('link', { name: /Disconnected: Notion/ })).toHaveAttribute('href', '/c/acme/settings?section=apps&app=notion');
  await expect.element(panel.getByRole('link', { name: /Routine failed: Weekly report \(Lead\)/ })).toHaveAttribute('href', '/c/acme/settings?section=routines&agent=agent-1&routine=0a1b2c');
- const request = panel.getByRole('link', { name: /Request from outside failed: new-leads \(Lead\)/ });
+ const request = panel.getByRole('link', { name: /Request from outside failed, not tried again: new-leads \(Lead\)/ });
  await expect.element(request).toHaveAttribute('href', '/c/acme/agents/agent-1/tools#ag-wh-new-leads');
  expect(panel.getByRole('button', { name: /^Mark handled/ }).elements()).toHaveLength(1);
  await panel.getByRole('button', { name: 'Mark handled: new-leads' }).click();

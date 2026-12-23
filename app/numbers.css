@@ -1,5 +1,5 @@
 /* The Numbers page (#35), ported from the approved reference (design-reference/index.html: dashboard, segmented,
-   panel-row, wait-empty). The line under the page's bar, the buttons and the shared tokens come from
+   panel-row, wait-empty). The buttons and the shared tokens come from
    app/log.css; the period's choice stands in the bar. */
 .gw .numbers-page .dash { position: relative; height: 100%; overflow-y: auto; }
 .gw .numbers-page .dash__inner { padding: 0 var(--s8) var(--s12); display: grid; gap: var(--s4); max-width: 1240px; }

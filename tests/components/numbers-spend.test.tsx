@@ -43,7 +43,7 @@ test('the spend shows with its app, its days, when it was read and the period be
  const screen = await render(tile());
  await expect.poll(() => document.querySelector('.kpi__final')?.textContent).toBe('1,235');
  await expect.element(screen.getByText('Meta Ads · Dec 16 – 22')).toBeVisible();
- await expect.element(screen.getByText('7 days before: EGP 900')).toBeVisible();
+ await expect.element(screen.getByText('Previous 7 days: EGP 900')).toBeVisible();
  expect(document.querySelector('.kpi__when')!.textContent).toMatch(/Today · /);
  await screen.getByRole('button', { name: 'Read again' }).click();
  await expect.poll(() => document.querySelector('.kpi__final')?.textContent).toBe('1,300');
@@ -77,11 +77,11 @@ test('what could not be read says so, never 0, and is tried again', async () => 
  await expect.element(screen.getByText('Could not be read')).toBeVisible();
  expect(document.querySelector('.kpi__final')).toBeNull();
  // The period before was read, so it still shows.
- await expect.element(screen.getByText('7 days before: EGP 900')).toBeVisible();
+ await expect.element(screen.getByText('Previous 7 days: EGP 900')).toBeVisible();
  await again.click();
- await expect.element(screen.getByText('7 days before: could not be read')).toBeVisible();
+ await expect.element(screen.getByText('Previous 7 days: could not be read')).toBeVisible();
  await again.click();
- await expect.element(screen.getByText('7 days before: EGP 900')).toBeVisible();
+ await expect.element(screen.getByText('Previous 7 days: EGP 900')).toBeVisible();
  // A kept half is not asked of the App again: only a reading that was whole is asked fresh.
  expect(asked.every(([url]) => !url.includes('fresh'))).toBe(true);
 });

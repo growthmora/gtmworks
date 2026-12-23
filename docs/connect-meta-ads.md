@@ -58,8 +58,8 @@ presses **Choose ad accounts** there and ticks the ones that are this Company's.
 zone, or the reader's browser's while it has none set, and each ad account counts them in its own.
 
 Under the figures, **Campaigns** has a row for each campaign, archived ones included, and a row opens to its ads. Campaigns of
-one name are one row, and those with nothing in the period come with **Show all**. What the accounts spent on nothing Meta lists is **Unlisted ad
-spend**, so the table adds up to the spend above it. With Odoo connected, a campaign's leads and sales stand beside its spend
+one name are one row, and those with nothing in the period come with **Show all**. What the accounts spent on nothing Meta lists is **Spend not
+listed by Meta Ads**, so the table adds up to the spend above it. With Odoo connected, a campaign's leads and sales stand beside its spend
 ([odoo.md](odoo.md)).
 
 An App just connected can take about two minutes to be readable: until then the spend says **Could not be read**, with

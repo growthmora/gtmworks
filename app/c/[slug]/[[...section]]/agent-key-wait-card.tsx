@@ -13,8 +13,8 @@ export function AgentKeyWaits({items,slug}:{items:WaitingItem[],slug:string}) {
  const {t}=useI18n(); const providers=`${settingsHref(slug,'models')}#md-providers`;
  if(!items.length) return null;
  return <>
-  <p className="waiting-why">{t('waitingAgentKeyReason')} · <Link href={providers}>{t('waitingAgentKeyWayOut')}</Link></p>
-  {items.map(item=><Link key={`${item.kind}:${item.id}`} className="mcard mcard--rule" data-kind={item.kind} href={providers}>
+  <p id="agent-key-why" className="waiting-why">{t('waitingAgentKeyReason')} · <Link href={providers}>{t('waitingAgentKeyWayOut')}</Link></p>
+  {items.map(item=><Link key={`${item.kind}:${item.id}`} className="mcard mcard--rule" aria-describedby="agent-key-why" data-kind={item.kind} href={providers}>
    <span className="mcard__top"><span className="od-fill mcard__who"><b dir="auto">{item.title}</b></span><span className="mcard__time num">{date(item.created_at,{month:'short'})}</span></span>
   </Link>)}
  </>;

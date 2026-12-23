@@ -272,7 +272,7 @@ test('an automatic line says more only where the reader may act (#3370, #4463)',
   body: null, source: 'hermes_agent_audit', source_id: id });
  const renamed = { action: 'reserved_skill_renamed', details: { agent_name: 'Lead', skill: 'task-drafts', renamed_to: 'task-drafts-own' } };
  const fallback = { action: 'fallback_model_used', details: { agent_name: 'Lead', from_model: 'vendor/one', to_model: 'vendor/two' } };
- for (const [actor, act, words] of [['system', fallback, 'Its usual model’s accounts ran out. Add another to keep using that model.'], ['system', renamed, undefined], ['agent', renamed, undefined]] as const) {
+ for (const [actor, act, words] of [['system', fallback, 'Its usual model’s accounts ran out. To keep using that model, add another.'], ['system', renamed, undefined], ['agent', renamed, undefined]] as const) {
   const screen = await render(<><div className="lg-row">
    <LogEntry row={row(actor, act) as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div></>);
   expect(document.querySelector('.lg-auto')?.textContent).toBe(words);

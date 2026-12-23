@@ -178,11 +178,11 @@ test('an Administrator picks the ad accounts and reads the spend; a Manager read
   await page.setViewportSize({width:1440,height:900});
   const main=await open(page); const tile=main.locator('.kpi[data-figure="spend"]');
   await tile.getByRole('button',{name:'Choose ad accounts'}).click();
-  const dialog=page.getByRole('dialog',{name:'Ad accounts'});
+  const dialog=page.getByRole('dialog',{name:'This Company’s ad accounts'});
   await dialog.getByRole('checkbox',{name:/RS Learning ads/}).check();
   await dialog.getByRole('button',{name:'Save'}).click();
   await expect(tile.locator('.kpi__final')).toHaveText('1,235');
-  await expect(tile).toContainText('Before: EGP 900 · Dec 9 – Dec 15');
+  await expect(tile).toContainText('Previous 7 days: EGP 900');
   expect(picked).toEqual(['1']);
   for(const [email,sees] of [['manager@example.com',true],['reviewer@example.com',false],['viewer@example.com',false]] as const) {
    const context=await browser.newContext(); const theirs=await context.newPage();

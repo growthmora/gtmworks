@@ -54,14 +54,13 @@ export function useCompanyAlerts(slug:string,company:string|undefined) {
 
 export function BellAlerts({slug,alerts,onMark,onHandle,onOpen}:{slug:string,alerts:CompanyAlert[],onMark:(alert:CompanyAlert,read:boolean)=>void,onHandle:(alert:CompanyAlert)=>void,onOpen:()=>void}) {
  const {t}=useI18n();
- return <ul className="bell-notes bell-alerts" aria-label={t('bellAlerts')}>{alerts.map((alert,at)=>{
+ return <ul className="bell-notes bell-alerts" aria-label={t('bellAlerts')}>{alerts.map(alert=>{
   const {place,reasons,handled}=kinds[alert.kind]; const [said,fix]=reasons[alert.reason]; const mark=t(alert.read?'bellMarkUnread':'bellMarkRead');
   return <li key={alert.id} className={`bell-note${alert.read?'':' is-unread'}`} data-alert={alert.id} data-kind={alert.kind}>
    <span className="bell-note__face bell-note__face--alert" aria-hidden="true"><ShellIcon name="alert"/></span>
    <Link className="bell-note__t" href={place(slug,alert.subject)} onClick={()=>{ onOpen(); if(!alert.read) onMark(alert,true); }}>
     <span className="bell-note__said">{named(t,said,...alertSaid(alert))}</span>
-    {/* Alerts of one reason are put right one way: the first says it. */}
-    {alerts.findIndex(one=>kinds[one.kind].reasons[one.reason][1]===fix)===at&&<span className="bell-note__due">{t(fix)}</span>}
+    {fix&&<span className="bell-note__due">{t(fix)}</span>}
     <time className="bell-note__at" dateTime={alert.raised_at}>{when(alert.raised_at,t)}</time>
    </Link>
    <button type="button" className="bell-icon-btn" aria-label={mark} title={mark} onClick={()=>onMark(alert,!alert.read)}><ShellIcon name={alert.read?'unread':'check'}/></button>

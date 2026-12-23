@@ -345,7 +345,7 @@
   .gw :is(.sov, .ag-page) .sov-ta .usage-days time { white-space: nowrap; }
 }
 /* company knowledge */
-/* The two cards that explain the pages wait for the page itself: shown first, they would be pushed down as it arrives. */
+/* The way to the main Agent's memory waits for the page itself: shown first, it would be pushed down as it arrives. */
 .gw .sov:has(.set-part-reading) .know-memory { display: none; }
 /* its parts as chips on a rail, and one part as a page: title and Edit, who edited it and which Agents read it, the text */
 .gw :is(.sov, .ag-page) .od-rail { display: flex; gap: var(--s2); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }

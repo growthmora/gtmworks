@@ -197,7 +197,7 @@
   "logActAgentEventRoutine": "passed an outside event to a routine of {0}, through the webhook",
   "logActReservedSkillRenamed": "renamed a skill of {0}, since a shared skill has its name:",
   "logActReservedSharedSkillRenamed": "renamed the company’s own skill, since a gtmworks skill has its name:",
-  "logAutoFallbackUsed": "Its usual model’s accounts ran out. Add another to keep using that model.",
+  "logAutoFallbackUsed": "Its usual model’s accounts ran out. To keep using that model, add another.",
   "logAutoPasswordLinkMade": "The link may have ended since.",
   "logActRoutineOptionsChanged": "changed how a routine of {0} runs",
   "logActRoutineBlueprintUsed": "added a routine for {0} from a blueprint",

@@ -52,11 +52,11 @@ test('the figures stand in their order, each with its app, its days, the period 
  // The counts run to their values; what a screen reader is given is there from the first frame.
  expect(names.map(name => tile(name).querySelector('.kpi__final')!.textContent)).toEqual(['1,000', '250', '40', '25.00', '88,000', '4.00']);
  const says = (name: string, ...lines: string[]) => { for (const line of [...lines, 'Read Today']) expect(tile(name).textContent, name).toContain(line); };
- says('leads', 'Odoo · Dec 16 – 22', '7 days before: 200', 'Every lead');
- says('sales', 'Odoo · Dec 16 – 22', '7 days before: 30', 'Confirmed orders, by order date');
- says('revenue', 'Odoo · Dec 16 – 22', '7 days before: EGP 60,000', 'Order totals, tax included');
- says('costPerSale', 'Meta Ads and Odoo · Dec 16 – 22', '7 days before: EGP 30.00');
- says('costPerLead', 'Meta Ads and Odoo · Dec 16 – 22', '7 days before: EGP 4.50');
+ says('leads', 'Odoo · Dec 16 – 22', 'Previous 7 days: 200', 'Every lead');
+ says('sales', 'Odoo · Dec 16 – 22', 'Previous 7 days: 30', 'Confirmed orders, by order date');
+ says('revenue', 'Odoo · Dec 16 – 22', 'Previous 7 days: EGP 60,000', 'Order totals, tax included');
+ says('costPerSale', 'Meta Ads and Odoo · Dec 16 – 22', 'Previous 7 days: EGP 30.00');
+ says('costPerLead', 'Meta Ads and Odoo · Dec 16 – 22', 'Previous 7 days: EGP 4.50');
  // The first four are the top row.
  const tops = names.map(name => Math.round(tile(name).getBoundingClientRect().top));
  expect(new Set(tops.slice(0, 4)).size).toBe(1);
@@ -89,8 +89,8 @@ test('leads that could not be read leave the sales, and a period before that was
  await render(figures());
  await expect.poll(() => tile('costPerSale').querySelector('.kpi__final')?.textContent).toBe('25.00');
  expect(value('leads')).toBe('—');
- expect(tile('sales').textContent).toContain('7 days before: could not be read');
- expect(tile('costPerSale').textContent).toContain('7 days before: could not be read');
+ expect(tile('sales').textContent).toContain('Previous 7 days: could not be read');
+ expect(tile('costPerSale').textContent).toContain('Previous 7 days: could not be read');
  expect(value('costPerLead')).toBe('—');
 });
 
@@ -114,7 +114,7 @@ test('a period before in another currency is said on the cost per sale', async (
  const read = sold();
  stub([spent(['EGP', '1000'])], [{ ...read, previous: { ...read.previous, sales: { state: 'read', at, count: 1, revenue: [{ currency: 'USD', value: '9' }] } } }]);
  await render(figures());
- await expect.poll(() => tile('costPerSale').textContent).toContain('7 days before: not in one currency');
+ await expect.poll(() => tile('costPerSale').textContent).toContain('Previous 7 days: not in one currency');
 });
 
 test('what a saved rule counts stays on the screen when the figures cannot be read again', async () => {

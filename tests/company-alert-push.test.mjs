@@ -74,7 +74,7 @@ test('it says what the bell says and opens the page that puts it right, with no 
  const work=(kind,subject,reason,names)=>{ const {body,open}=JSON.parse(alertMessage(anAlert([],{kind,subject,reason,names}),phone,install)); return [body.split('\n')[0],open]; };
  assert.deepEqual(work('app','notion','disconnected',['Notion']),['Disconnected: Notion','/c/acme/settings?section=apps&app=notion']);
  assert.deepEqual(work('routine','a1/r1','failed',['Weekly report','Lead']),['Routine failed: Weekly report (Lead)','/c/acme/settings?section=routines&agent=a1&routine=r1']);
- assert.deepEqual(work('request','a1/new-leads/4f','failed',['new-leads','Lead']),['Request from outside failed: new-leads (Lead)','/c/acme/agents/a1/tools#ag-wh-new-leads']);
+ assert.deepEqual(work('request','a1/new-leads/4f','failed',['new-leads','Lead']),['Request from outside failed, not tried again: new-leads (Lead)','/c/acme/agents/a1/tools#ag-wh-new-leads']);
  // One this version has no words for is not sent as something else, and is not asked about for ever.
  const strange=aDatabase([anAlert([phone],{kind:'something_new'})]);
  assert.equal(await pushCompanyAlerts(strange,{install,send,now:()=>raised}),0);
