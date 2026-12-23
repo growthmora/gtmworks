@@ -11,8 +11,9 @@ import { isUuid } from '@/lib/uuid.mjs';
 // own archived mark (#881, #1098), kept nowhere else: it is written on the Engine at the click, then the person's act is
 // logged (log_conversations_archived); a Conversation the Engine did not take is left as it was, and an Engine that is
 // down changes nothing (`engine: 'down'`). The page that asked reads itself again
-// (useConversationArchive), so nothing here imports the server's cache. `pin`: the ones a restore that undoes an archive
-// pins again (#4435).
+// (useConversationArchive), so nothing here imports the server's cache. An archive answers which of the reader's own
+// were pinned (`pinned`), as only this read knows them now, whatever page or tab pinned them (#4324); `pin`: those, which
+// the restore that undoes it pins again (#4435).
 export const archiveConversations=withActionLog('archiveConversations',async function archiveConversations(company:string,intent:ArchiveIntent,chats:string[],pin:string[]=[]):Promise<ArchiveAnswer<string>> {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user||!archiveIntents.includes(intent)||!await actionAllowed(db,'archiveConversations',company,undefined,user.id)) return {state:'refused'};
@@ -25,7 +26,10 @@ export const archiveConversations=withActionLog('archiveConversations',async fun
  const archived=intent!=='restore';
  // Loaded here, not at the top: the chat's client modules import this file, and its Engine code is the server's alone.
  const {markConversations}=await import('@/lib/conversation-session-marks');
- const written=await markConversations(db,company,ids,archived,user.id);
+ // Read before the unpin below, beside the Engine's write.
+ const [written,held]=await Promise.all([markConversations(db,company,ids,archived,user.id),
+  archived?db.from('conversations').select('id').eq('company_id',company).eq('person_id',user.id).not('pinned_at','is',null):null]);
+ if(held?.error) logActionFailure('archiveConversations',held.error);
  if(!written) return {state:'refused'};
  // Nothing the Engine did not take changes: the page names those itself, from the ones it asked for and these.
  if(!written.marked.length) return written.down?{state:'refused',engine:'down'}:{state:'refused'};
@@ -43,8 +47,9 @@ export const archiveConversations=withActionLog('archiveConversations',async fun
   if(failed) logActionFailure('archiveConversations',failed);
   return !failed;
  };
+ const wasPinned=new Set((held?.data??[]).map(row=>row.id as string)); const pinnedBefore=written.marked.filter(id=>wasPinned.has(id));
  const [,pinned]=await Promise.all([marked(rest,false),marked(again,true)]);
- return {state:'done',done:written.marked,...(pinned?{}:{unpinned:true as const})};
+ return {state:'done',done:written.marked,...(pinnedBefore.length?{pinned:pinnedBefore}:{}),...(pinned?{}:{unpinned:true as const})};
 });
 
 // A Conversation's title is its session's title (#881): renaming writes it on the Engine. `invalid` is a title the

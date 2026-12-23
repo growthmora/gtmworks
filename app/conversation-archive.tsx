@@ -9,9 +9,8 @@ import { dismissToast, toast } from '@/app/toast';
 import { refreshOnceReached } from '@/app/refresh-reached';
 import { counted } from '@/lib/i18n.mjs';
 
-// One Conversation a person archives or restores (#674): its id and the title it is shown by; `pinned` when it was pinned as
-// it was archived, so Undo puts it back in Pinned (#4435).
-export type ArchivedChat={id:string,title:string,pinned?:boolean};
+// One Conversation a person archives or restores (#674): its id and the title it is shown by.
+export type ArchivedChat={id:string,title:string};
 type Asking={chats:ArchivedChat[],stops:ArchiveStop[]};
 
 // Archiving and restoring the person's own Conversations from any place that lists them (All conversations, the
@@ -29,8 +28,9 @@ export function useConversationArchive(company:string,changed?:(ids:string[],arc
  // The mark is the Engine session's own (#1098): a Conversation the Engine did not take stays as it was, and is named.
  const titles=(chats:ArchivedChat[])=>new Intl.ListFormat(locale,{type:'conjunction'}).format(chats.map(chat=>chat.title));
  const unknown=()=>{ toast(t('conversationArchiveUnknown'),{icon:'alert'}); refreshOnceReached(()=>router.refresh()); };
- const restore=async(chats:ArchivedChat[])=>{
-  const result=await archiveConversations(company,'restore',chats.map(chat=>chat.id),chats.flatMap(chat=>chat.pinned?[chat.id]:[])).catch(()=>null);
+ // `pin`: the ones the archive this undoes took out of Pinned, as it answered them (#4435, #4324); a plain Restore pins none.
+ const restore=async(chats:ArchivedChat[],pin:string[]=[])=>{
+  const result=await archiveConversations(company,'restore',chats.map(chat=>chat.id),pin).catch(()=>null);
   if(!result) { unknown(); return; }
   if(result.state!=='done') { toast(t(result.state==='refused'&&result.engine==='down'?'conversationRestoreEngineDown':'conversationRestoreRefused'),{icon:'x'}); return; }
   const missed=chats.filter(chat=>!result.done.includes(chat.id));
@@ -46,7 +46,7 @@ export function useConversationArchive(company:string,changed?:(ids:string[],arc
   const archived=chats.filter(chat=>result.done.includes(chat.id));
   const missed=chats.filter(chat=>!result.done.includes(chat.id));
   done(result.done,true);
-  const undo={label:t('boardUndo'),run:()=>{ dismissToast(); void restore(archived); }};
+  const undo={label:t('boardUndo'),run:()=>{ dismissToast(); void restore(archived,result.pinned); }};
   if(missed.length) toast(t('conversationsPartlyArchived',result.done.length,titles(missed)),{icon:'archive',action:undo});
   else toast(result.done.length>1?t('conversationsArchivedToast',result.done.length):t('conversationArchivedToast'),{icon:'archive',action:undo});
  };
@@ -65,5 +65,5 @@ export function useConversationArchive(company:string,changed?:(ids:string[],arc
    heading={t(...counted('conversationArchiveConfirm',asking.chats.length))}
    confirm={()=>{ const chosen=asking.chats; setAsking(null); void archiveNow(chosen); }} cancel={()=>setAsking(null)}/>;
  }
- return {archive,restore,confirm};
+ return {archive,restore:(chats:ArchivedChat[])=>restore(chats),confirm};
 }

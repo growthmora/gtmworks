@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync, type Browser, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { isEngineRead } from './fake-hermes.mjs';
@@ -243,34 +243,65 @@ test('at 390 wide a comment and a description being typed come back after a relo
 
 // #3403: a Contributor's Role is lowered to Viewer while they have a Card open. Their next comment is refused by the
 // server, rightly, and the window says their Role changed and drops the comment box, never "Try again" with the words
-// left to send again.
+// left to send again. An open page also follows the changed Role by itself (#4402: `/api/sidebar`, asked every 5 seconds,
+// draws it again), so #4468 has a case for each of the two that may come first: the refusal, or that redraw.
+const contributor='20000000-0000-0000-0000-000000000003';
+const roleLine='Your role changed: you can read this task but not comment.';
+const grantAds=()=>laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${contributor}','${ads}') on conflict do nothing;`);
+const roleBack=()=>laneRunAsync(`update public.members set role='contributor' where company_id='${rs}' and person_id='${contributor}';`);
+// The Owner saves the Contributor's Role as Viewer, in a browser of their own.
+async function lowerRole(browser:Browser) {
+ const owner=await browser.newPage();
+ try {
+  await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
+  await owner.getByRole('combobox',{name:'Member role · مراجع',exact:true}).selectOption('viewer');
+  await owner.getByRole('button',{name:'Save · مراجع',exact:true}).click();
+  await expect(owner.getByRole('row').filter({hasText:'مراجع'}).locator('.ta-role')).toHaveText('Viewer');
+ } finally { await owner.close(); }
+}
+
 test('a Contributor lowered to Viewer while a Card is open is told the Role changed when they comment, not to try again',async({page,browser})=>{
- const contributor='20000000-0000-0000-0000-000000000003';
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:'Excel course ad',status:'todo',assignee:adsProfile}).id;
- await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${contributor}','${ads}') on conflict do nothing;`);
+ await grantAds();
+ // The page hears of the changed Role only once the comment was refused: its polls wait here until then.
+ let hear=()=>{}; const refused=new Promise<void>(resolve=>{ hear=resolve; });
  try {
+  await page.route(url=>url.pathname==='/api/sidebar',async route=>{ await refused; await route.continue().catch(()=>{}); });
   await signIn(page,'reviewer@example.com',`${board}?card=${card}`);
   const sheet=windowOf(page);
   const field=sheet.getByRole('textbox',{name:'Write a comment'});
   await field.fill('First comment.');
   await field.press('Enter');
   await expect(sheet.getByRole('tabpanel').locator('.lg-note')).toHaveText(['First comment.']);
-  // The Owner saves the Contributor's Role as Viewer, in a browser of their own.
-  const owner=await browser.newPage();
-  try {
-   await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
-   await owner.getByRole('combobox',{name:'Member role · مراجع',exact:true}).selectOption('viewer');
-   await owner.getByRole('button',{name:'Save · مراجع',exact:true}).click();
-   await expect(owner.getByRole('row').filter({hasText:'مراجع'}).locator('.ta-role')).toHaveText('Viewer');
-  } finally { await owner.close(); }
+  await lowerRole(browser);
   await field.fill('Second comment.');
   await field.press('Enter');
-  await expect(sheet.getByRole('alert')).toHaveText('Your role changed: you can read this task but not comment.');
-  await expect(sheet.getByRole('textbox',{name:'Write a comment'})).toHaveCount(0);
+  await expect(sheet.getByRole('alert')).toHaveText(roleLine);
+  await expect(field).toHaveCount(0);
   await expect(sheet).not.toContainText('Try again');
   expect(kanban.comments.filter(comment=>comment.task_id===card).map(comment=>comment.body)).toEqual(['First comment.']);
- } finally {
-  await laneRunAsync(`update public.members set role='contributor' where company_id='${rs}' and person_id='${contributor}';`);
- }
+  // The page then draws itself again for a Viewer, and the line is still there.
+  hear();
+  await expect(sheet.getByRole('img',{name:'Read only'})).toBeVisible();
+  await expect(sheet.getByRole('alert')).toHaveText(roleLine);
+  await expect(field).toHaveCount(0);
+ } finally { hear(); await roleBack(); }
+});
+
+test('a Contributor lowered to Viewer while a Card is open is told the Role changed when the page follows it, with nothing sent',async({page,browser})=>{
+ const kanban=fake.settings.kanban;
+ const card=kanban.task({title:'Excel course reel',status:'todo',assignee:adsProfile}).id;
+ await grantAds();
+ try {
+  await signIn(page,'reviewer@example.com',`${board}?card=${card}`);
+  const sheet=windowOf(page);
+  const field=sheet.getByRole('textbox',{name:'Write a comment'});
+  await expect(field).toBeVisible();
+  await lowerRole(browser);
+  await expect(sheet.getByRole('img',{name:'Read only'})).toBeVisible({timeout:20000});
+  await expect(sheet.getByRole('alert')).toHaveText(roleLine);
+  await expect(field).toHaveCount(0);
+  await expect(sheet.locator('.ro-line')).toHaveCount(0);
+ } finally { await roleBack(); }
 });

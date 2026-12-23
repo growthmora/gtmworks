@@ -242,7 +242,8 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // New task while it is open (#836), drawn under the board and under the removal line alike, so a removal that a later read
  // takes back finds the form as it was left: its fields, and its create's request key, which a retry must carry (#3423).
  // Its key holds it as the same part in both, though it stands at another place among the board's parts.
- const newTask=making&&hydrated&&<Suspense key="new-task" fallback={null}><NewCard company={company} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
+ // An open page follows a changed Role (#4402): a form or a question the reader's Role no longer offers goes with it (#4468).
+ const newTask=writer&&making&&hydrated&&<Suspense key="new-task" fallback={null}><NewCard company={company} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
    tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}
    onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); (formFrom.current??opener.current)?.focus(); formFrom.current=null; }}/></Suspense>;
  // A person removed from the Company while the board is open (#3403): the read says they are no Member, and the board
@@ -321,14 +322,14 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   </KanbanBoard>}
   {open&&<CardWindow key={`${company}:${board}`} company={company} cardBoard={cardOn} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,cardOn)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={manager?(id,title)=>deleting.ask([id],removed,{id,title}):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
-  {archiving.confirm}
-  {deleting.confirm}
+  {writer&&archiving.confirm}
+  {manager&&deleting.confirm}
   {/* A right-click on a Task (#2535, app/board-menu.tsx): the Task window's acts, or the bulk bar's on a chosen Task; a Viewer's stays the browser's. */}
   <TaskMenu company={company} writer={writer} cards={cards??[]} selected={selected} columnName={columnName} workflow={read.board} onBoard={accept} reread={()=>rereadBoard(company)}
    one={{archive:id=>void archiving.archive([id]),remove:manager?id=>deleting.ask([id],removed):undefined}}
    bar={{busy:bulk.busy,move:to=>void act(bulk.move([...selected],to)),complete:async(ids,summary)=>{ const done=await bulk.move(ids,'done',{summary}); if(done) letGo(done.changed); return !!done; },
     archive:()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())}),remove:manager?()=>deleting.ask([...selected],removed):undefined}}/>
- {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
+ {admin&&orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
  {newTask}
  </div></div>;
 }
