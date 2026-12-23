@@ -3847,6 +3847,38 @@ $$;
 ALTER FUNCTION public.company_ai_on(c uuid) OWNER TO postgres;
 
 --
+-- Name: company_alert_sent(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_alert_sent(alert uuid) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update public.company_alerts set sent_at=now() where id=alert and sent_at is null;
+$$;
+
+ALTER FUNCTION public.company_alert_sent(alert uuid) OWNER TO postgres;
+
+--
+-- Name: company_alerts_to_send(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_alerts_to_send() RETURNS TABLE(id uuid, company_id uuid, slug text, company text, kind text, subject text, reason text, names text[], raised_at timestamp with time zone, browsers jsonb)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.id,a.company_id,c.slug,c.name,a.kind,a.subject,a.reason,a.names,a.raised_at,
+  coalesce((select jsonb_agg(jsonb_build_object('person',s.person_id,'endpoint',s.endpoint,'p256dh',s.p256dh,'auth',s.auth,
+     'made',(extract(epoch from s.made_at)*1000000)::bigint::text) order by s.person_id,s.endpoint)
+   from public.push_subscriptions s join public.members m on m.company_id=s.company_id and m.person_id=s.person_id
+   where s.company_id=a.company_id and m.removed_at is null and m.role='owner'),'[]'::jsonb)
+ from public.company_alerts a join public.companies c on c.id=a.company_id
+ where a.ended_at is null and a.sent_at is null order by a.raised_at,a.id;
+$$;
+
+ALTER FUNCTION public.company_alerts_to_send() OWNER TO postgres;
+
+--
 -- Name: company_alerts_work(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5070,6 +5102,7 @@ begin
  update public.company_guests set removed_at = now() where person_id = me and removed_at is null;
  if exists(select 1 from public.install_owner where person_id = me) then raise exception 'install owner cannot be removed' using errcode = 'P0001'; end if;
  delete from public.screen_notes where person_id = me;
+ delete from public.push_subscriptions where person_id = me;
  update public.people set username = null, bio = null where id = me;
  update auth.users set banned_until = '2999-12-31 00:00:00+00' where id = me;
  insert into public.addon_person_erasures(person_id, addon, companies)
@@ -5244,6 +5277,22 @@ CREATE FUNCTION public.drop_morning_lease(c uuid, holder uuid) RETURNS void
 $$;
 
 ALTER FUNCTION public.drop_morning_lease(c uuid, holder uuid) OWNER TO postgres;
+
+--
+-- Name: drop_push_subscription(uuid, uuid, text, bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.drop_push_subscription(c uuid, p uuid, address text, made bigint DEFAULT NULL::bigint, browser_key text DEFAULT NULL::text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ delete from public.push_subscriptions s where s.company_id=c and s.person_id=p and s.endpoint=address
+  and (made is null or (extract(epoch from s.made_at)*1000000)::bigint=made) and (browser_key is null or s.p256dh=browser_key);
+ return found;
+end $$;
+
+ALTER FUNCTION public.drop_push_subscription(c uuid, p uuid, address text, made bigint, browser_key text) OWNER TO postgres;
 
 --
 -- Name: drop_unsent_conversation(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -6240,6 +6289,19 @@ $$;
 ALTER FUNCTION public.handovers_due(just_conversation uuid, after bigint, just_channel uuid) OWNER TO postgres;
 
 --
+-- Name: has_push_subscription(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.has_push_subscription(c uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select exists(select 1 from public.push_subscriptions where company_id=c and person_id=auth.uid());
+$$;
+
+ALTER FUNCTION public.has_push_subscription(c uuid) OWNER TO postgres;
+
+--
 -- Name: hermes_profile_address(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6825,6 +6887,35 @@ begin
 end $$;
 
 ALTER FUNCTION public.keep_marked_handover_stopped() OWNER TO postgres;
+
+--
+-- Name: keep_push_subscription(uuid, uuid, text, text, text, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.keep_push_subscription(c uuid, p uuid, address text, browser_key text, browser_auth text, renewing boolean, previous text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ perform 1 from public.members where company_id=c and person_id=p and removed_at is null for share;
+ if not found then
+  perform 1 from public.company_guests where company_id=c and person_id=p and removed_at is null for share;
+  if not found then return false; end if;
+ end if;
+ if not renewing then
+  insert into public.push_subscriptions(company_id,person_id,endpoint,p256dh,auth) values (c,p,address,browser_key,browser_auth)
+   on conflict (company_id,endpoint) do update set person_id=excluded.person_id,p256dh=excluded.p256dh,auth=excluded.auth,made_at=now();
+  return true;
+ end if;
+ -- When it was given to them stays: a reload gives nothing anew. Made again at a new address, it is given to them now.
+ update public.push_subscriptions set p256dh=browser_key,auth=browser_auth where company_id=c and person_id=p and endpoint=address;
+ if found then return true; end if;
+ if previous is null or previous=address or exists(select 1 from public.push_subscriptions where company_id=c and endpoint=address) then return false; end if;
+ update public.push_subscriptions set endpoint=address,p256dh=browser_key,auth=browser_auth,made_at=now() where company_id=c and person_id=p and endpoint=previous;
+ return found;
+end $$;
+
+ALTER FUNCTION public.keep_push_subscription(c uuid, p uuid, address text, browser_key text, browser_auth text, renewing boolean, previous text) OWNER TO postgres;
 
 --
 -- Name: keep_record_agent(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -15565,6 +15656,7 @@ CREATE TABLE public.company_alerts (
     ended_at timestamp with time zone,
     handled_at timestamp with time zone,
     handled_by uuid,
+    sent_at timestamp with time zone,
     CONSTRAINT company_alerts_ended_check CHECK ((ended_at >= raised_at)),
     CONSTRAINT company_alerts_handled_check CHECK ((((handled_at IS NULL) AND (handled_by IS NULL)) OR ((kind = 'request'::text) AND (handled_at IS NOT NULL) AND (ended_at IS NOT NULL)))),
     CONSTRAINT company_alerts_kind_check CHECK ((kind = ANY (ARRAY['ai_account'::text, 'app'::text, 'routine'::text, 'request'::text]))),
@@ -16857,6 +16949,30 @@ CREATE TABLE public.provider_order (
 );
 
 ALTER TABLE public.provider_order OWNER TO postgres;
+
+--
+-- Name: push_subscriptions; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.push_subscriptions (
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    endpoint text NOT NULL,
+    p256dh text NOT NULL,
+    auth text NOT NULL,
+    made_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT push_subscriptions_auth_check CHECK ((auth ~ '^[A-Za-z0-9_-]{16,32}$'::text)),
+    CONSTRAINT push_subscriptions_endpoint_check CHECK (((endpoint ~ '^https://'::text) AND (char_length(endpoint) <= 2048))),
+    CONSTRAINT push_subscriptions_p256dh_check CHECK ((p256dh ~ '^[A-Za-z0-9_-]{80,100}$'::text))
+);
+
+ALTER TABLE public.push_subscriptions OWNER TO postgres;
+
+--
+-- Name: TABLE push_subscriptions; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.push_subscriptions IS 'The browsers a person allowed to show their notifications on their computer or phone, by the browser''s own push: the Plan board''s, and an Administrator''s alerts (#4439).';
 
 --
 -- Name: reply_cards; Type: TABLE; Schema: public; Owner: postgres
@@ -18213,6 +18329,13 @@ ALTER TABLE ONLY public.provider_order
     ADD CONSTRAINT provider_order_pkey PRIMARY KEY (company_id, provider, account);
 
 --
+-- Name: push_subscriptions push_subscriptions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_pkey PRIMARY KEY (company_id, endpoint);
+
+--
 -- Name: reply_cards reply_cards_conversation_id_run_id_call_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18825,6 +18948,12 @@ CREATE INDEX plan_board_mentions_card ON public.plan_board_mentions USING btree 
 --
 
 CREATE INDEX plan_board_mentions_open ON public.plan_board_mentions USING btree (asked_at) WHERE (ended_at IS NULL);
+
+--
+-- Name: push_subscriptions_person; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX push_subscriptions_person ON public.push_subscriptions USING btree (person_id, company_id);
 
 --
 -- Name: reply_cards_channel_call; Type: INDEX; Schema: public; Owner: postgres
@@ -20595,6 +20724,20 @@ ALTER TABLE ONLY public.provider_order
     ADD CONSTRAINT provider_order_named_by_fkey FOREIGN KEY (named_by) REFERENCES public.people(id) ON DELETE SET NULL;
 
 --
+-- Name: push_subscriptions push_subscriptions_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: push_subscriptions push_subscriptions_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: reply_cards reply_cards_addressed_to_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -21853,6 +21996,18 @@ ALTER TABLE public.provider_order ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY provider_order_members_read ON public.provider_order FOR SELECT TO authenticated USING (public.is_member(company_id));
+
+--
+-- Name: push_subscriptions; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: push_subscriptions push_subscriptions_plan_board; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY push_subscriptions_plan_board ON public.push_subscriptions TO plan_board USING ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid)) WITH CHECK ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid));
 
 --
 -- Name: reply_cards; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -23124,6 +23279,20 @@ GRANT ALL ON FUNCTION public.company_ai_on(c uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.company_ai_on(c uuid) TO service_role;
 
 --
+-- Name: FUNCTION company_alert_sent(alert uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_alert_sent(alert uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_alert_sent(alert uuid) TO service_role;
+
+--
+-- Name: FUNCTION company_alerts_to_send(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_alerts_to_send() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_alerts_to_send() TO service_role;
+
+--
 -- Name: FUNCTION company_alerts_work(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23566,6 +23735,13 @@ REVOKE ALL ON FUNCTION public.drop_morning_lease(c uuid, holder uuid) FROM PUBLI
 GRANT ALL ON FUNCTION public.drop_morning_lease(c uuid, holder uuid) TO authenticated;
 
 --
+-- Name: FUNCTION drop_push_subscription(c uuid, p uuid, address text, made bigint, browser_key text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.drop_push_subscription(c uuid, p uuid, address text, made bigint, browser_key text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.drop_push_subscription(c uuid, p uuid, address text, made bigint, browser_key text) TO service_role;
+
+--
 -- Name: FUNCTION drop_unsent_conversation(conversation uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23981,6 +24157,13 @@ REVOKE ALL ON FUNCTION public.handovers_due(just_conversation uuid, after bigint
 GRANT ALL ON FUNCTION public.handovers_due(just_conversation uuid, after bigint, just_channel uuid) TO service_role;
 
 --
+-- Name: FUNCTION has_push_subscription(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.has_push_subscription(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.has_push_subscription(c uuid) TO authenticated;
+
+--
 -- Name: FUNCTION hermes_profile_address(address text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24188,6 +24371,13 @@ REVOKE ALL ON FUNCTION public.keep_conversation_newest() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.keep_marked_handover_stopped() FROM PUBLIC;
+
+--
+-- Name: FUNCTION keep_push_subscription(c uuid, p uuid, address text, browser_key text, browser_auth text, renewing boolean, previous text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.keep_push_subscription(c uuid, p uuid, address text, browser_key text, browser_auth text, renewing boolean, previous text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.keep_push_subscription(c uuid, p uuid, address text, browser_key text, browser_auth text, renewing boolean, previous text) TO service_role;
 
 --
 -- Name: FUNCTION keep_record_agent(); Type: ACL; Schema: public; Owner: postgres
@@ -27171,6 +27361,12 @@ GRANT SELECT ON TABLE public.provider_names TO authenticated;
 --
 
 GRANT SELECT ON TABLE public.provider_order TO authenticated;
+
+--
+-- Name: TABLE push_subscriptions; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,DELETE ON TABLE public.push_subscriptions TO plan_board;
 
 --
 -- Name: TABLE reply_cards; Type: ACL; Schema: public; Owner: postgres

@@ -1,4 +1,5 @@
 'use client';
+import { AgentsOlder } from '@/app/agents-older';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { formatNumber } from '@/lib/numbers.mjs';
@@ -64,6 +65,7 @@ export function SalesRuleDialog({company,rule,saved,closed}:{company:string,rule
      {(ownSales||ownLeads)&&<a className="link-btn rule-guide" href={`${repositoryUrl}/blob/main/docs/odoo.md#filters-to-copy`} target="_blank" rel="noreferrer">{t('numbersRuleGuide')}</a>}
      {theirs&&<div className="set-err" role="alert"><p>{t('numbersRuleChanged')}</p>
       {(['sales','leads'] as const).map(part=><p key={part}>{t(part==='sales'?'numbersSales':'numbersLeads')}: {theirs[part]?<code dir="ltr">{theirs[part].filter}{'date' in theirs[part]&&` · ${theirs[part].date}`}</code>:t(part==='sales'?'numbersRuleSalesFirst':'numbersRuleLeadsFirst')}</p>)}</div>}
+     {answer?.state==='older'&&<AgentsOlder company={company} onUpdated={()=>setAnswer(null)}/>}
      {(answer?.state==='unread'||answer?.state==='no_app')&&<span className="set-err" role="alert">{t('numbersRuleUnread')}</span>}</>}
    </div>
    <footer className="modal__foot modal__foot--end">{counted?<>

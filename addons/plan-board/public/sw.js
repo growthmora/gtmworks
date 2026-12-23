@@ -1,8 +1,16 @@
 // The Plan board's service worker (#1377): shows a person's notification on their desktop or phone when the browser's
 // push brings it (push-out.mjs sends it, written in English), and opens its Plan card, under the Plan board's own
 // address in gtmworks's frame, when they click it. It is served at the Add-on's root, so its scope is the Plan board.
+// It shows an Administrator's alert too (#4439, lib/company-alert-push.mjs), with the Plan board on or off, and opens the
+// page that puts its fault right; gtmworks itself answers this file and api/push (lib/push-devices.mjs).
 // The frame's address is the Add-on's without its last part (/c/<slug>/plan/addon/ is shown at /c/<slug>/plan/).
 const frame = () => self.registration.scope.replace(/addon\/$/, '');
+/** An address of the Company itself that a push names (`message.open`), under /c/<slug>/ and nowhere else, or null. */
+const companyPage = open => {
+  if (typeof open !== 'string') return null;
+  const root = frame().replace(/plan\/$/, '');
+  try { const { href } = new URL(open, root); return href.startsWith(root) ? href : null; } catch { return null; }
+};
 const api = path => new URL(`api/${path}`, self.registration.scope).href;
 
 /** Who the gate says is signed in to this browser, asked with its own cookies: their id, or null for nobody (an ended
@@ -10,7 +18,7 @@ const api = path => new URL(`api/${path}`, self.registration.scope).href;
 async function signedIn() {
   try {
     // A question that does not answer within a few seconds is one that failed: the push is shown all the same.
-    const answer = await fetch(api('me'), { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000) });
+    const answer = await fetch(api('push'), { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000) });
     if (!answer.ok || !/json/.test(answer.headers.get('content-type') ?? '')) return null;
     const { person } = await answer.json();
     return typeof person === 'string' && person ? person : null;
@@ -41,7 +49,7 @@ async function show(title, options) {
 
 // A push is shown as it was written only to the person it is for, while they are the one signed in to the browser
 // (#1799). Anyone else, or no one, sees the neutral line, with no board, card or person in it, and a click opens the Plan
-// board, where the gate asks for sign-in as usual. Another person signed in here ends the first one's subscription; a
+// board (an alert's, its page), where gtmworks asks for sign-in as usual. Another person signed in here ends the first one's subscription; a
 // session that ended keeps it, so the person is told again once they sign back in.
 self.addEventListener('push', event => {
   let message = {};
@@ -49,6 +57,7 @@ self.addEventListener('push', event => {
   if (!message || typeof message !== 'object') message = {};
   // English, as the interface is (ADR 0070); what it says reads in its own words' direction.
   const lang = 'en', dir = 'auto';
+  const opens = companyPage(message.open);
   event.waitUntil((async () => {
     const meant = typeof message.for === 'string' && message.for ? message.for : null;
     const person = meant ? await signedIn() : null;
@@ -57,13 +66,13 @@ self.addEventListener('push', event => {
       const path = typeof message.path === 'string' && /^[bc]\/[0-9a-f-]{36}$/i.test(message.path) ? message.path : '';
       return show(String(message.title ?? ''), {
         body: String(message.body ?? ''), tag: typeof message.tag === 'string' ? message.tag : undefined, lang, dir,
-        data: { url: new URL(path, frame()).href },
+        data: { url: opens ?? new URL(path, frame()).href },
       });
     }
     // The neutral line is shown first; forgetting the first person's subscription never holds it back.
     const cleared = meant && person ? dropSubscription(message.endpoint, meant, message.made, message.mark).catch(() => {}) : null;
     await show(typeof message.neutral === 'string' && message.neutral ? message.neutral : neutralLine, {
-      body: '', tag: 'plan-board', lang, dir, data: { url: frame() },
+      body: '', tag: opens ? 'alert' : 'plan-board', lang, dir, data: { url: opens ?? frame() },
     });
     await cleared;
   })());

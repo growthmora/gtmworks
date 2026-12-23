@@ -6,6 +6,7 @@ import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
 import type { Charted, Charts as ChartsRead, Series } from '@/lib/engine/charts.mjs';
 import type { SalesRead } from '@/lib/engine/sales.mjs';
 import { FeedWhen } from '../log/log-client';
+import { AgentsOlder } from '@/app/agents-older';
 import { useAppRead, type AppRead } from './app-read';
 import { odoo } from './figures';
 import { metaAds } from './spend';
@@ -20,7 +21,7 @@ import { dateRange } from './tile';
 type Name='spend'|'leads'|'sales';
 /** One figure's charts: `charted` null while they are read, `why` when there are none to read, which `unread` says is worth
  * trying again. */
-type Figure={name:Name,label:string,app:string,span:{since:string,until:string}|null,charted:Charted|null,why:string|null,unread:boolean,late:boolean,again:()=>void,busy:boolean};
+type Figure={name:Name,label:string,app:string,span:{since:string,until:string}|null,charted:Charted|null,why:ReactNode,unread:boolean,late:boolean,again:()=>void,busy:boolean};
 const shownChannels=6;
 
 // A figure takes the newer reading its charts were made from, a quarter of a minute after the last time at the soonest, so
@@ -52,9 +53,10 @@ export function useCharts({company,period,owner,spend,sales,on}:{company:string,
  const figure=(name:Name,label:string,app:string):Figure=>{
   const [top,charts]:[AppRead<AdSpend>|AppRead<SalesRead>,AppRead<ChartsRead>]=name==='spend'?[spend,spendCharts]:[sales,salesCharts];
   const state=top.read?.state, missing=state==='read'&&!at[name], read=chartsOf(name), charted=missing?{state:'unread' as const}:state==='read'?chartedOf(name):null;
-  const unread=state==='unread'||charted?.state==='unread';
+  const older=[top,charts].filter(one=>one.read?.state==='older');
+  const unread=!older.length&&(state==='unread'||charted?.state==='unread');
   return {name,label,app,charted,unread,span:read?.state==='read'?read:null,late:charted?.state==='read'&&charted.at<at[name],
-   why:state==='no_app'?t('numbersNoSource'):state==='pick'?t(owner?'numbersSpendPick':'numbersSpendPickAsk'):unread?t('numbersUnread'):null,
+   why:older.length?<AgentsOlder company={company} onUpdated={()=>older.forEach(one=>one.again(false))}/>:state==='no_app'?t('numbersNoSource'):state==='pick'?t(owner?'numbersSpendPick':'numbersSpendPickAsk'):unread?t('numbersUnread'):null,
    busy:top.reading||state==='read'&&!missing&&charts.reading,again:()=>{ if(charted?.state==='read') top.again(true); else (state==='unread'||missing?top:charts).again(false); }};
  };
  return [figure('spend',t('numbersSpend'),metaAds),figure('leads',t('numbersLeads'),odoo),figure('sales',t('numbersSales'),odoo)];

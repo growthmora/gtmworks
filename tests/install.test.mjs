@@ -17,6 +17,10 @@ const alpineImage=readFileSync('scripts/install.sh','utf8').match(/^alpine_image
 const copyRepository=directory=>{ mkdirSync(join(directory,'lib'),{recursive:true}); copyFileSync('lib/repository.json',join(directory,'lib/repository.json')); };
 import { repository } from '../lib/repository.mjs';
 
+// Every run writes the revision of the files its template mounts into each Engine's file (#4499), which
+// tests/update-engine-files.test.mjs holds; a test about the rest of that file reads it without the line.
+const withoutFilesRevision=text=>text.replace(/^ENGINE_FILES_REVISION=.*\n/m,'');
+
 test('CI prints the captured update log on every failed-update assertion', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-update-log-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
@@ -773,18 +777,18 @@ test('the install job updates two Companies to a release pinning another Engine 
 });
 
 // #4490: before that release, the area updates to one that differs only in the pages and reads every Engine, sandbox and
-// helper by id and start time, then to one that changes the plugin.
-test('the install job proves a pages-only update leaves every Engine, work sandbox and helper running, and a changed plugin or sandbox does not', () => {
+// helper by id and start time, then to one that changes the plugin and one that changes only a managed setting (#4499).
+test('the install job proves a pages-only update leaves every Engine, work sandbox and helper running, and a changed plugin, managed setting or sandbox does not', () => {
  const run=installJob().steps.find(step=>step.env?.INSTALL_REF).run;
  const start=run.indexOf('\nengines_update() {'),area=run.slice(start,run.indexOf('\n}\n\n# one-line:',start));
  const at=text=>{ const index=area.indexOf(text); assert.ok(index>0,text); return index; };
  const order=["second_company install.sh || fail 'company add before the update'",'agents_containers > agents-before',"fail 'update to the release that changes only the pages'",
-  'diff agents-before agents-after ||',"fail 'update to the release that changes the plugin'","fail 'update to the release that changes the work sandbox'",': > engines-before',"sh install.sh update || fail 'update every Company Engine'"].map(at);
+  'diff agents-before agents-after ||',"fail 'update to the release that changes the plugin'","fail 'update to the release that changes a managed setting'","fail 'update to the release that changes the work sandbox'",': > engines-before',"sh install.sh update || fail 'update every Company Engine'"].map(at);
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
  assert.ok(run.includes("docker inspect -f '{{.Name}} {{.Id}} {{.State.StartedAt}}' \"$name\" \"gtmworks-sandbox-$slug\" \"gtmworks-exit-$slug\" \"gtmworks-screen-driver-$slug\""));
- // Both releases pin the one work sandbox image, as two releases with the same source do; the third changes it alone.
- for(const release of ['"$pages" release-pages','"$plugin" release-plugin']) at(`node scripts/release-assets.mjs ${release} "$sandbox" "$plan_board"`);
- at('node scripts/release-assets.mjs "$plugin" release-sandbox "$changed_sandbox" "$plan_board"');
+ // These releases pin the one work sandbox image, as releases with the same source do; the last changes it alone.
+ for(const release of ['"$pages" release-pages','"$plugin" release-plugin','"$settings" release-settings']) at(`node scripts/release-assets.mjs ${release} "$sandbox" "$plan_board"`);
+ at('node scripts/release-assets.mjs "$settings" release-sandbox "$changed_sandbox" "$plan_board"');
 });
 
 // The update check runs in the installed web container after the update (#385): it reads the Company's sign-in through
@@ -1483,8 +1487,8 @@ exit $status
  assert.deepEqual(readdirSync(join(directory,'volumes',secondVolume)).sort(),['installs','profiles']);
  assert.equal(readFileSync(join(directory,'volumes',secondVolume,'installs'),'utf8'),'a file, not the folder');
  assert.equal(readFileSync(join(directory,'volumes',secondVolume,'profiles','co-second','memories','MEMORY.md'),'utf8'),'the second team says this');
- assert.equal(readFileSync(join(directory,'.engines/first/.env'),'utf8'),firstEnv);
- assert.equal(readFileSync(join(directory,'.engines/second-company/.env'),'utf8'),secondEnv);
+ assert.equal(withoutFilesRevision(readFileSync(join(directory,'.engines/first/.env'),'utf8')),firstEnv);
+ assert.equal(withoutFilesRevision(readFileSync(join(directory,'.engines/second-company/.env'),'utf8')),secondEnv);
  // Each Company's work folder is emptied and put back as the archive kept it, its caches left out (#399).
  const restored=readdirSync(join(directory,'volumes/gtmworks-folder-first/co-first'));
  assert.ok(restored.includes('report.md'),restored.join());
@@ -1689,7 +1693,7 @@ if(args[0]==='compose') {
  // The one Engine's data went back into the first Engine's volume, cleared first.
  assert.deepEqual(readdirSync(join(directory,'volumes/opt/data')).sort(),['agents']);
  assert.equal(readFileSync(join(directory,'volumes/opt/data/agents/SOUL.md'),'utf8'),'the team says this');
- assert.equal(readFileSync(join(directory,'.engines/first/.env'),'utf8'),engineEnv);
+ assert.equal(withoutFilesRevision(readFileSync(join(directory,'.engines/first/.env'),'utf8')),engineEnv);
  for(const path of paths) assert.equal(readFileSync(join(directory,'volumes',path,'saved'),'utf8'),'original');
  assert.doesNotMatch(restored.stdout,/Hermes data was not in this backup/);
  const commands=readFileSync(join(directory,'commands'),'utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
@@ -1760,7 +1764,7 @@ if(args[0]==='compose') {
  // This archive holds no .engines/: its Engine key comes back in .env.install and the installer moves it into the
  // Engine's own file, as an update does (#385).
  assert.equal(readFileSync(join(directory,'.env.install'),'utf8'),`${secrets.replace(`\nHERMES_API_KEY=${'a1'.repeat(32)}`,'')}\n`);
- assert.equal(readFileSync(join(directory,'.engines/first/.env'),'utf8'),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${'a1'.repeat(32)}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\nENGINE_PLUGIN_REVISION=\n`);
+ assert.equal(withoutFilesRevision(readFileSync(join(directory,'.engines/first/.env'),'utf8')),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${'a1'.repeat(32)}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\nENGINE_PLUGIN_REVISION=\n`);
  // The key had left .env.install before web and the worker were recreated (#378, X3): a pre-#385 archive's key is
  // never in their environment for even one start.
  assert.doesNotMatch(readFileSync(join(directory,'env-at-up'),'utf8'),/HERMES_API_KEY=/, 'the containers start with no Engine key in their environment');

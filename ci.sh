@@ -10,7 +10,7 @@ lanes=${GTMWORKS_TEST_LANES:-1}
 # releases (#3710).
 install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]'
 usage() {
-  echo "usage: ./ci.sh check | tree | fast | static | components | node | again <base> | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
+  echo "usage: ./ci.sh check | tree | fast | static | components | node | again <base> | database | images | integration | smoke | boot | plugin-before [base] | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
 }
 install_chromium() {
   # The navigation budgets' browser and its system packages, as they have always installed them (#224); the browser
@@ -74,6 +74,7 @@ case "${1:-check}" in
   bash ci.sh fast
   bash ci.sh database
   bash ci.sh boot
+  bash ci.sh plugin-before
   bash ci.sh smoke
   bash ci.sh budgets
   bash ci.sh integration
@@ -379,6 +380,19 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   wait_lanes
   LANE=0 bash scripts/web.sh build
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}"
+  ;;
+ plugin-before)
+  # The app on the pinned Engine with the plugin of the main build before the change (#4491, scripts/plugin-before.mjs),
+  # about a minute and a half once the Engine's image is here. The base is named, or CI's (PLUGIN_BASE), or where this
+  # branch left main; on main itself, the commit before.
+  base=${2:-${PLUGIN_BASE:-}}
+  if [[ -z $base ]] || ! git cat-file -e "$base^{commit}" 2> /dev/null; then
+    base=$(git merge-base HEAD origin/main)
+    if [[ $base == "$(git rev-parse HEAD)" ]]; then base='HEAD^1'; fi
+  fi
+  # Both Engines need the one pinned image, read through the mirror first (scripts/ci-install-machine.sh).
+  bash scripts/ci-install-machine.sh pull "$(git show "$base:scripts/engine-template.yml" | sed -n 's/^ *image: \(nousresearch\/hermes-agent:[^ ]*\)$/\1/p' | head -1)"
+  node scripts/plugin-before.mjs prove "$base"
   ;;
  boot)
   # The fast gate's boot proof (#2800): the app image runs on a fresh stack, answers its health check with the database

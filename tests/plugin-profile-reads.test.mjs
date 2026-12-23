@@ -29,7 +29,7 @@ good = [
     '/api/profiles', '/api/config/defaults', '/api/providers/oauth', '/api/credentials/pool', '/api/credentials/pool?profile=default',
     '/api/plugins/gtmworks/subscription-accounts?profile=default', f'/api/plugins/gtmworks/account-states?profile={profile}',
     f'/api/config?profile={profile}', f'/api/config?profile={profile}&include_defaults=false', f'/api/config/schema?profile={profile}',
-    f'/api/env?profile={profile}', f'/api/model/options?profile={profile}', f'/api/tools/toolsets/image_gen/config?profile={profile}',
+    f'/api/env?profile={profile}', f'/api/model/options?profile={profile}', f'/api/model/moa?profile={profile}', f'/api/tools/toolsets/image_gen/config?profile={profile}',
     f'/api/providers/oauth?profile={profile}', f'/api/mcp/catalog?profile={profile}',
     f'/api/skills?profile={profile}', f'/api/skills/content?profile={profile}&name=social-post-copy', f'/api/learning/graph?profile={profile}', f'/api/cron/jobs?profile={profile}',
     f'/api/analytics/usage?profile={profile}&days=30', f'/api/plugins/gtmworks/usage-sessions?profile={profile}&days=7', f'/api/plugins/gtmworks/usage-outcomes?profile={profile}',
@@ -172,7 +172,7 @@ async def same():
     async def count(path):
         counted.append(path)
         return (200 if 'b&' not in path else 500, len(counted))
-    memo = reads.Unchanged(marks.get, lambda: clock['at'])
+    memo = reads.Unchanged(reads.Unchanged.USAGE, lambda name, _: marks.get(name), lambda: clock['at'])
     a, b = '/api/analytics/usage?profile=a&days=7', '/api/analytics/usage?profile=b&days=7'
     seen = [await memo.answer(a, count), await memo.answer(a, count)]
     marks['a'] = 2
@@ -184,6 +184,65 @@ async def same():
     gone = '/api/analytics/usage?profile=gone&days=7'
     out['same_gone'] = (await memo.answer(gone, count))[1] != (await memo.answer(gone, count))[1]
 asyncio.run(same())
+
+# #4510: a profile's settings, variables and tools are worked out once while its files are not written: over real files, marked by
+# settings_files.py. A held answer is given with no place taken; a model list and a sign-in, which change with no file, are never held.
+def settled():
+    import os, tempfile
+    spec = importlib.util.spec_from_file_location('settings_files', pathlib.Path(sys.argv[1]) / 'settings_files.py')
+    files = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(files)
+    root = pathlib.Path(tempfile.mkdtemp())
+    homes = {name: root / name for name in ('a', 'b', 'root', 'managed')}
+    written = [0]
+    def write(home, name, text='x'):
+        # As the Engine writes one, in another file put in its place; each a minute after the last, and none of them new.
+        homes[home].mkdir(exist_ok=True)
+        part = homes[home] / (name + '.part')
+        part.write_text(text)
+        written[0] += 60
+        os.utime(part, (1_000_000 + written[0],) * 2)
+        os.replace(part, homes[home] / name)
+    for home in homes:
+        write(home, 'config.yaml')
+    stamp = lambda profile, route: files.mark(files.files(route, homes[profile], homes['root'], homes['managed']))
+    memo = reads.Unchanged(reads.Unchanged.SETTINGS, stamp, lambda: 0.0)
+    asked = []
+    async def engine(path):
+        asked.append(path)
+        return (200, len(asked))
+    kinds = ['config', 'config&include_defaults=false', 'env', 'model/moa', 'tools/toolsets/image_gen/config', 'model/options', 'providers/oauth', 'credentials/pool']
+    paths = [f"/api/{kind.split('&')[0]}?profile={name}{'&' + kind.split('&')[1] if '&' in kind else ''}" for name in ('a', 'b') for kind in kinds]
+    def again():
+        asked.clear()
+        asyncio.run(reads.read(paths, lambda path: memo.answer(path, engine), ready=memo.ready))
+        return sorted(path.replace('/api/', '').replace('?profile=', ' ').replace('tools/toolsets/', '') for path in asked)
+    always = sorted(f'{kind} {name}' for name in ('a', 'b') for kind in ('model/options', 'providers/oauth', 'credentials/pool'))
+    seen = {'first': len(again()) == len(paths), 'unwritten': again() == always}
+    changed = lambda: [path for path in again() if path not in always]
+    write('a', 'config.yaml'); seen['settings'] = changed()
+    write('b', '.env', 'KEY=1'); seen['variables'] = changed()
+    # The same size a moment later, as a key replaced by another.
+    write('b', '.env', 'KEY=2'); seen['same size'] = changed() == seen['variables']
+    write('a', 'auth.json'); seen['accounts'] = changed()
+    write('root', 'auth.json'); seen['root accounts'] = changed()
+    write('managed', 'config.yaml'); seen['managed'] = len(changed())
+    os.utime(homes['a'] / 'config.yaml'); seen['just written'] = [len(changed()), len(changed())]
+    # A held answer waits for no place: both are taken by a list that does not answer.
+    async def beside():
+        never = asyncio.Event()
+        async def stuck(path):
+            await never.wait()
+        lists = [asyncio.ensure_future(reads.read([f'/api/model/options?profile=s{i}'], stuck, patience=30)) for i in range(2)]
+        await asyncio.sleep(0.01)
+        given = await asyncio.wait_for(reads.read(['/api/env?profile=b'], stuck, ready=memo.ready), 1)
+        never.set()
+        for one in lists:
+            one.cancel()
+        return given[0]['status']
+    seen['no place'] = asyncio.run(beside())
+    return seen
+out['settled'] = settled()
 
 # The answers come as they land, a JSON line each, the Engine's own JSON text passed on as it is.
 async def landing():
@@ -250,6 +309,10 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
   '{"path":"/api/env","status":200,"body":{"a": "x\\ny"}}\n','{"path":"/api/env","status":200,"body":{"a": 1}}\n'],'one line each, whatever the body holds');
  assert.deepEqual(out.same,[1,1,2,3],'a period is counted once while the store is not written, again after a write and after ten minutes');
  assert.deepEqual([...out.same_failed,out.same_gone],[true,true,true],'a failed count, another route and a profile with no store are asked every time');
+ const ofA=['config a','config a&include_defaults=false','env a','image_gen/config a','model/moa a'];
+ assert.deepEqual(out.settled,{first:true,unwritten:true,settings:ofA,variables:ofA.map(route=>route.replace(' a',' b')),'same size':true,
+  accounts:['image_gen/config a'],'root accounts':['image_gen/config a','image_gen/config b'],managed:10,'just written':[5,5],'no place':200},
+  'what a profile\'s settings files say is worked out again once one of them is written, for that profile alone, and never while one was only just written (#4510)');
  assert.equal(out.revealed_all,true,'every key and address of 19 profiles is answered, the value or the route\'s own 404, none refused as too many (#2478)');
  assert.equal(out.revealed_reads,38,'each from the profile\'s own .env');
  assert.equal(out.reveal_other,'refused','a variable that is no provider\'s key or address is never revealed');
