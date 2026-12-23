@@ -29,7 +29,7 @@ const reply=(text,seconds)=>({role:'assistant',content:text,finish_reason:'stop'
 const iso=seconds=>new Date((start+seconds)*1000).toISOString();
 const read=(session,newest=true)=>{ const waits=new Map(); const messages=drawn({messages:session,context:session,from:0,newest,names:new Map(),agentName:'Lead',agents:new Map(),waits}); return {messages,waits}; };
 const cardOf=message=>message.cards?.[0]?.kind==='reply'?message.cards[0].card:null;
-const shown=messages=>messages.map(message=>{ const card=cardOf(message); return card?`${card.kind} ${card.kind==='question'?card.question:card.title}: ${card.state}${card.state==='answered'?` ${card.answer}`:''}${card.state==='decided'?` ${card.choice}`:''}${message.answeredBy?` · ${message.answeredBy}`:''}`:`${message.author} ${message.body}`; });
+const shown=messages=>messages.map(message=>{ const card=cardOf(message); return card?`${card.kind} ${card.kind==='question'?card.question:(card.description||'(no reason)')}: ${card.state}${card.state==='answered'?` ${card.answer}`:''}${card.state==='decided'?` ${card.choice}`:''}${message.answeredBy?` · ${message.answeredBy}`:''}`:`${message.author} ${message.body}`; });
 // A database that answers the read of who answered with these rows, as team_chat_answers_since does.
 const rows=answers=>({calls:[],async rpc(name,args) { this.calls.push({name,args}); return name==='team_chat_answers_since'?{data:answers.map(([seconds,name])=>({prompt_id:`p${seconds}`,answered_at:iso(seconds),name})),error:null}:{data:null,error:{message:'unexpected'}}; }});
 
@@ -52,13 +52,61 @@ test('after its Turn, an answered question and a Permission request allowed or d
   'person pick a plan and clean up',
   'question Which plan?: answered Team',
   'permission delete in root path: allowed',
-  'permission rm -rf /work/older: decided deny',
-  'permission rm -rf /work/oldest: closed',
+  'permission (no reason): decided deny',
+  'permission (no reason): closed',
   'agent Done: Team, and the old folder is gone.',
  ]);
  const allowed=cardOf(messages[2]);
  assert.equal(allowed.command,'rm -rf /work/old','the command asked for is the card\'s');
  assert.equal(allowed.at,iso(70),'allowed when its result came');
+ assert.equal(cardOf(messages[3]).title,'','a command is never the title');
+});
+
+test('the Engine\'s own auto-approval and a block that asked nobody draw no card and take no name, even with an answer near',async()=>{
+ const session=[
+  person('write the document',0),
+  call('s1','terminal',{command:'cat > /work/doc <<EOF\nhello\nEOF'},5),
+  result('s1','terminal',{output:'',exit_code:0,error:null,approval:'Command was flagged (script execution via heredoc) and auto-approved by smart approval.'},10),
+  call('s2','terminal',{command:'rm -rf /work/old'},15),
+  result('s2','terminal',{output:'',exit_code:0,error:null,approval:'Command was flagged (delete in root path) and auto-approved by the command_allowlist entry `rm` in config.yaml.'},20),
+  call('s3','terminal',{command:'curl http://example.test'},25),
+  result('s3','terminal',{output:'',exit_code:-1,error:"BLOCKED: this command matches the user-defined deny rule 'curl' (approvals.deny in config.yaml). It cannot be executed via the agent.",status:'blocked'},30),
+  call('s4','terminal',{command:'rm -rf /work/scheduled'},35),
+  result('s4','terminal',{output:'',exit_code:-1,error:'BLOCKED: Command flagged as dangerous (delete in root path) but cron jobs run without a user present to approve it.',status:'blocked'},40),
+  call('s5','read_file',{path:'/work/doc'},45),
+  result('s5','read_file',{error:'BLOCKED: You have read this exact file region 4 times in a row. The content has NOT changed.',already_read:4},50),
+  reply('Done.',55),
+ ];
+ const {messages,waits}=read(session);
+ assert.deepEqual(shown(messages),['person write the document','agent Done.']);
+ assert.deepEqual([...waits.values()],[],'no Permission request waited');
+ const named=await answeredNames(rows([[12,'Omar'],[22,'Nour'],[32,'Karim'],[42,'Mona'],[52,'Omar']]),{company:'c',agent:'a',session:'s',messages,waits,older:false,newer:false});
+ assert.ok(named.every(message=>!message.answeredBy),'no Member is named beside a request nobody was asked');
+});
+
+test('a person\'s denial of an execute_code script, and every asked-again refusal form, are drawn settled as they ended',()=>{
+ const session=[
+  person('run and withdraw',0),
+  call('e1','execute_code',{code:'print(1)'},5),
+  result('e1','execute_code',{error:'BLOCKED: execute_code script denied by user. The user has NOT consented to running this code.',status:'blocked'},10),
+  call('c1','terminal',{command:'ls'},15),
+  result('c1','terminal',{error:'BLOCKED: User denied this command. The user has NOT consented to this action.',status:'blocked'},20),
+  call('a1','publish',{},25),
+  result('a1','publish',{error:"BLOCKED: User denied this potentially dangerous action (matched 'publish'). Do NOT retry.",status:'blocked'},30),
+  call('w1','terminal',{command:'rm -rf /work/x'},35),
+  result('w1','terminal',{error:'BLOCKED: Command approval was withdrawn before the user answered (the session ended). The user has NOT consented to this action.',status:'blocked'},40),
+  reply('Stopped.',45),
+ ];
+ const {messages,waits}=read(session);
+ assert.deepEqual(shown(messages),[
+  'person run and withdraw',
+  'permission (no reason): decided deny',
+  'permission (no reason): decided deny',
+  'permission (no reason): decided deny',
+  'permission (no reason): closed',
+  'agent Stopped.',
+ ]);
+ assert.deepEqual([...waits.values()].map(wait=>wait.settled),[true,true,true,false]);
 });
 
 test('a question the Turn still waits on is the live read\'s card alone, and a call that asked nobody draws none',()=>{
@@ -77,8 +125,8 @@ test('who answered each is read from the rows since the first card and joined by
  assert.deepEqual(shown(named).slice(1,5),[
   'question Which plan?: answered Team · Omar',
   'permission delete in root path: allowed · Nour',
-  'permission rm -rf /work/older: decided deny',
-  'permission rm -rf /work/oldest: closed',
+  'permission (no reason): decided deny',
+  'permission (no reason): closed',
  ]);
  assert.deepEqual(db.calls,[{name:'team_chat_answers_since',args:{c:'c',agent:'a',since:new Date((start+5)*1000-answerWindow).toISOString(),session:'s'}}],'one read, of the page\'s session (#3122), from the first card\'s ask less the window');
 });
@@ -114,5 +162,5 @@ test('a card nobody answered keeps the answer nearest it from naming the card be
   reply('Posted.',412)];
  const {messages,waits}=read(session);
  const named=await answeredNames(rows([[396,'Omar']]),{company:'c',agent:'a',session:'s',messages,waits,older:false,newer:false});
- assert.deepEqual(shown(named).slice(4,6),['permission rm -rf /work/oldest: closed','question Post it now?: answered Yes'],'neither the closed card nor the next one is named');
+ assert.deepEqual(shown(named).slice(4,6),['permission (no reason): closed','question Post it now?: answered Yes'],'neither the closed card nor the next one is named');
 });

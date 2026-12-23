@@ -27,28 +27,49 @@ together take turns for those places, one route of each in rotation (`_Turns`): 
 and with one queue in the order asked, a part of one profile (the keys) waited 22 s behind the parts of every profile asked
 just before it (#3266); in turns it is answered after a few of their routes, and the larger ones end when they would have.
 
+A few at once is for the routes that work, not for one that waits: a model list whose provider does not answer uses none of
+this process, and two of them held both places while every other route of every part waited (22 s for the keys, which need no
+model list, on the pinned image with 11 profiles). A route still running after PATIENCE gives its place to the next one and
+runs on, and no more than SAME of its kind are asked meanwhile, so the model lists that wait on one provider leave the places
+to the other routes. SECONDS is when its answer is a 504, whatever the route does: most of these routes run on a worker
+thread, which nothing can stop, and waiting for the cancelled one to end held the place for as long as the provider took. It
+is counted until its thread really ends, and its path is not asked again before that: its answer is a 504 at once.
+And the answers are sent as they land (`stream`, one JSON line each) to a caller that accepts that, so a part is given its
+own routes when they are answered, not when the last route of the call is.
+
 This module needs no web framework: `read` is given the function that makes one request (dashboard/plugin_api.py gives
 it the dashboard's application), so it is tested alone."""
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import weakref
 from collections import deque
-from typing import Awaitable, Callable
+from typing import AsyncIterator, Awaitable, Callable
 from urllib.parse import parse_qs, urlsplit
 
 # How many routes one call may name, and how many are asked of the Engine's own application at once.
 MAX = 600
 LIMIT = 2
 # How long one route may take, from the moment it holds one of the LIMIT places, before its answer is a 504; the others are
-# still answered. The web side gives the whole call 20 s (lib/engine/read-batch.mjs `deadline`), and a stalled route holds
-# its place for all of SECONDS while the other places answer the rest, so SECONDS must be well under that: at most half
-# (tests/plugin-profile-reads.test.mjs says so). Up to LIMIT stalled routes end together after SECONDS; beyond LIMIT the
-# next ones wait a wave (2 x SECONDS), so only more than 2 x LIMIT stalled routes at once could outlast the web side, whose
-# part then reads as it did before the batch. With the 20 s a route had before (#2521), the web side gave up first on one
+# still answered. The web side gives the whole call 20 s (lib/engine/read-batch.mjs `deadline`), so SECONDS must be well under
+# that: at most half (tests/plugin-profile-reads.test.mjs says so). SAME stalled routes of a kind end together after SECONDS
+# and the next ones wait a wave; what has not come when the web side's time ends is lost to that read alone. With the 20 s a route had before (#2521), the web side gave up first on one
 # stalled route, dropped the healthy answers and marked the listener slow.
 SECONDS = 8.0
+# After how long a route that holds a place is taken to be waiting, not working, and gives the place to the next one: well
+# over the slowest healthy route measured on the pinned image (the env table's first read, about 300 ms). At most LATE
+# routes run on so at once, and at most SAME of one kind run at all while one of them is late.
+PATIENCE = 1.0
+LATE = 2
+SAME = 2
+# How many routes of one kind may run on past SECONDS beside the places. Most share the dashboard's few worker threads
+# (asyncio's own pool, processors + 4) with every other request; the model list, the one that asks the network, runs on
+# Starlette's pool of 40. A route past that number keeps its place until it ends. HELD is how long its path is not asked again.
+LEFT = {"/api/model/options": 12}
+LEFT_OTHER = 2
+HELD = 60.0
 
 _PROFILE = r"profile=[a-z0-9][a-z0-9_-]{0,63}"
 # The variables a batch may reveal: the key and the address of each provider that lists its own models
@@ -71,6 +92,7 @@ ALLOWED = re.compile(
     rf"|learning/graph(?:\?{_PROFILE})?"
     rf"|cron/jobs(?:\?{_PROFILE})?"
     r"|profiles"
+    rf"|plugins/gtmworks/subscription-accounts\?{_PROFILE}"
     rf"|env/reveal\?{_PROFILE}&key=(?:{'|'.join(REVEALED)})"
     r")$"
 )
@@ -79,61 +101,107 @@ Call = Callable[[str], Awaitable[tuple[int, object]]]
 # A profile's .env as the Engine's own `load_env` reads it under the profile's scope (dashboard/plugin_api.py).
 EnvOf = Callable[[str], Awaitable[dict]]
 
+class _Route:
+    """One route asked: `open` while it holds a place, `late` once it gave it back, `left` once its time was over."""
+
+    __slots__ = ("path", "kind", "state", "since")
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self.kind = path.split("?")[0]
+        self.state = "waiting"
+        self.since = 0.0
+
+
 class _Turns:
-    """At most `limit` routes asked at once across every batch, the waiting batches served in rotation: each place that
-    frees goes to the next batch in turn that has a route waiting, which then goes to the back of the rotation."""
+    """At most `limit` routes at work at once across every batch, the waiting batches served in rotation: each place that
+    frees goes to the next batch in turn that has a route it may start, which then goes to the back of the rotation."""
 
     def __init__(self, limit: int) -> None:
         self.limit = limit
-        self.open = 0
+        self.routes: "dict[str, set[_Route]]" = {"open": set(), "late": set(), "left": set()}
         # Each waiting batch's routes in the order asked, and the batches in the order of their turn.
-        self.waiting: "dict[object, deque[asyncio.Future]]" = {}
+        self.waiting: "dict[object, list[tuple[_Route, asyncio.Future]]]" = {}
         self.rotation: "deque[object]" = deque()
 
-    async def take(self, batch: object) -> None:
-        if self.open < self.limit and not self.rotation:
-            self.open += 1
-            return
+    def _of(self, state: str, kind: str) -> int:
+        return sum(route.kind == kind for route in self.routes[state])
+
+    def _move(self, route: _Route, state: "str | None") -> None:
+        if route.state in self.routes:
+            self.routes[route.state].discard(route)
+        route.state = state or "ended"
+        if state:
+            self.routes[state].add(route)
+        self._fill()
+
+    async def take(self, batch: object, route: _Route) -> None:
         place = asyncio.get_running_loop().create_future()
         if batch not in self.waiting:
-            self.waiting[batch] = deque()
+            self.waiting[batch] = []
             self.rotation.append(batch)
-        self.waiting[batch].append(place)
+        self.waiting[batch].append((route, place))
+        self._fill()
         try:
             await place
         except asyncio.CancelledError:
             if place.done() and not place.cancelled():
-                self.give()  # handed a place as it was cancelled: pass it on
+                self.ended(route)  # handed a place as it was cancelled: pass it on
             else:
                 self._forget(batch, place)
             raise
 
     def _forget(self, batch: object, place: asyncio.Future) -> None:
-        queue = self.waiting.get(batch)
-        if queue is None:
-            return
-        try:
-            queue.remove(place)
-        except ValueError:
-            pass
-        if not queue:
+        left = [one for one in self.waiting.get(batch, []) if one[1] is not place]
+        if left:
+            self.waiting[batch] = left
+        elif batch in self.waiting:
             del self.waiting[batch]
             self.rotation.remove(batch)
 
-    def give(self) -> None:
-        """A place freed: to the next batch in turn, or left open."""
-        while self.rotation:
-            batch = self.rotation.popleft()
-            queue = self.waiting[batch]
-            place = queue.popleft()
+    def _may_start(self, route: _Route) -> bool:
+        late = self._of("late", route.kind)
+        return not late or late + self._of("open", route.kind) < SAME
+
+    def _fill(self) -> None:
+        """Gives each free place to the next batch in turn that has a route it may start."""
+        while len(self.routes["open"]) < self.limit:
+            for batch in self.rotation:
+                queue = self.waiting[batch]
+                at = next((at for at, (route, _) in enumerate(queue) if self._may_start(route)), None)
+                if at is not None:
+                    break
+            else:
+                return
+            route, place = queue.pop(at)
+            self.rotation.remove(batch)
             if queue:
                 self.rotation.append(batch)
             else:
                 del self.waiting[batch]
             if not place.done():
+                route.state = "open"
+                route.since = asyncio.get_running_loop().time()
+                self.routes["open"].add(route)
                 place.set_result(None)
-                return
-        self.open -= 1
+
+    def overdue(self, route: _Route) -> None:
+        """It has run past PATIENCE: it gives its place back, unless LATE already have."""
+        if route.state == "open" and len(self.routes["late"]) < LATE:
+            self._move(route, "late")
+
+    def time_over(self, route: _Route) -> None:
+        """Its time is over and it still runs: it no longer counts, unless as many of its kind as may have been left so."""
+        if route.state in ("open", "late") and self._of("left", route.kind) < LEFT.get(route.kind, LEFT_OTHER):
+            self._move(route, "left")
+
+    def ended(self, route: _Route) -> None:
+        self._move(route, None)
+
+    def held(self, path: str) -> bool:
+        """An earlier ask of this very path still runs past its time: asking it again would only hold one more thread."""
+        now = asyncio.get_running_loop().time()
+        return any(route.path == path and now - route.since < HELD for route in self.routes["left"])
 
 
 # One gate for every batch asked in this process's event loop: made when first used, inside the running loop.
@@ -161,26 +229,76 @@ def check(paths) -> list[str]:
     return list(seen)
 
 
-async def read(paths, call: Call, *, limit: int = LIMIT, seconds: float = SECONDS) -> list[dict]:
-    """Every path answered as {path, status, body}, in the order asked. A route that fails or runs out of time is a 502
-    or a 504 for its own path alone."""
+async def stream(paths, call: Call, *, limit: int = LIMIT, seconds: float = SECONDS,
+                 patience: float = PATIENCE) -> AsyncIterator[dict]:
+    """Every path answered as {path, status, body}, each as soon as it is, in the order they land. A route that fails or runs
+    out of time is a 502 or a 504 for its own path alone. A caller that stops listening ends the routes still waiting."""
     asked = check(paths)
     turns = _gate(limit)
     batch = object()
+    loop = asyncio.get_running_loop()
 
     async def one(path: str) -> dict:
-        await turns.take(batch)
-        try:
-            status, body = await asyncio.wait_for(call(path), timeout=seconds)
-        except asyncio.TimeoutError:
+        if turns.held(path):
             return {"path": path, "status": 504, "body": None}
+        route = _Route(path)
+        await turns.take(batch, route)
+        # Never cancelled: a cancelled call leaves its thread running, and only its own end says the thread is free.
+        running = asyncio.ensure_future(call(path))
+        running.add_done_callback(lambda _: turns.ended(route))
+        over = loop.time() + seconds
+        try:
+            while not running.done():
+                left = over - loop.time()
+                if left <= 0:
+                    turns.time_over(route)
+                    running.add_done_callback(_seen)
+                    return {"path": path, "status": 504, "body": None}
+                await asyncio.wait({running}, timeout=min(patience, left))
+                if not running.done():
+                    turns.overdue(route)
+        except asyncio.CancelledError:
+            running.add_done_callback(_seen)
+            loop.call_later(max(0, over - loop.time()), turns.time_over, route)
+            raise
+        try:
+            status, body = running.result()
         except Exception:  # noqa: BLE001 - one profile's failure is its own answer, never the batch's
             return {"path": path, "status": 502, "body": None}
-        finally:
-            turns.give()
         return {"path": path, "status": status, "body": body}
 
-    return list(await asyncio.gather(*(one(path) for path in asked)))
+    tasks = [asyncio.ensure_future(one(path)) for path in asked]
+    try:
+        for landed in asyncio.as_completed(tasks):
+            yield await landed
+    finally:
+        for task in tasks:
+            task.cancel()
+
+
+def _seen(running: asyncio.Future) -> None:
+    """A route no one waits for any more ended: its failure is nobody's, and is not logged as one never read."""
+    if not running.cancelled():
+        running.exception()
+
+
+async def read(paths, call: Call, **limits) -> list[dict]:
+    """Every path's answer, as `stream` gives them, in the order asked."""
+    landed = {answer["path"]: answer async for answer in stream(paths, call, **limits)}
+    return [landed[path] for path in check(paths)]
+
+
+def line(answer: dict) -> str:
+    """One answer of `stream` as a line of JSON. Its body is the JSON text the Engine's own route wrote, passed on as it is: a
+    table of variables is about 145 KB, and reading it only to write it again was this process's own work for each profile."""
+    body = answer["body"]
+    if body is None:
+        body = "null"
+    elif not isinstance(body, str):
+        body = json.dumps(body)
+    elif "\n" in body or "\r" in body:
+        body = json.dumps(json.loads(body))
+    return f'{{"path":{json.dumps(answer["path"])},"status":{int(answer["status"])},"body":{body}}}\n'
 
 
 async def reveal(path: str, env_of: EnvOf) -> tuple[int, object]:

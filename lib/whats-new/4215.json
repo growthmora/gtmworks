@@ -1,0 +1,8 @@
+{
+ "issue": 4215,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Settings no longer waits for one slow answer",
+  "body": "Each part of Settings shows as soon as its own answers are in, so a model provider that does not answer no longer holds up the keys, the sign-ins and the voices."
+ }
+}

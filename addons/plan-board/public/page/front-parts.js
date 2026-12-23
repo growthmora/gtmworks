@@ -10,14 +10,18 @@ export function chip(label, extra = {}) {
 }
 /** A date as a card front says it: its day and month, and its year when it is not this one. */
 const short = iso => { const at = new Date(iso); return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(at.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).format(at); };
+/** A card's dates' state now: `done`, `overdue`, `soon` (due within a day), `due`, or `start` with no due date. @param {{due?:string|null,complete?:boolean}} card */
+export const dueState = card => {
+  const now = Date.now(), due = card.due ? Date.parse(card.due) : null;
+  return card.complete ? 'done' : due === null ? 'start' : due < now ? 'overdue' : due - now < 86400000 ? 'soon' : 'due';
+};
 /**
  * A card's dates on its front (#1378): its start and due date, or the one it has, coloured by its state: complete,
  * overdue, due within a day, or none of those. Read out with its state.
  */
 export function datesBadge(card) {
   if (!card.start && !card.due) return null;
-  const now = Date.now(), due = card.due ? Date.parse(card.due) : null;
-  const state = card.complete ? 'done' : due === null ? 'start' : due < now ? 'overdue' : due - now < 86400000 ? 'soon' : 'due';
+  const state = dueState(card);
   const text = card.start && card.due ? t('datesFromTo', short(card.start), short(card.due)) : card.due ? short(card.due) : t('startsOn', short(card.start));
   const said = { start: text, done: t('dueDone', text), overdue: t('dueOverdue', text), soon: t('dueSoon', text), due: t('dueOn', text) }[state];
   return el('span', { class: `badge dates-badge ${state}`, 'data-state': state, role: 'img', 'aria-label': said, title: said },

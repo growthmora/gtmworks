@@ -1,0 +1,8 @@
+{
+ "issue": 4197,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A reply waiting for a limit to reset is not lost",
+  "body": "A reply that was to be retried when a provider’s limit reset was dropped if a later message could not be sent. It is now kept, and a conversation you delete no longer retries anything."
+ }
+}

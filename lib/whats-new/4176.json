@@ -1,0 +1,8 @@
+{
+ "issue": 4176,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A message still being sent survives a closed page",
+  "body": "Closing or reloading a chat while a message was on its way lost the message and its files. It now comes back in the box, which says it may already be in the chat, and is never sent twice."
+ }
+}
