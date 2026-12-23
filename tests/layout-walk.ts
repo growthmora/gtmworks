@@ -10,7 +10,8 @@ import { motionEnded } from './settled';
 //   ancestor whose own CSS makes it scroll on that axis excuses it (a person scrolls to it);
 // - ellipsis: a control's own words cut with "…" when neither its name nor its title holds the full words;
 // - small: on a phone, a control of the shell a finger reaches by less than 44 × 44px, its invisible ::before band included;
-// - sideways: the page itself scrolls sideways;
+// - sideways: the page itself scrolls sideways, or the app's page scrolls at all: only its parts do, and a label placed
+//   outside them once let a finger push the whole app up over an empty screen, or a part on past its own end (#4138);
 // and the walk counts the console's errors apart (consoleErrors).
 // The shell's own parts are measured; a page's content is measured only for text the shell draws over (overlaps).
 export type Layout={overlaps:string[],out:string[],ellipsis:string[],small:string[],sideways:string[]};
@@ -148,6 +149,15 @@ export function measureLayout({phone,parts,beyond,only}:{phone:boolean,parts:str
 
  const page=document.scrollingElement||document.documentElement;
  const sideways=page.scrollWidth>innerWidth+1?[`the page is ${page.scrollWidth}px wide in a ${innerWidth}px window`]:[];
+ if(document.querySelector('.gw.app-layout')&&page.scrollHeight>innerHeight+1) sideways.push(`the page is ${page.scrollHeight}px tall in a ${innerHeight}px window`);
+ // A part of the page that scrolls on past what it shows, over an empty screen.
+ for(const part of document.querySelectorAll('.gw .app-content, .gw .app-content *')){
+  if(!/auto|scroll/.test(getComputedStyle(part).overflowY)||part.clientHeight<150||part.scrollHeight<=part.clientHeight+1) continue;
+  const top=part.getBoundingClientRect().top-part.scrollTop;
+  const clipped=(node:Element)=>{ for(let up=node.parentElement;up&&up!==part;up=up.parentElement) if(getComputedStyle(up).overflowY!=='visible') return true; return false; };
+  const end=Math.max(0,...[...part.querySelectorAll('*')].filter(node=>{ const box=node.getBoundingClientRect(); return box.width>2&&box.height>2&&!clipped(node); }).map(node=>node.getBoundingClientRect().bottom-top));
+  if(part.scrollHeight-end>100) sideways.push(`${name(part)} scrolls ${Math.round(part.scrollHeight-end)}px past its end`);
+ }
  const once=(list:string[])=>[...new Set(list)];
  return {overlaps:once(overlaps),out:once(out),ellipsis:once(ellipsis),small:once(small),sideways};
 }
@@ -215,5 +225,9 @@ export function plantFaults() {
  put('button','Planted',{left:'80px',top:'480px',width:'20px',height:'20px',overflow:'hidden'});
  // The page scrolls sideways.
  const wide=document.createElement('div'); wide.dataset.planted=''; wide.style.cssText=`width:${innerWidth+300}px;height:1px`; document.body.append(wide);
+ // The app's page scrolls as a whole: a label placed on the document, below the window.
+ const low=document.createElement('div'); low.dataset.planted=''; low.style.cssText=`position:absolute;top:${innerHeight+600}px;width:1px;height:1px`; document.body.append(low);
+ // And its region scrolls on past what it shows.
+ const past=low.cloneNode() as HTMLElement; document.querySelector('.gw .app-content')!.append(past);
  console.error('A planted console error');
 }

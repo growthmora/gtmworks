@@ -204,6 +204,44 @@ test('Shift+F10 and the menu key open it on the focused row with the focus on th
  await expect(page.getByRole('menu')).toHaveCount(0);
 });
 
+// #4162: a message puts an earlier day's Conversation in Today. Each answer here is the server's own with the activity
+// times this test gives, so the row moves while its menu is open at any time of day, not only just after midnight.
+test('a menu stays open, with the keyboard in it, while the sidebar\'s read moves its row, and the row moves once it closes',async({page})=>{
+ test.setTimeout(120000);
+ const daysAgo=(days:number)=>new Date(Date.now()-days*86400000).toISOString();
+ let landed=false; let answers=0;
+ await page.route(/\/api\/sidebar\?/,async route=>{
+  const response=await route.fetch(); const answer=await response.json() as {chats?:{id:string,at:string}[]|null}; const moved=landed;
+  for(const chat of answer.chats??[]) chat.at=daysAgo(chat.id===chatId(2)&&!moved?60:0);
+  await route.fulfill({response,json:answer});
+  if(moved) answers++;
+ });
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ const inGroup=(group:string)=>page.locator(`[data-group="${group}"]`).getByRole('link',{name:'Right-click plan 2'});
+ await expect(inGroup('older')).toBeVisible({timeout:20000});
+ const menu=page.getByRole('menu'); const items=menu.getByRole('menuitem');
+ await inGroup('older').focus();
+ await page.keyboard.press('Shift+F10');
+ await expect(items.first()).toBeFocused();
+ // Right-clicked again, the row's menu opens anew and holds the row as the first one did.
+ await rightClickBeside(page,page.locator('[data-group="older"] .thread-row').filter({hasText:'Right-click plan 2'}),menu);
+ await expect(items.first()).toBeFocused();
+ landed=true;
+ // The second answer is asked for only once the first is drawn.
+ await expect.poll(()=>answers,{timeout:20000}).toBeGreaterThanOrEqual(2);
+ await expect(menu).toBeVisible();
+ await expect(items.first()).toBeFocused();
+ await page.keyboard.press('End'); await expect(items.last()).toBeFocused();
+ await expect(inGroup('older')).toHaveCount(1);
+ // Closed, the row goes where the read put it, and still has the keyboard.
+ await page.keyboard.press('Escape');
+ await expect(menu).toHaveCount(0);
+ await expect(inGroup('today')).toBeFocused();
+ await expect(inGroup('older')).toHaveCount(0);
+ // A poll on its way as the page closes is not the test's.
+ await page.unrouteAll({behavior:'ignoreErrors'});
+});
+
 test('the browser\'s own menu stays on selected text, in a text field, with Shift held, and on an empty spot',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning/chat');

@@ -79,7 +79,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The open Turn as it happens on the page; its live question card left undrawn while the session's read already holds it settled (`sessionAheadOfLive`, #3225) | `engine-run.ts` | |
 | The live read's lines of sent messages that are this page's own send still on its way, so a message is drawn once (#2338) | `own-sends.ts` | |
 | The placeholder while the Conversation loads | `placeholder.tsx` | `thread.css` |
-| The first messages the page's server read drawn in its HTML until the page has hydrated, the same on the server and in the browser's first draw; the transcript then takes their place (#3028) | `first-preview.tsx` | `thread.css` |
+| The first messages the page's server read drawn in its HTML until the page has hydrated, with their steps, the same on the server and in the browser's first draw; the transcript then takes their place (#3028, #4152) | `first-preview.tsx` | `thread.css` |
 | The thread: the turns in order, and the record they are drawn from | `turns.tsx`, `record.ts` | `thread.css` |
 | A reply's row: its face, its actions and where it was branched from; its ⋯ menu, which a right-click on the reply opens too (`app/conversation-branch.tsx`, #2534) | `reply-row.tsx` | `message-actions.css` |
 | Regenerate and edit: their buttons, the editor in a message's place, the cut drawn while it runs (#1504) | `rerun.tsx` | `message-actions.css` |

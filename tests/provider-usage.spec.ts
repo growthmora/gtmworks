@@ -76,6 +76,29 @@ test('a Manager reads the same usage, and no account label reaches their page ei
  await meters(page,'A Manager');
 });
 
+// #4159: Refresh reads the Engine again and shows the newer usage with no reload; it only reads, so a Manager can press it too.
+test('Refresh reads the Engine again and shows the newer usage with no reload',async({page})=>{
+ await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
+ await meters(page,'A Manager');
+ const chatgpt=page.locator('#pv-d-sub-openai-codex-c0dex1');
+ await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-usage-read')).toHaveText(/^Last read /);
+ const before=structuredClone(fake.settings.providerUsage);
+ fake.settings.providerUsage['openai-codex']={accounts:[
+  {id:'codex:acct:1',label:'first@example.com',state:'ready',resets_at:null,windows:[{label:'Session',used_percent:41,resets_at:null,scope:'account'},{label:'Weekly',used_percent:12,resets_at:null,scope:'account'}]},
+  {id:'codex:acct:2',label:'second@example.com',state:'unknown',resets_at:null,windows:[]}]};
+ try {
+  const refresh=chatgpt.getByRole('button',{name:'Refresh'});
+  await refresh.click();
+  await expect(refresh).toHaveText('Refreshing…');
+  await expect(refresh).toBeDisabled();
+  await expect(chatgpt.getByRole('meter',{name:/^Session 41% spent/})).toHaveAttribute('aria-valuenow','41',{timeout:30000});
+  await expect(refresh).toHaveText('Refresh');
+  await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-usage-read')).toHaveText(/^Last read /);
+ } finally {
+  fake.settings.providerUsage=before;
+ }
+});
+
 // Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
 if(process.env.DELIVERY_SHOTS) test('the delivery screenshots',async({browser})=>{
  mkdirSync('design/compare/3707',{recursive:true});

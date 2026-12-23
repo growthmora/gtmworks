@@ -216,6 +216,20 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,ke
    element.removeAttribute('popover');
   };
  },[open,at,opens]);
+ // A list sorted again moves the row in the page, and the browser then closes what hangs in it and drops its focus (#4138):
+ // the menu is shown again where it was, with the keyboard on the item that had it.
+ const item=useRef<HTMLElement|null>(null);
+ useEffect(()=>{
+  const element=pop.current; if(!open||!element) return;
+  const held=document.activeElement; item.current=element.contains(held)?held as HTMLElement:null;
+  const take=(event:FocusEvent)=>{ item.current=event.target as HTMLElement; };
+  element.addEventListener('focusin',take); return ()=>{ element.removeEventListener('focusin',take); item.current=null; };
+ },[open]);
+ useLayoutEffect(()=>{
+  const element=pop.current; if(!open||!element) return;
+  if(element.hasAttribute('popover')&&!element.matches(':popover-open')) element.showPopover();
+  if(document.activeElement===document.body) item.current?.focus();
+ });
  const close=()=>{ setOpen(false); if(at) giveBack(); else button.current?.focus(); };
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
@@ -244,9 +258,12 @@ export function MoreMenuItems({items,close}:{items:MoreMenuItem[],close:()=>void
 // row's right-click, long press and key door to the same menu (useMoreMenu). `door` draws no ⋯ button: the row has none
 // now (a selection's rows, #2533), and its menu opens only through `area`. `menuLabel` names the menu itself where it
 // has a name of its own, apart from its button's (a queued message's), and `popClass` is a class of the menu.
-export function MoreMenu({items,label,menuLabel=label,look='circle-btn',className='more-menu',popClass,area,door=false}:{items:MoreMenuItem[],label:string,menuLabel?:string,look?:string,className?:string,popClass?:string,area?:string,door?:boolean}) {
+export function MoreMenu({items,label,menuLabel=label,look='circle-btn',className='more-menu',popClass,area,door=false,onOpen}:{items:MoreMenuItem[],label:string,menuLabel?:string,look?:string,className?:string,popClass?:string,area?:string,door?:boolean,onOpen?:(open:boolean)=>void}) {
  const id=useId(); const named=label;
  const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area});
+ // A list told that a menu of it is open holds still until it closes (app/recent-chats.tsx).
+ const tell=useRef(onOpen); useEffect(()=>{ tell.current=onOpen; });
+ useEffect(()=>{ if(!open) return; tell.current?.(true); return ()=>tell.current?.(false); },[open]);
  return <div ref={box} className={door?`${className} more-menu--door`:className}>
   {!door&&<button ref={button} type="button" className={look} aria-label={named} title={named} aria-haspopup="menu" aria-expanded={under} aria-controls={open?id:undefined} onClick={toggle}><ShellIcon name="dots"/></button>}
   {open&&<div ref={pop} className={`menu more-menu__pop${popClass?` ${popClass}`:''}`} id={id} role="menu" aria-label={menuLabel} onKeyDown={keys}>

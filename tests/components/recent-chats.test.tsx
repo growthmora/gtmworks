@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import RecentChats from '@/app/recent-chats';
@@ -60,4 +61,41 @@ test('an empty list tells a writer where a chat will show, and a Viewer only tha
  await expect.element(viewer.getByText('No chats here. Your account is view-only.')).toBeVisible();
  expect(viewer.container.textContent).not.toContain('As soon as you write');
  await viewer.unmount();
+});
+
+// #4138: a chat that answers while its menu is open moves up, or from Yesterday to Today. The row took the menu with it.
+test('the list holds still while a chat\'s menu is open, and is drawn as it is now once the menu closes', async () => {
+ const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+ const chats = (at: Date) => [{ id: 'c-1', title: 'Plan the launch week', at: at.toISOString() }, { id: 'c-2', title: 'Ad copy', at: yesterday.toISOString() }];
+ const screen = await render(drawn('co-m', chats(yesterday)));
+ await expect.element(screen.getByRole('heading', { name: 'Yesterday' })).toBeVisible();
+ (screen.getByRole('link', { name: /^Plan the launch week/ }).element() as HTMLElement).focus();
+ await userEvent.keyboard('{Shift>}{F10}{/Shift}{End}');
+ await expect.element(screen.getByRole('menuitem', { name: 'Done' })).toHaveFocus();
+ await screen.rerender(drawn('co-m', chats(new Date())));
+ await expect.element(screen.getByRole('menuitem', { name: 'Done' })).toHaveFocus();
+ await expect.element(screen.getByRole('heading', { name: 'Today' })).not.toBeInTheDocument();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('heading', { name: 'Today' })).toBeVisible();
+ await screen.unmount();
+});
+
+// #4162: the row drawn again under Today is a new one, and the focus its menu gave back was on the old one.
+test('a row that moved while its menu was open has the focus once the menu closes, by Escape or by a press outside', async () => {
+ const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+ const chats = (at: Date) => [{ id: 'c-1', title: 'Plan the launch week', at: at.toISOString() }, { id: 'c-2', title: 'Ad copy', at: yesterday.toISOString() }];
+ for (const close of [() => userEvent.keyboard('{Escape}'), (heading: Element) => userEvent.click(heading)]) {
+  const screen = await render(drawn('co-n', chats(yesterday)));
+  const link = screen.getByRole('link', { name: /^Plan the launch week/ });
+  await expect.element(link).toBeVisible();
+  (link.element() as HTMLElement).focus();
+  await userEvent.keyboard('{Shift>}{F10}{/Shift}');
+  await expect.element(screen.getByRole('menu')).toBeVisible();
+  await screen.rerender(drawn('co-n', chats(new Date())));
+  await close(screen.getByRole('heading', { name: 'Conversations' }).element());
+  await expect.element(screen.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect.element(link).toHaveFocus();
+  await screen.unmount();
+ }
 });

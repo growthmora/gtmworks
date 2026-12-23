@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { CompanyProviders, type ProviderKeysData, type ProviderModelsData } from '@/app/settings-providers';
+import type { ProvidersUsage } from '@/app/settings-accounts';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
 import type { AnsweringAgent } from '@/lib/agents-answering.mjs';
 import type { Placed } from '@/lib/provider-order.mjs';
@@ -34,10 +35,12 @@ const keys = (extra: Partial<ProviderKeysData> = {}): ProviderKeysData => ({
   waiting: null, leftover: null, unknown: null, ...extra,
 });
 type Props = { owner?: boolean, signIns?: CompanySignIns['signIns'], available?: boolean, noEngine?: boolean, keys?: ProviderKeysData | null, models?: ProviderModelsData | null,
-  accounts?: SubscriptionAccount[] | null, keysOut?: string[] | null, names?: Record<string, string>, order?: Record<string, Placed> | null, agents?: AnsweringAgent[], agentsKnown?: boolean, limits?: Record<string, string> | null };
-const tree = ({ owner = true, signIns: signed = signIns('connected', 'notConnected'), available = true, noEngine = false, keys: held = keys(), models = null, accounts = [], keysOut = [], names, order, agents = [], agentsKnown, limits = {} }: Props = {}) =>
+  accounts?: SubscriptionAccount[] | null, keysOut?: string[] | null, names?: Record<string, string>, order?: Record<string, Placed> | null, agents?: AnsweringAgent[], agentsKnown?: boolean, limits?: Record<string, string> | null,
+  usage?: ProvidersUsage | null, usageReadAt?: number, refreshingUsage?: boolean, onRefreshUsage?: () => void };
+const tree = ({ owner = true, signIns: signed = signIns('connected', 'notConnected'), available = true, noEngine = false, keys: held = keys(), models = null, accounts = [], keysOut = [], names, order, agents = [], agentsKnown, limits = {}, usage, usageReadAt, refreshingUsage, onRefreshUsage }: Props = {}) =>
   <div className="gw"><div className="sov"><div className="sov-page sov-page--models"><>
     <CompanyProviders company={company} companyName={companyName} owner={owner} keys={held} models={models} names={names} order={order} agents={agents} agentsKnown={agentsKnown} limits={limits}
+      usage={usage} usageReadAt={usageReadAt} refreshingUsage={refreshingUsage} onRefreshUsage={onRefreshUsage}
       subscriptions={{ available, signIns: signed, accounts, keysOut, noEngine }}/>
     <section className="dp-sec" id="md-below">Below</section>
   </></div></div></div>;
@@ -48,11 +51,14 @@ const providers = async (props: Props = {}, width = 1440) => {
 const rows = () => [...document.querySelectorAll<HTMLElement>('#md-providers .pv-row')].map(row => row.innerText.replace(/\s+/g, ' ').trim());
 const details = () => [...document.querySelectorAll<HTMLElement>('.pv-detail')].map(detail => detail.id);
 const buttons = (detail: string) => [...document.querySelectorAll(`#${detail} button`)].map(button => button.getAttribute('aria-label') || button.textContent);
-// A time as Settings says it: the hour alone when it is today, with the day otherwise (a run near midnight, or on another
-// day than the fixtures', crosses it).
+// A time as Settings says it: the hour alone when it is today, the weekday and hour within the next six days, and the day
+// and month with the hour further away or already past on another day (#4159).
 const clock = (iso: string) => {
-  const date = new Date(iso); const today = new Date().toDateString() === date.toDateString();
-  return new Intl.DateTimeFormat('en', { ...(today ? {} : { weekday: 'short' as const }), hour: 'numeric', minute: '2-digit' }).format(date);
+  const date = new Date(iso); const today = new Date();
+  const days = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
+  const format: Intl.DateTimeFormatOptions = days === 0 ? { hour: 'numeric', minute: '2-digit' }
+    : days > 0 && days <= 6 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' };
+  return new Intl.DateTimeFormat('en', format).format(date);
 };
 
 // #2702, #2705: a key whose usage ran out says it hit its limit, in its row and its details, as a subscription's does.
@@ -77,6 +83,25 @@ test('an account out of usage says when it is back and names the Agents on it no
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-kind')?.textContent).toBe(en.providersSubscription);
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-back')?.textContent).toMatch(new RegExp(`^${clock(soon)} \\(in (1 hour|2 hours|90 minutes)\\)$`));
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-agents')?.textContent).toBe('Lead');
+});
+
+// #4159: the Usage row says when the usage was last read and offers Refresh for a Manager too; it only reads, so the
+// button is there with no Provider change control, and says it is working while the read is under way.
+test('the Usage row says when it was last read and offers Refresh to a Manager, working while it asks', async () => {
+  const onRefreshUsage = vi.fn();
+  const accounts = [{ provider: 'openai-codex' as const, account: '86c091', exhausted: false }];
+  const usage: ProvidersUsage = { providers: {}, accounts: { '86c091': [{ label: 'Session', used: 100, resets: new Date(Date.now() + 27 * 86400000).toISOString(), account: true }] } };
+  const readAt = Date.parse('2026-12-23T00:28:00Z');
+  const props = { owner: false, signIns: signIns('connected', 'notConnected'), accounts, usage, usageReadAt: readAt, onRefreshUsage };
+  const screen = await providers(props);
+  const detail = screen.getByRole('region', { name: /^ChatGPT/ });
+  expect(document.querySelector('#pv-d-sub-openai-codex-86c091-usage-read')?.textContent).toMatch(/^Last read /);
+  await detail.getByRole('button', { name: en.providersUsageRefresh }).click();
+  expect(onRefreshUsage).toHaveBeenCalledTimes(1);
+  await screen.rerender(tree({ ...props, refreshingUsage: true }));
+  const working = document.querySelector<HTMLButtonElement>('#pv-d-sub-openai-codex-86c091-usage-refresh')!;
+  expect(working.textContent).toBe(en.providersUsageRefreshing);
+  expect(working.disabled).toBe(true);
 });
 
 test('every connected subscription and held key shows its state and details inline, with none opened as an accordion', async () => {

@@ -37,14 +37,30 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   overflow-y: auto; gap: 8px; padding: 8px 0; background: var(--gw-bg-chrome); border-inline-start: 1px solid var(--gw-line-1);
 }
 .gw .astrip :is(a, .aface) {
+  --ring: var(--gw-bg-chrome);
   display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--gw-r-sm);
   background: none; color: var(--gw-text-2); font: inherit; cursor: pointer;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out),
+    transform var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw .astrip :is(a, .aface):hover, .gw .astrip :is(a, .aface)[aria-current] { background: var(--gw-bg-active); }
+.gw .astrip :is(a, .aface)[aria-current] { background: var(--gw-bg-active); color: var(--gw-text-1); --ring: var(--gw-bg-active-solid); }
+.gw .astrip :is(a, .aface):focus-visible { background: var(--gw-bg-hover); color: var(--gw-text-1); --ring: var(--gw-bg-active-solid); }
+.gw .astrip :is(a, .aface)[aria-current]:focus-visible { background: var(--gw-bg-selected); }
+@media (hover: hover) {
+  .gw .astrip :is(a, .aface):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); --ring: var(--gw-bg-active-solid); }
+  .gw .astrip :is(a, .aface)[aria-current]:hover { background: var(--gw-bg-selected); }
+}
+.gw .astrip :is(a, .aface):active:not([aria-disabled="true"]) { transform: scale(0.96); }
 .gw .astrip .aface { position: relative; }
 .gw .astrip .newdot {
   position: absolute; top: 4px; inset-inline-end: 4px; width: 8px; height: 8px; border-radius: 50%;
-  background: var(--gw-text-1); outline: 2px solid var(--gw-bg-chrome);
+  background: var(--gw-text-1); outline: 2px solid var(--ring);
+}
+.gw .astrip-tip {
+  position: fixed; z-index: 70; inset-inline-end: calc(var(--gw-strip-w) + 8px); transform: translateY(-50%);
+  padding: 4px 8px; border-radius: var(--gw-r-xs); background: var(--gw-bg-pop); border: 0.5px solid var(--gw-border-2);
+  box-shadow: var(--gw-shadow-popover); font-family: var(--gw-font); font-size: var(--gw-fs-xs); line-height: 1.4;
+  color: var(--gw-text-1); white-space: nowrap; pointer-events: none;
 }
 .gw .astrip-sep { width: 20px; height: 1px; margin: 2px 0; background: var(--gw-line-2); }
 .gw .astrip .gw-icon { width: 16px; height: 16px; }
@@ -311,4 +327,8 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .dock-seg button { border: 6px solid transparent; border-inline-width: 2px; border-radius: var(--gw-r-md); background-clip: padding-box; }
 }
 /* Under reduced motion nothing travels: the dock fades in, at its own pace, over the global cut (app/globals.css). */
-@media (prefers-reduced-motion: reduce) { .gw .lead-dock { animation: gw-fade-in var(--gw-dur) linear !important; } }
+@media (prefers-reduced-motion: reduce) {
+  .gw .lead-dock { animation: gw-fade-in var(--gw-dur) linear !important; }
+  .gw .astrip :is(a, .aface) { transition: none; }
+  .gw .astrip :is(a, .aface):active { transform: none; }
+}

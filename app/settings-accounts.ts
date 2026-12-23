@@ -67,11 +67,16 @@ export function providerName(t:(key:string)=>string,provider:string|null,entries
  return keys?.find(row=>row.provider===provider)?.label??fallback??provider;
 }
 
-// A time the Engine gave: the hour alone when it is today, with the day otherwise.
+// A time the Engine gave: the hour alone when it is today, the weekday and hour within the next six days, and the day
+// and month with the hour for anything further away or already past on another day.
 export function clockOf(at:string|number,now=Date.now()):string {
  const date=new Date(at); if(Number.isNaN(date.getTime())) return '';
- const today=new Date(now).toDateString()===date.toDateString();
- return date.toLocaleString(locale,today?{hour:'numeric',minute:'2-digit'}:{weekday:'short',hour:'numeric',minute:'2-digit'});
+ const today=new Date(now);
+ const days=Math.round((Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())-Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))/86400000);
+ const format:Intl.DateTimeFormatOptions=days===0?{hour:'numeric',minute:'2-digit'}
+  :days>0&&days<=6?{weekday:'short',hour:'numeric',minute:'2-digit'}
+  :{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'};
+ return date.toLocaleString(locale,format);
 }
 // How long until that time (or since it): "in 3 hours".
 export function fromNowOf(at:string|number,now=Date.now()):string {

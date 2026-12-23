@@ -179,6 +179,8 @@ button.add-card { justify-content:flex-start; border:0; background:transparent; 
 .company-hermes-agents .detail-row :is(button,form,a:not(.agent-row-link),input,select) { position:relative; z-index:1; }
 .agent-row-main p { overflow-wrap:anywhere; }
 .login { width:calc(100% - 32px); max-width:430px; margin:12vh auto; }
+/* Its space from the top is inside the page, so a page that fits the window does not scroll. */
+body:has(> .login) { display:flow-root; }
 .login > :is(p,.button,button) { margin-top:12px; }
 /* A refusal on the pages before a person is in reads as one, not as another line of the page. */
 .auth-page [role=alert] { color:var(--destructive); }

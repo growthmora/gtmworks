@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { ConversationTurns } from '@/app/conversation-thread';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
@@ -10,7 +10,7 @@ import '@/app/globals.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1440, 900); });
 
 // #1474: a reply is drawn as Markdown, and a long message folds, in a private Conversation and in the Team chat: both
 // draw their messages with ConversationTurns, the Team chat naming each sender (`names`).
@@ -57,6 +57,76 @@ const drawsTheReport = async (screen: Awaited<ReturnType<typeof render>>) => {
  // The Markdown is drawn, never shown as its marks.
  expect(screen.container.textContent).not.toMatch(/#|\*\*|\|---|```/);
 };
+
+// #4158: a reply's table wraps long cells, keeps each column wide enough to read and numbers on one line; at a computer's
+// width a five-column table is read whole with no sideways scroll in either direction, and on a phone a table too wide
+// even when wrapped scrolls inside its own box, never the page.
+const tableReply = (intro: string, rows: string[][]) => {
+ const [head, ...body] = rows;
+ const line = (cells: string[]) => `| ${cells.join(' | ')} |`;
+ const align = head.map((_, at) => at === head.length - 1 ? '---:' : '---');
+ return [intro, '', line(head), `| ${align.join(' | ')} |`, ...body.map(line)].join('\n');
+};
+const fiveColumns = [
+ ['Channel', 'Owner', 'What went out', 'Status', 'Posts'],
+ ['Instagram', 'Mona', 'We published a carousel with the launch story and answered every question in the comments the same day.', 'Done', '5'],
+ ['LinkedIn', 'Mona', 'We shared a shorter version of the same launch story with the link to the workshop page for everyone who missed it.', 'Done', '4'],
+];
+const fiveColumnsAr = [
+ ['القناة', 'المسؤول', 'المنشور', 'الحالة', 'العدد'],
+ ['إنستجرام', 'منى', 'نشرنا قصة الإطلاق ورددنا على كل سؤال في التعليقات في اليوم نفسه.', 'تم', '5'],
+ ['لينكدإن', 'منى', 'شاركنا نسخة أقصر من قصة الإطلاق مع رابط صفحة الورشة لكل من فاته المنشور.', 'تم', '4'],
+];
+const checkReplyTable = async (screen: Awaited<ReturnType<typeof render>>, direction: 'ltr' | 'rtl') => {
+ const wrap = screen.container.querySelector<HTMLElement>('.table-wrap')!;
+ const table = wrap.querySelector<HTMLElement>('table')!;
+ expect(getComputedStyle(table).direction).toBe(direction);
+ const box = wrap.getBoundingClientRect();
+ const cells = [...table.querySelectorAll<HTMLElement>('th, td')];
+ const clipped = cells.filter(cell => {
+  const cellBox = cell.getBoundingClientRect();
+  return cell.scrollWidth > cell.clientWidth + 1 || cell.scrollHeight > cell.clientHeight + 1
+   || cellBox.left < box.left - 0.5 || cellBox.right > box.right + 0.5;
+ });
+ expect(clipped.map(cell => cell.textContent), 'a cell clipped').toEqual([]);
+ expect(wrap.scrollWidth, 'sideways overflow').toBeLessThanOrEqual(wrap.clientWidth + 1);
+ expect(wrap.scrollHeight, 'vertical overflow').toBeLessThanOrEqual(wrap.clientHeight + 1);
+ const long = cells.find(cell => cell.tagName === 'TD' && (cell.textContent?.length ?? 0) > 50)!;
+ expect(getComputedStyle(long).whiteSpace).toBe('normal');
+ expect(long.getBoundingClientRect().height, 'a long body cell wraps onto more than one line').toBeGreaterThan(parseFloat(getComputedStyle(long).lineHeight) + 16 + 1);
+ const number = table.querySelector<HTMLElement>('td.n')!;
+ expect(getComputedStyle(number).whiteSpace).toBe('nowrap');
+ const numberText = document.createRange();
+ numberText.selectNodeContents(number);
+ expect(numberText.getBoundingClientRect().height, 'a number stays on one line').toBeLessThanOrEqual(parseFloat(getComputedStyle(number).lineHeight) + 1);
+ const widths = [...table.querySelectorAll<HTMLElement>('th')].map(cell => cell.getBoundingClientRect().width);
+ expect(Math.min(...widths), 'a short column stays readable').toBeGreaterThanOrEqual(70);
+};
+test('a reply table wraps long cells at a computer\'s width in both directions, with short columns readable and numbers on one line', async () => {
+ await page.viewport(1440, 900);
+ for (const [direction, intro, rows] of [
+  ['ltr', 'Launch week at a glance.', fiveColumns],
+  ['rtl', 'نظرة على أسبوع الإطلاق.', fiveColumnsAr],
+ ] as const) {
+  const screen = await render(transcript(talk([sent, reply(tableReply(intro, rows))])));
+  await expect.element(screen.getByRole('table')).toBeVisible();
+  await checkReplyTable(screen, direction);
+  document.body.replaceChildren();
+ }
+});
+test('on a phone a table too wide even when wrapped scrolls inside its own box, never the page', async () => {
+ await page.viewport(390, 844);
+ const screen = await render(<><div className="gw"><div className="chat"><div className="transcript"><div className="transcript__col">
+  <ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, reply(tableReply('Launch week at a glance.', fiveColumns))])} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></div></div></>);
+ await expect.element(screen.getByRole('table')).toBeVisible();
+ const wrap = screen.container.querySelector<HTMLElement>('.table-wrap')!;
+ expect(wrap.scrollWidth, 'the table scrolls inside its frame').toBeGreaterThan(wrap.clientWidth);
+ expect(wrap.scrollHeight, 'no vertical scroll').toBeLessThanOrEqual(wrap.clientHeight + 1);
+ const box = wrap.getBoundingClientRect();
+ expect(box.left).toBeGreaterThanOrEqual(-0.5);
+ expect(box.right).toBeLessThanOrEqual(390.5);
+ expect(document.documentElement.scrollWidth, 'the page never scrolls sideways').toBeLessThanOrEqual(390);
+});
 
 test('a reply with a heading, a list, a table and a code block is drawn as each, in a Conversation and in the Team chat', async () => {
  await drawsTheReport(await render(transcript(talk([sent, reply(report)]))));

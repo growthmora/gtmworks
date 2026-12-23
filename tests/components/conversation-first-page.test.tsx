@@ -120,6 +120,18 @@ test('a reload draws the server\'s page in place of its HTML, not the older read
  hydrated.unmount(); root.remove();
 });
 
+test('a reply\'s steps are drawn in the server\'s first HTML, before the page\'s code runs', () => {
+ const steps = { list: [
+  { tool: 'web_search', preview: 'accounting courses Cairo', state: 'done' as const },
+  { tool: 'read_file', preview: 'campaigns.csv', state: 'failed' as const, error: 'not found' },
+ ], seconds: 41 };
+ const replyWithSteps = { ...reply, body: 'Here is the plan.', steps };
+ const root = document.createElement('div');
+ root.innerHTML = renderToString(opened(`cv-first-${crypto.randomUUID()}`, fulfilled(page([person, replyWithSteps]))));
+ expect(root.querySelector('.steps__toggle')?.textContent).toBe('Used 2 tools · 41 sec');
+ expect(root.querySelectorAll('.steps__list .step')).toHaveLength(2);
+});
+
 test('a chat reached inside the page draws the read this tab kept at once', async () => {
  reads();
  const conversation = `cv-first-${crypto.randomUUID()}`;
