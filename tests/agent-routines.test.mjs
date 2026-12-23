@@ -802,6 +802,12 @@ test('a Routine\'s text, model and Skills are changed as the reader, checked aga
   assert.deepEqual([job().name,job().prompt],['Weekly ads','Send the weekly ads report']);
   assert.equal(plain(logged.at(-1)).value,'text');
   assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,access})).state,'invalid','an edit names a part');
+  // #4391: a text written over another than the one its writer opened is not saved, and the answer holds theirs.
+  const rowsLogged=logged.length; job().prompt='Another person\'s report';
+  const over=await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,prompt:'My report',was:'Send the weekly ads report',access});
+  assert.deepEqual([over.state,over.routine.prompt,job().prompt,logged.length],['textChanged','Another person\'s report','Another person\'s report',rowsLogged]);
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Renamed',was:'Send the weekly ads report',access})).state,'done','a name is not a text');
+  assert.equal((await changeAgentRoutine(db,{company,agent:ads,action:'edit',routine:routine.id,name:'Weekly ads',prompt:'Send the weekly ads report',was:over.routine.prompt,access})).state,'done');
   const model=await changeAgentRoutine(db,{company,agent:ads,action:'model',routine:routine.id,model:'anthropic/claude-haiku',access});
   assert.equal(model.state,'done'); assert.deepEqual(model.routine.model,{provider:'anthropic',model:'claude-haiku'});
   assert.deepEqual(plain(logged.at(-1)),{c:company,agent:ads,act:'routine_model_changed',routine:'Weekly ads',value:'anthropic/claude-haiku',stored:true,routine_id:routine.id});

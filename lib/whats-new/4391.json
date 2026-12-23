@@ -1,0 +1,5 @@
+{
+ "issue": 4391,
+ "date": "2026-12-23",
+ "en": { "title": "A routine's text is not lost when two people edit it", "body": "If someone else changed a routine’s text while you were writing, gtmworks shows you theirs before yours replaces it." }
+}

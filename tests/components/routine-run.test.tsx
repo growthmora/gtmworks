@@ -43,6 +43,25 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  expect(again.getByRole('link', { name: 'Open the run' }).query()).toBeNull();
 });
 
+// #4391: the text another person saved while this one was being written stays, is shown, and is replaced only by a second Save.
+test('a Routine\'s text another person changed meanwhile is not written over without a word', async () => {
+ let held='Write the weekly report.'; const sent:{prompt?:string,was?:string}[]=[];
+ vi.stubGlobal('fetch', vi.fn(async (_url:string,init?:RequestInit) => {
+  if(init?.method!=='POST') return new Response('{}',{status:503});
+  const body=JSON.parse(String(init.body)); sent.push(body);
+  if(body.was!==held) return new Response(JSON.stringify({error:'routineTextChanged',routine:{...routine,prompt:held}}),{status:409});
+  held=body.prompt; return new Response(JSON.stringify({routine:{...routine,prompt:held},logged:true}),{status:200});
+ }));
+ const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage now={new Date().toISOString()} onChanged={()=>{}}/></div></>);
+ await screen.getByRole('button', { name: 'Edit “Weekly report”' }).click();
+ const box=screen.getByLabelText('What to do'); await box.fill('Mine'); held='Theirs, by campaign';
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.element(screen.getByText('Someone changed this text while you were writing, so it wasn’t saved. Save again to replace theirs:')).toBeVisible();
+ await expect.element(screen.getByText('Theirs, by campaign')).toBeVisible(); await expect.element(box).toHaveValue('Mine'); expect(held).toBe('Theirs, by campaign');
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.poll(()=>held).toBe('Mine'); expect(sent.map(one=>one.was)).toEqual(['Write the weekly report.','Theirs, by campaign']);
+});
+
 // #3996: the earlier runs of a Routine read from the Engine when asked: each with when it started, how long it took, how
 // it ended and what it answered, newest first, and a run with a session opens its run page.
 test('the earlier runs of a Routine show their time, duration, outcome and result when asked', async () => {
