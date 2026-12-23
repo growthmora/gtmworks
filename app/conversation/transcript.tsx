@@ -7,6 +7,7 @@ import { useSidebarChats } from '@/app/sidebar-live';
 import { LeadWelcome } from '@/app/lead-welcome';
 import { PrivateLine } from '@/app/private-line';
 import { sameSentWords } from '@/lib/reference-text.mjs';
+import { rowInRead, sameMessage } from '@/lib/conversation-same-message.mjs';
 import { notOwnSends } from './own-sends';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere, sentTurn, takeSent } from '@/lib/sending';
@@ -143,9 +144,11 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    // stand for a send only where the row has no Run of its own, so an older message of the same words never stands in
    // for a kept one (#1101). A Turn's send names the Engine's row of its message (#1511): that row is the send's own,
    // even when the session held it before the send was drawn (a Try again whose first answer was lost). A command the
-   // Engine stored as its own longer words (/plan, #1502) stays drawn as the person typed it.
+   // Engine stored as its own longer words (/plan, #1502) stays drawn as the person typed it. Its uid, told by the live read, names
+   // it once the Engine wrote it on another row (#4477).
    const words=people.find(drawn=>(!message.run||!drawn.run)&&sameSentWords(drawn.body,message.body)&&!seen.has(drawn.id)&&!used.has(drawn.id)&&(spent.get(drawn.id)??message.id)===message.id);
-   const own=message.row!==undefined?people.find(drawn=>drawn.row===message.row&&!used.has(drawn.id)&&sameSentWords(drawn.body,message.body)):undefined;
+   const named={row:message.row,uid:message.run?run.turnMessages.get(message.run)?.uid:undefined};
+   const own=people.find(drawn=>sameMessage(drawn,named)&&!used.has(drawn.id)&&sameSentWords(drawn.body,message.body));
    const found=own??(message.run?people.find(drawn=>drawn.run===message.run):undefined)??words;
    // The message stays drawn even when its Run ended before the Engine stored it (#1101); an ended one only stops
    // counting as waiting where the Agent's working state is read.
@@ -154,7 +157,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   // One the Engine queued waits its turn (#877) until the live read begins its own Run.
   }).map(message=>message.behind&&message.run&&run.begun.has(message.run)?{...message,behind:undefined}:message);
   return {waiting,held};
- },[record.messages,engine.page,before,spent,run.begun]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[record.messages,engine.page,before,spent,run.begun,run.turnMessages]); // eslint-disable-line react-hooks/exhaustive-deps
  useReadOnce(engine.refresh,!run.view&&sent.waiting.some(message=>message.behind&&!message.ended));
  // A Run seen here that did not finish (#879) says so under the person's message, with the cause the Engine named, once
  // no Run works and no sent message waits; a model the Agent could not reply with is told by its cause,
@@ -178,6 +181,10 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   try { sessionStorage.setItem(retryKey,JSON.stringify([...next])); } catch { /* The ids stay in memory only. */ }
   return next;
  });
+ // A retry's row is remembered by its number, and by its uid once the live read tells it (#4477), set while drawing: the Engine may
+ // write it on another row, and its copy stays hidden.
+ const retryUid=[...run.turnMessages.values()].find(({row,uid})=>uid&&retryRuns.has(`row:${row}`)&&!retryRuns.has(`uid:${uid}`))?.uid;
+ if(retryUid) rememberRetry(`uid:${retryUid}`);
  // The cut turns (#1408) whose Try again was pressed here, which stay drawn while the Run that answers them works.
  const [retriedCuts,setRetriedCuts]=useState<ReadonlySet<number>>(()=>new Set());
  // Whether the live read has written words of the open Turn yet, without drawing the transcript again for each word.
@@ -190,39 +197,42 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const drawnPage=engine.page??(unreadFollowed?emptyPage:null);
  // A person's message another page of this Conversation sent (#1589), drawn as sent from here, in the queue's place,
  // until the session's own row of it is read. One this page sent draws its own message already.
+ // Whether the session's read holds a message another page sent: known by its own uid, so one the Engine has written on another
+ // row since is still the one drawn, and the same words sent twice are two (#4477).
+ const holds=useMemo(()=>{ const said=(drawnPage?.messages??[]).filter(message=>message.author==='person'); return (send:{row:number|null,uid?:string})=>said.some(message=>sameMessage(message,send)); },[drawnPage]);
  const elsewhere=useMemo<ConversationMessage[]>(()=>{
   const mine=new Set(record.messages.flatMap(message=>message.kind==='sending'&&message.run?[message.run]:[]));
-  const rows=new Set((drawnPage?.messages??[]).flatMap(message=>message.author==='person'&&message.row!==undefined?[message.row]:[]));
   // A message another page sent whose Turn began but whose row the Engine had not written when its line was read: the
   // session's read now holds its words, so the drawn copy goes with it (#2215).
   const newestWord=(drawnPage?.messages??[]).findLast(message=>message.author==='person')?.body;
-  return notOwnSends(run.sends.filter(send=>!mine.has(send.turn)),record.messages).filter(send=>(send.row!==null?!rows.has(send.row):!(newestWord!==undefined&&sameSentWords(newestWord,send.text)))).map(send=>({
+  return notOwnSends(run.sends.filter(send=>!mine.has(send.turn)),record.messages).filter(send=>(send.row!==null?!holds(send):!(newestWord!==undefined&&sameSentWords(newestWord,send.text)))).map(send=>({
    id:send.id,author:'person' as const,author_name:'',body:send.text,created_at:send.at,kind:'sending' as const,
    ...(send.via?{via:send.via}:{}),
    ...(run.view&&send.turn!==run.view.run?{behind:true as const}:{}),
    ...(send.files.length?{files:send.files.map((name,at)=>({id:at,name}))}:{})}));
- },[record.messages,drawnPage,run.sends,run.view]);
- // The Engine's rows of the person's messages the session's read holds: a message another page sent is the session's from
- // then on, and the drawn copy is retired for good, so a cut that later takes its row back does not draw it again (#1589).
- const heldRows=useMemo(()=>new Set((drawnPage?.messages??[]).flatMap(message=>message.author==='person'&&message.row!==undefined?[message.row]:[])),[drawnPage]);
+ },[record.messages,drawnPage,holds,run.sends,run.view]);
+ // A message another page sent that the session's read holds is the session's from then on, and the drawn copy is retired for
+ // good, so a cut that later takes its row back does not draw it again (#1589).
  const personWords=useMemo(()=>(drawnPage?.messages??[]).flatMap(message=>message.author==='person'?[message.body]:[]),[drawnPage]);
  const {retireSends,sends:syncedSends,begun,view}=run;
  const openNow=view?.run??null;
+ // The row the session's read holds the open Turn's message on now.
+ const openRow=rowInRead(drawnPage?.messages??[],openNow===null?null:run.turnMessages.get(openNow));
  // A read of the session retires what it holds, and a row it no longer has once its Turn is done (a cut); a row that
  // reaches this page after that read retires the copy too. Both let a message whose Turn began before its row came go.
- useEffect(()=>{ if(drawnPage) retireSends({rows:heldRows,read:true,open:openNow,words:personWords,begun}); },[drawnPage,heldRows,personWords,begun,openNow,retireSends]);
- useEffect(()=>{ retireSends({rows:heldRows,read:false,open:openNow,words:personWords,begun}); },[syncedSends,begun,heldRows,personWords,openNow,retireSends]);
+ useEffect(()=>{ if(drawnPage) retireSends({holds,read:true,open:openNow,words:personWords,begun}); },[drawnPage,holds,personWords,begun,openNow,retireSends]);
+ useEffect(()=>{ retireSends({holds,read:false,open:openNow,words:personWords,begun}); },[syncedSends,begun,holds,personWords,openNow,retireSends]);
  const shown=useMemo(()=>{
   // A Run waiting on its question is not working for the box (#138), which keeps its send arrow: the typed words answer it.
   // A question of several parts is answered on its card only (#1484): the box sends a message.
-  const questioning=run.asking?.card.kind==='question'&&!run.asking.card.parts&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,run.openRow);
+  const questioning=run.asking?.card.kind==='question'&&!run.asking.card.parts&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow);
   const ended=cause==='noModel'?{noModel:{owner}}:cause?{modelRefused:{reason:cause,owner,...(run.unfinished?.resetsAt?{resetsAt:run.unfinished.resetsAt}:{}),...(run.unfinished?.ranOut?.length?{ranOut:run.unfinished.ranOut}:{})}}:{};
   // A retry's Run adds its own copy of the words it answers (#980); the Engine's row for it is hidden while the original
   // message is drawn, so the words stand alone. The original may be on an older page not read yet: then the retry's row
   // is the only copy and stays drawn until the person scrolls to it.
-  // A retry's row is named by its Run's stamp, or by the Engine's row number for a Turn on its socket (#1473).
-  const retryOf=(message:{run?:string,row?:number})=>!!message.run&&retryRuns.has(message.run)||message.row!==undefined&&retryRuns.has(`row:${message.row}`);
-  const original=(message:{author:string,body:string,run?:string,row?:number})=>message.author==='person'&&!retryOf(message);
+  // A retry's row is named by its Run's stamp, or by the Engine's row number or uid for a Turn on its socket (#1473, #4477).
+  const retryOf=(message:{run?:string,row?:number,uid?:string})=>!!message.run&&retryRuns.has(message.run)||message.row!==undefined&&retryRuns.has(`row:${message.row}`)||!!message.uid&&retryRuns.has(`uid:${message.uid}`);
+  const original=(message:{author:string,body:string,run?:string,row?:number,uid?:string})=>message.author==='person'&&!retryOf(message);
   const drawn=new Set((drawnPage?.messages??[]).filter(original).map(message=>message.body));
   // One retry row per message stands in while the original is off-page: a chain of retries keeps its first copy drawn and
   // hides the rest, and all of them go once the original is drawn.
@@ -290,7 +300,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   const base=page?{...record,messages:[...merged,...pending],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
- },[record,drawnPage,engine.usage,sent.waiting,elsewhere,ending,cause,owner,run.unfinished,run.asking,run.openRow,run.following,run.working,run.view?.run,run.steers,retryRuns,retriedCuts,replying]);
+ },[record,drawnPage,engine.usage,sent.waiting,elsewhere,ending,cause,owner,run.unfinished,run.asking,openRow,run.following,run.working,run.view?.run,run.steers,retryRuns,retriedCuts,replying]);
  // The live reply carries the Turn's words from its first. The words already drawn above an earlier question of this Turn
  // are taken out of it, so they stay above their own card once (#1637); a permission request's words stay in it, as their
  // session row has no card of its own.
@@ -312,7 +322,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const drawnRecord=useMemo(()=>drawnRerun(shown,rerunning.rerunning),[shown,rerunning.rerunning]);
  // Stop and a typed answer go to the Run the page follows (#878): only its person writes here (`writer`).
  const followed=run.view?.run??run.asking?.card.run??null;
- const waiting=run.asking&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,run.openRow)?run.asking.card:null;
+ const waiting=run.asking&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?run.asking.card:null;
  // Typed /retry (typed-retry.ts) and /undo (#1509): /undo cut the session, so it is read again, and the messages sent here
  // that it still draws on their own are let go, as a rerun's cut lets them go.
  const typedRetry=useTypedRetry({working:run.working,shown:!!run.view||run.noConnection,replied:drawnRecord.messages.at(-1)?.author==='agent',
@@ -385,7 +395,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876), as
  // it does the open Turn's reply its live read has not told yet (#3028).
  const last=shown.messages.findLast(message=>!isAsked(message));
- const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim()||repliedInRead(shown.messages,run.openRow);
+ const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim()||repliedInRead(shown.messages,openRow);
  // A Turn that ended before its live read told anything (#1473: a Turn on the Engine's socket can end in a moment, before a slow
  // page's live read opens): the session's read already ends on the Agent's reply, after every message sent here, so it is drawn alone.
  const answered=!run.view&&!run.reply&&!run.thought&&!run.asking&&last?.author==='agent';
@@ -405,8 +415,8 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // A turn cut off before it replied (#1408) offers the same Try again under its steps, once nothing works on it.
  const cutAgain=idle&&said?.author==='agent'&&!!said.cut&&retried?.author==='person';
  // The message a Run or Turn that did not finish answered: by the Run's stamp on its row, or the Engine's row number a
- // Turn on its socket names (#1473).
- const answers=(message:{run?:string,row?:number}|undefined,end:{run?:string,row?:number})=>!!message&&(message.run===end.run||end.row!==undefined&&message.row===end.row);
+ // Turn on its socket names (#1473), or the message's uid (#4477).
+ const answers=(message:{run?:string,row?:number,uid?:string}|undefined,end:{run?:string,row?:number,uid?:string})=>!!message&&(message.run===end.run||end.row!==undefined&&sameMessage(message,end));
  const {asking,askAgain,resending,sendAgainOf}=useAskAgain({slug,company,conversation:conversation.id,writer,said,retried,remember:rememberRetry,
   cut:id=>setRetriedCuts(current=>new Set([...current,id])),follow:run.follow,sent:sentHereList,sending,release});
  // Cancel of a retry at a rate limit's reset (#1493): the stop of the Turn it is, which the holder lets go with nothing
@@ -433,10 +443,10 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!drawnPage&&engine.mode==='unread'?<ConversationNotRead company={company} needsNewer={engine.needsNewer} again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,wait:run.wait,working:run.working,noConnection:run.noConnection,
-   card:run.asking&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,run.openRow)?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
+   card:run.asking&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&!rateLimited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,unfollowed:!!ending&&run.unfinished?.unfollowed===true,
    ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&rateLimited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{}),...(run.unfinished?.armable&&writer?{arm:()=>void armRetry()}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
-   retry:cutAgain&&!asking?()=>void askAgain():undefined,sendAgain:{of:sendAgainOf,busy:resending},question:run.asking?.card.kind==='question'&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,run.openRow)?run.asking.card.run:undefined}}
+   retry:cutAgain&&!asking?()=>void askAgain():undefined,sendAgain:{of:sendAgainOf,busy:resending},question:run.asking?.card.kind==='question'&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?run.asking.card.run:undefined}}
    branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(drawnRecord.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}} rerun={engine.mode==='engine'?rerunning.rerun:undefined}/>}
   {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}

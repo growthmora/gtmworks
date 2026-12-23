@@ -53,6 +53,19 @@ test('a session\'s preview leaves out the attachment lines its first message ope
  } finally { await fake.close(); }
 });
 
+// #4477: a model switched before anyone wrote leaves the Engine's own note as the session's first `user` row, which the Engine
+// previews: it is no one's words, whole or cut short.
+test('a session whose first row is the Engine\'s own note is previewed by nothing, and a person\'s own words in brackets stay',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.sessions.set('model',{profile,messages:[user(3000,'[System: The active model for this chat has changed to other-model.]')]});
+  fake.settings.sessions.set('words',{profile,messages:[user(2000,'[System: down] what now?')]});
+  const read=await readSessionList(connection(fake));
+  assert.deepEqual(read.state==='found'&&read.sessions.map(session=>session.preview),['','[System: down] what now?']);
+ } finally { await fake.close(); }
+});
+
 test('a deleted profile lists missing, and a busy or stopped Engine unreachable',async()=>{
  const fake=await fakeHermes();
  try {

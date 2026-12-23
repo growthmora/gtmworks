@@ -851,14 +851,14 @@ test('a socket Turn\'s sign-in is read by its message\'s row, though a later Tur
    {id:14,role:'user',timestamp:said+4,content:'the queued message'},
    {id:15,role:'assistant',timestamp:said+5,content:'Done.'}];
   const on=list=>({profile,sessions:{messages:async()=>({state:'found',messages:list})}});
-  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-3',person:owner,on:on(messages),rows:[10,14]}),['my-oauth','other-app'],'the first Turn\'s, though the queued one is the newest');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-3',person:owner,on:on(messages),turns:[{row:10},{row:14}]}),['my-oauth','other-app'],'the first Turn\'s, though the queued one is the newest');
   assert.deepEqual(signIns.map(row=>row.app),['my-oauth','other-app'],'never a Turn not named');
   // A later Turn authorized my-oauth again: of the two, its link is the one kept.
   const again=[...messages,{id:16,role:'user',timestamp:said+6,content:'once more'},{...authorize(said+7,'my-oauth','state-again-03'),id:17}];
   const firstFlow=signIns.find(row=>row.app==='my-oauth').flow_id;
-  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-3',person:owner,on:on(again),rows:[10,14,16]}),['my-oauth']);
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-3',person:owner,on:on(again),turns:[{row:10},{row:14},{row:16}]}),['my-oauth']);
   assert.notEqual(signIns.find(row=>row.app==='my-oauth').flow_id,firstFlow,'the later Turn\'s sign-in is kept');
-  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-3',person:owner,on:on(again),rows:[10,14,16]}),[],'each kept once');
+  assert.deepEqual(await noteToolSignIns(omar.db,{company,conversation,profile,session:'s-3',person:owner,on:on(again),turns:[{row:10},{row:14},{row:16}]}),[],'each kept once');
  } finally { await fake.close(); }
 });
 

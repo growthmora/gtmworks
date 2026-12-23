@@ -11,7 +11,6 @@
  "tests/conversation-commands.spec.ts",
  "tests/conversation-private.spec.ts",
  "tests/conversation-references.spec.ts",
- "tests/conversation-rerun.spec.ts",
  "tests/conversation-turn-cards.spec.ts",
  "tests/conversation-wake-word.spec.ts",
  "tests/engine-dashboard-sockets.spec.ts",

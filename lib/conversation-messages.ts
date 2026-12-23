@@ -23,6 +23,7 @@ import { skillInvocationText } from './skill-invocation.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 import { isKanbanNotice, kanbanNotice } from './kanban-notice.mjs';
 import { conversationWriterAt, conversationWriters } from './conversation-writers.mjs';
+import { engineNote } from './engine-notes.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
 export type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
@@ -49,13 +50,14 @@ export function idOf(message:SessionMessage) {
 function summaryText(content:unknown) {
  return textOf(content).replace(/\[CONTEXT COMPACTION[^\]]*\]/gi,'').trim();
 }
-// The Engine's note a turn its restart cut is run again with (display_kind auto_continue, #1486) starts no turn: what the
-// Engine does after it is the cut turn's, drawn under the person's message, which a Try again asks again.
+// The Engine's own notes start no turn (lib/engine-notes.mjs): what the Engine does after the one a turn its restart cut is run
+// again with (auto_continue, #1486) is the cut turn's, drawn under the person's message, which a Try again asks again; a model or
+// a personality switched in the middle of a Turn (#4477) leaves it the same Turn.
 // A person's words steered into a running Turn (#1499): the Engine keeps them as a row of their own after the Step they
 // landed after (`display_kind: steer`, docs/engine-probes/conversation-socket.md line 2.3), and the Turn answers them. It
 // starts the turn its answer is drawn under, so the Steps before it stay above it, where they were made.
 const steerRow=(message?:SessionMessage)=>message?.role==='user'&&message.display_kind==='steer';
-const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&message.display_kind!=='auto_continue'&&(message.display_kind!=='hidden'||summary.test(textOf(message.content)));
+const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&!engineNote(message)&&(message.display_kind!=='hidden'||summary.test(textOf(message.content)));
 // An assistant message that made a call is no reply, even when it carries narrative words: the Engine marks it
 // finish_reason tool_calls, and the turn's reply comes after its results.
 const toolTurn=(message?:SessionMessage)=>message?.role==='assistant'&&(message.finish_reason==='tool_calls'||(Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop'));
@@ -171,11 +173,12 @@ const reasoningOf=(message:SessionMessage)=>{
  return typeof text==='string'?text.trim():detailsText(message.reasoning_details);
 };
 // A Turn's thinking: what it reasoned before each of its model calls, in order, and how long it thought when the socket
-// holder still knows (`thoughtMsOf`, by the Engine's row of the person's message the Turn answered). None when it kept none.
-const thoughtOf=(turn:SessionMessage[],thoughtMsOf:(row:number)=>number|null):{thought?:Thought}=>{
+// holder still knows (`thoughtMsOf`, by the Engine's row of the person's message the Turn answered, or its uid). None when it kept none.
+type ThoughtMsOf=(row:number,uid?:string)=>number|null;
+const thoughtOf=(turn:SessionMessage[],thoughtMsOf:ThoughtMsOf):{thought?:Thought}=>{
  const text=turn.map(reasoningOf).filter(Boolean).join('\n\n');
  if(!text) return {};
- const row=rowOf(turn[0]); const ms=row===null?null:thoughtMsOf(row);
+ const row=rowOf(turn[0]); const ms=row===null?null:thoughtMsOf(row,uidOf(turn[0]));
  return {thought:{text,...(ms!==null?{ms}:{})}};
 };
 // The Run that submitted a person's message (#980): the Engine stamps each API Run's input row with its own id
@@ -197,6 +200,8 @@ const rowOf=(message?:SessionMessage)=>{
  const id=(message as {id?:unknown}|undefined)?.id;
  return typeof id==='number'&&Number.isSafeInteger(id)&&id>0?id:null;
 };
+// The message's own uid, which stays its own when the Engine writes the session's rows again and its row number does not (#4477).
+const uidOf=(message?:SessionMessage)=>{ const uid=(message as {message_uid?:unknown}|undefined)?.message_uid; return typeof uid==='string'&&uid?uid:undefined; };
 // The reactions on a message as the Engine keeps them on its row (#1492, lib/message-reactions.mjs). An Agent's reply
 // carries its row, which its person reacts to, and what is on it; a person's message carries only the Agent's own
 // reaction: a person does not react to their own words (design-reference-conversation/NOTES.md, "The row under a message").
@@ -266,7 +271,7 @@ function turnCards(all:SessionMessage[],from:number,to:number,profile:string,new
 // Each reply and each stopped or cut turn carries its Turn's thinking (#1487), its time by `thoughtMsOf`.
 /** @param {SessionMessage[]} page @param {SessionMessage[]} prefix @param {SessionMessage[]} suffix @param {string} agentName @param {Reader} reader @param {boolean} newest */
 // `details` (#1475): each Step carries what it opens to, for the read of one Step; a page never asks for them.
-export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,reader:Reader,newest:boolean,thoughtMsOf:(row:number)=>number|null=()=>null,details=false):PageMessage[] {
+export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,reader:Reader,newest:boolean,thoughtMsOf:ThoughtMsOf=()=>null,details=false):PageMessage[] {
  const {profile,images}=reader;
  const all=[...prefix,...page,...suffix];
  const shown:PageMessage[]=[];
@@ -307,9 +312,9 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   const body=replyText(message,reader);
   if(message?.role==='user') {
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
-   // The Engine's note a cut turn is run again with (startsTurn) is not the person's words, and the Engine's row of a
+   // One of the Engine's notes (startsTurn) is not the person's words, and the Engine's row of a
    // sub-agent's result (#1488) is the Engine's, never the person's: its card says it.
-   if(message.display_kind==='hidden'||message.display_kind==='auto_continue'||delegationRow(message)) continue;
+   if(message.display_kind==='hidden'||engineNote(message)||delegationRow(message)) continue;
    // The Engine's Kanban notifier wakes the session a Task was made from with a message of its own (#844, lib/kanban-notice.mjs):
    // never the person's words, it is drawn as the Engine's line naming the Task and what happened to it (#2882), so the
    // Agent's answer under it has its cause on the screen.
@@ -318,7 +323,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    if(compactedMessage(message)) { compacted(message,turn); continue; }
    const {files,via}=namedFiles(message,idOf(message),reader);
    // A Skill run from "/" is drawn as the invocation the person typed, never the Skill's whole message (#1490).
-   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
+   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); const uid=row===null?undefined:uidOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...(uid?{uid}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
    continue;
   }
   if(compactedMessage(message)) { compacted(message,turn); continue; }
@@ -495,13 +500,13 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // kept is never opened again, and nothing here fails the page. It is kept before the page answers, so the link it draws
   // always finds its sign-in; a page that cannot hold one asks the Engine nothing more (newestTurnMaySignIn, #3078).
   if(offset===0&&newestTurnMaySignIn(read.prefix,read.messages)) {
-   const newestRow=read.messages.findLast(message=>message?.role==='user'&&message.id!==undefined&&Number.isSafeInteger(message.id)&&message.id>0)?.id;
+   const newestRow=read.messages.findLast(message=>message?.role==='user'&&!engineNote(message)&&message.id!==undefined&&Number.isSafeInteger(message.id)&&message.id>0)?.id;
    const writer=await conversationWriterAt(db,{company,conversation:found.id,row:newestRow,fallback:found.person_id??''});
    await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:writer,on:target.engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
   }
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
   const held=await heldBeside([...read.prefix,...read.messages,...read.suffix],target.engine,company);
-  const messages=await withSandboxState(pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust,held},offset===0,row=>thoughtTime(found.id,row)),target.engine.files);
+  const messages=await withSandboxState(pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust,held},offset===0,(row,uid)=>thoughtTime(found.id,row,uid)),target.engine.files);
   const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns||step.made));
   const routed=made||messages.some(message=>message.steps?.list.some(step=>step.routine?.profile));
   let named=messages as ConversationMessage[];

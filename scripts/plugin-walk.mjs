@@ -70,6 +70,11 @@ export const steps={
  'one message of a session is found again':{routes:['GET /session-message'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const reply=(/** @type {any} */ one)=>one?.content==='the reply'; const row=(await sessions.messages(session)).messages?.find(reply)?.id; return sessions.find(session,reply,{row}); },
   works:said=>said.state==='found'},
+ // A message the plugin cannot say this of is known by its row, as before, in no place of its own.
+ 'the row a message is on now is told':{routes:['GET /session-rows'],
+  does:async({on,kept,read})=>{ const session=await kept.session; const row=(await on().sessions.messages(session)).messages?.at(-1)?.id; const told=await read.readRowsNow(kept.connection(agent),session,[row]);
+   return told.state==='found'?{state:'found',row:told.rows.get(row)?.row===row}:{state:await on().plugin.knows('GET','/session-rows')?told.state:'older'}; },
+  works:said=>said.state==='found'&&said.row},
  // What the alerts are raised from, in no place of its own: with a plugin that lacks it, nothing is told.
  'what stands failed in the Agents\' work is asked':{routes:['POST /gtmworks/work-faults'],
   does:async({on})=>{ const {work,plugin}=on(main); const told=await work.faults({[agent]:[]}); return told??{state:await plugin.knows('POST','/gtmworks/work-faults')?'failed':'older'}; },
@@ -147,7 +152,7 @@ async function walk() {
  await ask(`/api/env?profile=${agent}`,'PUT',{key:'OPENROUTER_API_KEY',value:'walk-key'});
  // The first read of a profile's variables takes the Engine seconds, once.
  await fetch(`${management}/api/env?profile=${agent}`,{headers:{Authorization:`Bearer ${key}`}});
- const [{companyEngine},{inReadScope},{readPath},{restoreSessionMarks},{markStop},{readLooks},{manage,refusal}]=await Promise.all(['handle','read-scope','read-paths','sessions','plugin','routine-looks','wire'].map(name=>app(`lib/engine/${name}.mjs`)));
+ const [{companyEngine},{inReadScope},{readPath},{restoreSessionMarks,readRowsNow},{markStop},{readLooks},{manage,refusal}]=await Promise.all(['handle','read-scope','read-paths','sessions','plugin','routine-looks','wire'].map(name=>app(`lib/engine/${name}.mjs`)));
  const engine=await companyEngine(company);
  if(!engine) throw new Error('the app finds no Engine for the walk\'s Company');
  const on=(profile=agent)=>engine.on(profile);
@@ -166,7 +171,7 @@ async function walk() {
   routine:on().routines.create({name:'Leads',prompt:'Say them.',schedule:'0 9 * * *'}).then((/** @type {any} */ made)=>{ if(!made.routine) throw new Error(`the walk's Routine: ${made.state}`); return made.routine; }),
  };
  for(const one of [kept.session,kept.card,kept.routine]) one.catch(()=>{});
- /** @type {At} */ const at={on,engine,kept,inReadScope,read:{readPath,restoreSessionMarks,markStop,readLooks,manage,refusal}};
+ /** @type {At} */ const at={on,engine,kept,inReadScope,read:{readPath,readRowsNow,restoreSessionMarks,markStop,readLooks,manage,refusal}};
  /** @type {[string,{ok:boolean,older:boolean,said:string}][]} */ const said=[]; const left=Object.entries(steps);
  const next=async()=>{ for(let one;(one=left.shift());) said.push(...await taken(...one)); };
  /** @returns {Promise<[string,{ok:boolean,older:boolean,said:string}][]>} */
