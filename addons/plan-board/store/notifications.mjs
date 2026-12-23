@@ -1,6 +1,5 @@
 import { mentionsIn } from '../comments.mjs';
 import { uuid } from '../contract.mjs';
-import { browserKeys, pushAddress } from '../push.mjs';
 import { Refused } from '../refused.mjs';
 import { askerReads, idOf, readsBoardOf } from './access.mjs';
 
@@ -326,70 +325,15 @@ export const notificationsStore=({inCompany,noticers,pool})=>({
    return ()=>{ set.delete(told); if(!set.size) noticers.delete(key); };
   },
 
-  // ---------- the browsers a person allowed to show their notifications (the push) ----------
+  // ---------- the browsers a person allowed to show their notifications (the push): gtmworks's own rows (#4439), read here ----------
 
-  /**
-   * A browser the person allowed to show the Plan board's notifications: its push address and keys, as its push
-   * service gave them; its notifications are written in English (ADR 0070), as its `language` says. A browser is one person's: one
-   * that was another person's of the Company is theirs from now on, once they turned it on (#2078). A page load's
-   * `refresh` only renews a browser that is already the signed-in person's, and never moves one from another person: it
-   * answers whether the browser is theirs (`subscribed`), which is what their bell shows. A browser whose subscription
-   * had to be made again on the load (`previous`, the address it had) keeps being theirs at its new address, only when
-   * the old address was theirs.
-   * @param {Asker} by @param {{endpoint?:unknown,keys?:any,refresh?:unknown,previous?:unknown}} body
-   */
-  subscribe:(by,body)=>inCompany(by,async db=>{
-   if(!by.person) throw new Refused(404,'notFound');
-   const endpoint=pushAddress(body.endpoint);
-   if(!endpoint) throw new Refused(400,'pushAddressInvalid');
-   const keys=browserKeys(body.keys?.p256dh,body.keys?.auth);
-   if(!keys) throw new Refused(400,'pushKeysInvalid');
-   if(body.refresh===true) {
-    // When it was given to them stays (#1799): a reload gives nothing anew.
-    const kept=await db.query("update plan_board.push_subscriptions set p256dh=$4,auth=$5,language='en' where company_id=$1 and person_id=$2 and endpoint=$3 returning endpoint",
-     [by.company,by.person,endpoint,keys.p256dh,keys.auth]);
-    const previous=body.previous===undefined?null:pushAddress(body.previous);
-    if(kept.length||!previous||previous===endpoint) return {subscribed:kept.length>0};
-    // Made again at a new address, it is a new registration of the browser: given to them now.
-    const moved=await db.query(`update plan_board.push_subscriptions set endpoint=$4,p256dh=$5,auth=$6,language='en',made_at=now()
-     where company_id=$1 and person_id=$2 and endpoint=$3 returning endpoint`,[by.company,by.person,previous,endpoint,keys.p256dh,keys.auth]);
-    return {subscribed:moved.length>0};
-   }
-   await db.query(`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ($1,$2,$3,$4,$5,'en')
-    on conflict (company_id,endpoint) do update set person_id=excluded.person_id,p256dh=excluded.p256dh,auth=excluded.auth,language='en',made_at=now()`,
-   [by.company,by.person,endpoint,keys.p256dh,keys.auth]);
-   return {subscribed:true};
-  }),
-  /**
-   * A browser that no longer shows the Plan board's notifications, asked by the person signed in to it: their own, or,
-   * naming the person (`person`), when that browser was given to them (`made`) and the push's mark (`mark`), another
-   * person's of the Company whose push reached it after that person left it (its service worker, public/sw.js, #1799).
-   * Only a push to that person at that registration of the address carries its mark, so whoever sends it is the browser
-   * the push reached, not someone who knows the address alone. The row goes only while it is still that registration:
-   * one given since to whoever is signed in now, or to the same person again, stays. The browser's own subscription is
-   * left as it is: with no row, nothing is sent to it, and the bell gives it again to whoever turns notifications on.
-   * @param {Asker} by @param {{endpoint?:unknown,person?:unknown,made?:unknown,mark?:unknown}} body
-   */
-  unsubscribe:(by,body)=>inCompany(by,async db=>{
-   if(!by.person) throw new Refused(404,'notFound');
-   if(typeof body.endpoint!=='string') throw new Refused(400,'pushAddressInvalid');
-   if(body.person===undefined) {
-    await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3',[by.company,by.person,body.endpoint]);
-    return {subscribed:false};
-   }
-   if(typeof body.person!=='string'||!uuid.test(body.person)) throw new Refused(400,'personInvalid');
-   if(typeof body.made!=='string'||!/^\d{1,18}$/.test(body.made)||!by.pushMarked?.(body.person,body.endpoint,body.made,body.mark)) throw new Refused(403,'pushMarkInvalid');
-   const gone=await db.query(`delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3
-    and (extract(epoch from made_at)*1000000)::bigint=$4::bigint returning endpoint`,[by.company,body.person.toLowerCase(),body.endpoint,body.made]);
-   return {subscribed:false,forgotten:gone.length>0};
-  }),
   /**
    * The browsers a person allowed, for the push to send a notification to: read by the Add-on itself, once the
    * notification is committed, while the person still reads its board (who no longer does is sent nothing of it).
    * @param {string} company @param {string} person @param {string} board
    * @returns {Promise<Array<{endpoint:string,p256dh:string,auth:string,made:string}>>} `made`: when the browser was given to the person, in microseconds (#1799)
    */
-  browsersOf:(company,person,board)=>inCompany({company},db=>db.query(`select s.endpoint,s.p256dh,s.auth,(extract(epoch from s.made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions s
+  browsersOf:(company,person,board)=>inCompany({company},db=>db.query(`select s.endpoint,s.p256dh,s.auth,(extract(epoch from s.made_at)*1000000)::bigint::text as made from public.push_subscriptions s
    where s.company_id=$1 and s.person_id=$2 and ${askerReads('$3::uuid')}`,
    [company,person,board]),{snapshot:true}),
   /**
@@ -401,7 +345,7 @@ export const notificationsStore=({inCompany,noticers,pool})=>({
    * A browser its push service says is gone (404 or 410): it shows nothing more. Only the subscription that was sent to,
    * by its keys: one the browser made again since is kept. @param {string} company @param {{endpoint:string,p256dh:string}} browser
    */
-  browserGone:(company,{endpoint,p256dh})=>inCompany({company},async db=>{ await db.query('delete from plan_board.push_subscriptions where company_id=$1 and endpoint=$2 and p256dh=$3',[company,endpoint,p256dh]); },{fenced:false}),
+  browserGone:(company,{endpoint,p256dh})=>inCompany({company},async db=>{ await db.query('delete from public.push_subscriptions where company_id=$1 and endpoint=$2 and p256dh=$3',[company,endpoint,p256dh]); },{fenced:false}),
   /** Whoever sends every notification on to its person's browsers (the push). @param {(note:Note)=>void} told */
   noticeAll:told=>{ const set=noticers.get('*')??new Set(); noticers.set('*',set); set.add(told); return ()=>set.delete(told); },
 });

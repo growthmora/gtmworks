@@ -16,9 +16,10 @@ const subscriptionOf = () => {
 /** A browser with the push APIs, or without them when `hasApi` is false. */
 function aBrowser({ permission = 'default', hasApi = true, existing = null, subscribed = true } = {}) {
   const calls = [];
+  const updates = [];
   let held = existing;
   const registration = {
-    installing: null, waiting: null, active: { state: 'activated' },
+    installing: null, waiting: null, active: { state: 'activated' }, update: async () => { updates.push('asked'); },
     pushManager: {
       getSubscription: async () => held && !held.gone ? held : null,
       subscribe: async options => {
@@ -50,7 +51,7 @@ function aBrowser({ permission = 'default', hasApi = true, existing = null, subs
       : {};
     return { ok: true, status: 200, json: async () => answer };
   };
-  return { calls, subscription: () => held && !held.gone ? held : null, registration };
+  return { calls, subscription: () => held && !held.gone ? held : null, registration, updates };
 }
 
 test('a browser that cannot show notifications is unavailable, and one that blocks them is blocked', async () => {
@@ -66,6 +67,8 @@ test('a browser already allowed is on and refreshed on load without turning it o
   assert.deepEqual(browser.calls, [{ method: 'GET', path: 'push' }, { method: 'PUT', path: 'push', body: { endpoint: 'https://push.invalid/send/one', keys: { p256dh: 'point', auth: 'auth' }, refresh: true } }]);
   browser.calls.length = 0;
   assert.equal(await refreshPush(root), true);
+  // It takes the service worker as it is now, for a browser that opens no page of the Plan board (#4439).
+  assert.deepEqual(browser.updates, ['asked']);
   assert.deepEqual(browser.calls.at(-1), { method: 'PUT', path: 'push', body: { endpoint: 'https://push.invalid/send/one', keys: { p256dh: 'point', auth: 'auth' }, refresh: true } });
   // Another person signed in on the same browser: the Add-on answers that it is not theirs, and the switch is off.
   const other = aBrowser({ permission: 'granted', existing: subscriptionOf(), subscribed: false });

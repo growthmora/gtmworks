@@ -39,6 +39,9 @@
 .gw .bell-note__face--alert { color: var(--gw-danger-text); }
 .gw .bell-note__face--alert .gw-icon { width: 14px; height: 14px; }
 .gw .bell-alerts { padding: 4px 0; }
+/* The Administrator with no device turned on (#4439): one quiet line in the alerts' place. */
+.gw .bell-device { margin: 0; padding: 8px; color: var(--gw-text-2); font-size: var(--gw-fs-xs); line-height: 1.4; }
+.gw .bell-device a { color: var(--gw-text-1); text-decoration: underline; }
 /* An act of an alert stands on a line of its own under its words (#4440). */
 .gw .bell-alerts .bell-note { flex-wrap: wrap; }
 .gw .bell-note__act { flex: 0 0 100%; padding-inline-start: 32px; }

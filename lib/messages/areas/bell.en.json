@@ -46,5 +46,8 @@
   "bellRequestFailed": "Request from outside failed: {0} ({1})",
   "bellRequestFailedFix": "The Agent didn’t finish, and it isn’t tried again by itself. See to it, then mark it handled.",
   "bellMarkHandled": "Mark handled",
-  "bellMarkHandledOf": "Mark handled: {0}"
+  "bellMarkHandledOf": "Mark handled: {0}",
+  "bellNoDevice": "None of your devices gets alerts while gtmworks is closed.",
+  "bellNoDeviceOn": "Turn on notifications",
+  "bellAlertWaiting": "An alert for an Administrator is waiting in gtmworks"
 }

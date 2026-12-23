@@ -6,6 +6,7 @@ promise: A hand-off to the apps sheet takes the App's state from the sheet and r
 promise: Each row's state line sits under its description in the text column, and only a button is at the row's end: at 280 and 340 px, in English and Arabic, a waiting app's description keeps whole words on at most 3 lines with its state line below it (#2482).
 promise: (#2697) An App added on the Connect apps sheet while an Agent's details are open shows in its Connected tools without a reload.
 promise: (#4487) Connect says whether another Agent has the App on, never counting the Agent itself or one still waiting for its sign-in.
+promise: (#4517) Connect says the App's sign-in kind as the Company's list has it.
 runtime: 1 s
 also guarded by: connected-tools.spec.ts (the rows on the server and the fake Engine)
 decision: new
