@@ -58,9 +58,9 @@ COPY --from=build --chown=node:node /app/supabase/migrations ./install/supabase/
 # image also carries its own get.sh, the gtmworks command an install or update of it leaves behind (#437).
 COPY --from=build --chown=node:node /app/docker-compose.install.yml ./release-source/
 COPY --from=build --chown=node:node /app/scripts/install.sh /app/scripts/get.sh /app/scripts/release-assets.mjs /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-ssh-sync-files.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh ./release-source/scripts/
-# The work sandbox image built from the same commit (#392, ADR 0059), by tag and digest: the release workflow builds it
-# first and passes it here, so release-assets.mjs pins the sandbox the image was built with and never another build's. A
-# local or CI build has none.
+# The work sandbox image of the same commit's source (#392, #4490, ADR 0059), by tag and digest: the release workflow
+# builds it first, or finds the one already published for that source, and passes it here, so release-assets.mjs pins the
+# sandbox the image was released with. A local or CI build has none.
 ARG GTMWORKS_SANDBOX_IMAGE=
 RUN if [ -n "$GTMWORKS_SANDBOX_IMAGE" ]; then printf '%s\n' "$GTMWORKS_SANDBOX_IMAGE" > ./release-source/sandbox-image; fi
 # The Plan board Add-on's image this release pins (#1546), by tag and digest: a tagged release's is the version of

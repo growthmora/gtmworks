@@ -1,0 +1,8 @@
+{
+ "issue": 4484,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A note's picture shows the part you pointed at",
+  "body": "In Leave a note, the picture stays right when the screen redraws that part just after you point at it, as a Plan board does when someone else changes a card."
+ }
+}

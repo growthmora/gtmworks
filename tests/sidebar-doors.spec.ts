@@ -17,7 +17,7 @@ let lead='';
 let reach='';
 let fresh='';
 const sidebar=(page:Page)=>page.locator('.sidebar');
-const tile=(page:Page,name:string)=>sidebar(page).locator('.agent-tile:not(.agent-tile--new)').filter({hasText:name});
+const tile=(page:Page,name:string)=>sidebar(page).locator('.agent-tile').filter({hasText:name});
 const pen=(page:Page,name:string)=>page.getByRole('link',{name:`New private conversation with ${name}`});
 
 test.describe.configure({mode:'serial'});

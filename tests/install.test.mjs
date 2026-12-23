@@ -772,6 +772,21 @@ test('the install job updates two Companies to a release pinning another Engine 
  assert.ok(lines.findIndex(line=>line.includes(': > engines-before'))<update,run);
 });
 
+// #4490: before that release, the area updates to one that differs only in the pages and reads every Engine, sandbox and
+// helper by id and start time, then to one that changes the plugin.
+test('the install job proves a pages-only update leaves every Engine, work sandbox and helper running, and a changed plugin or sandbox does not', () => {
+ const run=installJob().steps.find(step=>step.env?.INSTALL_REF).run;
+ const start=run.indexOf('\nengines_update() {'),area=run.slice(start,run.indexOf('\n}\n\n# one-line:',start));
+ const at=text=>{ const index=area.indexOf(text); assert.ok(index>0,text); return index; };
+ const order=["second_company install.sh || fail 'company add before the update'",'agents_containers > agents-before',"fail 'update to the release that changes only the pages'",
+  'diff agents-before agents-after ||',"fail 'update to the release that changes the plugin'","fail 'update to the release that changes the work sandbox'",': > engines-before',"sh install.sh update || fail 'update every Company Engine'"].map(at);
+ assert.deepEqual(order,[...order].sort((a,b)=>a-b));
+ assert.ok(run.includes("docker inspect -f '{{.Name}} {{.Id}} {{.State.StartedAt}}' \"$name\" \"gtmworks-sandbox-$slug\" \"gtmworks-exit-$slug\" \"gtmworks-screen-driver-$slug\""));
+ // Both releases pin the one work sandbox image, as two releases with the same source do; the third changes it alone.
+ for(const release of ['"$pages" release-pages','"$plugin" release-plugin']) at(`node scripts/release-assets.mjs ${release} "$sandbox" "$plan_board"`);
+ at('node scripts/release-assets.mjs "$plugin" release-sandbox "$changed_sandbox" "$plan_board"');
+});
+
 // The update check runs in the installed web container after the update (#385): it reads the Company's sign-in through
 // the product's own reader and runs a Conversation on the adopted Engine. It prints only the proof's named fields.
 test('the update check reads the sign-in and the Agent memory through the product, and prints no key', () => {
@@ -2459,6 +2474,7 @@ test('an update the updater runs reports each Engine it started of all of them, 
 engine_names() { printf 'first\\nsecond-company\\nthird\\n'; }
 first_engine_up() { :; }
 engine_start() { [ "$1" != "\${FAILS:-}" ]; }
+no_engine_changes() { return 1; }
 engine_project() { printf 'gtmworks-engine-%s' "$1"; }
 engine_network_of() { echo "net-$1"; }
 join_engine_network() { :; }
