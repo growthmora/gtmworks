@@ -368,19 +368,20 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
     const next=records.slice(index+1).find(later=>later.target===face), value=next?next.oldValue:face.getAttribute('data-moment');
     if(value!=='press'||record.oldValue==='press') continue;
     seen.set(face,(seen.get(face)??0)+1);
-    hops.push(face.closest('.agent-tile')?'tile':face.closest('.empty-chat')?'chat':face.closest('.head-pill')?'pill':'other'); } })
+    hops.push(face.closest('.agent-tile')?'tile':face.closest('.empty-chat')?'chat':face.closest('.head-pill')?'pill':face.closest('#details')?'details':'other'); } })
     .observe(document.body,{subtree:true,attributes:true,attributeFilter:['data-moment'],attributeOldValue:true}); });
   await tile.click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/team\/[0-9a-f-]{36}$/);
-  // The tile's face hops as the press opens the Agent's Team chat (#2080), once; each hop is over after 620ms. The Team chat
-  // head draws the same Agent's face at 18px, the approved prototype's size (#3796), and a face under 24px moves nothing
-  // (ADR 0027), so it is drawn still and takes no hop (#3834). A live copy drawn on the opened page hopping once too is
-  // tests/components/face-life.test.tsx's "a pressed link carries its hop to the page it opens however long that takes".
+  // The tile's face hops as the press opens the Agent's Team chat (#2080), once, and the same Agent's 72px face in the details
+  // panel that page opens beside the chat (#4171) hops once too, as DESIGN.md says of a pressed face; each hop is over after
+  // 620ms. The Team chat head draws the Agent's face at 18px, the approved prototype's size (#3796), and a face under 24px
+  // moves nothing (ADR 0027), so it is drawn still and takes no hop (#3834). A live copy drawn on the opened page hopping once
+  // too is tests/components/face-life.test.tsx's "a pressed link carries its hop to the page it opens however long that takes".
   const hops=()=>page.evaluate(()=>(window as unknown as {hops:string[]}).hops);
   await expect(page.locator('.chat .head-pill .face')).toHaveClass(/\bface--still\b/);
-  await expect.poll(hops).toEqual(['tile']);
+  await expect.poll(hops).toEqual(['tile','details']);
   await expect(page.locator('.face[data-moment]')).toHaveCount(0);
-  expect(await hops()).toEqual(['tile']);
+  expect(await hops()).toEqual(['tile','details']);
   expect(await page.evaluate(()=>(window as unknown as {twice:()=>number}).twice())).toBe(0);
   // The pen on its face then opens a new private Conversation with it, which the rest of the test works in.
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
@@ -394,7 +395,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   await page.getByLabel('Message',{exact:true}).fill(`${text}${held}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
-  const pill=page.locator('#btn-details');
+  const pill=page.locator('.chat .head-pill');
   await expect(pill.locator('.face')).toHaveAttribute('data-state','thinking');
   await pill.hover();
   await expect.poll(()=>pill.locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('matrix(1, 0, 0, 1, 0, -1)');
@@ -440,7 +441,7 @@ test('With reduced motion an Agent at work still shows its state and its end, an
   expect(await tile.locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('none');
   await page.getByLabel('Message',{exact:true}).fill(`Still ${Date.now()}${held}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  const pill=page.locator('#btn-details');
+  const pill=page.locator('.chat .head-pill');
   await expect(pill.locator('.face')).toHaveAttribute('data-state','thinking');
   if(await pill.getAttribute('aria-expanded')!=='true') await pill.click();
   const face=page.locator('#details .fw--lg .face');

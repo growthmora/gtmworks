@@ -185,7 +185,7 @@ reset role;
 select results_eq($$select call_id,state,content ? 'choice' from public.reply_cards where conversation_id='e2000000-0000-0000-0000-000000000001' and run_id='p-run-1b'$$,
  $$values ('a3','closed',false)$$,'the ended Run''s request is closed holding no choice, and nothing new is kept');
 
--- Who reads the decision's log row: its person, the Owner and the Manager, not another Contributor or the Viewer; and
+-- Who reads the decision's log row: its person and the Owner, not the Manager, another Contributor or the Viewer (#4454); and
 -- nothing but the database's own functions write a request.
 create temporary table seen(n int, logged int);
 grant insert on seen to authenticated;
@@ -201,8 +201,8 @@ insert into seen select 4,(select count(*) from public.company_log where action=
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 insert into seen select 5,(select count(*) from public.company_log where action='agent_permission_decided');
 reset role;
-select results_eq($$select * from seen order by n$$,$$values (1,2),(2,2),(3,1),(4,0),(5,0)$$,
- 'each decision''s row is read by its person, the Owner and the Manager, and not by another Contributor or the Viewer');
+select results_eq($$select * from seen order by n$$,$$values (1,2),(2,1),(3,1),(4,0),(5,0)$$,
+ 'each decision''s row is read by its person and the Owner, and not by the Manager for another person''s Conversation, another Contributor or the Viewer');
 select ok(not has_function_privilege('anon','public.decide_permission(uuid,uuid,bigint,text)','execute')
   and not has_function_privilege('service_role','public.decide_permission(uuid,uuid,bigint,text)','execute')
   and not has_function_privilege('authenticated','public.track_run_permission(uuid,text,jsonb,boolean,timestamptz,timestamptz,text)','execute')

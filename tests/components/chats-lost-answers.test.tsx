@@ -12,7 +12,7 @@ import '@/app/shell.css';
 import '@/app/globals.css';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/c/rs/conversations', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/c/rs/conversations', useSearchParams: () => new URLSearchParams(location.search) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), deleteConversation: vi.fn(), renameConversation: vi.fn(), conversationSessionId: vi.fn() }));
 
@@ -57,6 +57,22 @@ test('an archive whose answer was lost says it is not clear, and the page is rea
  expect(router.refresh).not.toHaveBeenCalled();
  reachable = true; window.dispatchEvent(new Event('online'));
  await expect.poll(() => router.refresh.mock.calls.length).toBe(1);
+});
+
+// #4435: Done in the sidebar asks for the page again, and the person presses Archived before it lands.
+test('a page asked for before the person chose Archived does not take them back to Current', async () => {
+ const read = vi.fn<ListPageReader>(async (_company, tab) => tab === 'archived' ? listed({ ...july, archived: true }) : listed(june));
+ const all = (first: ConversationPage) => <div className="gw"><ToastHost/><AllConversations slug="rs" company="co-1" person="p-1" tab="current" first={first} conversationListPage={read}/></div>;
+ const before = location.href;
+ try {
+  const screen = await render(all(listed(june, july)));
+  await userEvent.click(screen.getByRole('button', { name: /^Archived/ }));
+  await expect.poll(rows).toEqual(['Ads for July']);
+  await screen.rerender(all(listed(june)));
+  await expect.element(screen.getByRole('button', { name: /^Archived/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => read.mock.calls.map(call => call[1])).toEqual(['archived', 'archived']);
+  expect(rows()).toEqual(['Ads for July']);
+ } finally { history.replaceState(null, '', before); }
 });
 
 function Rename() { const { rename, dialog } = useConversationRename('co-1'); return <><button type="button" onClick={() => rename({ id: 'c-june', title: 'Ads for June' })}>Rename it</button>{dialog}</>; }

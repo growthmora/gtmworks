@@ -9,7 +9,9 @@ import '@/app/board.css';
 import '@/app/all-conversations.css';
 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/saltmarsh/conversations' }));
+// The page's address, which says which list it is of.
+const address = vi.hoisted(() => ({ search: '' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/saltmarsh/conversations', useSearchParams: () => new URLSearchParams(address.search) }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), deleteConversation: vi.fn(), markConversations: vi.fn() }));
 
 // The Conversations list's filters and order (#1495; design-reference-conversation/7-conversations-list.html, group
@@ -131,8 +133,10 @@ test('the page read again for another list (the address Show wrote, or a link) o
  await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos']));
  await screen.getByRole('button', { name: 'Filter conversations' }).click();
  // An archive or a restore refreshes the server's page; the page now reads ?tab=archived.
+ address.search = 'tab=archived';
  await screen.rerender(tree('p-nour', 'first', 'archived'));
  await vi.waitFor(() => expect(listPage).toHaveBeenLastCalledWith(company, 'archived', expect.objectContaining({ agents: ['a-juno'] }), null));
+ address.search = '';
  await expect.element(screen.getByRole('button', { name: 'Remove the filter Juno' })).toBeVisible();
 });
 

@@ -1,0 +1,8 @@
+{
+ "issue": 4438,
+ "date": "2026-12-23",
+ "en": {
+  "title": "The bell tells you when an AI account stops",
+  "body": "When an account runs out or is signed out and no other can take over, Administrators find it in the bell within minutes, with what to do, and it goes by itself once the account works again."
+ }
+}

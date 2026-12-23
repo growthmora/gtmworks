@@ -156,7 +156,7 @@ select results_eq($$values (public.answer_question('10000000-0000-0000-0000-0000
 reset role;
 
 -- Who reads them: each question card only its Conversation's person, the Owner included; the answer's log row its
--- person, the Owner and the Manager.
+-- person and the Owner (#4454).
 create temporary table seen(n int, cards int, others int, logged int);
 grant insert on seen to authenticated;
 set local role authenticated;
@@ -171,8 +171,8 @@ insert into seen select 4,(select count(*) from public.reply_cards),(select coun
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 insert into seen select 5,(select count(*) from public.reply_cards),(select count(*) from public.reply_cards where conversation_id<>'f2000000-0000-0000-0000-000000000005'),(select count(*) from public.company_log where action='agent_question_answered');
 reset role;
-select results_eq($$select * from seen order by n$$,$$values (1,1,0,1),(2,2,0,1),(3,1,0,1),(4,1,0,0),(5,2,0,0)$$,
- 'each person reads the questions of their own Conversation and no other, the Owner included; the answer''s log row is read by its person, the Owner and the Manager, and not by another Contributor or the Viewer');
+select results_eq($$select * from seen order by n$$,$$values (1,1,0,1),(2,2,0,0),(3,1,0,1),(4,1,0,0),(5,2,0,0)$$,
+ 'each person reads the questions of their own Conversation and no other, the Owner included; the answer''s log row is read by its person and the Owner, and not by the Manager, another Contributor or the Viewer');
 
 -- A question left open for a Run that had already ended, from before a Run's end closed its questions (recreated here by
 -- writing that Run's end with the trigger off): it cannot be answered any more, so a pick is refused and it closes.

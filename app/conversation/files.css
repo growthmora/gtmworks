@@ -15,6 +15,8 @@
 /* The files an Agent hands over in its reply (#708) sit under its bubble on its own side; an image is a thumbnail of
    itself with its chip under it, and opens in full in a new tab. */
 .gw .turn--agent .msg-files--reply { justify-content: flex-start; }
+/* The files of a team chat's line for a message to a profile that is no Agent (#4445) sit under its words, in the middle. */
+.gw .note :is(.msg-files--reply, .reply-media) { justify-content: center; margin-top: 6px; }
 .gw .file-thumb { display: inline-flex; flex-direction: column; gap: 4px; max-width: 220px; text-decoration: none; }
 .gw .file-thumb img { display: block; max-width: 220px; max-height: 160px; border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); object-fit: cover; }
 /* An image chosen for the message above the composer's field (#1327) is the same thumbnail, smaller, pressed to open it

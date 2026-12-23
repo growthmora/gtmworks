@@ -3,7 +3,7 @@ import { agentMentionsIn, longestComment, mentionsIn, reactions } from '../comme
 import { agentRole, guest } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedCard, notFound, readBoard } from './access.mjs';
-import { entryColumns, recordActivity, voterShown } from './activity.mjs';
+import { entryColumns, entryNames, recordActivity, voterShown } from './activity.mjs';
 import { claimKey, keptFor } from './request-keys.mjs';
 import { aboutCard, iso, requestOf } from './rows.mjs';
 import { linksChecked } from './mention-links.mjs';
@@ -270,7 +270,8 @@ export const commentsStore=({inCompany})=>({
    // A page of older comments is read while the person scrolls to one: the Runs and the activity are the first page's.
    if(before) return {card:card.id,comments,cursor,runs:[],activity:[]};
    const runs=by.role===guest?[]:await runsOn(db,card.id);
-   const activity=await db.query(`select ${entryColumns} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 and a.kind<>all($3::text[])
+   // Each with the name of the person it is about, who may be on the board no more, or never was (#4452).
+   const activity=await db.query(`select ${entryColumns},${entryNames} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 and a.kind<>all($3::text[])
     order by a.id desc limit 200`,[card.id,card.board,notInHistory]);
    // A vote names its voter as Hide votes lets the reader see it (#3074).
    return {card:card.id,comments,cursor,runs,activity:activity.map(entry=>voterShown({...entry,at:new Date(entry.at).toISOString()},board.settings,by.person))};

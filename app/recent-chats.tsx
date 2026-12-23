@@ -6,12 +6,14 @@ import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
 import { addSavedView, applySavedView, arrangeConversations, conversationsFiltered, defaultGroup, defaultRows, groupFolded, isQuiet, projectsFiltered, quietFirst, quietMore, removeSavedView, renameSavedView, standingCounts, standingOf, toggleGroup, updateSavedView, type ConversationGroup, type SavedView, type SidebarView } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
-import { toast } from './toast';
+import { dismissToast, toast } from './toast';
+import { refreshOnceReached } from './refresh-reached';
 import type { MoreMenuItem } from '@/app/more-menu';
 import { markConversations } from './conversation-archive-actions';
 import { publishStanding, publishUnread } from './unread-count';
 import { usePlaces, type Moves } from './conversation-places';
-import { RowOwner, RowStanding, RowWho, useNow, type RowPlace } from './conversation-row';
+import { RowOwner, RowStanding, RowWho, rowWords, snoozedUntil, useNow, type RowPlace } from './conversation-row';
+import { ChatFacts, RowCard, useRowCard } from './conversation-card';
 import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat-row';
 import { ConversationLabelsDialog, useConversationLabels, type ConversationLabel } from './conversation-labels';
 import { ConversationSnoozeDialog } from './conversation-snooze';
@@ -57,8 +59,9 @@ const labels:Record<string,string>={pinned:'conversationsPinned',today:'today',y
 // Whether a view is what the list opens on.
 const isDefault=(view:SidebarView['conversations'])=>view.sort==='activity'&&view.group===defaultGroup&&view.then==='none'&&view.rows===defaultRows;
 // A pin or mark the reader just changed is drawn so at once, while the list it was made over is the one shown: the
-// sidebar's poll, asked again after each change, brings the next list, which holds it.
-type Marked={pinned?:boolean,unread?:boolean,snoozedUntil?:string|null,over:Chat[]|null};
+// sidebar's poll, asked again after each change, brings the next list, which holds it. `archived` takes the row out, and `back`
+// is a row Undo put back that this list was read without (#4435).
+type Marked={pinned?:boolean,unread?:boolean,snoozedUntil?:string|null,archived?:boolean,back?:Chat,over:Chat[]|null};
 
 // The person's own Conversations in this company, by their newest message (#673), grouped by its local day (so the groups render after mount,
 // in the browser's time zone, never the server's); the one search box finds any of them by its title (#1476). Each row's Done button and menu archive it (#674;
@@ -74,7 +77,7 @@ type Marked={pinned?:boolean,unread?:boolean,snoozedUntil?:string|null,over:Chat
 // Pinned and unread (#1479; design-reference-conversation/7-conversations-list.html): a pinned one sits in Pinned above the
 // days; an unread one has its title in semibold, and the head counts what is unread with "Mark all as read", but where the
 // groups by status each carry their own count. The
-// row's menu pins and unpins it and marks it read or unread, each with Undo. The open Conversation is never unread:
+// row's menu pins and unpins it and marks it read or unread, each with Undo, as Done and Snooze have (#4435). The open Conversation is never unread:
 // opening it reads it, a reply that lands while it is open is read as the poll sees it, and leaving it reads it once more,
 // so only what arrives after the reader left marks it.
 // A page whose read of them failed passes null (#776): the list shown last for this Company in this tab stays. The Shell is
@@ -83,6 +86,9 @@ type Marked={pinned?:boolean,unread?:boolean,snoozedUntil?:string|null,over:Chat
 // account signed in from another tab never gets this reader's list.
 const shownLast=new Map<string,Chat[]>();
 const markAtMost=500;
+// How long after an act the focus may still move to the row it names (ms): a person who has moved on keeps their place.
+const goesFor=5000;
+const isAhead=(time:string)=>Date.parse(time)>Date.now();
 // The activity time each Conversation was shown with (#3028): a read takes it, so it is never older than what it read,
 // whichever clock timed that activity.
 const shownAt=(list:Chat[]|null|undefined,ids:string[])=>Object.fromEntries((list??[]).filter(chat=>ids.includes(chat.id)).map(chat=>[chat.id,chat.at]));
@@ -256,7 +262,9 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
  // The marks stay the reader's own Conversations only (#3904): another person's row shows no pin or unread dot.
  // While a row's menu is open the list is drawn as it was (#4138): a Conversation that answers moves to the top, or from
  // Yesterday to Today, and its row would take the open menu with it.
- const [menu,setMenu]=useState<{of:string,listed:Chat[]|null}|null>(null);
+ const [menu,setMenu]=useState<{of:string,listed:Chat[]|null,over:Chat[]|null}|null>(null);
+ // A mark is drawn over the list it was made over, also while a menu holds that list and a newer one has been read (#4435).
+ const stands=(one?:Marked)=>!!one&&(one.over===over||!!menu&&one.over===menu.over);
  // Each row's link as this list draws it now, and the one whose menu closed last: the held list let go may draw that row again
  // in another group, and the focus its menu gave back would be gone with the old one (#4162).
  const links=useRef(new Map<string,HTMLAnchorElement>()); const closed=useRef<{of:string,link?:HTMLAnchorElement}|null>(null);
@@ -267,19 +275,43 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   if(of) closed.current={of,link:links.current.get(of)};
   setMoves(was=>({count:was.count+1,ids}));
  };
- const menuTurned=(of:string,on:boolean)=>{ closed.current=on?null:{of,link:links.current.get(of)}; setMenu(was=>on?{of,listed:was?was.listed:listed}:was?.of===of?null:was); };
+ const menuTurned=(of:string,on:boolean)=>{ closed.current=on?null:{of,link:links.current.get(of)}; setMenu(was=>on?{of,listed:was?was.listed:listed,over:was?was.over:over}:was?.of===of?null:was); };
  useEffect(()=>{
   const last=closed.current; if(menu||!last) return;
   closed.current=null;
   // After the press that closed it: one on something that takes the focus keeps it there.
   window.setTimeout(()=>{ const link=links.current.get(last.of); if(link!==last.link&&document.activeElement===document.body) link?.focus(); });
  },[menu,moves]);
- const chats=(menu?menu.listed:listed)?.map(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; const mine=ownsChat(chat,person);
+ const base=menu?menu.listed:listed;
+ const back=Object.values(marked).flatMap(one=>one.back&&stands(one)&&!base?.some(chat=>chat.id===one.back!.id)?[one.back]:[]);
+ const chats=(base&&back.length?[...base,...back]:base)?.flatMap(chat=>{ const held=stands(marked[chat.id])?marked[chat.id]:undefined; const mine=ownsChat(chat,person);
   const labels=(marks[chat.id]??[]).flatMap(id=>{ const label=allLabels.find(one=>one.id===id); return label?[label]:[]; });
-  const snoozedUntil=held&&'snoozedUntil' in held?held.snoozedUntil:chat.snoozedUntil;
-  return {...chat,pinned:mine&&(held?.pinned??!!chat.pinned),unread:mine&&chat.id!==current&&(held?.unread??!!chat.unread),labels,snoozedUntil:snoozedUntil||undefined}; })??null;
+  const until=held&&'snoozedUntil' in held?held.snoozedUntil:chat.snoozedUntil;
+  return held?.archived?[]:[{...chat,pinned:mine&&(held?.pinned??!!chat.pinned),unread:mine&&chat.id!==current&&(held?.unread??!!chat.unread),labels,snoozedUntil:until||undefined}]; })??null;
  const address=useConversationAddress(slug);
- const {archive,confirm}=useConversationArchive(company);
+ // Where the focus goes once the rows are drawn again (#4435): from a row the keyboard took off its place (Done, a snooze) to
+ // the row after it, and back to a row that Undo brought back. Only while nothing else has taken it, and not much later.
+ const goes=useRef<{of:string,link?:HTMLAnchorElement,before:number}|null>(null);
+ const goOn=(id:string)=>{
+  const own=links.current.get(id); if(!own||!document.activeElement?.matches(':focus-visible')) return;
+  const rows=[...(own.closest('section')??document).querySelectorAll<HTMLAnchorElement>('.thread-row > a.thread-item')]; const at=rows.indexOf(own);
+  const link=rows[at+1]??rows[at-1]; if(link) goes.current={of:id,link,before:performance.now()+goesFor};
+ };
+ const comeBack=(id:string)=>{ goes.current={of:id,before:performance.now()+goesFor}; };
+ useEffect(()=>{
+  const to=goes.current; if(!to) return;
+  if(performance.now()>to.before) { goes.current=null; return; }
+  const link=to.link??links.current.get(to.of);
+  if(document.activeElement!==document.body||!link?.isConnected) return;
+  goes.current=null; link.focus();
+ });
+ // Done takes the row out at once, and Undo puts it back as it was, pin and unread mark included; the poll then says the same.
+ const outs=useRef(new Map<string,Chat>());
+ const {archive,confirm}=useConversationArchive(company,(ids,archived)=>{
+  for(const id of ids) { if(archived) goOn(id); else comeBack(id); mark([id],archived?{archived}:{archived,back:outs.current.get(id)}); }
+  if(!archived) moved(ids);
+  refresh?.();
+ });
  const {rename,dialog}=useConversationRename(company);
  // One change to the reader's own marks: drawn at once, written on their rows, then the poll is asked again. Undo puts
  // back exactly the Conversations that changed.
@@ -300,53 +332,69 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   if(failed) { toast(t('conversationsPartlyMarked',done.length),{icon:'x',action:undo(done,kind,!on)}); return null; }
   return done;
  };
- const setSnooze=async(chat:Chat,until:string|null)=>{
-  const answer=await fetch('/api/conversation-snooze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,chats:[chat.id],until})})
-   .then(async response=>response.ok?await response.json().catch(()=>null) as {done?:unknown}|null:null).catch(()=>null);
-  const done=!!answer&&Array.isArray(answer.done)&&answer.done.includes(chat.id);
-  if(!done){ toast(t('conversationSnoozeFailed'),{icon:'x'}); return false; }
-  mark([chat.id],until?{snoozedUntil:until,unread:false}:{snoozedUntil:null}); moved([chat.id]);
+ // Snoozes it, or unsnoozes it (`until` null). `back`: an Undo, which puts back what the row was when it was pressed.
+ // Answers whether the dialog that asked is done with: one whose answer was lost is, since the snooze may stand (#4217).
+ const setSnooze=async(chat:Chat,until:string|null,back=false)=>{
+  const response=await fetch('/api/conversation-snooze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,chats:[chat.id],until})}).catch(()=>null);
+  const answer=await response?.json().catch(()=>null) as {done?:unknown}|null|undefined;
+  if(!response||!answer) { toast(t('conversationArchiveUnknown'),{icon:'alert'}); refreshOnceReached(()=>refresh?.()); return true; }
+  if(!response.ok||!Array.isArray(answer.done)||!answer.done.includes(chat.id)) { toast(t('conversationSnoozeFailed'),{icon:'x'}); return false; }
+  const hides=until&&isAhead(until)?until:null;
+  if(back) comeBack(chat.id); else if(hides) goOn(chat.id);
+  mark([chat.id],hides?{snoozedUntil:hides,unread:false}:{snoozedUntil:null,...(back?{unread:!!chat.unread}:{})}); moved([chat.id]);
   refresh?.();
-  toast(t(until?'conversationSnoozedToast':'conversationUnsnoozedToast'),{icon:'clock'});
+  // Its time before: the one it was snoozed to, or else its last activity, a time already past, which leaves it out of
+  // Snoozed at the place and the unread mark it had, also when an earlier snooze is what had put it there.
+  const was=chat.snoozedUntil??(isAhead(chat.at)?null:chat.at);
+  toast(hides?snoozedUntil(t,hides,new Date()):t('conversationUnsnoozedToast'),{icon:'clock',...(back?{}:{action:{label:t('boardUndo'),run:()=>{ dismissToast(); void setSnooze(chat,was,true); }}})});
   return true;
  };
  const unsnooze=(chat:Chat)=>setSnooze(chat,null);
  const pin=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'pin',on); if(done) toast(t(on?'conversationPinnedToast':'conversationUnpinnedToast'),{icon:on?'pin':'unpin',action:undo(done,'pin',!on)}); };
  const readOne=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'read',on); if(done) toast(t(on?'conversationMarkedReadToast':'conversationMarkedUnreadToast'),{icon:on?'markRead':'unread',action:undo(done,'read',!on)}); };
+ const card=useRowCard(!!menu);
+ const nameOf=(chat:Chat)=>{ const known=agents.find(one=>one.id===chat.agent); return known&&shownName(renamed,known.id,known.name); };
+ const facts=(chat:Chat,id:string)=><ChatFacts chat={chat} agent={nameOf(chat)} person={person} now={now} id={id}/>;
+ const rested=card.shown; const restedOn=rested&&chats?.find(chat=>chat.id===rested.of);
  // A row, in a group or under its project (no `place`): two lines, its title and then who it is and how it stands
  // (app/conversation-row.tsx, #4434), or one line with how it stands at its end.
  const row=(chat:Chat,place:RowPlace={key:''})=>{ const here=chat.id===current; const mine=ownsChat(chat,person); const marks:MoreMenuItem[]=!mine?[]:[
   chat.pinned?{key:'unpin',icon:'unpin',label:t('conversationUnpin'),run:()=>void pin(chat,false)}:{key:'pin',icon:'pin',label:t('conversationPin'),note:t('conversationPinNote'),run:()=>void pin(chat,true)},
   chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>void readOne(chat,true)}
    :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:t(here?'conversationMarkUnreadHere':'conversationMarkUnreadNote'),off:here,run:()=>void readOne(chat,false)}];
-  const done=()=>void archive([{id:chat.id,title:chat.title}]);
+  const done=()=>{ outs.current.set(chat.id,chat); void archive([{id:chat.id,title:chat.title,...(chat.pinned?{pinned:true}:{})}]); };
   const snoozed=!!chat.snoozedUntil;
-  const known=agents.find(one=>one.id===chat.agent); const agentName=known&&shownName(renamed,known.id,known.name);
+  const agentName=nameOf(chat);
+  // What the card says that the row's own words do not, so a screen reader hears each once.
+  const words=two?rowWords(chat,place):undefined;
+  const describedBy=restedOn?.id===chat.id?[(!two||words)&&agentName&&`${card.id}-agent`,chat.last&&words!==chat.last&&`${card.id}-last`].filter(Boolean).join(' ')||undefined:undefined;
+  const doors=card.doors(chat.id);
   const standing=<RowStanding chat={chat} place={place} person={person} now={now}/>;
   const labelMarks=!!chat.labels?.length&&<span className="thread-labels">{chat.labels.map(label=><span key={label.id} className="thread-label-mark" role="img" aria-label={label.name} title={label.name} style={markStyle(label.color)}/>)}</span>;
   const snoozeItems:MoreMenuItem[]=!mine?[]:[
    {key:'snooze',icon:'clock',label:t(snoozed?'conversationSnoozeChange':'conversationSnoozeMenu'),run:()=>setSnoozing(chat)},
    ...(snoozed?[{key:'unsnooze',icon:'clock' as const,label:t('conversationUnsnooze'),run:()=>void unsnooze(chat)}]:[])];
   return <>
-  <ChatRowLink chat={chat} drawn={link=>{ if(link) links.current.set(chat.id,link); }} here={here} href={`/c/${slug}/conversations/${chat.id}`} two={two}>
+  <ChatRowLink chat={chat} drawn={link=>{ if(link) links.current.set(chat.id,link); }} here={here} href={`/c/${slug}/conversations/${chat.id}`} two={two} doors={doors} describedBy={describedBy}>
    {!two&&<RowOwner chat={chat} place={place} person={person} size={18}/>}
    <span className="thread-item__txt"><span className="od-truncate" dir="auto">{chat.title}</span>
     {two&&<span className="thread-item__meta"><span className="sr-only">, </span><RowWho chat={chat} agent={agentName} place={place} person={person}/>{labelMarks}<span className="sr-only">, {chat.unread&&standingOf(chat,person)!=='finished'&&<>{t('teamChatNew')}, </>}</span>{standing}</span>}</span>
    {!two&&<>{labelMarks}{standing}{chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">, {t('teamChatNew')}</span></span>}</>}
   </ChatRowLink>
-  <div className="thread-acts">
-   {snoozed&&mine
+  <div className="thread-acts" {...doors}>
+   {!mine?null:snoozed
     ?<button type="button" className="thread-done thread-unsnooze" onClick={()=>void unsnooze(chat)}>{t('conversationUnsnooze')}</button>
     :<button type="button" className="thread-done" onClick={done}>{t('conversationDone')}</button>}
-   <ChatRowMenu chat={chat} label={t('conversationMoreOf',chat.title)} onOpen={on=>menuTurned(chat.id,on)}
+   <ChatRowMenu chat={chat} label={t('conversationMoreOf',chat.title)} onOpen={on=>menuTurned(chat.id,on)} facts={id=>facts(chat,id)}
     items={[
      ...marks,
      ...snoozeItems,
      {key:'labels',icon:'label',label:t('conversationLabelsMenu'),run:()=>setLabeling(chat)},
      {key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename({id:chat.id,title:chat.title})},
      ...address(chat),
-     {key:'done',icon:'check',label:t('conversationDone'),apart:true,run:done}]}/>
+     // Another person's has none: it would archive it for them too (#4435).
+     ...(mine?[{key:'done',icon:'check' as const,label:t('conversationDone'),apart:true,run:done}]:[])]}/>
   </div>
   </>; };
- return {chats,mark,change,undo,row,moves,menuOpen:!!menu,dialogs:<>{confirm}{dialog}{labeling&&<ConversationLabelsDialog key={labeling.id} chat={labeling} close={()=>setLabeling(null)}/>}{snoozing&&<ConversationSnoozeDialog key={snoozing.id} chat={snoozing} close={()=>setSnoozing(null)} snooze={until=>setSnooze(snoozing,until)}/>}</>};
+ return {chats,mark,change,undo,row,moves,menuOpen:!!menu,dialogs:<>{confirm}{dialog}{rested&&restedOn&&<RowCard chat={restedOn} agent={nameOf(restedOn)} person={person} now={now} id={card.id} row={rested.row} keyed={rested.keyed} close={card.close}/>}{labeling&&<ConversationLabelsDialog key={labeling.id} chat={labeling} close={()=>setLabeling(null)}/>}{snoozing&&<ConversationSnoozeDialog key={snoozing.id} chat={snoozing} close={()=>setSnoozing(null)} snooze={until=>setSnooze(snoozing,until)}/>}</>};
 }
