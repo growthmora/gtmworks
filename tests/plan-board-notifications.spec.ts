@@ -373,7 +373,7 @@ test(`a Member reads their notifications in the app's one bell, grouped by card,
   await settled(panel,'the bell');
   await expect(panel.locator('.bell-note')).toHaveCount(1);
   await expect(panel.locator('.bell-note__said')).toHaveText(fill(en.noteMentioned,'مراجع','Brief'));
-  await panel.getByRole('button',{name:t.bellFilterAll}).click();
+  await panel.getByRole('button',{name:t.bellFilterAll,exact:true}).click();
   await settled(panel,'the bell');
   await expect(panel.locator('.bell-note')).toHaveCount(5);
 
