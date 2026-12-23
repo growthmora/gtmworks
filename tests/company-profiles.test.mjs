@@ -316,7 +316,7 @@ const SIGNINS={'read':'providers.signIns','start':'providers.startSignIn','poll'
 const pointedAt=fake=>{ const at=target=>({...target,managementAddress:fake.managementAddress});
  return {hermes:{address:fake.address,key:'test-only-key'},start:(target,provider)=>startSignIn(at(target),provider),poll:(target,provider,session)=>pollSignIn(at(target),provider,session),
   cancel:(target,session)=>cancelSignIn(at(target),session),disconnect:(target,provider)=>disconnectSignIn(at(target),provider),read:target=>readSignIns(at(target)),
-  accounts:target=>readSubscriptionAccounts(at(target)),keysOut:target=>readKeysOut(at(target)),limits:target=>readLimits(at(target)),poolLimits:target=>readPoolLimits(at(target)),removeAccount:(target,provider,account)=>removeSubscriptionAccount(at(target),provider,account)}; };
+  accounts:(target,options)=>readSubscriptionAccounts(at(target),options),keysOut:target=>readKeysOut(at(target)),limits:target=>readLimits(at(target)),poolLimits:target=>readPoolLimits(at(target)),removeAccount:(target,provider,account)=>removeSubscriptionAccount(at(target),provider,account)}; };
 const ask=(person,driver,change)=>withDriver(SIGNINS,driver,()=>changeCompanySignIn(person.db,{company:two,provider:'openai-codex',...change}));
 const states=read=>read.signIns&&Object.fromEntries(Object.entries(read.signIns).map(([id,found])=>[id,found.state]));
 const signInPaths=fake=>fake.settings.managementRequests.filter(request=>request.path.startsWith('/api/providers/oauth/')).map(request=>`${request.method} ${request.path}`);
@@ -339,7 +339,10 @@ test('only an Owner starts, follows or removes a company sign-in, checked on the
   const poll=()=>ask(owner,driver,{intent:'poll',session:started.body.session});
   assert.deepEqual(await poll(),{status:200,body:{status:'pending'}});
   fake.settings.approve(started.body.session);
-  assert.deepEqual(await poll(),{status:200,body:{status:'approved'}});
+  const approved=await poll();
+  assert.equal(approved.status,200);
+  assert.equal(approved.body.status,'approved');
+  assert.match(String(approved.body.email),/^account-[0-9a-f-]+@example\.com$/,'the finished sign-in names its account email');
   const account=(await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two}))).accounts?.[0]?.account;
   assert.ok(account,'the Engine lists the one account');
   assert.deepEqual(await ask(owner,driver,{intent:'disconnect'}),{status:200,body:{status:'disconnected'}});
@@ -362,7 +365,10 @@ test('a second ChatGPT account is added beside the first, each subscription keep
   const signIn=async account=>{
    const {body:{session}}=await ask(owner,driver,{intent:'start'});
    fake.settings.approve(session,account);
-   assert.deepEqual(await ask(owner,driver,{intent:'poll',session}),{status:200,body:{status:'approved'}});
+   const approved=await ask(owner,driver,{intent:'poll',session});
+   assert.equal(approved.status,200);
+   assert.equal(approved.body.status,'approved');
+   assert.match(String(approved.body.email),/^[^@]+@example\.com$/);
   };
   await signIn('said');
   const first=(await read()).accounts;
@@ -387,7 +393,7 @@ test('a second ChatGPT account is added beside the first, each subscription keep
    return ask(owner,driver,{intent:'poll',session,account});
   };
   const codex=both.accounts.filter(row=>row.provider==='openai-codex').map(row=>row.account);
-  assert.deepEqual(await again(codex[0],'said'),{status:200,body:{status:'approved',accounts:codex}},'the named account signed in again: no new id');
+  assert.deepEqual(await again(codex[0],'said'),{status:200,body:{status:'approved',accounts:codex,email:'said@example.com',emails:{[codex[0]]:'said@example.com',[codex[1]]:'omar@example.com'}}},'the named account signed in again: no new id');
   const other=await again(codex[0],'someone-else');
   assert.equal(other.status,200);
   assert.equal(other.body.accounts.length,3);
@@ -438,7 +444,10 @@ test('the Owner signs the Company in once on the root profile of its own Engine,
   assert.equal(fake.settings.signInSessions.get(session).profile,'default');
   assert.deepEqual(await ask(owner,driver,{intent:'poll',session}),{status:200,body:{status:'pending'}});
   fake.settings.approve(session);
-  assert.deepEqual(await ask(owner,driver,{intent:'poll',session}),{status:200,body:{status:'approved'}});
+  const approved=await ask(owner,driver,{intent:'poll',session});
+  assert.equal(approved.status,200);
+  assert.equal(approved.body.status,'approved');
+  assert.match(String(approved.body.email),/^account-[0-9a-f-]+@example\.com$/);
   assert.deepEqual(signInPaths(fake),['POST /api/providers/oauth/openai-codex/start',`GET /api/providers/oauth/openai-codex/poll/${session}`,`GET /api/providers/oauth/openai-codex/poll/${session}`],'every sign-in request names no profile: the root');
   assert.ok(fake.settings.defaultCredentials['openai-codex']);
   assert.equal(fake.settings.profiles.get(companyProfile(two)).credentials['openai-codex'],undefined);
@@ -515,7 +524,10 @@ test('an older sign-in in the Company profile serves the main Agent only; Discon
   assert.deepEqual(states(await read()),{'openai-codex':'mainAgentOnly',anthropic:'notConnected'});
   const started=await ask(owner,driver,{intent:'start'});
   fake.settings.approve(started.body.session);
-  assert.deepEqual(await ask(owner,driver,{intent:'poll',session:started.body.session}),{status:200,body:{status:'approved'}});
+  const approved=await ask(owner,driver,{intent:'poll',session:started.body.session});
+  assert.equal(approved.status,200);
+  assert.equal(approved.body.status,'approved');
+  assert.match(String(approved.body.email),/^account-[0-9a-f-]+@example\.com$/);
   assert.deepEqual(states(await read()),{'openai-codex':'connected',anthropic:'notConnected'});
   assert.equal(credentials(companyProfile(two))['openai-codex'],'company-codex-token','the older sign-in is kept until the Owner disconnects');
   fake.settings.managementRequests.length=0;
@@ -540,6 +552,36 @@ test('an older sign-in in the Company profile serves the main Agent only; Discon
   assert.deepEqual(await ask(owner,driver,{intent:'disconnect'}),{status:200,body:{status:'disconnected'}});
   assert.equal(credentials(agentProfile)['openai-codex'],undefined);
   assert.deepEqual(states(await read()),{'openai-codex':'notConnected',anthropic:'notConnected'});
+ } finally { await fake.close(); }
+});
+
+test('an Administrator reads each subscription account\'s email from the driver and the part; a Manager and a Viewer do not (#4163)', async () => {
+ const fake=await fakeHermes({managementPort:0});
+ try {
+  const driver=pointedAt(fake);
+  const part=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+  const token=email=>`${part({alg:'none'})}.${part({['https://'+['api','openai','com'].join('.')+'/profile']:{email},sub:`sub-${email}`})}.sig`;
+  fake.settings.defaultPool['openai-codex']=[
+   {id:'c0dex1',label:'device_code',auth_type:'oauth',source:'device_code',priority:0,access_token:token('first@example.com')},
+   {id:'c0dex2',label:'manual:device_code',auth_type:'oauth',source:'manual:device_code',priority:1,access_token:token('second@example.com')}];
+  fake.settings.defaultPool.anthropic=[{id:'c1aude',label:'anthropic-oauth-1',auth_type:'oauth',source:'manual:hermes_pkce',priority:0,access_token:'sk-ant-oat01-token'}];
+  fake.settings.claudeProfileEmails.set('sk-ant-oat01-token','claude@example.com');
+  await provideProfile(install(fake),{name:companyProfile(two),soul:'',config:profileConfig(companyProfile(two))});
+  const at={address:fake.address,managementAddress:fake.managementAddress,key:'test-only-key',profile:'default'};
+  const admin=await withDriver(SIGNINS,driver,()=>readSubscriptionAccounts(at,{email:true}));
+  assert.deepEqual(admin.accounts.map(row=>[row.account,row.email]),[['c0dex1','first@example.com'],['c0dex2','second@example.com'],['c1aude','claude@example.com']]);
+  assert.doesNotMatch(JSON.stringify(admin),/codex-token|sk-ant-oat01|device_code|manual:/,'no token, preview or source leaves the driver');
+  const plain=await withDriver(SIGNINS,driver,()=>readSubscriptionAccounts(at));
+  assert.equal(plain.accounts.every(row=>!('email' in row)),true,'the driver leaves the email out unless asked');
+  const owner=sessions(fake,{owner:true});
+  const ownerRead=await withDriver(SIGNINS,driver,()=>readCompanySignIns(owner.db,{company:two,owner:true}));
+  assert.deepEqual(ownerRead.accounts?.map(row=>[row.account,row.email]),[['c0dex1','first@example.com'],['c0dex2','second@example.com'],['c1aude','claude@example.com']]);
+  for(const role of ['manager','viewer']) {
+   const member=sessions(fake,{owner:false});
+   const read=await withDriver(SIGNINS,driver,()=>readCompanySignIns(member.db,{company:two,owner:false}));
+   assert.equal(read.accounts?.every(row=>!('email' in row)),true,`${role} reads no email in the part's answer`);
+   assert.doesNotMatch(JSON.stringify(read),/@example\.com/,`${role} receives no email`);
+  }
  } finally { await fake.close(); }
 });
 

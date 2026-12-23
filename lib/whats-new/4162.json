@@ -1,0 +1,5 @@
+{
+ "issue": 4162,
+ "date": "2026-12-23",
+ "en": { "title": "The keyboard stays on a chat that moves in the list", "body": "When a message moves a conversation to another day while you have its menu open, closing the menu now leaves the keyboard on that conversation, wherever it went in the list." }
+}

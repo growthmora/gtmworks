@@ -63,12 +63,13 @@ test('in the Work page the board\'s head is the page\'s one row: the Plan and Ka
   // gtmworks's own head row is not drawn above the board, and the Add-on's own top bar is not drawn inside it.
   await expect(page.locator('.frame-head')).toBeHidden();
   await expect(inner.locator('.top-bar')).toBeHidden();
-  // The head is one 44 px row holding the tools, Create and the bell.
+  // The head is one 44 px row holding the tools and Create; the app bar's one bell is outside the frame (#4131).
   const head=await inner.locator('.board-head').boundingBox();
   expect(Math.abs(head!.height-44),'the head is one 44 px row').toBeLessThanOrEqual(1);
   for(const name of [en.share,en.boardMenu]) await expect(inner.locator('.board-head').getByRole('button',{name,exact:true})).toBeVisible();
   await expect(inner.locator('.board-head #tb-create')).toBeVisible();
-  await expect(inner.locator('.board-head #bell')).toBeVisible();
+  await expect(inner.locator('.board-head #bell')).toHaveCount(0);
+  await expect(page.locator('.bell-btn')).toHaveCount(1);
   // The Views button says the view shown.
   await expect(inner.getByRole('button',{name:en.views,exact:true})).toContainText(en.viewBoard);
   // ⌘K inside the board opens gtmworks's one search box.

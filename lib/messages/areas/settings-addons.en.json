@@ -3,6 +3,8 @@
   "addonVersion": "Version {0}",
   "addonInstall": "Install",
   "addonRemove": "Remove",
+  "addonRemoveAsk": "This removes {0} for everyone in {1}. Its data is kept, and installing it again brings everything back.",
+  "addonRemoveGo": "Remove for everyone",
   "addonUpdate": "Update",
   "addonOnHere": "On for this company",
   "addonOffHere": "Not installed for this company",

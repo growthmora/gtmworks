@@ -1,6 +1,6 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine, stoppableTurn } from './engine/handle.mjs';
+import { agentEngine, cancelScheduledRetry, stoppableTurn } from './engine/handle.mjs';
 import { noteSession, sessionFor } from './conversation-list';
 import { conversationForAct, readableConversation } from './conversation-access';
 
@@ -124,6 +124,8 @@ export async function deleteConversation(db:Database,company:string,id:string,pe
   if(target.state==='found') {
    const answer=await target.engine.sessions.delete(row.hermes_session_id).catch(()=>'unreachable' as const);
    if(answer!=='deleted') return answer;
+   // A retry waiting for a rate limit's reset would send its words to the session that is gone (#4197).
+   cancelScheduledRetry(id);
   } else if(target.state!=='profileMissing') return target.state==='missing'||target.state==='invalid'?'missing':'unreachable';
  }
  const removed=await db.rpc('delete_conversation',{c:company,chat:id,title,session:row.hermes_session_id});

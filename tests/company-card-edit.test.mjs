@@ -97,6 +97,20 @@ test('ticking a to-do changes only that line, even after another person changed 
  } finally { await fake.close(); }
 });
 
+test('to-dos ticked one right after another are all ticked, by one person or two (#4209)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const names=['Draft the copy','Pick the picture','Send it','Post it'];
+  const id=kanban.task({title:'December ads',body:names.map(name=>`- [ ] ${name}`).join('\n'),status:'running',assignee:profileOf(ads)}).id;
+  const [one,two]=[reader(),reader()];
+  // Every tick is on its way before the first is saved, as fast presses are: each is put on the description the others left.
+  const answers=await Promise.all(names.map((text,index)=>change(index%2?two:one,id,{tick:{index,text,done:true}})));
+  assert.deepEqual(answers,names.map(()=>({state:'changed'})));
+  assert.equal(kanban.tasks[0].body,names.map(name=>`- [x] ${name}`).join('\n'));
+ } finally { await fake.close(); }
+});
+
 test('a drop asks the Engine for its own column: leaving Review reopens, Blocked or Scheduled to Ready unblocks, and In progress is never asked', async () => {
  const fake=await engineServing(company);
  try {
