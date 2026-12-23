@@ -167,12 +167,21 @@ jobs:
           printf '%s\n' "sha=$HEAD_SHA" "tag=$tag" "release=$release" "addon=$addon" >> "$GITHUB_OUTPUT"
 
   # The Plan board Add-on's image (#1546, ADR 0045), from its own folder, under its own version: the tag names the version
-  # the Add-on's own package says, and nothing else is built, tested or released.
-  plan-board:
+  # the Add-on's own package says, and nothing else is built, tested or released. Each platform is built on a runner of its
+  # own kind and pushed by digest; plan-board joins the two digests under the version tag only once both are pushed.
+  plan-board-build:
     needs: provenance
     if: ${{ needs.provenance.outputs.addon != '' }}
-    runs-on: ubuntu-latest
-    # arm64 is built under emulation on the standard runner.
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -187,12 +196,9 @@ jobs:
         run: |
           own=$(jq -r .version addons/plan-board/package.json)
           [[ "$own" == "$VERSION" ]] || { echo "::error::plan-board-v$VERSION names a commit whose Plan board Add-on is version $own" >&2; exit 1; }
-      # Docker Hub's images through Google's mirror of it, as ci.yml's builders and emulator read them (#2817, #2822): the
-      # emulator's and the builder's own images from the mirror alone, pinned by digest; every base the build reads
-      # through the mirror, falling back to Docker Hub when the mirror cannot answer.
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
-        with:
-          image: mirror.gcr.io/tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+      # Docker Hub's images through Google's mirror of it, as ci.yml's builders read them (#2817, #2822): the builder's own
+      # image from the mirror alone, pinned by digest; every base the build reads through the mirror, falling back to
+      # Docker Hub when the mirror cannot answer.
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
@@ -204,24 +210,77 @@ jobs:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ github.token }}
-      - name: build and push linux/amd64 and linux/arm64
+      - name: build and push ${{ matrix.platform }} by digest
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: addons/plan-board
           file: addons/plan-board/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.IMAGE }}-plan-board:${{ needs.provenance.outputs.addon }}
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ env.IMAGE }}-plan-board,push-by-digest=true,name-canonical=true,push=true
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          # The commit it is built from, which every gtmworks release that pins it checks is on main.
-          annotations: index:org.opencontainers.image.revision=${{ needs.provenance.outputs.sha }}
-          cache-from: type=gha,scope=release-plan-board
-          cache-to: type=gha,mode=max,scope=release-plan-board
+          cache-from: type=gha,scope=release-plan-board-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=release-plan-board-${{ matrix.arch }}
+      - name: record the pushed digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::linux/$ARCH pushed no digest: $DIGEST" >&2; exit 1; }
+          mkdir -p "$RUNNER_TEMP/digest"
+          printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/digest/$ARCH"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: plan-board-digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digest/${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
+
+  plan-board:
+    needs: [provenance, plan-board-build]
+    if: ${{ needs.provenance.outputs.addon != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: plan-board-digest-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - name: join linux/amd64 and linux/arm64 under the version tag
+        id: index
+        env:
+          VERSION: ${{ needs.provenance.outputs.addon }}
+          SHA: ${{ needs.provenance.outputs.sha }}
+          DIGESTS: ${{ runner.temp }}/digests
+        run: |
+          set -o pipefail
+          fail() { echo "::error::$1" >&2; exit 1; }
+          amd64=$(cat "$DIGESTS/amd64" 2>/dev/null || true)
+          arm64=$(cat "$DIGESTS/arm64" 2>/dev/null || true)
+          for digest in "$amd64" "$arm64"; do
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "a platform of $IMAGE-plan-board:$VERSION pushed no digest"
+          done
+          ref="$IMAGE-plan-board:$VERSION"
+          docker buildx imagetools create \
+            --annotation "index:org.opencontainers.image.revision=$SHA" \
+            -t "$ref" \
+            "$IMAGE-plan-board@$amd64" "$IMAGE-plan-board@$arm64"
+          digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "$ref names no digest: $digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: both platform digests pushed
         env:
           VERSION: ${{ needs.provenance.outputs.addon }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST: ${{ steps.index.outputs.digest }}
         run: |
           set -o pipefail
           docker manifest inspect "$IMAGE-plan-board:$VERSION" | tee manifest.json
@@ -286,35 +345,27 @@ jobs:
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/rerun" > /dev/null || fail "main Release run $run cannot run again"
           echo "main Release run $run runs again: it publishes the newest main commit whose check passed, with this Add-on pinned."
 
-  image:
+  # A main build ships the Plan board Add-on of its own commit (#3410, ADR 0045), as it ships the app: a merged Plan
+  # board change reaches a main-channel install with the app's update, with no version raised or tag pushed.
+  # plan-board-main decides whether addons/plan-board changed since the published main Add-on; plan-board-main-build builds
+  # each platform of it by digest when it did; plan-board-pin joins those digests under main and pins the Add-on.
+  plan-board-main:
     needs: provenance
     if: ${{ needs.provenance.outputs.tag != '' }}
     runs-on: ubuntu-latest
-    # arm64 is built under emulation on the standard runner.
-    timeout-minutes: 120
+    timeout-minutes: 10
     permissions:
       contents: read
-      packages: write
+      packages: read
     outputs:
-      digest: ${{ steps.build.outputs.digest }}
-      sandbox-digest: ${{ steps.sandbox.outputs.digest }}
-      plan-board-image: ${{ steps.plan-board.outputs.image }}
+      tree: ${{ steps.plan-board-main.outputs.tree }}
+      mark: ${{ steps.plan-board-main.outputs.mark }}
+      build: ${{ steps.plan-board-main.outputs.build }}
+      digest: ${{ steps.plan-board-main.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.provenance.outputs.sha }}
-      # Docker Hub's images through Google's mirror of it, as ci.yml's builders and emulator read them (#2817, #2822): the
-      # emulator's and the builder's own images from the mirror alone, pinned by digest; every base the build reads
-      # through the mirror, falling back to Docker Hub when the mirror cannot answer.
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
-        with:
-          image: mirror.gcr.io/tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-        with:
-          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-          buildkitd-config-inline: |
-            [registry."docker.io"]
-              mirrors = ["mirror.gcr.io"]
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
@@ -354,27 +405,120 @@ jobs:
             echo "addons/plan-board is the tree $tree, and the published main Add-on was built from ${built:-none}: it is built from $SHA."
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: build and push the main Plan board Add-on for linux/amd64 and linux/arm64
+
+  plan-board-main-build:
+    needs: [provenance, plan-board-main]
+    if: ${{ needs.provenance.outputs.tag == 'main' && needs.plan-board-main.outputs.build == 'true' }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.provenance.outputs.sha }}
+      # Docker Hub's images through Google's mirror of it, as ci.yml's builders read them (#2817, #2822): the builder's own
+      # image from the mirror alone, pinned by digest; every base the build reads through the mirror, falling back to
+      # Docker Hub when the mirror cannot answer.
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - name: build and push the main Plan board Add-on for ${{ matrix.platform }} by digest
         id: plan-board-build
-        if: ${{ steps.plan-board-main.outputs.build == 'true' }}
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: addons/plan-board
           file: addons/plan-board/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.IMAGE }}-plan-board:main
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ env.IMAGE }}-plan-board,push-by-digest=true,name-canonical=true,push=true
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          # The commit it is built from, as a versioned Add-on records it, and its folder's tree, which the next main run
-          # compares with its own to build only a changed Add-on.
-          annotations: |
-            index:org.opencontainers.image.revision=${{ needs.provenance.outputs.sha }}
-            index:io.gtmworks.plan-board.tree=${{ steps.plan-board-main.outputs.tree }}
           # Which build it is, which the install prints after its version (scripts/install.sh addon_up): main and the
           # commit's short SHA.
-          build-args: PLAN_BOARD_BUILD=${{ steps.plan-board-main.outputs.mark }}
-          cache-from: type=gha,scope=release-plan-board
-          cache-to: type=gha,mode=max,scope=release-plan-board
+          build-args: PLAN_BOARD_BUILD=${{ needs.plan-board-main.outputs.mark }}
+          cache-from: type=gha,scope=release-plan-board-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=release-plan-board-${{ matrix.arch }}
+      - name: record the pushed digest
+        env:
+          DIGEST: ${{ steps.plan-board-build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::linux/$ARCH pushed no digest: $DIGEST" >&2; exit 1; }
+          mkdir -p "$RUNNER_TEMP/digest"
+          printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/digest/$ARCH"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: plan-board-main-digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digest/${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
+
+  plan-board-pin:
+    needs: [provenance, plan-board-main, plan-board-main-build]
+    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.plan-board-main.result == 'success' && needs.provenance.outputs.tag != '' && (needs.plan-board-main.outputs.build != 'true' || needs.plan-board-main-build.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.plan-board.outputs.image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.provenance.outputs.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ needs.plan-board-main.outputs.build == 'true' }}
+        with:
+          pattern: plan-board-main-digest-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - name: join the main Plan board Add-on digests under main
+        id: plan-board-main-index
+        if: ${{ needs.plan-board-main.outputs.build == 'true' }}
+        env:
+          SHA: ${{ needs.provenance.outputs.sha }}
+          TREE: ${{ needs.plan-board-main.outputs.tree }}
+          DIGESTS: ${{ runner.temp }}/digests
+        run: |
+          set -o pipefail
+          fail() { echo "::error::$1" >&2; exit 1; }
+          amd64=$(cat "$DIGESTS/amd64" 2>/dev/null || true)
+          arm64=$(cat "$DIGESTS/arm64" 2>/dev/null || true)
+          for digest in "$amd64" "$arm64"; do
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "a platform of $IMAGE-plan-board:main pushed no digest"
+          done
+          ref="$IMAGE-plan-board:main"
+          docker buildx imagetools create \
+            --annotation "index:org.opencontainers.image.revision=$SHA" \
+            --annotation "index:io.gtmworks.plan-board.tree=$TREE" \
+            -t "$ref" \
+            "$IMAGE-plan-board@$amd64" "$IMAGE-plan-board@$arm64"
+          digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "$ref names no digest: $digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       # The Plan board Add-on this release pins, before anything of the app is built: a main build's own (above); a tagged
       # release's is the version gtmworks's catalogue offers (lib/addons.mjs, #1546), whose image must be published. Either
       # must hold both platforms, from a commit on main. A tag is read once and the digest it names is what the release
@@ -385,7 +529,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.provenance.outputs.tag }}
           SHA: ${{ needs.provenance.outputs.sha }}
-          MAIN_DIGEST: ${{ steps.plan-board-build.outputs.digest || steps.plan-board-main.outputs.digest }}
+          MAIN_DIGEST: ${{ steps.plan-board-main-index.outputs.digest || needs.plan-board-main.outputs.digest }}
         # A step with no shell runs as bash -e alone: a failed command inside a pipe must stop it too.
         run: |
           set -o pipefail
@@ -421,50 +565,231 @@ jobs:
           fi
           echo "Plan board Add-on: $ref@$digest, built from $revision"
           echo "image=$ref@$digest" >> "$GITHUB_OUTPUT"
-      # The work sandbox image every Company's sandbox runs (#392, ADR 0059), built from its one build file and pushed
-      # before the app image from the same commit, which records its digest: the install gets it the way it gets the app
-      # image, pinned by digest.
-      - name: build and push the work sandbox image for linux/amd64 and linux/arm64
+
+  # The work sandbox image every Company's sandbox runs (#392, ADR 0059), built from its one build file and pushed
+  # before the app image from the same commit, which records its digest: the install gets it the way it gets the app
+  # image, pinned by digest. Each platform is built on a runner of its own kind and pushed by digest; sandbox-index joins
+  # the two digests under the release tag only once both are pushed.
+  sandbox-build:
+    needs: provenance
+    if: ${{ needs.provenance.outputs.tag != '' }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.provenance.outputs.sha }}
+      # Docker Hub's images through Google's mirror of it, as ci.yml's builders read them (#2817, #2822): the builder's own
+      # image from the mirror alone, pinned by digest; every base the build reads through the mirror, falling back to
+      # Docker Hub when the mirror cannot answer.
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - name: build and push the work sandbox image for ${{ matrix.platform }} by digest
         id: sandbox
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: sandbox
           file: sandbox/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.IMAGE }}-sandbox:${{ needs.provenance.outputs.tag }}
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ env.IMAGE }}-sandbox,push-by-digest=true,name-canonical=true,push=true
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha,scope=release-sandbox
-          cache-to: type=gha,mode=max,scope=release-sandbox
-      - name: build and push linux/amd64 and linux/arm64
+          cache-from: type=gha,scope=release-sandbox-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=release-sandbox-${{ matrix.arch }}
+      - name: record the pushed digest
+        env:
+          DIGEST: ${{ steps.sandbox.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::linux/$ARCH pushed no digest: $DIGEST" >&2; exit 1; }
+          mkdir -p "$RUNNER_TEMP/digest"
+          printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/digest/$ARCH"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sandbox-digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digest/${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
+
+  sandbox-index:
+    needs: [provenance, sandbox-build]
+    if: ${{ needs.provenance.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: sandbox-digest-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - name: join linux/amd64 and linux/arm64 under the release tag
+        id: index
+        env:
+          TAG: ${{ needs.provenance.outputs.tag }}
+          DIGESTS: ${{ runner.temp }}/digests
+        run: |
+          set -o pipefail
+          fail() { echo "::error::$1" >&2; exit 1; }
+          amd64=$(cat "$DIGESTS/amd64" 2>/dev/null || true)
+          arm64=$(cat "$DIGESTS/arm64" 2>/dev/null || true)
+          for digest in "$amd64" "$arm64"; do
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "a platform of $IMAGE-sandbox:$TAG pushed no digest"
+          done
+          ref="$IMAGE-sandbox:$TAG"
+          docker buildx imagetools create -t "$ref" "$IMAGE-sandbox@$amd64" "$IMAGE-sandbox@$arm64"
+          digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "$ref names no digest: $digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  app-build:
+    needs: [provenance, sandbox-index, plan-board-pin]
+    if: ${{ needs.provenance.outputs.tag != '' }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.provenance.outputs.sha }}
+      # Docker Hub's images through Google's mirror of it, as ci.yml's builders read them (#2817, #2822): the builder's own
+      # image from the mirror alone, pinned by digest; every base the build reads through the mirror, falling back to
+      # Docker Hub when the mirror cannot answer.
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - name: build and push ${{ matrix.platform }} by digest
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.IMAGE }}:${{ needs.provenance.outputs.tag }}
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          # The commit the image is built from, which the next main release reads back (#448), and the Plan board Add-on
-          # it pins, which Update ready compares with the install's own, so a build that changes only the Add-on is still
-          # an update (lib/updates.mjs, #3410).
-          annotations: |
-            index:org.opencontainers.image.revision=${{ needs.provenance.outputs.sha }}
-            index:io.gtmworks.plan-board.image=${{ steps.plan-board.outputs.image }}
           # The image knows its own version (X.Y.Z or main) and so its channel, for Update ready (#442).
           # It also names the work sandbox image built just before it from the same commit, by tag and digest, and the Plan
           # board Add-on's image checked above, so a main build's install files pin those (release-assets.mjs, Dockerfile).
           build-args: |
             GTMWORKS_VERSION=${{ needs.provenance.outputs.tag }}
-            GTMWORKS_SANDBOX_IMAGE=${{ env.IMAGE }}-sandbox:${{ needs.provenance.outputs.tag }}@${{ steps.sandbox.outputs.digest }}
-            GTMWORKS_PLAN_BOARD_IMAGE=${{ steps.plan-board.outputs.image }}
-          cache-from: type=gha,scope=release
-          cache-to: type=gha,mode=max,scope=release
+            GTMWORKS_SANDBOX_IMAGE=${{ env.IMAGE }}-sandbox:${{ needs.provenance.outputs.tag }}@${{ needs.sandbox-index.outputs.digest }}
+            GTMWORKS_PLAN_BOARD_IMAGE=${{ needs.plan-board-pin.outputs.image }}
+          cache-from: type=gha,scope=release-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.arch }}
+      - name: record the pushed digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::linux/$ARCH pushed no digest: $DIGEST" >&2; exit 1; }
+          mkdir -p "$RUNNER_TEMP/digest"
+          printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/digest/$ARCH"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: app-digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digest/${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
+
+  image:
+    needs: [provenance, sandbox-index, plan-board-pin, app-build]
+    if: ${{ needs.provenance.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
+      sandbox-digest: ${{ needs.sandbox-index.outputs.digest }}
+      plan-board-image: ${{ needs.plan-board-pin.outputs.image }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: app-digest-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - name: join linux/amd64 and linux/arm64 under the release tag
+        id: index
+        env:
+          TAG: ${{ needs.provenance.outputs.tag }}
+          SHA: ${{ needs.provenance.outputs.sha }}
+          PLAN_BOARD_IMAGE: ${{ needs.plan-board-pin.outputs.image }}
+          DIGESTS: ${{ runner.temp }}/digests
+        run: |
+          set -o pipefail
+          fail() { echo "::error::$1" >&2; exit 1; }
+          amd64=$(cat "$DIGESTS/amd64" 2>/dev/null || true)
+          arm64=$(cat "$DIGESTS/arm64" 2>/dev/null || true)
+          for digest in "$amd64" "$arm64"; do
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "a platform of $IMAGE:$TAG pushed no digest"
+          done
+          ref="$IMAGE:$TAG"
+          docker buildx imagetools create \
+            --annotation "index:org.opencontainers.image.revision=$SHA" \
+            --annotation "index:io.gtmworks.plan-board.image=$PLAN_BOARD_IMAGE" \
+            -t "$ref" \
+            "$IMAGE@$amd64" "$IMAGE@$arm64"
+          digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "$ref names no digest: $digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: both platform digests pushed
         env:
           TAG: ${{ needs.provenance.outputs.tag }}
-          DIGEST: ${{ steps.build.outputs.digest }}
-          SANDBOX_DIGEST: ${{ steps.sandbox.outputs.digest }}
+          DIGEST: ${{ steps.index.outputs.digest }}
+          SANDBOX_DIGEST: ${{ needs.sandbox-index.outputs.digest }}
         run: |
           docker manifest inspect "$IMAGE:$TAG" | tee manifest.json
           for arch in amd64 arm64; do

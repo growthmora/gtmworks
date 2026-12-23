@@ -23,7 +23,10 @@ test('the chat reads its model, fast mode, reasoning and context count, and chan
  // A turn gives the session tokens and context to count.
  await sendTurn({ conversation, text: 'CALL skills_list {}\nREPLY hi' });
  await ended(conversation);
- const read = await readOptions(connection, { conversation, session: opened.session });
+ const asked = () => fake.settings.managementRequests.filter(one => String(one.path).startsWith('/api/model/options')).length; const before = asked();
+ const gauge = await readOptions(connection, { conversation, session: opened.session });
+ assert.deepEqual([gauge.state, gauge.models, asked() - before], ['found', [], 0], 'the gauge of a listed chat asks no model list');
+ const read = await readOptions(connection, { conversation, session: opened.session, models: true });
  assert.equal(read.state, 'found');
  assert.deepEqual(read.options, { model: 'fake-model', provider: 'custom', fast: false, showReasoning: false, reasoningEffort: '' });
  assert.deepEqual(read.usage, { input: 1200, output: 12, model: 'fake-model', context: { used: 1200, max: 200000, percent: 1 } });

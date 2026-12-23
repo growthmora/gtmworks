@@ -1,0 +1,5 @@
+{
+ "issue": 4226,
+ "date": "2026-12-23",
+ "en": { "title": "Leaving the Plan board keeps your changes", "body": "What you changed just before opening another page is still saved, a file you are uploading included." }
+}

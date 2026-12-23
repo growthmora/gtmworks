@@ -1,0 +1,5 @@
+{
+ "issue": 4195,
+ "date": "2026-12-23",
+ "en": { "title": "A reopened Plan board does not run old rules", "body": "A rule on a schedule waits for its next time after its board is reopened, instead of running at once for one it missed." }
+}

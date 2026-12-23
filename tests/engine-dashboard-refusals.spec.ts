@@ -137,7 +137,7 @@ test('an Owner connects a messaging platform, adds an MCP server, installs a plu
  expect((await read('/api/dashboard/plugins')).map((plugin:{name:string})=>plugin.name)).toContain('hermes-plugin-calendar');
  await wrote('/api/webhooks/enable','POST',{});
  await wrote('/api/webhooks','POST',{name:'new-lead',prompt:'A new lead came in',deliver:'log'});
- expect((await read('/api/webhooks')).webhooks.map((hook:{name:string})=>hook.name)).toContain('new-lead');
+ expect((await read('/api/webhooks')).subscriptions.map((hook:{name:string})=>hook.name)).toContain('new-lead');
  await wrote('/api/skills','POST',{name:'follow-up',content:'---\nname: follow-up\ndescription: Follow up\n---\nFirst words.'});
  await wrote('/api/skills/content','PUT',{name:'follow-up',content:'---\nname: follow-up\ndescription: Follow up\n---\nEdited words.'});
  expect((await read('/api/skills/content?name=follow-up')).content).toContain('Edited words.');

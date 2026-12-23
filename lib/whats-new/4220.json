@@ -1,0 +1,8 @@
+{
+ "issue": 4220,
+ "date": "2026-12-23",
+ "en": {
+  "title": "An agent's settings say exactly what was saved",
+  "body": "When only some of your changes to an agent could be saved, the page said none were. It now shows which were kept and which to save again, and Cancel waits for a save that is on its way."
+ }
+}

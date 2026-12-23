@@ -5,6 +5,7 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { dropKept } from './drop-kept';
+import { holdManaged } from './hold-managed';
 import { serverLogOf } from './lane.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
@@ -81,6 +82,32 @@ test('Models opened a second time after a reload shows what it read before, then
  const models_=(await lines()).filter(entry=>entry.part==='models');
  expect(models_.find(entry=>entry.source==='kept')!.ms,'a kept read answers at once').toBeLessThan(1000);
  expect(Math.max(...models_.filter(entry=>entry.source==='engine').map(entry=>entry.ms)),'the Engine read waited for the Engine').toBeGreaterThanOrEqual(3000);
+});
+
+// An Owner's message marks its session for the plugin's tools, and the chat's socket readies the session it resumes: both write
+// to the Engine, and neither changes anything Settings shows. Each dropped every part kept, so Settings opened after any
+// message had nothing to show until the Engine answered.
+test('Models opened after the Owner sent a message still shows what it read before, with every Engine call held',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ const choices=page.locator('#md-fallback [role="radiogroup"] [role="radio"]');
+ await expect(choices.nth(1)).toBeAttached({timeout:30000});
+ await expect(page.locator('.sov').getByText(en('settingsPartReading'),{exact:true})).toHaveCount(0);
+ await page.goto('/c/rs-learning/chat');
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ const from=fake.settings.managed.length;
+ await page.getByRole('textbox',{name:'Message'}).fill('Hello\nREPLY Hello back.');
+ await page.getByRole('textbox',{name:'Message'}).press('Enter');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Hello back\./,{timeout:30000});
+ expect(fake.settings.managed.slice(from).filter(call=>call.method==='POST').map(call=>String(call.path).split('?')[0]),'the message was marked as the Owner\'s').toContain('/api/plugins/gtmworks/owner-sessions');
+ const engine=holdManaged(fake);
+ try {
+  await page.goto('/c/rs-learning/settings?section=models');
+  await expect(page.locator('#sov-h')).toBeVisible();
+  await expect.poll(()=>engine.held()).toBeGreaterThan(0);
+  await expect(choices.nth(1),'what was read before the message').toBeAttached();
+ } finally { engine.release(); }
 });
 
 test('a save written to the Engine drops what the web process kept, so the next open waits for the Engine again',async({page})=>{

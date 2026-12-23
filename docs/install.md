@@ -281,6 +281,15 @@ install machine itself; a container on the install network is never believed. Ev
 a visitor this way, so do not run untrusted programs on it. With no such header,
 every visitor behind the proxy shares one sign-in allowance.
 
+An outside system can start an Agent's Run by sending a signed event to the address on
+that Agent's page, `https://<your address>/api/agent-events/<Agent>/<webhook>`. A proxy
+that already passes every path to `127.0.0.1:3000` needs no change. Three things to know
+if yours does more than that: it must pass the request's body and its signature headers
+as they came; it must not write an `X-Request-ID` of its own over a sender's, because
+that is how a repeated event is recognised; and a sign-in wall in front of the whole
+address must leave this path open, since a sender has no session. An event may hold 1 MB,
+and a sender may send 60 a minute.
+
 Run the same command again to resume an interrupted install or start it again.
 It preserves secrets and data, and applies only unrecorded migrations, in filename
 order, atomically under a database lock. Verification companions and demo seed data

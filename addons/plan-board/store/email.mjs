@@ -12,7 +12,7 @@ import { emailEventKinds, emailsKind, noteColumns, noteFrom, noteOf, stillReads 
 // The Plan board's email (#1396, spec #1365 stories 90 and 98, #1701).
 //
 // Email out. Each person chooses how often they are sent their notifications by email: never, periodically (all that
-// came since in one email, the first of them waiting at most `period`, about an hour) or instantly (each within moments);
+// came since in one email, the first of them waiting at most `period`, about an hour, and none past the due date it reminds of) or instantly (each within moments);
 // and of which events (store/notifications.mjs emailEventKinds, as the REA reading records them, and mentions). A person with
 // no choice yet is sent them periodically, of every event. A notification is marked to be sent when it is made
 // (store/notifications.mjs), while the install sends email; it is sent while it is still unread, its person still reads
@@ -119,6 +119,16 @@ export async function addressOn(db,by,board,change,startsAt) {
  [board,by.person,Boolean(change.renew),newToken(),change.list!==undefined,typeof change.list==='string'?change.list.toLowerCase():null,change.position??null]);
  return {token:row.token,list:row.list,position:row.position};
 }
+
+/**
+ * Whether a reminder still says what is so (#4252): an email may go an hour after it came, and its card or item was done,
+ * its due date moved, or the card put away meanwhile. Any other notification is of what someone did, and stays so.
+ */
+const stillToDo=`(n.kind not in ('dueSoon','itemDueSoon') or exists(select 1 from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
+ where c.id=n.card_id and not c.complete and c.archived_at is null and l.archived_at is null and b.closed_at is null and case when n.kind='dueSoon'
+  then date_trunc('milliseconds',c.due_at)=(n.about->>'due')::timestamptz
+  else exists(select 1 from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id
+   where k.card_id=c.id and not i.checked and date_trunc('milliseconds',i.due_at)=(n.about->>'due')::timestamptz) end))`;
 
 /** @param {StoreFrame} frame */
 export const emailStore=({inCompany,pool,mailing,mail})=>({
@@ -295,9 +305,10 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
   /**
    * The emails due now (../mail-out.mjs), for each Company the Plan board is on for (#1798): each person's notifications
    * still to be sent, unread, of a board they still read and of an event they are still emailed, that are due — instantly,
-   * or periodically once the first of them is `period` old — with the person's address and the Company's
+   * or periodically once the first of them is `period` old, or at once with a reminder of a due
+   * date nearer than that (#4192) — with the person's address and the Company's
    * address. A notification read, of a board no longer theirs to read, of a person with no address, of an event they are
-   * no longer emailed, or a day old is not sent, and is no longer to be.
+   * no longer emailed, or a day old is not sent, and is no longer to be; nor is a reminder whose card or item is done, moved to another date or put away since.
    * @param {{period:number}} options milliseconds
    * @returns {Promise<Array<{company:string,slug:string,person:string,email:string,notes:Note[]}>>}
    */
@@ -310,13 +321,16 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
     try {
      due.push(...await inCompany({company},async db=>{
       await db.query(`update plan_board.notifications n set mail_pending=false where n.company_id=$1 and n.mail_pending
-       and (n.read_at is not null or n.made_at<now()-interval '1 day' or not ${stillReads} or not ${emailsKind}
+       and (n.read_at is not null or n.made_at<now()-interval '1 day' or not ${stillReads} or not ${emailsKind} or not ${stillToDo}
         or not exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and p.email is not null))`,[company]);
       const rows=await db.query(`select ${noteColumns},p.email from ${noteFrom}
        join plan_board.people p on p.company_id=n.company_id and p.person_id=n.person_id
        left join plan_board.email_settings s on s.company_id=n.company_id and s.person_id=n.person_id
        where n.company_id=$1 and n.mail_pending and (coalesce(s.frequency,'periodically')='instantly'
-        or (select min(m.made_at) from plan_board.notifications m where m.company_id=n.company_id and m.person_id=n.person_id and m.mail_pending)<=now()-$2*interval '1 millisecond')
+        or (select min(m.made_at) from plan_board.notifications m where m.company_id=n.company_id and m.person_id=n.person_id and m.mail_pending)<=now()-$2*interval '1 millisecond'
+        -- A reminder of a due date that would be gone by the time its period is up (#4192).
+        or exists(select 1 from plan_board.notifications m where m.company_id=n.company_id and m.person_id=n.person_id and m.mail_pending
+         and m.kind in ('dueSoon','itemDueSoon') and (m.about->>'due')::timestamptz<=now()+$2*interval '1 millisecond'))
        order by n.person_id,n.id`,[company,period]);
       if(!rows.length) return [];
       const [address]=await db.query('select slug from plan_board.company_address');
@@ -341,7 +355,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
    * @returns {Promise<number[]>}
    */
   stillDue:(company,person,ids)=>inCompany({company},async db=>(await db.query(`select n.id from plan_board.notifications n where n.company_id=$1
-   and n.person_id=$2 and n.id=any($3::bigint[]) and n.mail_pending and n.read_at is null and public.plan_board_on(n.company_id,null) and ${stillReads} and ${emailsKind}`,[company,person,ids])).map(row=>Number(row.id)),{fenced:false}),
+   and n.person_id=$2 and n.id=any($3::bigint[]) and n.mail_pending and n.read_at is null and public.plan_board_on(n.company_id,null) and ${stillReads} and ${emailsKind} and ${stillToDo}`,[company,person,ids])).map(row=>Number(row.id)),{fenced:false}),
   /** Notifications sent by email, or refused for good by the sending service: no longer to be sent. @param {string} company @param {number[]} ids */
   mailed:(company,ids)=>inCompany({company},async db=>{ await db.query('update plan_board.notifications set mail_pending=false where company_id=$1 and id=any($2::bigint[])',[company,ids]); },{fenced:false}),
   /**

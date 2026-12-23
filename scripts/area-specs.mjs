@@ -14,19 +14,21 @@
 // an area's last file while its specs stay runs them (#3557). An Add-on's folder `addons/<name>/` is an area of its own,
 // a shared component maps to the screen area whose specs drive it, and a shared-shell file selects the cross-screen set
 // (`shell` in AREA_SPECS), from this map (#3941). The text contrast spec runs beside the specs of every area whose screen it
-// measures (`CONTRAST_SPEC`, #3958). Every tracked source file under app/, components/, addons/<name>/ and
+// measures (`CONTRAST_SPEC`, #3958), and the layout walk beside those of every change that can alter what a screen draws
+// (`DRAWS`, #4272). Every tracked source file under app/, components/, addons/<name>/ and
 // lib/ maps to an area or is listed in NO_BROWSER_SPECS here, which tests/area-specs.test.mjs checks (#3941).
 //
 //   node scripts/area-specs.mjs plan [<repeated>]
 //                                        reads git diff --name-only -z on stdin, and the `specs` stage's list (NUL-separated,
 //                                        from scripts/pr-specs.sh) from the file <repeated>; without one, nothing is left
 //                                        out for it. Writes `area-specs-run=true|false`,
+//                                        `area-specs-shards=[1,…]` (one for each runner of the job's matrix),
 //                                        `area-specs=<spec files>` (space separated) and `area-specs-left=<spec files>` to
 //                                        GITHUB_OUTPUT (stdout without it), and says which specs it left to the full suite.
 //                                        A run that never plans (the queue, main, an edit) has no output: `false` to `check`.
 import { appendFileSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { browserSpecs, plannedSeconds, shardFiles, shardTimes } from './browser-shards.mjs';
+import { browserSpecs, plannedSeconds, shardTimes } from './browser-shards.mjs';
 import { smokeSpecs } from './smoke.mjs';
 
 /** The browser specs tests/smoke.json names, read beside the map so the shared shell runs the smoke set too (#3941). */
@@ -36,6 +38,15 @@ const SMOKE_SPECS = smokeSpecs(readFileSync(new URL('../tests/smoke.json', impor
 /** The text contrast spec measures Settings (with its Routines), Chat, Agents, Numbers, the board and the shared shell's own
  * screens (Home, Approvals), so a change to one of them runs it beside the area's own specs (#3958). */
 const CONTRAST_SPEC = 'contrast.spec.ts';
+
+/** The layout walk opens every place of the shell, Settings, an Agent's tabs and the Plan board, so a change to any file that
+ * draws runs it, whatever its area (#4272): a component, a stylesheet, the interface's words, and an Add-on's page modules,
+ * words and `public/` files. */
+const WALK_SPEC = 'layout-walk.spec.ts';
+const DRAWS = /^(?:(?:app|components|lib)\/.*\.(?:tsx|css)|lib\/messages\/.*\.json|addons\/[^/]+\/(?:(?:public|messages)\/.*|(?:[\w-]+-)?pages\.mjs))$/;
+
+/** The specs that open every screen, chosen before any other when a change is past the budget (#4272). */
+const FIRST_SPECS = [WALK_SPEC, 'role-check.spec.ts'];
 
 /** The specs of an area whose spec files are not named after it, as globs over tests/ (`*` is any run of characters).
  * An area not listed here has `<area>*.spec.ts`. */
@@ -60,6 +71,7 @@ export const AREA_SPECS = {
   library: ['library*.spec.ts', 'agent-library*.spec.ts'],
   settings: ['settings*.spec.ts', CONTRAST_SPEC],
   chat: ['chat*.spec.ts', CONTRAST_SPEC],
+  'agent-events': ['agent-webhooks*.spec.ts'],
   agents: ['agents*.spec.ts', 'agent-copy*.spec.ts', CONTRAST_SPEC],
   // Copying an Agent between Companies (#3998): its screen and the two routes its browser spec drives.
   'agent-copy': ['agent-copy*.spec.ts'],
@@ -242,6 +254,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine.mjs',
   'lib/engine/ad-spend.mjs',
   'lib/engine/agents.mjs',
+  'lib/engine/app-read.mjs',
   'lib/engine/apps.mjs',
   'lib/engine/board.mjs',
   'lib/engine/bot-chat.mjs',
@@ -253,6 +266,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/__init__.py',
   'lib/engine/gtmworks-plugin/acts.py',
   'lib/engine/gtmworks-plugin/ad_spend.py',
+  'lib/engine/gtmworks-plugin/app_read.py',
   'lib/engine/gtmworks-plugin/apps.py',
   'lib/engine/gtmworks-plugin/auto_load.py',
   'lib/engine/gtmworks-plugin/board.py',
@@ -273,6 +287,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/removals.py',
   'lib/engine/gtmworks-plugin/reserved.py',
   'lib/engine/gtmworks-plugin/routines.py',
+  'lib/engine/gtmworks-plugin/sales.py',
   'lib/engine/gtmworks-plugin/saves.py',
   'lib/engine/gtmworks-plugin/servers.py',
   'lib/engine/gtmworks-plugin/session_reads.py',
@@ -282,6 +297,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/team_watch.py',
   'lib/engine/gtmworks-plugin/teamchat.py',
   'lib/engine/gtmworks-plugin/usage_outcomes.py',
+  'lib/engine/gtmworks-plugin/webhooks.py',
   'lib/engine/gtmworks-plugin/zips.py',
   'lib/engine/handle.mjs',
   'lib/engine/handle/seen-agents.mjs',
@@ -307,6 +323,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/read-scope.mjs',
   'lib/engine/routines.mjs',
   'lib/engine/runs.mjs',
+  'lib/engine/sales.mjs',
   'lib/engine/screen.mjs',
   'lib/engine/secret-scan.mjs',
   'lib/engine/sessions.mjs',
@@ -496,12 +513,16 @@ export const NO_BROWSER_SPECS = [
   'lib/zip-stored.mjs',
 ];
 
-/** The minutes of tests the stage plans for (#3536): `area-specs` in ci.yml stops at 45, its setup (the images, four lanes,
- * the build) takes about 8, and a file's measured time varies by half between runs (scripts/ci-repeat.mjs), so 20 planned
- * minutes on four lanes stay inside it at half again plus the setup. Specs past it are left to `Full suite after merge`. */
+/** The minutes of tests the stage plans for (#3536), on one runner's four lanes. Specs past it are left to `Full suite after
+ * merge`. */
 export const BUDGET_SECONDS = 20 * 60;
-/** The browser test lanes the job runs (its GTMWORKS_TEST_LANES). */
+/** The browser test lanes a runner of the job has (its GTMWORKS_TEST_LANES). */
 export const LANES = 4;
+/** The minutes of tests one runner of the stage is given (#4182). On one runner alone the stage took 23.6 minutes at the
+ * median of 80 green pull request runs of 2026-12-21 and 22, and was the last to end on most of them: about 4 minutes of
+ * setup (the images, four lanes, the build), then all of its specs. So the specs are split over as many runners as give
+ * each about as long to test as it took to set up, four at most (the budget above): fewer specs take fewer runners. */
+export const RUNNER_SECONDS = 5 * 60;
 
 /** Every area of the app, from its folders: the ones the map names and every folder under `app/c/[slug]/` and `app/api/`
  * that is not a route group, a slot or a dynamic segment. */
@@ -565,10 +586,11 @@ export function specsOf(area, specs) {
 
 /**
  * The spec files a change runs, `{ run, left }`, both as `tests/<name>` in file order. `run` is every spec of the areas the
- * change touches (the app's folders and the ones its paths name, a deleted folder's included) but the `repeated` ones,
- * which the `specs` stage runs ten times; when they plan past `budget` seconds on `lanes` lanes, `run` is the
- * first shard of the fewest shards whose first one fits (scripts/browser-shards.mjs's split by measured time) and `left`
- * the specs the full suite runs after the merge.
+ * change touches (the app's folders and the ones its paths name, a deleted folder's included), and the layout walk when it
+ * can alter what a screen draws, but the `repeated` ones, which the `specs` stage runs ten times. When they plan past
+ * `budget` seconds on `lanes` lanes, `run` takes FIRST_SPECS, then the shortest first, each one that still fits, so a long
+ * file never keeps the others out (#4272); `left` holds the ones that do not fit, which the full suite runs after the
+ * merge. One spec always runs, however long. `runners` is how many runners share `run`, one for each RUNNER_SECONDS of it.
  */
 export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = browserSpecs(), times = shardTimes(), budget = BUDGET_SECONDS, lanes = LANES } = {}) {
   const skip = new Set(repeated);
@@ -576,14 +598,28 @@ export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = 
   const named = [...new Set([...areas, ...paths.map(appSegment).filter(Boolean)])];
   const chosen = new Set();
   for (const area of new Set(paths.flatMap(path => areasOf(path, named)))) {
-    for (const spec of specsOf(area, specs)) if (!skip.has(`tests/${spec}`)) chosen.add(spec);
+    for (const spec of specsOf(area, specs)) chosen.add(spec);
   }
-  const all = [...chosen].sort();
+  if (paths.some(path => DRAWS.test(path)) && specs.includes(WALK_SPEC)) chosen.add(WALK_SPEC);
+  const all = [...chosen].filter(spec => !skip.has(`tests/${spec}`)).sort();
   const planned = files => plannedSeconds(files, times, lanes);
   let run = all;
-  for (let count = 2; planned(run) > budget && count <= all.length; count += 1) run = shardFiles(all, times, count, lanes)[0];
+  if (planned(all) > budget) {
+    const rank = spec => (FIRST_SPECS.indexOf(spec) + 1) || FIRST_SPECS.length + 1;
+    const seconds = new Map(all.map(spec => [spec, planned([spec])]));
+    const order = [...all].sort((a, b) => rank(a) - rank(b) || seconds.get(a) - seconds.get(b) || a.localeCompare(b));
+    run = [];
+    // Again until nothing more fits: a file added can move the others to other lanes and make room for one passed over.
+    for (let before = -1; before < run.length;) {
+      before = run.length;
+      for (const spec of order) if (!run.includes(spec) && planned([...run, spec]) <= budget) run.push(spec);
+    }
+    if (!run.length) run = order.slice(0, 1);
+    run.sort();
+  }
   const kept = new Set(run);
-  return { run: run.map(spec => `tests/${spec}`), left: all.filter(spec => !kept.has(spec)).map(spec => `tests/${spec}`) };
+  const runners = Math.min(Math.ceil(planned(run) / RUNNER_SECONDS), run.length);
+  return { runners, run: run.map(spec => `tests/${spec}`), left: all.filter(spec => !kept.has(spec)).map(spec => `tests/${spec}`) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -594,10 +630,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const list = text => text.replace(/\0$/, '').split('\0').filter(Boolean);
   const paths = list(readFileSync(0, 'utf8'));
   const repeated = process.argv[3] ? list(readFileSync(process.argv[3], 'utf8')) : [];
-  const { run, left } = selectSpecs(paths, { repeated });
-  console.log(run.length ? `The areas this change touches run ${run.length} browser spec file(s) once: ${run.join(' ')}` : 'This change touches no app area with browser specs.');
+  const { run, left, runners } = selectSpecs(paths, { repeated });
+  console.log(run.length ? `The areas this change touches run ${run.length} browser spec file(s) once, on ${runners} runner(s): ${run.join(' ')}` : 'This change touches no app area with browser specs.');
   if (left.length) console.log(`Past the stage's ${BUDGET_SECONDS / 60} minutes, left to Full suite after merge: ${left.join(' ')}`);
-  const lines = `area-specs-run=${run.length > 0}\narea-specs=${run.join(' ')}\narea-specs-left=${left.join(' ')}\n`;
+  const lines = `area-specs-run=${run.length > 0}\narea-specs-shards=${JSON.stringify(Array.from({ length: runners }, (_, n) => n + 1))}\narea-specs=${run.join(' ')}\narea-specs-left=${left.join(' ')}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines);
   else process.stdout.write(lines);
 }

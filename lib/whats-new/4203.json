@@ -1,0 +1,8 @@
+{
+ "issue": 4203,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Another system can start an Agent",
+  "body": "A webhook on an Agent's page now has a public address. A signed event from GitHub, a form or a CRM starts one Run of that Agent, and the Activity log says so."
+ }
+}

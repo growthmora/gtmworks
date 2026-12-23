@@ -30,21 +30,21 @@ test('the Numbers page lists what waits on its reader from their own list',async
 
  // A page that arrives whole shows no placeholder (#172): opened, reached from the sidebar, or for another period.
  const tiles=page.locator('.kpis .kpi');
- await expect(tiles).toHaveCount(4);
+ await expect(tiles).toHaveCount(6);
  await page.locator('.shell-rail [data-place="work"]').click();
  // On a computer the Plan board's page draws the Work page's head row, its tabs first, inside its frame (#3704).
  await page.frameLocator('iframe[name="gw-plan"]').getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban'}).click();
  await expect(page.locator('.board')).toBeVisible();
  await page.locator(`.shell-rail a[href="${numbersPath}"]`).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
- await expect(tiles).toHaveCount(4);
+ await expect(tiles).toHaveCount(6);
  const last30=page.getByRole('link',{name:t('numbersLast30')});
  await last30.click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers\?period=30$/);
  await expect(last30).toHaveAttribute('aria-current','true');
- await expect(tiles).toHaveCount(4);
+ await expect(tiles).toHaveCount(6);
  // No app reports a figure, so none counts (#134): each stays unavailable through the change of period.
- await expect(page.locator('.kpis .kpi__val--none')).toHaveText(['—','—','—','—']);
+ await expect(page.locator('.kpis .kpi__val--none')).toHaveText(Array(6).fill('—'));
  await expect(page.locator('.kpis .kpi__count')).toHaveCount(0);
  await expect.poll(placeholders.waiting).toBe(0);
  expect(placeholders.seen()).toEqual([]);
@@ -85,14 +85,14 @@ test('while its figures are slow Numbers keeps its title and period switch over 
   await expect(placeholder).toBeVisible();
   expect(await page.evaluate(()=>(window as unknown as {routerOpened?:number}).routerOpened),'the page came through the router').toBe(1);
   await expect(placeholder).toHaveText(t('numbersLoading'));
-  await expect(placeholder.locator('.kpis > .sk')).toHaveCount(4);
+  await expect(placeholder.locator('.kpis > .sk')).toHaveCount(6);
   await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
   await expect(page.locator('.sidebar')).toBeVisible();
   await expect(page.getByRole('heading',{level:1,name:t('numbers')})).toBeVisible();
   await expect(switcher).toBeVisible();
   const tile=await where(placeholder.locator('.kpis > .sk').first());
   figures.letGo();
-  await expect(tiles).toHaveCount(4);
+  await expect(tiles).toHaveCount(6);
   await expect(placeholder).toHaveCount(0);
   expect(await where(tiles.first()),'the first tile keeps its place').toEqual(tile);
   // A period change reads the figures again: the log waits on the test once more, until the placeholder is seen.
@@ -105,7 +105,7 @@ test('while its figures are slow Numbers keeps its title and period switch over 
   await expect(last30).toHaveAttribute('aria-current','true');
   await expect(last30).toBeFocused();
   figures.letGo();
-  await expect(tiles).toHaveCount(4);
+  await expect(tiles).toHaveCount(6);
   await expect(placeholder).toHaveCount(0);
   await expect(last30).toBeFocused();
   expect(placeholders.seen()).toEqual([t('numbersLoading'),t('numbersLoading')]);

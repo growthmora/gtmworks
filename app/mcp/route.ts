@@ -193,6 +193,8 @@ async function handle(request: NextRequest) {
   const sent = await sendTeamChat(signer.db, { company: place.id, agent: picked, person: signer.person, message, sendKey: randomUUID(), via: assistantMarkName(via) });
   if (sent.state === 'notFound') return failure(agentNotPicked);
   if (sent.state === 'notAllowed') return failure(viewerReason);
+  // Its answer lost, the message may be in the chat (#4214): sent again as told, it would be there twice.
+  if (sent.state === 'unresolved') return failure('The message may have been sent already: the agent engine did not answer. Read the team chat before you send it again.');
   if (sent.state !== 'started') return failure('The message could not be sent. The agent engine may be unreachable; try again.');
   // The Member's name over the message is written once the Engine answers its delivery id, after this answer (the browser's
   // route does it in `after`; this server process outlives the request, and the person's client holds its own token). A row

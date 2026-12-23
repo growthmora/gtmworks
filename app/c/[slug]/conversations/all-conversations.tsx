@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useHydrated } from '@/lib/hydrated';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -16,6 +16,7 @@ import { useConversationAddress } from '@/app/conversation-address';
 import { FilterChips, FilterEmpty, ListFilter, ListSort, filtersOn, noFilters, statusWords, useNumber, type ListFilters } from '@/app/conversation-list-tools';
 import { conversationSorts, type ConversationSort } from '@/lib/conversation-filter.mjs';
 import type { ConversationAsked, ConversationCursor, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
+import { shownName, useAgentRenames } from '@/app/agent-renames';
 // A page of the list as the server action reads it (app/all-conversations-actions.ts conversationListPage), handed in by the
 // page so this module imports no server code.
 export type ListPageReader=(company:string,tab:ConversationTab,asked:ConversationAsked,after:ConversationCursor|null)=>Promise<ConversationPage|null>;
@@ -60,7 +61,9 @@ async function readThrough(read:ListPageReader,company:string,asking:Asked,reach
 }
 export default function AllConversations({slug,company,person,tab,first,people,conversationListPage}:{slug:string,company:string,person:string,tab:ConversationTab,first:ConversationPage|null,people?:People,conversationListPage:ListPageReader}) {
  const {t}=useI18n();
+ const renamed=useAgentRenames();
  const [page,setPage]=useState<ShownPage|null>(first);
+ const shownPage=useMemo(()=>page&&Object.keys(renamed).length?{...page,choices:{...page.choices,agents:page.choices.agents.map(agent=>({...agent,name:shownName(renamed,agent.id,agent.name)}))}}:page,[page,renamed]);
  // The toolbar's counts, from the same read as the rows: every later page carries the counts of its own read (#1636).
  const counts=page?.counts??null;
  // The last read asked failed (#4217): said over the rows it was to read again, or in their place, with Try again.
@@ -209,10 +212,10 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  // A selected row's menu holds the acts on the selection, the ones of its bar (#2533): the act of the list shown, over every
  // Conversation chosen, with the same Undo.
  const selectionActs:MoreMenuItem[]=[{key:archived?'restore-selected':'archive-selected',icon:archived?'restore':'archive',label:t(archived?'allConversationsRestoreSelected':'allConversationsArchiveSelected'),note:`${count(chosen.length)} ${t('allConversationsSelected')}`,run:()=>act(chosen)}];
- const row=(chat:ListedChat)=>{ const shelved=both?chat.archived:archived; const selection=!!selected?.has(chat.id); return <li key={chat.id} className={`cv-row${both&&chat.archived?' is-archived':''}`}>
+ const row=(chat:ListedChat)=>{ const shelved=both?chat.archived:archived; const selection=!!selected?.has(chat.id); const faceName=shownName(renamed,chat.face.id,chat.face.name); return <li key={chat.id} className={`cv-row${both&&chat.archived?' is-archived':''}`}>
   {selected&&<button type="button" className="sel-box" role="checkbox" aria-checked={selected.has(chat.id)} aria-label={t('allConversationsSelectOne',chat.title)} onClick={()=>toggle(chat.id)}><span>{selected.has(chat.id)&&<ShellIcon name="check"/>}</span></button>}
   <Link className="cv-open" href={`/c/${slug}/conversations/${chat.id}`}>
-   <span className="cv-face" aria-hidden="true" title={chat.face.name}><AgentFace agent={chat.face.id} name={chat.face.name} size={28}/></span>
+   <span className="cv-face" aria-hidden="true" title={faceName}><AgentFace agent={chat.face.id} name={faceName} size={28}/></span>
    {chat.owner&&chat.owner.id!==person&&<span className="cv-owner" title={chat.owner.name}><PersonFace person={chat.owner.id} name={chat.owner.name} photo={chat.owner.photo} size={20}/><bdi className="cv-owner__n">{chat.owner.name}</bdi></span>}
    <span className="od-field"><span className="cv-t od-truncate"><bdi>{chat.title}</bdi></span>{chat.line&&<span className="cv-d od-truncate"><bdi>{chat.line}</bdi></span>}</span>
    {end(chat)}
@@ -234,12 +237,12 @@ export default function AllConversations({slug,company,person,tab,first,people,c
    {/* The search is a field of the bar, always open (#3706; design-reference-layout #/conversations). */}
    <div className="bt-search is-open cv-search"><ShellIcon name="search"/><label className="sr-only" htmlFor="cv-q">{t('allConversationsSearch')}</label>
     <input ref={field} type="search" id="cv-q" autoComplete="off" dir="auto" placeholder={t('allConversationsSearch')} value={asked.q} maxLength={200} onChange={event=>search(event.target.value)}/></div>
-   <ListFilter filters={asked.filters} counts={page} people={people} onChange={filter}/>
+   <ListFilter filters={asked.filters} counts={shownPage} people={people} onChange={filter}/>
    <ListSort sort={asked.sort} onChange={order}/>
    <span className="od-fill"/>
    {!selected&&!both&&items.length>0&&<button type="button" className="link-btn cv-select" aria-label={t('allConversationsSelect')} onClick={()=>setSelected(new Set())}>{t('allConversationsSelectShort')}</button>}
   </div>
-  <FilterChips filters={asked.filters} counts={page} people={people} onChange={filter}/>
+  <FilterChips filters={asked.filters} counts={shownPage} people={people} onChange={filter}/>
   {selected&&<div className="bsel cv-sel" role="region" aria-label={t('allConversationsSelecting')}>
    <span className="bsel__n" aria-live="polite"><b className="num">{count(chosen.length)}</b> {t('allConversationsSelected')}</span>
    <button type="button" className="link-btn" onClick={()=>setSelected(new Set(items.map(chat=>chat.id)))}>{t('allConversationsSelectAll')}</button><span className="od-fill"/>
@@ -251,7 +254,7 @@ export default function AllConversations({slug,company,person,tab,first,people,c
    {!page?null
     :items.length?<>{current.length>0&&<ul className="panel-card cv-list" aria-label={lists}>{current.map(row)}</ul>}
      {shelved.length>0&&<><h2 className="cv-part" id="cv-archived">{t('allConversationsArchived')}</h2><ul className="panel-card cv-list" aria-labelledby="cv-archived">{shelved.map(row)}</ul></>}</>
-    :filtered?<FilterEmpty filters={shownFor.filters} counts={page} people={people} onChange={filter}/>
+    :filtered?<FilterEmpty filters={shownFor.filters} counts={shownPage} people={people} onChange={filter}/>
     :<div className="col-empty arch-empty"><b>{wanted?t('allConversationsNoMatch',wanted):t(archived?'allConversationsArchivedEmpty':'allConversationsEmpty')}</b></div>}
    {page?.next&&<button type="button" className="btn btn--secondary btn--sm cv-more" aria-busy={loading||undefined} disabled={loading||shownFor!==asked} onClick={more}>{t('allConversationsMore')}</button>}
   </div>

@@ -17,7 +17,7 @@
 //       integration); it plans again from the same input and times, so it names the same shards `plan` counted
 import { appendFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { shardTimes } from './browser-shards.mjs';
+import { parallelMode, shardTimes } from './browser-shards.mjs';
 
 /** The shards of the browser suite (the `integration` job's matrix, tests/ci-repeat.test.mjs reads both). */
 export const SHARDS = 10;
@@ -79,13 +79,15 @@ export function parseEach(text) {
 /** The shards of a repeat run, in order, `[{ entry, each }]`: each entry's repeats split as evenly as they go over the
  * fewest shards whose planned minutes fit BUDGET_SECONDS. A shard of `each` repeats runs ceil(each / LANES) passes in a
  * row on its busiest lane; a pass is the file's measured seconds (by name, as tests/browser-shard-times.json keys them),
- * the whole file's even when a grep narrows it, so a narrowed entry is planned long, never short. A pass longer than the
+ * the whole file's even when a grep narrows it, so a narrowed entry is planned long, never short. A file in parallel mode
+ * shares each pass between the lanes. A pass longer than the
  * budget runs one repeat a shard, the smallest piece a split by count makes. Throws past GitHub's matrix limit. */
 export function planShards(entries, each, times = shardTimes()) {
   // Counted before any shard is made, so a huge repeat_each fails with the limit rather than filling the memory.
   const counts = entries.map(entry => {
-    const pass = times[entry.file.replace(/^.*\//, '')] ?? UNMEASURED_SECONDS;
-    return Math.ceil(each / Math.max(1, Math.floor(BUDGET_SECONDS / pass) * LANES));
+    const name = entry.file.replace(/^.*\//, '');
+    const pass = times[name] ?? UNMEASURED_SECONDS;
+    return Math.ceil(each / Math.max(1, parallelMode(name) ? Math.floor(BUDGET_SECONDS * LANES / pass) : Math.floor(BUDGET_SECONDS / pass) * LANES));
   });
   const total = counts.reduce((sum, count) => sum + count, 0);
   if (total > MAX_SHARDS) throw new Error(`repeat: ${total} shards to fit each one's repeats in the job's hour, past GitHub's ${MAX_SHARDS}; name fewer entries or a smaller repeat_each`);

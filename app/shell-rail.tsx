@@ -93,7 +93,7 @@ export function ShellRail({slug,company,companies,lead,role,count,person,update,
   </div>
   <div className="rail-foot">
    {update}
-   <a className="rail-item" href="/support" target="_blank" rel="noreferrer" aria-label={t('railHelpLabel')}><span className="rail-well"><ShellIcon name="help"/></span><span className="rail-name">{t('railHelp')}</span></a>
+   <Link className="rail-item" href={`/c/${slug}/settings?section=about`}><span className="rail-well"><ShellIcon name="help"/></span><span className="rail-name">{t('railHelp')}</span></Link>
    <SidebarEntry className="rail-item" id="btn-settings" href={`/c/${slug}/settings`} entry="settings" aria-label={t('settings')}><span className="rail-well"><ShellIcon name="gear"/></span><span className="rail-name">{t('settings')}</span></SidebarEntry>
    <YouMenu slug={slug} person={person}/>
   </div>
