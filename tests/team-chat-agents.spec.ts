@@ -132,7 +132,10 @@ test('a reply too long for the Engine\'s notice is drawn whole, once, on the web
  await expect(reply.locator('.bubble')).toHaveText(longReply.replaceAll('\n',''));
  await expect(page.locator('[data-kind=undelivered], [data-kind=replyUnread]')).toHaveCount(0);
  await noWrapper(page);
- for(const text of ['process_manage','INTERNAL NOTIFICATION','output truncated']) await expect(page.locator('main .turns')).not.toContainText(text);
+ for(const text of ['INTERNAL NOTIFICATION','output truncated']) await expect(page.locator('main .turns')).not.toContainText(text);
+ // The log the Agent read is a Step of its reply, by its name in the closed list (#4530), and is in no message's words.
+ await expect(page.locator('main .turns .step__label').filter({hasText:'process_manage'})).toHaveCount(1);
+ for(const words of await page.locator('main .turns .bubble, main .turns .note').allTextContents()) expect(words).not.toContain('process_manage');
  await workerPasses(['Agent replies']);
  expect(wakes(mona).length).toBe(before+1);
  // Read through the Outside assistant's read_team_chat, the same reply once, attributed, and no line calling it undelivered.
@@ -145,6 +148,7 @@ test('a reply too long for the Engine\'s notice is drawn whole, once, on the web
   const messages=JSON.parse(text).messages as Array<{kind?:string,body:string,author_name:string,to?:string}>;
   expect(messages.filter(message=>message.body===longReply)).toEqual([expect.objectContaining({kind:'fromAgent',author_name:'Reach',to:'Mona'})]);
   expect(messages.filter(message=>message.kind==='undelivered'||message.kind==='replyUnread')).toEqual([]);
+  expect(messages.filter(message=>'steps' in message)).toEqual([]);
   for(const raw of ['[IMPORTANT','process_manage','INTERNAL NOTIFICATION','bot_mode_dm']) expect(text).not.toContain(raw);
  } finally { await client.close(); await flow.context.close(); }
  // Reach's own chat holds its reply once, under its own name.
