@@ -94,7 +94,8 @@ case "$op" in
  agents-follow) [ -z "\${AGENTS_FOLLOW:-}" ] || exit 0; echo 'it pins another Engine than gtmworks-engine-first runs.'; exit 1;;
  # One Company's Agents updated alone (#4492): the real one is proved in company-agents-update.test.mjs. AGENTS_END is how
  # it ends, a status and what it says.
- agents) [ -z "\${AGENTS_END:-}" ] || { echo "\${AGENTS_END#* }"; exit "\${AGENTS_END%% *}"; }
+ agents) [ -z "\${AGENTS_CUT:-}" ] || kill -9 "-$(cat "$AGENTS_CUT")"
+  [ -z "\${AGENTS_END:-}" ] || { echo "\${AGENTS_END#* }"; exit "\${AGENTS_END%% *}"; }
   { grep '^ENGINE_NAME=\|^ENGINE_KEY=' ".engines/$2/.env"; cat .engines/.release; } > ".engines/$2/.env.new" && mv ".engines/$2/.env.new" ".engines/$2/.env"; exit 0;;
  # Whether a copy of the database names the Companies' Engines the install has (#4493).
  same-engines) exit "\${ENGINES_DIFFER:-0}";;
@@ -4220,7 +4221,7 @@ test('an Engine whose state cannot be read is not restarted, whoever finds it un
  ok(tick({BUSY_FAIL:'1'}));
  assert.deepEqual([agents(),told()],[[],[['busy','unread'],['idle','unread']]]);
  m.tick(60);
- ok(tick({AGENTS_END:'76 The Agents of gtmworks-engine-x wait: whether one works could not be read.'}));
+ ok(tick({AGENTS_END:'77 The Agents of gtmworks-engine-x wait: whether one works could not be read.'}));
  assert.deepEqual(told(),[['busy','unread'],['idle','unread']]);
 });
 
@@ -4235,6 +4236,23 @@ test('a Company whose Engine did not start on the new version is tried again aft
  m.tick(60);
  ok(tick());
  assert.deepEqual([agents(),took('idle')],[['idle 0'],true]);
+});
+
+test('a move that the server\'s restart cuts off pauses its Company as a failed one does',t=>{
+ const {m,tick,agents}=waitingAgents(t);
+ // The installer and the updater die together, with nothing written after.
+ // The run is in a process group of its own, named in the file, so nothing else goes with it.
+ const group=join(m.root,'group');
+ m.setRow('button=t auto=t state=idle used=60');
+ const cut=m.spawnIn(['sh','-c',`setsid -w sh -c 'echo $$ > "$AGENTS_CUT"; exec sh "$HOME/.local/bin/gtmworks" updater'`],{extra:{MAIN_HEX:mainHex,TZ:'UTC',AGENTS_CUT:group}});
+ assert.notEqual(cut.status,0);
+ assert.match(m.file('.gtmworks-agents-waiting'),/^busy \d+ \d+ none failed$/m);
+ m.tick(60);
+ ok(tick({BUSY_ONE:'gtmworks-engine-idle'}));
+ assert.deepEqual(agents(),[]);
+ m.tick(3600);
+ ok(tick({BUSY_ONE:'gtmworks-engine-idle'}));
+ assert.deepEqual(agents(),['busy 0']);
 });
 
 test('a Company\'s Agents update only when a full backup was finished within the last 26 hours, and say so',t=>{

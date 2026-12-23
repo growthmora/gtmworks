@@ -415,7 +415,7 @@ whose pages are not proven with the version some Company's Agents run, and one t
 Update now, `gtmworks update`, and every update of an install that follows tagged releases do so too,
 the first two at once.
 
-Every other update takes the full backup first and prints the archive's path (`--no-backup` skips it). An update
+An update that takes the full backup prints the archive's path (`--no-backup` skips it). It
 downloads the new release's two files, pulls its images by digest, applies its
 migrations from inside the new image and recreates the containers whose image
 changed — every Company's Engine included: an Engine whose image the release

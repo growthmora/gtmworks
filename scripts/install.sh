@@ -1283,7 +1283,7 @@ engine_start() {
   raise_sandbox_memory "$1" || return 1
   # One Company's Agents updated alone (#4492): the last asking whether they work, with nothing new let in, and the stop
   # right after it. Everything slow is behind it already.
-  if [ -n "${agents_hold_seconds:-}" ]; then agents_hold "$1" "$agents_hold_seconds" || return 1; fi
+  if [ -n "${agents_hold_seconds:-}" ]; then agents_hold "$1" "$agents_hold_seconds" || { agents_left=$?; return 1; }; fi
   engine_up_again_once "$1" || return 1
   container=$(engine_project "$1")
   healthy_within "$container" "$wait" || { echo "The Engine $container did not become healthy." >&2; return 1; }
@@ -1426,7 +1426,8 @@ report_stage() {
 #
 # The Engine's file from before is kept beside it (.env.before) from before the change until the new one is whole. While it
 # is there the move is not finished: a failure, and the next run of the installer after a run that was cut off, puts it
-# back and starts that release again, Engine and work sandbox together (agents_undo). .held is there while something may
+# back and starts that release again, Engine and work sandbox together (agents_undo), or finishes the start of a new Engine
+# that is up already (agents_undo_all). .held is there while something may
 # still be held.
 agents_hold_mark="gtmworks is updating this Company's Agents"
 agents_hold_code='
@@ -1457,7 +1458,10 @@ def gateway():
     after = query_gateway_control(home, "identify", timeout=3)
     if not all(isinstance(one, dict) for one in (before, work, after)):
         return "unread"
-    if not before.get("pid") or not before["pid"] == work.get("pid") == after.get("pid"):
+    # One gateway, the one that serves this home, answered all three (scripts/engines-busy.mjs asks the same of the look).
+    if any(before.get(key) != after.get(key) for key in ("pid", "start_time", "hermes_home")) or before.get("kind") != "hermes-gateway":
+        return "unread"
+    if not before.get("pid") or before["pid"] != work.get("pid") or before.get("hermes_home") != str(home):
         return "unread"
     active, units = work.get("active_agents"), work.get("active_work")
     if type(active) is not int or active < 0 or not isinstance(units, list):
@@ -1487,18 +1491,17 @@ while state == "working" and time.monotonic() < until:
     state = held()
 print(state)
 '
-# Nothing new begins, and the Engine is stopped once nothing runs. 76 when an Agent works or cannot be asked.
+# Nothing new begins, and the Engine is stopped once nothing runs. What it found otherwise is the run's exit status, which
+# scripts/get.sh follow_agents reads: 76 when an Agent works, 77 when the Engine could not say.
 agents_hold() {
   # An Engine Docker names stopped runs nothing that a start could cut.
   case "$(docker inspect -f '{{.State.Status}}' "$(engine_project "$1")" 2> /dev/null)" in exited|created|dead) return 0;; esac
   ah_state=$(printf '%s\n' "$agents_hold_code" | docker exec -i -u hermes "$(engine_project "$1")" /opt/hermes/.venv/bin/python - "$2" "$agents_hold_mark" 2> /dev/null | tail -n 1) || ah_state=
   case "$ah_state" in
     held) docker stop "$(engine_project "$1")" > /dev/null 2>&1 || true; return 0;;
-    working) echo "The Agents of $(engine_project "$1") wait: an Agent is working.";;
-    *) echo "The Agents of $(engine_project "$1") wait: whether one works could not be read.";;
+    working) echo "The Agents of $(engine_project "$1") wait: an Agent is working."; return 76;;
+    *) echo "The Agents of $(engine_project "$1") wait: whether one works could not be read."; return 77;;
   esac
-  agents_left=76
-  return 1
 }
 # Let go again, whatever state the Engine is in: the marks are files of its volume, and only gtmworks's own are taken. An
 # emergency stop a person pressed stays.
@@ -1509,25 +1512,46 @@ agents_let_go() {
     if grep -qsF "\"gtmworks\"" /data/.drain_request.json; then rm -f /data/.drain_request.json; fi
   ' sh "$agents_hold_mark"
 }
-# The release from before put back under one Company, and started again unless it runs as it was. The mark that it was not
-# finished goes last, so an undo that was cut off itself is done again.
+# The release from before put back under one Company, and started again unless it runs as it was. An Engine that came up on
+# the new version may have been given work since (a new process keeps the emergency stop alone), so it is asked as before any
+# stop: one at work is left until the next run. One that cannot answer did not come up, and goes back. The mark that it was
+# not finished goes last, so an undo that was cut off itself is done again.
 agents_undo() {
   ag_folder=$(engine_folder "$1")
-  [ ! -f "$ag_folder/.env.before" ] || { cp "$ag_folder/.env.before" "$ag_folder/.env.tmp" && mv "$ag_folder/.env.tmp" "$ag_folder/.env"; } || return 1
   agents_hold_seconds=
   ag_undone=0
-  # Agents that were only asked (76) still run as they did: nothing is started.
-  [ "${agents_left:-}" = 76 ] || { engine_start "$1" && sandbox_reachable "$1"; } || ag_undone=1
+  if [ -f "$ag_folder/.env.before" ]; then
+    cp "$ag_folder/.env" "$ag_folder/.env.moved" && cp "$ag_folder/.env.before" "$ag_folder/.env.tmp" && mv "$ag_folder/.env.tmp" "$ag_folder/.env" || return 1
+    # Agents that were only asked, and those no stop reached, still run as they did: nothing is started.
+    case "${agents_left:-}" in
+      76|77) ;;
+      *) if ! engine_unchanged "$1"; then
+          ag_asked=0
+          agents_hold "$1" 60 || ag_asked=$?
+          if [ "$ag_asked" = 76 ]; then mv "$ag_folder/.env.moved" "$ag_folder/.env"; agents_let_go "$1"; return 1; fi
+          engine_start "$1" && sandbox_reachable "$1" || ag_undone=1
+        fi;;
+    esac
+    rm -f "$ag_folder/.env.moved"
+  fi
   agents_free "$1" || ag_undone=1
   [ "$ag_undone" = 0 ] && rm -f "$ag_folder/.env.before"
+}
+# A move that is whole: the Engine's file from before goes, then the Agents are let go.
+agents_settle() {
+  rm -f "$(engine_folder "$1")/.env.before"
+  echo "The Agents of $(engine_project "$1") run the new version."
+  agents_free "$1" || echo "The Agents of $(engine_project "$1") could not be let go again: the next run tries again." >&2
 }
 agents_free() { agents_let_go "$1" && rm -f "$(engine_folder "$1")/.held"; }
 # What a run that was cut off left (the server restarted) is put right before anything else is done.
 agents_undo_all() {
   for name in $(engine_names); do
     if [ -f ".engines/$name/.env.before" ]; then
-      echo "An update of the Agents of $(engine_project "$name") was cut off: they go back to the version before, and are tried again later."
-      agents_undo "$name" || echo "The Agents of $(engine_project "$name") did not start again on the version before: the next run tries again." >&2
+      # The new Engine is up already: its work sandbox follows, which cuts nothing an Agent began on it meanwhile.
+      if engine_unchanged "$name" engine && engine_start "$name" && sandbox_reachable "$name"; then agents_settle "$name"; continue; fi
+      echo "An update of the Agents of $(engine_project "$name") did not finish: they go back to the version before, and are tried again later."
+      agents_undo "$name" || echo "The Agents of $(engine_project "$name") are not back on the version before yet: the next run tries again." >&2
     elif [ -f ".engines/$name/.held" ]; then
       agents_free "$name" || echo "The Agents of $(engine_project "$name") could not be let go again: the next run tries again." >&2
     fi
@@ -1546,18 +1570,16 @@ agents_update() {
   cp ".engines/$slug/.env" ".engines/$slug/.env.tmp" && mv ".engines/$slug/.env.tmp" ".engines/$slug/.env.before" || return 1
   agents_hold_seconds=${2:-0}
   if set_engine_release "$slug" "$agents_release_file" && engine_start "$slug" && sandbox_reachable "$slug"; then
-    rm -f ".engines/$agents_company/.env.before"
     trap 'exit 1' HUP INT TERM
-    echo "The Agents of $(engine_project "$agents_company") run the new version."
-    agents_free "$agents_company" || echo "The Agents of $(engine_project "$agents_company") could not be let go again: the next run tries again." >&2
+    agents_settle "$agents_company"
     drop_old_agents_releases
     return 0
   fi
   ag_back=0
   agents_undo "$agents_company" || ag_back=1
   trap 'exit 1' HUP INT TERM
-  if [ "$ag_back" = 1 ]; then echo "The Agents of $(engine_project "$agents_company") did not start again on the version before: the next run tries again." >&2; return 1; fi
-  [ "$agents_left" = 76 ] || echo "The Agents of $(engine_project "$agents_company") did not start on the new version: they run the version before again." >&2
+  if [ "$ag_back" = 1 ]; then echo "The Agents of $(engine_project "$agents_company") are not back on the version before yet: the next run tries again." >&2; return 1; fi
+  [ "$agents_left" != 1 ] || echo "The Agents of $(engine_project "$agents_company") did not start on the new version: they run the version before again." >&2
   return "$agents_left"
 }
 # Every Engine the install has, the first one included: an update starts each from its own folder after the release's

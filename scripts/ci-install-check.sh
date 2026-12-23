@@ -4542,8 +4542,11 @@ kill -9 -- "-$cut" || fail 'kill the updater and its installer halfway'
 wait "$cut" 2> /dev/null || true
 # Containers a killed command left in the middle, as a server that restarts leaves them.
 sh install.sh disks 2>&1 | tee "$RUNNER_TEMP/company-agents-undo.log"
-grep -F 'An update of the Agents of gtmworks-engine-first was cut off' "$RUNNER_TEMP/company-agents-undo.log" || fail 'the next run says it puts the Company back'
+grep -F 'An update of the Agents of gtmworks-engine-first did not finish' "$RUNNER_TEMP/company-agents-undo.log" || fail 'the next run says it puts the Company back'
 runs_release .engines/first/ '# 0.0.1' "$sandbox_1"
+# It pauses as one that failed does; the pause is ended here.
+grep -E '^first [0-9]+ [0-9]+ none failed$' .gtmworks-agents-waiting || fail 'a move that was cut off pauses too'
+: > .gtmworks-agents-waiting
 GTMWORKS_ENGINE_WAIT=120 gtmworks updater || { cat .gtmworks-agents.log; fail 'the run of the updater after the one cut off'; }
 for folder in .engines/first/ "$second_folder"; do runs_release "$folder" '# 0.0.3' "$sandbox"; done
 [[ $(ls .engines/.releases | wc -l) == 1 ]] || fail 'the files no Engine runs from any more are gone'

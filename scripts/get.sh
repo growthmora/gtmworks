@@ -1688,17 +1688,22 @@ LINES
       fi
     fi
     if [ -z "$why" ]; then
+      # Written as failed until its end is known, so one that a restart of the server cuts off pauses too.
+      tried_before=$(cat "$dir/$agents_file" 2> /dev/null || true)
+      { printf '%s\n' "$tried_before" | grep -v "^$engine " | grep . || true; echo "$engine $since_at $now $held_on failed"; } > "$dir/$agents_file"
       status=0
       ( umask 077; run_installer agents "$engine" "$hold" > "$agents_log" 2>&1 ) || status=$?
       # Another install step holds the lock: nothing was tried.
-      [ "$status" -ne 75 ] || return 1
+      if [ "$status" -eq 75 ]; then printf '%s\n' "$tried_before" > "$dir/$agents_file"; return 1; fi
       tried_agents=yes
       if [ "$status" -eq 0 ]; then say "The Agents of gtmworks-engine-$engine run the new version."; continue; fi
-      if [ "$status" -ne "$waits_status" ]; then
-        why=failed failed_at=$(date +%s)
-        say "The Agents of gtmworks-engine-$engine did not start on the new version: see $agents_log." >&2
-      elif grep -q 'an Agent is working\.$' "$agents_log"; then why=working
-      else why=unread; fi
+      # What the installer's last asking found (install.sh agents_hold), or a start that failed.
+      case "$status" in
+        "$waits_status") why=working;;
+        77) why=unread;;
+        *) why=failed failed_at=$(date +%s)
+          say "The Agents of gtmworks-engine-$engine did not start on the new version: see $agents_log." >&2;;
+      esac
     fi
     agents_lines="$agents_lines$engine $since_at $failed_at $held_on $why
 "

@@ -77,7 +77,9 @@ halves, and what holds each is its own:
 - **An Engine that does not come up whole is put back** with its work sandbox on the version before, and that Company is
   not tried for an hour. The Engine's file from before stays beside it until the move is whole
   (`.engines/<Engine>/.env.before`), so a run cut off at any step is undone by the next run of the installer, the
-  updater's own minute tick included.
+  updater's own minute tick included, or finished when the new Engine is up already; it pauses that Company as a failure
+  does. A new Engine keeps the emergency stop alone, so a message may reach it before its Company's move is whole: an
+  Engine at work is never stopped to go back, and the next run looks again.
 - **The fallback.** A Company that has waited 24 hours is also tried at 04:00, once a night, with new work held back for up
   to five minutes while the running work finishes, since a look once a minute can always meet some. Work that goes on
   longer holds it, as it holds the fallback above.

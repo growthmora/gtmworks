@@ -9,7 +9,8 @@ import { repository } from '../lib/repository.mjs';
 // #4492: one Company's Agents updated by themselves, `sh install.sh agents <Engine>`, as the updater runs it. The whole
 // installer runs here as a release install with two Companies, against a stand-in for Docker that keeps each Company's
 // Engine and work sandbox, and whether an Engine is held, in files. What the pinned Engine does under the hold is measured
-// in docs/engine-probes/agents-update.md, and the whole of it on real containers by the install proof's updater area.
+// in docs/engine-probes/agents-update.md, and the whole of it on real containers by the install proof's
+// company-agents area.
 
 // A container is one line: the release its definition is of, its state. The Engine's definition is its template's path with
 // the revisions its file names, the work sandbox's its image, as Compose hashes them.
@@ -32,7 +33,9 @@ case "$all" in
         echo "$SANDBOX_IMAGE|running" > "$state/containers/sandbox-$company"
         cut sandbox-started;;
     esac;;
-  'exec -i -u hermes '*) cat > /dev/null; company=\${5#gtmworks-engine-}; touch "$state/held/$company"; cut held; cat "$state/answers/$company" 2> /dev/null || echo held;;
+  'exec -i -u hermes '*) cat > /dev/null; company=\${5#gtmworks-engine-}; touch "$state/held/$company"; cut held
+    if [ -n "\${WORKS_ONCE_NEW:-}" ] && grep -q /new/ "$state/containers/engine-$company"; then echo working; exit 0; fi
+    cat "$state/answers/$company" 2> /dev/null || echo held;;
   'exec -u hermes '*) [ -z "\${SSH_FAILS:-}" ] || exit 1;;
   'stop '*) sed -i 's/|.*/|exited/' "$(part_of "$2")"; cut stopped;;
   *'gtmworks is updating this Company'*) volume=\${6%%:*}; cut letting-go; rm -f "$state/held/\${volume#gtmworks-engine-}"; cut let-go;;
@@ -132,12 +135,12 @@ test('the last asking lets nothing new begin, and the stop follows it with nothi
   assert.ok(log.findIndex(line => line.includes("gtmworks is updating this Company's Agents") && line.startsWith('run ')) > log.findLastIndex(line => line.includes(' ssh ')));
 });
 
-for (const [answer, why] of [['working', 'an Agent is working'], ['unread', 'whether one works could not be read'], ['', 'whether one works could not be read']])
+for (const [answer, why, status] of [['working', 'an Agent is working', 76], ['unread', 'whether one works could not be read', 77], ['', 'whether one works could not be read', 77]])
   test(`a Company whose Engine answers "${answer}" is left as it runs, for the next time`, t => {
     const install = twoCompanies(t);
     install.write('state/answers/busy', `${answer}\n`);
     const run = install.run('agents busy 5');
-    assert.equal(run.status, 76, run.stderr);
+    assert.equal(run.status, status, run.stderr);
     assert.equal(run.said.trim(), `The Agents of gtmworks-engine-busy wait: ${why}.`);
     assert.deepEqual(touched(run.log), [], 'nothing is stopped or started');
     assert.deepEqual(install.runs('busy'), old);
@@ -157,7 +160,7 @@ test('an Engine that does not reach its work sandbox is no whole start: both go 
   const install = twoCompanies(t);
   const run = install.run('agents idle', { SSH_FAILS: '1' });
   assert.equal(run.status, 1);
-  assert.match(run.stderr, /did not start again on the version before: the next run tries again/);
+  assert.match(run.stderr, /are not back on the version before yet: the next run tries again/);
   assert.equal(existsSync(join(install.dir, '.engines/idle/.env.before')), true);
   assert.equal(install.run('disks').status, 0);
   assert.deepEqual(install.runs('idle'), old);
@@ -173,7 +176,7 @@ for (const cut of ['held', 'stopped', 'up-begins', 'engine-started', 'sandbox-st
     const next = install.run('disks');
     assert.equal(next.status, 0, next.stderr);
     const now = install.runs('idle');
-    assert.deepEqual(now, ['letting-go', 'let-go'].includes(cut) ? updated : old);
+    assert.deepEqual(now, ['engine-started', 'sandbox-started', 'letting-go', 'let-go'].includes(cut) ? updated : old);
     // An Agent may work again after that: the run after it touches nothing.
     assert.deepEqual(touched(install.run('disks').log), []);
     assert.equal(install.run('agents idle').status, 0);
@@ -182,9 +185,25 @@ for (const cut of ['held', 'stopped', 'up-begins', 'engine-started', 'sandbox-st
 
 test('an undo that is cut off itself is done again', t => {
   const install = twoCompanies(t);
-  install.run('agents idle', { CUT: 'sandbox-started' });
+  install.run('agents idle', { CUT: 'stopped' });
   assert.equal(install.run('disks', { CUT: 'engine-started' }).signal, 'SIGKILL');
   assert.equal(install.run('disks').status, 0);
+  assert.deepEqual(install.runs('idle'), old);
+});
+
+// A new Engine holds only its emergency stop, so a person may write to it before its Company's update is whole.
+test('an Agent that began working on a new Engine is not cut when its update goes back: that waits for it', t => {
+  const install = twoCompanies(t);
+  const run = install.run('agents idle', { SSH_FAILS: '1', WORKS_ONCE_NEW: '1' });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /are not back on the version before yet/);
+  const stops = log => log.filter(line => line.startsWith('stop ')).length;
+  assert.equal(stops(run.log), 1, 'the one stop of the old Engine, asked first');
+  const still = install.run('disks', { SSH_FAILS: '1', WORKS_ONCE_NEW: '1' });
+  assert.equal(stops(still.log), 0);
+  // It has finished, and its sandbox still cannot be reached: now it goes back.
+  install.run('disks', { SSH_FAILS: '1' });
+  install.run('disks');
   assert.deepEqual(install.runs('idle'), old);
 });
 
