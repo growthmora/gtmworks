@@ -827,6 +827,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   lookKinds:/** @type {{id:string,name:string}[]|null} */(null),lookFields:/** @type {any[]} */([]),
   // #4198, #4199: what gtmworks's plugin answers for the ad spend, the ad accounts and the sales (gtmworks-plugin/ad_spend.py,
   // sales.py), by route.
+  // #4440: what stands failed in each profile's work, as the plugin tells it: `apps` and `requests` as a test gives them, and
+  // its failed Routines from its own jobs, each for the `causes` a test names, else no account's. `workFaultsGone`: no route.
+  workFaults:/** @type {Map<string,{served?:boolean,apps?:any[]|null,requests?:any[]|null,routines?:null,causes?:Record<string,any>}>} */(new Map()),workFaultsGone:false,workAsked:/** @type {any[]} */([]),
   adAnswers:/** @type {Record<string,(body:any)=>any>} */({}),adAsked:/** @type {{path:string,body:any}[]} */([]),
   bundledPlugin:true,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
@@ -2039,6 +2042,16 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(request.method==='POST'&&/^\/gtmworks\/(ad-|sales)/.test(request.url)) {
     const body=JSON.parse(raw||'{}'); settings.adAsked.push({path:request.url,body});
     return send(response,200,settings.adAnswers[request.url]?.(body)??{state:'no_app'});
+   }
+   if(request.method==='POST'&&request.url==='/gtmworks/work-faults'&&!settings.workFaultsGone) {
+    const asked=JSON.parse(raw||'{}').profiles; settings.workAsked.push(asked);
+    return send(response,200,{profiles:Object.fromEntries(Object.keys(asked).map(name=>{
+     const held=settings.workFaults.get(name)??{}; const provider=profileOf(name)?.provider;
+     if(!profileOf(name)) return [name,null];
+     const failed=cronStore(name).filter(job=>job.last_status&&!['ok','delivery_queued'].includes(job.last_status));
+     return [name,{served:held.served!==false,apps:held.apps===undefined?[]:held.apps,requests:held.requests===undefined?[]:held.requests,
+      routines:held.routines===null?null:held.served===false?[]:failed.map(job=>({id:job.id,stopped:job.last_status==='cancelled',cause:'other',at:Date.parse(job.last_run_at)/1000||null,providers:provider?[provider]:[],...held.causes?.[job.id]}))}];
+    }))});
    }
    const toolsetsPath=request.url.match(/^\/p\/([^/]+)\/v1\/toolsets$/);
    if(toolsetsPath&&!profileOf(decodeURIComponent(toolsetsPath[1]))&&settings.unknownProfiles.includes(decodeURIComponent(toolsetsPath[1]))) return send(response,404,{error:'Unknown or unconfigured profile'});

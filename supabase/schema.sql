@@ -3850,7 +3850,7 @@ ALTER FUNCTION public.company_ai_on(c uuid) OWNER TO postgres;
 -- Name: company_alerts_work(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.company_alerts_work() RETURNS TABLE(company_id uuid, ai_on boolean, agents jsonb, accounts jsonb, alerts jsonb)
+CREATE FUNCTION public.company_alerts_work() RETURNS TABLE(company_id uuid, ai_on boolean, agents jsonb, accounts jsonb, alerts jsonb, accounts_told jsonb)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -3861,7 +3861,9 @@ CREATE FUNCTION public.company_alerts_work() RETURNS TABLE(company_id uuid, ai_o
   coalesce((select jsonb_agg(jsonb_build_object('provider',o.provider,'account',o.account,'enabled',o.enabled,'name',o.name) order by o.provider,o.account)
    from public.provider_order o where o.company_id=c.id),'[]'::jsonb),
   coalesce((select jsonb_agg(jsonb_build_object('kind',l.kind,'subject',l.subject,'reason',l.reason,'names',l.names) order by l.raised_at,l.id)
-   from public.company_alerts l where l.company_id=c.id and l.ended_at is null),'[]'::jsonb)
+   from public.company_alerts l where l.company_id=c.id and l.ended_at is null),'[]'::jsonb),
+  coalesce((select jsonb_object_agg(told.subject,told.ended_at) from (select l.subject,max(l.ended_at) as ended_at
+   from public.company_alerts l where l.company_id=c.id and l.kind='ai_account' and l.ended_at is not null group by l.subject) told),'{}'::jsonb)
  from public.companies c where c.engine_id is not null order by c.id;
 $$;
 
@@ -5951,6 +5953,22 @@ $$;
 ALTER FUNCTION public.hand_turn_message(writer text, title text, app text, at timestamp with time zone) OWNER TO postgres;
 
 --
+-- Name: handle_administrator_alert(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.handle_administrator_alert(c uuid, alert uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if not public.is_company_owner(c) then raise exception 'alertsNotAllowed' using errcode='42501'; end if;
+ update public.company_alerts a set ended_at=now(),handled_at=now(),handled_by=auth.uid()
+  where a.company_id=c and a.id=alert and a.kind='request' and a.ended_at is null;
+end $$;
+
+ALTER FUNCTION public.handle_administrator_alert(c uuid, alert uuid) OWNER TO postgres;
+
+--
 -- Name: handover_in_channel(bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6720,6 +6738,7 @@ begin
   where a.company_id=c and a.kind=k and a.ended_at is null and a.subject=f.subject and (a.reason,a.names) is distinct from (f.reason,f.names);
  return query insert into public.company_alerts(company_id,kind,subject,reason,names)
   select c,k,f.subject,f.reason,f.names from jsonb_to_recordset(faults) as f(subject text,reason text,names text[])
+   where not exists (select 1 from public.company_alerts h where h.company_id=c and h.kind=k and h.subject=f.subject and h.handled_at is not null)
   on conflict (company_id,kind,subject) where ended_at is null do nothing returning id;
 end $$;
 
@@ -15478,10 +15497,13 @@ CREATE TABLE public.company_alerts (
     names text[] NOT NULL,
     raised_at timestamp with time zone DEFAULT now() NOT NULL,
     ended_at timestamp with time zone,
+    handled_at timestamp with time zone,
+    handled_by uuid,
     CONSTRAINT company_alerts_ended_check CHECK ((ended_at >= raised_at)),
-    CONSTRAINT company_alerts_kind_check CHECK ((kind = 'ai_account'::text)),
+    CONSTRAINT company_alerts_handled_check CHECK ((((handled_at IS NULL) AND (handled_by IS NULL)) OR ((kind = 'request'::text) AND (handled_at IS NOT NULL) AND (ended_at IS NOT NULL)))),
+    CONSTRAINT company_alerts_kind_check CHECK ((kind = ANY (ARRAY['ai_account'::text, 'app'::text, 'routine'::text, 'request'::text]))),
     CONSTRAINT company_alerts_names_check CHECK ((((cardinality(names) >= 1) AND (cardinality(names) <= 64)) AND (array_position(names, NULL::text) IS NULL))),
-    CONSTRAINT company_alerts_reason_check CHECK ((reason = ANY (ARRAY['quota'::text, 'signed_out'::text, 'key_refused'::text]))),
+    CONSTRAINT company_alerts_reason_check CHECK ((reason = ANY (ARRAY['quota'::text, 'signed_out'::text, 'key_refused'::text, 'disconnected'::text, 'failed'::text]))),
     CONSTRAINT company_alerts_subject_check CHECK ((((char_length(subject) >= 1) AND (char_length(subject) <= 200)) AND (subject !~ '[[:cntrl:]]'::text)))
 );
 
@@ -18450,6 +18472,12 @@ CREATE INDEX company_alert_reads_alert ON public.company_alert_reads USING btree
 CREATE INDEX company_alert_reads_person ON public.company_alert_reads USING btree (person_id);
 
 --
+-- Name: company_alerts_handled_by; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX company_alerts_handled_by ON public.company_alerts USING btree (handled_by) WHERE (handled_by IS NOT NULL);
+
+--
 -- Name: company_alerts_open; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -19687,6 +19715,13 @@ ALTER TABLE ONLY public.company_alert_reads
 
 ALTER TABLE ONLY public.company_alerts
     ADD CONSTRAINT company_alerts_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: company_alerts company_alerts_handled_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_alerts
+    ADD CONSTRAINT company_alerts_handled_by_fkey FOREIGN KEY (handled_by) REFERENCES public.people(id) ON DELETE SET NULL;
 
 --
 -- Name: company_app_sign_ins company_app_sign_ins_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -23714,6 +23749,13 @@ GRANT ALL ON FUNCTION public.guest_companies() TO authenticated;
 --
 
 REVOKE ALL ON FUNCTION public.hand_turn_message(writer text, title text, app text, at timestamp with time zone) FROM PUBLIC;
+
+--
+-- Name: FUNCTION handle_administrator_alert(c uuid, alert uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.handle_administrator_alert(c uuid, alert uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.handle_administrator_alert(c uuid, alert uuid) TO authenticated;
 
 --
 -- Name: FUNCTION handover_in_channel(h bigint); Type: ACL; Schema: public; Owner: postgres

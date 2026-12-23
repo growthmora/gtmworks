@@ -33,6 +33,9 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  const load=async()=>{ setRead(await fetchHooks(company,agent)); };
  useEffect(()=>{ let live=true; void (async()=>{ const found=await fetchHooks(company,agent); if(live) setRead(found); })(); return ()=>{ live=false; }; },[company,agent]);
+ // The rows come after the page: an address that names one (an Administrator's alert, #4440) is followed once it is drawn.
+ const found=read.state==='found';
+ useEffect(()=>{ const named=window.location.hash.slice(1); if(found&&named.startsWith('ag-wh-')) document.getElementById(named)?.scrollIntoView({block:'center'}); },[found]);
  // One act at a time (#4222): a second press on Make the webhook would make another in its place, its secret with it.
  const acting=useRef(false); const [busy,setBusy]=useState(false);
  const act=async(body:Record<string,unknown>)=>{

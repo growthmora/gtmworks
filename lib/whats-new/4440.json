@@ -1,0 +1,8 @@
+{
+ "issue": 4440,
+ "date": "2026-12-23",
+ "en": {
+  "title": "The bell tells you when an App, a Routine or an outside request fails",
+  "body": "Administrators find it in the bell within minutes, and it opens what failed. It goes by itself once the App is connected again or the Routine has a good run, and a request from outside can be marked handled. When a stopped AI account is the cause, only the account is told."
+ }
+}
