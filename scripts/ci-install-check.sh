@@ -2748,7 +2748,7 @@ done < engines.txt
 # own id and start time, and the worker runs until the app's own replacement makes the new one.
 docker build -q -t localhost:5000/gtmworks:0.0.1-pages - > /dev/null <<'DOCKERFILE' || fail 'build the release that changes only the pages'
 FROM localhost:5000/gtmworks:0.0.0-ci
-RUN echo 'another page' > /app/public/another-page.txt
+RUN echo '<svg xmlns="http://www.w3.org/2000/svg"/>' > /app/public/another-page.svg
 DOCKERFILE
 pages=$(publish 0.0.1-pages) || fail 'push the release that changes only the pages'
 ( cd "$root" && node scripts/release-assets.mjs "$pages" release-pages "$sandbox" "$plan_board" ) || fail 'the release files that change only the pages'
@@ -2760,7 +2760,7 @@ update_began=$(date +%s)
 sh install.sh update > pages-update.log 2>&1 || { cat pages-update.log; fail 'update to the release that changes only the pages'; }
 cat pages-update.log
 [[ $(cat .install-release) == "$pages" && $(compose ps -q web) != "$web_before" ]] || fail 'the pages update replaced the app'
-[[ $(curl -fsS http://127.0.0.1:3000/another-page.txt) == 'another page' ]] || fail 'the pages update serves the new page'
+[[ $(docker run --rm --network host "$curl_image" -fsS http://127.0.0.1:3000/another-page.svg) == '<svg '* ]] || fail 'the pages update serves the new page'
 agents_containers > agents-after || fail 'read every Engine, work sandbox and helper after the pages update'
 diff agents-before agents-after || fail 'a pages update leaves every Engine, work sandbox and helper the same container, never started again'
 grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' pages-update.log || fail 'the pages update says the Agents were left running'
