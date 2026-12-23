@@ -137,7 +137,8 @@ export default async function Shell({company,companies,personId,personName,role,
  // sections in the reader's own order (#3426). The rail, the top bar and the phone's tab bar hold what the sidebar's top,
  // entries and foot held (inventory FEATURES §1); on a phone the drawer adds the rail's places and the person.
  const chatsPanel=<>
-  {slug&&<div className="ctx-head"><h2 className="ctx-title">{t('chats')}</h2><div className="sb-icons"><Link className="circle-btn" href={`/c/${slug}/chat`} aria-label={t('newChat')} title={t('newChat')}><ShellIcon name="compose"/></Link></div></div>}
+  {slug&&<div className="ctx-head"><h2 className="ctx-title">{t('chats')}</h2>{/* A Viewer cannot write in a chat, so none is offered them (#4185). */}
+   {writer&&<div className="sb-icons"><Link className="circle-btn" href={`/c/${slug}/chat`} aria-label={t('newChat')} title={t('newChat')}><ShellIcon name="compose"/></Link></div>}</div>}
   {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('chats')}>{slug&&<>
    {/* The sections below come in the reader's own order, each shown or hidden as they chose (#3426, app/sidebar-view). */}
@@ -190,7 +191,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const strip=slug&&agents.length?<AgentStrip slug={slug} owner={owner} writer={writer} team={team??{}} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))}/>:null;
  const notes=company&&slug?<ScreenNotesMount slug={slug} company={company.id} person={personId} admin={owner} agent={leadAgent?.id??null} version={process.env.GTMWORKS_VERSION||'source'}/>:null;
  const framedPage=<><Frame agentStrip={strip} rail={rail} top={top} tabbar={tabbar} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes}{children}</Frame>{search}</>;
- const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null};
+ const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null,slug,bell:work==='work/kanban'?undefined:work};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')} admin={owner}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug} person={personId}>{viewed}</ProjectsProvider>:viewed;

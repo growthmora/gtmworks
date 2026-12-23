@@ -35,3 +35,27 @@ test('each subscription\'s spent share and reset are read as the Engine gives th
   assert.equal(await readUsage(connection(fake)),null);
  } finally { await fake.close(); }
 });
+
+// #4163: a single account's provider-wide usage slot is only shown for the account it was read with; after the account
+// is replaced the driver says it is reading, and the new account's own number lands once the Engine refreshes it.
+test('a replaced single account never shows the old account\'s usage, and the new one\'s appears as reading ends',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const token=email=>`${Buffer.from(JSON.stringify({alg:'none'})).toString('base64url')}.${Buffer.from(JSON.stringify({['https://'+['api','openai','com'].join('.')+'/profile']:{email},sub:email})).toString('base64url')}.sig`;
+  fake.settings.usageRefreshDelayMs=20;
+  fake.settings.defaultCredentials['openai-codex']=token('old@example.com');
+  fake.settings.defaultPool['openai-codex']=[{id:'c0dex1',label:'old@example.com',auth_type:'oauth',source:'device_code',priority:0,access_token:token('old@example.com')}];
+  fake.settings.providerUsage['openai-codex']={windows:[{label:'Session',used_percent:100,resets_at:null,scope:'account'}]};
+  const first=await readUsage(connection(fake));
+  assert.deepEqual(first.providers['openai-codex'],[{label:'Session',used:100,resets:null,account:true}]);
+  fake.settings.defaultCredentials['openai-codex']=token('new@example.com');
+  fake.settings.defaultPool['openai-codex']=[{id:'c0dex2',label:'new@example.com',auth_type:'oauth',source:'device_code',priority:0,access_token:token('new@example.com')}];
+  fake.settings.refreshedUsage['openai-codex']={windows:[{label:'Session',used_percent:0,resets_at:null,scope:'account'}]};
+  const during=await readUsage(connection(fake));
+  assert.equal(during.providers['openai-codex'],'reading','the old 100% is not drawn on the new account');
+  await new Promise(resolve=>setTimeout(resolve,80));
+  const after=await readUsage(connection(fake));
+  assert.deepEqual(after.providers['openai-codex'],[{label:'Session',used:0,resets:null,account:true}]);
+  assert.equal(JSON.stringify([during,after]).includes('@'),false,'no email leaves the usage read');
+ } finally { await fake.close(); }
+});

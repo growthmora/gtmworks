@@ -354,13 +354,13 @@ test('each person\'s due notifications are one email in English, grouped by boar
   actor:{id:'20000000-0000-0000-0000-000000000002',name:'Sara'},about:{},company:'c',person:'p'});
  const one=notesMail({slug:'rs-learning',notes:[note(1,'commented')]},'https://gtm.example.com');
  assert.deepEqual(one,{subject:'Sara commented on Brief',text:['Board: Content plan','- Sara commented on Brief',`  https://gtm.example.com/c/rs-learning/plan/c/${card.id}`,'',
-  'Change how often you get these emails in the Plan board’s notifications.','https://gtm.example.com/c/rs-learning/plan/'].join('\n')});
+  'Change how often you get these emails in Settings › Your account.','https://gtm.example.com/c/rs-learning/settings?section=account'].join('\n')});
  // A comment's own words come with it, its mentions by name.
  const quoted=notesMail({slug:'rs-learning',notes:[{...note(1,'commented'),about:{comment:'x',text:'Ask [@Omar](mention:20000000-0000-0000-0000-000000000001)\nby Friday'}}]},'');
  assert.equal(quoted.text.split('\n').slice(1,4).join('\n'),'- Sara commented on Brief\n  > Ask @Omar\n  > by Friday');
  const many=notesMail({slug:'rs-learning',notes:[note(1,'commented'),note(2,'mentioned','Ads')]},'');
  assert.equal(many.subject,'2 new notifications on the Plan board');
- assert.equal(many.text,'Board: Content plan\n- Sara commented on Brief\n\nBoard: Ads\n- Sara mentioned you on Brief\n\nChange how often you get these emails in the Plan board’s notifications.');
+ assert.equal(many.text,'Board: Content plan\n- Sara commented on Brief\n\nBoard: Ads\n- Sara mentioned you on Brief\n\nChange how often you get these emails in Settings › Your account.');
  // An Agent's comment is emailed under the Agent's name, for the Member it acted for; the Member it answered is told it did (#1846).
  const nour={id:'a1384000-0000-4000-8000-000000000001',agent:true,name:'Nour',colour:'slate',for:'Sara'};
  assert.equal(notesMail({slug:'rs-learning',notes:[{...note(1,'commented'),actor:nour}]},'').subject,'Nour (for Sara) commented on Brief');

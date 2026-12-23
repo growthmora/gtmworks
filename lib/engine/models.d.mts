@@ -7,6 +7,6 @@ export function readFallbackChain(connection:import('../engine.mjs').EngineConne
 export function writeFallbackChain(connection:import('../engine.mjs').EngineConnection,change:{chain:{provider:string,model:string}[],legacy?:boolean}):Promise<{state:'saved'|'mismatch'|'written'|'refused'|'unreachable'|'failed'}>;
 export function sameChain(one:{provider:string,model:string}[],other:{provider:string,model:string}[]):boolean;
 export type UsageWindow={label:string,used:number,resets:string|null,account:boolean};
-export function readUsage(connection:import('../engine.mjs').EngineConnection):Promise<{providers:Record<string,UsageWindow[]>,accounts:Record<string,UsageWindow[]|null>}|null>;
+export function readUsage(connection:import('../engine.mjs').EngineConnection):Promise<{providers:Record<string,UsageWindow[]|'reading'>,accounts:Record<string,UsageWindow[]|null>}|null>;
 export function readLimits(connection:import('../engine.mjs').EngineConnection):Promise<Record<string,string>|null>;
 export function readAccountLimits(connection:import('../engine.mjs').EngineConnection):Promise<Record<string,string|null>|null>;

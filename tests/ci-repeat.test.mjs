@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
+import { shardTimes } from '../scripts/browser-shards.mjs';
 import { BUDGET_SECONDS, DEFAULT_EACH, LANES, SHARDS, UNMEASURED_SECONDS, UNSHARDED, parseEach, parseRepeat, planShards, playwrightArgs } from '../scripts/ci-repeat.mjs';
 
 // A manual CI run repeats chosen browser tests (#2566): `gh workflow run ci.yml --ref <branch> -f repeat='<file>[:<grep>] ...'
@@ -102,10 +103,11 @@ test('the repeats default to 20 and are a whole number of 1 or more', () => {
 
 test('plan answers the shards the run needs, and every shard when nothing is repeated', () => {
   const plan = env => spawnSync('node', ['scripts/ci-repeat.mjs', 'plan'], { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: '', ...env } });
-  assert.equal(plan({ REPEAT: 'tests/role-check.spec.ts:a tests/activity-log.spec.ts', REPEAT_EACH: '7' }).stdout, 'repeat=true\nrepeat-shards=[1,2]\n');
-  // activity-log is short (31 s a pass) and fits 50 on a shard; the role check is the slowest measured (950 s, #3745), and
-  // its 50 take seven.
-  assert.equal(plan({ REPEAT: 'tests/role-check.spec.ts:a tests/activity-log.spec.ts', REPEAT_EACH: '50' }).stdout, 'repeat=true\nrepeat-shards=[1,2,3,4,5,6,7,8]\n');
+  assert.equal(plan({ REPEAT: 'tests/role-check.spec.ts:a tests/activity-log.spec.ts', REPEAT_EACH: '2' }).stdout, 'repeat=true\nrepeat-shards=[1,2]\n');
+  // activity-log is short and fits 50 on a shard; the role check is the slowest measured, and its tests share the lanes.
+  const roleCheck = Math.ceil(50 / Math.floor(BUDGET_SECONDS * LANES / shardTimes()['role-check.spec.ts']));
+  assert.ok(roleCheck > 1);
+  assert.equal(plan({ REPEAT: 'tests/role-check.spec.ts:a tests/activity-log.spec.ts', REPEAT_EACH: '50' }).stdout, `repeat=true\nrepeat-shards=${JSON.stringify(Array.from({ length: roleCheck + 1 }, (_, n) => n + 1))}\n`);
   assert.equal(plan({ REPEAT: '', REPEAT_EACH: '' }).stdout, 'repeat=false\nrepeat-shards=[1,2,3,4,5,6,7,8,9,10]\n');
   // A list of only spaces is named a repeat run (ci.yml's `run-name`), so it fails rather than run the ordinary suites (#3662).
   const blank = plan({ REPEAT: '   ', REPEAT_EACH: '' });

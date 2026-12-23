@@ -18,6 +18,7 @@ import { AgentFace } from '@/components/agent-face';
 import { NoApp, NumbersFigures, WaitingRow } from './parts';
 import { DashPlace, NumbersPlaceholder, PeriodSwitch } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
+import { SpendTile } from './spend';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { PersonFace } from '@/app/person-face';
 import { pageReadAt, visibleSections } from '@/lib/settings-sections.mjs';
@@ -29,9 +30,10 @@ import { pageReadAt, visibleSections } from '@/lib/settings-sections.mjs';
 // board that wait on them; "What the agents did this week" lists the Tasks an Agent finished or stopped on that week on
 // the board, the Routines that ran that week in the Engine (#3402) and an Agent's own acts in the log (#3284): the board's
 // and the Routines' are read in the browser (numbers-board.tsx), as the
-// sidebar's count and Waiting on you read them. The app figures are read through readNumbers (lib/numbers.mjs), which
-// reads no connected app yet (#3384), so the empty state says no app reports figures here and never that none is
-// connected.
+// sidebar's count and Waiting on you read them. The spend is read in the browser from the Company's Meta Ads app
+// (spend.tsx, #4198); no app is read for the other figures yet, so the empty state says no app reports figures here and
+// never that none is connected (#3384). The figures are money, so an Administrator and a Manager alone are drawn them, and
+// the spend's own route refuses anyone else.
 // The page, its title and its period switch are drawn first; the figures follow, with the reference's placeholder in
 // their place until they arrive (#172).
 
@@ -48,7 +50,7 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
   <main className="numbers-page">
    <div className="dash">
     <DashPlace/>
-    <p className="page-sub">{t('numbersSub')}</p>
+    {roleAtLeast(role,'manager')&&<p className="page-sub">{t('numbersSub')}</p>}
     <Suspense key={period} fallback={<NumbersPlaceholder/>}>
      <Figures db={db} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} role={role} queue={queue} t={t}/>
     </Suspense>
@@ -75,7 +77,7 @@ async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,compa
   return <SystemMark/>;
  };
  return <div className="dash__inner">
-  <NumbersFigures t={t} locale={locale} period={period} connected={connected} tiles={tiles}/>
+  {roleAtLeast(role,'manager')&&<NumbersFigures t={t} locale={locale} period={period} connected={connected} tiles={tiles} spend={<SpendTile company={company} period={period} owner={roleAtLeast(role,'owner')}/>}/>}
   {/* The Agents' own figures for the period (#3369): from the board's read and Settings' Usage read, for the Roles that
       may open Usage. */}
   <AgentsFigures company={company} slug={slug} period={period} canUsage={roleAtLeast(role,'manager')}/>

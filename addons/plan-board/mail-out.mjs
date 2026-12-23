@@ -18,17 +18,18 @@ import { Refusal, composeMail, sendMail } from './smtp.mjs';
 export function notesMail({slug,notes},origin) {
  const t=wordsOf();
  const at=(/** @type {string} */ path)=>origin?`${origin}/c/${slug}/plan/${path}`:'';
+ const settings=origin?`${origin}/c/${slug}/settings?section=account`:'';
  /** @type {Map<string,string[]>} */
  const boards=new Map();
  for(const note of notes) {
   const {text,path}=noteSaid(note,t);
   const lines=boards.get(note.board.id)??[t('noteBoardGroup',note.board.name)];
-  // A comment's own words, as the bell quotes them.
+  // A comment's own words, as gtmworks's bell quotes them.
   const quoted=typeof note.about?.text==='string'&&note.about.text.trim()?noteQuote(note.about.text).trim().split('\n').map(line=>`  > ${line}`):[];
   lines.push(`- ${text}`,...quoted,...at(path)?[`  ${at(path)}`]:[]);
   boards.set(note.board.id,lines);
  }
- const text=[...[...boards.values()].flatMap(lines=>[...lines,'']),t('emailFooter'),...origin?[at('')]:[]].join('\n');
+ const text=[...[...boards.values()].flatMap(lines=>[...lines,'']),t('emailFooter'),...settings?[settings]:[]].join('\n');
  const subject=notes.length===1?noteSaid(notes[0],t).text:t('emailSubjectMany',String(notes.length));
  return {subject,text};
 }
