@@ -23,7 +23,7 @@
 .gw .numbers-page .tiles-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); max-width: 1240px; padding: var(--s6) var(--s8) var(--s4); }
 .gw .numbers-page .tiles-head .page-sub { padding: 0; }
 .gw .numbers-page .tiles-head .btn { flex: none; margin-block: -6px; }
-.gw.modal.tiles-dlg .sbc-moves .ibtn[aria-disabled="true"] { opacity: .35; cursor: default; }
+.gw.modal.tiles-dlg .sbc-moves .ibtn[aria-disabled="true"] { opacity: .35; pointer-events: none; }
 .gw.modal.tiles-dlg .modal__foot { justify-content: space-between; }
 .gw .numbers-page .kpi { display: grid; gap: 6px; padding: var(--s5); border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); min-width: 0; }
 .gw .numbers-page .kpi > * { display: block; min-width: 0; }
