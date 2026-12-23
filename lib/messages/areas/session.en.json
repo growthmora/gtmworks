@@ -4,5 +4,6 @@
   "sessionReload": "Reload",
   "signedOut": "You are signed out, so this was not done. What you wrote is kept.",
   "signInAgain": "Sign in",
-  "conversationUnchecked": "This could not be checked just now, so nothing was done. Try again."
+  "conversationUnchecked": "This could not be checked just now, so nothing was done. Try again.",
+  "sessionNoMember": "You are no longer a member of this company, so this page no longer works."
 }
