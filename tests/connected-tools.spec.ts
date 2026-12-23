@@ -123,11 +123,10 @@ test('an Engine that does not answer keeps the last good list, with no can\'t-be
 test('opening a Conversation asks no App\'s test',async({page})=>{
  const tests:string[]=[];
  page.on('request',request=>{ const url=request.url(); if(url.includes('/api/company-apps')&&url.includes('test=')) tests.push(url); });
- const companyList=page.waitForResponse(response=>{ const url=response.url(); return url.includes('/api/company-apps?company=')&&!url.includes('kept=1')&&!url.includes('agent=')&&!url.includes('test='); });
  const agentList=page.waitForResponse(response=>{ const url=response.url(); return url.includes('/api/company-apps?company=')&&url.includes('agent=')&&!url.includes('test='); });
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.composer__input')).toBeVisible();
- await Promise.all([companyList,agentList]);
+ await agentList;
  await expect(page.locator('.dp-tools').getByRole('heading',{name:'Connected tools'})).toBeVisible();
  await expect(page.locator('.dp-tools .panel-row').first(),'the Agent\'s Apps list is drawn').toBeVisible();
  // Let the effects of the lists' answers run, as they do before any test request would be sent.

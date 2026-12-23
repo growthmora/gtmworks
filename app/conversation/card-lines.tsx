@@ -6,7 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import type { RunStepCard, RunStepRoutine, RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
 import { appByKey } from '@/lib/app-catalogue.mjs';
-import { appsChanged, useAppsChanges } from '@/app/company-apps-read';
+import { appsChanged, useAppsChanges, useAppsFollowed } from '@/app/company-apps-read';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { showRoutines } from '@/app/details-routines';
 import { formOf, scheduleLabel } from '@/lib/routine-schedule.mjs';
@@ -47,7 +47,7 @@ export function CardLine({slug,card,rise}:{slug:string,card:RunStepCard,rise:str
 // the made Agent's card, a removal in Settings) is no longer offered a sign-in here, which would give it again; the line
 // says so, and that giving it again is a new connection of the person's own, made on the App's page.
 export function SignInLine({company,signIn,rise}:{company:string,signIn:RunStepSignIn,rise:string}) {
- const {t}=useI18n(); const {cb,c}=useConversationText(); const openSheet=useAppsSheet(); const reader=useAppsReader(company); const changed=useAppsChanges();
+ const {t}=useI18n(); const {cb,c}=useConversationText(); const openSheet=useAppsSheet(); const reader=useAppsReader(company); const changed=useAppsChanges(); useAppsFollowed(reader);
  const [state,setState]=useState<'waiting'|'connecting'|'connected'|'taken'>('waiting'); const [error,setError]=useState('');
  const name=appByKey(signIn.app)?.name??signIn.app;
  useEffect(()=>{
