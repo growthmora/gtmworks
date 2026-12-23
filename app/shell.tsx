@@ -182,7 +182,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const asking=!!company?.id&&owner&&workMode===null;
  const mark=<svg className="ws__mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--gw-accent)"/><path d="M21.5 11.5a7 7 0 1 0 1 7.5h-6.5" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/></svg>;
  const main=agents.find(agent=>agent.is_default);
- const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} person={personId} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
+ const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} person={personId} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames():undefined} plan={addonsOn.includes('plan-board')} conversations={searchBoxConversations} messages={searchBoxMessages} people={searchBoxPeople}/>:null;

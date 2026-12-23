@@ -1,0 +1,5 @@
+{
+ "issue": 4462,
+ "date": "2026-12-23",
+ "en": { "title": "Signing in and the first run say more with fewer words", "body": "Sign-in, password links, invite links, the first run and an outside assistant's approval page now show their controls without an explanation under each, and every action, warning, error and limit stays." }
+}

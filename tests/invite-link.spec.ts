@@ -60,12 +60,12 @@ async function makeLink(page:Page,dialog:Locator,label:string,role:string,agent:
  await page.locator('#lnk-label').fill(label);
  await page.locator('#lnk-role').selectOption(role);
  await dialog.getByRole('switch',{name:agent,exact:true}).click();
- await dialog.getByRole('button',{name:'Make the link'}).click();
- const field=dialog.getByLabel(`Invite link for ${label}`);
+ await dialog.getByRole('button',{name:'Make link'}).click();
+ const field=dialog.getByRole('textbox',{name:`Invite link for ${label}`});
  await expect(field).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
  return field.inputValue();
 }
-const refusedPage='This invite link can’t be used any more. Ask your Administrator for a new one.';
+const refusedPage='This link no longer works. Ask your Administrator for a new one.';
 
 test('the Administrator makes an Invite link, a preview leaves it unused, and the new Person joins once, seeing only the chosen Agents',async({page,browser,context})=>{
  await context.grantPermissions(['clipboard-read','clipboard-write']);
@@ -78,13 +78,13 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  await page.locator('#lnk-label').fill(joiner.name);
  await page.locator('#lnk-role').selectOption('viewer');
  await dialog.getByRole('switch',{name:'SEO',exact:true}).click();
- await dialog.getByRole('button',{name:'Make the link'}).click();
- const field=dialog.getByLabel(`Invite link for ${joiner.name}`);
+ await dialog.getByRole('button',{name:'Make link'}).click();
+ const field=dialog.getByRole('textbox',{name:`Invite link for ${joiner.name}`});
  await expect(field).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
  const link=await field.inputValue();
  const secret=link.split('#code=')[1];
- await dialog.getByRole('button',{name:'Copy the link'}).click();
- await expect(page.getByText(`Link copied. Send it to ${joiner.name} any way you like.`)).toBeVisible();
+ await dialog.getByRole('button',{name:'Copy link'}).click();
+ await expect(page.getByText(`Link copied. Send it to ${joiner.name}.`)).toBeVisible();
  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(link);
  // Only the hash is kept, with the label, the Role and the chosen Agent; making it is in the log.
  expect((await laneRowsAsync(`select l.label,l.role,l.used_at is null unused,l.secret_hash=${`'${hash(secret)}'`} hashed,(select array_agg(agent_id) from public.company_link_agents a where a.link_id=l.id) agents from public.company_links l`)))
@@ -108,7 +108,7 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  await expect(person.getByText('عمر invited you.')).toBeVisible();
  await expect(person.getByText('Agents you’ll see: SEO.')).toBeVisible();
  await expect(person.getByLabel('Your name')).toHaveValue(joiner.name);
- await expect(person.getByText('Use at least 10 characters for your password.')).toBeVisible();
+ await expect(person.getByText('Use at least 10 characters.')).toBeVisible();
  expect((await laneRowsAsync(`select used_at is null unused from public.company_links`))).toEqual([{unused:true}]);
  await join(person,joiner);
  await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
@@ -130,7 +130,7 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  // The same link a second time is refused, opened or sent, and makes nobody.
  const late=await (await browser.newContext()).newPage();
  await late.goto(link);
- await expect(late.getByRole('main').getByRole('alert')).toHaveText('This invite link can’t be used any more. Ask your Administrator for a new one.');
+ await expect(late.getByRole('main').getByRole('alert')).toHaveText('This link no longer works. Ask your Administrator for a new one.');
  await expect(late.getByLabel('Your name')).toHaveCount(0);
  await expect(late.getByText(/invited you/)).toHaveCount(0);
  await expect(late.getByText(/Agents you’ll see/)).toHaveCount(0);
@@ -183,13 +183,13 @@ test('an existing Member who opens a link keeps their Role and Agents, and the l
   await person.getByLabel('Password',{exact:true}).fill(seededPassword);
   await person.getByRole('button',{name:'Sign in and join'}).click();
   await expect(person).toHaveURL(/\/join#code=/);
-  await expect(person.getByText('You’re already a member of this company, so your role and agents stay as they are.')).toBeVisible();
+  await expect(person.getByText('You’re already a Member of this Company. Your Role and Agents stay as they are.')).toBeVisible();
   expect((await laneRowsAsync(`select role from public.members where company_id='${company}' and person_id='${manager}'`))).toEqual([{role:'manager'}]);
   expect((await laneRowsAsync(`select agent_id from public.member_agent_access where company_id='${company}' and person_id='${manager}'`))).toEqual([{agent_id:ads}]);
   expect((await laneRowsAsync(`select used_at is null unused from public.company_links where secret_hash='${hash(secret)}'`))).toEqual([{unused:true}]);
   // Signed in now, opening the same link says so at once and still spends nothing.
   await person.goto(`/join#code=${secret}`);
-  await expect(person.getByText('You’re already a member of this company, so your role and agents stay as they are.')).toBeVisible();
+  await expect(person.getByText('You’re already a Member of this Company. Your Role and Agents stay as they are.')).toBeVisible();
   await expect(person.getByLabel('Your name')).toHaveCount(0);
   expect((await laneRowsAsync(`select used_at is null unused from public.company_links where secret_hash='${hash(secret)}'`))).toEqual([{unused:true}]);
  } finally { await fresh.close(); }
@@ -214,8 +214,10 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  // before passed with none while the read was on its way (#1348).
  await expect(dialog.getByRole('table')).toBeVisible();
  const waiting=(await laneRowsAsync(`select label from public.company_links where company_id='${company}' and kind='invite' and used_at is null and cancelled_at is null and ends_at>now()`)).map(link=>String(link.label));
- await expect(dialog.getByText('Invite link',{exact:true})).toHaveCount(waiting.length);
- for(const label of waiting) await expect(dialog.getByRole('row').filter({hasText:label}).getByText('Invite link',{exact:true})).toBeVisible();
+ // The rows say what they are once, above the first of them, with who made them (#4462).
+ if(waiting.length) await expect(dialog.getByRole('row',{name:'Invite links · Made by عمر'})).toHaveCount(1);
+ await expect(dialog.getByRole('button',{name:/^Cancel .+ invite link$/})).toHaveCount(waiting.length);
+ for(const label of waiting) await expect(dialog.getByRole('button',{name:`Cancel ${label}’s invite link`})).toBeVisible();
  const first=await makeLink(page,dialog,'Mona Adel','viewer','SEO');
  // The made panel closes, and the table lists the link with its label, Role, maker and end.
  await dialog.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
@@ -223,9 +225,8 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await expect(row).toHaveCount(1);
  await expect(row).toContainText('Viewer');
  await expect(row).toContainText('Agents: SEO');
- await expect(row).toContainText('Made by عمر');
  await expect(row).toContainText(/Ends \w{3} \d{1,2}/);
- await expect(row.getByText('Invite link',{exact:true})).toBeVisible();
+ await expect(dialog.getByRole('row',{name:'Invite links · Made by عمر'})).toHaveCount(1);
  // Cancel stops it at once, takes it out of the table and is written in the Company log.
  await row.getByRole('button',{name:'Cancel Mona Adel’s invite link'}).click();
  await expect(page.getByText('The invite link for Mona Adel was cancelled.')).toBeVisible();
@@ -275,7 +276,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await stale.getByRole('button',{name:'Cancel Mona Adel’s invite link'}).click();
  await expect(page.getByText('Mona Adel already joined with this link.')).toBeVisible();
  await expect(page.getByText('The invite link for Mona Adel was cancelled.')).toHaveCount(0);
- await expect(stale.getByText('Invite link',{exact:true})).toHaveCount(0);
+ await expect(stale.getByRole('button',{name:'Cancel Mona Adel’s invite link'})).toHaveCount(0);
  expect((await laneRowsAsync(`select count(*)::int n from public.company_log where action='invite_link_cancelled'`))).toEqual([{n:1}]);
  expect((await laneRowsAsync(`select cancelled_at is null kept from public.company_links where secret_hash='${hash(second.split('#code=')[1])}'`))).toEqual([{kept:true}]);
  await page.evaluate(()=>{ Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'visible'}); document.dispatchEvent(new Event('visibilitychange')); });
@@ -284,7 +285,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  const member=again.getByRole('row').filter({hasText:'Mona Adel'});
  await expect(member).toHaveCount(1);
  await expect(member).toContainText('Viewer');
- await expect(member.getByText('Invite link',{exact:true})).toHaveCount(0);
+ await expect(member.getByRole('button',{name:'Cancel Mona Adel’s invite link'})).toHaveCount(0);
  expect((await laneRowsAsync(`select m.role,p.name from public.members m join public.people p on p.id=m.person_id join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='${mona.email}'`))).toMatchObject([{role:'viewer',name:'Mona Adel'}]);
  expect((await laneRowsAsync(`select used_at is not null used from public.company_links where secret_hash='${hash(second.split('#code=')[1])}'`))).toEqual([{used:true}]);
 });
@@ -300,8 +301,8 @@ test('a Company worked alone lists its pending Invite link in Members settings, 
  await signIn(page,'omar@example.com',`/c/${solo}/home`);
  const dialog=await openTeam(page);
  // An email invitation left pending at the release is ended, and a Company worked alone is told so before it makes a link.
+ await expect(dialog.getByRole('heading',{name:'Email invite ended'})).toBeVisible();
  const ended=dialog.getByRole('list',{name:'Email invite ended'});
- await expect(ended.getByText('Email invite ended',{exact:true})).toBeVisible();
  await expect(ended.getByText('Viewer · ended-953@example.test')).toBeVisible();
  const first=await makeLink(page,dialog,'Solo Person','viewer','SEO');
  expect(first).toMatch(/\/join#code=[a-f0-9]{64}$/);
@@ -310,7 +311,7 @@ test('a Company worked alone lists its pending Invite link in Members settings, 
  await expect(list).toHaveCount(1);
  await expect(list).toContainText('Solo Person');
  await expect(list).toContainText('Agents: SEO');
- await expect(list).toContainText('Made by عمر');
+ await expect(dialog.getByText('Made by عمر')).toBeVisible();
  await list.getByRole('button',{name:'Cancel Solo Person’s invite link'}).click();
  await expect(page.getByText('The invite link for Solo Person was cancelled.')).toBeVisible();
  await expect(dialog.getByRole('list',{name:'Invite links'})).toHaveCount(0);
@@ -329,8 +330,8 @@ test('a Company worked alone lists its pending Invite link in Members settings, 
  await page.locator('#lnk-label').fill('Settings Person');
  await page.locator('#lnk-role').selectOption('viewer');
  await page.getByRole('switch',{name:'SEO',exact:true}).click();
- await page.getByRole('button',{name:'Make the link'}).click();
- await expect(page.getByLabel('Invite link for Settings Person')).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+ await page.getByRole('button',{name:'Make link'}).click();
+ await expect(page.getByRole('textbox',{name:'Invite link for Settings Person'})).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
  await page.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
  const made=page.getByRole('list',{name:'Invite links'});
  await expect(made).toContainText('Settings Person');
@@ -431,9 +432,9 @@ test('the join form keeps the typed name and email after the email is taken, the
   await person.goto(`/join#code=${secret}`);
   await expect(person.getByText('You’re joining RS Learning as Contributor.')).toBeVisible();
   for(const [typed,refusal] of [
-   [{name:'Hana Adel',email:existing.email,password:'hana-adel-password'},'This email already has an account. Use another email, or sign in with that account.'],
-   [{name:'Hana Adel',email:'hana-3466@example.test',password:'nine-char'},'Use at least 10 characters for your password.'],
-   [{name:'Hana Adel',email:'hana-3466@example.test',password:'hana-adel-password',confirm:'hana-adel-passwort'},'The two passwords do not match.'],
+   [{name:'Hana Adel',email:existing.email,password:'hana-adel-password'},'This email already has an account. Sign in with it, or use another email.'],
+   [{name:'Hana Adel',email:'hana-3466@example.test',password:'nine-char'},'Use at least 10 characters.'],
+   [{name:'Hana Adel',email:'hana-3466@example.test',password:'hana-adel-password',confirm:'hana-adel-passwort'},'The passwords don’t match.'],
   ] as const) {
    await join(person,typed);
    await expect(person.getByRole('main').getByRole('alert')).toHaveText(refusal);
@@ -453,7 +454,7 @@ test('an open Members table shows a join without a reload and tells the Administ
  const overlay=page.getByRole('main',{name:'Settings'});
  const link=await makeLink(page,overlay,label,'viewer','SEO');
  await overlay.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
- const pending=overlay.locator('.ta-table tbody tr').filter({hasText:label}).filter({has:page.locator('.ta-pending')});
+ const pending=overlay.locator('.ta-table tbody tr').filter({hasText:label}).filter({has:page.getByRole('button',{name:`Cancel ${label}’s invite link`})});
  await expect(pending).toContainText('Agents: SEO');
  await page.evaluate(()=>{ (window as unknown as {__open?:boolean}).__open=true; });
 
@@ -465,7 +466,7 @@ test('an open Members table shows a join without a reload and tells the Administ
   await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
  } finally { await fresh.close(); }
 
- await expect(page.locator('.toast')).toHaveText(`${label} joined as Viewer with your invite link.`,{timeout:20000});
+ await expect(page.locator('.toast')).toHaveText(`${label} joined as Viewer.`,{timeout:20000});
  await expect(overlay.locator('.ta-table tbody tr.ta-member').filter({hasText:label})).toContainText('Viewer',{timeout:20000});
  await expect(pending).toHaveCount(0);
  expect(await page.evaluate(()=> (window as unknown as {__open?:boolean}).__open)).toBe(true);

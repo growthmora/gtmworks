@@ -205,7 +205,7 @@ async function journey(page) {
  await page.getByLabel('Email').fill(owner.email);
  await page.getByLabel('Password',{exact:true}).fill(owner.password);
  await page.getByLabel('Confirm password').fill(owner.password);
- await page.getByLabel('First company name').fill(owner.company);
+ await page.getByLabel('Company name').fill(owner.company);
  await screenshot(page,'first-run-filled');
  await page.getByRole('button',{name:'Create and sign in'}).click();
  await expect(page).toHaveURL(/\/c\/cloud-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/,{timeout:60000});
@@ -226,7 +226,7 @@ async function journey(page) {
  await signIn(page,owner.email,owner.password);
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/team/[0-9a-f-]{36}$`));
  const question=page.getByRole('dialog',{name:'Will you work alone or with a team?'});
- const open=question.getByRole('button',{name:'Open the workspace'});
+ const open=question.getByRole('button',{name:'Continue'});
  await hydrated(question.getByRole('radio',{name:'Alone'}),null,open);
  await screenshot(page,'signed-in-question');
  await open.click();

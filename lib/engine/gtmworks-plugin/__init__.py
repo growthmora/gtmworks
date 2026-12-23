@@ -91,7 +91,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, app_sign_ins, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routine_looks, routines, sales, saves, servers, teamchat, webhooks, zips
+from . import acts, ad_spend, app_sign_ins, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routine_looks, routines, sales, saves, servers, teamchat, webhooks, work_faults, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1310,6 +1310,8 @@ def register(ctx) -> None:
     sales.register(ctx)
     # A Routine that runs only when something is new in an App (#4204): the look made with no model, before Hermes's gate.
     routine_looks.register(ctx)
+    # What stands failed in the Agents' work, for the Administrators' alerts (#4440): Apps, Routines, outside requests.
+    work_faults.register(ctx)
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
         section(TEAM_SECTION, lambda _info: TEAM_RULE, TEAM_RULE)
