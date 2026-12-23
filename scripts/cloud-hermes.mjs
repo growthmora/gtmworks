@@ -17,7 +17,7 @@ fake.settings.kanban.comment(card,'Omar Abdo','Cover 29 Oct to 4 Nov, please.');
 fake.settings.kanban.run(card,{});
 // Every Company's Meta Ads app sees two ad accounts, none picked yet (#4198), so Numbers asks for them and then shows a
 // spend: the plugin's own answers (lib/engine/gtmworks-plugin/ad_spend.py), kept here by the Company's profile.
-const picked=new Map();
+const picked=new Map(),rules=new Map();
 const accounts=[{id:'100000000000001',name:'RS Learning',business:'RS',currency:'EGP',usable:true,reason:null},{id:'100000000000002',name:'Another business',business:'',currency:'USD',usable:true,reason:null}];
 const day=back=>new Date(Date.now()-back*86400000).toISOString().slice(0,10);
 fake.settings.adAnswers={
@@ -27,6 +27,15 @@ fake.settings.adAnswers={
   const own=accounts.filter(one=>picked.get(company)?.includes(one.id));
   const spent=(from,to,value)=>({since:day(from),until:day(to),state:'read',at:Date.now()/1000,spend:own.map(({currency})=>({currency,value}))});
   return own.length?{state:'read',app:'meta-ads',current:spent(days,1,'12345.67'),previous:spent(2*days,days+1,'9800.5')}:{state:'pick'};
+ },
+ // Its Odoo app (#4199, sales.py): a rule is taken as it is written, but for a filter on a field named "wrong".
+ '/gtmworks/sales':({company,days})=>{
+  const period=(from,to,leads,sales,value)=>({since:day(from),until:day(to),leads:{state:'read',at:Date.now()/1000,count:leads},sales:{state:'read',at:Date.now()/1000,count:sales,revenue:[{currency:'EGP',value}]}});
+  return {state:'read',app:'odoo',rule:rules.get(company)??{sales:null,leads:null},current:period(days,1,412,57,'171000'),previous:period(2*days,days+1,390,49,'147500')};
+ },
+ '/gtmworks/sales/rule':({company,sales,leads})=>{
+  if(sales?.filter.includes('wrong')) return {state:'refused',part:'sales',why:'odoo',said:"Invalid field 'sale.order.wrong' in request"};
+  rules.set(company,{sales,leads}); return {state:'saved',days:30,sales:57,leads:412};
  },
 };
 // Every Agent's Odoo app holds three kinds of record, so a Routine may run only when something is new in one (#4204).

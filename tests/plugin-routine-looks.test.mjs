@@ -30,7 +30,7 @@ sys.modules['gtmworks_plugin'] = package
 looks = importlib.import_module('gtmworks_plugin.routine_looks')
 store = importlib.import_module('gtmworks_plugin.look_store')
 odoo = importlib.import_module('gtmworks_plugin.odoo_records')
-reads = importlib.import_module('gtmworks_plugin.app_reads')
+reads = importlib.import_module('gtmworks_plugin.app_read')
 
 def at(text):
     return datetime.datetime.fromisoformat(text)
@@ -249,7 +249,7 @@ class Ctx:
     def register_hook(self, *a): pass
     call_mcp = None
 sys.modules['gtmworks_plugin'].apps = importlib.import_module('gtmworks_plugin.apps')
-for name in ('ad_spend', 'routine_looks'): importlib.import_module('gtmworks_plugin.' + name).register(Ctx())
+for name in ('ad_spend', 'sales', 'routine_looks'): importlib.import_module('gtmworks_plugin.' + name).register(Ctx())
 out['factories'] = [len(factories), len(set(factories))]
 out['tools'] = sorted({tool for tool, _ in app.calls})
 print(json.dumps(out))
@@ -326,6 +326,6 @@ test('the looks of a Routine that runs only when something is new',async t=>{
   assert.deepEqual(out.tool_refused,Array(11).fill(true)); assert.deepEqual(out.tool_let,Array(6).fill(false));
  });
  await t.test('the run history leaves out the looks that woke nobody',()=>assert.deepEqual(out.runs,['local-9','cron_output:x:2','local-2','local-1']));
- await t.test('its routes are wired beside the ad spend\'s, by a name of their own',()=>assert.deepEqual(out.factories,[2,2]));
+ await t.test('its routes are wired beside the ad spend\'s, by a name of their own',()=>assert.deepEqual(out.factories,[3,3]));
  await t.test('only read tools of the App were called',()=>assert.deepEqual(out.tools,['get_fields','list_models','search_records']));
 });

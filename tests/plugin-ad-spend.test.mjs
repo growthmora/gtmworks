@@ -24,7 +24,8 @@ def plugin_db(name):
 storage.plugin_db = plugin_db
 sys.modules['plugins'] = types.ModuleType('plugins')
 sys.modules['plugins.plugin_storage'] = storage
-package = types.ModuleType('gtmworks_plugin'); package.__path__ = [sys.argv[1]]
+package = types.ModuleType('gtmworks_plugin')
+package.__path__ = [sys.argv[1]]
 sys.modules['gtmworks_plugin'] = package
 ads = importlib.import_module('gtmworks_plugin.ad_spend')
 
@@ -71,7 +72,7 @@ def company(main, apps, holders=None, seconds=50.0):
     def call(server, tool, arguments, timeout):
         return apps[home['value']](server, tool, arguments, timeout)
     return ads.Company(main, list(apps) if holders is None else holders, scope, call, clock=lambda: now['at'],
-                       today=lambda: datetime.date(2026, 12, 23), seconds=seconds)
+                       now=lambda: datetime.datetime(2026, 12, 23, 9), seconds=seconds)
 out = {}
 A, B = 'co-' + 'a' * 32, 'co-' + 'b' * 32
 
@@ -83,11 +84,11 @@ out['refused'] = []
 for server, tool in [('meta-ads', 'ads_activate_entity'), ('meta-ads', 'ads_update_entity'), ('meta-ads', 'ads_create_campaign'),
                      ('meta-ads', 'ads_get_creatives'), ('meta-ads', ''), ('odoo', 'ads_get_ad_accounts')]:
     try:
-        ads.read_tool(reaching, server, tool, {})
-    except ads.Refused:
+        ads.app_read.read_tool(reaching, server, tool, {})
+    except ads.app_read.Refused:
         out['refused'].append(tool)
 out['reached'] = list(reached)
-ads.read_tool(reaching, 'meta-ads', 'ads_get_ad_accounts', {})
+ads.app_read.read_tool(reaching, 'meta-ads', 'ads_get_ad_accounts', {})
 out['allowed'] = reached
 
 # No app, then none picked: no spend is read.
@@ -117,7 +118,7 @@ now['at'] += 60
 out['again'] = [company(A, {A: app}).spend(7, False) == first, len(app.calls)]
 fresh = company(A, {A: app}).spend(7, True)
 out['fresh'] = [fresh['current']['at'] - first['current']['at'], len(app.calls)]
-now['at'] += ads.KEPT_FOR + 1
+now['at'] += ads.app_read.KEPT_FOR + 1
 company(A, {A: app}).spend(7, False)
 out['later'] = len(app.calls)
 
@@ -206,13 +207,13 @@ out['goes_on'] = [company(D, {D: many}).spend(7, False)['current']['spend'], len
 
 # Two people at once ask the app once.
 slow = threading.Event(); app.calls.clear()
-now['at'] += ads.KEPT_FOR + 1
+now['at'] += ads.app_read.KEPT_FOR + 1
 def hold(tool, arguments):
     slow.wait(0.05)
 app.change = hold
 got = []
 lock = threading.local()
-threads = [threading.Thread(target=lambda: got.append(ads.Company(A, [A], fixed, lambda s, t, a, x: app(s, t, a, x), clock=lambda: now['at'], today=lambda: datetime.date(2026, 12, 23)).spend(7, False))) for _ in range(2)]
+threads = [threading.Thread(target=lambda: got.append(ads.Company(A, [A], fixed, lambda s, t, a, x: app(s, t, a, x), clock=lambda: now['at'], now=lambda: datetime.datetime(2026, 12, 23, 9)).spend(7, False))) for _ in range(2)]
 @contextlib.contextmanager
 def fixed(profile):
     yield

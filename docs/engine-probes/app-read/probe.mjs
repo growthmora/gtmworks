@@ -15,6 +15,7 @@ await main(async () => {
  for (const profile of ['alpha', 'beta']) { await makeProfile(profile); await add(profile, 'standin'); }
  await add('alpha', 'other');
  await add('alpha', 'meta-ads', 'meta.py');
+ await add('alpha', 'odoo', 'odoo.py');
  // No Run, no session: the gateway's own reconcile connects the servers.
  const from = Date.now();
  for (;;) {
@@ -39,7 +40,7 @@ await main(async () => {
  expect('the same call in the management process', JSON.parse(control.raw), { error: 'MCP server \'standin\' is not connected' });
  const runs = await must('sessions', manage('/api/sessions?profile=alpha&limit=5'));
  expect('sessions made in alpha', (runs.sessions ?? runs).length, 0);
- // gtmworks's own plugin (lib/engine/gtmworks-plugin/ad_spend.py) on the same route, over a stand-in of Meta's server. Beta
+ // gtmworks's own plugin (lib/engine/gtmworks-plugin/ad_spend.py, app_read.py) on the same route, over a stand-in of Meta's server. Beta
  // holds no such App, so its Company has none, whatever alpha's holds.
  const ads = async (path, company, body = {}) => (await api(`/gtmworks/${path}`, { method: 'POST', timeout: 60000, body: { company, profiles: [company], ...body } })).json;
  const tools = () => docker('exec', engine.container, 'sh', '-c', 'cat /tmp/probe-meta.log 2>/dev/null || true').split('\n').filter(Boolean);
@@ -56,5 +57,21 @@ await main(async () => {
  expect('the App\'s write tool was never called', tools().includes('ads_update_entity'), false);
  expect('another Company', await ads('ad-spend', 'beta', { days: 7 }), { state: 'no_app' });
  expect('the route with no key', (await api('/gtmworks/ad-spend', { method: 'POST', key: '', body: {} })).status, 401);
+ // The leads, sales and revenue (#4199, gtmworks-plugin/sales.py) on the same listener, over a stand-in of mcp-server-odoo.
+ const odooTools = () => docker('exec', engine.container, 'sh', '-c', 'cat /tmp/probe-odoo.log 2>/dev/null || true').split('\n').filter(Boolean);
+ let sold = null;
+ for (let at = 0; at < 60 && sold?.current?.sales?.state !== 'read'; at++) { sold = await ads('sales', 'alpha', { days: 7 }); if (sold?.current?.sales?.state !== 'read') await sleep(2000); }
+ const { at: soldAt, ...sales } = sold.current.sales;
+ expect('Odoo\'s own totals, one amount a currency', [sales, sold.current.leads.count], [{ state: 'read', count: 253, revenue: [{ currency: 'EGP', value: '2525.0' }, { currency: 'USD', value: '22.5' }] }, 130]);
+ const from3 = odooTools().length;
+ expect('asked again it is the kept reading', [(await ads('sales', 'alpha', { days: 7 })).current.sales.at === soldAt, odooTools().length - from3], [true, 0]);
+ const filter = '[["state", "=", "sale"]]';
+ expect('a rule Odoo refuses, with its reason', await ads('sales/rule', 'alpha', { sales: { filter: '[["wrong", "=", 1]]', date: 'date_order' }, leads: null }), { state: 'refused', part: 'sales', why: 'odoo', said: 'Invalid field \'sale.order.wrong\' in request' });
+ expect('none of it is kept', (await ads('sales', 'alpha', { days: 7 })).rule, { sales: null, leads: null });
+ expect('a rule Odoo takes, with what it counts', await ads('sales/rule', 'alpha', { sales: { filter, date: 'date_order' }, leads: null }), { state: 'saved', days: 30, sales: 253, leads: 130 });
+ expect('it is the rule in use', (await ads('sales', 'alpha', { days: 7 })).rule, { sales: { filter, date: 'date_order' }, leads: null });
+ expect('the tools of Odoo that were called', [...new Set(odooTools())].sort(), ['aggregate_records', 'get_fields']);
+ expect('another Company\'s sales', await ads('sales', 'beta', { days: 7 }), { state: 'no_app' });
+ expect('the sales with no key', (await api('/gtmworks/sales', { method: 'POST', key: '', body: {} })).status, 401);
  console.log('PROBE PASSED');
 });

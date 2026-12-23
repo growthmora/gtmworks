@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 from . import look_store, odoo_records
-from .app_reads import Refused, Unread
+from .app_read import Refused, Unread
 
 # What a Routine may look at, in the order the person's list shows. Each is a module with the functions of odoo_records.py.
 SOURCES = {odoo_records.APP: odoo_records}
@@ -153,7 +153,7 @@ class Look:
                 raise Unread("app", "the app is not connected to this Agent any more")
             rows, total, seen = source.news(self._ask, look, row["seen"])
         except Exception as error:  # noqa: BLE001 - whatever stopped the look, it is said: it never passes for nothing new
-            said = getattr(error, "said", "")
+            said = str(getattr(error, "said", None) or "")[:300]
             logger.warning("gtmworks: the look of Routine %s failed: %s %s", job, type(error).__name__, error)
             look_store.looked(row, "failed")
             return {"failed": True, "say": f"The check for something new in {_named(row)} failed{': ' + said if said else ''}."}
@@ -293,7 +293,7 @@ def answer(body, act: str, look_of) -> dict:
                 return look.fields(body.get("source"), body.get("kind"))
             return look.turn_on(job, body.get("source"), body.get("look")) if act == "on" else look.turn_off(job)
         except (Unread, Refused) as unread:
-            return {"state": "unread", "said": getattr(unread, "said", "")}
+            return {"state": "unread", "said": str(getattr(unread, "said", None) or "")[:300]}
 
 
 def register(ctx) -> None:
@@ -317,7 +317,7 @@ def register(ctx) -> None:
         except Exception as error:  # noqa: BLE001 - what is left is taken off after the next look
             logger.info("gtmworks: a look's empty session was left: %s", type(error).__name__)
 
-    # Hermes wires a plugin's factories once each by their qualified name, so this one's is not ad_spend.py's `wire`.
+    # Hermes wires a plugin's factories once each by their qualified name, so this one's is its own (app_read.py `serve`).
     def wire_looks(app, adapter) -> None:
         import asyncio
         from concurrent.futures import ThreadPoolExecutor

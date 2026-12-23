@@ -1,5 +1,5 @@
 """New or changed records of one kind in a Company's connected Odoo app, read with no model (#4204) for a Routine's look
-(routine_looks.py). It reads through mcp-server-odoo 0.9.0's read-only tools (app_reads.py READS) and nothing else.
+(routine_looks.py). It reads through mcp-server-odoo 0.9.0's read-only tools (app_read.py READS) and nothing else.
 
 What was seen is three things, kept by the caller as the object `since_now` and `news` answer:
 
@@ -18,7 +18,7 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
-from .app_reads import Unread, read_tool
+from .app_read import Unread, read_tool
 
 APP = "odoo"
 NAME = "Odoo"

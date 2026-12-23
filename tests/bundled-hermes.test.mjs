@@ -139,7 +139,7 @@ test('an Engine publishes no host port, joins its install network and its work n
   // #1492: every Agent hears of a person's reaction at the start of its next Turn (docs/engine-probes/message-reactions.md).
   display:{message_reactions:true},
   agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
-  // The Apps the plugin itself may call: the Numbers page's ad spend (#4198) and a Routine's look (#4204).
+  // #4198, #4199, #4204: the Apps the plugin itself may call, for the Numbers page's ad spend, leads and sales and a Routine's look.
   plugins:{enabled:['gtmworks'],disabled:[],entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo']}}}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the

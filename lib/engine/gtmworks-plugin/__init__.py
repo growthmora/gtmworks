@@ -89,7 +89,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routine_looks, routines, saves, servers, teamchat, zips
+from . import acts, ad_spend, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routine_looks, routines, sales, saves, servers, teamchat, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1294,6 +1294,8 @@ def register(ctx) -> None:
     image_fallback.register(ctx)
     # What the Company's ad accounts spent, read from its Meta Ads app with no model for the Numbers page (#4198).
     ad_spend.register(ctx)
+    # Its leads, sales and revenue, read the same way from its Odoo app (#4199).
+    sales.register(ctx)
     # A Routine that runs only when something is new in an App (#4204): the look made with no model, before Hermes's gate.
     routine_looks.register(ctx)
     if MAIN_PROFILE.match(_profile()):

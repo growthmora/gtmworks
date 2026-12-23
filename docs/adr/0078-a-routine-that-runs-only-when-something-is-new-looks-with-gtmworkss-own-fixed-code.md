@@ -35,7 +35,7 @@ and [ADR 0020](0020-full-power-first-limits-only-after-a-real-problem.md), and c
    (ADR 0020): it is the exception ADR 0020 already names, held where it had no guard.
 4. **`monitor_url` does not carry it.** It wakes the Agent on its first look, so old records would all count as new; it moves its
    mark before the Run starts, so a Run that could not start would be lost; and a page that fails never wakes the Agent.
-5. **The check may read and nothing else.** It calls three read tools of the App by name (`app_reads.py` READS), through the
+5. **The check may read and nothing else.** It calls three read tools of the App by name (`app_read.py` READS), through the
    Agent's own sign-in.
 6. **It never guesses "nothing new".** Whatever goes wrong fails the script, so the Agent is woken and told. What was seen moves on
    only when the Run's model has answered, so the worst case is that something is told twice.
