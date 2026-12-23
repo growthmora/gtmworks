@@ -1,0 +1,5 @@
+{
+ "issue": 4398,
+ "date": "2026-12-23",
+ "en": { "title": "A link in a chat is one quiet line", "body": "A link in an agent's reply no longer fills your screen: it is one line with its address, Load preview and Open link. Nothing is asked of the site until you load it, as before." }
+}
