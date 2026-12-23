@@ -62,6 +62,14 @@ in its place. Measured on 2026-12-23 on the same image against the pages the plu
 compressed after 3,000 whose tail its child holds too, and the nested, sibling and squeezed cases, each message picked across
 the whole session. The oldest of 10,000 takes a median of 205 ms over HTTP, and one before the compression 70 ms.
 
+**The files of a Conversation, however long it is (#4482).** The Files tab lists what the messages of a session name. The
+plugin reads the session whole through the Engine's own `get_messages`, 500 messages at a time (a compressed one once), and
+answers only the rows the list is drawn from (`GET /api/plugins/gtmworks/session-files?profile=&session=&skip=`,
+`session_reads.py` `files`): each row that may name a file, whole, with what answered the calls beside it, and the opening
+words of the messages that say whose turn it was and how it ended. An answer stops at 2 MB and says `more`, so the older
+rows are asked for next. Measured on 2026-12-23 on the same image against the pages the plugin serves: a session of 10,000
+messages takes a median of 1.5 s in three answers.
+
 What the probe does not see: every session here starts at its own second, so a change to how the Engine orders two
 children that start at the same time (its tie-break) would pass unseen while the plugin keeps the old order; and the
 sibling and hop cases stand for every layout of an empty sub-agent's row, not each one. The `alone` control is read
@@ -136,4 +144,12 @@ time the read of 20 sessions over HTTP, one of 1,501 messages, 50 times: median 
 15 no message named, and one named twice: 422, 422
 time the oldest of 10,000, found over HTTP, 15 times: median 205 ms, slowest 278 ms
 time one before a compression of 3,000, found over HTTP, 15 times: median 70 ms, slowest 104 ms
+16 files-long: 10000 messages; each of the 400 that name a file, or answered a call beside one, is told as its page shows it, in order, and every message of the person's with them: true
+16 files-long: told in answers: 3, the largest 2.0 MB
+16 files-heavy: 2000 messages; each of the 80 that name a file, or answered a call beside one, is told as its page shows it, in order, and every message of the person's with them: true
+16 files-heavy: told in answers: 1, the largest 1.1 MB
+16 files-carried: 3003 messages; each of the 121 that name a file, or answered a call beside one, is told as its page shows it, in order, and every message of the person's with them: true
+16 files-carried: told in answers: 1, the largest 1.3 MB
+17 the files of a session the store does not hold: 404 {"detail":"Session not found"}
+time the rows of the files of 10,000 messages over HTTP, 10 times: median 1495 ms, slowest 1739 ms
 ```

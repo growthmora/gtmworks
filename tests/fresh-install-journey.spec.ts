@@ -90,7 +90,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await page.locator('.shell-rail [data-place="work"]').click();
  await expect(page).toHaveURL(`/c/${slug}/work/kanban`);
  await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Triage','Todo','Scheduled','Ready','Running','Blocked','Review','Done']);
- await expect(page.locator('.board-bare')).toContainText('The board is empty for now. Once you ask Lead for an agent');
+ await expect(page.locator('.board-bare')).toContainText('No tasks yet. Ask Lead for an Agent');
  seen();
  // The Agents place, from the rail's Agents, lists Lead, marked as main (#3707); it has no side panel. Back on Chats the
  // side panel shows Lead alone, marked as main.

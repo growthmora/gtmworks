@@ -150,3 +150,20 @@ test('an edit refused busy is sent again once the session is read again, and goe
 test('a Conversation this process has not opened is not open',async()=>{
  assert.deepEqual(await rerunTurn({conversation:randomUUID(),row:1,text:'words'}),{state:'notOpen'});
 });
+
+// #4482: who wrote the message is kept beside its new row and uid, which a cut's answer may not come to tell.
+for(const lost of [false,true]) {
+ test(`a message run again tells its row and then its uid to the one that keeps who wrote it${lost?', when its answer is lost':''} (#4482)`,async()=>{
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  await said(conversation,'one\nREPLY reply one');
+  const told=[]; fake.settings.chat.dropOnSubmit=lost;
+  const done=await rerunTurn({conversation,row:userRowIds(session)[0],text:'one, edited\nDELAY 1\nREPLY again',onRow:(row,uid)=>told.push([row,uid])});
+  assert.equal(done.state,'started'); assert.equal(done.row===undefined,lost);
+  const now=()=>fake.settings.sessions.get(session).messages.find(row=>row.role==='user');
+  await until(()=>told.some(([,uid])=>uid),'the uid to be told');
+  assert.deepEqual(told.at(0),[now().id,undefined]); assert.deepEqual(told.at(-1),[now().id,now().message_uid]);
+  await until(()=>fake.settings.chat.release(liveOf(session).live),'the Turn\'s hold');
+  await endOf(conversation,done.turn);
+ });
+}

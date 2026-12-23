@@ -15,7 +15,8 @@ import { byText } from '@/lib/settings-list.mjs';
 import { focusBack, whileSaving } from './while-saving';
 
 // Settings → Business lines (#1157, spec #1050): the Company's lines, read from the business-lines Skill of its shared
-// space in the Engine (lib/business-lines.mjs), each with its name, its short description and the slug its Cards carry.
+// space in the Engine (lib/business-lines.mjs), each with its name and its short description; the slug its Cards carry is
+// the Engine's and is not drawn (#4457).
 // Every Role reads them; an Administrator adds one with a name and a short description, or edits a line's name and
 // description in its row (#1159), or removes one no open Card carries after being told how many Cards carry it (#1160),
 // and the list is read again from the Engine once it changes, so it shows what every
@@ -30,7 +31,7 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
  const read=useSettingsPart<LinesRead>(partUrl(company,'lines'),asked+again,good);
  const lines=read.data?.lines;
  // The search and sort of Settings' long lists (#3427, app/settings-list-bar.tsx): a line is found by what its row shows,
- // its name, its short description and its slug; the list is in the Company's own order or by name. A line has no state
+ // its name and its short description; the list is in the Company's own order or by name. A line has no state
  // to filter by, so no filter is offered. A line the search leaves out stays drawn, hidden, so an edit open in it (its words,
  // a refusal, the line as another Administrator left it) is there when the search is cleared.
  const {ordered,hides,bar,none}=useSettingsList(lines??[],{id:'bl',label:t('linesSearch'),text:line=>`${line.name} ${line.description} ${line.slug}`,
@@ -50,7 +51,7 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
  </>;
 }
 
-// One line: its name, its short description and the slug its Cards carry. An Administrator opens its form to edit the
+// One line: its name and its short description. An Administrator opens its form to edit the
 // name and the description; the slug never changes, so no Card moves. A refusal stays in the row with the text kept. The
 // save says what name and description the form opened: when another Administrator changed the line meanwhile the server
 // refuses it with the line as it is now (#1437), which is shown under the form and taken as what the form opened, so the
@@ -82,11 +83,9 @@ function LineRow({company,line,owner,hidden,onChanged}:{company:string,line:Busi
   onChanged();
  }); };
  return <li className="bl-line" id={id} hidden={hidden||undefined}><div className="panel-row">
-  <span className="panel-row__icon"><SettingsIcon name="layers"/></span>
   <span className="panel-row__text">
    <span className="panel-row__t"><bdi>{line.name}</bdi></span>
    <span className="panel-row__d" dir="auto">{line.description}</span>
-   <span className="panel-row__d">{t('linesSlug')} <bdi dir="ltr"><code>{line.slug}</code></bdi></span>
   </span>
   {owner&&<span><button type="button" className="link-btn" id={`${id}-edit`} aria-expanded={open} aria-controls={`${id}-form`}
    aria-label={t('linesEditLabel',line.name)} onClick={toggle}>{t('linesEdit')}</button>

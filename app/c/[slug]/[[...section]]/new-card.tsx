@@ -22,6 +22,9 @@ import '@/app/new-card.css';
 // the board, and the next press, with the same key, will not make it twice (#1744). A retry the server finds changed
 // after the key made its Task (cardAlreadyMade) changes nothing; the dialog says so and opens that Task (`onOpen`).
 export type MadeBoard={made:string,cards?:BoardCard[],main?:{id:string,name:string}|null};
+// A Task's title as a choice of the menu: its start, and its id beside it only where two would read the same.
+const short=(title:string)=>title.length>50?`${title.slice(0,49)}…`:title;
+// Each choice says in its own name what it does, with no line under it (#4457): the workspace that is deleted, what empty means.
 type Choices={agents:{id:string,name:string}[]};
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`${size}px`} as CSSProperties} aria-hidden="true"/>;
@@ -159,7 +162,7 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
    <div className="modal__body"><div className="nc-form">
     <div className="nc-field"><label className="nc-label" htmlFor="nc-t">{t('title')}</label>
      <input ref={titleField} type="text" className="set-input nc-title" id="nc-t" dir="auto" autoComplete="off" aria-required="true" aria-describedby="nc-t-err" aria-invalid={missing||undefined}
-      placeholder={triage?t('ncTriageTitle'):t('ncTitlePlaceholder')} value={title} maxLength={500}
+      placeholder={triage?t('ncTriageTitle'):undefined} value={title} maxLength={500}
       onChange={event=>{ setTitle(event.target.value); if(event.target.value.trim()) setMissing(false); }}
       onKeyDown={event=>{ if(event.key==='Enter'&&!event.nativeEvent.isComposing) { event.preventDefault(); void save(); } }}/>
      <span className="set-err" id="nc-t-err" hidden={!missing}>{t('ncTitleMissing')}</span></div>
@@ -168,7 +171,6 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
       <button ref={pick} type="button" className="nc-pick" id="nc-ag" aria-haspopup="menu" aria-expanded={opened==='assignee'} aria-controls={opened==='assignee'?menuId:undefined}
        aria-label={t(triage?'ncSpecifierIs':'ncAgentIs',shown)} title={agentLabel} disabled={removed} onClick={()=>setOpened(opened==='assignee'?'':'assignee')}>{agentOf(assignee)?<AgentFace agent={assignee.slice(6)} size={20}/>:<NoOne size={20}/>}<span className="od-truncate"><bdi>{shown}</bdi></span><ShellIcon name="chevronDown"/></button>
       {starting&&!triage&&!parent&&<span className="sym sym--ok" id="nc-bolt" role="img" aria-label={t('ncStartsAtOnce',starting.name)} title={t('ncStartsAtOnce',starting.name)}><ShellIcon name="bolt"/></span>}
-      <span className="nc-hint">{t('ncAgentHint')}</span>
       {opened==='assignee'&&<div ref={menu} className="menu nc-menu" id={menuId} role="menu" aria-label={agentLabel} onKeyDown={keys}>
        {!!choices?.agents.length&&<div className="menu__label" role="presentation">{t('ncAgents')}</div>}
        {choices?.agents.map(agent=>item(`agent:${agent.id}`,<bdi>{agent.name}</bdi>,<AgentFace agent={agent.id} size={22}/>))}
@@ -177,11 +179,10 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
       </div>}
      </div>
      <div className="nc-field nc-priority"><label className="nc-label" htmlFor="nc-pri">{t('ncPriority')}</label>
-      <input type="number" className="set-input" id="nc-pri" min={0} step={1} inputMode="numeric" title={t('ncPriorityHint')} value={priority} onChange={event=>setPriority(event.target.value)}/></div>
+      <input type="number" className="set-input" id="nc-pri" min={0} step={1} inputMode="numeric" value={priority} onChange={event=>setPriority(event.target.value)}/></div>
     </div>
-    <div className="nc-field"><label className="nc-check nc-specify"><input type="checkbox" checked={specifies} aria-describedby="nc-specify-hint" onChange={event=>{ setSpecifies(event.target.checked); setFailed(''); }}/><span>{t('ncSpecify')}</span></label>
-     <span className="nc-hint" id="nc-specify-hint">{t('ncSpecifyHint')}</span></div>
-    <div className="nc-field"><label className="nc-label" htmlFor="nc-skills">{t('skills')} <span className="nc-hint">{t('ncSkillsHint')}</span></label>
+    <div className="nc-field"><label className="nc-check nc-specify"><input type="checkbox" checked={specifies} onChange={event=>{ setSpecifies(event.target.checked); setFailed(''); }}/><span>{t('ncSpecify')}</span></label></div>
+    <div className="nc-field"><label className="nc-label" htmlFor="nc-skills">{t('ncSkills')}</label>
      <input type="text" className="set-input" id="nc-skills" dir="auto" autoComplete="off" placeholder={t('ncSkillsPlaceholder')} value={skills} maxLength={200} onChange={event=>setSkills(event.target.value)}/></div>
     <div className="nc-field"><label className="nc-label" htmlFor="nc-ws">{t('ncWorkspace')}</label>
      <select className="set-input" id="nc-ws" value={workspaceKind} onChange={event=>{ setWorkspaceKind(event.target.value); setFailed(''); }}>
@@ -190,17 +191,15 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
       <option value="dir">{t('ncWorkspaceDir')}</option>
      </select>
      {workspaceKind!=='scratch'&&<><label className="nc-label" htmlFor="nc-wsp">{t('ncWorkspacePath')}</label>
-      <input type="text" className="set-input" id="nc-wsp" dir="ltr" autoComplete="off" spellCheck={false} placeholder={workspaceKind==='dir'?t('ncWorkspacePathDir'):t('ncWorkspacePathWorktree')} value={workspacePath} maxLength={1000} onChange={event=>{ setWorkspacePath(event.target.value); setFailed(''); }}/></>}
-     {workspaceKind==='scratch'&&<span className="nc-hint nc-warn">{t('ncWorkspaceScratchWarning')}</span>}</div>
-    <div className="nc-field"><label className="nc-label" htmlFor="nc-parent">{t('ncParent')} <span className="nc-hint">{t('ncParentHint')}</span></label>
+      <input type="text" className="set-input" id="nc-wsp" dir="ltr" autoComplete="off" spellCheck={false} placeholder={workspaceKind==='dir'?t('ncWorkspacePathDir'):t('ncWorkspacePathWorktree')} value={workspacePath} maxLength={1000} onChange={event=>{ setWorkspacePath(event.target.value); setFailed(''); }}/></>}</div>
+    <div className="nc-field"><label className="nc-label" htmlFor="nc-parent">{t('ncParent')}</label>
      <select className="set-input" id="nc-parent" value={parent} onChange={event=>setParent(event.target.value)}>
       <option value="">{t('ncNoParent')}</option>
-      {tasks.map(task=><option key={task.id} value={task.id}>{`${task.id} — ${task.title.slice(0,50)}`}</option>)}
+      {tasks.map(task=><option key={task.id} value={task.id}>{short(task.title)}{tasks.some(other=>other.id!==task.id&&short(other.title)===short(task.title))&&` (${task.id})`}</option>)}
      </select></div>
     <div className="nc-field nc-goal">
-     <label className="nc-check" title={t('ncGoalHint')}><input type="checkbox" checked={goalMode} onChange={event=>{ setGoalMode(event.target.checked); setFailed(''); }}/><span>{t('ncGoalMode')}</span></label>
-     {goalMode&&<input type="number" className="set-input" id="nc-turns" min={1} max={1000} step={1} inputMode="numeric" aria-label={t('ncGoalMaxTurns')} placeholder={t('ncGoalMaxTurns')} value={goalTurns} onChange={event=>setGoalTurns(event.target.value)}/>}
-     <span className="nc-hint">{t('ncGoalHint')}</span></div>
+     <label className="nc-check"><input type="checkbox" checked={goalMode} onChange={event=>{ setGoalMode(event.target.checked); setFailed(''); }}/><span>{t('ncGoalMode')}</span></label>
+     {goalMode&&<input type="number" className="set-input" id="nc-turns" min={1} max={1000} step={1} inputMode="numeric" aria-label={t('ncGoalMaxTurns')} placeholder={t('ncGoalMaxTurns')} value={goalTurns} onChange={event=>setGoalTurns(event.target.value)}/>}</div>
     {lines.length>0&&<div className="nc-field nc-line-field"><span className="nc-label">{t('businessLine')}</span>
      <button ref={linePick} type="button" className="nc-pick nc-line" id="nc-line" aria-haspopup="menu" aria-expanded={opened==='line'} aria-controls={opened==='line'?lineMenuId:undefined}
       aria-label={t('ncLineIs',lineName??t('wholeCompany'))} title={t('businessLine')} onClick={()=>setOpened(opened==='line'?'':'line')}>

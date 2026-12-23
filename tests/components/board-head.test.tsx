@@ -44,10 +44,10 @@ beforeEach(() => {
 afterEach(async () => { vi.unstubAllGlobals(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
 const frame = (body: React.ReactNode) => {
  return render(<><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}>
-  <PageFrame title={i18n().t('marketingBoard')} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content">{body}</main></PageFrame></Frame></LooksProvider></>);
+  <PageFrame title={i18n().t('kanbanBoard')} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content">{body}</main></PageFrame></Frame></LooksProvider></>);
 };
 const showBoard = (writer = true) => frame(<Board company={company} name="RS Learning" slug="rs-learning" writer={writer} manager me="p-1"/>);
-// As the app titles it (lib/navigation.ts sections), the board is "Marketing board".
+// As the app titles it (lib/navigation.ts sections), the board is "Kanban board".
 
 // Every tool the row draws sits on one line, inside the window: their vertical middles agree.
 const oneRow = () => {
@@ -62,7 +62,7 @@ const head = () => {
  // One h1 a screen reader reads, with the board's name: the page head's at every width (#3701), the board's own not drawn.
  const headings = [...document.querySelectorAll('h1')].filter(heading => heading.checkVisibility());
  expect(headings).toHaveLength(1);
- expect(headings[0].textContent).toBe(t('marketingBoard'));
+ expect(headings[0].textContent).toBe(t('kanbanBoard'));
  expect(headings[0].closest('.topbar')).not.toBeNull();
  expect(document.querySelector('.page-sub')).toBeNull();
  // No views switch: the board is the one view.

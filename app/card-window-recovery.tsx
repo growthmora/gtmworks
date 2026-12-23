@@ -109,7 +109,7 @@ export function EndRun({company,board=boardChoice(company),card,run,c,onDone}:{c
 type Channel={platform:string,name:string,subscribed:boolean};
 // The notification toggles, "Notify the paired phone" (ADR 0036; design-reference-layout: the task window's foot): one for
 // each messaging platform the Engine has connected, each subscribing the Task to that platform's home channel (the phone
-// paired with the Engine) or taking it off; the section says what that sends. Nothing is drawn while the Engine names
+// paired with the Engine) or taking it off; the heading says when it is told. Nothing is drawn while the Engine names
 // none, or does not answer.
 export function TaskNotifications({company,board=boardChoice(company),card,c}:{company:string;board?:string;card:string;c:Say}) {
  const [channels,setChannels]=useState<Channel[]>([]); const [busy,setBusy]=useState<Record<string,boolean>>({}); const [said,setSaid]=useState('');
@@ -130,7 +130,6 @@ export function TaskNotifications({company,board=boardChoice(company),card,c}:{c
  if(!channels.length) return null;
  return <section className="cw-sec cw-notify" aria-label={c('cwNotify')}>
   <h3 className="cw-h">{c('cwNotify')}</h3>
-  <p className="cw-said">{c('cwNotifyWhat')}</p>
   <div className="cw-actions__row">{channels.map(channel=><button key={channel.platform} type="button" className={`btn btn--secondary btn--sm cw-act cw-notify__b${channel.subscribed?' is-on':''}`}
    aria-pressed={channel.subscribed} disabled={!!busy[channel.platform]} title={channel.subscribed?c('cwNotifyOn',channel.name):c('cwNotifyOff',channel.name)} onClick={()=>void toggle(channel)}>
    {channel.subscribed&&<ShellIcon name="check"/>}<span dir="ltr">{channel.platform}</span></button>)}</div>
