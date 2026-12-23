@@ -100,6 +100,17 @@ async def behind():
     await first
 asyncio.run(behind())
 out['all_answered'] = len(finished) == len(big) + len(small)
+# #4443: a toolset picker's read starts only while no batch waits for another route, whichever was asked first.
+finished.clear()
+pickers = [f'/api/tools/toolsets/image_gen/config?profile=ag-{i:032x}' for i in range(6)]
+async def pickers_last():
+    first = asyncio.ensure_future(reads.read(pickers, timed))
+    await asyncio.sleep(0.005)
+    await reads.read(big[:10] + small, timed)
+    out['pickers_before'] = len([path for path in finished if path in pickers])
+    await first
+    out['pickers_all'] = len([path for path in finished if path in pickers])
+asyncio.run(pickers_last())
 mixed = ['/api/env?profile=fails', '/api/env?profile=slow', '/api/env?profile=missing', '/api/env?profile=fine']
 answers = asyncio.run(reads.read(mixed, call, seconds=0.2))
 out['mixed'] = [(one['status'], one['body']) for one in answers]
@@ -225,6 +236,8 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
  assert.ok(out.shared>1&&out.shared<=out.limit_allowed,`two batches asked together share the limit of ${out.limit_allowed} (${out.shared} at once)`);
  assert.ok(out.small_after<=6,`a batch of two asked behind one of forty is answered after ${out.small_after} of the forty, not after all of them (#3266)`);
  assert.equal(out.all_answered,true,'every route of both is answered');
+ // The two that held the places as the others were asked, and no more.
+ assert.deepEqual([out.pickers_before,out.pickers_all],[2,6],'the toolset pickers\' reads come after every other route, and all come (#4443)');
  assert.deepEqual(out.mixed,[[502,null],[504,null],[404,{detail:'x'}],[200,{path:'/api/env?profile=fine'}]],'a route that raises is a 502, one that runs out of time a 504, a refusal its own status, and the others are answered');
  assert.deepEqual(out.beside,[20,true],'twenty env tables asked behind eleven model lists that do not answer are all answered while the lists wait');
  assert.equal(out.lists_begun,2,'and no third list is begun while one of them is late');
