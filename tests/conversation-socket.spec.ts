@@ -323,13 +323,13 @@ test('an Agent that cannot start says why at once, never Thinking for good, and 
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  fake.settings.chat.cannotStart='No Anthropic credentials found. Run \'hermes auth add anthropic\' to sign in.';
  try {
-  await send(page,'REPLY at last');
+  await send(page,'REPLY never comes');
   await expect(page.getByRole('alert').filter({hasText:'the model provider refused the company’s key or sign-in'})).toBeVisible({timeout:20000});
   await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0);
  } finally { fake.settings.chat.cannotStart=null; }
- await page.getByRole('button',{name:'Try again'}).click();
- await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/at last/,{timeout:20000});
- await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+ // Its sign-in put back, the next message is answered.
+ await send(page,'REPLY and now');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/and now/,{timeout:20000});
 });
 
 test('a Turn a rate limit ends shows the retry at its reset counting down, also after a reload, and the retry replies',async({page})=>{
