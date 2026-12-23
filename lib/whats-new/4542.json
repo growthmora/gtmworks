@@ -1,0 +1,8 @@
+{
+ "issue": 4542,
+ "date": "2026-12-24",
+ "en": {
+  "title": "A message always shows who wrote it",
+  "body": "In a conversation two people write in, a message sent as the connection dropped, or one in a conversation of more than 1,000 messages, could carry the owner's name instead of its writer's. Each now names the person who wrote it."
+ }
+}

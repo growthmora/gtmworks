@@ -229,6 +229,28 @@ test('a message whose answer is lost is taken as started, never sent again, and 
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='user').map(row=>row.content),['REPLY taken once']);
 });
 
+// #4542: who wrote a message is kept beside its row and uid, which a lost answer never told: read as its Turn begins, or, where
+// the Turn had begun before the socket dropped, once the socket is open again.
+for(const begun of [false,true]) {
+ test(`a message whose answer is lost ${begun?'after':'before'} its Turn began tells its row and then its uid to the one that keeps who wrote it (#4542)`,async()=>{
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  const text='DELAY 1\nREPLY taken'; const told=[];
+  fake.settings.chat[begun?'answerAfterTurn':'dropOnSubmit']=true;
+  const sending=sendTurn({conversation,text,onRow:(row,uid)=>told.push([row,uid])});
+  if(begun) { await until(()=>chatOf(conversation).turn,'the Turn to begin'); liveOf(session).socket.terminate(); }
+  const sent=await sending;
+  assert.equal(sent.state,'started'); assert.equal(sent.row,undefined,'the answer was lost');
+  await until(()=>told.some(([,uid])=>uid),'the uid to be told');
+  const kept=fake.settings.sessions.get(session).messages.find(row=>row.role==='user');
+  assert.deepEqual(told,[[kept.id,undefined],[kept.id,kept.message_uid]]);
+  assert.equal(turnRow(conversation,sent.turn),kept.id);
+  assert.equal(chatOf(conversation).rowHooks.size,0);
+  await until(()=>fake.settings.chat.release(liveOf(session).live),'the Turn\'s hold');
+  await ended(conversation);
+ });
+}
+
 // A message lost on its way (#1940): the Engine never took it, so no Turn begins and the session holds no row of it. Its
 // Turn ends with its own cause, which the live read tells the page, never sent again by the holder.
 test('a message whose answer is lost and that the Engine never took ends lost, and is not sent again',async t=>{
@@ -237,7 +259,7 @@ test('a message whose answer is lost and that the Engine never took ends lost, a
  const {session}=await openTurns(connection,{conversation,session:null});
  const submits=fake.settings.chat.submitted.length;
  fake.settings.chat.loseOnSubmit=true;
- const sent=await sendTurn({conversation,text:'REPLY never taken'});
+ const sent=await sendTurn({conversation,text:'REPLY never taken',onRow:()=>assert.fail('told of a message the Engine never took')});
  assert.equal(sent.state,'started');
  assert.equal(openTurn(conversation),sent.turn,'followed while its start is uncertain');
  const lines=[]; const reading=(async()=>{ for await(const line of turnLines(conversation,AbortSignal.timeout(10000))) lines.push(line); })();
@@ -246,6 +268,7 @@ test('a message whose answer is lost and that the Engine never took ends lost, a
  const end=turnEvents(conversation,0).find(event=>event.kind==='end');
  assert.deepEqual({turn:end.turn,outcome:end.outcome,cause:end.cause},{turn:sent.turn,outcome:'failed',cause:'lost'});
  assert.deepEqual(lines.at(-1),{end:'ended',run:sent.turn,outcome:'failed',lost:true});
+ assert.equal(chatOf(conversation).rowHooks.size,0,'let go with its Turn');
  assert.equal(openTurn(conversation),null);
  assert.equal(fake.settings.chat.submitted.length,submits,'nothing was sent again');
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='user'),[]);
