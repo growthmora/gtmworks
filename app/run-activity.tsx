@@ -50,9 +50,11 @@ export function useLanding<Id>({working,live,newest}:{working:boolean,live:LiveR
 // One element across them, so the first view read does not rise in over "Thinking". A turn that waits behind another
 // person's Run says whom the Agent works for (`working`), after the line.
 const beforeTheRun:LiveRun={run:'',steps:[],now:null};
+// `senderAbove` (#4442): the live Turn's sender line stands just above and shows the name, so the line keeps it for a screen
+// reader alone.
 // `thinking` (#1487): the model reasons now, after a Step too, so the line says "Thinking" rather than "Writing the reply".
-export function WorkingLine({view,writing,thinking,wait,working,agent,face,c,cb}:{view:LiveRun|null,writing?:boolean,thinking?:boolean,wait?:string,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
- return <ActivityLine view={view??beforeTheRun} writing={writing} thinking={thinking} wait={wait} working={working} agent={agent} face={face} c={c} cb={cb}/>;
+export function WorkingLine({view,senderAbove,writing,thinking,wait,working,agent,face,c,cb}:{view:LiveRun|null,senderAbove?:boolean,writing?:boolean,thinking?:boolean,wait?:string,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+ return <ActivityLine view={view??beforeTheRun} senderAbove={senderAbove} writing={writing} thinking={thinking} wait={wait} working={working} agent={agent} face={face} c={c} cb={cb}/>;
 }
 
 // The live line (design-reference: .activity): the working dot, the Agent's face and name, then its step now as the steps
@@ -61,7 +63,7 @@ export function WorkingLine({view,writing,thinking,wait,working,agent,face,c,cb}
 // "Thinking" before the first. Each new step rises in and breathes (`is-swap`); the first does not rise.
 // After them, how long the Turn has run (#1549), counted each second until it ends; read by sight only, so the live region
 // is not told a new number each second.
-function ActivityLine({view,writing,thinking=false,wait='',working,agent,face,c,cb}:{view:LiveRun,writing?:boolean,thinking?:boolean,wait?:string,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+function ActivityLine({view,senderAbove=false,writing,thinking=false,wait='',working,agent,face,c,cb}:{view:LiveRun,senderAbove?:boolean,writing?:boolean,thinking?:boolean,wait?:string,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
  const now=view.now;
  // Hermes's own label of the call where it gave one (#1329), its raw line otherwise; opening it is the steps list's.
  const said=now?(now.label?[<bdi key="tool">{now.label}</bdi>]:rawLine(now,c,cb)):[c((view.steps.length||writing)&&!thinking?'activityWriting':'activityThinking')];
@@ -69,7 +71,7 @@ function ActivityLine({view,writing,thinking=false,wait='',working,agent,face,c,
  const [first]=useState(key);
  return <p className="activity convo-status" role="status" aria-live="polite" data-live>
   <span className="dot dot--working" aria-hidden="true"/><span aria-hidden="true"><AgentFace agent={face} size={16}/></span>
-  <bdi className="activity__who">{agent}</bdi>
+  <bdi className={`activity__who${senderAbove?' sr-only':''}`}>{agent}</bdi>
   {/* The Engine's own words while a provider makes the Turn wait (#2520), in place of the step: they say what it waits on. */}
   {wait?<bdi key="wait" className="activity__t activity__wait" dir="auto" data-wait>{wait}</bdi>:<span key={key} className={`activity__t shimmer${key!==first?' is-swap':''}`}>{said}…</span>}
   <RunningTime since={view.since} until={view.until} className="activity__time" label={time=>c('activityRanFor',time)} quiet/>

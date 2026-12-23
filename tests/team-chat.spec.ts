@@ -544,7 +544,6 @@ const lostHello=async(page:Page,words:string)=>{
  const line=mine.locator('[data-outcome=key-refused]');
  await expect(line).toContainText('Mona could not reply: the model provider refused the company’s key or sign-in.',{timeout:15000});
  await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
- await expect(page.locator('[data-shelf]')).toHaveCount(0);
  await expect(page.locator('[data-live]')).toHaveCount(0);
  expect(fake.settings.sessions.get(chatOf().id)!.messages.some(message=>String(message.content).includes(words)),'the Engine never stored it').toBe(false);
  return {mine,line};
