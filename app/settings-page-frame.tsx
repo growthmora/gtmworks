@@ -41,7 +41,7 @@ export function SettingsFrame({label,initialFocus,view='page',children}:{label:s
   const hash=window.location.hash;
   let fragment:HTMLElement|null=null;
   try { const id=hash.length>1?decodeURIComponent(hash.slice(1)):''; fragment=id&&box.current?box.current.querySelector<HTMLElement>(`#${CSS.escape(id)}`):null; } catch { /* a fragment that does not decode is no target */ }
-  if(fragment) { fragment.focus({preventScroll:true}); if(document.activeElement===fragment) return; }
+  if(fragment) { fragment.focus({preventScroll:true}); fragment.scrollIntoView?.({block:'center'}); if(document.activeElement===fragment) return; }
   if(!initialFocus||!box.current) return;
   const named=document.getElementById(initialFocus);
   if(named) { named.focus({preventScroll:true}); return; }

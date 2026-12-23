@@ -49,3 +49,43 @@ test('each report goes to each of its addresses, and is due again only once sent
   // It is marked sent as the choice it was read: a choice changed meanwhile is not marked (#3845).
   assert.deepEqual(emailed, [`c/${board.id}/p/overdue/2026-12-19 10:00:00.123456+00`]);
 });
+
+test('a report that could not go to one of its addresses goes to the others once, and is due with the next after an hour (#4193)', async () => {
+  const settings = mailSettings({ PLAN_BOARD_EMAIL_SMTP: 'smtp://127.0.0.1:1', PLAN_BOARD_EMAIL_FROM: 'plan@example.com' });
+  const minute = 60_000;
+  let clock = 0, reachable = false, done = 0;
+  /** @type {string[]} */
+  const sent = [];
+  const to = ['delivered+one@resend.dev', 'delivered+later@resend.dev', 'delivered+two@resend.dev'];
+  let reports = [due({ to })];
+  const store = { reportsDue: async () => reports, reportEmailed: async () => { done++; } };
+  const send = async (_, mail) => { if (mail.to.includes('later') && !reachable) throw new Error('connect ECONNREFUSED'); sent.push(mail.to); };
+  const pass = () => reportMailOut({ store, settings, origin: '', send, now: () => clock });
+  // Three passes while one address cannot be reached: the others have it once.
+  for (let n = 0; n < 3; n++) { await pass(); clock += minute; }
+  assert.deepEqual(sent, [to[0], to[2]]);
+  assert.equal(done, 0, 'still due, for the one that has not had it');
+  // Reached again, it alone is sent it, and the report is done.
+  reachable = true;
+  await pass();
+  assert.deepEqual(sent, [to[0], to[2], to[1]]);
+  assert.equal(done, 1);
+  // The next report, a day on, goes to everyone; an address out of reach for an hour is let go, so the others are never held.
+  sent.length = 0; reachable = false;
+  reports = [due({ to, chosenAt: '2026-12-20 10:00:00+00' })];
+  await pass();
+  clock += 59 * minute;
+  await pass();
+  assert.equal(done, 1);
+  clock += minute;
+  await pass();
+  assert.deepEqual(sent, [to[0], to[2]]);
+  assert.equal(done, 2);
+  // Nobody reached at all: it stays due however long, as nobody has it.
+  sent.length = 0;
+  reports = [due({ to: [to[1]], person: 'q' })];
+  await pass();
+  clock += 120 * minute;
+  await pass();
+  assert.equal(done, 2);
+});

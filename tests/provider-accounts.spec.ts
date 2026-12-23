@@ -44,7 +44,7 @@ const names=()=>laneRowsAsync<{provider:string,account:string,name:string}>(`sel
 
 test('the Owner names two subscriptions of one kind and a key apart, and the names stay after a reload', async({page},testInfo)=>{
  await openModels(page,'omar@example.com');
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT 2 Working','Claude Working','OpenRouter Working','Add an account']);
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Working','ChatGPT 2 Email not known Working','Claude Email not known Working','OpenRouter Working','Add an account']);
  await testInfo.attach('providers-before',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
 
  // The second ChatGPT: its own inline details, its own name field.
@@ -62,7 +62,7 @@ test('the Owner names two subscriptions of one kind and a key apart, and the nam
  await expect(page.locator('#pv-row-key-openrouter')).toContainText('OpenRouter · Team');
 
  await page.reload();
- await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT · Omar Working','Claude Working','OpenRouter · Team Working','Add an account']);
+ await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Working','ChatGPT · Omar Email not known Working','Claude Email not known Working','OpenRouter · Team Working','Add an account']);
  expect(await names()).toEqual([{provider:'openai-codex',account:'c0dex2',name:'ChatGPT · Omar'},{provider:'openrouter',account:'key',name:'OpenRouter · Team'}]);
  // Each account is still the Engine's own: renaming moved no credential, and none reached the page.
  expect(fake.settings.defaultPool['openai-codex'].map(row=>row.id)).toEqual(['c0dex1','c0dex2']);

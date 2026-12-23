@@ -5,6 +5,7 @@ import { companyReader, removedHref } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import { teamChatPage } from '@/lib/team-chat';
 import TeamChat from './team-chat';
+import TeamChatNotRead from './team-chat-not-read';
 import { isUuid } from '@/lib/uuid.mjs';
 import { isNewFor } from '@/lib/sidebar.mjs';
 import { OpenedMark } from '@/app/agent-made';
@@ -27,7 +28,7 @@ export default async function TeamChatPageView({params}:{params:Promise<{slug:st
  // and it wakes for this reader (#699), as in a private chat.
  const opened=<>{row&&isNewFor(row,user.id)&&<OpenedMark company={company.id} agent={id}/>}{row&&<OpenedHere company={company.id} agent={id}/>}</>;
  if(chat.state==='unread'||chat.state==='failed')
-  return <Page title={t('teamChat')}><main className="convo-page h-full">{opened}<div className="chat"><div className="transcript"><div className="transcript__col"><p className="note" role="alert">{t('teamChatUnread')}</p></div></div></div></main></Page>;
+  return <Page title={t('chats')} heading={<span className="heading">{t('chats')}</span>} agent={id}><main className="convo-page h-full">{opened}<TeamChatNotRead slug={slug} company={company.id} agent={id} personName={person?.name??''}/></main></Page>;
  return <Page title={t('chats')} heading={<span className="heading">{t('chats')}</span>} agent={chat.agent.id}>
   <main className="convo-page h-full">
    {opened}

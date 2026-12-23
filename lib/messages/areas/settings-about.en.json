@@ -1,6 +1,13 @@
 {
   "whatsNew": "What’s new",
   "settingsAboutApp": "About",
+  "aboutHelp": "Help",
+  "aboutHelpBox": "In a chat",
+  "aboutHelpBoxD": "Type ? in an empty message box: it lists the commands you can use and the keys.",
+  "aboutHelpAdmin": "In your company",
+  "aboutHelpAdminD": "An Administrator can change your role, the agents you see and what is connected.",
+  "aboutHelpProject": "Ask the gtmworks project",
+  "aboutHelpProjectD": "Opens GitHub. You need a GitHub account to write there.",
   "aboutVersionSource": "Built from source",
   "aboutWhatsNewOlderOne": "One earlier change",
   "aboutWhatsNewOlderTwo": "Two earlier changes",

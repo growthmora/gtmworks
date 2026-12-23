@@ -1,0 +1,5 @@
+{
+ "issue": 4252,
+ "date": "2026-12-23",
+ "en": { "title": "Reminders only for what is still due", "body": "A closed Plan board no longer reminds anyone, and an email no longer says a card is due soon once it is done or moved." }
+}

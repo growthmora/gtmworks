@@ -40,12 +40,6 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
   display: inline-flex; align-items: center; text-decoration: none; flex: none; cursor: pointer; }
 .tb-create:hover, .tb-create[aria-expanded="true"] { background: var(--pb-create-hover); }
 .tb-create-plus { display: none; }
-.bell-place { position: relative; display: flex; }
-.bell { width: 32px; height: 32px; padding: 6px; border: 0; border-radius: var(--pb-r-6); color: inherit; background: none; }
-.bell:hover { background: var(--pb-topbar-hover); }
-.bell[aria-expanded="true"] { background: var(--pb-topbar-pressed); }
-.bell-count { position: absolute; inset-block-start: -2px; inset-inline-end: 0; min-width: 16px; height: 14px; padding: 0 3px; border-radius: 3px; background: var(--pb-notif-bg); color: var(--pb-notif-fg);
-  font-size: 11px; line-height: 14px; font-weight: 500; text-align: center; }
 .tb-avatar { padding: 4px; border-radius: var(--pb-r-full); }
 .tb-avatar svg { width: 24px; height: 24px; }
 

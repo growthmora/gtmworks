@@ -4,6 +4,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { mailHostOf, portOf, receivingDomain, receivingSecret } from './lane.mjs';
 import { smtpCatcher } from './smtp-catcher.mjs';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { signIn } from './sign-in';
 import { workerPasses } from './server-time';
@@ -22,6 +23,7 @@ const people={
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const company='10000000-0000-0000-0000-000000000001';
 const {en}=cataloguesOf('addons/plan-board/messages');
+const accountWords=JSON.parse(readFileSync('lib/messages/areas/settings-account.en.json','utf8')) as Record<string,string>;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const allEvents=['mentions','comments','dueDates','removedFromCard','attachments','cardsCreated','cardsMoved','cardsArchived'];
 
@@ -404,7 +406,7 @@ async function openPanel(inner:FrameLocator,t:Record<string,string>,item:string)
 }
 
 const t=en;
-test(`a Member chooses their email notifications in the bell and reads their board's email address`,async({browser,request})=>{
+test(`a Member chooses their email notifications in Settings and reads their board's email address`,async({browser,request})=>{
  await query(`delete from plan_board.email_settings where person_id='${people.manager}'`);
  const admin=await signedIn(browser,'reviewer@example.com');
  const member=await signedIn(browser,'manager@example.com');
@@ -416,36 +418,43 @@ test(`a Member chooses their email notifications in the bell and reads their boa
   const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const doing=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
 
-  // The bell: Email notifications, as the reading words them; Periodically at first, with every event.
-  await member.page.goto(frame);
-  const inner=inside(member.page);
-  await expect(inner.locator('html')).toHaveAttribute('lang','en');
-  await inner.locator('#bell').click();
-  const panel=inner.getByRole('dialog',{name:t.notificationsTitle});
-  const section=panel.getByRole('region',{name:t.emailTitle});
+  // Settings › Your account: the Plan board's email and browser notifications, as the reading words them; Periodically at
+  // first, with every event.
+  await member.page.goto('/c/rs-learning/settings?section=account');
+  const settings=member.page.getByRole('main',{name:'Settings'});
+  const section=settings.locator('#account-planboard');
   await expect(section).toBeVisible();
-  const frequency=section.getByRole('combobox',{name:t.emailFrequency});
+  const frequency=section.getByRole('combobox',{name:accountWords.accountEmailFrequency});
   await expect(frequency).toHaveValue('periodically');
-  await expect(section.getByText(t.emailFrequencySaid)).toBeVisible();
-  await expect(section.getByRole('group',{name:t.emailEvents})).toBeVisible();
-  for(const event of allEvents) await expect(section.locator(`#email-event-${event}`)).toBeChecked();
-  await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeChecked();
-  await member.page.screenshot({path:test.info().outputPath(`bell-email-en.png`)});
-  // Instantly, without Cards moved; then Never, which turns the events off.
-  await frequency.selectOption('instantly');
-  await expect(section.locator('#bell-email-said')).toHaveText(t.emailSaved);
-  await section.getByRole('checkbox',{name:t.emailEventCardsMoved}).uncheck();
-  await expect(section.getByRole('checkbox',{name:t.emailEventCardsMoved})).not.toBeChecked();
+  await expect(section.getByText(accountWords.accountEmailFrequencyHint)).toBeVisible();
+  await expect(section.getByRole('group',{name:accountWords.accountEmailEvents})).toBeVisible();
+  const eventWords:Record<string,string>={mentions:accountWords.accountEmailMentions,comments:accountWords.accountEmailComments,
+   dueDates:accountWords.accountEmailDueDates,removedFromCard:accountWords.accountEmailRemovedFromCard,attachments:accountWords.accountEmailAttachments,
+   cardsCreated:accountWords.accountEmailCardsCreated,cardsMoved:accountWords.accountEmailCardsMoved,cardsArchived:accountWords.accountEmailCardsArchived};
+  for(const event of allEvents) await expect(section.getByRole('checkbox',{name:eventWords[event]})).toBeChecked();
+  await expect(section.getByRole('checkbox',{name:accountWords.accountEmailComments})).toBeChecked();
+  await member.page.screenshot({path:test.info().outputPath(`settings-email-en.png`)});
+  // Instantly, without Cards moved; then Never, which turns the events off. A change waits for the save before it.
+  const saved=()=>expect(section.locator('[aria-disabled="true"]')).toHaveCount(0);
+  await frequency.selectOption({label:accountWords['accountEmail.instantly']});
+  await expect.poll(async()=>(await call(member.request,'GET','email')).body).toEqual({sending:true,frequency:'instantly',events:allEvents});
+  await saved();
+  await section.getByRole('checkbox',{name:accountWords.accountEmailCardsMoved}).click();
+  await expect(section.getByRole('checkbox',{name:accountWords.accountEmailCardsMoved})).not.toBeChecked();
   await expect.poll(async()=>(await call(member.request,'GET','email')).body).toEqual({sending:true,frequency:'instantly',events:allEvents.filter(event=>event!=='cardsMoved')});
-  await frequency.selectOption('never');
-  await expect(section.getByText(t.emailNeverSaid)).toBeVisible();
-  await expect(section.getByText(t.emailEventsOff)).toBeVisible();
-  await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeDisabled();
-  await frequency.selectOption('instantly');
-  await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeEnabled();
+  await saved();
+  await frequency.selectOption({label:accountWords['accountEmail.never']});
+  await expect.poll(async()=>(await call(member.request,'GET','email')).body).toMatchObject({sending:true,frequency:'never',events:allEvents.filter(event=>event!=='cardsMoved')});
+  await expect(section.getByRole('checkbox',{name:accountWords.accountEmailComments})).toBeDisabled();
+  await saved();
+  await frequency.selectOption({label:accountWords['accountEmail.instantly']});
+  await expect.poll(async()=>(await call(member.request,'GET','email')).body).toMatchObject({frequency:'instantly'});
+  await expect(section.getByRole('checkbox',{name:accountWords.accountEmailComments})).toBeEnabled();
 
   // Email-to-board, from the board's menu: the Member's address, the list and position their cards land in.
+  const inner=inside(member.page);
   await member.page.goto(`${frame}/b/${board}`);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
   await expect(inner.locator('html')).toHaveAttribute('lang','en');
   await openPanel(inner,t,'email');
   const address=inner.locator('#board-email-address');

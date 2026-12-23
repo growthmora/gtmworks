@@ -69,6 +69,10 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  const [version,setVersion]=useState(0);
  const deleteButtons=useRef(new Map<string,HTMLButtonElement>()); const keepButton=useRef<HTMLButtonElement>(null);
  const placeNow=useRef('');
+ // Whether this Library is still drawn: another tab of the Agent's page takes it away while a request runs (#4222).
+ const gone=useRef(false); useEffect(()=>{ gone.current=false; return ()=>{ gone.current=true; }; },[]);
+ // A failure whose place the reader has left is said where they are, as a success is.
+ const sayAway=(line:string)=>toast(line,{icon:'alert',time:8000});
  const rootCrumb=useRef<HTMLButtonElement>(null); const rows=useRef(new Map<string,HTMLButtonElement>());
  // A move the reader made takes the focus where the reference puts it: the way back to the Library (lib-open focuses
  // #lib-root), and on the way back the folder's row itself. Drawing the panel never takes the focus.
@@ -115,7 +119,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   const at=key;
   setAsking({name:file,at,pending:true,error:null});
   // An answer for a folder the reader has left changes nothing on the page but the toast of a delete done.
-  const here=()=>placeNow.current===at;
+  const here=()=>!gone.current&&placeNow.current===at;
   try {
    const response=await fetch('/api/agent-files',{method:'DELETE',headers:{'content-type':'application/json'},cache:'no-store',
     body:JSON.stringify({company,agent,root,...(folder?{folder}:{}),name:file})});
@@ -123,10 +127,10 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
    // A file already gone (deleted from another tab, or by the Engine) is what the reader asked for: the folder is read
    // again rather than offering a retry that would fail the same way.
    if(response.ok) toast(t('agentLibraryDeleted',file));
-   if(!here()) return;
+   if(!here()) { if(!response.ok&&body?.error!=='agentLibraryMissing') sayAway(t('agentLibraryDeleteFailed',file)); return; }
    if(response.ok||body?.error==='agentLibraryMissing') { setAsking(null); setVersion(n=>n+1); (rootCrumb.current??uploadButton.current)?.focus(); return; }
    setAsking({name:file,at,pending:false,error:body?.error==='agentLibraryNotEmpty'?'notEmpty':body?.error==='agentLibrarySandboxStopped'?'stopped':'failed'});
-  } catch { if(here()) setAsking({name:file,at,pending:false,error:'failed'}); }
+  } catch { if(here()) setAsking({name:file,at,pending:false,error:'failed'}); else sayAway(t('agentLibraryDeleteFailed',file)); }
  };
  const deleteButton=(item:LibraryItem)=>{ const entry=item.entry; return item.generated?null:<button type="button" className="circle-btn lib-dl" ref={node=>{ if(node) deleteButtons.current.set(entry.name,node); else deleteButtons.current.delete(entry.name); }}
   aria-label={t('agentLibraryDelete',entry.name)} title={t('agentLibraryDelete',entry.name)} aria-expanded={asking?.name===entry.name}
@@ -143,7 +147,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  // answer for a folder the reader has left changes nothing there but its toast.
  const limit=fileSize(libraryUploadLimit);
  const upload=async(files:File[])=>{
-  const at=key; const here=()=>placeNow.current===at; const lines:string[]=[];
+  const at=key; const here=()=>!gone.current&&placeNow.current===at; const lines:string[]=[];
   setUploading(true); setRefused(null);
   for(const file of files) {
    // A file over the limit is refused here, with the limit named, before a byte of it is sent.
@@ -160,7 +164,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
    } catch { lines.push(t('agentLibraryUploadFailed',file.name)); }
   }
   setUploading(false);
-  if(!here()) return;
+  if(!here()) { if(lines.length) sayAway(lines.join(' ')); return; }
   setRefused(lines.length?{at,lines}:null);
   setVersion(n=>n+1); uploadButton.current?.focus();
  };
@@ -168,19 +172,19 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  const makeFolder=async(event:React.FormEvent)=>{
   event.preventDefault();
   if(!making||making.pending) return;
-  const wanted=making.name.trim(); const at=making.at; const here=()=>placeNow.current===at;
+  const wanted=making.name.trim(); const at=making.at; const here=()=>!gone.current&&placeNow.current===at;
   if(!libraryName(wanted)) { setMaking({...making,error:'invalid'}); folderName.current?.focus(); return; }
   setMaking({...making,name:wanted,pending:true,error:null});
   try {
    const response=await fetch('/api/agent-files',{method:'POST',headers:{'content-type':'application/json'},cache:'no-store',
     body:JSON.stringify({company,agent,root:'work',...(folder?{folder}:{}),name:wanted})});
    if(response.ok) toast(t('agentLibraryFolderMade',wanted));
-   if(!here()) return;
+   if(!here()) { if(!response.ok) sayAway(t('agentLibraryFolderFailedAway',wanted)); return; }
    if(response.ok) { setMaking(null); setVersion(n=>n+1); newFolderButton.current?.focus(); return; }
    const body=await response.json().catch(()=>null) as {error?:string}|null;
    setMaking({at,name:wanted,pending:false,error:body?.error==='agentLibraryExists'?'exists':body?.error==='agentLibraryInvalid'?'invalid'
     :body?.error==='agentLibrarySandboxStopped'?'stopped':'failed'});
-  } catch { if(here()) setMaking({at,name:wanted,pending:false,error:'failed'}); }
+  } catch { if(here()) setMaking({at,name:wanted,pending:false,error:'failed'}); else sayAway(t('agentLibraryFolderFailedAway',wanted)); }
  };
  // The form takes the focus on its name as it opens, and again on a refusal.
  const makingOpen=!!making&&!making.pending;
@@ -259,7 +263,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  // The Library says it holds nothing only when every one of its roots does; an empty folder says it is empty.
  const emptyHere=!!entries&&!entries.length&&(inside||generatedRoots.every(at=>{ const listed=generated?.[at]; return !!listed&&!listed.length; }));
  const blank=shown.state==='failed'
-  ?<div className="panel-card"><div className="lib-empty"><ShellIcon name="folder"/><p>{t('agentLibraryUnreadable')}</p></div></div>
+  ?<div className="panel-card"><div className="lib-empty"><ShellIcon name="folder"/><p role="alert">{t('agentLibraryUnreadable')} <button type="button" className="link-btn" onClick={()=>setVersion(n=>n+1)}>{t('tryAgain')}</button></p></div></div>
   :emptyHere?<div className="panel-card"><div className="lib-empty"><ShellIcon name="folder"/><p>{inside?t('agentLibraryFolderEmpty'):t('agentLibraryEmpty',name)}</p></div></div>
   :null;
  const drawn=emptyHere?null:list;

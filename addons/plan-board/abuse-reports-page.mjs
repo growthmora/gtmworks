@@ -1,4 +1,4 @@
-import { escape, page, wordsOf } from './pages.mjs';
+import { besideHome, escape, wordsOf } from './pages.mjs';
 import { reportsAtOnce } from './store/abuse-reports.mjs';
 
 // The Company's report queue (#2450, spec #2350): what people reported from a board's ⋯ menu, for the Company's
@@ -38,12 +38,10 @@ export function abuseReportsPage(at,{reports,before=null},said='',shortcuts=true
   +`</li>`;
  const open=reports.filter(report=>!report.handled).length;
  const list=reports.length?`<ul class="abuse-reports" id="abuse-reports">${reports.map(row).join('')}</ul>`:`<p class="empty" id="abuse-reports-none">${escape(t('reportsNone'))}</p>`;
- return page(at,t('reportsTitle'),`<main class="home guests-page abuse-reports-page"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('reportsTitle'))}</h1>`
-  +`<p>${escape(t('reportsSaid'))}</p><p class="note" id="abuse-reports-open">${escape(t('reportsOpen',String(open)))}</p>`
+ return besideHome(at,'abuse-reports',t('reportsTitle'),t('reportsTitle'),`<p>${escape(t('reportsSaid'))}</p><p class="note" id="abuse-reports-open">${escape(t('reportsOpen',String(open)))}</p>`
   +`${said?`<p class="said" role="status">${escape(said)}</p>`:''}${list}`
   // A full page has more after it: the next ones, read after its last (store/abuse-reports.mjs).
   +`${reports.length===reportsAtOnce?`<p><a id="abuse-reports-older" href="${escape(pageAt(reports[reports.length-1].id))}">${escape(t('reportsOlder'))}</a></p>`:''}`
-  +`${later?`<p><a id="abuse-reports-first" href="${escape(pageAt(null))}">${escape(t('reportsFirst'))}</a></p>`:''}`
-  +`</main>`,undefined,'',shortcuts);
+  +`${later?`<p><a id="abuse-reports-first" href="${escape(pageAt(null))}">${escape(t('reportsFirst'))}</a></p>`:''}`,'home',shortcuts,undefined,'guests-page abuse-reports-page');
 }
 

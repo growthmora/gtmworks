@@ -23,7 +23,8 @@ export function AgentQuickCommands({company,agent,owner}:{company:string;agent:s
  const {t}=useI18n();
  const [read,setRead]=useState<{state:'reading'|'found'|'failed',commands:Quick[]}>({state:'reading',commands:[]});
  const [name,setName]=useState(''); const [target,setTarget]=useState(''); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
- useEffect(()=>{ let live=true; void (async()=>{ const found=await fetchQuick(company,agent); if(live) setRead(found); })(); return ()=>{ live=false; }; },[company,agent]);
+ const [reads,setReads]=useState(0);
+ useEffect(()=>{ let live=true; void (async()=>{ const found=await fetchQuick(company,agent); if(live) setRead(found); })(); return ()=>{ live=false; }; },[company,agent,reads]);
  const act=async(body:Record<string,unknown>)=>{
   setError(''); setBusy(true);
   try {
@@ -44,7 +45,7 @@ export function AgentQuickCommands({company,agent,owner}:{company:string;agent:s
  const remove=async(key:string)=>{ await act({action:'remove',name:key}); };
  return <>
   {read.state==='reading'?<div className="panel-card"><p className="panel-empty" role="status">{t('quickCommandsReading')}</p></div>
-  :read.state==='failed'?<div className="panel-card"><p className="panel-empty" role="alert">{t('quickCommandsUnread')}</p></div>
+  :read.state==='failed'?<div className="panel-card"><p className="panel-empty" role="alert">{t('quickCommandsUnread')} <button type="button" className="link-btn" onClick={()=>{ setRead({state:'reading',commands:[]}); setReads(count=>count+1); }}>{t('tryAgain')}</button></p></div>
   :!read.commands.length?<div className="panel-card"><p className="panel-empty">{t('quickCommandsNone')}</p></div>
   :<ul className="panel-card" aria-label={t('quickCommandsTitle')}>{read.commands.map(command=><li key={command.name} className="panel-row" id={`set-quick-${command.name}`}>
    <span className="panel-row__text"><span className="panel-row__t"><code dir="ltr">/{command.name}</code></span><span className="panel-row__d"><code dir="ltr">{command.target}</code></span></span>

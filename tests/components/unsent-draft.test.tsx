@@ -481,3 +481,41 @@ test('a Team chat box keeps its words the same way, by its own place', async () 
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('For the whole team');
  await expect.element(screen.getByText('Restored your unsent message')).toBeVisible();
 });
+
+// #4176: the page closes or reloads while the message is on its way, before any answer: the request is cut off, so the
+// message may never have reached the server. It comes back in the box, whole, under the key it went with.
+test('a message on its way as the page closes comes back with its file and key, saying it may have gone; an answered one does not', async () => {
+ const sent: { text: string, key: string, files: string[] }[] = [];
+ let answer = (failure: string | null) => { void failure; };
+ const send: Send = (text, key, files) => { sent.push({ text, key, files: files.map(file => file.name) }); return new Promise(done => { answer = done; }); };
+ let screen = await box({ place: 'c1', send, draws: true });
+ await picked([image('تقرير.png')]);
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Read this one');
+ // Nothing on its way: leaving asks nothing.
+ expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => sent.length).toBe(1);
+ expect(drafts()).toEqual({});
+ // The files are still going out: the browser asks before it leaves.
+ expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+ window.dispatchEvent(new Event('pagehide'));
+ await leave();
+ screen = await box({ place: 'c1', send, draws: true });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Read this one');
+ await expect.poll(() => lines(screen)).toContain('This message was on its way when the page closed.');
+ expect(lines(screen)).not.toContain('Restored your unsent message');
+ await expect.poll(() => screen.container.querySelector('.file-chip')?.textContent).toContain('تقرير.png');
+ await userEvent.click(screen.getByRole('textbox', { name: 'Message' }));
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => sent.length).toBe(2);
+ expect(sent[1]).toEqual({ text: 'Read this one', key: sent[0].key, files: ['تقرير.png'] });
+ // Answered, it is gone for good: the page closing after keeps nothing.
+ await act(async () => { answer(null); });
+ expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+ window.dispatchEvent(new Event('pagehide'));
+ expect(drafts()).toEqual({});
+ await leave();
+ screen = await box({ place: 'c1', send, draws: true });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+ expect(lines(screen)).toBe('');
+});

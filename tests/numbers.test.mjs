@@ -2,65 +2,33 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { agentsWeek, agentCounts, connectedApps, feedSince, formatFigure, numbersTiles, parsePeriod, readNumbers } from '../lib/numbers.mjs';
-import { i18n } from '../lib/i18n.mjs';
+import { agentsWeek, agentCounts, costEach, feedSince, parsePeriod } from '../lib/numbers.mjs';
 import { engineServing } from './engine-records.mjs';
 import { createRoutine, readRoutineWeek } from '../lib/engine/routines.mjs';
 
-// The Numbers page (#35): every figure comes from a connected app and names its source and period.
-const fakeApps = [
- { app: 'Fake Ads', period: '7', spend: 1200, leads: 40, currency: 'EGP' },
- { app: 'Fake Sheet', period: '7', revenue: 9000, currency: 'EGP' },
- { app: 'Fake Ads', period: '30', spend: 5000, leads: 100, currency: 'EGP' },
-];
+// #4199: what a sale or a lead cost is worked out from two apps' readings only when both were read, for the same days and in
+// one currency; otherwise it is unavailable and says why, never a number.
+const days = { since: '2026-12-16', until: '2026-12-22' };
+const spent = (...spend) => ({ ...days, state: 'read', at: 200, spend: spend.map(([currency, value]) => ({ currency, value })) });
+const sold = (count, ...revenue) => ({ ...days, state: 'read', at: 100, count, revenue: revenue.map(([currency, value]) => ({ currency, value })) });
 
-test('each figure is read from the fake app source, with its source and period', () => {
- const { connected, tiles } = numbersTiles(fakeApps, '7');
- assert.equal(connected, true);
- const byName = Object.fromEntries(tiles.map(tile => [tile.name, tile]));
- assert.deepEqual(tiles.map(tile => tile.label), ['numbersSpend', 'numbersLeads', 'numbersCostPerLead', 'numbersRevenue']);
- assert.deepEqual([byName.spend.value, byName.spend.sources, byName.spend.period], [1200, ['Fake Ads'], '7']);
- assert.deepEqual([byName.leads.value, byName.leads.sources], [40, ['Fake Ads']]);
- assert.deepEqual([byName.costPerLead.value, byName.costPerLead.sources], [30, ['Fake Ads']]);
- assert.deepEqual([byName.revenue.value, byName.revenue.sources], [9000, ['Fake Sheet']]);
- const { t, locale } = i18n('en');
- assert.equal(formatFigure(byName.spend, locale), '1,200');
- assert.equal(formatFigure(byName.costPerLead, locale), '30.0');
- assert.equal(t('numbersSource', byName.spend.sources.join(', '), t('numbersLast7')), 'From Fake Ads · Last 7 days');
- // The other period reads only its own readings.
- const month = Object.fromEntries(numbersTiles(fakeApps, '30').tiles.map(tile => [tile.name, tile]));
- assert.deepEqual([month.spend.value, month.costPerLead.value, month.revenue.value], [5000, 50, null]);
+test('the cost per sale is the spend over the sales, dated by the older reading', () => {
+ assert.deepEqual(costEach(spent(['EGP', '1200.50']), sold(50, ['EGP', '9000'])), { currency: 'EGP', value: 24.01, at: 100 });
+ assert.deepEqual(costEach(spent(['EGP', '0']), sold(5, ['EGP', '9000'])), { currency: 'EGP', value: 0, at: 100 });
+ // A lead has no currency of its own.
+ assert.deepEqual(costEach(spent(['USD', '100']), { ...days, state: 'read', at: 300, count: 40 }), { currency: 'USD', value: 2.5, at: 200 });
 });
 
-test('the page reads its figures through the app source, and only the asked period', async () => {
- const asked = [];
- const source = async request => { asked.push(request); return fakeApps; };
- const { connected, tiles } = await readNumbers({ company: 'c1', period: '30', source });
- assert.deepEqual(asked, [{ company: 'c1', period: '30' }]);
- assert.equal(connected, true);
- assert.deepEqual(tiles.map(tile => [tile.name, tile.value, tile.sources, tile.period]), [['spend', 5000, ['Fake Ads'], '30'], ['leads', 100, ['Fake Ads'], '30'], ['costPerLead', 50, ['Fake Ads'], '30'], ['revenue', null, [], '30']]);
- // Until apps can be connected (#30) the real source has no readings, so the page has no numbers.
- assert.deepEqual(await connectedApps({ company: 'c1', period: '7' }), []);
- assert.equal((await readNumbers({ company: 'c1', period: '7' })).connected, false);
- const page = readFileSync('app/c/[slug]/numbers/page.tsx', 'utf8');
- assert.match(page, /readNumbers\(\{company,period\}\)/);
- assert.match(page, /<Figures db=\{db\} company=\{company\.id\} slug=\{slug\} period=\{period\}/);
- assert.doesNotMatch(page, /numbersTiles\(/);
+test('the cost per sale needs both apps read, for the same days, in one currency, and a sale', () => {
+ const egp = ['EGP', '1200'], unread = { ...days, state: 'unread' };
+ for (const [spend, counted] of [[null, sold(5, egp)], [spent(egp), null], [unread, sold(5, egp)], [spent(egp), unread], [spent(egp), { ...sold(5, egp), since: '2026-12-15' }], [{ ...spent(egp), until: '2026-12-21' }, sold(5, egp)]])
+  assert.deepEqual(costEach(spend, counted), { why: 'unread' });
+ assert.deepEqual(costEach(spent(egp), sold(0)), { why: 'none' });
+ for (const [spend, counted] of [[spent(egp), sold(5, ['USD', '9'])], [spent(egp), sold(5, egp, ['USD', '9'])], [spent(egp, ['USD', '9']), sold(5, egp)], [spent(egp, ['USD', '9']), { ...days, state: 'read', at: 1, count: 5 }]])
+  assert.deepEqual(costEach(spend, counted), { why: 'currencies' });
 });
 
-test('with no app connected there are no numbers', () => {
- const { connected, tiles } = numbersTiles([], '7');
- assert.equal(connected, false);
- assert.equal(tiles.length, 4);
- for (const tile of tiles) { assert.equal(tile.value, null, tile.name); assert.deepEqual(tile.sources, []); assert.equal(formatFigure(tile, 'en-US'), null); }
- assert.equal(numbersTiles(undefined, '30').connected, false);
-});
-
-test('cost per lead needs spend and leads from the same apps; an unknown period is the last 7 days', () => {
- const tiles = Object.fromEntries(numbersTiles([{ app: 'Spend only', period: '7', spend: 500 }, { app: 'Leads only', period: '7', leads: 10 }], '7').tiles.map(tile => [tile.name, tile]));
- assert.equal(tiles.spend.value, 500);
- assert.equal(tiles.leads.value, 10);
- assert.equal(tiles.costPerLead.value, null);
+test('an unknown period is the last 7 days', () => {
  assert.equal(parsePeriod('30'), '30');
  assert.equal(parsePeriod('90'), '7');
  assert.equal(parsePeriod(undefined), '7');

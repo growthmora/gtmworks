@@ -144,6 +144,45 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  }
 });
 
+// #4174: a `<form action>` is reset by React once its action answers, which put the select back on the first Agent while the
+// page still held the one chosen, so the corrected Skill went to the wrong Agent's profile.
+test('a Skill refused, then corrected, is written into the Agent chosen, not the first one', async ({page}) => {
+ await signIn(page,'omar@example.com','/c/rs-learning/skills');
+ await page.goto('/c/rs-learning/skills?add=1');
+ const form=page.locator('form',{has:page.getByLabel('Skill text (SKILL.md)')});
+ const agent=form.getByRole('combobox',{name:'Agent'}); const text=form.getByRole('textbox');
+ const first=await agent.inputValue(); const chosen=first===ads?{id:lead,name:'Lead',profile}:{id:ads,name:'Ads',profile:adsProfile};
+ const other=chosen.profile===profile?adsProfile:profile;
+ await expect(text).toBeEditable();
+ await agent.selectOption(chosen.id);
+ await text.fill('Do things.');
+ await form.getByRole('button',{name:'Save skill'}).click();
+ await expect(page.locator('section[role=alert]')).toContainText('This skill was not installed:');
+ await expect(agent).toHaveValue(chosen.id);
+ // A name the Engine keeps for itself is refused for that, not as a failure to try again.
+ await text.fill(written.replace('weekly-recap','hermes-agent'));
+ await form.getByRole('button',{name:'Save skill'}).click();
+ await expect(page.locator('section[role=alert]')).toContainText('this name belongs to a skill the agent engine keeps for itself');
+ await text.fill(written.replace('weekly-recap','month-recap'));
+ await form.getByRole('button',{name:'Save skill'}).click();
+ await expect(page.getByRole('status').filter({hasText:`month-recap is saved for ${chosen.name}.`})).toBeVisible();
+ expect(fake.settings.skills.get(chosen.profile)?.has('month-recap')).toBe(true);
+ expect(fake.settings.skills.get(other)?.has('month-recap')).toBe(false);
+ // The upload's form keeps its Agent the same way, and takes the file out for the corrected one to be picked.
+ const upload=page.locator('form',{has:page.locator('input[type=file]')}); const file=(content:string)=>({name:'SKILL.md',mimeType:'text/markdown',buffer:Buffer.from(content)});
+ await upload.getByRole('combobox',{name:'Agent'}).selectOption(chosen.id);
+ await upload.locator('input[type=file]').setInputFiles(file('No header.'));
+ await upload.getByRole('button',{name:'Install skill'}).click();
+ await expect(page.locator('section[role=alert]')).toContainText('This skill was not installed:');
+ await expect(upload.getByRole('combobox',{name:'Agent'})).toHaveValue(chosen.id);
+ await upload.locator('input[type=file]').setInputFiles(file(written.replace('weekly-recap','year-recap')));
+ await upload.getByRole('button',{name:'Install skill'}).click();
+ await expect(page.getByRole('status').filter({hasText:`year-recap is saved for ${chosen.name}.`})).toBeVisible();
+ expect(fake.settings.skills.get(other)?.has('year-recap')).toBe(false);
+ // Put back, so the tests after this one read the profiles as they were.
+ for(const name of ['month-recap','year-recap']) fake.settings.skills.get(chosen.profile)?.delete(name);
+});
+
 // Karim's case (#2039): at 390, Write like a person (humanizer) switched off for Lead from this page in at most 3 presses;
 // it stands on the Skills the Engine holds before any test runs.
 test('a Skill is switched off for one Agent from the Skills page in at most 3 presses at 390', async ({page}) => {

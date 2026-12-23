@@ -1,8 +1,10 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState, useId, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useId, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { writeClipboard } from '@/lib/clipboard';
-import type { Block, Inline } from '@/lib/reply-markdown.mjs';
+import { plainOf, type Block, type Inline } from '@/lib/reply-markdown.mjs';
+import { lineDirection } from '@/lib/card-description.mjs';
+import { isolate, joinsRuns, otherRuns, ownDirection, scriptIn } from '@/lib/bidi';
 import type { MessageFile } from '@/lib/conversations';
 
 // A reply drawn as Markdown, and a long message folded (#1474, spec #1460 B16 and B50;
@@ -64,47 +66,97 @@ const fileNamed=(path:string,files:MessageFile[])=>{
  return files.find(file=>file.name===name&&file.state!=='notNow');
 };
 
-function inlineParts(parts:Inline[],files:MessageFile[],href?:FileHref,previews?:FilePreviews):ReactNode[] {
- return parts.map((part,index)=>{
+// A reply's words in their main language, by the same rule as a Card's own words (#1042, #4165): lineDirection counts
+// the words, and the other script's runs and inline code are isolated so names, quotes, brackets and full stops stay in
+// place. A run crosses bold, italic and links, as a Card's does, and code stays left to right.
+const inlineWords=(parts:Inline[]):string=>parts.map(part=>part.kind==='text'?part.text:part.kind==='code'?`\`${part.text}\``:part.kind==='break'?'\n':inlineWords(part.children)).join('');
+const blockWords=(block:Block):string=>{
+ switch(block.kind) {
+  case 'heading': case 'paragraph': return inlineWords(block.inline);
+  case 'list': return block.items.map(item=>[inlineWords(item.inline),...item.blocks.map(blockWords)].filter(Boolean).join('\n')).join('\n');
+  case 'table': return [...block.head,...block.rows.flat()].map(inlineWords).join(' ');
+  case 'code': return '';
+ }
+};
+const blocksWords=(blocks:Block[]):string=>blocks.map(blockWords).filter(Boolean).join('\n');
+// A reply's own direction: the main language of all its prose words, never code, headings or cells alone.
+export const replyDirection=(blocks:Block[]):'rtl'|'ltr'|'auto'=>ownDirection(blocksWords(blocks));
+
+function Phrasing({parts,files,href,previews,rtl}:{parts:Inline[],files:MessageFile[],href?:FileHref,previews?:FilePreviews,rtl?:boolean}):ReactNode {
+ const drawn=(part:Inline,index:number|string,inside?:boolean):ReactNode=>{
   switch(part.kind) {
    case 'text': return part.text;
    case 'break': return <br key={index}/>;
-   case 'code': return <code key={index}>{part.text}</code>;
-   case 'strong': return <strong key={index}>{inlineParts(part.children,files,href,previews)}</strong>;
-   case 'em': return <em key={index}>{inlineParts(part.children,files,href,previews)}</em>;
-   case 'link': return <a key={index} className="link" href={part.href} target="_blank" rel="noreferrer">{inlineParts(part.children,files,href,previews)}</a>;
+   case 'code': return <code key={index} dir="ltr">{part.text}</code>;
+   case 'strong': return <strong key={index}><Phrasing parts={part.children} files={files} href={href} previews={previews} rtl={inside}/></strong>;
+   case 'em': return <em key={index}><Phrasing parts={part.children} files={files} href={href} previews={previews} rtl={inside}/></em>;
+   case 'link': return <a key={index} className="link" href={part.href} target="_blank" rel="noreferrer"><Phrasing parts={part.children} files={files} href={href} previews={previews} rtl={inside}/></a>;
    case 'file': {
     const file=href&&fileNamed(part.path,files);
-    const words=inlineParts(part.children,files,href,previews);
+    const words=<Phrasing parts={part.children} files={files} href={href} previews={previews} rtl={inside}/>;
     if(!file||!href) return <span key={index}>{words}</span>;
     // A file with a preview opens it in place, under the reply (NOTES: Markdown, a file link); any other opens its route.
     if(previews?.has(file)) return <button key={index} type="button" className="flink" aria-expanded={previews.open(file)} onClick={()=>previews.toggle(file)} data-file={file.key}><ShellIcon name="file"/><span>{words}</span></button>;
     return <a key={index} className="flink" href={href(file)} target="_blank" rel="noreferrer" data-file={file.key}><ShellIcon name="file"/><span>{words}</span></a>;
    }
   }
+ };
+ if(rtl===undefined) return parts.map((part,index)=>drawn(part,index));
+ // Each piece of the line: a run of the other script, a piece that may join two runs, or one that keeps the line's own.
+ const pieces:{kind:'run'|'join'|'own',node:ReactNode}[]=[];
+ parts.forEach((part,index)=>{
+  if(part.kind==='text') { otherRuns(part.text,rtl).forEach((bit,at)=>{ if(bit) pieces.push({kind:at%2?'run':joinsRuns(bit,rtl)?'join':'own',node:<Fragment key={`${index}.${at}`}>{bit}</Fragment>}); }); return; }
+  if(part.kind==='code'||part.kind==='break') { pieces.push({kind:'own',node:drawn(part,index)}); return; }
+  const text=plainOf(part.children), script=scriptIn(text,rtl);
+  pieces.push(script==='other'?{kind:'run',node:drawn(part,index)}:script==='none'&&joinsRuns(text,rtl)?{kind:'join',node:drawn(part,index)}:{kind:'own',node:drawn(part,index,rtl)});
  });
+ const out:ReactNode[]=[];
+ for(let at=0;at<pieces.length;at+=1) {
+  if(pieces[at].kind!=='run') { out.push(pieces[at].node); continue; }
+  let last=at;
+  for(let next=at+1;next<pieces.length&&pieces[next].kind!=='own';next+=1) if(pieces[next].kind==='run') last=next;
+  out.push(<bdi key={`run${at}`} dir={rtl?'ltr':'rtl'}>{pieces.slice(at,last+1).map(piece=>piece.node)}</bdi>);
+  at=last;
+ }
+ return out;
 }
 
-function blockParts(blocks:Block[],c:Text,files:MessageFile[],href?:FileHref,previews?:FilePreviews):ReactNode[] {
- const words=(parts:Inline[])=>inlineParts(parts,files,href,previews);
+function blockParts(blocks:Block[],c:Text,files:MessageFile[],bubbleDir:'rtl'|'ltr'|'auto',href?:FileHref,previews?:FilePreviews):ReactNode[] {
+ const ownDir=(words:string)=>lineDirection(words)||bubbleDir;
+ const words=(parts:Inline[],dir:'rtl'|'ltr'|'auto')=><Phrasing parts={parts} files={files} href={href} previews={previews} rtl={dir==='auto'?undefined:dir==='rtl'}/>;
  return blocks.map((block,index)=>{
   switch(block.kind) {
-   case 'heading': return block.level===2?<h2 key={index}>{words(block.inline)}</h2>:<h3 key={index}>{words(block.inline)}</h3>;
-   case 'paragraph': return <p key={index}>{words(block.inline)}</p>;
+   case 'heading': {
+    const dir=ownDir(blockWords(block));
+    return block.level===2?<h2 key={index} dir={dir}>{words(block.inline,dir)}</h2>:<h3 key={index} dir={dir}>{words(block.inline,dir)}</h3>;
+   }
+   case 'paragraph': {
+    const dir=ownDir(blockWords(block));
+    return <p key={index} dir={dir}>{words(block.inline,dir)}</p>;
+   }
    case 'list': {
-    const items=block.items.map((item,at)=><li key={at}>{words(item.inline)}{blockParts(item.blocks,c,files,href,previews)}</li>);
-    return block.ordered?<ol key={index} start={block.start===1?undefined:block.start}>{items}</ol>:<ul key={index}>{items}</ul>;
+    const items=block.items.map((item,at)=>{
+     const dir=ownDir(blockWords({kind:'list',ordered:false,start:1,items:[item]}));
+     return <li key={at} dir={dir}>{words(item.inline,dir)}{blockParts(item.blocks,c,files,bubbleDir,href,previews)}</li>;
+    });
+    const dir=ownDir(blockWords(block));
+    return block.ordered?<ol key={index} dir={dir} start={block.start===1?undefined:block.start}>{items}</ol>:<ul key={index} dir={dir}>{items}</ul>;
    }
    case 'table': {
     const end=(at:number)=>block.align[at]==='end'?'n':undefined;
-    return <MdBlock key={index} what="table" copy={block.copy} c={c}><div className="table-wrap"><table>
-     <thead><tr>{block.head.map((cell,at)=><th key={at} className={end(at)} scope="col">{words(cell)}</th>)}</tr></thead>
-     <tbody>{block.rows.map((row,line)=><tr key={line}>{row.map((cell,at)=><td key={at} className={end(at)}>{words(cell)}</td>)}</tr>)}</tbody>
+    const dir=ownDir(blockWords(block));
+    const cell=(part:Inline[],key:number,Tag:'th'|'td',more:Record<string,unknown>={})=>{
+     const cellDir=ownDir(inlineWords(part));
+     return <Tag key={key} dir={cellDir} className={end(key)} {...more}>{words(part,cellDir)}</Tag>;
+    };
+    return <MdBlock key={index} what="table" copy={block.copy} c={c}><div className="table-wrap"><table dir={dir}>
+     <thead><tr>{block.head.map((part,at)=>cell(part,at,'th',{scope:'col'}))}</tr></thead>
+     <tbody>{block.rows.map((row,line)=><tr key={line}>{row.map((part,at)=>cell(part,at,'td'))}</tr>)}</tbody>
     </table></div></MdBlock>;
    }
    case 'code': return block.terminal
-    ?<MdBlock key={index} what="terminal" copy={block.copy} c={c}><pre className="mdcode term">{block.terminal.map((run,at)=>run.tone?<span key={at} className={`t-${run.tone}`}>{run.text}</span>:run.text)}</pre></MdBlock>
-    :<MdBlock key={index} what="code" copy={block.copy} c={c}><pre className="mdcode"><code>{block.copy}</code></pre></MdBlock>;
+    ?<MdBlock key={index} what="terminal" copy={block.copy} c={c}><pre className="mdcode term" dir="ltr">{block.terminal.map((run,at)=>run.tone?<span key={at} className={`t-${run.tone}`}>{run.text}</span>:run.text)}</pre></MdBlock>
+    :<MdBlock key={index} what="code" copy={block.copy} c={c}><pre className="mdcode" dir="ltr"><code>{block.copy}</code></pre></MdBlock>;
   }
  });
 }
@@ -115,7 +167,7 @@ function blockParts(blocks:Block[],c:Text,files:MessageFile[],href?:FileHref,pre
 // message is long is measured where it is drawn, at its width; `open` starts it expanded (a reply that landed while its
 // person watched it being written, so it does not fold away under them). A message still being written never folds.
 // `time`: drawn beside the bubble in its row, as a person's message has it; the fold's button is under the row.
-export function Bubble({className,c,fold=true,open:opened=false,writing,time,onClick,children}:{className:string,c:Text,fold?:boolean,open?:boolean,writing?:boolean,time?:ReactNode,onClick?:(event:MouseEvent<HTMLDivElement>)=>void,children:ReactNode}) {
+export function Bubble({className,c,dir='auto',fold=true,open:opened=false,writing,time,onClick,children}:{className:string,c:Text,dir?:'rtl'|'ltr'|'auto',fold?:boolean,open?:boolean,writing?:boolean,time?:ReactNode,onClick?:(event:MouseEvent<HTMLDivElement>)=>void,children:ReactNode}) {
  const ref=useRef<HTMLDivElement>(null);
  const id=useId();
  const [long,setLong]=useState(false);
@@ -152,7 +204,7 @@ export function Bubble({className,c,fold=true,open:opened=false,writing,time,onC
   const bottom=event.target.getBoundingClientRect().bottom-box.getBoundingClientRect().top+box.scrollTop;
   if(bottom>box.clientHeight) { box.scrollTop=0; setPressed(true); }
  };
- const bubble=<div ref={ref} id={id} className={`${className}${folded?' is-folded':''}`} dir="auto" data-writing={writing||undefined} onFocus={reveal} onClick={onClick}>{children}</div>;
+ const bubble=<div ref={ref} id={id} className={`${className}${folded?' is-folded':''}`} dir={dir} data-writing={writing||undefined} onFocus={reveal} onClick={onClick}>{children}</div>;
  return <>
   {time?<div className="bubble-row">{time}{bubble}</div>:bubble}
   {fold&&long&&<button type="button" className="link-btn fold-btn" aria-expanded={!folded} aria-controls={id} onClick={()=>setPressed(!open)}>
@@ -162,5 +214,12 @@ export function Bubble({className,c,fold=true,open:opened=false,writing,time,onC
 
 // A reply's parts drawn as Markdown: inside its bubble (app/agent-reply.tsx), and in a Markdown file's preview.
 export function MarkdownBlocks({blocks,c,files=[],href,previews}:{blocks:Block[],c:Text,files?:MessageFile[],href?:FileHref,previews?:FilePreviews}) {
- return <>{blockParts(blocks,c,files,href,previews)}</>;
+ return <>{blockParts(blocks,c,files,replyDirection(blocks),href,previews)}</>;
+}
+
+// A person's own words in their bubble: the bubble takes the direction of all its words, and the other script's runs are
+// isolated so a name, an id or a quotation mark reads in place (#4165).
+export function Words({text}:{text:string}) {
+ const dir=ownDirection(text);
+ return <>{dir==='auto'?text:isolate(text,dir==='rtl')}</>;
 }

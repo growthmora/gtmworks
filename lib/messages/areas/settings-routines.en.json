@@ -63,6 +63,7 @@
   "routineTomorrow": "Tomorrow {0}",
   "routineYesterday": "Yesterday {0}",
   "routineOnDay": "{0} {1}",
+  "routineLost": "No answer came, so this may be done. Look at the list before you try again.",
   "routineFailed": "That didn’t work. Try again.",
   "routineBusy": "It’s running already.",
   "routineZoneUnknown": "This time zone isn’t one gtmworks knows, so the routine wasn’t saved. Pick another.",

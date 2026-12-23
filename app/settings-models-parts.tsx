@@ -1,5 +1,5 @@
 'use client';
-import { type ComponentProps, type ReactNode, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { CompanyProviders, accountState } from './settings-providers';
 import { MixtureOfAgents } from './settings-moa';
@@ -11,8 +11,9 @@ import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 import { agentsAnswering } from '@/lib/agents-answering.mjs';
 import type { ModelsData, SpeechData } from './settings-models';
 import type { ProviderKeysData, ProviderModelsData } from './settings-providers';
-import { answeringAccounts, entriesOf, knownProviders, providerName, usageOf } from './settings-accounts';
+import { answeringAccounts, entriesOf, knownProviders, providerName, usageOf, type ProvidersUsage } from './settings-accounts';
 import { partUrl, useSettingsPart, type PartRead } from './settings-part-read';
+import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { useSavedEach } from './settings-saved';
 import { useVisitState } from './visit-state';
 import { useSettingsRedraw } from './settings-redraw';
@@ -46,6 +47,36 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  const signIns=usePart(company,'signIns',asked);
  const keys=usePart(company,'keys',asked);
  const models=usePart(company,'models',asked);
+ // Usage can be asked again on its own (#4159): the Engine answers its model list from its cache while it starts a refresh
+ // behind it, so a press reads now and once more a few seconds later to pick up what the first read started. It only reads.
+ const [usageRead,setUsageRead]=useState<{company:string,usage:ProvidersUsage|null,readAt:number}|null>(null);
+ const [refreshingUsage,setRefreshingUsage]=useState(false);
+ const alive=useRef(true);
+ const retry=useRef<{id:ReturnType<typeof setTimeout>,done:()=>void}|null>(null);
+ useEffect(()=>{ alive.current=true; return ()=>{ alive.current=false; if(retry.current) { clearTimeout(retry.current.id); retry.current.done(); retry.current=null; } }; },[]);
+ const refreshUsage=async()=>{
+  if(refreshingUsage) return;
+  setRefreshingUsage(true);
+  const read=async()=>{
+   try {
+    const response=await settingsReads(()=>fetch(partUrl(company,'models'),{cache:'no-store'}));
+    if(!response.ok) return null;
+    const body=await response.json().catch(()=>null) as {data?:unknown,readAt?:number,partial?:boolean}|null;
+    if(!body||typeof body.readAt!=='number'||body.partial===true||!goodInShape('models',body.data)) return null;
+    return {company,usage:(body.data as {models:ModelsData}).models.usage??null,readAt:body.readAt};
+   } catch { return null; }
+  };
+  const first=await read();
+  if(!alive.current) return;
+  if(first) setUsageRead(first);
+  await new Promise<void>(resolve=>{ const id=setTimeout(resolve,4000); retry.current={id,done:resolve}; });
+  retry.current=null;
+  if(!alive.current) return;
+  const second=await read();
+  if(!alive.current) return;
+  if(second) setUsageRead(second);
+  setRefreshingUsage(false);
+ };
  const speech=usePart(company,'speech',asked);
  const providers=usePart(company,'providers',asked);
  // The keys' quota is its own read, asked behind the screen's controls (#3884): the sign-ins and keys draw the accounts and
@@ -90,7 +121,9 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  const choices=models.kept?models.data?.models??null:null;
  const agents=choices?.agents??[];
  const limits=choices?.limits??null;
- const usage=choices?.usage??null;
+ const refreshed=usageRead&&usageRead.company===company&&usageRead.readAt>=models.readAt?usageRead:null;
+ const usage=refreshed?refreshed.usage:choices?.usage??null;
+ const usageReadAt=refreshed?refreshed.readAt:models.readAt;
  const keyRows=keys.data?.keys??null;
  const entries=entriesOf(t,subscriptions.signIns,subscriptions.accounts,keyRows,names,order??{},keysOut);
  // Each Agent's model and Fallback as held now: the Engine's read, or a save made since (app/settings-saved.ts).
@@ -122,7 +155,8 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
   return {name:providerName(t,provider,entries,keyRows,name),state:state?.text??'',dot:state?.dot==='out'?'part':state?.dot??'',rank:!state?2:state.dot===''?0:state.dot==='part'?1:3};
  };
  const list=listed?<CompanyProviders company={company} companyName={companyName} owner={owner} keys={keys.data??null} models={providers.data??null} names={names} order={order}
-  subscriptions={subscriptions} agents={held} agentsKnown={modelsKnown&&accountsKnown} limits={limits} usage={usage} answeredAt={signIns.readAt}
+  subscriptions={subscriptions} agents={held} agentsKnown={modelsKnown&&accountsKnown} limits={limits} usage={usage} usageReadAt={usageReadAt}
+  refreshingUsage={refreshingUsage} onRefreshUsage={()=>{ void refreshUsage(); }} answeredAt={signIns.readAt}
   adding={adding} onAdding={setAdding}/>:<Line>{t('settingsPartReading')}</Line>;
  return <>
   <AgentsStatus company={company} owner={owner} answering={answering} unread={!choices&&models.state==='failed'} agents={agents} readAt={models.readAt} providerName={nameOf}
