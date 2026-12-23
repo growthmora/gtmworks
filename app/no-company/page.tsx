@@ -1,4 +1,5 @@
 import Link from '@/lib/link';
+import { named } from '@/lib/bidi';
 import { i18n } from '@/lib/i18n.mjs';
 import { redirect } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -15,7 +16,7 @@ export default async function NoCompany({searchParams}:{searchParams:Promise<{re
  const assistants: OutsideAssistant[] | null = grants === null ? null : grants.map(grant => ({ id: grant.client.id, name: grant.client.name, granted_at: grant.granted_at, last_used_at: uses?.get(grant.client.id) || null }));
  const removedName=typeof removed==='string'&&removed.trim()?removed.trim():await db.rpc('removed_company',{target_slug:null}).then(({data,error})=>!error&&typeof data==='string'&&data?data:null,()=>null);
  return <main className="panel login"><div className="brand">gtm<span>works</span></div>
-  {removedName?<><h1>{t('removedFromCompany',removedName)}</h1><p>{t('removedFromCompanyHint',removedName)}</p></>:<><h1>{t('noCompanyYet')}</h1><p>{t('youAreNotAMemberOfAnyCompany')}</p></>}
-  <div className="gw"><div className="sov sov-inline"><p className="no-company-act"><SignOutHere/><Link className="link-btn" href="/">{t('home')}</Link></p>{assistants === null ? <p role="alert">{t('settingsAssistantsUnread')}</p> : <AssistantsWithAccess assistants={assistants} usesUnread={uses === null}/>}</div></div>
+  {removedName?<><h1>{named(t,'removedFromCompany',removedName)}</h1><p>{t('removedFromCompanyHint')}</p></>:<><h1>{t('noCompanyYet')}</h1><p>{t('youAreNotAMemberOfAnyCompany')}</p></>}
+  <div className="gw"><div className="sov sov-inline"><p className="no-company-act"><SignOutHere/><Link className="link-btn" href="/">{t('home')}</Link></p>{assistants === null ? <p role="alert">{t('settingsAssistantsUnread')}</p> : <AssistantsWithAccess assistants={assistants} usesUnread={uses === null} canSetUp={false}/>}</div></div>
  </main>;
 }

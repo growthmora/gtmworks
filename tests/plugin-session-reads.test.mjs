@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -283,4 +284,81 @@ test('the plugin says which sessions ended with a question nobody answered, and 
  assert.ok(out.plan.length&&out.plan.every((/** @type {string} */ step)=>!/^SCAN|TEMP B-TREE/.test(step)),`by the index, with no scan and no sort: ${out.plan.join('; ')}`);
  assert.ok(out.steps[0]<out.steps[1]*1.5,`a session of 1,501 messages costs what one of two does: ${out.steps}`);
  for(const name of ['named','many','text']) assert.equal(out[name],'ValueError',name);
+});
+
+// #4414: a file a message names is opened by the message's number, however long ago it was written. The plugin answers the
+// messages a page shows that have it, or the one of a row, with how many are newer, as a walk of the pages would find them.
+const finding=String.raw`
+import contextlib, importlib.util, json, pathlib, sqlite3, sys
+
+spec = importlib.util.spec_from_file_location('session_reads', pathlib.Path(sys.argv[1]) / 'session_reads.py')
+reads = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reads)
+conn = sqlite3.connect(':memory:')
+conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, end_reason TEXT)")
+conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, content TEXT, message_uid TEXT, active INTEGER DEFAULT 1, compacted INTEGER DEFAULT 0)")
+def session(sid, rows, source='tui', parent=None, end=None):
+    conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (sid, source, parent, end))
+    conn.executemany("INSERT INTO messages (session_id, content, message_uid, active, compacted) VALUES (?, ?, ?, ?, ?)", [(sid, *(list(row) + [1, 0][len(row) - 2:])) for row in rows])
+chain = reads._without_subagents("SELECT child.id FROM sessions parent JOIN sessions child ON child.parent_session_id = parent.id WHERE parent.id = ? AND parent.end_reason = 'compression' ORDER BY child.id DESC LIMIT 1")
+child = reads._without_subagents("SELECT id FROM sessions AS child WHERE child.parent_session_id = ? ORDER BY child.id DESC LIMIT 1")
+asked = []
+class Store:
+    def get_session(self, sid):
+        return conn.execute("SELECT * FROM sessions WHERE id = ?", (sid,)).fetchone()
+    @contextlib.contextmanager
+    def _read_ctx(self):
+        yield conn
+    def _resume_lineage_ids(self, sid):
+        parent = conn.execute("SELECT parent.id FROM sessions AS child JOIN sessions AS parent ON parent.id = child.parent_session_id AND parent.end_reason = 'compression' WHERE child.id = ?", (sid,)).fetchone()
+        return [parent[0], sid] if parent else [sid]
+    def get_messages(self, sid, limit, offset, latest, include_compacted, include_ancestors):
+        asked.append([limit, offset]); assert latest and include_compacted and include_ancestors
+        ids = self._resume_lineage_ids(sid)
+        rows = conn.execute(f"SELECT id, content, message_uid FROM messages WHERE session_id IN ({','.join('?' * len(ids))}) AND (active = 1 OR compacted = 1) ORDER BY id DESC LIMIT ? OFFSET ?", (*ids, -1 if limit is None else limit, offset)).fetchall()
+        return [{'id': row[0], 'content': row[1], 'message_uid': row[2]} for row in reversed(rows)]
+db = Store()
+session('long', [('old', 'uid-old'), ('no uid', None), ('undone', 'uid-undone', 0, 0), ('original', 'uid-tool', 0, 1)] + [(f'newer {n}', f'uid-{n}') for n in range(1100)] + [('pruned', 'uid-tool')])
+session('squeezed', [('first', 'uid-first')], end='compression'); session('squeezed-on', [('after', 'uid-after')], parent='squeezed')
+session('helped', [('own', 'uid-own')]); session('helped-sub', [('its', 'uid-its')], source='subagent', parent='helped')
+def ask(sid, **named):
+    asked.clear()
+    told = reads.find(db, sid, sql=(chain, child, 1000), **named)
+    return None if told is None else [told[0], [[offset, each['content']] for offset, each in told[1]], len(asked)]
+n = lambda uid, row=0: reads.number(row, uid)
+out = {
+  'number': n('uid-old'), 'old': ask('long', message=n('uid-old')), 'row numbered': ask('long', message=n(None, 2)), 'undone': ask('long', message=n('uid-undone')),
+  'copies': ask('long', message=n('uid-tool')), 'newest': ask('long', message=n('uid-1099')), 'nobody': ask('long', message=5),
+  'above': ask('long', message=n('uid-old') + 49, below=49), 'far above': ask('long', message=n('uid-old') + 49, below=48), 'under': ask('long', message=n('uid-old') - 1, below=49),
+  'row': ask('long', row=1), 'no row': ask('long', row=99999), 'row elsewhere': ask('helped', row=1),
+  'squeezed': ask('squeezed', message=n('uid-first')), 'helped': ask('helped', message=n('uid-its')), 'missing': ask('nobody', row=1)}
+for name, named in (('neither', {}), ('both', {'message': 1, 'row': 1}), ('below', {'message': 1, 'below': 50}), ('minus', {'message': 1, 'below': -1})):
+    try:
+        ask('long', **named); out[name] = 'accepted'
+    except ValueError:
+        out[name] = 'ValueError'
+try:
+    ask('a b', row=1); out['named'] = 'accepted'
+except ValueError:
+    out['named'] = 'ValueError'
+print(json.dumps(out))
+`;
+
+test('the plugin finds the message of a number or a row however long ago it was written, with how many are newer',()=>{
+ const run=spawnSync('python3',['-c',finding,plugin],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr);
+ const out=JSON.parse(run.stdout);
+ assert.equal(out.number,Number.parseInt(createHash('sha1').update('uid-old').digest('hex').slice(0,10),16),'the number the page draws it under');
+ assert.deepEqual(out.old,['long',[[1103,'old']],3]);
+ assert.deepEqual(out['row numbered'].slice(0,2),['long',[[1102,'no uid']]],'a row with no uid is numbered by its row');
+ assert.deepEqual(out.undone,['long',[],0],'a message taken back is on no page');
+ assert.deepEqual(out.copies.slice(0,2),['long',[[0,'pruned'],[1101,'original']]],'rows of one message a page shows apart, newest first');
+ assert.deepEqual(out.newest,['long',[[1,'newer 1099']],1],'one page is read for a new one');
+ assert.deepEqual(out.nobody,['long',[],0],'no message is read for a number none has');
+ assert.deepEqual([out.above[1],out['far above'][1],out.under[1]],[[[1103,'old']],[],[]]);
+ assert.deepEqual([out.row[1],out['no row'][1],out['row elsewhere'][1]],[[[1103,'old']],[],[]]);
+ assert.deepEqual(out.squeezed,['squeezed-on',[[1,'first']],1],'past a compression, whose lineage is read once');
+ assert.deepEqual(out.helped,['helped',[],0],'never in a sub-agent\'s session');
+ assert.equal(out.missing,null);
+ for(const name of ['neither','both','below','minus','named']) assert.equal(out[name],'ValueError',name);
 });

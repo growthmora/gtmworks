@@ -32,7 +32,7 @@ test('a password the auth service would refuse for its length is refused before 
 });
 
 test('the short-password message names the rule', () => {
- assert.equal(en.passwordTooShort,'Use at least 10 characters for your password.');
+ assert.equal(en.passwordTooShort,'Use at least 10 characters.');
  for(const key of ['passwordsDoNotMatch','wrongEmailOrPassword','tooManySignInAttempts','forgotPassword','setNewPassword','passwordSaved','forgotPasswordAsk','passwordLinkNeedsNew']) {
   assert.ok(en[key]?.trim(),`en has ${key}`);
  }

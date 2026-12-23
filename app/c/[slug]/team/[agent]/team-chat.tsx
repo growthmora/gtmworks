@@ -22,7 +22,7 @@ import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useHydrated } from '@/lib/hydrated';
 import { useComposerPlace } from '@/app/composer-place';
 import type { TeamRunEnd } from '@/lib/team-chat';
-import { keepSent, notAnswered, readSent, sentPlace, withSent, type SentMessage } from './team-sent';
+import { keepRun, keepSent, notAnswered, readRun, readSent, sentPlace, withSent, type SentMessage } from './team-sent';
 import type { NotAnswered } from '@/lib/model-causes';
 
 // The Team chat's starters (#3706; design-reference-layout: Team chat starters, "they fill the box"): what each says, and
@@ -117,6 +117,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   if(held.some(each=>!each.end)) setOpen(true);
  }
  useEffect(()=>{ if(keepAt&&keeping===keepAt) keepSent(keepAt,sent); },[keepAt,keeping,sent]);
+ // Nor does a reload forget the Run of a message the session already holds (#4414): the first read names it.
+ useEffect(()=>{ if(keepAt) run.current??=readRun(keepAt); },[keepAt]);
  const readOnce=useRef(false);
  // Each read's number as it is asked, and the newest one laid on the page: an older answer coming later changes nothing (#4214).
  const asked=useRef(0); const laid=useRef(0);
@@ -147,9 +149,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const sync=async():Promise<ChatRead|null>=>{
   // The Run this read names, if any: only its own answer speaks for it. A message still the page's own is followed to its
   // Run's end, the oldest first, so one sent right after it does not leave it on its way for ever (#4397).
-  const named=sentRef.current.find(one=>one.run&&!one.end)?.run??run.current; const mine=++asked.current;
-  // After a reload the Run comes from the kept message alone, and is followed on once the session holds that message.
-  run.current??=named;
+  const going=sentRef.current.filter(one=>one.run&&!one.end);
+  // After a reload the Run of the latest send comes from what the tab kept, and is followed on once the session holds its message.
+  run.current=going.at(-1)?.run??run.current;
+  const named=going[0]?.run??run.current; const mine=++asked.current;
   const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store'}).catch(()=>null);
   const body=response?.ok?await response.json().catch(()=>null) as ChatRead|null:null;
   // A failed read asked before one already laid on the page says nothing of now either.
@@ -184,7 +187,11 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // the session it read may not hold the message yet, so its "not writing" says nothing of the Run, and taking it for the
   // Run's end let the Run go before it was ever read (#2434, 1 of 50 repeats). The not-answered line is drawn under the
   // message the Run delivered, which the server names (#3250), never under another Member's newer one.
-  if(named&&named===run.current&&!body.writing) {
+  const ended=!!named&&named===run.current&&!body.writing;
+  // The tab keeps the latest send's Run once the page's copy of its message is gone, until it is read as answered (#4414).
+  const answered=ended&&!!runEnd&&body.failedMessage===null; const ownCopy=sentRef.current.some(one=>one.run===run.current);
+  if(keepAt&&run.current) keepRun(keepAt,answered||ownCopy?null:run.current);
+  if(ended) {
    if(body.failedMessage!==null) { setFailedTurn({id:body.failedMessage,cause:runEnd?.cause,resets:runEnd?.resets}); unansweredIds.current.add(body.failedMessage); }
    run.current=null;
   }
@@ -209,7 +216,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    if(gone) return;
    if(document.visibilityState==='visible') {
     try {
-     const body=await syncRef.current();
+     let body=await syncRef.current();
+     // A Run that ended says nothing of a message newer than its own: the chat is asked at once who is writing now.
+     if(body?.runEnd&&!failedNewest(body.messages)) body=await syncRef.current()??body;
      if(gone) return;
      // Read or not: a chat that cannot be read is not asked every two seconds for ever.
      if(open&&Date.now()-started>pollFor) { setOpen(false); return; }
