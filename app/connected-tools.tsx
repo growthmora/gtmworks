@@ -14,7 +14,7 @@ import { settingsHref } from '@/lib/settings-sections.mjs';
 import { toast } from '@/app/toast';
 import { signInToApp } from '@/app/app-sign-in';
 import { removeAgentApp } from '@/app/agent-app-remove';
-import { appsChanged, useAppsChanges, useHeldApps } from '@/app/company-apps-read';
+import { appsChanged, onForAnother, useAppsChanges, useAppsFollowed, useHeldApps } from '@/app/company-apps-read';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { useAgentToolsRead, settledState, type AgentToolItem } from '@/app/agent-tools-read';
 import type { AppState } from '@/lib/app-catalogue.mjs';
@@ -37,7 +37,7 @@ export function ConnectedTools({company,agent,name,owner,tools:given,tests=true,
  const {tools,tested,reload}=useAgentToolsRead({company,agent,given,tests});
  // The apps sheet's store changes after a connect there (#458: a tool that needs a token is connected on its page), so
  // the Agent's tools are read again, and a row left Not connected by that handoff shows what the read says.
- const held=useHeldApps(reader);
+ const held=useHeldApps(reader); useAppsFollowed(reader);
  // After a handoff the row takes the sheet's state for the App handed off (#1592): the sheet tests every App itself, and
  // the Engine takes one Company's tests one at a time. A handed-off App's row is read again only when its own state on
  // the sheet changes — the sheet reading its apps as it opens, then each of its tests — so the sheet's other results cost
@@ -78,7 +78,7 @@ export function ConnectedTools({company,agent,name,owner,tools:given,tests=true,
   if(stateOf(tool)!=='missing') return;
   setError(''); set(tool.key,'connecting');
   const controller=new AbortController(); following.current.add(controller);
-  const result=await signInToApp({company,agent,app:tool.key,signal:controller.signal,openApp:key=>openSheet?.(null,key,agent)});
+  const result=await signInToApp({company,agent,app:tool.key,shared:onForAnother(held,tool.key,agent),signal:controller.signal,openApp:key=>openSheet?.(null,key,agent)});
   following.current.delete(controller);
   if(controller.signal.aborted) return;
   if('state' in result) { if(result.state==='manual') { handOff(tool.key); setStates(now=>{ const rest={...now}; delete rest[tool.key]; return rest; }); return; } set(tool.key,'connected'); toast(t('connectConnected',tool.name)); void appsChanged(reader,{tests}); }

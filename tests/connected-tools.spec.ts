@@ -94,6 +94,25 @@ test('the Owner\'s Manage turns rows into Disconnect; Disconnect removes the app
  await expect.poll(()=>rowsOf(page)).toEqual([['Canva',use('canva'),'Connected']]);
 });
 
+// #4487: Lead is signed in to Canva, so connecting it again for Writer takes that sign-in, and no window is ever opened for it.
+test('Connect on an app another Agent is signed in to connects it at once and opens no window',async({page,context})=>{
+ await signIn(page,'omar@example.com',toolsPage(writer));
+ let windows=0; context.on('page',()=>{ windows++; });
+ const tools=page.locator('.dp-tools'); const canva=tools.locator('.panel-row').filter({hasText:'Canva'});
+ await tools.getByRole('button',{name:'Manage'}).click();
+ // The Company's list, read again after the Disconnect, is what says Lead has the App on.
+ const listed=page.waitForResponse(response=>{ const url=new URL(response.url()); return url.pathname==='/api/company-apps'&&response.request().method()==='GET'&&[...url.searchParams.keys()].join()==='company'; });
+ await canva.getByRole('button',{name:'Disconnect'}).click();
+ await (await listed).finished();
+ await tools.getByRole('button',{name:'Done'}).click();
+ await canva.getByRole('button',{name:'Connect',exact:true}).click();
+ await expect(page.locator('.toast').filter({hasText:'Canva connected'})).toBeVisible();
+ await expect(canva.locator('.panel-row__meta')).toHaveText('Connected');
+ expect(servers(own).canva,'back in Writer\'s profile').toBeDefined();
+ expect(windows,'no window, not even one that closes by itself').toBe(0);
+ await page.screenshot({path:test.info().outputPath('connected-no-window.png')});
+});
+
 for(const [role,email] of [['Manager','manager@example.com'],['Viewer','viewer@example.com']] as const) test(`a ${role} reads the rows with no Manage and no Connect, and the route refuses them`,async({page})=>{
  await signIn(page,email,toolsPage(writer));
  const tools=page.locator('.dp-tools');
@@ -123,11 +142,10 @@ test('an Engine that does not answer keeps the last good list, with no can\'t-be
 test('opening a Conversation asks no App\'s test',async({page})=>{
  const tests:string[]=[];
  page.on('request',request=>{ const url=request.url(); if(url.includes('/api/company-apps')&&url.includes('test=')) tests.push(url); });
- const companyList=page.waitForResponse(response=>{ const url=response.url(); return url.includes('/api/company-apps?company=')&&!url.includes('kept=1')&&!url.includes('agent=')&&!url.includes('test='); });
  const agentList=page.waitForResponse(response=>{ const url=response.url(); return url.includes('/api/company-apps?company=')&&url.includes('agent=')&&!url.includes('test='); });
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.composer__input')).toBeVisible();
- await Promise.all([companyList,agentList]);
+ await agentList;
  await expect(page.locator('.dp-tools').getByRole('heading',{name:'Connected tools'})).toBeVisible();
  await expect(page.locator('.dp-tools .panel-row').first(),'the Agent\'s Apps list is drawn').toBeVisible();
  // Let the effects of the lists' answers run, as they do before any test request would be sent.

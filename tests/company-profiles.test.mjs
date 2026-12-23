@@ -804,6 +804,9 @@ test('the Providers list reads each Agent\'s own pool, so an Agent the provider 
     // A model list that cannot be read leaves an Agent whose pool marks a key not sure: the mark may be past its reset.
     fake.settings.poolFailAt.delete(ads); fake.settings.modelOptionsFail=true;
     assert.deepEqual((await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two}))).agentsOut,{lead:null,ads:{},watch:null});
+    // #4510: an Engine that still runs the plugin of an earlier release says nothing of the accounts: its pools and lists do.
+    fake.settings.modelOptionsFail=false; fake.settings.pluginRouteGone=true;
+    assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),expected);
   } finally { await fake.close(); }
 });
 

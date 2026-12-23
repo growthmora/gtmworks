@@ -269,10 +269,10 @@ export function retestApp(reader:Reader,app:string) {
  void testApp(reader,key,app,signIns,entry.list);
 }
 
-// This person's read of this Company is stale (no one else's copy is held). Returns whether a read on its way was retired,
-// so a caller asks it again: a first read retired so would leave its list unread (#3236), and whether a part that shows app
-// states wanted tests so the read after a change keeps testing them (#3962).
-function staleFor(reader:Pick<Reader,'company'|'person'>):{retired:boolean,tests:boolean} {
+// This person's read of this Company is stale (no one else's copy is held), and one on its way is retired: a caller asks
+// it again (#3236). Answers whether a part that shows app states wanted tests, so the read after a change keeps testing
+// them (#3962).
+function staleFor(reader:Pick<Reader,'company'|'person'>):boolean {
  changes++;
  // A read begun before the change is not the one asked for now: its list may be from before it.
  const prefix=companyOf(reader);
@@ -281,7 +281,7 @@ function staleFor(reader:Pick<Reader,'company'|'person'>):{retired:boolean,tests
  for(const key of retired) retire(key);
  for(const [key,entry] of held) if(key.startsWith(prefix)) { entry.at=0; entry.changed=true; }
  listeners.forEach(listener=>listener());
- return {retired:retired.length>0,tests};
+ return tests;
 }
 // The other tabs of this browser hear of a change made here (#2614), so a tab opened before an App was removed no longer
 // shows it on, and a press there never acts on what is gone. Only the person signed in there reads again.
@@ -292,10 +292,11 @@ const appsChannel=()=>{
  channel=typeof BroadcastChannel==='function'?new BroadcastChannel('gtmworks-apps'):null;
  if(channel) channel.onmessage=({data}:MessageEvent<Heard>)=>{
   if(typeof data?.company!=='string'||typeof data.person!=='string'||!current(data)) return;
-  const {retired,tests}=staleFor(data);
+  const tests=staleFor(data);
   // A change heard follows a change, not a page load: each list it made stale, or whose read it retired, is read at once (#3236),
-  // and still tests when a part of this tab that shows app states wanted tests (#3962).
-  if(retired||held.has(keyOf(data))) void readApps(data,{now:true,tests});
+  // and still tests when a part of this tab that shows app states wanted tests (#3962). So is one this tab had no part to
+  // read for yet: an Agent's Connected tools are read again for what the list then says (#2697).
+  void readApps(data,{now:true,tests});
  };
  return channel;
 };
@@ -319,8 +320,14 @@ export const useAppsBusy=(reader:Reader):boolean=>useSyncExternalStore(subscribe
 // Conversation's sign-in line) reads again on each.
 export const useAppsChanges=():number=>useSyncExternalStore(subscribe,()=>changes,()=>0);
 export const useHeldApps=(reader:Reader):AppItem[]|null|undefined=>useSyncExternalStore(subscribe,()=>held.get(keyOf(reader))?.apps,()=>undefined);
+// Another Agent has the App on, as the Company's list says (#4487): its sign-in may be there to share (#4449). A list read
+// without tests says `checking` of an App that is on, signed in to or not, so the Agent asked for never counts itself.
+export const onForAnother=(apps:AppItem[]|null|undefined,app:string,agent:string):boolean=>
+ apps?.find(item=>item.key===app)?.agents.some(one=>one.id!==agent&&one.own&&(one.state==='connected'||one.state==='checking'))??false;
+// Nothing reads the list before a part that draws it is on the page: the Shell read it on every page for a count in a
+// closed menu, every Agent's profile asked on the Engine and the answer sent twice.
 // `shows`: this part shows the list itself (Settings › Apps, the apps sheet, the search box), so it reads it at once (#3228); a
-// part that only counts it (the Shell's button and plus menu, the ready-made gallery) lets its read wait behind Settings'
+// part that only counts it (the More and plus menus, the ready-made gallery) lets its read wait behind Settings'
 // reads. `tests`: this part shows an app's state (Settings › Apps, the apps sheet open), so each app's test is asked (#3892).
 export function useCompanyApps(reader:Reader,{shows=false,tests=true}:{shows?:boolean,tests?:boolean}={}):AppItem[]|null|undefined {
  // The reader is taken apart so the effect follows its two values, not a new object on every draw.
@@ -333,21 +340,31 @@ export function useCompanyApps(reader:Reader,{shows=false,tests=true}:{shows?:bo
   if(!last.at&&!last.fresh&&(!last.apps||last.tested===tests)) return;
   if(Date.now()-last.at>freshFor||(tests&&!last.tested&&last.fresh)) void readApps({company,person},{now:shows,tests});
  },[key,company,person,shows,tests,tested]);
- // A tab come back to reads again when its list is more than a few seconds old (#2614): an App removed in another browser,
- // or by another Administrator, no longer reads as on here. The other tabs of this browser hear of a change at once.
+ useAppsFollowed(reader,tests);
+ return apps;
+}
+/** Asks for the list a menu will count, before it opens: the person points at its button, or the keyboard reaches it. */
+export function warmApps(reader:Reader) { if(!held.has(keyOf(reader))) void readApps(reader,{tests:false}); }
+// For a part that shows what one Agent holds from a read of its own (its Connected tools, the Apps on its card, the
+// Conversation's sign-in line), and for each part that reads the list: a tab come back to reads the list again when it is
+// more than a few seconds old (#2614), or the part is and no list was read: an App removed in another browser, or by another
+// Administrator, no longer reads as on here. The other tabs of this browser hear of a change at once. No list is read
+// as the page opens: the part's own read is as new as the page.
+export function useAppsFollowed(reader:Reader,tests=false) {
+ const key=keyOf(reader); const {company,person}=reader;
  useEffect(()=>{
   appsChannel();
+  const shownAt=Date.now();
   // What the read found changed (an App, or an Agent that has it) is told like a change heard from another tab, so a part
   // that reads one Agent's Apps itself (the Conversation's sign-in line, #2737) reads again too.
   const back=()=>{
    if(document.visibilityState!=='visible') return;
-   const last=held.get(key); if(!last||Date.now()-last.at<=backAfter) return;
-   const before=holders(last.apps);
+   const last=held.get(key); if(Date.now()-(last?.at??shownAt)<=backAfter) return;
+   const before=holders(last?.apps);
    // It follows what may have changed elsewhere, not a page load, so it never waits behind Settings' reads (#3236).
    void readApps({company,person},{now:true,tests}).then(()=>{ if(holders(held.get(key)?.apps)!==before) { changes++; listeners.forEach(listener=>listener()); } });
   };
   window.addEventListener('focus',back); document.addEventListener('visibilitychange',back);
   return ()=>{ window.removeEventListener('focus',back); document.removeEventListener('visibilitychange',back); };
  },[key,company,person,tests]);
- return apps;
 }
