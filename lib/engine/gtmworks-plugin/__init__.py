@@ -70,9 +70,11 @@ start of each turn, so the clock a turn's tools read is the one the config holds
 An App added to, removed from or changed for an Agent reaches its open Conversations on their next turn once no other
 turn of the profile is in progress (#2253): the plugin reloads the profile's MCP servers then, an added one connected, a
 changed one restarted with its new definition and a removed one gone, and refreshes its cached sessions, so the
-Conversation's next turn has the App (servers.py). A turn that overlaps another keeps the definition it started with
-until the profile is idle again, as no server another Run is calling is stopped. gtmworks asks for it through the plugin's
-route after every app write, and a server saved again under its own name with a new key (#1108) is one of those changes.
+Conversation's next turn has the App (servers.py). The Team chat, whose servers the Engine keeps from when the chat was
+made, takes its profile's servers of now at the start of each of its turns (#4450). A turn that overlaps another keeps
+the definition it started with until the profile is idle again, as no server another Run is calling is stopped. gtmworks
+asks for it through the plugin's route after every app write, and a server saved again under its own name with a new key
+(#1108) is one of those changes.
 
 What it leans on: the session comes from the documented ``session_id`` the dispatcher passes a handler; making a profile
 comes from Engine internals (``hermes_cli.profiles``), listed in docs/engine-probes/plugin-tool.md; the profile's model is
@@ -91,7 +93,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, app_sign_ins, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routine_looks, routines, sales, saves, servers, teamchat, webhooks, zips
+from . import acts, ad_spend, app_sign_ins, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routine_looks, routines, sales, saves, servers, teamchat, webhooks, work_faults, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1310,6 +1312,8 @@ def register(ctx) -> None:
     sales.register(ctx)
     # A Routine that runs only when something is new in an App (#4204): the look made with no model, before Hermes's gate.
     routine_looks.register(ctx)
+    # What stands failed in the Agents' work, for the Administrators' alerts (#4440): Apps, Routines, outside requests.
+    work_faults.register(ctx)
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
         section(TEAM_SECTION, lambda _info: TEAM_RULE, TEAM_RULE)

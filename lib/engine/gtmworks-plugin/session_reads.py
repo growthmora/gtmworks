@@ -29,10 +29,15 @@ The side panel (#4434) asks a third thing of the same walk: whether each of its 
 person, and the Agent's last words. The Engine's session list gives a session's first message and never its last, so
 `last_words` reads one row a session, the newest message of the Agent's, by the Engine's own index on (session_id, id).
 
-This module needs no web framework: `tip`, `page`, `last_words` and `unmarked` are given the Engine's store and SQL, so they are tested
+A file a message names is opened by the message's number (#4414), however long ago it was written: `find` answers the message
+that has it, and how many are newer, in one answer, where the pages of `page` were walked over HTTP and only the newest
+1,000 messages were.
+
+This module needs no web framework: `tip`, `page`, `find`, `last_words` and `unmarked` are given the Engine's store and SQL, so they are tested
 alone."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 
@@ -122,6 +127,56 @@ def page(db, session_id: str, *, offset: int, limit: int, include_compacted: boo
         landed = tip(conn, session_id, chain_step, child_step, chain_cap)
     return landed, db.get_messages(landed, limit=limit, offset=offset, latest=True,
                                    include_compacted=include_compacted, include_ancestors=True)
+
+
+# How far under the number asked a message's own may be: a message to several Agents is drawn as one line for each, numbered
+# from its own number up (lib/team-chat.ts agentLines).
+MOST_BELOW = 49
+
+
+def number(message_id, message_uid) -> int:
+    """The number gtmworks draws a stored message under, and names its files by (lib/team-chat.ts, lib/conversation-messages.ts
+    `idOf`): the first ten hex digits of the SHA-1 of its uid, or of its row when it has none."""
+    return int(hashlib.sha1(str(message_id if message_uid is None else message_uid).encode()).hexdigest()[:10], 16)
+
+
+def find(db, session_id: str, *, message=None, below: int = 0, row=None, sql=None):
+    """The session the read lands on (`page`), and each message a page shows that has this number (`message`, or up to `below`
+    under it) or is this row (`row`), newest first, with how many messages are newer than it. Rows of one message that a page
+    shows apart (a tool's answer the Engine pruned, beside its original) share a number. None when the store holds no session of
+    exactly this id."""
+    if not isinstance(session_id, str) or not SESSION.match(session_id):
+        raise ValueError("a stored session is named")
+    if (message is None) == (row is None):
+        raise ValueError("a message is named by its number or by its row")
+    if not 0 <= below <= MOST_BELOW:
+        raise ValueError(f"at most {MOST_BELOW} under the number")
+    if db.get_session(session_id) is None:
+        return None
+
+    def named(message_id, message_uid):
+        return message_id == row if message is None else 0 <= message - number(message_id, message_uid) <= below
+
+    chain_step, child_step, chain_cap = sql or engine_sql()
+    with db._read_ctx() as conn:
+        landed = tip(conn, session_id, chain_step, child_step, chain_cap)
+    # The rows alone say whether there is one, before any message is read.
+    sessions = db._resume_lineage_ids(landed)
+    with db._read_ctx() as conn:
+        matching = sum(1 for each in conn.execute(
+            f"SELECT id, message_uid FROM messages WHERE session_id IN ({','.join('?' * len(sessions))}) "
+            "AND (active = 1 OR compacted = 1)", sessions) if named(each[0], each[1]))
+    found = []
+    offset = 0
+    # The Engine reads a compressed session's lineage whole for any page of it, so it is asked for once.
+    size = MOST if len(sessions) == 1 else None
+    while matching:
+        read = db.get_messages(landed, limit=size, offset=offset, latest=True, include_compacted=True, include_ancestors=True)
+        found += [(offset + at, each) for at, each in enumerate(reversed(read)) if named(each["id"], each.get("message_uid"))]
+        offset += len(read)
+        if size is None or len(read) < size or len(found) >= matching:
+            break
+    return landed, found
 
 
 # How many sessions one ask names (a side panel lists far fewer), and how much of the last message is told.

@@ -837,6 +837,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   lookKinds:/** @type {{id:string,name:string}[]|null} */(null),lookFields:/** @type {any[]} */([]),
   // #4198, #4199: what gtmworks's plugin answers for the ad spend, the ad accounts and the sales (gtmworks-plugin/ad_spend.py,
   // sales.py), by route.
+  // #4440: what stands failed in each profile's work, as the plugin tells it: `apps` and `requests` as a test gives them, and
+  // its failed Routines from its own jobs, each for the `causes` a test names, else no account's. `workFaultsGone`: no route.
+  workFaults:/** @type {Map<string,{served?:boolean,apps?:any[]|null,requests?:any[]|null,routines?:null,causes?:Record<string,any>}>} */(new Map()),workFaultsGone:false,workAsked:/** @type {any[]} */([]),
   adAnswers:/** @type {Record<string,(body:any)=>any>} */({}),adAsked:/** @type {{path:string,body:any}[]} */([]),
   bundledPlugin:true,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
@@ -2056,6 +2059,17 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const body=JSON.parse(raw||'{}'); settings.adAsked.push({path:request.url,body});
     return send(response,200,settings.adAnswers[request.url]?.(body)??{state:'no_app'});
    }
+   if(request.method==='POST'&&request.url==='/gtmworks/work-faults'&&!settings.workFaultsGone) {
+    const asked=JSON.parse(raw||'{}').profiles; settings.workAsked.push(asked);
+    return send(response,200,{profiles:Object.fromEntries(Object.keys(asked).map(name=>{
+     const held=settings.workFaults.get(name)??{}; const provider=profileOf(name)?.provider;
+     if(!profileOf(name)) return [name,null];
+     const well=job=>!job.last_status||['ok','delivery_queued'].includes(job.last_status), quiet=job=>well(job)&&/^gtmworks-look-/.test(job.script??'');
+     const failed=cronStore(name).filter(job=>!well(job)||quiet(job));
+     return [name,{served:held.served!==false,apps:held.apps===undefined?[]:held.apps,requests:held.requests===undefined?[]:held.requests,
+      routines:held.routines===null?null:held.served===false?[]:failed.map(job=>({id:job.id,stopped:job.last_status==='cancelled',quiet:quiet(job),cause:'other',at:Date.parse(job.last_run_at)/1000||null,providers:provider?[provider]:[],...held.causes?.[job.id]}))}];
+    }))});
+   }
    const toolsetsPath=request.url.match(/^\/p\/([^/]+)\/v1\/toolsets$/);
    if(toolsetsPath&&!profileOf(decodeURIComponent(toolsetsPath[1]))&&settings.unknownProfiles.includes(decodeURIComponent(toolsetsPath[1]))) return send(response,404,{error:'Unknown or unconfigured profile'});
    if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginLoaded(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:[...everyAgentTools,...(pluginToolOffered(settings,name)?['gtmworks_make_agent','gtmworks_change_agent_setting','gtmworks_add_routine','gtmworks_remove_agent']:[])]}]:[])]}); }
@@ -3243,7 +3257,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     return send(response,200,{sessions:told});
    }
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
-   const pluginMessages=url.pathname==='/api/plugins/gtmworks/session-messages';
+   // One message by its number or its row, of the same rows (#4414, gtmworks-plugin/session_reads.py find). `pluginFindGone`: a
+   // plugin from before it.
+   const pluginFind=url.pathname==='/api/plugins/gtmworks/session-message';
+   if(pluginFind&&settings.pluginFindGone) return send(response,404,{detail:'Not Found'});
+   const pluginMessages=pluginFind||url.pathname==='/api/plugins/gtmworks/session-messages';
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;
     // A dashboard whose profile has no gtmworks plugin loaded (or an earlier one) serves no such route (#3534 review).
@@ -3254,10 +3272,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     // The read lands where a resume would (#3400): the session's deepest child holding messages; the plugin's never in a
     // sub-agent's (#3534).
     const id=resumeTip(asked,{subagents:!pluginMessages||!!settings.pluginReadStrays}); const found=settings.sessions.get(id)??named;
-    const limit=Math.min(Number(url.searchParams.get('limit')??500),500); const offset=Number(url.searchParams.get('offset')??0);
+    const limit=pluginFind?Infinity:Math.min(Number(url.searchParams.get('limit')??500),500); const offset=Number(url.searchParams.get('offset')??0);
     if(settings.messagesFail(offset,limit)) return send(response,500,{detail:'Internal Server Error'});
     let messages=found.messages;
-    if(url.searchParams.get('include_compacted')!=='true') {
+    if(!pluginFind&&url.searchParams.get('include_compacted')!=='true') {
      const summary=messages.findIndex(message=>message.role==='user'&&String(message.content).startsWith('[CONTEXT COMPACTION'));
      messages=summary>=0?messages.slice(summary):messages.filter(message=>!message.compacted);
     }
@@ -3283,6 +3301,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      }));
      return Object.keys(labels).length?{...message,tool_call_labels:labels}:message;
     });
+    if(pluginFind) {
+     const asked=(/** @type {string} */ name)=>url.searchParams.has(name)?Number(url.searchParams.get(name)):null;
+     const row=asked('row'); const number=asked('message'); const below=asked('below')??0;
+     if((row===null)===(number===null)||below>49) return send(response,422,{detail:'a profile, a stored session and one message are named'});
+     const named=(/** @type {any} */ message)=>row!==null?message.id===row:[number-Number.parseInt(createHash('sha1').update(String(message.message_uid??message.id)).digest('hex').slice(0,10),16)].every(under=>under>=0&&under<=below);
+     return send(response,200,{session_id:id,profile:found.profile,found:page.map((message,at)=>({offset:page.length-1-at,message})).filter(each=>named(each.message)).reverse()});
+    }
     return send(response,200,{session_id:id,profile:found.profile,messages:page,pagination:{limit,offset,order:latest?'latest':'oldest',returned:page.length}});
    }
    // The Engine's own logs, system stats, hooks, diagnostic actions and delegation routing (#3707 closing slice), as the
@@ -4540,7 +4565,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(typeof pause==='number') setTimeout(ended,pause); else Promise.resolve(pause).then(ended,ended);
    return;
    }
-   if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/(sessions\/[^/]+\/messages|plugins\/gtmworks\/session-messages)(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
+   if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/(sessions\/[^/]+\/messages|plugins\/gtmworks\/session-messages?)(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
    // `memoryDelay` holds a memory read that long (#769), Infinity for ever; `memoryAtOnce` is the most memory reads it held at once.
    if(settings.memoryDelay>0&&request.method==='GET'&&/^\/api\/learning\/(graph|node)(\?|$)/.test(request.url||'')) {
    settings.memoryInFlight++; settings.memoryAtOnce=Math.max(settings.memoryAtOnce,settings.memoryInFlight);

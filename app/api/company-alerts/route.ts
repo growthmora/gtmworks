@@ -7,8 +7,9 @@ import { logActionFailure } from '@/lib/diagnostics.mjs';
 
 // A Company's open alerts for its Administrators (#4438): what stopped its Agents and needs a person, which the worker
 // keeps (lib/company-alerts.mjs), and one or all of them marked read or unread by the Administrator for themselves.
-// Reading one never ends it: it leaves the answer when its fault is over. Only an Administrator of that Company is
-// answered, here and again in the database (administrator_alerts, mark_administrator_alerts).
+// Reading one never ends it: it leaves the answer when its fault is over, or, for a request from outside that may never be
+// sent again, when an Administrator marks it handled (#4440). Only an Administrator of that Company is answered, here and
+// again in the database (administrator_alerts, mark_administrator_alerts, handle_administrator_alert).
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 async function asked(request:NextRequest,method:'GET'|'POST',company:unknown) {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
@@ -36,11 +37,13 @@ export async function POST(request:NextRequest) {
  if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'alertsNotAllowed'},403);
  try {
   const raw=await request.text(); let body=null; if(raw.length<=1000) try { body=JSON.parse(raw); } catch { /* answered below */ }
-  // `alert` null is every open one.
-  if(typeof body?.read!=='boolean'||body.alert!==null&&!isUuid(body.alert)) return reply({error:'alertsInvalid'},400);
+  // `alert` null is every open one, which can be read together but never handled together.
+  const handled=body?.handled===true&&body.read===undefined&&isUuid(body.alert);
+  if(!handled&&(typeof body?.read!=='boolean'||body.handled!==undefined||body.alert!==null&&!isUuid(body.alert))) return reply({error:'alertsInvalid'},400);
   const from=await asked(request,'POST',body.company);
   if('refused' in from) return from.refused;
-  const {error}=await from.db.rpc('mark_administrator_alerts',{c:from.company,alert:body.alert,is_read:body.read});
+  const {error}=handled?await from.db.rpc('handle_administrator_alert',{c:from.company,alert:body.alert})
+   :await from.db.rpc('mark_administrator_alerts',{c:from.company,alert:body.alert,is_read:body.read});
   return await answer(from.db,from.company,error);
  } catch(error) { logActionFailure('companyAlerts',error); return reply({error:'alertsFailed'},502); }
 }
