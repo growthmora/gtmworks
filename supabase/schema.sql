@@ -9106,7 +9106,9 @@ CREATE FUNCTION public.password_link_open(link_hash text) RETURNS TABLE(company 
   join public.people p on p.id=l.person_id
   join auth.users u on u.id=l.person_id
   join public.members m on m.company_id=l.company_id and m.person_id=l.person_id and m.removed_at is null
- where l.secret_hash=link_hash and l.kind='password' and l.used_at is null and l.cancelled_at is null and l.ends_at>now();
+ where l.secret_hash=link_hash and l.kind='password' and l.used_at is null and l.cancelled_at is null and l.ends_at>now()
+  and case when l.made_on_server then m.role='owner'
+   else not exists(select 1 from public.install_owner o where o.person_id=l.person_id) and public.password_link_allowed(l.made_by,l.person_id) end;
 $$;
 
 ALTER FUNCTION public.password_link_open(link_hash text) OWNER TO postgres;
