@@ -29,8 +29,7 @@ type Projects={company:string,slug:string,read:Read|null,refresh:()=>Promise<voi
 // beside its streamed copy (a Conversation's transcript, #172, #3535): the projects read lands at any time while a page
 // opens.
 type Held=Omit<Projects,'read'|'projectOf'|'find'>&{subscribe:(listener:()=>void)=>()=>void,get:()=>Read|null,
- missed:{subscribe:(listener:()=>void)=>()=>void,get:()=>boolean},
- reading:{subscribe:(listener:()=>void)=>()=>void,get:()=>boolean}};
+ missed:{subscribe:(listener:()=>void)=>()=>void,get:()=>boolean}};
 const ProjectsContext=createContext<Held|null>(null);
 const unread=()=>null;
 const placedIn=(read:Read|null):Placed[]=>read?read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name}))):[];
@@ -47,11 +46,6 @@ export function useProjects():Projects|null {
  },[held,read]);
 }
 const notMissed=()=>false;
-/** Whether a projects read is out (#4247): the sidebar's Projects section says `aria-busy` until its answer is drawn. */
-export function useProjectsReading():boolean {
- const held=useContext(ProjectsContext);
- return useSyncExternalStore(held?.reading.subscribe??noChange,held?.reading.get??notMissed,notMissed);
-}
 /** Whether the newest projects read failed before any landed (#3972): what a page held from an earlier read is then let
  * go, since no read may come to replace it. An older read that fails while a newer one is on its way lets nothing go. */
 export function useProjectsMissed():boolean {
@@ -83,23 +77,18 @@ export function ProjectsProvider({company,slug,person,children}:{company:string,
  const [read,setRead]=useState<Read|null>(null);
  const [store]=useState(()=>readStore<Read|null>(null)); const {subscribe,get}=store;
  const [missed]=useState(()=>readStore(false));
- const [reading]=useState(()=>readStore(false));
  // `pending`: a read a changed mark asked for failed and is asked again, whatever the poll tells meanwhile, until any read
  // lands; `failures` sets how long the next try waits.
  const pending=useRef(false); const failures=useRef(0);
- const open=useRef(0);
  // Each read is drawn only when it is newer than the one drawn: two on their way at once (a changed mark, a new
  // Conversation, a person's own act) never put an older list back when the first asked lands last.
  const issued=useRef(0); const drawnRead=useRef(0);
  const readInOrder=useCallback(async()=>{
-  const mine=++issued.current;
-  if(++open.current===1) reading.set(true);
-  const got=await readProjects(company,person);
+  const mine=++issued.current; const got=await readProjects(company,person);
   if(got) { pending.current=false; failures.current=0; } else if(!drawnRead.current&&mine===issued.current) missed.set(true);
   if(got&&mine>drawnRead.current) { drawnRead.current=mine; setRead(got); store.set(got); }
-  if(--open.current===0) reading.set(false);
   return got;
- },[company,person,store,missed,reading]);
+ },[company,person,store,missed]);
  const refresh=useCallback(async()=>{ await readInOrder(); },[readInOrder]);
  // Read once the tab shows, and again whenever the sidebar's poll brings a different list of Conversations: one just
  // started in a project joins it there. A tab in the background reads nothing until it shows (#1692).
@@ -151,7 +140,7 @@ export function ProjectsProvider({company,slug,person,children}:{company:string,
   return {ok:true as const,data};
  },[company]);
  const [idea,setIdea]=useState<Placed|null>(null);
- const value=useMemo(()=>({company,slug,refresh,act,openIdea:setIdea,subscribe,get,missed,reading}),[company,slug,refresh,act,subscribe,get,missed,reading]);
+ const value=useMemo(()=>({company,slug,refresh,act,openIdea:setIdea,subscribe,get,missed}),[company,slug,refresh,act,subscribe,get,missed]);
  return <ProjectsContext.Provider value={value}>{children}{idea&&<IdeaPanel key={`${idea.agent} ${idea.id}`} project={idea} close={()=>setIdea(null)}/>}</ProjectsContext.Provider>;
 }
 

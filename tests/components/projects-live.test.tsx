@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { SidebarLive } from '@/app/sidebar-live';
-import { ProjectsProvider, useProjects, useProjectsReading } from '@/app/projects';
+import { ProjectsProvider, useProjects } from '@/app/projects';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
@@ -117,19 +117,6 @@ test('a mark that changes while the first read is on its way, served before the 
  land();
  await expect.element(screen.getByText('Spring launch')).toBeVisible();
  expect(reads).toHaveBeenCalledTimes(2);
-});
-
-test('projects say busy while a read is open and settled once its answer is drawn', async () => {
- let land: (response: Response) => void = () => {};
- vi.stubGlobal('fetch', (url: string) => url.startsWith('/api/projects')
-  ? new Promise<Response>(resolve => { land = resolve; })
-  : Promise.reject(new Error(`unexpected ${url}`)));
- function Reading() { return <i data-reading={String(useProjectsReading())}/>; }
- const screen=await render(<ProjectsProvider company="co-1" slug="rs" person="p-1"><Names/><Reading/></ProjectsProvider>);
- await vi.waitFor(() => expect(document.querySelector('[data-reading]')?.getAttribute('data-reading')).toBe('true'));
- land(new Response(JSON.stringify({ agents: [{ agent: 'reach', name: 'Reach', mark: 'm1', projects: [{ id: 'p1', name: 'Launch', folder: 'launch', color: 'indigo', hidden: false, active: false, conversations: [] }] }] })));
- await expect.element(screen.getByText('Launch')).toBeVisible();
- expect(document.querySelector('[data-reading]')?.getAttribute('data-reading')).toBe('false');
 });
 
 test('a read for a changed mark that fails is tried again, sooner first, until it lands', async () => {
