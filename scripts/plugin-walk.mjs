@@ -88,7 +88,7 @@ export const steps={
  'a session is made ready for its next Turn':{routes:['POST /session-marks'],does:async({read,kept,on})=>read.restoreSessionMarks(kept.connection(agent),await kept.session,on),works:said=>said.state==='found'},
  'a stopped Turn is asked to be marked':{routes:['POST /turn-stops'],does:async({read,kept})=>read.markStop(kept.connection(agent),{profile:agent,session:await kept.session}),works:said=>said.state==='unchanged'},
  'usage is read, with its kinds of work and its failed runs':{routes:['GET /usage-sessions','GET /usage-outcomes'],does:async({on,kept})=>{ await kept.session; return on().sessions.usage(7); },works:said=>said.state==='found'&&said.byKind!==null&&said.failedRun===false},
- 'a Routine\'s runs are read':{routes:['GET /routine-runs/{job}'],
+ 'a Routine\'s runs are read':{routes:['GET /routine-runs/{job}','GET /routine-week'],
   does:async({on,kept})=>{ const {id}=await kept.routine; return [await on().routines.runs({id}),await on().routines.lastResult({id}),await on().routines.week({since:0})]; },
   works:([runs,last,week])=>runs.state==='found'&&last.state==='found'&&week.state==='found'&&week.unread===0&&!week.older},
  // No Agent here has the App: what the gateway's part of the plugin says of that comes from its route.

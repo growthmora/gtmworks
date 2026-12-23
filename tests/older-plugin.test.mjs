@@ -126,6 +126,7 @@ test('every route of the plugin is one of those acts, or says here why it has no
   ['GET /owner-sessions','asked by the install proof alone'],
   ['DELETE /plan-grants','a grant ends by itself, and its Run is over'],
   ['POST /reads','each route is asked by itself then (tests/plugin-profile-reads.test.mjs)'],
+  ['GET /routine-week','each Routine\'s history is read by itself then (tests/routine-runs.test.mjs)'],
   ['GET /session-list','the Engine\'s own list is read then (tests/hermes-session-list.test.mjs)'],
   ['GET /session-message','the session is read back page by page then, as before (tests/hermes-session-messages.test.mjs)'],
   ['GET /session-files','the newest 1,000 messages are read then, as before (tests/conversation-files-list.test.mjs)'],

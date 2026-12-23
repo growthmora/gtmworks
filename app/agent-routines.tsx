@@ -20,6 +20,7 @@ import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
 import { sayHref } from '@/lib/said-command.mjs';
 import { RoutineRow, SchedulePicker, send, warnUnlogged, revealRoutine, routineNames, useFlash } from '@/app/settings-routines';
+import { readRoutinesOf } from '@/app/agent-routines-read';
 import { DetailsChat, onShowRoutines, takeShowRoutines } from '@/app/details-routines';
 
 type Sentence=NonNullable<ReturnType<typeof readRoutineSentence>>;
@@ -34,10 +35,7 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
  const [now,setNow]=useState(()=>new Date().toISOString());
  useEffect(()=>{
   let live=true;
-  void fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
-   // The body is read whatever the answer, so a refusal's request ends too and the page goes idle.
-   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.routines)?body.routines as Routine[]:response.status===404?'missing':'failed'; }).catch(()=>'failed' as const)
-   .then(read=>{
+  void readRoutinesOf(company,agent,reads>0).then(read=>{
     if(!live) return;
     if(typeof read==='string') { setUnread(read); setRoutines(was=>was??null); } else { setUnread(null); setRoutines(read); }
     setNow(new Date().toISOString());

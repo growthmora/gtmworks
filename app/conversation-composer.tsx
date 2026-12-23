@@ -278,6 +278,7 @@ export type BoxEditing={line:string,cancel:string,save:string,leave:()=>void};
 // open and nothing being edited, or anywhere in the chat outside a field while no menu or dialog covers it. Off where
 // the place has no Turn of its own to stop that way (a Card's sheet, the Team chat), and while the Turn waits on its
 // person's answer, which Esc must never throw away.
+const openBoxes=new Map<string,(words:string)=>void>();
 export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,escStops=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // #1494: the links attached, the tile whose preview is open, the "+" menu's link field, files dragged over the
@@ -501,6 +502,22 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // leaves it. A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
  function show(next:string,at:number,focus=true,end=at) { caret.current=at; caretEnd.current=end; focusing.current=focus; setText(next); setList(null); touched(); }
  const insertLater=useRef<string[]>([]);
+ // Words dictated here that come after the box was closed join its kept draft, or the box if it is open again.
+ const openKey=keepPerson&&keepPlace?`${keepPerson} ${keepPlace}`:''; const putLate=useRef((words:string)=>void words);
+ putLate.current=words=>{ if(busy) insertLater.current=[...insertLater.current,words]; else { const next=text.trim()?`${text.trimEnd()}\n${words}`:words; put(next,next.length,false); } };
+ useEffect(()=>{
+  if(!openKey) return;
+  const late=(words:string)=>putLate.current(words); openBoxes.set(openKey,late);
+  return ()=>{ if(openBoxes.get(openKey)===late) openBoxes.delete(openKey); };
+ },[openKey]);
+ function spokenAfterLeaving(words:string) {
+  if(!keepPerson||!keepPlace||!draftOwnedBy(keepPerson)) return;
+  const open=openBoxes.get(openKey); if(open) { open(words); return; }
+  const kept=readDraft(keepPerson,keepPlace);
+  // A refused message's own key stays with its words alone: the spoken ones wait aside for after it.
+  if(kept?.key) keepDraft(keepPerson,keepPlace,kept.text,kept.files,kept.key,[kept.after,words].filter(Boolean).join('\n'),kept.links,kept.chats);
+  else keepDraft(keepPerson,keepPlace,kept?.text.trim()?`${kept.text.trimEnd()}\n${words}`:words,kept?.files??[],undefined,kept?.after,kept?.links,kept?.chats);
+ }
  useImperativeHandle(ref,()=>({insert(sentence,later=false) {
   if(busy) { if(later) insertLater.current=[...insertLater.current,sentence]; return; }
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
@@ -741,7 +758,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
  // startMic calls closePlus and closePop).
  // Dictating stops a reply read aloud (#1482), so the microphone never hears the Agent's voice.
- const dictation=useComposerDictation({target:voice,insert:spoken=>insertAtCaret(spoken,false,document.activeElement===field.current),field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); },send:sendWords});
+ const dictation=useComposerDictation({target:voice,insert:spoken=>{ if(busy) insertLater.current=[...insertLater.current,spoken]; else insertAtCaret(spoken,false,document.activeElement===field.current); },closed:spokenAfterLeaving,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); },send:sendWords});
  // Send with the words still to come (#3558, #3587): pressed while recording it finishes the recording, and pressed while
  // the words are being written it waits for them (app/composer-mic.tsx); either way the box goes once they are in it,
  // words and files together. A dictation that fails leaves the box unsent with its line. Send keeps the look of a send in
@@ -888,6 +905,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The dictation's words are in: the box goes with them at the caret, as the box (its chips, references and linked
  // Conversations with it).
  function sendWords(words:string) {
+  // A message still on its way empties the box as it lands: the words wait for that, as every sentence does.
+  if(busy) { if(words) insertLater.current=[...insertLater.current,words]; return; }
   const at=field.current?.selectionStart??text.length; const before=text.slice(0,at);
   const added=words?(before&&!/\s$/.test(before)?' ':'')+words:'';
   // The words are in the box first, so a send refused before it goes (too long, a command with a file) keeps them.

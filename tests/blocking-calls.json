@@ -3,7 +3,6 @@
  "tests/agent-details-working-now.spec.ts",
  "tests/agent-face.spec.ts",
  "tests/agent-file-preview.spec.ts",
- "tests/agent-routine-face.spec.ts",
  "tests/agent-screen.spec.ts",
  "tests/card-archive-list.spec.ts",
  "tests/company-assistants.spec.ts",
@@ -26,7 +25,6 @@
  "tests/one-hermes.spec.ts",
  "tests/question-picks.spec.ts",
  "tests/reply-files.spec.ts",
- "tests/settings-apps-kept.spec.ts",
  "tests/settings-models-once.spec.ts",
  "tests/spec-engine-records.ts"
 ]
