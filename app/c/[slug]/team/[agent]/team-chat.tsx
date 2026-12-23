@@ -32,7 +32,7 @@ const starters=[['teamChatStarterPriorities','teamChatStarterPrioritiesWords'],[
 // An Agent's team chat (#1027, ADR 0037) drawn with the Conversation thread's own parts: the messages, the Member's name
 // over each of their own, and the composer. A turn's Steps are drawn live (#2081, ADR 0041) by the same parts a private
 // Conversation's Turn is, from gtmworks's own live read of the watch it holds on the chat (./team-live.ts), and the session
-// is read when the turn ends, which holds the reply. Before a turn's first Step, or where the watch cannot be had, the page
+// is read when the turn ends, which holds the reply and the Steps that stay above it (#4530). Before a turn's first Step, or where the watch cannot be had, the page
 // says the Agent is writing and reads the session as it did. Any Member who may write stops the turn (#2082, ADR 0041 item 5):
 // the Stop is the composer's own, sent to gtmworks's own route, which stops the turn through the watch; the Engine's line for a
 // stopped turn is drawn with the name of who stopped it, for every Member. A question or a Permission request the turn waits on
@@ -205,8 +205,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  // The session is read while the page is open: every couple of seconds while a turn is open, and every five seconds
  // otherwise, so another Member's message or a Routine's result shows without a reload. A page of history already loaded
- // stays, and the newest page is laid over it. A turn's Steps are not read here: they come live (useTeamLive), whose end is
- // read at once, so the reply is in before the live parts go.
+ // stays, and the newest page is laid over it. An open turn's Steps come live (useTeamLive), whose end is
+ // read at once, so the reply is in with its own Steps before the live parts go.
  // shortcut: a turn still open after five minutes stops being followed by this read until the page is opened again (its
  // live Steps go on); upgrade if a team chat turn is seen to run that long.
  useEffect(()=>{
@@ -321,7 +321,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  </Fragment>)}</>:undefined;
  const send=async(message:string,sendKey:string,files:File[]=[]):Promise<string|null>=>{
   // `queued` and not `sending`: the Conversation's thread draws a `sending` message with a live turn of its own, and a
- // team chat turn has no live steps (#1027).
+ // team chat turn is drawn live by the chat's own read (#2081).
   const id=Math.min(nextId.current,...sent.map(one=>one.message.id-1)); nextId.current=id-1;
   // A message's files are named under it at once (#2084), each by the name the page has and the line it would be sent as,
   // matched to the one the Engine kept it under once the session holds the message (sentAs).

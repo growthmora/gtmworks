@@ -8,7 +8,7 @@ import { pastedContent } from './attachments.mjs';
 import { namedFileTags } from './media-tags.mjs';
 import { readReplyFile } from './reply-files.mjs';
 import { withSandboxState } from './reply-message-files';
-import { clean, handedOver, heldBesideIn, says, teamFiles, type HeldByProfile, type TeamFiles } from './team-chat-files';
+import { clean, handedOver, heldBesideIn, says, teamFiles, textOf, type HeldByProfile, type TeamFiles } from './team-chat-files';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
@@ -22,12 +22,14 @@ import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
 import { pastCards, type CardWait } from './team-chat-cards';
+import { madeCall, replySteps } from './team-chat-steps';
 import { teamChatSender } from './team-chat-sends.mjs';
 import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import { delegationRow } from './turn-cards.mjs';
 import { engineNote } from './engine-notes.mjs';
 import type { PermissionChoice } from './engine.mjs';
+import type { StepDetail } from './step-detail.mjs';
 import { refusalCause, type NotAnswered } from './model-causes';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -79,11 +81,6 @@ const deliveryOf=(message:SessionMessage)=>{
  const value=typeof message?.platform_message_id==='string'?/^bot:(.+)$/.exec(message.platform_message_id):null;
  return value&&deliveryLike.test(value[1])?value[1]:null;
 };
-const textOf=(content:unknown)=>{
- if(typeof content==='string') return content.toWellFormed();
- if(Array.isArray(content)) return content.flatMap(part=>part&&typeof part==='object'&&typeof (part as {text?:unknown}).text==='string'?[(part as {text:string}).text]:[]).join('');
- return '';
-};
 const atOf=(message:{timestamp?:unknown})=>{
  const seconds=Number(message?.timestamp);
  return Number.isFinite(seconds)?new Date(seconds*1000).toISOString():new Date(0).toISOString();
@@ -116,7 +113,7 @@ async function writerNames(db:Database,{company,agent,deliveries}:{company:strin
 /** Who stopped the Turns whose closing lines are on this page (#2082), read through the rows gtmworks keeps for each stop and
  * joined to the Engine's own line by the moment (lib/team-chat-stops.mjs). Only the stops kept in the session the page draws
  * take part (#3122): one the Agent's old session took, before it moved, never names a line of this one. A line with no name is
- * left as the Engine wrote it, and an empty one the Engine hides is not drawn. @param {Database} db */
+ * left as the Engine wrote it, and an empty one the Engine hides is not drawn, unless the Turn made Steps (#4530). @param {Database} db */
 async function stoppedNames(db:Database,{company,agent,session,messages,older,newer}:{company:string,agent:string,session:string,messages:ConversationMessage[],older:boolean,newer:boolean}):Promise<ConversationMessage[]> {
  const lines=messages.flatMap(message=>message.stoppedBy===''?[{id:message.id,at:message.created_at}]:[]);
  if(!lines.length) return messages;
@@ -134,8 +131,9 @@ async function stoppedNames(db:Database,{company,agent,session,messages,older,ne
   if(message.stoppedBy!=='') return [message];
   const {stoppedBy:_unknown,...rest}=message;
   const name=named.get(message.id);
-  if(name) return [says(rest)?{...rest,stoppedBy:name}:{...rest,author:'engine' as const,kind:'stoppedBy' as const,stoppedBy:name}];
-  return says(rest)?[rest]:[];
+  const drawn=says(rest)||!!rest.steps;
+  if(name) return [drawn?{...rest,stoppedBy:name}:{...rest,author:'engine' as const,kind:'stoppedBy' as const,stoppedBy:name}];
+  return drawn?[rest]:[];
  });
 }
 
@@ -192,7 +190,7 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
 }
 
 // `context` is the page with the messages read beside it (an ask's answer from the tool may be on the newer page), which
-// are read only to resolve an ask and never drawn; the page starts at `from` in it. `newest`: the page is the chat's newest.
+// are read only to resolve an ask and a Turn's Steps, and never drawn; the page starts at `from` in it. `newest`: the page is the chat's newest.
 // `files`: whose folders the files an Agent names are read in, and what the page learns of them (TeamFiles).
 // `waits` is filled with the wait of each card, by its message id, which who answered is joined to.
 /** @param {{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}} read */
@@ -229,10 +227,11 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
   }
   // The line the Engine closes a Turn a Member stopped with (#2082) stays the Agent's message; `stoppedBy` is set once the row
-  // gtmworks keeps for the stop is read (a row with no name leaves the line as it was, and an empty one is not drawn).
+  // gtmworks keeps for the stop is read (a row with no name leaves the line as it was, and an empty one is not drawn). It keeps
+  // the Steps the Turn made before the stop, as a reply keeps its Turn's (#4530).
   if(message?.role==='assistant'&&isStopRow(message)&&!isCutRow(message)) {
    const id=idOf(message);
-   return [{id,author:'agent' as const,author_name:agentName,...handedOver(textOf(message?.content),id,handed.profile,handed),created_at:atOf(message),stoppedBy:''}];
+   return [{id,author:'agent' as const,author_name:agentName,...handedOver(textOf(message?.content),id,handed.profile,handed),created_at:atOf(message),...replySteps(context,from+at),stoppedBy:''}];
   }
   // A call that asked a question or a Member's permission is drawn as its card once the Turn moved on (#2834).
   const cards=message?.role==='assistant'?pastCards(context,from+at,newest,agentName):[];
@@ -241,9 +240,9 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
    return cards.map(card=>card.message);
   }
   // An assistant message that made a call is no reply, even with narration: the turn's reply comes after its results.
-  if(message?.role==='assistant'&&!(message.finish_reason==='tool_calls'||Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop')) {
+  if(message?.role==='assistant'&&!madeCall(message)) {
    const id=idOf(message); const reply=handedOver(textOf(message?.content),id,handed.profile,handed);
-   return says(reply)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message)}]:[];
+   return says(reply)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message),...replySteps(context,from+at)}]:[];
   }
   return [];
  });
@@ -279,7 +278,7 @@ export function delegationOpen(stored:SessionMessage[]):boolean {
   // The Engine's own note ends nothing (#4477).
   if(engineNote(message)) continue;
   // A call and its result are the Turn going on; anything else (the Agent's reply, a person's message) ends the walk.
-  if(message?.role==='tool'||message?.role==='assistant'&&(message.finish_reason==='tool_calls'||Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop')) continue;
+  if(message?.role==='tool'||madeCall(message)) continue;
   return false;
  }
  return false;
@@ -300,7 +299,8 @@ export function unansweredMessageId(stored:SessionMessage[],messages:Conversatio
   if(later.author==='person'||later.kind==='routine'||later.kind==='routineFailed') break;
   // A settled question's or Permission request's card is the Turn going on, no reply to it (#2834).
   // Another Agent's message or reply to this one (#1031) is no answer of this Agent's either (#3548).
-  if(later.author==='agent'&&!isAside(later)&&later.kind!=='fromAgent') return null;
+  // Nor are the Steps a stopped Turn made before it wrote anything (#4530).
+  if(later.author==='agent'&&!isAside(later)&&later.kind!=='fromAgent'&&says(later)) return null;
  }
  return id;
 }
@@ -375,6 +375,37 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
 }
 
+/** The Team chat of an Agent the reader may see and the session it has now, never made, for one read of something in it: what
+ * the reader may not see, and a chat that is not there, are `missing` alike. @param {Database} db */
+async function heldChat(db:Database,{company,agent}:{company:string,agent:string}) {
+ if(!isUuid(company)||!isUuid(agent)) return {state:'missing' as const};
+ const target=await agentEngine(db,{company,agent});
+ if(target.state==='failed') return {state:'notNow' as const};
+ if(target.state!=='found') return {state:'missing' as const};
+ const chat=await target.engine.botChat.held();
+ if(chat.state!=='found'||!('session' in chat)) return {state:chat.state==='missing'?'missing' as const:'notNow' as const};
+ return {state:'found' as const,target,session:chat.session};
+}
+
+/** One Step of a reply in the Team chat opened (#4530): its arguments, its answer and the parts a person copies, with keys and
+ * tokens left out (lib/step-detail.mjs), read from the Engine when the Step is pressed and kept nowhere, for anyone who may read
+ * that chat. The reply is found by its number however old, and `step` is how many Steps the
+ * page drew after it: counted from the end, it names the same call however far back the page's read and this one reached.
+ * @param {Database} db @param {{company:string,agent:string,reply:number,step:number}} target */
+export async function teamChatStep(db:Database,{company,agent,reply,step}:{company:string,agent:string,reply:number,step:number}):Promise<{state:'found',detail:StepDetail}|{state:'missing'|'notNow'}> {
+ if(!Number.isSafeInteger(reply)||reply<0||!Number.isSafeInteger(step)||step<0) return {state:'missing'};
+ const chat=await heldChat(db,{company,agent});
+ if(chat.state!=='found') return {state:chat.state};
+ const {engine}=chat.target; const own=(message:SessionMessage)=>idOf(message)===reply;
+ const at=await engine.sessions.find(chat.session,own,{message:reply});
+ if(at.state!=='found') return {state:at.state==='missing'?'missing':'notNow'};
+ const read=await engine.botChat.read(chat.session,{offset:at.offset,limit:50});
+ if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
+ const rows=[...read.prefix,...read.messages];
+ const detail=replySteps(rows,rows.findIndex(own),{details:true}).steps?.list.at(-1-step)?.detail;
+ return detail?{state:'found',detail}:{state:'missing'};
+}
+
 /** One file an Agent's message in the Team chat hands over (#4445), by its key under its message, for anyone who may read that
  * chat: read from the Engine each time and kept nowhere. The message is found again in the Bot Chat's session and drawn as the
  * page draws it, so a key opens exactly what the page offered, from the folder of the Agent that wrote it, and nothing of an
@@ -383,14 +414,11 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  * @param {Database} db @param {{company:string,agent:string,file:string}} target */
 export async function readTeamChatFile(db:Database,{company,agent,file}:{company:string,agent:string,file:string}):ReturnType<typeof readReplyFile> {
  const key=/^f(\d{1,15})-\d{1,2}$/.exec(file);
- if(!key||!isUuid(company)||!isUuid(agent)) return {state:'missing'};
+ if(!key) return {state:'missing'};
  const id=Number(key[1]);
- const target=await agentEngine(db,{company,agent});
- if(target.state==='failed') return {state:'notNow'};
- if(target.state!=='found') return {state:'missing'};
- const {engine}=target;
- const chat=await engine.botChat.held();
- if(chat.state!=='found'||!('session' in chat)) return {state:chat.state==='missing'?'missing':'notNow'};
+ const chat=await heldChat(db,{company,agent});
+ if(chat.state!=='found') return {state:chat.state};
+ const {target}=chat; const {engine}=target;
  // A message to several Agents is drawn as one line for each, numbered from the message's own id (agentLines).
  const at=await engine.sessions.find(chat.session,(each:SessionMessage)=>{ const line=id-idOf(each); return line===0||line>0&&line<=mostLines&&(agentTurn(each,[each])?.length??0)>line; },{message:id,below:mostLines});
  if(at.state!=='found') return {state:at.state==='missing'?'missing':'notNow'};
