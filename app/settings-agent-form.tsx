@@ -13,6 +13,7 @@ import { SetCount } from './settings-count';
 import { changedValues, commitDraft, draftStamp, focusFirstField, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftFailure, setDraftValue, useBarFlash, useDraftDirty, useDraftFailure, useDraftState, useDraftValue } from './settings-draft';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
+import { refreshOnceReached } from './refresh-reached';
 import { whileSaving } from './while-saving';
 
 // An Agent's page in Settings (#161, #176, #180; design-reference: settingsHTML's About, How it works and Skills, and
@@ -159,7 +160,8 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   if(!flash) return;
   element.classList.remove('is-flash'); reflow(element); element.classList.add('is-flash');
  },[flash,dirty]);
- const discard=()=>{ setFailed(null); restoreDraft(); toast(t('settingsBackSaved'),{icon:'x'}); };
+ // While a save is on its way there is nothing to go back to yet (#4220): the Engine may hold the new values already.
+ const discard=()=>{ if(saving) return; setFailed(null); restoreDraft(); toast(t('settingsBackSaved'),{icon:'x'}); };
  const write=async()=>{
   // The request belongs to this Agent's draft as it is now: a response that arrives after another Agent was opened, a
   // newer read or Cancel is dropped, and the values it carried are the snapshot a later edit is compared with.
@@ -176,23 +178,14 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
    const answer=await response.json().catch(()=>null);
    if(!isCurrentDraft(stamp)) return;
    const kept=answer?.saved&&typeof answer.saved==='object'?answer.saved as Record<string,unknown>:null;
-   if(!response.ok||!kept) {
-    // A name written before another field was refused is saved: it is committed and drawn everywhere, the rest stays on
-    // the bar with its own line (#2024 review).
-    if(!response.ok&&typeof kept?.name==='string'&&'name' in changes) {
-     commitDraft({name:kept.name},{name:changed.name},stamp);
-     setFailed('settingsNameSavedRestFailed');
-     renamed(kept.name);
-     return;
-    }
-    setFailed(typeof answer?.error==='string'&&nameRefusals.has(answer.error)?answer.error:'settingsSaveFailed'); return;
-   }
+   // What the Engine keeps of each field sent, and the draft value it answers; a field with no such answer was not written.
    const patch:Record<string,string>={};
    const sent:Record<string,string>={};
+   const unwritten:string[]=[];
    for(const key of Object.keys(changes)) {
     if(key==='voice') {
-     const keptVoice=kept.voice as {speed?:unknown,voice?:unknown}|null|undefined;
-     if(!keptVoice||typeof keptVoice.speed!=='number') { setFailed('settingsSaveFailed'); return; }
+     const keptVoice=kept?.voice as {speed?:unknown,voice?:unknown}|null|undefined;
+     if(!keptVoice||typeof keptVoice.speed!=='number') { unwritten.push(key); continue; }
      patch['voice.speed']=String(keptVoice.speed);
      sent['voice.speed']=speed;
      if(typeof keptVoice.voice==='string') {
@@ -200,30 +193,41 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
       if(voice) sent['voice.voice']=voice;
      }
     } else if(key==='archive') {
-     const keptArchive=kept.archive as {on?:unknown,days?:unknown}|null|undefined;
-     if(typeof keptArchive?.on!=='boolean'||typeof keptArchive.days!=='number') { setFailed('settingsSaveFailed'); return; }
+     const keptArchive=kept?.archive as {on?:unknown,days?:unknown}|null|undefined;
+     if(typeof keptArchive?.on!=='boolean'||typeof keptArchive.days!=='number') { unwritten.push(key); continue; }
      patch['archive.on']=keptArchive.on?'on':'off'; patch['archive.days']=String(keptArchive.days);
      sent['archive.on']=archiveOn; sent['archive.days']=archiveDays;
     } else {
-     if(typeof kept[key]!=='string') { setFailed('settingsSaveFailed'); return; }
+     if(typeof kept?.[key]!=='string') { unwritten.push(key); continue; }
      patch[key]=kept[key] as string;
      sent[key]=changed[key];
     }
    }
-   commitDraft(patch,sent,stamp);
+   if(Object.keys(patch).length) commitDraft(patch,sent,stamp);
+   // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
+   if('about' in patch) invalidateAgentAbouts();
+   // Written before another field was refused (#4220): what was is saved, and the rest stays on the bar with its own line.
+   if(!response.ok||!kept||unwritten.length) {
+    const some=Object.keys(patch).length>0;
+    setFailed(some?Object.keys(patch).join()==='name'?'settingsNameSavedRestFailed':'settingsSomeSaved':typeof answer?.error==='string'&&nameRefusals.has(answer.error)?answer.error:'settingsSaveFailed');
+    if(typeof patch.name==='string') renamed(patch.name);
+    return;
+   }
    // Save keeps the focus while it is sent (whileSaving, #3518); saved with nothing left to save, the bar goes, and a focus
    // it held goes to the first field.
    if(!Object.keys(changedValues(agent)).length&&bar.current?.contains(document.activeElement)) focusFirstField();
    toast(t(answer.openKept===true?'settingsSavedOpenKept':'settingsSaved',typeof kept.name==='string'?kept.name:name));
-   // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
-   if('about' in changes) invalidateAgentAbouts();
    // A new name is drawn on the page's heading and the sidebar at once, and on every other screen once it is read.
    if('name' in changes&&typeof kept.name==='string') renamed(kept.name);
-  } catch { if(isCurrentDraft(stamp)) setFailed('settingsSaveFailed'); } finally { setSaving(false); }
+  } catch {
+   // No answer came: some of it may be saved. The page is read again once the server is reached, and what was kept is saved.
+   if(isCurrentDraft(stamp)) setFailed('settingsSaveUnknown');
+   refreshOnceReached(redraw.inPlace);
+  } finally { setSaving(false); }
  };
  return <div className="dp-savebar sov-savebar" id="dp-savebar" role="region" aria-label={t('settingsSaveLabel')} hidden={!dirty} ref={bar}>
   <span className="dp-savebar__t">{t('settingsSaveBar')}{failed&&<span className="set-err" role="alert" id="set-save-err">{t(failed)}</span>}</span>
-  <button type="button" className="btn btn--secondary btn--sm" id="set-cancel" onClick={discard}>{t('settingsCancel')}</button>
+  <button type="button" className="btn btn--secondary btn--sm" id="set-cancel" onClick={discard} {...whileSaving(saving)}>{t('settingsCancel')}</button>
   <button type="button" className="btn btn--primary btn--sm" id="set-save" onClick={write} {...whileSaving(saving)} ref={save}>{t('settingsSave')}</button>
  </div>;
 }

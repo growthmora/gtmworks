@@ -11,6 +11,7 @@ import { ConversationTurns } from '@/app/conversation-thread';
 import { useRerun } from '@/app/conversation/rerun';
 import { appsChanged } from '@/app/company-apps-read';
 import { LooksProvider } from '@/lib/agent-looks-client';
+import { agentRenamed, agentsRead } from '@/app/agent-renames';
 import type { CompanyLooks } from '@/lib/agent-looks';
 import { locale } from '@/lib/i18n.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -29,7 +30,7 @@ const found = (messages: Messages) => Response.json({ state: 'found', messages, 
 const never = () => new Promise<Response>(() => {});
 const conversationOf = (url: string) => new URLSearchParams(url.slice(url.indexOf('?'))).get('conversation') ?? '';
 beforeEach(() => vi.stubGlobal('fetch', async (url: string) => { console.log('FETCH', url, 'HAS', [...sessions.keys()], 'GET', conversationOf(url), JSON.stringify(sessions.get(conversationOf(url)))); return url.includes('&intent=read') ? found(sessions.get(conversationOf(url)) ?? []) : url.includes('&intent=usage') ? Response.json({}) : never(); }));
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); sessions.clear(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); sessions.clear(); agentsRead(['ag-rename']); });
 
 const at = '2026-06-10T09:41:00Z';
 // Lead's Conversation, the frame the tests below start from.
@@ -701,4 +702,20 @@ test('the Engine\'s compaction summary is one folded line that opens to its text
  await userEvent.click(fold);
  expect(fold.getAttribute('aria-expanded')).toBe('false');
  await expect.element(screen.getByText(/STILL IN PROGRESS/)).not.toBeInTheDocument();
+});
+
+// #4165: a name saved in this tab reaches a Conversation already open here without a full reload: its head, its sender
+// line and its message box all name the Agent as the sidebar does.
+test('a name saved in this tab reaches an open Conversation, its sender line and its message box at once', async () => {
+ const reply = { id: 2, author: 'agent' as const, author_name: 'Lead', body: 'Here is the plan.', created_at: at };
+ const record = talk([sent, reply], { conversation: { id: 'cv-rename', agent_id: 'ag-rename', agent_name: 'Lead', face: 'ag-rename' } });
+ const screen = await render(<div className="gw">{view(record)}</div>);
+ await expect.element(screen.getByText('Here is the plan.')).toBeVisible();
+ expect(screen.container.querySelector('.turn--agent .sender bdi')?.textContent).toBe('Lead');
+ expect(screen.container.querySelector('.composer__input')?.getAttribute('placeholder')).toBe('Write to Lead…');
+ agentRenamed('ag-rename', 'Docs Desk');
+ await expect.poll(() => screen.container.querySelector('.turn--agent .sender bdi')?.textContent).toBe('Docs Desk');
+ await expect.poll(() => screen.container.querySelector('.composer__input')?.getAttribute('placeholder')).toBe('Write to Docs Desk…');
+ await expect.poll(() => screen.container.querySelector('.chat__sub')?.textContent).toBe('Private · with Docs Desk');
+ await screen.unmount();
 });
