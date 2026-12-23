@@ -51,6 +51,8 @@
   "numbersRoutineTimesMany": "{0} times",
   "numbersRoutineFailed": "Its last run failed",
   "numbersRoutineTimesAtLeast": "at least {0} times",
+  "numbersWaitingUnread": "What waits for you couldn’t be read. Reload the page to try again.",
+  "numbersLogUnread": "The agents’ own acts couldn’t be read, so this week may show less than they did. Reload the page to try again.",
   "numbersRoutinesUnread": "Some routines couldn’t be read, so this week may show less than the agents did.",
   "numbersWeekMore": "{0} more this week",
   "numbersWeekShowRest": "Show the rest",
@@ -101,6 +103,7 @@
   "numbersRuleCounting": "Counting in Odoo",
   "numbersRuleSaved": "Saved. In the last {0} days this counts:",
   "numbersRuleChange": "Change",
+  "numbersRuleChanged": "Another person changed the rule since you opened it. Save again to put yours in its place. The rule now:",
   "numbersRuleUnread": "Odoo could not be read, so nothing was saved. Try again.",
   "numbersRuleNotFilter": "This is not an Odoo filter. A filter looks like {0}",
   "numbersRuleNoField": "Odoo has no field {0} on an order.",
@@ -146,6 +149,6 @@
   "numbersTileDrag": "Drag to reorder",
   "numbersTilesReset": "Reset tiles",
   "numbersTilesResetDone": "The tiles are back to the first layout",
-  "numbersTilesNotSaved": "Your change was not saved. Try again.",
+  "numbersTilesNotSaved": "Your change may not be saved. Check the tiles, then try again.",
   "numbersTilesOthers": "Someone else changed the tiles too. This is the page now."
 }

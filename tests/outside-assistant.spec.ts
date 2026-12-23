@@ -1,9 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import { discoverOAuthServerInfo } from '@modelcontextprotocol/sdk/client/auth.js';
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { dbContainerOf } from './lane.mjs';
 import {
  authorizeOutsideAssistant, connectOutsideAssistant, exchangeOutsideAssistant,
  outsideAssistantAuth, outsideAssistantOrigin, outsideAssistantRedirect, outsideAssistantTokens, pkce, registerOutsideAssistant,
@@ -14,7 +12,6 @@ import {
 // approves or denies on gtmworks's own consent screen. The account page lists the assistant with when it was granted and
 // last used, Revoke ends it, and its next /mcp call is refused. The tools themselves are the other spec's.
 let fake: Awaited<ReturnType<typeof laneHermes>>;
-const query = (sql: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', sql], { encoding: 'utf8' });
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => { freshSeed(testInfo); fake = await laneHermes(); });
 test.afterAll(async () => { await fake?.close(); });
@@ -92,12 +89,46 @@ test('sign-in, then consent names the assistant and its Role; Deny grants nothin
  } finally { await context.close(); }
 });
 
+test('an assistant\'s sign-in is held to /mcp: the account, storage, the database\'s API and the app\'s own pages refuse it, and the person\'s own still reads (ADR 0051, item 1)', async ({ browser, request }) => {
+ test.setTimeout(120000);
+ const flow = await outsideAssistantTokens(browser, 'manager@example.com', 'Claude');
+ try {
+  const { apikey } = await request.get('/api/config').then(async answer => ({ apikey: (await answer.json()).anonKey as string }));
+  const headers = { apikey, authorization: `Bearer ${flow.tokens.access_token}` };
+  expect((await request.put(`${outsideAssistantAuth}/user`, { headers, data: { user_metadata: { tried: true } } })).status()).toBe(403);
+  expect((await request.get(`${outsideAssistantOrigin}/storage/v1/object/list/creatives`, { headers })).status()).toBe(403);
+  const row = `${outsideAssistantOrigin}/rest/v1/members?select=role&person_id=eq.20000000-0000-0000-0000-000000000002`;
+  const refused = await request.get(row, { headers });
+  expect(refused.status()).toBe(403);
+  expect((await refused.json()).message).toBe('outsideAssistantDoor');
+  // Its own session's start is the one read with no key, so an update never makes it sign in again.
+  expect((await request.post(`${outsideAssistantOrigin}/rest/v1/rpc/outside_assistant_started`, { headers, data: {} })).status()).toBe(200);
+  // The same token as the browser's session cookie signs no page in.
+  const session = Buffer.from(JSON.stringify({ ...flow.tokens, expires_at: Math.floor(Date.now() / 1000) + 3000, token_type: 'bearer', user: null })).toString('base64url');
+  const asBrowser = await browser.newContext();
+  try {
+   const own = await flow.context.cookies();
+   const name = own.map(cookie => cookie.name.replace(/\.\d+$/, '')).find(found => found.endsWith('-auth-token'))!;
+   await asBrowser.addCookies([{ name, value: `base64-${session}`, url: outsideAssistantOrigin }]);
+   const page = await asBrowser.newPage();
+   await page.goto('/c/rs-learning/home');
+   await expect(page).toHaveURL(/\/sign-in/);
+  } finally { await asBrowser.close(); }
+  // Its own tools go on, and the person's own sign-in reads what it did.
+  const client = await connectOutsideAssistant(flow.tokens.access_token);
+  expect((await client.callTool({ name: 'list_agents', arguments: { company: 'rs-learning' } })).isError).toBeFalsy();
+  await client.close();
+  await flow.page.goto('/c/rs-learning/settings?section=account');
+  await expect(flow.page.getByText('Claude', { exact: true })).toBeVisible();
+ } finally { await flow.context.close(); }
+});
+
 test('a person with no Company keeps Revoke on the no-company page', async ({ browser, request }) => {
  test.setTimeout(120000);
  const flow = await outsideAssistantTokens(browser, 'multi@example.com', 'Claude');
  try {
   // multi is a Contributor in RS Learning and Aleem; with neither, the account page has no Company, but the grant stands.
-  query(`update public.members set removed_at=now() where person_id='20000000-0000-0000-0000-000000000005'`);
+  await laneRunAsync(`update public.members set removed_at=now() where person_id='20000000-0000-0000-0000-000000000005'`);
   const client = await connectOutsideAssistant(flow.tokens.access_token);
   await client.callTool({ name: 'list_companies', arguments: {} });
   await client.close();

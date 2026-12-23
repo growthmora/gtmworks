@@ -93,10 +93,11 @@ def read_tool(call, server: str, tool: str, arguments: dict) -> dict:
     raise Unread("shape")
 
 
-def pages(call, server: str, tool: str, arguments: dict, next_of):
+def pages(call, server: str, tool: str, arguments: dict, next_of, start: dict | None = None):
     """Every page of a tool's answer: the same arguments again with what `next_of(page)` adds to them for the next one (a
-    cursor, an offset), until it gives None. The same addition twice is an App going round in circles."""
-    seen, more = [], {}
+    cursor, an offset), until it gives None. The same addition twice is an App going round in circles. `start` is such an
+    addition, to go on from where an earlier read stopped."""
+    seen, more = [], start or {}
     for _ in range(MOST_PAGES):
         answer = read_tool(call, server, tool, {**arguments, **more})
         yield answer
@@ -187,8 +188,8 @@ class Company:
 
     @contextlib.contextmanager
     def _alone(self, what: str = ""):
-        """Two people who open the page together ask the App once: the second is given what the first read. The charts
-        (`what`) wait on each other alone, so that a figure is never held up by them."""
+        """Two people who open the page together ask the App once: the second is given what the first read. The charts and
+        the campaigns (`what`) each wait on their own alone, so that a figure is never held up by them."""
         with _guard:
             lock = _locks.setdefault((f"{self.APP}{what}", self.main), threading.Lock())
         if not lock.acquire(timeout=max(0.0, self.until - time.monotonic())):
