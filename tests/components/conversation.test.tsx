@@ -9,7 +9,8 @@ import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ConversationTurns } from '@/app/conversation-thread';
 import { useRerun } from '@/app/conversation/rerun';
-import { appsChanged } from '@/app/company-apps-read';
+import { appsChanged, useHeldApps } from '@/app/company-apps-read';
+import { SignInLine } from '@/app/conversation/card-lines';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { agentRenamed, agentsRead } from '@/app/agent-renames';
 import type { CompanyLooks } from '@/lib/agent-looks';
@@ -465,6 +466,27 @@ for (const [taken] of [['Analyst no longer has Notion. Giving it again is a new 
  expect(row.querySelector('span')?.textContent).toBe(taken);
  expect(row.textContent).not.toContain('Sign in');
  expect(asked.filter(url => url.includes('action=') || url === '/api/company-apps')).toEqual([]);
+});
+
+// #4487: an App another Agent is signed in to is connected from the reply with no vendor window (#4449); one only the
+// waiting Agent itself has still opens it at the press.
+for (const [who, other, windows] of [['another Agent', 'a-lead', 0], ['only the Agent itself', 'a-analyst', 1]] as const) test(`an App ${who} has on opens ${windows} vendor windows from the reply`, async () => {
+ const company = `co-shared-${windows}`;
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url === '/api/company-apps') return Response.json({ status: 'connected' });
+  if (url.endsWith('&kept=1')) return Response.json({ kept: false });
+  if (url === `/api/company-apps?company=${company}`) return Response.json({ apps: [{ key: 'notion', name: 'Notion', mark: 'N', state: 'checking',
+   agents: ['a-lead', 'a-analyst'].map(id => ({ id, name: id, connection: id, main: id === 'a-lead', own: true, state: id === other ? 'checking' : 'off' })) }] });
+  return never();
+ });
+ const open = vi.fn(() => ({ location: { href: '' }, closed: false, close: vi.fn() }));
+ vi.stubGlobal('open', open);
+ const Read = () => <output>{useHeldApps({ company, person: '' })?.length ?? 'not read'}</output>;
+ const screen = await render(<><ul><SignInLine company={company} rise="" signIn={{ app: 'notion', agent: { id: 'a-analyst', name: 'Analyst' } }}/></ul><Read/></>);
+ await expect.poll(() => screen.container.querySelector('output')?.textContent).toBe('1');
+ await screen.getByRole('button', { name: 'Sign in' }).click();
+ await expect.element(screen.getByText('Notion works for Analyst')).toBeVisible();
+ expect(open).toHaveBeenCalledTimes(windows);
 });
 
 // #2908 (#2737): an Undo pressed while the Conversation is open takes the sign-in away at once: the line reads the Agent's

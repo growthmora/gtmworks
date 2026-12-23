@@ -94,6 +94,25 @@ test('the Owner\'s Manage turns rows into Disconnect; Disconnect removes the app
  await expect.poll(()=>rowsOf(page)).toEqual([['Canva',use('canva'),'Connected']]);
 });
 
+// #4487: Lead is signed in to Canva, so connecting it again for Writer takes that sign-in, and no window is ever opened for it.
+test('Connect on an app another Agent is signed in to connects it at once and opens no window',async({page,context})=>{
+ await signIn(page,'omar@example.com',toolsPage(writer));
+ let windows=0; context.on('page',()=>{ windows++; });
+ const tools=page.locator('.dp-tools'); const canva=tools.locator('.panel-row').filter({hasText:'Canva'});
+ await tools.getByRole('button',{name:'Manage'}).click();
+ // The Company's list, read again after the Disconnect, is what says Lead has the App on.
+ const listed=page.waitForResponse(response=>{ const url=new URL(response.url()); return url.pathname==='/api/company-apps'&&response.request().method()==='GET'&&[...url.searchParams.keys()].join()==='company'; });
+ await canva.getByRole('button',{name:'Disconnect'}).click();
+ await (await listed).finished();
+ await tools.getByRole('button',{name:'Done'}).click();
+ await canva.getByRole('button',{name:'Connect',exact:true}).click();
+ await expect(page.locator('.toast').filter({hasText:'Canva connected'})).toBeVisible();
+ await expect(canva.locator('.panel-row__meta')).toHaveText('Connected');
+ expect(servers(own).canva,'back in Writer\'s profile').toBeDefined();
+ expect(windows,'no window, not even one that closes by itself').toBe(0);
+ await page.screenshot({path:test.info().outputPath('connected-no-window.png')});
+});
+
 for(const [role,email] of [['Manager','manager@example.com'],['Viewer','viewer@example.com']] as const) test(`a ${role} reads the rows with no Manage and no Connect, and the route refuses them`,async({page})=>{
  await signIn(page,email,toolsPage(writer));
  const tools=page.locator('.dp-tools');

@@ -1,0 +1,5 @@
+{
+ "issue": 4296,
+ "date": "2026-12-23",
+ "en": { "title": "Try again shows only where it can help", "body": "An agent that runs on a profile it shares no longer offers Try again for its routines, which could never be read there; a read that failed still offers it." }
+}

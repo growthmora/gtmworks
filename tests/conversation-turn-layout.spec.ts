@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { motionEnded } from './settled';
+import { opensBeneath } from './opened-step';
 
 // #2742: a Lead turn of 19 tool calls, some of them failed with a long error path, read on a desktop (1920 px) and a phone
 // (390 px, 360 px), in English and in Arabic. Each step's status reads in full, the list keeps to the Conversation's column,
@@ -119,6 +120,11 @@ for(const width of [1920,390,360]) {
    expect(error.left).toBeGreaterThanOrEqual(column.x-0.5);
    expect(error.right).toBeLessThanOrEqual(column.x+column.width+0.5);
   }
+
+  // A failed Step opens beneath its name, its state and its error, at every width from the widest page (#4474).
+  await expect(rows.first()).toHaveClass(/step--failed/);
+  await opensBeneath(page,rows.first(),width===1920?undefined:[[width,900]]);
+  await page.setViewportSize({width,height:900});
 
   // Nothing in the turn, nor the page, scrolls sideways.
   const sideways=await page.evaluate(()=>{
