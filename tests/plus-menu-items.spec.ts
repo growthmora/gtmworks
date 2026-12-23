@@ -68,7 +68,7 @@ const plus=(page:Page)=>page.locator('.composer .composer__btn[aria-haspopup="me
 async function settleApps(page:Page) {
  await openApps(page);
  const sheet=page.locator('dialog.apps-sheet');
- await expect(sheet.locator('.apps-count')).toHaveText(/1 connected/);
+ await expect(sheet.locator('#apps-h-on')).toHaveText('Connected 1');
  await page.keyboard.press('Escape');
  await expect(sheet).toHaveCount(0);
 }

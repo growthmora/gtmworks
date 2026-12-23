@@ -24,7 +24,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The served model: which provider and model answered a finished Turn | `served.mjs` |
 | The Turns passed from one web process to another while they run (#4494, ADR 0081): what a Conversation's record carries, taken into the process that takes over, and what one that only follows lets go of. Which process may act is `lib/holding.mjs`, the asking between the two `lib/takeover.mjs`, and the web server's door that passes requests on `lib/holding-door.mjs`; a read here that ends with `{moved:true}` is asked again at once (`app/conversation/engine-run.ts`) | `handover.mjs` |
 | The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `turns/requests.mjs` |
-| A connection card a Turn's tool opens, answered with Continue at once since gtmworks draws none (#1511) | `turns/connections.mjs` |
+| The box that connects an App: the Engine's connection card as a request the Turn waits on, and "Not now" (#4561) | `turns/connections.mjs` |
 | Sub-agents (#1488) | `subagents.mjs` |
 | The beat the live read writes while a Turn is silent, so the gateway's 60 s read timeout never cuts it (#2512; the page skips it in `app/conversation/engine-run.ts`) | `lib/live-beat.mjs` |
 | An Outside assistant's acts on a Turn through `/mcp`: wait, steer, stop, answer a question or a Permission request, get a file, over the browser's modules (`lib/conversation-steer.ts`, `lib/conversation-live.mjs`); its shared gate is `lib/outside-assistant-gate.ts` (#2136) | `lib/outside-assistant-turn-tools.ts`, `lib/outside-assistant-reply.mjs` (the reply of one Turn from a page of messages) |
@@ -100,6 +100,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A step and the Agent's thinking (`app/run-steps.tsx`, `app/thinking-block.tsx`); the Company knowledge line, the first row of the newest reply's steps fold (`StepsList`'s `knowledge`, passed by `turns.tsx`, #2476) | | `steps.css` |
 | How long a running Turn and its Step have run, on the live line and the Step (`app/running-time.tsx`, #1549) | | `notes.css`, `steps.css` |
 | A card in a reply: a question or a request to act, a made Agent's | `asking-card.tsx` | `cards.css` |
+| The box that connects an App, while its Turn waits and in the reply it was left in (#4561); its press is `app/app-sign-in.ts` | `app-box.tsx` | `cards.css` |
 | The Apps a made Agent's card names (`app/agent-card-apps.tsx`): each App the make tool gave it with its state read now, and the Owner's Undo through the one remove the App's page makes (`app/agent-app-remove.ts`, #2517) | | `cards.css` |
 | The cards a reply leaves (`app/turn-cards.tsx`) and a line for a routine, a Card or a sign-in | `card-lines.tsx` | `turn-cards.css` |
 | The files a message carries (`app/reply-files.tsx`) | | `files.css` |
@@ -159,7 +160,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | The files a Team chat's messages name, drawn and served to whoever may read it (#4445) | `team-chat-files.test.mjs` |
 | A file named alone on its line, looked for in the folder of the full path above it, in both kinds of chat (#4445) | `reply-bare-names.test.mjs` |
 | A background delegation's result row kept out of the Team chat thread on every page, and the writing line kept while the Agent works on it (#3332) | `team-chat-delegation.test.mjs` |
-| A connection card answered with Continue | `conversation-turns-connection-card.test.mjs` |
+| The box that connects an App, and any other connection card answered with Continue (#4561) | `conversation-turns-connection-card.test.mjs`, `app-box.spec.ts` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |
 | A provider's usage limit: the Engine's wait line, and a reset a day or more away armed by a press (#2520) | `conversation-turns-provider-wait.test.mjs` |
@@ -184,6 +185,7 @@ The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a m
 | Sessions: the state, events, rows and requests; create, resume, list, missed events, usage, history | `sessions.mjs` |
 | Turns: a turn played, its tools and its rate limit; submit, steer, interrupt | `fake-hermes-socket/turns.mjs` |
 | The Engine's requests answered | `fake-hermes-socket/requests.mjs` |
+| The card that connects an App (#4561) | `fake-hermes-socket/cards.mjs` |
 | Commands | `fake-hermes-socket/commands.mjs` |
 | Side tasks | `side-tasks.mjs` |
 | Attachments | `attachments.mjs` |

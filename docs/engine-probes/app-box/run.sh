@@ -1,8 +1,7 @@
 #!/bin/sh
-# The probe of #4449: one sign-in of an App shared by several Agents' profiles, on a throwaway Engine of the pinned image
-# with gtmworks's plugin mounted as an install mounts it, against a vendor that rotates its refresh token. It prints the
-# answers of docs/engine-probes/shared-app-sign-in.md, exits non-zero when one is not as recorded, and removes everything it
-# made. About three minutes, most of it waiting for access tokens to end.
+# The probe of #4561: the box that connects an App in a chat, on a throwaway Engine of the pinned image with gtmworks's plugin
+# mounted as an install mounts it. It prints the answers of docs/engine-probes/app-box.md, exits non-zero when one is not as
+# recorded, and removes everything it made. About a minute.
 #
 #   sh docs/engine-probes/app-box/run.sh
 #   PROBE_KEEP=1 sh docs/engine-probes/app-box/run.sh   leave the stack up (stack.sh down app-box)
