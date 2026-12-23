@@ -3,6 +3,7 @@ import { Refused } from '../refused.mjs';
 import { boardFor, boardOf, mayMakeBoards, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity, mirrorsOfBoard } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
+import { scheduledAnew } from './automation.mjs';
 import { withdrawMentions } from './comments.mjs';
 import { boardCopied, cardCopied, copyLabels, copyStored, listDropped } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
@@ -79,6 +80,7 @@ export const boardMenuStore=({inCompany})=>({
     if(typeof body.closed!=='boolean') throw new Refused(400,'closedInvalid');
     if(body.closed!==access.closed) {
      await db.query(`update plan_board.boards set closed_at=${body.closed?'now()':'null'} where id=$1`,[access.id]);
+     if(!body.closed) await scheduledAnew(db,access.id);
      await recordActivity(db,by,{board:access.id,kind:body.closed?'board.closed':'board.reopened',before:{closed:access.closed},after:{closed:body.closed}});
     }
     return {id:access.id,closed:body.closed};

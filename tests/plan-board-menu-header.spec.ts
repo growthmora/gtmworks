@@ -323,7 +323,7 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   await expect(bar.locator('#menu-tip')).toHaveText(t.tip1);
   await bar.locator('#menu-new-tip').click();
   await expect(bar.locator('#menu-tip')).toHaveText(t.tip2);
-  await expect(bar.locator('#menu-more')).toHaveAttribute('href','/support');
+  await expect(bar.locator('#menu-more')).toHaveAttribute('href',/\/settings\?section=about$/);
   await expect(bar.locator('#menu-help, #menu-privacy')).toHaveCount(0);
   await member.page.screenshot({path:test.info().outputPath('plan-board-info-menu-en.png')});
   // The account menu: the person's name, their own pages, and gtmworks's Settings (#3420): Your profile and Your account,

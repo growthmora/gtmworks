@@ -211,7 +211,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   :section==='addons'&&owner?<><Head title={t('settingsAddons')} info={t('settingsAddonsSub')}/><AddonsSection company={company.id} companyName={company.name} initial={addons} available={planBoardRuns()} bySource={addonsBySource(process.env.GTMWORKS_VERSION)}/></>
   :section==='backup'&&installOwner?<BackupSection t={t}/>
   // About (#616) is every Role's: the version this image was built as, and the notes and licenses it ships.
-  :section==='about'?<AboutSection t={t} locale={locale} version={process.env.GTMWORKS_VERSION} entries={shippedWhatsNew()}/>
+  :section==='about'?<AboutSection t={t} locale={locale} version={process.env.GTMWORKS_VERSION} entries={shippedWhatsNew()} writer={canWrite}/>
   :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} defaultEffort={defaultEffort} asked={readAt}/>}/>;
  // Nothing is left to wait for: the page's first bytes leave next.
  markSettingsOpen('firstByte');
