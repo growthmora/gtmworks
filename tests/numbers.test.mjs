@@ -110,6 +110,11 @@ test('a Routine that ran twice this week and once last week is one week line nam
   // A history that cannot be read is counted unread, never as a Routine that did not run.
   fake.settings.cronRunsMalformed = true;
   assert.deepEqual(await readRoutineWeek(connection, { since: now - 7 * day }), { state: 'found', routines: [], unread: 1 });
+  // #4510: a plugin of an earlier release has no read of the week, whose histories are then read one by one, to the same answer.
+  fake.settings.cronRunsMalformed = false; fake.settings.pluginRouteGone = true;
+  assert.deepEqual(await readRoutineWeek(connection, { since: now - 7 * day }), capped);
+  fake.settings.cronRunsMalformed = true;
+  assert.deepEqual(await readRoutineWeek(connection, { since: now - 7 * day }), { state: 'found', routines: [], unread: 1 });
  } finally { await fake.close(); }
 });
 

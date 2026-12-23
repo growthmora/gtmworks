@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -10,7 +9,6 @@ import { everyLoop, moveServerClockOn, workerPasses } from './server-time';
 // the sidebar's poll asks, holds the answer in memory, and the poll answers at once with what is held; an Agent's face
 // shows working while one of its Routines runs and stops once it ends, and with nobody polling the Engine is asked
 // nothing. RS Learning: Owner (omar@); Ads runs on a profile of its own. The Engine is the fake.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const [lead,ads]=[randomUUID(),randomUUID()];
 const companyProfile=`co-${company.replaceAll('-','')}`, adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -23,7 +21,9 @@ const job={id:routine,name:'Ads summary',prompt:'Summarise the ads.',skills:[],s
 const runStart=new Date(Date.now()-60_000);
 const runAt=(active:boolean)=>fake.settings.sessions.set(`cron_${routine}_${runStart.getTime()}`,{profile:adsProfile,started_at:runStart.getTime()/1000,
  ...(active?{active:true}:{ended_at:runStart.getTime()/1000+1}),messages:[]});
-const cronReads=()=>fake.settings.managed.filter(request=>String(request.path).startsWith('/api/cron/jobs')).length;
+// A profile's Routines with their runs (#4510), asked by itself or in the one call for every Agent; or the list alone.
+const isRoutineRead=(path:unknown)=>/^\/api\/(plugins\/gtmworks\/routine-week|cron\/jobs)/.test(String(path));
+const cronReads=()=>fake.settings.managed.filter(request=>isRoutineRead(request.path)).length+fake.settings.batchedReads.filter(isRoutineRead).length;
 const tile=(page:import('@playwright/test').Page)=>page.locator(`.sidebar .agent-tile[data-agent="${ads}"] .face`);
 
 test.describe.configure({mode:'serial'});
@@ -36,11 +36,11 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.cron.set(adsProfile,[job]);
  // Ads' Routine runs now: a cron session of its profile with no end, as the Engine lists a run still going.
  runAt(true);
- query(`update public.people set language='en' where id::text like '20000000%'`);
+ await laneRunAsync(`update public.people set language='en' where id::text like '20000000%'`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${randomUUID()}','Lead',true,'${companyProfile}'),
@@ -70,7 +70,9 @@ test('the sidebar\'s poll answers at once while the Engine\'s Routine read is he
  await page.route('**/api/sidebar**',route=>route.abort());
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  let held=false, heldAt=0;
- fake.settings.managedDelay=(method,path)=>{ if(method==='GET'&&String(path).startsWith('/api/cron/jobs')) { held=true; heldAt=Date.now(); return 5000; } return null; };
+ const holding=(path:unknown)=>{ if(!isRoutineRead(path)) return false; if(!held) { held=true; heldAt=Date.now(); } return true; };
+ fake.settings.managedDelay=(method,path)=>method==='GET'&&holding(path)?5000:null;
+ fake.settings.batchedDelay=path=>holding(path)?5000:null;
  try {
   // The server's clock moves past the held answer's 15 seconds, so it is due for a read.
   await moveServerClockOn(16000);
@@ -85,7 +87,7 @@ test('the sidebar\'s poll answers at once while the Engine\'s Routine read is he
   // answer came back before that read's five-second hold ended.
   await expect.poll(()=>held,{timeout:10000}).toBe(true);
   expect(respondedAt-heldAt,'the poll returned while the Engine read was still held').toBeLessThan(5000);
- } finally { fake.settings.managedDelay=null; await page.unroute('**/api/sidebar**'); }
+ } finally { fake.settings.managedDelay=null; fake.settings.batchedDelay=null; await page.unroute('**/api/sidebar**'); }
 });
 
 test('with no browser polling, the fake Engine is asked for no Routine',async({page})=>{
@@ -98,6 +100,7 @@ test('with no browser polling, the fake Engine is asked for no Routine',async({p
  await moveServerClockOn(16000);
  await workerPasses();
  const before=cronReads();
+ expect(before,'the polls before it did ask for the Routines').toBeGreaterThan(0);
  await moveServerClockOn(16000);
  await workerPasses(everyLoop(),2,150000);
  expect(cronReads(),'a Routine read with nobody polling').toBe(before);
