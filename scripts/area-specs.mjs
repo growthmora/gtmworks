@@ -229,6 +229,7 @@ export const NO_BROWSER_SPECS = [
   'lib/model-causes.ts',
   'lib/motion.ts',
   'lib/navigation.ts',
+  'lib/new-id.ts',
   'lib/opens-here.ts',
   'lib/owner-link.mjs',
   'lib/owner-marks.mjs',
