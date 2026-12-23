@@ -291,10 +291,11 @@ test(`the Models screen's first read for ${AGENTS} Agents asks one settings desc
    '/api/profiles':1,'/api/config/defaults':1,'/api/config':1+AGENTS+AGENTS,'/api/config/schema':1,
    '/api/tools/toolsets/image_gen/config':AGENTS,'/api/model/options':1,'/api/env/reveal':2,
    '/api/providers/oauth':1+AGENTS,'/api/credentials/pool':2,'/api/env':1,
+   '/api/plugins/gtmworks/subscription-accounts':1,
   },'one description, the shared space\'s list, each profile\'s config, saved settings and image backend, and the sign-ins of the root and each profile (#3274)');
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/model/options'),[`/api/model/options?profile=${space}`]);
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/config/schema'),[`/api/config/schema?profile=${main}`]);
-  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+AGENTS+2+1,`${asked.length} routes`);
+  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+AGENTS+2+1+1,`${asked.length} routes`);
   // One Agent's picker: its own list beside the space's, in its one call.
   fake.settings.batches.length=0;
   await inReadScope(()=>readCompanyModels(db,{company,agent:people[0].agent,owner:true}));

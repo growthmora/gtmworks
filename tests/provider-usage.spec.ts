@@ -8,8 +8,8 @@ import { giveSharedSpace } from './shared-space';
 // The Models slice of #3707: Settings › Providers says how much of each subscription's usage is spent and when it resets,
 // as the Engine reads it (docs/engine-probes/models.md M5). RS Learning holds two ChatGPT accounts and one Claude one. The
 // first ChatGPT account has spent 93% of its session, so its row warns before it stops; the Engine could not read the
-// second's, which says so; Claude's Opus window is nearly out, which caps those models only and never warns the row. No
-// label the Engine knows an account by (an email) reaches the page, and a Manager reads the same meters. Screenshots for the
+// second's, which says so; Claude's Opus window is nearly out, which caps those models only and never warns the row. An
+// Administrator sees each account's signed-in email (#4163); no email reaches a Manager's page. Screenshots for the
 // delivery record are written to design/compare/3707 when DELIVERY_SHOTS is set.
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -17,6 +17,11 @@ const co=`co-${hex}`;
 const [omar,manager]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002'];
 const lead=randomUUID();
 const soon=new Date(Date.now()+3*3600e3).toISOString();
+const b64=(value:object)=>Buffer.from(JSON.stringify(value)).toString('base64url');
+const jwt=(email:string)=>`${b64({alg:'none'})}.${b64({'https://api.openai.com/profile':{email},sub:email})}.sig`;
+const firstToken=jwt('first@example.com');
+const secondToken=jwt('second@example.com');
+const claudeToken='token-c1aude-playwright-usage';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -27,13 +32,14 @@ test.beforeAll(async({},testInfo)=>{
  const profile=()=>({soul:'',provider:'openai-codex',model:'gpt-5.5',key:fake.settings.key,config:{},credentials:{}});
  await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,profile());
- fake.settings.defaultCredentials['openai-codex']='codex-token-playwright-usage-0123';
- fake.settings.defaultCredentials.anthropic='claude-token-playwright-usage-0123';
+ fake.settings.defaultCredentials['openai-codex']=firstToken;
+ fake.settings.defaultCredentials.anthropic=claudeToken;
  fake.settings.subscriptionModels['openai-codex']=['gpt-5.5'];
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
- const oauth=(id:string,label:string,source:string)=>({id,label,auth_type:'oauth' as const,source,priority:0,access_token:`token-${id}-playwright-usage`});
- fake.settings.defaultPool['openai-codex']=[oauth('c0dex1','first@example.com','device_code'),oauth('c0dex2','second@example.com','manual:device_code')];
- fake.settings.defaultPool.anthropic=[oauth('c1aude','claude@example.com','manual:hermes_pkce')];
+ const oauth=(id:string,label:string,source:string,token:string)=>({id,label,auth_type:'oauth' as const,source,priority:0,access_token:token});
+ fake.settings.defaultPool['openai-codex']=[oauth('c0dex1','first@example.com','device_code',firstToken),oauth('c0dex2','second@example.com','manual:device_code',secondToken)];
+ fake.settings.defaultPool.anthropic=[oauth('c1aude','claude@example.com','manual:hermes_pkce',claudeToken)];
+ fake.settings.claudeProfileEmails.set(claudeToken,'claude@example.com');
  fake.settings.providerUsage['openai-codex']={accounts:[
   {id:'codex:acct:1',label:'first@example.com',state:'ready',resets_at:null,windows:[{label:'Session',used_percent:93.2,resets_at:soon,scope:'account'},{label:'Weekly',used_percent:40,resets_at:null,scope:'account'}]},
   {id:'codex:acct:2',label:'second@example.com',state:'unknown',resets_at:null,windows:[]}]};
@@ -50,8 +56,10 @@ test.afterAll(async()=>{ await fake?.close(); });
 // Each account's row as the list names it, Add an account left out.
 const accountRows=async(page:Page)=>page.locator('#md-providers .pv-row').evaluateAll(found=>found.map(row=>(row as HTMLElement).innerText.replace(/\s+/g,' ').trim()))
  .then(rows=>rows.filter(text=>text!=='Add an account'));
-async function meters(page:Page,who:string) {
- await expect.poll(()=>accountRows(page),{timeout:30000}).toEqual(['ChatGPT Working, 93% of its usage spent','ChatGPT 2 Working','Claude Working']);
+async function meters(page:Page,who:string,admin=false) {
+ await expect.poll(()=>accountRows(page),{timeout:30000}).toEqual(admin
+  ?['ChatGPT first@example.com Working, 93% of its usage spent','ChatGPT 2 second@example.com Working','Claude claude@example.com Working']
+  :['ChatGPT Working, 93% of its usage spent','ChatGPT 2 Working','Claude Working']);
  // Every account's meter is inline at once, with no row to open.
  await expect(page.locator('#md-providers .pv-row[aria-expanded]')).toHaveCount(0);
  const chatgpt=page.locator('#pv-d-sub-openai-codex-c0dex1');
@@ -63,12 +71,20 @@ async function meters(page:Page,who:string) {
  const claude=page.locator('#pv-d-sub-anthropic-c1aude');
  await expect(claude.getByRole('meter',{name:'Opus weekly (some models only) 95% spent'})).toHaveAttribute('aria-valuenow','95');
  await expect(claude.getByRole('meter',{name:'Weekly 20% spent'})).toBeVisible();
- expect(await page.content(),`${who} reads no account label`).not.toContain('@example.com');
+ const html=await page.content();
+ if(admin) {
+  for(const email of ['first@example.com','second@example.com','claude@example.com']) expect(html).toContain(email);
+  await expect(chatgpt.getByText('Signed in as')).toBeVisible();
+  await expect(chatgpt.getByText('first@example.com').last()).toBeVisible();
+ } else {
+  expect(html,`${who} reads no account email`).not.toContain('@example.com');
+  await expect(chatgpt.getByText('Signed in as')).toHaveCount(0);
+ }
 }
 
 test('an Administrator reads how much of each subscription is spent and when it resets, warned before an account stops',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- await meters(page,'An Administrator');
+ await meters(page,'An Administrator',true);
 });
 
 test('a Manager reads the same usage, and no account label reaches their page either',async({page})=>{
@@ -96,6 +112,58 @@ test('Refresh reads the Engine again and shows the newer usage with no reload',a
   await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-usage-read')).toHaveText(/^Last read /);
  } finally {
   fake.settings.providerUsage=before;
+ }
+});
+
+// #4163: removing the only ChatGPT account whose usage is 100% and signing in with another at 0% never shows the old
+// account's 100% on the new one; the row says usage is being read, then shows the new account's own 0% with no reload.
+test('replacing the only ChatGPT account never shows the old account\'s usage on the new one, and the new one\'s appears without a reload', async({page})=>{
+ const before={pool:structuredClone(fake.settings.defaultPool['openai-codex']),credentials:fake.settings.defaultCredentials['openai-codex'],
+  usage:structuredClone(fake.settings.providerUsage['openai-codex']),owners:new Map(fake.settings.usageOwners)};
+ try {
+  const oldToken=jwt('old@example.com');
+  fake.settings.defaultCredentials['openai-codex']=oldToken;
+  fake.settings.defaultPool['openai-codex']=[{id:'c0dex1',label:'old@example.com',auth_type:'oauth',source:'device_code',priority:0,access_token:oldToken}];
+  fake.settings.providerUsage['openai-codex']={windows:[{label:'Session',used_percent:100,resets_at:null,scope:'account'}]};
+  fake.settings.usageOwners.delete(`${co}:openai-codex`);
+  fake.settings.usageOwners.delete(`${'cs-'+hex}:openai-codex`);
+  fake.settings.refreshedUsage['openai-codex']={windows:[{label:'Session',used_percent:0,resets_at:null,scope:'account'}]};
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+  const old=page.locator('#pv-d-sub-openai-codex-c0dex1');
+  await expect(old.getByRole('meter',{name:'Session 100% spent'})).toBeVisible({timeout:30000});
+  // Remove the only account, which asks first.
+  await old.getByRole('button',{name:'Remove ChatGPT'}).click();
+  await page.locator('dialog.cf-dlg').getByRole('button',{name:'Remove the account'}).click();
+  await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toHaveCount(0,{timeout:30000});
+  // Sign in with another account at 0% from Add an account.
+  await page.locator('#pv-row-add').click();
+  await expect(page.locator('.pv-add')).toBeVisible({timeout:5000});
+  await page.locator('#pv-add-openai-codex').click();
+  await page.locator('#add-sub-openai-codex').getByRole('button',{name:'Connect ChatGPT'}).click();
+  await expect(page.locator('#add-sub-openai-codex').getByText('ABCD-1234')).toBeVisible();
+  const [session]=[...fake.settings.signInSessions.keys()];
+  fake.settings.approve(session,'new');
+  await expect(page.locator('.toast')).toContainText('Connected as new@example.com',{timeout:30000});
+  const newId=fake.settings.defaultPool['openai-codex'][0].id;
+  const row=page.locator(`#pv-row-sub-openai-codex-${newId}`);
+  await expect(row).toBeVisible({timeout:30000});
+  await expect(row).toContainText('new@example.com');
+  const detail=page.locator(`#pv-d-sub-openai-codex-${newId}`);
+  // The old account's 100% is never drawn on the new account; the row says the usage is being read.
+  await expect(detail.getByText('100% spent')).toHaveCount(0);
+  await expect(detail.getByText('Reading the usage…')).toBeVisible({timeout:10000});
+  await expect(detail.getByText('100% spent')).toHaveCount(0);
+  // The new account's own 0% lands without a reload.
+  await expect(detail.getByRole('meter',{name:'Session 0% spent'})).toHaveAttribute('aria-valuenow','0',{timeout:30000});
+  await expect(detail.getByText('100% spent')).toHaveCount(0);
+ } finally {
+  for(const timer of fake.settings.usageRefreshTimers.values()) clearTimeout(timer);
+  fake.settings.usageRefreshTimers.clear();
+  fake.settings.defaultPool['openai-codex']=before.pool;
+  fake.settings.defaultCredentials['openai-codex']=before.credentials;
+  fake.settings.providerUsage['openai-codex']=before.usage;
+  fake.settings.usageOwners=before.owners;
+  delete fake.settings.refreshedUsage['openai-codex'];
  }
 });
 

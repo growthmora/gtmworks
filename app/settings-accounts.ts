@@ -18,14 +18,16 @@ export type KeyRow={provider:string,label:string,set:boolean};
 // for (an older sign-in left on an Agent's profile, or a list the Engine did not answer) is one row for its provider.
 // `on` is the Owner's switch (#619): off, the Provider stays connected and is skipped. `out`: the pool found it out of
 // usage (#2702); null when that could not be read.
-export type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,out:boolean|null,on:boolean};
+export type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,out:boolean|null,on:boolean,email?:string|null};
 
 // How much of an account's usage is spent (#3707; lib/engine/models.mjs readUsage): the windows the Engine read for it,
-// null when it could not read them now, undefined when it says nothing of it (a provider without a usage read, or usage
-// too old to show). A provider's own windows are its one account's, so they are given only to its one entry.
+// null when it could not read them now, `reading` while the new account's own usage is being read after a sign-in or
+// removal (#4163), undefined when it says nothing of it (a provider without a usage read, or usage too old to show). A
+// provider's own windows are its one account's, so they are given only to its one entry.
 export type UsageWindow={label:string,used:number,resets:string|null,account:boolean};
-export type ProvidersUsage={providers:Record<string,UsageWindow[]>,accounts:Record<string,UsageWindow[]|null>};
-export function usageOf(entry:Entry,entries:Entry[],usage:ProvidersUsage|null|undefined):UsageWindow[]|null|undefined {
+export type UsageState=UsageWindow[]|null|'reading';
+export type ProvidersUsage={providers:Record<string,UsageState>,accounts:Record<string,UsageState>};
+export function usageOf(entry:Entry,entries:Entry[],usage:ProvidersUsage|null|undefined):UsageState|undefined {
  if(!usage) return undefined;
  if(entry.kind==='subscription'&&entry.account&&Object.hasOwn(usage.accounts,entry.account)) return usage.accounts[entry.account];
  return entries.filter(found=>found.provider===entry.provider).length===1?usage.providers[entry.provider]:undefined;
@@ -44,7 +46,7 @@ export function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns
   const own=t(subscriptionById[provider].message);
   if(signIns[provider].state!=='connected'||!held.length) return [{id:entryId('subscription',provider),kind:'subscription' as const,provider,account:null,name:own,own,state:signIns[provider].state,exhausted:false,out:accounts==null?null:false,on:true}];
   return held.map((row,at)=>{ const placed=at?`${own} ${at+1}`:own;
-   return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:row.exhausted,out:row.exhausted,on:providerOn(order,{provider,account:row.account})}; });
+   return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:row.exhausted,out:row.exhausted,on:providerOn(order,{provider,account:row.account}),...('email' in row?{email:row.email??null}:{})}; });
  });
  const held=(keys??[]).filter(row=>row.set).map(row=>{ const out=keysOut===null?null:keysOut.includes(row.provider);
   return {id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:!!out,out,on:providerOn(order,{provider:row.provider,account:keyAccount})}; });

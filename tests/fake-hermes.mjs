@@ -81,7 +81,7 @@ const pluginTurn=async(settings,work)=>{
  finally { const next=held.waiting.shift(); if(next) next(); else held.open--; }
 };
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
-const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/subscription-accounts(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
 // #1384: the three Plan card tools the plugin registers on every profile it loads on, the main Agent's among them.
 // #1385: the cover image an AI act's Run hands: a 1×1 PNG.
@@ -1170,7 +1170,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   profileCooldowns:/** @type {Map<string,Record<string,Record<string,string>>>} */(new Map()),
   // How much of each provider's usage is spent (#3707; inventory.py _apply_usage): by provider, `{windows}` for one account
   // or `{accounts}` for several, put as given on the list's signed-in row.
-  providerUsage:/** @type {Record<string,object>} */({}),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
+  providerUsage:/** @type {Record<string,object>} */({}),
+  // #4163: Claude's email as Anthropic's profile route answers it for a token (or entry id), and the usage a refresh of a
+  // replaced account lands with (after `usageRefreshDelayMs`), the legacy slot the plugin says belonged to the old entry
+  // until then. `usageOwners` is the fake's record of which entry id each profile's provider-wide slot was read with.
+  claudeProfileEmails:/** @type {Map<string,string>} */(new Map()),
+  refreshedUsage:/** @type {Record<string,object|undefined>} */({}),
+  usageRefreshDelayMs:500,
+  usageOwners:/** @type {Map<string,{entryId:string,stamp:string}>} */(new Map()),
+  usageRefreshTimers:/** @type {Map<string,ReturnType<typeof setTimeout>>} */(new Map()),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
   // A run's events (#141): `emit` adds one (tool.started, tool.completed, message.delta and the like) to its stream,
   // `forget` drops its oldest ones as the 1,000-event backlog does, `sweep` drops its whole stream as Hermes does five
   // minutes after the start when nobody reads it. A run reports `runSeconds` from its start to its end. `stallEvents`
@@ -1285,7 +1293,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // renews its row in place.
   approve(session,account=`account-${randomUUID()}`) {
    const found=settings.signInSessions.get(session); if(!found) return; found.status='approved';
-   const token=`codex-token-${randomUUID()}`;
+   // A token shaped as the Engine's ChatGPT OAuth JWT carries the signed-in account's email in its profile claim (#4163).
+   const part=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+   const token=`${part({alg:'none'})}.${part({'https://api.openai.com/profile':{email:`${account}@example.com`},sub:`sub-${account}`})}.sig`;
    if(found.profile!=='default'||found.provider!=='openai-codex') { credentialsOf(found.profile)[found.provider]=token; return; }
    const rows=settings.defaultPool['openai-codex']||=[];
    const same=rows.find(row=>row.account===account);
@@ -2351,6 +2361,78 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const cost=settings.batchedCost;
     const answers=await Promise.all([...new Set(paths)].map(async(/** @type {string} */ path)=>cost>0?pluginTurn(settings,async()=>{ const answer=await answerOne(path); await new Promise(done=>setTimeout(done,cost)); return answer; }):answerOne(path)));
     return send(response,200,{ok:true,answers});
+   }
+   // #4163: the root profile's subscription accounts (gtmworks-plugin/subscription_accounts.py): each oauth entry
+   // gtmworks lists, its entry id, the email it is signed in with (or null) and whether the one provider-wide usage slot
+   // belongs to it. ChatGPT's email is decoded from its token's claims; Claude's is what the profile route answered for
+   // its token (`claudeProfileEmails`). The legacy usage slot's owner is remembered per profile, as the plugin does, and a
+   // replaced account's slot is refreshed from `refreshedUsage` after `usageRefreshDelayMs`.
+   if(url.pathname==='/api/plugins/gtmworks/subscription-accounts') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(named!=='default'&&!settings.profiles.has(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+    if(request.method!=='GET') return send(response,405,{detail:'Method Not Allowed'});
+    if(settings.pluginRouteGone) return send(response,404,{detail:'Not Found'});
+    const emailOf=(/** @type {string} */ provider,/** @type {any} */ entry)=>{
+     if(provider==='openai-codex') {
+      const token=String(entry.access_token||'');
+      const parts=token.split('.');
+      if(parts.length===3) {
+       try {
+        const claims=JSON.parse(Buffer.from(parts[1].replace(/-/g,'+').replace(/_/g,'/'),'base64').toString('utf8'));
+        const profile=claims?.['https://api.openai.com/profile'];
+        const email=typeof profile?.email==='string'&&profile.email.trim()?profile.email:typeof claims?.email==='string'?claims.email:'';
+        return /^[^\s@]+@[^\s@]+$/.test(email.trim())?email.trim():null;
+       } catch { return null; }
+      }
+      return null;
+     }
+     if(provider==='anthropic') {
+      const email=settings.claudeProfileEmails.get(String(entry.access_token||''))??settings.claudeProfileEmails.get(String(entry.id||''));
+      return typeof email==='string'&&/^[^\s@]+@[^\s@]+$/.test(email)?email:null;
+     }
+     return null;
+    };
+    const ownSubscription=(/** @type {any} */ entry)=>entry?.auth_type==='oauth'&&typeof entry.source==='string'&&!entry.source.startsWith('env:')&&entry.source!=='claude_code'
+     &&typeof entry.id==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(entry.id);
+    const scheduleRefresh=(/** @type {string} */ provider,/** @type {string} */ entryId,/** @type {string} */ key)=>{
+     if(!Object.hasOwn(settings.refreshedUsage,provider)) return;
+     if(settings.usageRefreshTimers.has(key)) return;
+     const fresh=settings.refreshedUsage[provider];
+     const timer=setTimeout(()=>{
+      settings.usageRefreshTimers.delete(key);
+      const rows=(settings.defaultPool[provider]||[]).filter(ownSubscription);
+      if(rows.length!==1||rows[0].id!==entryId) return;
+      if(fresh===null) delete settings.providerUsage[provider];
+      else settings.providerUsage[provider]=structuredClone(fresh);
+      settings.usageOwners.set(key,{entryId,stamp:JSON.stringify(settings.providerUsage[provider]??null)});
+     },settings.usageRefreshDelayMs);
+     timer.unref?.();
+     settings.usageRefreshTimers.set(key,timer);
+    };
+    const accounts=[];
+    for(const provider of ['openai-codex','anthropic']) {
+     const rows=(settings.defaultPool[provider]||[]).filter(ownSubscription);
+     for(const entry of rows) {
+      let usage=null;
+      if(rows.length===1) {
+       const key=`${named}:${provider}`;
+       const snapshot=settings.providerUsage[provider];
+       if(snapshot===undefined||snapshot===null) {
+        usage=null;
+        scheduleRefresh(provider,entry.id,key);
+       } else {
+        const stamp=JSON.stringify(snapshot);
+        const held=settings.usageOwners.get(key);
+        if(!held||held.stamp!==stamp) { settings.usageOwners.set(key,{entryId:entry.id,stamp}); usage=true; }
+        else if(held.entryId===entry.id) usage=true;
+        else { usage=false; scheduleRefresh(provider,entry.id,key); }
+       }
+      }
+      accounts.push({provider,account:entry.id,email:emailOf(provider,entry),usage});
+     }
+    }
+    return send(response,200,{accounts});
    }
    // #3707 closing slice: an Agent profile's alias quick commands, kept in its config.yaml quick_commands and mirrored
   // into the socket catalogue as "User commands" (gtmworks-plugin/quick_commands.py). Only aliases are listed or written.
