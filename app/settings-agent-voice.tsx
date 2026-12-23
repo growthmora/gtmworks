@@ -67,7 +67,7 @@ export function AgentVoice({company,agent,personName,voice}:{company:string,agen
   :dirty?t('settingsVoiceSaveFirst')
   :missing==='unreachable'?t('settingsVoiceUnreachable')
   :missing==='noSpeech'?t('settingsVoiceNoSpeech')
-  :t('settingsVoiceListenHint');
+  :null;
  // The page's Voice group carries the heading (#615); the speed is in its Advanced part (AgentVoiceSpeed below).
  return <div className="panel-card set-card">
    <div className="set-field"><label className="set-label" htmlFor="set-voice">{t('settingsVoice')}</label>
@@ -84,7 +84,7 @@ export function AgentVoice({company,agent,personName,voice}:{company:string,agen
       <SettingsIcon name={playing?'stopFill':'play'}/><span>{playing?t('settingsVoiceStop'):t('settingsVoiceListen')}</span></button>
     </div>
     {!choices&&<span className="set-hint" id="set-voice-no-list">{voice.provider==='elevenlabs'?t('settingsVoiceNoKey'):t('settingsVoiceNoList')}</span>}
-    <span className={`set-hint${playing?' vc-quote':''}`} id="set-voice-hint" aria-live="polite">{hint}</span>
+    {hint&&<span className={`set-hint${playing?' vc-quote':''}`} id="set-voice-hint" aria-live="polite">{hint}</span>}
     {voice.provider==='edge'&&<span className="set-hint" id="set-voice-microsoft">{t('settingsVoiceMicrosoft')}</span>}
    </div>
   </div>;

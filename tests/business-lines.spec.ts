@@ -73,7 +73,7 @@ test('an Administrator adds a line: the Engine holds the business-lines Skill wi
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
  const overlay=section(page);
  await expect(overlay.getByRole('heading',{name:'Business lines',exact:true})).toBeVisible();
- await expect(overlay.locator('#sov-h-info')).toHaveText('The parts of the company\'s business. Every task sits under one line or under the whole company, and every agent reads the lines.');
+ await expect(overlay.locator('#sov-h-info')).toHaveText('The parts of the Company’s business; every task sits under one.');
  await expect(overlay.locator('#bl-none')).toHaveText('No business lines yet. Every task is work for the whole company.');
  await expect(overlay.locator('.ro-note')).toHaveCount(0);
 

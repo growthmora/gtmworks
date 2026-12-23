@@ -197,11 +197,12 @@ test('a push message always fits one push record: the text is cut first, then th
  * The Plan board's service worker run as the browser runs it, with who the gate says is signed in to the browser (`me`:
  * the person's id, null for nobody, or an Error for a question that failed), the browser's own subscription, and whether
  * the Add-on says it forgot the row a DELETE names (`forgotten`: false once the row is another person's), and how many
- * times the browser refuses to store a notification before it does (`refusals`).
+ * times the browser refuses to store a notification before it does (`refusals`). `held` is its subscription (null for none)
+ * and `subscribe` how it makes one.
  */
-function aWorker(me,{forgotten=true,deleted=Promise.resolve(),refusals=0}={}) {
+function aWorker(me,{forgotten=true,deleted=Promise.resolve(),refusals=0,subscribe,...own}={}) {
  const listeners={}, shown=[], opened=[], asked=[], dropped=[];
- const held={endpoint:'https://push.example.com/send/sent',unsubscribe:async()=>{ dropped.push('browser'); return true; }};
+ const held='held' in own?own.held:{endpoint:'https://push.example.com/send/sent',unsubscribe:async()=>{ dropped.push('browser'); return true; }};
  const answer=(status,body)=>({ok:status<300,status,headers:{get:name=>name.toLowerCase()==='content-type'?'application/json':null},json:async()=>body});
  const fetch=async(url,init={})=>{
   asked.push([init.method??'GET',String(url),init.credentials,init.body?JSON.parse(init.body):undefined,init.signal instanceof AbortSignal]);
@@ -211,7 +212,7 @@ function aWorker(me,{forgotten=true,deleted=Promise.resolve(),refusals=0}={}) {
   return answer(404,{});
  };
  const self={registration:{scope:'https://gtm.example/c/rs-learning/plan/addon/',showNotification:async(title,options)=>{ if(refusals>0) { refusals--; throw new Error('the browser did not store it'); } shown.push({title,options}); },
-  pushManager:{getSubscription:async()=>held}},
+  pushManager:{getSubscription:async()=>held,subscribe}},
   clients:{matchAll:async()=>[],openWindow:async url=>{ opened.push(url); }},addEventListener:(name,fn)=>{ listeners[name]=fn; }};
  new Function('self','fetch',readFileSync('addons/plan-board/public/sw.js','utf8'))(self,fetch);
  /** A push brought, and everything it waits for. */
@@ -237,6 +238,27 @@ test('the service worker shows a pushed notification to the person it is for, si
  await Promise.all(waits);
  assert.ok(closed);
  assert.deepEqual(worker.opened,[`https://gtm.example/c/rs-learning/plan/c/${card.id}`]);
+});
+
+test('a browser given a new subscription by its push service has the Add-on send to the new one (#4372)',async()=>{
+ const key=new Uint8Array([4,1,2]).buffer;
+ const at=(endpoint,options={applicationServerKey:key})=>({endpoint,options,toJSON:()=>({endpoint,keys:{p256dh:'p',auth:'a'}})});
+ const change=async(worker,event)=>{ const waits=[]; worker.listeners.pushsubscriptionchange({...event,waitUntil:promise=>waits.push(promise)}); await Promise.all(waits); };
+ const told=endpoint=>[['PUT','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',{endpoint,keys:{p256dh:'p',auth:'a'},refresh:true,previous:'https://push.example.com/send/old'},true]];
+ // The browser names the new one itself.
+ const named=aWorker(sara);
+ await change(named,{oldSubscription:at('https://push.example.com/send/old'),newSubscription:at('https://push.example.com/send/new')});
+ assert.deepEqual(named.asked,told('https://push.example.com/send/new'));
+ // It ended the old one and made none: the worker asks for one with the same key.
+ const wanted=[];
+ const none=aWorker(sara,{held:null,subscribe:async options=>{ wanted.push(options); return at('https://push.example.com/send/made'); }});
+ await change(none,{oldSubscription:at('https://push.example.com/send/old')});
+ assert.deepEqual(wanted,[{userVisibleOnly:true,applicationServerKey:key}]);
+ assert.deepEqual(none.asked,told('https://push.example.com/send/made'));
+ // With no old one named, whose it was is not known: it is given to nobody.
+ const unknown=aWorker(sara);
+ await change(unknown,{newSubscription:at('https://push.example.com/send/new')});
+ assert.deepEqual(unknown.asked,[]);
 });
 
 test('a notification the browser did not store is asked for once more, and what failed is in the worker\'s console (#2101)',async()=>{

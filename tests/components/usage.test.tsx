@@ -46,7 +46,7 @@ test('the Total, the day and the model each name the Engine\'s estimated cost, t
   expect([...document.querySelectorAll('.use-kpis .kpi__label')].map(node => node.textContent)).toEqual(['Tokens', 'API calls', 'Estimated cost', 'Runs and chats', 'Heaviest agent']);
   expect(values()).toEqual(['6,294', '7', '$3.91', '3', 'Writer']);
   await expect.element(screen.getByText('The Engine also reports an actual cost of $0.60.', { exact: true })).toBeVisible();
-  await expect.element(screen.getByText('The Engine’s estimate, from the model prices it knows.', { exact: true })).toBeVisible();
+  await expect.element(screen.getByText('The Engine’s estimate from its known model prices.', { exact: true })).toBeVisible();
   // Each Per agent row opens that Agent's conversations: each name is its own way there, a shared profile included.
   await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', '/c/rs-learning/chat/a-lead');
   await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', '/c/rs-learning/chat/a-writer');
@@ -86,7 +86,7 @@ test('the Total, the day and the model each name the Engine\'s estimated cost, t
     ['openai/gpt-5.5', '5,000', '60', '$3.14'],
     ['anthropic/claude-opus-4.6', '1,200', '34', '$0.77'],
   ]);
-  await expect.element(screen.getByText('This table’s estimate is above the total: the Engine counts its auxiliary work here too, like reading an image or compressing a conversation.', { exact: true })).toBeVisible();
+  await expect.element(screen.getByText('This table includes auxiliary work the total leaves out.', { exact: true })).toBeVisible();
 });
 
 for (const width of [390, 1440] as const) test(`the cost is drawn at ${width} with nothing scrolling sideways`, async () => {

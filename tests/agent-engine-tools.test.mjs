@@ -89,7 +89,7 @@ test('a profile the Engine does not hold, a refused key and an answer that is no
 
 test('every new word has its words, and Tools\' old "Soon" line is gone from the Agent\'s page', () => {
  assert.ok(!/SoonSec\b/.test(readFileSync(new URL('../app/settings-page.tsx',import.meta.url),'utf8')),'Tools is no longer a placeholder');
- for(const key of ['settingsAgentToolsNote','settingsAgentToolsUnread','settingsAgentToolsNone','settingsAgentToolOn','settingsAgentToolOff']) {
+ for(const key of ['settingsAgentToolsUnread','settingsAgentToolsNone','settingsAgentToolOn','settingsAgentToolOff']) {
   assert.ok(messages[key],`${key} has its words`);
  }
 });

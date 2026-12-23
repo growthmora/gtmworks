@@ -112,7 +112,6 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
   </section>
   <section className="dp-sec" aria-labelledby="en-h-hooks">
    <h4 className="dp-label" id="en-h-hooks"><span>{t('engineHooks')}</span></h4>
-   <p className="set-hint">{t('engineHooksHint')}</p>
    <div className="panel-card">
     {hooks.state==='reading'?<p className="panel-empty" role="status">{t('settingsPartReading')}</p>
      :hooks.state==='failed'?<p className="panel-empty" role="alert">{t('engineLogUnread')}</p>
@@ -129,7 +128,7 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
   </section>
   <section className="dp-sec" aria-labelledby="en-h-dashboard">
    <h4 className="dp-label" id="en-h-dashboard"><span>{t('engineDashboard')}</span></h4>
-   <div className="panel-card"><p className="panel-empty">{t('engineDashboardHint')}</p>
+   <div className="panel-card">
     <Link className="btn btn--secondary btn--sm engine-open" href={`/c/${slug}/hermes`}><SettingsIcon name="forward"/><span>{t('engineOpen')}</span></Link></div>
   </section>
  </div>;

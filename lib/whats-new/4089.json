@@ -1,0 +1,5 @@
+{
+ "issue": 4089,
+ "date": "2026-12-23",
+ "en": { "title": "Settings say more with fewer words", "body": "Every Settings section and every Agent tab now names its controls without an explanation line under each, and every setting, warning, error and limit stays." }
+}

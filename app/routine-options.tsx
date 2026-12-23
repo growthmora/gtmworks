@@ -137,7 +137,7 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
    <div className="rt-field"><label className="rt-field__l" htmlFor={field('grace')}>{t('routineGrace')}</label>
     <input className="set-input" id={field('grace')} type="number" inputMode="numeric" min={0} max={1440} placeholder={t('routineEngineDefault')} value={grace} aria-invalid={wrong==='grace'}
      aria-describedby={field('grace-d')} onChange={event=>setGrace(event.target.value)}/>
-    <span className="set-hint" id={field('grace-d')}>{wrong==='grace'?t('routineGraceWrong'):t('routineGraceHint')}</span></div>
+    <span className="set-err" id={field('grace-d')} hidden={wrong!=='grace'}>{wrong==='grace'?t('routineGraceWrong'):null}</span></div>
    <div className="rt-field"><label className="rt-field__l" htmlFor={field('catch')}>{t('routineCatchUp')}</label>
     <select className="set-input" id={field('catch')} value={catchUp} onChange={event=>setCatchUp(event.target.value)}>
      <option value="">{t('routineEngineDefault')}</option><option value="yes">{t('routineCatchUpYes')}</option><option value="no">{t('routineCatchUpNo')}</option></select></div>
@@ -155,9 +155,8 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
      <span className="rt-skill__text"><bdi>{toolset.label}</bdi></span></label>)}</div>:<span className="set-hint">{t('routineToolsUnread')}</span>)}
    {someTools&&!toolsets.length&&<span className="set-hint">{t('routineToolsNone')}</span>}
   </fieldset>
-  <fieldset className="rt-field rt-group" aria-describedby={field('also-d')}>
+  <fieldset className="rt-field rt-group">
    <legend className="rt-field__l">{t('routineAlsoTo')}</legend>
-   <span className="set-hint" id={field('also-d')}>{t('routineAlsoToHint')}</span>
    {targetChoices.length?targetChoices.map(target=><label key={target.id} className="rt-skill"><input type="checkbox" checked={alsoTo.includes(target.id)} disabled={!target.ready&&!alsoTo.includes(target.id)} onChange={event=>toggle(alsoTo,setAlsoTo,target.id,event.target.checked)}/>
      <span className="rt-skill__text"><bdi>{target.name}</bdi>{!target.ready&&<span className="rt-skill__d">{t('routineTargetNoHome')}</span>}</span></label>)
     :found&&<span className="set-hint">{found.targets?t('routineTargetsNone'):t('routineTargetsUnread')}</span>}
@@ -170,10 +169,9 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
   {(!once||!!routine.look)&&<LookFields t={t} company={company} agent={agent} idPrefix={idPrefix} held={routine.look??null} draft={look} wrong={wrong==='kind'||wrong==='value'?wrong:null} limited={!once&&limited} onChange={next=>{ setLook(next); setWrong(null); }}/>}
   {!look.on&&<div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
    <input className="set-input" id={field('watch')} type="url" dir="ltr" inputMode="url" maxLength={2000} placeholder={t('routineWatchPlaceholder')} value={watchUrl} aria-invalid={wrong==='watch'} aria-describedby={field('watch-d')} onChange={event=>setWatchUrl(event.target.value)}/>
-   <span className="set-hint" id={field('watch-d')}>{wrong==='watch'?t('routineWatchWrong'):t('routineWatchHint')}</span></div>}
-  <fieldset className="rt-field rt-group" aria-describedby={field('after-d')}>
+   <span className="set-err" id={field('watch-d')} hidden={wrong!=='watch'}>{wrong==='watch'?t('routineWatchWrong'):null}</span></div>}
+  <fieldset className="rt-field rt-group">
    <legend className="rt-field__l">{t('routineAfter')}</legend>
-   <span className="set-hint" id={field('after-d')}>{t('routineAfterHint')}</span>
    {otherChoices.length?otherChoices.map(other=><label key={other.id} className="rt-skill"><input type="checkbox" checked={after.includes(other.id)} onChange={event=>toggle(after,setAfter,other.id,event.target.checked)}/>
      <span className="rt-skill__text"><bdi>{other.name}</bdi></span></label>)
     :found&&<span className="set-hint">{t('routineAfterNone')}</span>}

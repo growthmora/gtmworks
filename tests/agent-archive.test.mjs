@@ -63,7 +63,7 @@ test('the two keys are the Engine\'s own, listed with their type, default and so
  assert.deepEqual(settingsSchemaProblems([on,days,interval],{fields:pinned.schema},pinned.defaults),[]);
  const en=appMessages;
  for(const key of [settingLabels['sessions.auto_archive'],settingLabels['sessions.auto_archive_days'],settingLabels['sessions.min_interval_hours'],
-  'logFieldArchive','logArchiveAfter','logArchiveAfterHours','settingsGroupConversations','settingsArchiveIdle','settingsArchiveIdleHint',
+  'logFieldArchive','logArchiveAfter','logArchiveAfterHours','settingsGroupConversations','settingsArchiveIdle',
   'settingsArchiveDays','settingsArchiveDaysUnit','settingsArchiveOff','settingsArchive12Hours']) {
   assert.ok(typeof en[key]==='string'&&en[key],`${key} has English words`);
  }

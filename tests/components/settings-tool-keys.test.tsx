@@ -85,7 +85,7 @@ test('a removal that missed an Agent names it, and a refusal says why', async ()
  await screen.getByRole('button', { name: 'Replace key' }).click();
  await screen.getByLabelText('Paste the key').fill('fal-test-key-0123456789');
  await screen.getByRole('button', { name: 'Save key' }).click();
- await expect.element(screen.getByText('Only an Administrator changes the tools\' keys.')).toBeVisible();
+ await expect.element(screen.getByText('Only an Administrator changes the tools’ keys.')).toBeVisible();
 });
 
 test('a save the Engine did not confirm says so and reads the list again, never that it was refused', async () => {
@@ -99,7 +99,7 @@ test('a save the Engine did not confirm says so and reads the list again, never 
  await screen.getByLabelText('Paste the key').fill('fal-test-key-0123456789');
  const before = reads;
  await screen.getByRole('button', { name: 'Save key' }).click();
- await expect.element(screen.getByText('The Engine didn\'t confirm the change. The list shows what it holds now; try again if it\'s not what you wanted.')).toBeVisible();
+ await expect.element(screen.getByText('The Engine didn’t confirm. Try again if this isn’t what you wanted.')).toBeVisible();
  await expect.poll(() => reads).toBeGreaterThan(before);
 });
 

@@ -49,7 +49,7 @@
   "agentRemoveEngineDown": "The Engine didn’t answer, so nothing was deleted. Try again when it’s back.",
   "agentRemoveEngineRefused": "The Engine refused to delete this agent, so nothing was deleted.",
   "agentToolsTitle": "What every agent can use",
-  "agentToolsHint": "Every agent of the company works in its work sandbox with a terminal, files and code. Anything published or spent through gtmworks still waits for a person’s approval.",
+  "agentToolsHint": "Every Agent works in the Company’s sandbox with a terminal, files and code. Publishing and spending wait for a person.",
   "agentLevel1": "Read and draft",
   "agentLevel2": "Act on approval",
   "agentLevel3": "Scheduled work",

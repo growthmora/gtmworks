@@ -21,6 +21,16 @@ test('a password needs at least 10 characters and a matching confirmation', () =
  assert.equal(passwordProblem('a'.repeat(10)),null);
 });
 
+test('a password the auth service would refuse for its length is refused before a link is spent on it, counted as the service counts', () => {
+ assert.equal(passwordProblem('a'.repeat(72),'a'.repeat(72)),null);
+ assert.equal(passwordProblem('a'.repeat(73),'a'.repeat(73)),'passwordTooLong');
+ assert.equal(passwordProblem('م'.repeat(36),'م'.repeat(36)),null);
+ assert.equal(passwordProblem('م'.repeat(37),'م'.repeat(37)),'passwordTooLong');
+ // The link is claimed, and the Member's other sessions ended, only after the rule.
+ const route=readFileSync('app/password/submit/route.ts','utf8');
+ assert.ok(route.indexOf('passwordProblem(password')<route.indexOf("rpc('claim_password_link'"));
+});
+
 test('the short-password message names the rule', () => {
  assert.equal(en.passwordTooShort,'Use at least 10 characters for your password.');
  for(const key of ['passwordsDoNotMatch','wrongEmailOrPassword','tooManySignInAttempts','forgotPassword','setNewPassword','passwordSaved','forgotPasswordAsk','passwordLinkNeedsNew']) {

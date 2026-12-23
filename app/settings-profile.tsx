@@ -114,16 +114,16 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
    <h4 className="dp-label" id="pf-photo-h">{t('profilePhoto')}</h4>
    <div className="panel-card"><div className="panel-row pf-photo__row">
     <PersonFace person={profile.person} name={kept.name} photo={photo} className="me__av pf-av"/>
-    <span className="panel-row__text"><span className="panel-row__d" id="pf-photo-hint">{t('profilePhotoHint')}</span></span>
+    <span className="panel-row__text"><span className="sr-only" id="pf-photo-hint">{t('profilePhotoHint')}</span></span>
     <span className="pf-photo__acts">
      <input ref={file} type="file" id="pf-photo-file" className="sr-only" accept={photoTypes.join(',')} aria-describedby="pf-photo-hint" tabIndex={-1} aria-hidden="true" onChange={event=>void chosen(event.target.files?.[0])}/>
-     <button type="button" className="btn btn--secondary btn--sm" disabled={photoPending} aria-describedby="pf-photo-hint" onClick={()=>file.current?.click()}>{t(photo?'profilePhotoChange':'profilePhotoUpload')}</button>
+     <button type="button" className="btn btn--secondary btn--sm" disabled={photoPending} onClick={()=>file.current?.click()}>{t(photo?'profilePhotoChange':'profilePhotoUpload')}</button>
      {photo&&<button type="button" className="btn btn--secondary btn--sm" disabled={photoPending} onClick={removePhoto}>{t('profilePhotoRemove')}</button>}
     </span>
    </div>
    {crop&&<div className="pf-crop" role="group" aria-labelledby="pf-crop-h">
     <h5 className="dp-label" id="pf-crop-h">{t('profileCropTitle')}</h5>
-    <p className="set-hint" id="pf-crop-hint">{t('profileCropHint')}</p>
+    <span className="sr-only" id="pf-crop-hint">{t('profileCropHint')}</span>
     <canvas ref={shown} className="pf-crop__area" width={shownSide} height={shownSide} tabIndex={0} role="img" aria-label={t('profileCropArea')} aria-describedby="pf-crop-hint"
      onKeyDown={(event:KeyboardEvent)=>{ const step=keys[event.key]; if(!step) return; event.preventDefault(); move(-step[0],-step[1]); }}
      onPointerDown={(event:PointerEvent<HTMLCanvasElement>)=>{ event.currentTarget.setPointerCapture(event.pointerId); drag.current={x:event.clientX,y:event.clientY,at:{x:crop.x,y:crop.y}}; }}
@@ -143,11 +143,11 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
    <h4 className="sr-only" id="pf-about-h">{t('settingsProfile')}</h4>
    <div className="panel-card pf-fields">
     <div className="set-field"><label className="set-label" htmlFor="pf-name">{t('profileName')}</label>
-     <input className="set-input" id="pf-name" name="name" type="text" dir="auto" maxLength={80} required autoComplete="name" aria-describedby="pf-name-hint" readOnly={pending} value={name} onChange={event=>{ setName(event.target.value); setError(''); }}/>
-     <span className="set-hint" id="pf-name-hint">{t('profileNameHint')}</span></div>
+     <input className="set-input" id="pf-name" name="name" type="text" dir="auto" maxLength={80} required autoComplete="name" readOnly={pending} value={name} onChange={event=>{ setName(event.target.value); setError(''); }}/>
+     </div>
     <div className="set-field"><label className="set-label" htmlFor="pf-username">{t('profileUsername')}</label>
-     <input className="set-input" id="pf-username" name="username" type="text" dir="ltr" maxLength={30} autoComplete="username" spellCheck={false} aria-describedby="pf-username-hint" readOnly={pending} value={username} onChange={event=>{ setUsername(event.target.value); setError(''); }}/>
-     <span className="set-hint" id="pf-username-hint">{t('profileUsernameHint')}</span></div>
+     <input className="set-input" id="pf-username" name="username" type="text" dir="ltr" maxLength={30} autoComplete="username" spellCheck={false} readOnly={pending} value={username} onChange={event=>{ setUsername(event.target.value); setError(''); }}/>
+     </div>
     <label className="set-field"><span className="set-label">{t('profileBio')}</span>
      <textarea className="set-input set-textarea" id="pf-bio" name="bio" dir="auto" rows={3} maxLength={500} readOnly={pending} value={bio} onChange={event=>{ setBio(event.target.value); setError(''); }}/></label>
     {error&&<p className="set-err" role="alert">{t(`profileError.${error}`)}</p>}

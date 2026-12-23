@@ -39,7 +39,6 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked:dr
  const status=!conversations?(reading?t('agentConversationsLoading'):t('agentConversationsUnread')):'';
  return <section className="dp-sec agent-convos" aria-labelledby="dp-convos-h" aria-busy={reading||undefined}>
   <h3 className="dp-label" id="dp-convos-h"><span>{t('agentConversations')}{conversations&&conversations.length>0&&<> <span className="muted num">{conversations.length}</span></>}</span></h3>
-  <p className="set-hint">{t('agentConversationsSub')}</p>
   <div className={status&&!reading?'panel-card':'sr-only'} role="status">{status&&(reading?<span>{status}</span>:<p className="panel-empty">{status}</p>)}</div>
   {reading&&<div className="panel-card sk-hold" aria-hidden="true"><div className="sk sk-line"/></div>}
   {conversations&&(!conversations.length

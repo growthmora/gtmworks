@@ -31,8 +31,8 @@ export default function MemberNote({company,note}:{company:string,note:string}) 
    <div className="set-field">
     <label className="sr-only" htmlFor="ac-note">{t('memberNote')}</label>
     <input type="hidden" name="company" value={company}/>
-    <textarea className="set-input set-textarea" id="ac-note" name="note" rows={6} dir="auto" placeholder={t('memberNotePlaceholder')} aria-describedby="ac-note-hint ac-note-count ac-note-status" aria-invalid={!!failed||undefined} readOnly={!hydrated} value={value} onChange={event=>{ setValue(event.target.value); setEdited(true); }}/>
-    <div className="set-hint-row"><span className="set-hint od-fill" id="ac-note-hint">{t('memberNoteHint',count(noteLimit))}</span><SetCount id="ac-note-count" count={value.trim().length} limit={noteLimit}/></div>
+    <textarea className="set-input set-textarea" id="ac-note" name="note" rows={6} dir="auto" placeholder={t('memberNotePlaceholder')} aria-describedby="ac-note-count ac-note-status" aria-invalid={!!failed||undefined} readOnly={!hydrated} value={value} onChange={event=>{ setValue(event.target.value); setEdited(true); }}/>
+    <div className="set-hint-row"><SetCount id="ac-note-count" count={value.trim().length} limit={noteLimit}/></div>
    </div>
    <p id="ac-note-status" className={failed?'set-err':'set-hint'} role={failed?'alert':'status'}>{shown?t(shown,count(noteLimit)):null}</p>
    <button type="submit" className="btn btn--primary btn--sm" disabled={!hydrated||pending||!!local||same}>{t('memberNoteSave')}</button>

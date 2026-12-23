@@ -52,15 +52,15 @@ test('the Owner picks a level, saves it with the bar, and the Engine and the log
  await agentPage('omar@example.com',page);
  const overlay=page.getByRole('main');
  const bar=overlay.locator('#dp-savebar');
- // No level saved reads as the reference's Medium, with its line; all eight of the Engine's levels are offered, and the
- // other four carry no line.
+ // No level saved reads as the reference's Medium; all eight of the Engine's levels are offered, with no line under the
+ // control.
  await expect(overlay.locator('[role=radio][id^="set-effort-"]')).toHaveCount(8);
  await expect(overlay.locator('#set-effort-medium')).toHaveAttribute('aria-checked','true');
- await expect(overlay.locator('#set-effort-hint')).toHaveText('A good balance for most daily work.');
+ await expect(overlay.locator('#set-effort-hint')).toHaveCount(0);
  await expect(bar).toBeHidden();
  await overlay.locator('#set-effort-max').click();
  await expect(overlay.locator('#set-effort-max')).toHaveAttribute('aria-checked','true');
- await expect(overlay.locator('#set-effort-hint')).toHaveText('The slowest, most expensive level. For big calls like a full quarter plan.');
+ await expect(overlay.locator('#set-effort-hint')).toHaveCount(0);
  await expect(bar).toBeVisible();
  await overlay.getByRole('button',{name:'Save',exact:true}).click();
  await expect(bar).toBeHidden();
@@ -74,7 +74,7 @@ test('the Owner picks a level, saves it with the bar, and the Engine and the log
  // Reloaded, the page shows what the Engine holds.
  await page.reload();
  await expect(overlay.locator('#set-effort-max')).toHaveAttribute('aria-checked','true');
- await expect(overlay.locator('#set-effort-hint')).toHaveText('The slowest, most expensive level. For big calls like a full quarter plan.');
+ await expect(overlay.locator('#set-effort-hint')).toHaveCount(0);
 });
 
 test('"Subscription and models" reads each Agent\'s level beside its model, and the Owner picks and saves the Company default, offered once to the agents still on the old level',async({page})=>{

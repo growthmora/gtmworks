@@ -67,7 +67,6 @@ test('the Owner reads the main Agent\'s notes, the tab says what its memory hold
  const panel=memoryTab(details);
  await expect(panel.getByRole('heading',{name:/^What Lead remembers/})).toContainText('3');
  await expect(panel.locator('.mem-note__t')).toHaveText(notes);
- await expect(panel).toContainText('This is the main agent. Its memory also holds what the company’s agents remembered before each agent got its own profile.');
  await expect(panel).not.toContainText('weekly-recap');
  await expect(panel.getByRole('button',{name:'Reset memory',exact:true})).toBeVisible();
 
@@ -215,7 +214,7 @@ test('the Owner searches the notes, clears the search, and opens Company knowled
  await details.getByRole('tab',{name:'Memory',exact:true}).click();
  const panel=memoryTab(details);
  await expect(panel.locator('.mem-note__t')).toHaveCount(3);
- await expect(panel).toContainText('Ads is one agent for the whole company with one memory, so what anyone teaches it, it remembers for everyone.');
+ await expect(panel).toContainText('One Agent serves the whole Company, so its memory is shared.');
  await expect(panel).toContainText('You can edit or delete anything.');
  await expect(panel.getByRole('link',{name:'Open company knowledge',exact:true})).toHaveAttribute('href','/c/rs-learning/settings?section=knowledge');
  const search=panel.getByRole('searchbox',{name:'Search memory',exact:true});
@@ -243,7 +242,7 @@ test('a Viewer reads an Agent\'s memory without the edit line and without the wa
  const panel=memoryTab(details);
  await expect(panel.locator('.mem-note__t')).toHaveText(['Prefers short subject lines.']);
  await expect(panel.getByRole('searchbox',{name:'Search memory',exact:true})).toBeVisible();
- await expect(panel).toContainText('Lead is one agent for the whole company with one memory, so what anyone teaches it, it remembers for everyone.');
+ await expect(panel).toContainText('One Agent serves the whole Company, so its memory is shared.');
  await expect(panel).not.toContainText('You can edit or delete anything.');
  await expect(panel.getByRole('link',{name:'Open company knowledge',exact:true})).toHaveCount(0);
 });
