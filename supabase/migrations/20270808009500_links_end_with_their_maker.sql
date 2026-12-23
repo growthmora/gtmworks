@@ -7,6 +7,8 @@ create function public.end_links_with_maker() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare ended public.company_links;
 begin
+ -- Asked here and not on the trigger, which would tie it to the column and bar a later change of its type.
+ if new.role is not distinct from old.role and new.removed_at is not distinct from old.removed_at then return null; end if;
  for ended in update public.company_links l set cancelled_at = now()
   where l.company_id = new.company_id and l.made_by = new.person_id and l.used_at is null and l.cancelled_at is null and l.ends_at > now()
    and ((l.kind = 'invite' and (new.removed_at is not null or new.role <> 'owner'))
@@ -21,8 +23,7 @@ begin
  return null;
 end $$;
 revoke all on function public.end_links_with_maker() from public, anon, authenticated, service_role;
-create trigger member_ends_links after update of role, removed_at on public.members for each row
- when (new.role is distinct from old.role or new.removed_at is distinct from old.removed_at)
+create trigger member_ends_links after update on public.members for each row
  execute function public.end_links_with_maker();
 
 -- The links whose maker's standing ended before this.

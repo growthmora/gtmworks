@@ -5207,6 +5207,8 @@ CREATE FUNCTION public.end_links_with_maker() RETURNS trigger
     AS $$
 declare ended public.company_links;
 begin
+ -- Asked here and not on the trigger, which would tie it to the column and bar a later change of its type.
+ if new.role is not distinct from old.role and new.removed_at is not distinct from old.removed_at then return null; end if;
  for ended in update public.company_links l set cancelled_at = now()
   where l.company_id = new.company_id and l.made_by = new.person_id and l.used_at is null and l.cancelled_at is null and l.ends_at > now()
    and ((l.kind = 'invite' and (new.removed_at is not null or new.role <> 'owner'))
@@ -18815,7 +18817,7 @@ CREATE TRIGGER member_ends_guest AFTER INSERT OR UPDATE OF removed_at ON public.
 -- Name: members member_ends_links; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
-CREATE TRIGGER member_ends_links AFTER UPDATE OF role, removed_at ON public.members FOR EACH ROW WHEN (((new.role IS DISTINCT FROM old.role) OR (new.removed_at IS DISTINCT FROM old.removed_at))) EXECUTE FUNCTION public.end_links_with_maker();
+CREATE TRIGGER member_ends_links AFTER UPDATE ON public.members FOR EACH ROW EXECUTE FUNCTION public.end_links_with_maker();
 
 --
 -- Name: members member_guard; Type: TRIGGER; Schema: public; Owner: postgres
