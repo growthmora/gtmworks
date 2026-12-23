@@ -78,6 +78,9 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.appTokens.add(`${profile}:airtable`);
  fake.settings.appErrors.airtable='HTTP 401 Unauthorized: invalid_token';
  await signIn(page,'omar@example.com','/c/rs-learning/home');
+ // The Engine's catalogue changes only with its image, so the web process keeps it (#4354): one an earlier file's Engine
+ // gave is dropped by a save, as everything kept is.
+ await dropKept(page,company,lead);
  // The apps' requests of this page, each with when it was asked and answered, so a chip that stays "Checking…" says which
  // test the Engine never answered (#2498).
  const asked=Date.now(), told:string[]=[];

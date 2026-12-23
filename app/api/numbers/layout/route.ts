@@ -16,10 +16,13 @@ export async function POST(request:NextRequest) {
   if(!user) return reply({error:'numbersNotAllowed'},401);
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'numbersNotAllowed'},403);
   const raw=await request.text(); if(raw.length>1000) return reply({error:'numbersInvalid'},400);
-  let body:{company?:unknown,change?:unknown}|null=null; try { body=JSON.parse(raw); } catch { body=null; }
+  let body:{company?:unknown,person?:unknown,change?:unknown}|null=null; try { body=JSON.parse(raw); } catch { body=null; }
   const company=body?.company, change=changeOf(body?.change);
   if(!isUuid(company)||!change) return reply({error:'numbersInvalid'},400);
   if(!await routeAllowed(db,'app/api/numbers/layout/route.ts','POST',company,user.id)) return reply({error:'numbersNotAllowed'},403);
+  // The person the page was drawn for: after another tab signed in as someone else, its change is not made as theirs (as
+  // app/api/sidebar/view).
+  if(body?.person!==user.id) return reply({error:'readerChanged'},409);
   const kept=await changeNumbersLayout(db,{company,change});
   return kept?reply({state:'kept',...kept}):reply({error:'numbersNotSaved'},503);
  } catch { return reply({error:'numbersNotSaved'},503); }

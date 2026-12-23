@@ -1,0 +1,5 @@
+{
+ "issue": 4357,
+ "date": "2026-12-23",
+ "en": { "title": "Numbers reads large ad accounts", "body": "With thousands of campaigns, Try again now goes on from where the last read stopped, and the figures at the top no longer wait for the campaigns." }
+}

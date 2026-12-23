@@ -61,6 +61,9 @@ test('an Administrator and a Manager are given the spend of both periods; only a
  assert.deepEqual(await get('accounts','owner'),[200,accounts]);
  assert.deepEqual(await post('owner',{company:one,accounts:['1']}),[200,{state:'saved'}]);
  assert.deepEqual(asked(one).at(-1),{path:'/gtmworks/ad-accounts/pick',body:{company:profiles[one][0],profiles:profiles[one],accounts:['1']}});
+ // What the page showed as picked goes with it, so another Administrator's change of another account stays.
+ assert.deepEqual(await post('owner',{company:one,accounts:['1'],was:['1','2']}),[200,{state:'saved'}]); assert.deepEqual(asked(one).at(-1).body.was,['1','2']);
+ assert.equal((await post('owner',{company:one,accounts:['1'],was:['x']}))[0],400);
 });
 
 test('each Company is asked of its own Engine through its own profiles alone',async()=>{

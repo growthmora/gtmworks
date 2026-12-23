@@ -123,6 +123,8 @@ company(A, {A: app}).spend(7, False)
 out['later'] = len(app.calls)
 
 # Two currencies are two amounts.
+# #4355: two Administrators with the list open at once, both shown 1 and 60: one adds 2, the other takes 60 off and adds 3.
+out['pair'] = [company(A, {A: app}).pick(['1', '60', '2'], ['1', '60'])['state'], company(A, {A: app}).pick(['1', '3'], ['1', '60'])['state'], sorted(company(A, {A: app}).accounts()['picked'], key=int)]
 company(A, {A: app}).pick(['1', '90'])
 out['currencies'] = company(A, {A: app}).spend(7, False)['current']['spend']
 
@@ -387,3 +389,5 @@ test('a request\'s time runs from its arrival, and a save whose time is over cha
  assert.equal(out.from_arrival,true);
  assert.deepEqual(out.late_save,[{state:'unread'},{state:'unread'},['1']]);
 });
+
+test('two Administrators who pick ad accounts at once keep each other\'s',()=>assert.deepEqual(said().pair,['saved','saved',['1','2','3']]));
