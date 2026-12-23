@@ -32,6 +32,9 @@ const scout='a3707000-0000-4000-8000-000000000002', scoutProfile=`ag-${scout.rep
 const givenScout=['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004'];
 const scoutTabs=['/memory','/routines','/tools','/learning','/settings'];
 const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
+// Each test is independent, as the role check's are: it needs only what beforeAll seeds on its lane's own stack. So the
+// tests spread over the lanes and, by the line each loop is declared at, over the shards (#4182).
+test.describe.configure({mode:'parallel'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  library=createServer((request,response)=>{
