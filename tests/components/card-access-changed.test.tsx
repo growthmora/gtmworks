@@ -162,3 +162,16 @@ test('a Card stopped on a failure says nothing of commenting at the top when the
  await expect.poll(() => said(screen.container, '.cw-comp')).toEqual([c('cwRoleChanged')]);
  expect(said(screen.container, '.cw-call')).toEqual([]);
 });
+
+test('a question asked after the Role was lowered is read with no word of an answer box that never stood there', async () => {
+ const c = say();
+ answering(cardOf({ id: 't_later' }));
+ const screen = await render(windowFor(true, 't_later'));
+ await expect.poll(() => screen.container.querySelector('#ta-note')).not.toBeNull();
+ await screen.rerender(windowFor(false, 't_later'));
+ await expect.poll(() => said(screen.container, '.cw-comp')).toEqual([c('cwRoleChanged')]);
+ answering(cardOf({ id: 't_later', column: 'waiting', symbol: { kind: 'question' }, question: 'Which angle?' }));
+ window.dispatchEvent(new Event('focus'));
+ await expect.poll(() => screen.container.querySelector('.cw-call')?.textContent).toContain('Which angle?');
+ expect(said(screen.container, '.cw-call')).toEqual([]);
+});
