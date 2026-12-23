@@ -1,0 +1,5 @@
+{
+ "issue": 4468,
+ "date": "2026-12-23",
+ "en": { "title": "A task you have open tells you when your role changed", "body": "If your role is lowered to Viewer while you have a task open, the task now says so where the comment box was, instead of the box going without a word." }
+}

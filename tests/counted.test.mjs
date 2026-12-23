@@ -14,8 +14,8 @@ test('a counted string takes its One, Two, Few or Many form by the count, and re
 });
 
 test('a counted string carries values of its own after the count is picked', () => {
- assert.equal(say('firstRunInvites', 1, 1, 'Mona'), 'One invite link made · start with Mona and ask it for your first agent');
- assert.equal(say('firstRunInvites', 3, 3, 'Mona'), 'Made 3 invite links · start with Mona and ask it for your first agent');
+ assert.equal(say('firstRunInvites', 1, 1, 'Mona'), 'One invite link made. Ask Mona for your first Agent.');
+ assert.equal(say('firstRunInvites', 3, 3, 'Mona'), '3 invite links made. Ask Mona for your first Agent.');
 });
 
 test('every counted string has all four forms', async () => {

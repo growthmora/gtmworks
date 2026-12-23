@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(44);
 -- #4438: an alert for a Company's Administrators. The worker raises one per fault and ends it with the fault; only an
 -- Administrator of that Company reads it, and reading one never ends it. Company 1: …01 is its Administrator, …02 a Manager,
 -- …05 a Contributor and …04 a Viewer there; a second Administrator and Company 2's own are made here.
@@ -77,5 +77,39 @@ select pg_temp.worker();
 select results_eq($$select company_id,ai_on,(select jsonb_agg(one order by one->>'subject') from jsonb_array_elements(alerts) one) from public.company_alerts_work()$$,
  $$values ('10000000-0000-0000-0000-000000000001'::uuid,true,'[{"kind":"ai_account","names":["Claude"],"reason":"quota","subject":"anthropic"},{"kind":"ai_account","names":["ChatGPT"],"reason":"quota","subject":"openai-codex"}]'::jsonb)$$,
  'the worker is given each Company with an Engine and its open alerts');
+-- When each account's alert last ended (#4440): what failed before then was told by it.
+select results_eq($$select (select array_agg(key) from jsonb_object_keys(accounts_told) key) from public.company_alerts_work()$$,$$values ('{openai-codex}'::text[])$$,'and which accounts'' alerts have ended');
+
+-- #4440: an App, a Routine and an outside request. A request may never be sent again, so an Administrator ends its alert by
+-- hand; no other alert is ended so, and nobody else ends one.
+create temp table work(kind text,id uuid); grant all on work to public;
+insert into work select 'app',* from public.keep_company_alerts('10000000-0000-0000-0000-000000000001','app','[{"subject":"notion","reason":"disconnected","names":["Notion"]}]','{}');
+insert into work select 'routine',* from public.keep_company_alerts('10000000-0000-0000-0000-000000000001','routine','[{"subject":"agent/job","reason":"failed","names":["Weekly report","Lead"]}]','{}');
+insert into work select 'request',* from public.keep_company_alerts('10000000-0000-0000-0000-000000000001','request','[{"subject":"agent/leads/one","reason":"failed","names":["leads","Lead"]},{"subject":"agent/leads/two","reason":"failed","names":["leads","Lead"]}]','{}');
+select is((select count(*)::int from work),4,'each raises its own');
+select throws_ok($$select public.keep_company_alerts('10000000-0000-0000-0000-000000000001','other','[{"subject":"a","reason":"failed","names":["a"]}]','{}')$$,'23514',null,'and a kind nobody knows none');
+select throws_ok($$select public.handle_administrator_alert('10000000-0000-0000-0000-000000000001',(select id from work where kind='app'))$$,'42501',null,'the worker marks nothing handled');
+select pg_temp.person('20000000-0000-0000-0000-000000000002');
+select throws_ok($$select public.handle_administrator_alert('10000000-0000-0000-0000-000000000001',(select id from work where kind='request' limit 1))$$,'42501','alertsNotAllowed','nor does a Manager');
+select pg_temp.person('20000000-0000-0000-0000-000000000005');
+select throws_ok($$select public.handle_administrator_alert('10000000-0000-0000-0000-000000000001',(select id from work where kind='request' limit 1))$$,'42501','alertsNotAllowed','nor a Contributor');
+select pg_temp.person('20000000-0000-0000-0000-000000000004');
+select throws_ok($$select public.handle_administrator_alert('10000000-0000-0000-0000-000000000001',(select id from work where kind='request' limit 1))$$,'42501','alertsNotAllowed','nor a Viewer');
+select pg_temp.person('4438aaaa-0000-4000-8000-000000000005');
+select public.handle_administrator_alert('10000000-0000-0000-0000-000000000002',id) from work;
+select pg_temp.person('20000000-0000-0000-0000-000000000001');
+select is((select count(*)::int from public.administrator_alerts('10000000-0000-0000-0000-000000000001') where kind in ('app','routine','request')),4,'nor another Company''s Administrator, naming it under their own');
+select public.handle_administrator_alert('10000000-0000-0000-0000-000000000001',id) from work where kind in ('app','routine');
+select is((select count(*)::int from public.administrator_alerts('10000000-0000-0000-0000-000000000001') where kind in ('app','routine')),2,'an App''s and a Routine''s end only when they are put right');
+create temp table handled as select id,subject from public.administrator_alerts('10000000-0000-0000-0000-000000000001') where subject='agent/leads/one'; grant all on handled to public;
+select public.handle_administrator_alert('10000000-0000-0000-0000-000000000001',id) from handled;
+select pg_temp.person('4438aaaa-0000-4000-8000-000000000006');
+select results_eq($$select subject from public.administrator_alerts('10000000-0000-0000-0000-000000000001') where kind='request'$$,$$values ('agent/leads/two')$$,'a request marked handled is gone for every Administrator, the other stays');
+select pg_temp.owner();
+select results_eq($$select handled_by,handled_at is not null from public.company_alerts where id=(select id from handled)$$,$$values ('20000000-0000-0000-0000-000000000001'::uuid,true)$$,'with who handled it');
+select pg_temp.worker();
+select is((select count(*)::int from public.keep_company_alerts('10000000-0000-0000-0000-000000000001','request','[{"subject":"agent/leads/one","reason":"failed","names":["leads","Lead"]}]','{}')),0,'the Engine still telling of it raises it no more');
+select is((select count(*)::int from public.keep_company_alerts('10000000-0000-0000-0000-000000000001','request','[]','{agent/leads/two}')),0,'one that succeeded ends by itself');
+select is((select count(*)::int from public.keep_company_alerts('10000000-0000-0000-0000-000000000001','request','[{"subject":"agent/leads/two","reason":"failed","names":["leads","Lead"]}]','{}')),1,'and is a new alert if it fails again');
 select pg_temp.owner();
 select * from finish(); rollback;

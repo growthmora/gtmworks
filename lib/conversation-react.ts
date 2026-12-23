@@ -42,7 +42,7 @@ async function reactOnce(db:Database,{company,conversation,row,reaction,person}:
  // The row is a reply the person reads: the Engine keeps a reaction on any row of the session, its person's own message
  // and a tool step too.
  const session=found.hermes_session_id;
- const reply=await target.engine.sessions.find(session,(each:SessionMessage)=>isReplyRow(each,row,target.engine.profile));
+ const reply=await target.engine.sessions.find(session,(each:SessionMessage)=>isReplyRow(each,row,target.engine.profile),{row});
  if(reply.state==='missing'||reply.state==='refused') return {error:'conversationNotFound',status:404};
  if(reply.state!=='found') return {error:'conversationEngineNotReached',status:502};
  // A choice is the reaction the person wants on the row, not a press: the Engine's own takes the same emoji off again

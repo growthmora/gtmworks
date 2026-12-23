@@ -3393,6 +3393,44 @@ probe 'after the broken update was put back'
 # automatic update for an hour from when it failed (ADR 0058); here that hour has passed.
 [[ $(cat .gtmworks-auto-failed) =~ ^[0-9]+$ ]] || fail 'a failed Update now holds the automatic update for an hour'
 echo "$(( $(date +%s) - 3600 ))" > .gtmworks-auto-failed
+# Someone uses gtmworks while an automatic update takes its backup (#4451): nothing is switched, and the backup is kept
+# ($kept_backup). The last use is then two hours ago again, for the next run of the updater.
+hold_after_backup() {
+  : > .gtmworks-updater.log
+  # The line comes before the backup starts; an update that never gets there ends this wait after a minute.
+  ( for _ in $(seq 1 300); do ! grep -q '^Backing up before the update' .gtmworks-updater.log || break; sleep 0.2; done
+    grep -q '^Backing up before the update' .gtmworks-updater.log || exit 1
+    db -c "update public.install_updates set used_at=now()" > /dev/null ) & someone=$!
+  GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { kill "$someone" 2> /dev/null; cat .gtmworks-updater.log; fail 'the updater while someone comes back'; }
+  kept_backup=$(sed -n 's/^The automatic update waits: someone used gtmworks .* The backup it took is kept: //p' .gtmworks-updater.log)
+  [[ $kept_backup == "$dir"/backups/*.tgz && -f $kept_backup ]] || { kill "$someone" 2> /dev/null; cat .gtmworks-updater.log; fail 'the update that waits keeps its backup'; }
+  wait "$someone" || fail 'record the use during the backup'
+  [[ $(cat .install-release) == "$next" ]] || fail 'someone who comes back during the backup holds the update'
+  db -c "update public.install_updates set used_at=now() - interval '2 hours'" > /dev/null || fail 'the last use two hours ago, again'
+}
+# The same broken release, automatically, with a backup an earlier run kept (#4451): what was written since that backup
+# is saved before it is put back, the database and the files.
+gtmworks auto-update on || fail 'automatic updates on for the broken release'
+db -c "update public.install_updates set used_at=now() - interval '2 hours', auto_checked_at=null" > /dev/null || fail 'the last use two hours ago, before the kept backup'
+echo "$(( $(date +%s) - 7200 ))" > .gtmworks-busy-at
+hold_after_backup
+db -c "create table gtmworks_install.written_since as select 'a row written after the backup' as note" > /dev/null || fail 'write a row after the backup'
+docker exec gtmworks-sandbox-first sh -ec 'printf "a file written after the backup" > /work/written-since.md' || fail 'write a file after the backup'
+if GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater; then cat .gtmworks-updater.log; fail 'the automatic update to the broken release must fail'; fi
+cat .gtmworks-updater.log
+grep -Fx "Backup: $kept_backup" .gtmworks-updater.log > /dev/null || fail 'the update to the broken release uses the kept backup'
+grep -F 'broken_release_probe' .gtmworks-updater.log > /dev/null || fail 'the broken release applied its migration again'
+[[ $(cat .install-release) == "$next" && $(cat .gtmworks-version) == v0.0.1 && $(state) == 'failed v0.0.1' ]] || fail 'the updater put v0.0.1 back from the kept backup'
+[[ $(db -c "select to_regclass('gtmworks_install.written_since') is null and to_regclass('gtmworks_install.broken_release_probe') is null") == t ]] || fail 'the data of the kept backup is back'
+if docker exec gtmworks-sandbox-first test -e /work/written-since.md; then fail 'the work folder of the kept backup is back'; fi
+written_since=$(sed -n 's/^The new version did not come up healthy: gtmworks v0\.0\.1 is back, with the data of the backup taken at .* it is saved in \([^ ]*\), the database .*/\1/p' .gtmworks-updater.log)
+[[ $written_since == "$dir"/backups/written-since-backup-* && $(stat -c %a "$written_since") == 700 ]] || fail 'the log says where what was written since the backup is'
+compose exec -T db pg_restore --data-only -f - < "$written_since/database.dump" | grep -Fx 'a row written after the backup' || fail 'the saved database holds the row'
+[[ $(tar -xzOf "$written_since/files.tgz" work/first/written-since.md) == 'a file written after the backup' ]] || fail 'the saved files hold the file'
+[[ $(stat -c %a "$written_since/database.dump" "$written_since/files.tgz" | sort -u) == 600 ]] || fail 'what was saved is the install user'"'"'s alone'
+probe 'after the kept backup was put back'
+rm -rf "$written_since"
+echo "$(( $(date +%s) - 3600 ))" > .gtmworks-auto-failed
 docker build -q -t localhost:5000/gtmworks:0.0.3-ci - > /dev/null <<'DOCKERFILE' || fail 'build the next good release image'
 FROM localhost:5000/gtmworks:0.0.1-ci
 RUN echo 'create table gtmworks_install.auto_update_probe(id integer);' > /app/install/supabase/migrations/99999999999999_auto_update_probe.sql
@@ -3452,9 +3490,14 @@ grep -F 'Signals that disagree: Engine gtmworks-engine-first is idle on its live
 gtmworks status | grep -F 'Why it waits: the Engines have been idle for' || fail 'gtmworks status says why the update waits'
 sleep 6
 stale_count_holds || fail 'the saved count still says an Agent works'
+hold_after_backup
 # The quiet hour (shortened) has passed: the update runs on that run, the next one eligible, with nobody stepping in and
-# the saved count still at 1.
+# the saved count still at 1. It uses the backup the earlier run took, and takes no other.
 GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { cat .gtmworks-updater.log; fail 'the automatic update'; }
+grep -Fx "Backup: $kept_backup" .gtmworks-updater.log > /dev/null || { cat .gtmworks-updater.log; fail 'the next quiet run uses the kept backup'; }
+if grep '^Backing up before the update' .gtmworks-updater.log; then fail 'the next quiet run takes no second backup'; fi
+grep -E "^To go back to v0\.0\.1, with the data of the backup taken at [0-9-]+ [0-9:]+ [^ ]+: gtmworks restore '$kept_backup' --version v0\.0\.1$" .gtmworks-updater.log || fail 'the line that says how to go back names the moment the backup was taken'
+[[ ! -e backups/database-before-update.dump ]] || fail 'the copy of the database goes once the update is healthy'
 stop_stale_count
 [[ ! -e .gtmworks-auto-due ]] || fail 'the update is no longer due once it runs'
 [[ $(cat .install-release) == "$later" && $(cat .gtmworks-version) == v0.0.3 ]] || fail 'automatic updates install the newest release without a click'

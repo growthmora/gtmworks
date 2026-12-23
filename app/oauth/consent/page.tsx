@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { Auth } from '@/components/paperclip/Auth';
+import { named } from '@/lib/bidi';
 import { i18n } from '@/lib/i18n.mjs';
 import { signedInUser, supabase } from '@/lib/supabase';
 import { outsideAssistantRoles } from '@/lib/outside-assistant.mjs';
@@ -30,15 +31,21 @@ export default async function Consent({ searchParams }: { searchParams: Promise<
  const name = person?.name || user.email || '';
  const redirectHost = hostOf(data.redirect_uri);
  const clientSite = hostOf(data.client.uri);
- return <Auth wordmark={wordmark} title={t('consentTitle', data.client.name)} description={t('consentBody', data.client.name, name)}>
+ // Each Role is said once, over every Company the person holds it in; a Company keeps a line of its own, whatever its name holds.
+ const byRole = new Map<string, string[]>();
+ for (const { role, company } of roles ?? []) byRole.set(role, [...byRole.get(role) ?? [], company]);
+ return <Auth wordmark={wordmark} title={t('consentTitle', data.client.name)} description={named(t, 'consentBody', data.client.name, name)}>
   <div className="mt-6 space-y-4">
-   {redirectHost && <p className="text-sm text-muted-foreground">{t('consentSendsBackTo', redirectHost)}</p>}
-   {clientSite && <p className="text-sm text-muted-foreground">{t('consentClientSite', clientSite)}</p>}
    {roles === null
     ? <p role="alert">{t('consentRolesUnread')}</p>
     : roles.length === 0
      ? <p>{t('consentNoRoles')}</p>
-     : <ul className="space-y-1 text-sm">{roles.map(role => <li key={`${role.company}:${role.role}`}>{t(role.role)} · <bdi>{role.company}</bdi></li>)}</ul>}
+     : <ul className="space-y-3 text-sm">{[...byRole].map(([role, companies]) => <li key={role}>{t(role)}
+       <ul className="mt-1 space-y-1 text-muted-foreground">{companies.map((company, index) => <li key={index}><bdi>{company}</bdi></li>)}</ul></li>)}</ul>}
+   {(redirectHost || clientSite) && <div className="space-y-1 text-sm text-muted-foreground">
+    {redirectHost && <p>{t('consentSendsBackTo', redirectHost)}</p>}
+    {clientSite && <p>{t('consentClientSite', clientSite)}</p>}
+   </div>}
    {failed && <p role="alert">{t('consentFailed')}</p>}
    <form action={decideOutsideAssistant} className="flex gap-2">
     <input type="hidden" name="authorization_id" value={authorizationId}/>

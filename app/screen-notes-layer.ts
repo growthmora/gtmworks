@@ -22,7 +22,7 @@ type Picked = { kind: 'element' | 'area' | 'page'; name: string; role: string | 
 type Draft = {
  kind: Picked['kind']; name: string; role: string | null; markup: string | null; rect: Rect | null; element: Element | null;
  path: string; text: string; capture: { dataUrl?: string; failed?: boolean } | null; capturePromise: Promise<{ dataUrl?: string; failed?: boolean }> | null;
- recording: boolean; transcribing: boolean; spoken: boolean; saveAfterRecord: boolean; error: string; voiceError: string | null;
+ recording: boolean; transcribing: boolean; saveAfterRecord: boolean; error: string; voiceError: string | null;
  media: MediaRecorder | null; stream: MediaStream | null; chunks: Blob[]; started: number; clock: ReturnType<typeof setInterval> | null;
  unavailable: boolean; micChecked: boolean; savedEdited: boolean;
 };
@@ -81,9 +81,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
  };
  const sessionKey = 'gw-screen-notes-session';
- const voiceKey = 'gw-screen-notes-voice';
  let sessionId: string | null = sessionStorage.getItem(sessionKey);
- let preferVoice = sessionStorage.getItem(voiceKey) === '1';
  let mode = false, on = false, listOpen = false, draft: Draft | null = null, drag: Drag | null = null;
  let notes: Note[] = [];
  let pickedHot: { element: Element; view: View } | null = null;
@@ -104,7 +102,6 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
  const saveSession = () => { if (sessionId) sessionStorage.setItem(sessionKey, sessionId); else sessionStorage.removeItem(sessionKey); };
  const ensureSession = () => { if (!sessionId) { sessionId = uuid(); saveSession(); } return sessionId; };
- const saveVoice = () => sessionStorage.setItem(voiceKey, preferVoice ? '1' : '0');
  const emitState = () => {
   stateReader = () => ({ mode, picking: on });
   window.dispatchEvent(new CustomEvent('gw:screen-notes-state', { detail: { mode, picking: on } }));
@@ -459,14 +456,14 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   target.unavailable = true;
   if (target === draft) renderBox();
  };
+ // Says why the microphone is off, and never opens it: a recording starts only when the person presses it (#4475).
  const checkMic = async (target: Draft) => {
   if (target.micChecked) return;
   target.micChecked = true;
   if (!config.agent || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { await micOff(target); return; }
   try {
    const response = await fetch(`/api/dictation?${new URLSearchParams({ company: config.company, agent: config.agent })}`, { cache: 'no-store' });
-   if (!response.ok) { await micOff(target); return; }
-   if (preferVoice && target === draft && !target.recording) void startRecording(target);
+   if (!response.ok) await micOff(target);
   } catch { await micOff(target); }
  };
  const stopRecorder = (target: Draft, keep: boolean) => new Promise<void>(resolve => {
@@ -477,8 +474,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    const blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
    clearRecording(target); target.recording = false; target.media = null;
    if (!keep) { target.saveAfterRecord = false; if (target === draft) renderBox(); resolve(); return; }
-   if (!chunks.length) { target.voiceError = 'no_words'; target.spoken = true; void settleSave(target); resolve(); return; }
-   target.transcribing = true; target.spoken = true;
+   if (!chunks.length) { target.voiceError = 'no_words'; void settleSave(target); resolve(); return; }
+   target.transcribing = true;
    if (target === draft) renderBox();
    void transcribe(target, blob).finally(() => {
     target.transcribing = false;
@@ -516,7 +513,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    try { made = new MediaRecorder(stream, { mimeType: 'audio/webm' }); } catch { made = new MediaRecorder(stream); }
    target.media = made; target.chunks = [];
    made.ondataavailable = event => { if (event.data?.size) target.chunks.push(event.data); };
-   made.start(); target.recording = true; target.started = Date.now(); target.spoken = true;
+   made.start(); target.recording = true; target.started = Date.now();
    if (target === draft) renderBox();
    target.clock = setInterval(() => { const clock = box.querySelector('[data-sn-clock]'); if (clock) { const seconds = Math.floor((Date.now() - target.started) / 1000); clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; } }, 250);
   } catch { target.unavailable = false; target.error = 'screenNotesError'; if (target === draft) renderBox(); }
@@ -534,7 +531,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   if (draft) clearRecording(draft);
   const path = currentPath();
   const target: Draft = { kind: picked.kind, name: picked.name, role: picked.role, markup: picked.markup, rect: picked.box, element: picked.element,
-   path, text: '', capture: null, capturePromise: null, recording: false, transcribing: false, spoken: false, saveAfterRecord: false,
+   path, text: '', capture: null, capturePromise: null, recording: false, transcribing: false, saveAfterRecord: false,
    error: '', voiceError: null, media: null, stream: null, chunks: [], started: 0, clock: null, unavailable: false, micChecked: false, savedEdited: false };
   draft = target; on = true;
   renderBox();
@@ -563,7 +560,6 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   };
   try {
    const answer = await api<{ note?: Note }>('/api/screen-notes', 'POST', payload);
-   preferVoice = target.spoken; saveVoice();
    if (answer.note) notes = [answer.note, ...notes.filter(note => note.id !== answer.note!.id)];
    closeDraft(); on = true; mode = true;
    emitState(); emitOverlay(true); renderChrome(); renderList();
