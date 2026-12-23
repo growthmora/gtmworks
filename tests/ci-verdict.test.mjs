@@ -240,7 +240,12 @@ test('the area specs job runs on a pull request only, from the list `changes` gi
   assert.equal(step.env.AREA_SPECS, '${{ needs.changes.outputs.area-specs }}');
   assert.equal(step.env.AREA_SPECS_LEFT, '${{ needs.changes.outputs.area-specs-left }}');
   assert.doesNotMatch(step.run, /\$\{\{/);
-  assert.match(step.run, /\.\/ci\.sh area-specs "\$\{specs\[@\]\}"/);
+  assert.match(step.run, /\.\/ci\.sh area-specs "--shard=\$AREA_SPECS_SHARD" "\$\{specs\[@\]\}"/);
+  // The specs are split over the runners the plan asks for (#4182): every one runs, and one red part does not hide another.
+  assert.equal(step.env.AREA_SPECS_SHARD, '${{ matrix.shard }}/${{ strategy.job-total }}');
+  assert.equal(job.strategy.matrix.shard, "${{ fromJSON(needs.changes.outputs.area-specs-shards || '[1]') }}");
+  assert.equal(job.strategy['fail-fast'], false);
+  assert.equal(jobs.changes.outputs['area-specs-shards'], '${{ steps.classify.outputs.area-specs-shards }}');
   assert.equal(jobs.changes.outputs['area-specs-run'], '${{ steps.classify.outputs.area-specs-run }}');
   assert.equal(jobs.changes.outputs['area-specs'], '${{ steps.classify.outputs.area-specs }}');
   const classify = jobs.changes.steps.find(entry => entry.id === 'classify').run;
@@ -296,6 +301,14 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.equal(specs.if, "${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.specs != 'false') }}");
   const step = specs.steps.find(entry => entry.name === 'specs');
   assert.equal(step.run, './ci.sh specs "$BASE_SHA"');
+  // The runners the plan asks for share the ten repeats (#4182), each a whole number of them, so all ten run.
+  assert.equal(specs.strategy.matrix.shard, "${{ fromJSON(needs.changes.outputs.specs-shards || '[1]') }}");
+  assert.equal(specs.strategy['fail-fast'], false);
+  assert.equal(step.env.SPECS_RUNNERS, '${{ strategy.job-total }}');
+  assert.match(readFileSync('ci.sh', 'utf8'), /\n  repeats=\$\(\(10 \/ \$\{SPECS_RUNNERS:-1\}\)\)\n/);
+  const { specRepeats, specRunners } = await import('../scripts/ci-areas.mjs');
+  for (const seconds of [1, 60, 200, 300, 900]) assert.equal(specRepeats % specRunners(['tests/a.spec.ts'], { 'a.spec.ts': seconds }), 0, `${seconds} s`);
+  assert.deepEqual([60, 300, 900].map(seconds => specRunners(['tests/a.spec.ts'], { 'a.spec.ts': seconds })), [1, 2, 5]);
   assert.equal(step.env.BASE_SHA, '${{ github.event.pull_request.base.sha }}');
   const env = jobs.check.steps.at(-1).env;
   assert.equal(env.SPECS_RUN, "${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}");
@@ -333,9 +346,9 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   // them, apart, with every lane but lane 0 stopped and one lane, as `chat-open` and `budgets` give it the machine to
   // itself: beside the other lanes' stacks its first opens read past its one-second budget.
   assert.ok(arm.includes('npx playwright test "${filters[@]}" --project=alone --project=measured --list --reporter=json --pass-with-no-tests'), 'the measured specs are the ones those projects list');
-  assert.match(arm, /GTMWORKS_TEST_LANES=\$lanes npx playwright test "\$\{functional\[@\]\}" --repeat-each=10 --retries=0 \|\| status=\$\?/);
+  assert.match(arm, /GTMWORKS_TEST_LANES=\$lanes npx playwright test "\$\{functional\[@\]\}" --repeat-each=\$repeats --retries=0 \|\| status=\$\?/);
   const measuredRun = arm.indexOf('if (( ${#measured[@]} > 0 )); then');
-  assert.ok(measuredRun > arm.indexOf('"${functional[@]}" --repeat-each=10'), 'the measured repeats run after the functional ones');
+  assert.ok(measuredRun > arm.indexOf('"${functional[@]}" --repeat-each=$repeats'), 'the measured repeats run after the functional ones');
   const measuredArm = arm.slice(measuredRun);
   assert.ok(measuredArm.indexOf('npx --no-install supabase stop --project-id "repo-lane-$n"') < measuredArm.indexOf('--project=alone --project=measured --no-deps'), 'the other lanes are stopped first');
   assert.match(measuredArm, /for \(\(n = 1; n < lanes; n\+\+\)\)/, 'every lane but lane 0');
@@ -347,12 +360,12 @@ test('the repeated specs stage runs on a pull request only, and check reads its 
   assert.ok(measuredArm.includes('mv playwright-report/server.log playwright-report/server-functional.log'), 'lane 0\'s functional server log is kept');
   assert.doesNotMatch(measuredArm, /mktemp/, 'nothing leaves the folders the job uploads');
   assert.ok(measuredArm.indexOf('rm -rf playwright-report/html-functional') < measuredArm.indexOf('mv playwright-report/html playwright-report/html-functional'), 'a report from an earlier run is replaced, never nested');
-  const log = specs.steps.find(entry => entry.with?.name === 'lane-server-log-specs-functional');
+  const log = specs.steps.find(entry => entry.with?.name === 'lane-server-log-specs-functional-${{ matrix.shard }}');
   assert.deepEqual([log?.if, log?.with.path], ['always()', 'playwright-report/server-functional.log'], 'the functional server log is kept whatever the result');
-  const upload = specs.steps.find(entry => entry.with?.name === 'playwright-report-specs-functional');
+  const upload = specs.steps.find(entry => entry.with?.name === 'playwright-report-specs-functional-${{ matrix.shard }}');
   assert.equal(upload?.with.path, 'playwright-report/html-functional/');
   assert.equal(upload.if, 'always()');
-  assert.match(measuredArm, /GTMWORKS_TEST_LANES=1 npx playwright test "\$\{measured\[@\]\}" --project=alone --project=measured --no-deps --repeat-each=10 --retries=0 \|\| status=\$\?/);
+  assert.match(measuredArm, /GTMWORKS_TEST_LANES=1 npx playwright test "\$\{measured\[@\]\}" --project=alone --project=measured --no-deps --repeat-each=\$repeats --retries=0 \|\| status=\$\?/);
   assert.match(arm, /\(\( \$\{#functional\[@\]\} > 0 \)\) \|\| lanes=1\n  load_images/, 'a change to measured specs alone starts lane 0 only');
   assert.match(arm, /exit "\$status"$/, 'either repeat\'s failure fails the stage, and neither hides the other');
   assert.doesNotMatch(arm, /GTMWORKS_HOSTED_ELSEWHERE/);

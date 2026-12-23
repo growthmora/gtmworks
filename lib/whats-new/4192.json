@@ -1,0 +1,5 @@
+{
+ "issue": 4192,
+ "date": "2026-12-23",
+ "en": { "title": "A Plan card’s reminder comes before its due date", "body": "A reminder you set nearer to the due date comes too, and an hourly email no longer brings one after the date has passed." }
+}
