@@ -1,3 +1,4 @@
+import type { NextRequest } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { readRoutineRunFile } from '@/lib/agent-routines.mjs';
@@ -8,7 +9,7 @@ import { fileAnswer, fileLook, fileNotFound, fileNotNow } from '@/lib/reply-file
 // as a chat's file is (lib/reply-file-answer.mjs). Whoever may open the run's page opens it. HEAD answers whether it can be
 // handed over and its size, for its chip. A run or an Agent that is not the reader's, and a file the run does not name, all
 // find the missing page, alike.
-export async function GET(request:Request,{params}:{params:Promise<{slug:string,agent:string,session:string,file:string}>}) {
+export async function GET(request:NextRequest,{params}:{params:Promise<{slug:string,agent:string,session:string,file:string}>}) {
  const {slug,agent,session,file}=await params;
  if(!isUuid(agent)) return fileNotFound();
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
@@ -20,7 +21,7 @@ export async function GET(request:Request,{params}:{params:Promise<{slug:string,
  if(allowed==='failed') return fileNotNow();
  if(allowed!=='allowed') return fileNotFound();
  const look=request.method==='HEAD';
- const read=await readRoutineRunFile(db,{company:company.data.id,agent,session,routine:new URL(request.url).searchParams.get('routine'),file,look});
+ const read=await readRoutineRunFile(db,{company:company.data.id,agent,session,routine:request.nextUrl.searchParams.get('routine'),file,look});
  return look?fileLook(read):fileAnswer(request,read);
 }
 export const HEAD=GET;

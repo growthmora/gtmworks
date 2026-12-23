@@ -218,7 +218,7 @@ test('a file the Agent named is listed under its reply and downloads, read from 
  const reply=page.locator('.msg[data-author=agent]');
  await expect(reply.locator('.bubble--agent')).toHaveText('Here is the plan and its cover.',{timeout:20000});
  await expect(reply).not.toContainText('MEDIA:');
- await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf']);
+ await expect(reply.locator('.msg-files--reply .file-chip bdi')).toHaveText(['report.pdf']);
  // An image the Agent made is drawn in the reply itself, whole, with its name under it (#2481), not a chip.
  await expect(reply.locator('.reply-media__name bdi')).toHaveText(['cover.png']);
  // A tag that names anything but the Agent's own folder is told by its name, and never read.
@@ -247,7 +247,7 @@ test('a file the Agent named by its bare path in its own work folder is listed u
   {role:'assistant',content:`الخطة جاهزة.\nالمسار: /work/${profile}/report.pdf\nMEDIA:/work/${profile}/report.pdf\n/work/${profile}/gone.docx\nThe old copy is at /opt/data/old.pdf`,finish_reason:'stop',timestamp:2}]);
  const reply=page.locator('.msg[data-author=agent]');
  await expect(reply.locator('.bubble--agent')).toHaveText('الخطة جاهزة.\nالمسار: report.pdf\nThe old copy is at /opt/data/old.pdf',{timeout:20000,useInnerText:true});
- await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf','gone.docx']);
+ await expect(reply.locator('.msg-files--reply .file-chip bdi')).toHaveText(['report.pdf','gone.docx']);
  expect(await reply.innerHTML()).not.toMatch(/\/work\/|co-/);
  const href=(await reply.locator('a.file-chip',{hasText:'report.pdf'}).getAttribute('href'))!;
  expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
@@ -261,7 +261,7 @@ test('a file named alone on its line opens from the folder of the path above it,
  const {conversation}=await openConversation(page,[{role:'user',content:'ابعتلي الخطة',timestamp:1},
   {role:'assistant',content:`الخطة:\n/work/${profile}/report.pdf\nوفي نفس الفولدر:\n- **cover.png**\n- missing.png`,finish_reason:'stop',timestamp:2}]);
  const reply=page.locator('.msg[data-author=agent]');
- await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf'],{timeout:20000});
+ await expect(reply.locator('.msg-files--reply .file-chip bdi')).toHaveText(['report.pdf'],{timeout:20000});
  await expect(reply.locator('.reply-media__name bdi')).toHaveText(['cover.png']);
  await expect(reply.locator('.bubble--agent')).toContainText('missing.png');
  await expect(reply.locator('.bubble--agent')).not.toContainText('cover.png');
@@ -277,7 +277,7 @@ test('with the work sandbox stopped the Agent\'s file is listed and says it cann
  try {
   const {conversation}=await openConversation(page,named);
   const reply=page.locator('.msg[data-author=agent]');
-  await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf','cover.png'],{timeout:20000});
+  await expect(reply.locator('.msg-files--reply .file-chip bdi')).toHaveText(['report.pdf','cover.png'],{timeout:20000});
   await expect(reply.locator('.msg-files--reply a')).toHaveCount(0);
   await expect(reply.locator('[data-outcome=file-not-now]').first()).toHaveText('report.pdf can’t be read now: the work sandbox is stopped.');
   const key=(await reply.locator('.msg-files--reply [data-file]').first().getAttribute('data-file'))!;
@@ -303,7 +303,7 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
   const reply=page.locator('.msg[data-author=agent]');
   await expect(reply.locator('.reply-media__image')).toHaveCount(1,{timeout:20000});
   await expect(reply.getByText('banner.png',{exact:true})).toBeVisible();
-  await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf']);
+  await expect(reply.locator('.msg-files--reply .file-chip bdi')).toHaveText(['report.pdf']);
   await expect(reply.locator('[data-outcome=file-not-now]')).toHaveText(['report.pdf can’t be read now: the work sandbox is stopped.']);
   const banner=reply.locator('.reply-media__item--image');
   await expect(banner).toHaveCount(1);

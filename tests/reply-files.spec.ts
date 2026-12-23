@@ -1,6 +1,5 @@
-import { test, expect, type Page } from './fresh-seed';
+import { test, expect, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -9,7 +8,6 @@ import { signIn } from './sign-in';
 // outside the Agent's folder shows no path, only a line saying that file could not be attached. The Agent's details list
 // the folder that holds it in its work folder. The Conversation is its Agent's Engine session (#883): the reply and its
 // files are read from there and from the work sandbox each time, with no copy in gtmworks.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
 const pdf=Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
@@ -18,7 +16,7 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42
 test.use({actionTimeout:15000});
 
 async function ownerSignIn(page:Page) {
- query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+ await laneRunAsync(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
 }
 
@@ -33,7 +31,7 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
   fake.settings.fileBytes.set(`${work}/report/market-vs-platform-report.pdf`,{body:pdf,type:'application/pdf'});
   fake.settings.fileBytes.set(`${work}/report/page-01.png`,{body:png,type:'image/png'});
   fake.settings.reply=()=>`The report is ready.\nMEDIA:/work/${profile}/report/market-vs-platform-report.pdf\nMEDIA:/work/${profile}/report/page-01.png\nMEDIA:/opt/data/auth.json`;
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
     update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
     insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${id}','${company}','${randomUUID()}','Trainer',true,'${profile}');
     insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${companyProfile}',true)
@@ -90,7 +88,7 @@ test('files written as a picture, a link and the Engine\'s own path arrive in bo
   fake.settings.fileBytes.set(`${work}/chart 1.png`,{body:png,type:'image/png'});
   fake.settings.fileBytes.set(`${work}/تقرير المبيعات.pdf`,{body:pdf,type:'application/pdf'});
   fake.settings.reply=()=>`الشغل خلص.\n![Chart](${at}/chart%201.png)\n**MEDIA:/opt/data${at}/raw.zip**\n- [notes](file://${at}/notes.txt)\nافتح [التقرير](${at}/تقرير المبيعات.pdf) الأول.`;
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
     update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
     insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${id}','${company}','${randomUUID()}','Trainer',true,'${profile}');
     insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${companyProfile}',true)
@@ -112,8 +110,6 @@ test('files written as a picture, a link and the Engine\'s own path arrive in bo
    await expect(reply.locator('.bubble .flink',{hasText:'التقرير'})).toBeVisible();
    expect(await page.locator('main .turns').innerHTML()).not.toMatch(/\/work\/|\/opt\/data|MEDIA:|!\[/);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-   if(process.env.SHOTS) for(const [name,width,height] of [['phone',390,844],['desktop',1440,900]] as const) { await page.setViewportSize({width,height}); await reply.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({path:`${process.env.SHOTS}/files-${chat.includes('team')?'team':'private'}-${name}.png`}); }
-   await page.setViewportSize({width:390,height:844});
   }
  } finally { await fake.close(); }
 });
