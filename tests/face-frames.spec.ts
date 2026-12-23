@@ -86,28 +86,29 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  const measure=async()=>{
   await session.send('HeapProfiler.collectGarbage');
   const result=page.evaluate(async seconds=>{
-   const long:{duration:number,at:number,why:string}[]=[];
+   const long:{duration:number,at:number,why:string,startAbs:number,endAbs:number}[]=[];
    let start=performance.now();
-   const observer=new PerformanceObserver(list=>{ for(const entry of list.getEntries()) { const why=(entry as PerformanceEntry&{attribution?:{containerType?:string,containerName?:string,containerId?:string}[]}).attribution??[]; long.push({duration:Math.round(entry.duration),at:Math.round(entry.startTime-start),why:why.map(a=>`${a.containerType}:${a.containerName}:${a.containerId}`).join(',')}); } });
+   const observer=new PerformanceObserver(list=>{ for(const entry of list.getEntries()) { const why=(entry as PerformanceEntry&{attribution?:{containerType?:string,containerName?:string,containerId?:string}[]}).attribution??[]; long.push({duration:Math.round(entry.duration),at:Math.round(entry.startTime-start),why:why.map(a=>`${a.containerType}:${a.containerName}:${a.containerId}`).join(','),startAbs:entry.startTime,endAbs:entry.startTime+entry.duration}); } });
    observer.observe({type:'longtask'});
    let frames=0; start=performance.now();
    await new Promise<void>(done=>{ const frame=(now:number)=>{ frames++; if(now-start<seconds*1000) requestAnimationFrame(frame); else done(); }; requestAnimationFrame(frame); });
    observer.disconnect();
    const end=performance.now();
    const resources=performance.getEntriesByType('resource').filter(entry=>entry.startTime<end&&entry.startTime>start-100).map(entry=>{ const at=entry as PerformanceResourceTiming; return {name:new URL(at.name).pathname,at:Math.round(at.startTime-start),end:Math.round(at.responseEnd-start)}; });
-   return {fps:Math.round(frames/((performance.now()-start)/1000)*10)/10,longTasks:long.length,longest:Math.max(0,...long.map(one=>one.duration)),long,resources};
+   const marks=((globalThis as unknown as {__marks?:{name:string,at:number}[]}).__marks??[]).filter(one=>long.some(entry=>one.at>=entry.startAbs-40&&one.at<=entry.endAbs+40)).map(one=>({name:one.name,at:Math.round(one.at-start)}));
+   return {fps:Math.round(frames/((performance.now()-start)/1000)*10)/10,longTasks:long.length,longest:Math.max(0,...long.map(one=>one.duration)),long:long.map(one=>({duration:one.duration,at:one.at,why:one.why})),marks,resources};
   },seconds);
   return result;
  };
  const runs=[await measure(),await measure(),await measure()];
  const moving={...runs[0],longTasks:runs.reduce((n,one)=>n+one.longTasks,0),longest:Math.max(...runs.map(one=>one.longest)),
-  long:runs.flatMap((one,run)=>one.long.map(entry=>({...entry,run}))),resources:runs.flatMap((one,run)=>one.resources.map(entry=>({...entry,run})))};
+  long:runs.flatMap((one,run)=>one.long.map(entry=>({...entry,run}))),marks:runs.flatMap((one,run)=>one.marks.map(entry=>({...entry,run}))),resources:runs.flatMap((one,run)=>one.resources.map(entry=>({...entry,run})))};
  // The same ten seconds with no face on the page: what the page costs without them.
  await page.addStyleTag({content:'.sidebar .agent-tile .fw { display: none !important; }'});
  const without=await measure();
  await session.send('Emulation.setCPUThrottlingRate',{rate:1});
  const numbers=`faces moving: ${moving.fps} fps, ${moving.longTasks} long tasks (longest ${moving.longest}ms); no faces: ${without.fps} fps, ${without.longTasks} long tasks (longest ${without.longest}ms)`;
- const detail=`moving long: ${JSON.stringify(moving.long)} resources: ${JSON.stringify(moving.resources)}`;
+ const detail=`moving long: ${JSON.stringify(moving.long)} marks: ${JSON.stringify(moving.marks)} resources: ${JSON.stringify(moving.resources)}`;
  const says=moving.longTasks?`${numbers}\n${detail}`:numbers;
  testInfo.annotations.push({type:'frames',description:says});
  console.log(`Face frames (CPU slowed 4x, ${seconds}s): ${says}`);

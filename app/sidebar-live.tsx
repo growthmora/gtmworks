@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { useSettingsRedraw } from '@/app/settings-redraw';
 import { noChange } from '@/lib/hydrated';
+import { mark } from '@/lib/diag-marks';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -106,6 +107,7 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
    redrawn.current={listed,answers:0}; routed.current.inPlace();
   };
   const poll=async()=>{
+   mark('poll begin');
    const mine=++asked;
    clearTimeout(timer);
    if(document.visibilityState==='visible') {
@@ -115,6 +117,7 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
      const watching=openRef.current;
      const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}`,{cache:'no-store'});
      if(response.ok&&!stopped&&mine===asked) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) {
+      mark('poll answer');
       if(watching&&answer.agents&&!Object.hasOwn(answer.agents,watching)&&answer.hidden===true) hiddenOpen.current.add(watching);
       else if(watching&&answer.agents&&Object.hasOwn(answer.agents,watching)) hiddenOpen.current.delete(watching);
       setPolled(was=>kept(was,basis,answer)); redraw(answer); soon=settle(answer);
@@ -132,7 +135,7 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
  },[company,person,basis,drawn]);
  const refresh=useCallback(()=>ask.current(),[]);
  const [store]=useState(()=>liveStore(now));
- useLayoutEffect(()=>{ store.set(now,asking>0); },[store,now,asking]);
+ useLayoutEffect(()=>{ mark('commit SidebarLive'); store.set(now,asking>0); },[store,now,asking]);
  const value=useMemo(()=>({store,refresh}),[store,refresh]);
  return <Now value={value}>{children}</Now>;
 }
@@ -167,7 +170,9 @@ function useSidebarBusy():boolean {
 }
 // A part of the sidebar that reads through the poll: busy while the poll is out, settled once its answer is drawn.
 export function SidebarRegion(props:ComponentPropsWithoutRef<'section'>) {
- return <section {...props} aria-busy={useSidebarBusy()}/>;
+ const busy=useSidebarBusy();
+ useLayoutEffect(()=>{ mark('commit SidebarRegion'); });
+ return <section {...props} aria-busy={busy}/>;
 }
 export const useSidebarApprovals=()=>useLive(live=>live.approvals,undefined);
 // The reader's team chats with something new as the poll last read them (#1028); undefined until it has answered.
@@ -206,6 +211,7 @@ export function AgentTile({agent,href,current:drawn,named,title,size=56,line,chi
  // The tile of the Agent whose Team chat or private Conversation is open is the current one (app/shell-place).
  const place=useShellPlace(); const current=drawn??((place.chat||place.section==='team')&&place.agent===agent);
  const {t}=useI18n(); const state=useAgentState(agent); const shown=useShownState(agent);
+ useLayoutEffect(()=>{ mark('commit AgentTile'); });
  return <Link className="agent-tile" data-agent={agent} data-birth href={href} aria-current={current?'true':undefined} aria-label={[...named,t(faceStateWords[shown])].join(' · ')} title={title}>
   <AgentFace agent={agent} size={size} state={state} dot live/>{line===undefined?children:<span className="agent-tile__text">{children}<span className="agent-tile__line" aria-hidden="true">{line} · {t(faceStateWords[shown])}</span></span>}
  </Link>;

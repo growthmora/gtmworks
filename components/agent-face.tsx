@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import '@/app/face.css';
 import { lookStyle } from '@/lib/agent-look';
+import { mark } from '@/lib/diag-marks';
 import { useAgentLook } from '@/lib/agent-looks-client';
 import { shownState, useChatKnows } from '@/lib/live-runs';
 import { faceStateChanged, watchFace, type FaceState } from './face-life';
@@ -26,7 +27,7 @@ function Orb({agent,size,state='idle',dot=false,live=false}:{agent:string|null|u
  const face=useRef<HTMLSpanElement>(null);
  useEffect(()=>still?undefined:watchFace(face.current!),[still]);
  const was=useRef<FaceState|undefined>(undefined);
- useLayoutEffect(()=>{ if(!still&&face.current) faceStateChanged(face.current,shown,was.current); was.current=shown; },[shown,still]);
+ useLayoutEffect(()=>{ mark('commit AgentFace'); if(!still&&face.current) faceStateChanged(face.current,shown,was.current); was.current=shown; },[shown,still]);
  const style={'--s':`${size}px`,'--d':`${delay(agent)}s`,...lookStyle(look)} as CSSProperties;
  const eye=(side:'l'|'r')=><span className={`f-eye f-eye--${side}`}><i className="e-open"/><svg className="e-arc" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path className="e-happy" d="M3.5 13.5Q10 3 16.5 13.5"/><path className="e-sleep" d="M3.5 8.5Q10 16 16.5 8.5"/></svg></span>;
  return <span className={`fw${size>=72?' fw--lg':''}`} aria-hidden="true">

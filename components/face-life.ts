@@ -1,5 +1,6 @@
 import { temperaments, type Temperament, type TemperamentNumbers } from '@/lib/agent-look';
 import { opensHere } from '@/lib/opens-here';
+import { mark } from '@/lib/diag-marks';
 
 // The life of every Agent face of 24px or more (components/agent-face), one module for the whole page
 // (design-reference-orb/agent-orb-v2.html: mount, the scheduler, lookFrame, play, MOM, birth, stillFrames). It is set up
@@ -220,6 +221,7 @@ function stopGlance(face:Face,back=false) {
 }
 function tick() {
  if(reduced()||document.hidden) return;
+ mark('face tick');
  const now=performance.now();
  for(const face of visible) {
   if(!face.isConnected) { visible.delete(face); continue; }
