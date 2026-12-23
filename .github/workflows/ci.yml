@@ -101,6 +101,7 @@ jobs:
       database: ${{ steps.classify.outputs.database }}
       integration: ${{ steps.classify.outputs.integration }}
       specs: ${{ steps.classify.outputs.specs }}
+      specs-shards: ${{ steps.classify.outputs.specs-shards }}
       install: ${{ steps.classify.outputs.install }}
       install-areas: ${{ steps.classify.outputs.install-areas }}
       smoke: ${{ steps.classify.outputs.smoke }}
@@ -232,6 +233,9 @@ jobs:
                   : > "$RUNNER_TEMP/repeated-specs"
                 fi
                 node scripts/area-specs.mjs plan "$RUNNER_TEMP/repeated-specs" < "$RUNNER_TEMP/changed-files"
+                # The runners that share the repeats (#4182), by their measured minutes; one when it cannot say.
+                runners=$(node scripts/ci-areas.mjs --spec-runners < "$RUNNER_TEMP/repeated-specs") || runners='[1]'
+                echo "specs-shards=$runners" >> "$GITHUB_OUTPUT"
               fi
             fi
           fi
@@ -1125,10 +1129,15 @@ jobs:
     runs-on: ubuntu-latest
     # A pull request that changes ten Plan board specs repeats 960 tests: 55.5 minutes of tests on run 48607156510, which the
     # hour of a three-minute setup just held, and the next run on a slower runner was cancelled at the hour (run 48621945363,
-    # #2355). Ninety minutes leaves such a pull request room; a pull request with fewer specs is no slower for it.
+    # #2355). Ninety minutes leaves such a pull request room; a pull request with fewer specs is no slower for it. Past ten
+    # planned minutes the ten repeats are shared between two or five runners (#4182, scripts/ci-areas.mjs specRunners).
     timeout-minutes: 90
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.specs-shards || '[1]') }}
     steps:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
@@ -1202,6 +1211,7 @@ jobs:
       - name: specs
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SPECS_RUNNERS: ${{ strategy.job-total }}
           # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
@@ -1211,7 +1221,7 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-playwright-report
         with:
-          name: playwright-report-specs
+          name: playwright-report-specs-${{ matrix.shard }}
           path: playwright-report/html/
           retention-days: 30
       # The functional repeats' own report, when measured repeats ran after them (`ci.sh specs`, #3598).
@@ -1219,7 +1229,7 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-playwright-report
         with:
-          name: playwright-report-specs-functional
+          name: playwright-report-specs-functional-${{ matrix.shard }}
           path: playwright-report/html-functional/
           retention-days: 30
       # And lane 0's server log of those repeats, kept whatever the job's result, beside their report.
@@ -1227,7 +1237,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lane-server-log-specs-functional
+          name: lane-server-log-specs-functional-${{ matrix.shard }}
           path: playwright-report/server-functional.log
           if-no-files-found: ignore
           retention-days: 14
@@ -1237,7 +1247,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: lane-server-logs-specs
+          name: lane-server-logs-specs-${{ matrix.shard }}
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14

@@ -316,7 +316,8 @@ test('the code run\'s own text steps are no evidence, and neither are the jobs `
 test('a failed area-specs job on the head stays red after an edit, and a green or skipped one does not hold it (#3536)', () => {
   assert.equal(decide([...green, job(18, 'area-specs', 'completed', 'failure')]).state, 'red');
   assert.deepEqual(errors(decide([...green, job(18, 'area-specs', 'completed', 'failure')])), ["The commit's newest area-specs result is failure, not a green suite; an edit alone cannot pass over it."]);
-  // Each runner of the job is judged by its own name (#4182).
+  // Each runner of the job is judged by its own name (#4182), and so is each of the repeated specs'.
+  assert.equal(decide([...green, job(18, 'specs (1)', 'completed', 'success'), job(19, 'specs (2)', 'completed', 'failure')]).state, 'red');
   assert.equal(decide([...green, job(18, 'area-specs (1)', 'completed', 'success'), job(19, 'area-specs (2)', 'completed', 'failure')]).state, 'red');
   assert.equal(decide([...green, job(18, 'area-specs', 'completed', 'cancelled')]).state, 'cancelled');
   assert.equal(decide([...green, job(18, 'area-specs', 'in_progress', null)]).state, 'open');

@@ -212,9 +212,11 @@ case "${1:-check}" in
   # from the others, after them, with the machine to itself as `chat-open` and `budgets` give it (#3598): every lane but
   # lane 0 is stopped first and the run has one lane. Run beside the other lanes' stacks, its first opens read 1.2 to 1.5
   # seconds on a cold, shared machine against a one-second budget, where `chat-open` reads 0.4 on the same commit.
+  # SPECS_RUNNERS, the runners CI shares the ten repeats between (1, 2 or 5, #4182), leaves this one its share of them.
   shift
   base=${1:-}
   [[ $base =~ ^[a-f0-9]{40}$ ]] || { echo 'the specs stage takes the pull request base commit' >&2; exit 2; }
+  repeats=$((10 / ${SPECS_RUNNERS:-1}))
   # The spec files this pull request adds or changes, from the one list the `area-specs` plan also leaves out (#3557). The
   # list's own status is read: a base the checkout lacks fails the stage, not a silent empty list.
   changed_file=$(mktemp)
@@ -265,7 +267,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   LANE=0 bash scripts/web.sh build
   status=0
   if (( ${#functional[@]} > 0 )); then
-    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${functional[@]}" --repeat-each=10 --retries=0 || status=$?
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${functional[@]}" --repeat-each=$repeats --retries=0 || status=$?
   fi
   if (( ${#measured[@]} > 0 )); then
     # A lane that does not stop leaves its stack beside the measured repeats, so their times are no verdict: the stage
@@ -284,7 +286,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
       [[ ! -d playwright-report/html ]] || mv playwright-report/html playwright-report/html-functional
       [[ ! -f playwright-report/server.log ]] || mv playwright-report/server.log playwright-report/server-functional.log
     fi
-    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=1 npx playwright test "${measured[@]}" --project=alone --project=measured --no-deps --repeat-each=10 --retries=0 || status=$?
+    GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=1 npx playwright test "${measured[@]}" --project=alone --project=measured --no-deps --repeat-each=$repeats --retries=0 || status=$?
   fi
   exit "$status"
   ;;

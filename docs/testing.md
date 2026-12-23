@@ -228,7 +228,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   fails one run in three would still pass a pull request's one run often enough to reach the merge queue, where every
   pull request behind it paid. `./ci.sh specs <base>` takes the spec files the pull
   request adds or changes (`git diff --name-only` against its base), starts the lanes the workflow sets, builds the app,
-  and runs `npx playwright test <those files> --repeat-each=10 --retries=0`; Playwright's own report names the spec, the
+  and runs `npx playwright test <those files> --repeat-each=10 --retries=0`, the ten shared between two or five runners
+  when they are planned past ten minutes (#4182); Playwright's own report names the spec, the
   line and how many repeats failed. Only those files repeat, never the specs that import a changed helper (#2432): that
   selection is often the whole suite, whose ten repeats cannot fit the job's hour, and the whole suite runs after the merge. A pull request that changes only a helper has no spec to
   repeat, so the stage is skipped, and so is it for a pull request over the budget of spec files (#2317), which runs the
