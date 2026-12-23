@@ -1,6 +1,7 @@
 -- #124: the Engine profiles a Company's Provider keys reach name an Agent only to a reader who sees it, as every other list
 -- of its Agents does (can_see_agent). Any Member still reads which profiles are the Company's (as company_engine_target
--- answers), a hidden Agent's with no Agent beside it; an Administrator, who alone sets a key, sees them all.
+-- answers), a hidden Agent's with no Agent beside it; an Administrator, who alone sets a key, sees them all. A cutover made this
+-- function last, so a cutover remakes it.
 create or replace function public.company_key_profiles(c uuid) returns table(profile text, kind text, agent uuid, name text)
  language sql stable security definer set search_path = '' as $$
  select x.profile,x.kind,x.agent,x.name from (
