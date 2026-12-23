@@ -209,6 +209,7 @@ export async function changeOne(db,by,cardId,body) {
   const unassigned=await db.query(`update plan_board.checklist_items i set person_id=null from plan_board.checklists k,plan_board.checklist_items was
    where was.id=i.id and k.id=i.checklist_id and k.card_id=$1 and i.person_id is not null
    and not exists(select 1 from plan_board.people p where p.person_id=i.person_id and p.company_id=$3 and ${readsBoard})
+   and not ${agentOn('$2::uuid','i.person_id','$3::uuid')}
    returning i.id as item,was.person_id as person`,[card.id,board,by.company]);
   // Its acts withdrawn before it moves: a Run that ended first keeps its offer, one that ends after offers nothing.
   if(board!==card.board) await withdrawMovedActs(db,{card:card.id});
