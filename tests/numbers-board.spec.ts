@@ -326,7 +326,8 @@ test('an Administrator reads the campaigns beside their sales, orders them and o
 test('an Administrator and a Manager lay out the tiles for each other at once, and a Contributor and a Viewer are given no control and refused',async({page,browser})=>{
  const tiles=(of:Page)=>of.locator('[data-tile]').evaluateAll(all=>all.map(one=>one.getAttribute('data-tile')));
  const first=['spend','leads','sales','costPerSale','revenue','costPerLead','days','channels','campaigns'];
- const ask=(of:Page,change:object)=>of.evaluate(async([company,change])=>(await fetch('/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,change})})).status,[rs,change] as const);
+ const omar='20000000-0000-0000-0000-000000000001';
+ const ask=(of:Page,change:object)=>of.evaluate(async([company,person,change])=>(await fetch('/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,change})})).status,[rs,omar,change] as const);
  const context=await browser.newContext(); const theirs=await context.newPage();
  try {
   await page.setViewportSize({width:1440,height:900});
@@ -334,7 +335,10 @@ test('an Administrator and a Manager lay out the tiles for each other at once, a
   await signIn(theirs,'manager@example.com',numbers); await expect.poll(()=>tiles(theirs)).toEqual(first);
   await main.getByRole('button',{name:'Edit tiles'}).click();
   const mine=page.getByRole('dialog',{name:'Tiles on Numbers'});
+  // The tile goes at once, before the change is kept, so the Manager's waits for the answer.
+  const kept=page.waitForResponse('**/api/numbers/layout');
   await mine.getByRole('checkbox',{name:'Show Revenue'}).uncheck();
+  expect((await kept).status()).toBe(200);
   await expect.poll(()=>tiles(page)).toEqual(first.filter(tile=>tile!=='revenue'));
   // The Manager's page was drawn before that change: theirs is made on it, and it stays.
   await theirs.getByRole('button',{name:'Edit tiles'}).click();

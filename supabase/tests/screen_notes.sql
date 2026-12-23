@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(34);
 -- #4104 (ADR 0077): a person reads their own Screen notes, an Administrator their Company's, nobody else any; the
 -- picture is private in the same folders; a Guest writes none; a Member's notes wait for an Administrator, an
 -- Administrator's go on, and the state changes keep the times.
@@ -44,6 +44,25 @@ select is((select count(*)::int from storage.objects where bucket_id='screen-not
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select is((select count(*)::int from public.screen_notes),0,'a Viewer reads none of others'' notes');
 select is((select count(*)::int from storage.objects where bucket_id='screen-notes' and name like '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000003/%'),0,'a Viewer reads no picture');
+-- A note is its person's while they are a Member: one removed since writes nothing more in it.
 reset role;
+update public.screen_notes set state='needs_answer',question='Which filter?' where words='Filter is wrong.';
+update public.screen_notes set state='ready',words='Manager note.' where person_id='20000000-0000-0000-0000-000000000002';
+update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000001' and person_id in ('20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003');
+select set_config('test.ready',(select id::text from public.screen_notes where words='Manager note.'),true),set_config('test.asked',(select id::text from public.screen_notes where words='Filter is wrong.'),true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select throws_ok($$select public.send_back_screen_note(current_setting('test.ready')::uuid,'More.')$$,'P0002','screenNoteNotFound','one removed since sends no note back');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+select throws_ok($$select public.answer_screen_note(current_setting('test.asked')::uuid,'More.')$$,'P0002','screenNoteNotFound','and answers none');
+reset role;
+select results_eq($$select state,words from public.screen_notes order by words$$,$$values('needs_answer','Filter is wrong.'),('ready','Manager note.')$$,'both notes stay as they were');
+update public.members set removed_at=null where company_id='10000000-0000-0000-0000-000000000001' and person_id in ('20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select lives_ok($$select public.answer_screen_note(current_setting('test.asked')::uuid,'The first one.')$$,'a Member answers theirs');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select lives_ok($$select public.send_back_screen_note(current_setting('test.ready')::uuid,'More.')$$,'and sends theirs back');
+reset role;
+select is((select count(*) from public.screen_notes where state='sent'),2::bigint,'and both go on');
 select * from finish();
 rollback;

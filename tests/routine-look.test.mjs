@@ -39,7 +39,7 @@ test('the choice is turned on, changed and off again on the Routine\'s own job, 
   assert.equal(routine.look,null);
   const on=await setRoutineLook(at(fake),{id:routine.id,look:confirmed});
   assert.equal(on.state,'done'); assert.equal(on.routine.options.onEngineDisk,false,'gtmworks\'s own file is not a script of somebody\'s');
-  assert.deepEqual(on.routine.look,{state:'found',source:'odoo',kind:'sale.order',name:'Sales Order',filter:confirmed.filter,where:{field:'Status',compare:'is',value:'Sales Order'},lookedAt:null,outcome:null,saved:0,ranAt:null});
+  assert.deepEqual(on.routine.look,{state:'found',source:'odoo',kind:'sale.order',name:'Sales Order',filter:confirmed.filter,where:{field:'Status',compare:'is',value:'Sales Order'},lookedAt:null,outcome:null,saved:0,ranAt:null,ranAs:null});
   assert.equal(job().script,`gtmworks-look-${routine.id}.py`);
   // Another option leaves it on, and the Routine's last run is its last run, not its last look.
   await setRoutineOptions(at(fake),{id:routine.id,options:{effort:'low'}});
@@ -99,19 +99,37 @@ test('what there is to choose from is the App\'s own, or why it is not there',as
  } finally { await fake.close(); }
 });
 
-test('a look that woke nobody is no run anywhere, and a Routine without the choice reads the Engine\'s own history',async()=>{
+test('a look that woke nobody is no run anywhere, and a Routine without the choice reads its whole history',async()=>{
  const {fake,routine}=await engine();
  const now=Math.floor(Date.now()/1000);
  const session=(n,more)=>fake.settings.sessions.set(`cron_${routine.id}_${n}`,{profile,started_at:now-1000+n,messages:[{role:'assistant',content:`Result ${n}`,timestamp:now}],...more});
  const asked=()=>fake.settings.managementRequests.map(({path})=>String(path)).filter(path=>path.includes('runs'));
  try {
   session(1); session(2,{asleep:true,active:true,messages:[]});
-  assert.equal((await readRoutineRuns(at(fake),{id:routine.id})).runs.length,2); assert.ok(asked().every(path=>path.startsWith('/api/cron/jobs/')));
+  assert.equal((await readRoutineRuns(at(fake),{id:routine.id})).runs.length,2); assert.ok(asked().every(path=>path.endsWith('&looks=false')));
   await setRoutineLook(at(fake),{id:routine.id,look:sales}); fake.settings.managementRequests.length=0;
   assert.deepEqual((await readRoutineRuns(at(fake),{id:routine.id})).runs.map(run=>run.result),['Result 1']);
   assert.equal((await readLastResult(at(fake),{id:routine.id})).result.text,'Result 1');
   assert.deepEqual((await readRunningRoutines(at(fake))).running,[]);
   assert.equal((await readRoutineWeek(at(fake),{since:now-86400})).routines[0].runs.length,1);
-  assert.ok(asked().length>=4&&asked().every(path=>path.startsWith('/api/plugins/gtmworks/routine-runs/')));
+  assert.ok(asked().length>=4&&asked().every(path=>path.endsWith('&looks=true')));
+ } finally { await fake.close(); }
+});
+
+// #4344: looks go on after the run that failed, and a look that finds nothing ends well by itself.
+test('a look that found nothing never hides that the last run failed, nor that the Routine was stopped before it could look',async()=>{
+ const {fake,routine,job}=await engine();
+ const row=async()=>(({lastRunAt,lastStatus})=>[lastRunAt,lastStatus])((await readRoutines(at(fake))).routines[0]);
+ try {
+  await setRoutineLook(at(fake),{id:routine.id,look:sales});
+  const look=fake.settings.looks.get(routine.id);
+  Object.assign(look,{looked_at:1797998400,outcome:'nothing',saved:3,ran_at:1797912000,ran_as:'failed'}); Object.assign(job(),{last_run_at:'2026-12-23T04:00:00+00:00',last_status:'ok'});
+  assert.deepEqual(await row(),['2026-12-22T04:00:00.000Z','failed']);
+  look.ran_as='unknown'; assert.deepEqual(await row(),['2026-12-22T04:00:00.000Z','failed'],'cut off by a restart');
+  look.ran_as='completed'; assert.deepEqual(await row(),['2026-12-22T04:00:00.000Z','ok']);
+  look.ran_as=null; assert.deepEqual(await row(),['2026-12-22T04:00:00.000Z',null],'forgotten by the Engine: not guessed');
+  // Hermes stops a Routine whose provider is signed out before its script, so the last look on record is an older one.
+  Object.assign(job(),{last_run_at:'2026-12-23T05:00:00+00:00',last_status:'blocked_config'});
+  assert.deepEqual(await row(),['2026-12-23T05:00:00.000Z','failed']);
  } finally { await fake.close(); }
 });

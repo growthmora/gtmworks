@@ -84,7 +84,7 @@ export type TurnProps={
  askBranch:(message:ConversationMessage)=>void,
  setSaid:(words:string)=>void,rerun?:Rerun,
  rises:(item:Arrival)=>boolean,
- sendAgainOf:(id:number)=>(()=>void)|undefined,sendAgainBusy:boolean,
+ sendAgain:(id:number)=>void,canSendAgain:boolean,sendAgainBusy:boolean,
  stopAgain?:()=>void,cutAgain?:()=>void,cutRestarted:boolean,hideLimit:boolean,
  lead:boolean,permit:ConversationRecord['permit'],
 };
@@ -94,7 +94,7 @@ const fileHrefOf=(slug:string,conversation:string)=>(file:{id:number,key?:string
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export { queuedBehind };
 
-export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,setSaid,rerun,rises,sendAgainOf,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
+export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const before=useMemo(()=>artifactKey?new Map(JSON.parse(artifactKey) as [string,number][]):undefined,[artifactKey]);
  const fileHref=fileHrefOf(slug,conversationId);
@@ -162,7 +162,7 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
   {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
   {/* A team chat turn of the reader's that ended with no reply (#3250): said under the message it was, never the newest. */}
   {message.unanswered&&<p className="note" role="alert" data-outcome="not-answered">{t('teamChatNotAnswered')}</p>}
-  {message.unsent&&<UnsentLine agent={agentName} again={sendAgainOf(message.id)} busy={sendAgainBusy}/>}
+  {message.unsent&&<UnsentLine agent={agentName} again={canSendAgain?()=>sendAgain(message.id):undefined} busy={sendAgainBusy}/>}
  </li>;
  }
  const clock=clockOf(message.created_at,zone);
