@@ -35,14 +35,17 @@ Nothing here has been tried on the live install yet: the steps are at the end. A
 | # | What was wrong | State |
 |---|---|---|
 | 13 | **A dropped connection was told as "this link can't be used any more"** on all four link pages. A person already a Member had nothing to press. | Fixed, #4383 |
-| 14 | **A removed Member's open page said nothing** while every request failed. A changed Role was not seen until a reload. | Fixed, #4402 |
+| 14 | **A removed Member's open page said nothing** while every request failed. A changed Role was not seen until a reload. The Plan board still waits for the next page, on purpose. | Fixed, #4402 |
 | 15 | **The Activity log** had no line when an Administrator ended a Member's assistant, and said that a person who left "removed" themselves. A removed Member stayed on Plan boards as a row with no name. | Fixed, #4395 and #4387 |
 | 16 | **A password link that could no longer be used still showed its form,** and refused the password after it was chosen. | Fixed, #4410 |
 | 17 | **Switching Company from a Routine's result or the Plan board** could open "Page not found". | Fixed, #4407 |
 
-### One fault of this session's own
+### Two faults of this session's own
 
-Fix 3 (#4393) made two tests of the full suite fail after the merge (#4424, #4425). They send one person's request again as another person, which that fix now refuses a step earlier. The product was right, so the tests were corrected in #4426, and what they prove is the same.
+The full test suite, which runs after each merge, found both. In its last finished run, with fixes 1 to 17 and #4426 in it, the first of these was the only failure; #4437 has merged since, with that test passing.
+
+- **Fix 14 (#4402) loaded an open Plan board anew when its person's Role changed,** and a comment being written there would have gone. The board now stays as it is, as before, and every other page follows the Role (#4431, fixed by #4437). Whether an open board should follow a Company Role by itself is already question 3 in `lab/boards-bugs-report`.
+- **Fix 3 (#4393) made two tests fail** (#4424, #4425). They send one person's request again as another person, which that fix now refuses a step earlier. The product was right, so the tests were corrected in #4426, and what they prove is the same.
 
 ## Left, with the reason
 
