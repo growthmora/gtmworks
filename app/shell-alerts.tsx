@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
 import { named } from '@/lib/bidi';
@@ -21,11 +21,16 @@ const kinds:Record<string,{place:(slug:string)=>string,reasons:Record<string,rea
  * and always null for a reader who is no Administrator (no `company`), for whom nothing is asked. */
 export function useCompanyAlerts(company:string|undefined) {
  const [alerts,setAlerts]=useState<CompanyAlert[]|null>(null);
+ const asks=useRef(0);
  const ask=useCallback(async(init?:RequestInit)=>{
+  const mine=++asks.current;
   const response=await fetch(init?'/api/company-alerts':`/api/company-alerts?company=${company}`,{cache:'no-store',...init});
   if(!response.ok) throw new Error('alerts');
+  const answered=(await response.json()).alerts as CompanyAlert[];
+  // An answer asked before a later one never takes its place: a slow read does not undo a mark.
+  if(mine!==asks.current) return;
   // An alert this page has no words for (a newer release's, before the page is loaded again) is not drawn or counted.
-  setAlerts(((await response.json()).alerts as CompanyAlert[]).filter(alert=>kinds[alert.kind]?.reasons[alert.reason]));
+  setAlerts(answered.filter(alert=>kinds[alert.kind]?.reasons[alert.reason]));
  },[company]);
  // A read that failed leaves what is shown: an alert is taken away only by an answer that lacks it.
  const read=useCallback(()=>{ if(company) void ask().catch(()=>{}); },[ask,company]);

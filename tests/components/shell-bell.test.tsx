@@ -156,7 +156,7 @@ function administrator(withPlan: boolean) {
   if (body) alerts = alerts.map(alert => body.alert === null || body.alert === alert.id ? { ...alert, read: body.read } : alert);
   return json({ alerts });
  }));
- return render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell={withPlan ? 'plan' : undefined} alerts="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
+ return render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell={withPlan ? 'plan' : undefined} alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
 }
 
 test('in a Company without the Plan board an Administrator has the bell, which holds the alert until its fault is over (#4438)', async () => {
@@ -168,7 +168,7 @@ test('in a Company without the Plan board an Administrator has the bell, which h
  const panel = screen.getByRole('dialog', { name: 'Notifications' });
  const alert = panel.getByRole('link', { name: /Signed out: ChatGPT, ChatGPT 2/ });
  await expect.element(alert).toHaveAttribute('href', '/c/acme/settings?section=models#md-providers');
- await expect.element(alert.getByText('No other account can take over, so the Agents that use it have stopped. Sign in again in Settings › Providers.')).toBeVisible();
+ await expect.element(alert.getByText('No other account can take over, so Agents have stopped. Sign in again in Settings › Providers.')).toBeVisible();
  // Nothing of the Plan board's: no filter, no Preferences, and none of its routes asked.
  await expect.element(panel.getByRole('switch')).not.toBeInTheDocument();
  await expect.element(panel.getByRole('button', { name: 'Mentions' })).not.toBeInTheDocument();
@@ -213,4 +213,14 @@ test('a reader who is no Administrator asks for no alert (#4438)', async () => {
  const screen = await show();
  await expect.element(screen.getByRole('button', { name: 'Notifications, 3 unread' }), { timeout: 5000 }).toBeVisible();
  expect(asked.some(one => one.path === '/api/company-alerts')).toBe(false);
+});
+
+test('an Administrator whose Plan board does not answer is told so, never that there is nothing (#4438)', async () => {
+ await page.viewport(1440, 900); alerts = [];
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => url.startsWith('/api/company-alerts') ? json({ alerts }) : new Response('{}', { status: 502 })));
+ const screen = await render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan" alertsOf="company-1"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
+ await screen.getByRole('button', { name: 'Notifications', exact: true }).click();
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ await expect.element(panel.getByRole('alert')).toHaveTextContent('Your notifications couldn’t be read. Try again.');
+ await expect.element(panel.getByText('No notifications.')).not.toBeInTheDocument();
 });

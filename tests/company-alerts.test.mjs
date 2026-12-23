@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { engineServing, engineRecord } from './engine-records.mjs';
+import { engineServing, engineRecord, withDriver } from './engine-records.mjs';
 import { aiAccountFaults } from '../lib/company-account-faults.mjs';
 import { keepCompanyAlerts } from '../lib/company-alerts.mjs';
 
@@ -40,6 +40,10 @@ test('an account that is out with no other to take over is a fault, named as Set
  // The first ChatGPT account refused for good is no longer in the pool at all.
  settings.defaultPool['openai-codex']=[]; settings.lostSignIns.add('openai-codex');
  assert.deepEqual((await aiAccountFaults(work())).faults,[{subject:'openai-codex',reason:'signed_out',names:['ChatGPT']}]);
+ // It is named as the Administrator named it, and one they switched off is no account that stopped.
+ const named={provider:'openai-codex',account:'one',enabled:true,name:'First seat'};
+ assert.deepEqual((await aiAccountFaults(work({accounts:[named]}))).faults[0].names,['First seat']);
+ assert.deepEqual((await aiAccountFaults(work({accounts:[{...named,enabled:false}]}))).faults,[]);
 });
 
 test('an account that fails while another takes over is no fault: a second account, or the Fallback model', async t => {
@@ -81,7 +85,19 @@ test('what cannot be told raises nothing and ends nothing', async t => {
  settings.pluginRouteGone=true;
  assert.deepEqual(await aiAccountFaults(work({alerts})),{faults:[],held:['openai-codex']},'an Engine whose plugin has no such route');
  settings.pluginRouteGone=false;
- assert.deepEqual(await aiAccountFaults(work({alerts,ai_on:false})),{faults:[],held:[]},'with AI off nothing is stopped by an account');
+ assert.deepEqual(await aiAccountFaults(work({ai_on:false})),{faults:[],held:[]},'with AI off an account that fails stops nobody');
+ assert.equal((await aiAccountFaults(work({alerts,ai_on:false}))).faults.length,1,'and one that failed before is still out');
+ settings.envReadFail.add(space(company));
+ assert.equal(await aiAccountFaults(work({alerts})),null,'the Company\'s keys unread: one of them may take the work');
+ settings.envReadFail.clear();
+ const shared=settings.profiles.get(space(company)); settings.profiles.delete(space(company));
+ assert.equal((await aiAccountFaults(work({alerts}))).faults.length,1,'a Company with no shared space holds no key');
+ settings.profiles.set(space(company),shared);
+ // A provider's pool the Engine could not load, though the Company holds a key of it.
+ settings.profiles.get(space(company)).env.OPENROUTER_API_KEY='sk-or-secret'; settings.profiles.get('ag-lead').provider='openrouter';
+ await withDriver({states:'providers.accountStates'},{states:async()=>({state:'found',accounts:[{provider:'openrouter',account:null,kind:'subscription',state:'unknown',cooled:[]}]})},async()=>
+  assert.deepEqual(await aiAccountFaults(work({alerts})),{faults:[],held:['openrouter']}));
+ settings.profiles.get('ag-lead').provider='openai-codex';
  engineRecord(company,null);
  assert.equal(await aiAccountFaults(work({alerts})),null,'an Engine that is not there');
 });

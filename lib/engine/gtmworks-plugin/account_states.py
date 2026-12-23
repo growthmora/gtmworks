@@ -4,7 +4,9 @@ Read from the profile's own credential pool, which lists the root's subscription
 its own, so it is what a Run of that profile would find. The Engine's pool route (GET /api/credentials/pool) gives an
 entry's last mark alone, which does not say enough to tell a person:
 
-- a mark `exhausted` stays after its reset, until the next Run clears it: an account whose named reset passed is `working`;
+- a mark `exhausted` stays after its time, until the next Run clears it. An account is out only while the Engine itself
+  would not use it (`_exhausted_until`: the reset its provider named, else a short bench for a passing throttle), but for a
+  balance that is spent with no reset named: the Engine only tries that one again to see, so it is out until a Run clears it;
 - `exhausted` covers a used-up quota and a refused key or sign-in (401) alike: they are told apart here;
 - the first ChatGPT account signed in is taken out of the pool the moment its sign-in is refused for good
   (agent/credential_pool.py `_quarantine_sources`), so it never reads as dead: the provider's own state keeps
@@ -25,8 +27,9 @@ SUBSCRIPTIONS = ("openai-codex", "anthropic")
 ENTITLEMENT = 365 * 24 * 60 * 60 / 2
 
 
-def state_of(entry, now, reset_of):
-    """One pool entry's state. `reset_of` reads the reset time its provider named, in epoch seconds, or None."""
+def state_of(entry, now, until, sole):
+    """One pool entry's state. `until` is the Engine's own reading of when an exhausted entry may be used again, in epoch
+    seconds or None; `sole`: the provider has no other entry, which the Engine benches for a shorter time."""
     status = getattr(entry, "last_status", None)
     refused = KEY_REFUSED if getattr(entry, "auth_type", None) == "api_key" else SIGNED_OUT
     if status == "dead":
@@ -35,8 +38,11 @@ def state_of(entry, now, reset_of):
         return WORKING
     if getattr(entry, "last_error_code", None) == 401:
         return refused
-    reset = reset_of(getattr(entry, "last_error_reset_at", None))
-    return WORKING if reset is not None and reset <= now else QUOTA
+    spent = getattr(entry, "last_error_code", None) == 402 or getattr(entry, "failure_reason", None) == "billing"
+    if spent and not getattr(entry, "last_error_reset_at", None):
+        return QUOTA
+    back = until(entry, sole_credential=sole)
+    return QUOTA if back is not None and now < back else WORKING
 
 
 def cooled_of(entry, now):
@@ -56,12 +62,12 @@ def lost_sign_in(state):
             and not held.get("access_token") and not held.get("refresh_token"))
 
 
-def answer(pools, lost, reset_of, now=None):
+def answer(pools, lost, until, now=None):
     """The route's answer: every entry of `pools` (provider to its entries in the pool's order, or None for a pool that
     could not be read) and each provider of `lost`."""
     now = time.time() if now is None else now
     rows = [{"provider": provider, "account": entry.id, "kind": "key" if entry.auth_type == "api_key" else "subscription",
-             "state": state_of(entry, now, reset_of), "cooled": cooled_of(entry, now)}
+             "state": state_of(entry, now, until, len(entries) == 1), "cooled": cooled_of(entry, now)}
             for provider, entries in pools.items() for entry in entries or []]
     rows += [{"provider": provider, "account": None, "kind": "subscription", "state": state, "cooled": []}
              for state, providers in ((SIGNED_OUT, lost), (UNKNOWN, [name for name, entries in pools.items() if entries is None]))
@@ -71,7 +77,7 @@ def answer(pools, lost, reset_of, now=None):
 
 def read(profile):
     """The states of `profile`'s accounts, read under the Engine's own scope for it."""
-    from agent.credential_pool import _parse_absolute_timestamp, load_pool
+    from agent.credential_pool import _exhausted_until, load_pool
     from hermes_cli.auth import _load_auth_store, _load_provider_state, read_credential_pool
     from hermes_cli.web_server_profiles import _config_profile_scope
 
@@ -85,4 +91,4 @@ def read(profile):
         pools = {provider: entries_of(provider) for provider in sorted({*read_credential_pool(), *SUBSCRIPTIONS})}
         store = _load_auth_store()
         lost = [provider for provider in SUBSCRIPTIONS if lost_sign_in(_load_provider_state(store, provider))]
-    return answer(pools, lost, _parse_absolute_timestamp)
+    return answer(pools, lost, _exhausted_until)

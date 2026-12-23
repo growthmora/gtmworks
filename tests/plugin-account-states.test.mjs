@@ -22,13 +22,17 @@ def entry(id, kind='oauth', **held):
 pools = {
     'openai-codex': [entry('ok'), entry('used', last_status='exhausted', last_error_code=429, last_error_reset_at=now + 60),
                      entry('back', last_status='exhausted', last_error_code=429, last_error_reset_at=now - 60),
-                     entry('noreset', last_status='exhausted', last_error_code=429),
+                     entry('throttled', last_status='exhausted', last_error_code=429, last_status_at=now - 30), entry('tried', last_status='exhausted', last_error_code=503, last_status_at=now - 90),
+                     entry('spent', last_status='exhausted', last_error_code=403, failure_reason='billing', last_status_at=now - 9999),
                      entry('refused', last_status='exhausted', last_error_code=401), entry('dead', last_status='dead')],
     'openrouter': [entry('key', 'api_key', last_status='exhausted', last_error_code=402), entry('badkey', 'api_key', last_status='exhausted', last_error_code=401),
                    entry('cooled', 'api_key', model_cooldowns={'one': now + 60, 'past': now - 1, 'not-in-plan': now + mod.ENTITLEMENT * 2})],
     'anthropic': None,
 }
-print(json.dumps({'answer': mod.answer(pools, ['anthropic'], lambda value: value, now),
+# The Engine's own reading (_exhausted_until): the named reset, else a bench from the mark, here a minute.
+def until(entry, *, sole_credential=False):
+    return getattr(entry, 'last_error_reset_at', None) or (entry.last_status_at + 60 if getattr(entry, 'last_status_at', None) else None)
+print(json.dumps({'answer': mod.answer(pools, ['anthropic'], until, now),
     'lost': [mod.lost_sign_in(state) for state in (
         {'tokens': {}, 'last_auth_error': {'relogin_required': True}},
         {'tokens': {'access_token': 'x'}, 'last_auth_error': {'relogin_required': True}},
@@ -41,7 +45,8 @@ test('each account is named by its id with what it can do now, and nothing secre
  const {answer,lost}=JSON.parse(ran.stdout);
  assert.deepEqual(answer.accounts.map(row=>[row.provider,row.account,row.kind,row.state,...row.cooled]),[
   ['openai-codex','ok','subscription','working'],['openai-codex','used','subscription','quota'],['openai-codex','back','subscription','working'],
-  ['openai-codex','noreset','subscription','quota'],['openai-codex','refused','subscription','signed_out'],['openai-codex','dead','subscription','signed_out'],
+  ['openai-codex','throttled','subscription','quota'],['openai-codex','tried','subscription','working'],['openai-codex','spent','subscription','quota'],
+  ['openai-codex','refused','subscription','signed_out'],['openai-codex','dead','subscription','signed_out'],
   ['openrouter','key','key','quota'],['openrouter','badkey','key','key_refused'],['openrouter','cooled','key','working','one'],
   ['anthropic',null,'subscription','signed_out'],['anthropic',null,'subscription','unknown']]);
  assert.doesNotMatch(ran.stdout,/never-return-this|someone@example\.com|raw provider words/);

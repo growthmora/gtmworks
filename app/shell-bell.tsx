@@ -14,7 +14,7 @@ import { addon, noteFace, noteHref, noteWords, noteWhen as when, notesRead, onNo
 // bell counts, shows and clears nobody else's. It opens a panel of them grouped by Plan card (a board's own in the board's
 // group), newest first, with Only unread, a filter by kind, Mark read or unread on each, "Mark card read" on a card's group,
 // Mark all as read, Show more, and Preferences (Settings › Your account, at the browser and email notification choices).
-// `plan` is the Company's Plan board path while it has the Plan board on, `alerts` the Company whose alerts the reader is
+// `plan` is the Company's Plan board path while it has the Plan board on, `alertsOf` the Company whose alerts the reader is
 // told of, an Administrator's only (#4438, app/shell-alerts.tsx): they stand above the notifications whatever the filter, and
 // are the whole panel in a Company without the Plan board. With neither there is no bell. A notification made while a Plan board page is open reaches it at
 // once (addons/plan-board/public/page/notes-live.js says so on the window), and its words are the Plan board's own
@@ -40,7 +40,7 @@ function groupsOf(notes:Note[]):Group[] {
 
 const firstCountAfter=1500;
 
-export function ShellBell({slug,plan,alerts:alertsOf,preferences=true}:{slug:string,plan?:string,alerts?:string,preferences?:boolean}) {
+export function ShellBell({slug,plan,alertsOf,preferences=true}:{slug:string,plan?:string,alertsOf?:string,preferences?:boolean}) {
  const {t,locale}=useI18n(); const id=useId();
  const {alerts,read:readAlerts,mark:markAlerts}=useCompanyAlerts(alertsOf);
  const [unread,setUnread]=useState<number|null>(null);
@@ -107,8 +107,9 @@ export function ShellBell({slug,plan,alerts:alertsOf,preferences=true}:{slug:str
  },[open]);
 
  if(unread===null&&!alerts) return null;
- // The Plan board's part: its notifications, their filters and Preferences.
- const board=plan!==undefined&&unread!==null;
+ // The Plan board's part: its notifications, their filters and Preferences. Until its count answers the bell counts the
+ // alerts alone, and the open panel says that the notifications are being read, or could not be.
+ const board=plan!==undefined;
  const waiting=(unread??0)+(alerts??[]).filter(alert=>!alert.read).length;
  const close=()=>{ setOpen(false); button.current?.focus(); };
  const keys=(event:KeyboardEvent)=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
@@ -171,7 +172,7 @@ export function ShellBell({slug,plan,alerts:alertsOf,preferences=true}:{slug:str
     {!board?!alerts?.length&&<p className="bell-pop__empty">{t('bellNone')}</p>
      :failed?<p className="bell-pop__empty" role="alert">{t('bellFailed')}</p>
      :!groups?<p className="bell-pop__empty">{t('bellReading')}</p>
-     :!groups.length?<p className="bell-pop__empty">{t(onlyUnread?'bellNoneUnread':'bellNone')}</p>
+     :!groups.length?!alerts?.length&&<p className="bell-pop__empty">{t(onlyUnread?'bellNoneUnread':'bellNone')}</p>
      :<ul className="bell-groups">{groups.map(group=>{
       const left=group.notes.filter(note=>!note.read).length;
       const cardName=group.card?.name||t('bellCard');
