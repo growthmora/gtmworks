@@ -4,7 +4,7 @@ What a marketing team would have lost, or been told wrongly, on the two boards, 
 
 Twenty causes were found and reproduced, and each has a fix with a test. Six smaller things are left, with the reason. Six questions are Omar's.
 
-Every fix is merged. The whole test suite passed on `main` with all of them but the last two, #4276 and #4299, which merged after that run and passed their own checks. Nothing here has been tried on the live install yet: the steps for that are at the end.
+Every fix is merged. In the last run of the whole test suite on `main` with all of them in, every test of the two boards passed; its only failures were two tests of archiving chats (#4322, #4323). Nothing here has been tried on the live install yet: the steps for that are at the end.
 
 ## Faults, by what they cost a team
 
@@ -70,7 +70,7 @@ The first fix for leaving a board (#4245) made the page listen for its own end a
 - **A file over 10 MB in a message emailed to a board is left out,** and the sender is not told. Telling them means sending an email the board does not send today.
 - **A report's emails sent once may be sent once more** if the Add-on restarts while one address is failing. What was sent is kept in memory, to avoid a new table.
 
-Outside these two boards, one fault was met and filed: pictures of old screen notes are never deleted, #4275.
+Outside these two boards, one fault was met and filed: pictures of old screen notes were never deleted (#4275, since fixed by #4291).
 
 ## Questions for Omar
 
