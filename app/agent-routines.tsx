@@ -27,8 +27,8 @@ type Sentence=NonNullable<ReturnType<typeof readRoutineSentence>>;
 export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:string,agent:string,name:string,canManage:boolean,canWrite:boolean}) {
  const {t}=useI18n(); const {suggest}=use(DetailsChat); const {slug}=useParams<{slug:string}>();
  // Until the read lands the section is its heading alone; a failed read says the list can't be read, with Try again, over the
- // list it was to read again (#4222). A 404 is an Agent with no Routines of its own to read, one on a profile it shares:
- // the line stands with no Try again, which could never work (#4296).
+ // list it was to read again (#4222). A 404 is an Agent whose Routines cannot be read here at all, one on a profile it
+ // shares or one no longer shown to the reader: the line stands with no Try again, which could never work (#4296).
  const [routines,setRoutines]=useState<Routine[]|null|undefined>(); const [unread,setUnread]=useState<'failed'|'missing'|null>(null);
  const [reads,setReads]=useState(0);
  const [now,setNow]=useState(()=>new Date().toISOString());
@@ -37,7 +37,11 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
   void fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
    // The body is read whatever the answer, so a refusal's request ends too and the page goes idle.
    .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.routines)?body.routines as Routine[]:response.status===404?'missing':'failed'; }).catch(()=>'failed' as const)
-   .then(read=>{ if(!live) return; const found=typeof read==='string'?null:read; setUnread(typeof read==='string'?read:null); setRoutines(was=>found??was??null); setNow(new Date().toISOString()); });
+   .then(read=>{
+    if(!live) return;
+    if(typeof read==='string') { setUnread(read); setRoutines(was=>was??null); } else { setUnread(null); setRoutines(read); }
+    setNow(new Date().toISOString());
+   });
   return ()=>{ live=false; };
  },[company,agent,reads]);
  const readAgain=useCallback(()=>setReads(count=>count+1),[]);
