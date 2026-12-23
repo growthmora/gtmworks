@@ -26,8 +26,8 @@ function templateTile(t,one,{makes,visibilityChoice,prefix,nameLink=true}) {
  const builtIn=Boolean(one.builtIn);
  const name=`<strong><bdi>${escape(one.name)}</bdi></strong>`;
  return `<li class="tpl-tile" data-template="${escape(one.id)}" data-category="${escape(one.templateCategory??'')}">`
-  +(builtIn?`<span class="bg"><span class="tag">${escape(t('templateBadge'))}</span></span>`:`<a class="bg" href="b/${escape(one.id)}" aria-label="${escape(t('openTemplate',one.name))}"><span class="tag">${escape(t('templateBadge'))}</span></a>`)
-  +`<div class="bd">${builtIn?`${name}<span class="note">${escape(t('builtInTemplateSaid'))}</span>`:nameLink?`<a href="b/${escape(one.id)}">${name}</a>`:name}`
+  +(builtIn?`<span class="bg"></span>`:`<a class="bg" href="b/${escape(one.id)}" aria-label="${escape(t('openTemplate',one.name))}"></a>`)
+  +`<div class="bd">${builtIn?name:nameLink?`<a href="b/${escape(one.id)}">${name}</a>`:name}`
   +(one.templateCategory?`<span class="tpl-cat">${escape(t(categoryWordOf(one.templateCategory)))}</span>`:'')
   +(makes?`<details><summary>${escape(t('useTemplate'))}</summary><form method="post" action="boards"><input type="hidden" name="template" value="${escape(one.id)}">`
    +`<label for="from-${id}-name">${escape(t('boardName'))}</label><input id="from-${id}-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off" value="${escape(one.name)}">`
@@ -49,7 +49,7 @@ export function popularTemplates(t,companys,{makes,visibilityChoice,icon,dismiss
  const used=templateCategories.filter(category=>templates.some(one=>one.templateCategory===category));
  return `<section class="templates hm-sec" id="templates" aria-labelledby="templates-title"><div class="hm-sec-h">${icon('template')}<h2 id="templates-title" class="grow">${escape(t('popularTemplates'))}</h2>`
   // The category to choose sits in the section's head, beside its Close (design-reference-layout: Home's Popular templates).
-  +`<div class="hm-tpl-row"><label for="template-category-filter">${escape(t('templatesLede'))}</label><select id="template-category-filter"><option value="">${escape(t('chooseCategory'))}</option>`
+  +`<div class="hm-tpl-row"><label class="visually-hidden" for="template-category-filter">${escape(t('chooseCategory'))}</label><select id="template-category-filter"><option value="">${escape(t('chooseCategory'))}</option>`
   +used.map(category=>`<option value="${category}">${escape(t(categoryWordOf(category)))}</option>`).join('')+'</select></div>'
   +`<button type="button" class="ibtn" id="templates-dismiss" aria-label="${escape(t('dismissTemplates'))}">${icon('close')}</button></div>`
   // Each tile is one button of its name and category, the template's Use template (design-reference-layout: Home's
@@ -94,7 +94,7 @@ export function upNextSection(t,upNext,{icon,now=new Date()}) {
  const where=(/** @type {(typeof upNext)[number]} */ card)=>`${card.board.name}: ${card.list.name}`;
  const cards=upNext.length?`<ul class="hm-upnext">${upNext.map(card=>`<li><a href="c/${escape(card.id)}"><span class="od-field"><bdi>${escape(card.name)}</bdi>`
    +`<span class="where"><bdi>${escape(where(card))}</bdi></span></span><span class="due-pill${state(card.due)}">${icon('clock')}<time datetime="${escape(card.due)}" data-local="date">${escape(dueText(card.due))}</time></span></a></li>`).join('')}</ul>`
-  :`<div class="hm-feed-empty"><strong>${escape(t('homeEmptyTitle'))}</strong><p>${escape(t('homeEmptySaid'))}</p></div>`;
+  :`<div class="hm-feed-empty"><p>${escape(t('homeEmptySaid'))}</p></div>`;
  return `<section class="hm-sec hm-up" aria-labelledby="up-next-title"><div class="hm-sec-h">${icon('clock')}<h2 id="up-next-title" class="grow">${escape(t('upNext'))}</h2>`
   +`<a class="d-link" href="cards">${escape(t('myCards'))}</a></div>${cards}</section>`;
 }

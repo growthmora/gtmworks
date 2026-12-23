@@ -59,9 +59,13 @@
 .rule p { margin: 0; }
 .rule-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .rule-head strong { font-size: 14px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
-.rule-head [role="switch"] { flex: none; min-width: 56px; height: 24px; padding: 2px 8px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-full); background: var(--pb-input-bg); color: var(--pb-list-fg-subtle); font-size: 12px; line-height: 16px; }
-.rule-head [role="switch"][aria-checked="true"] { background: var(--pb-primary-bg); color: var(--pb-primary-fg); border-color: transparent; }
-.rule[data-state="stopped"] .rule-head [role="switch"] { color: var(--pb-text-danger); }
+/* The switch says on or off by its knob, never by a word on every row; a stopped rule says why under its name. */
+.rule-head [role="switch"] { position: relative; flex: none; width: 32px; height: 24px; padding: 0; border: 0; background: none; }
+.rule-head [role="switch"]::before, .rule-head [role="switch"]::after { content: ""; position: absolute; inset-inline-start: 0; inset-block-start: calc(50% - 10px); width: 32px; height: 20px; border-radius: var(--pb-r-full); background: var(--pb-btn2); }
+.rule-head [role="switch"]::after { inset-inline-start: 2px; inset-block-start: calc(50% - 8px); width: 16px; height: 16px; background: var(--pb-text-2); }
+.rule-head [role="switch"][aria-checked="true"]::before { background: var(--pb-primary); }
+.rule-head [role="switch"][aria-checked="true"]::after { inset-inline-start: 14px; background: var(--pb-on-primary); }
+.rule .rule-stopped { color: var(--pb-text-danger); }
 .rule-says { overflow-wrap: anywhere; font-size: 14px; line-height: 20px; }
 .rule .note { font-size: 12px; line-height: 16px; color: var(--pb-list-fg-subtle); }
 .rule .row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 0; }
@@ -79,9 +83,7 @@
 .rule-log time { flex: none; font-size: 12px; color: var(--pb-list-fg-subtle); }
 .rule-templates { margin-top: 8px; }
 .rule-templates h4 { margin: 0 0 8px; font-size: 16px; line-height: 20px; }
-.report-templates { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; }
-.report-templates li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; justify-items: start; }
-.report-templates li > .note { margin: 0; }
+.report-templates { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .rule-days { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
 .rule-day { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
 .rule-field { display: grid; gap: 4px; }
@@ -115,7 +117,6 @@ body:has(#automation-panel) #board-menu { z-index: 13; }
 .au-panel .button-icons button[aria-pressed="true"] { background: var(--pb-selected-bg); color: var(--pb-selected-fg); box-shadow: inset 0 0 0 2px var(--pb-selected-fg); }
 .au-panel .empty, .au-panel .note { color: var(--pb-list-fg-subtle); }
 .au-panel .empty { padding: 24px 0; }
-.au-panel .au-quota { padding: 16px; border-radius: 8px; background: var(--pb-surface-sunken); margin-bottom: 24px; }
 
 /* a phone's board head keeps one row: Automation is in its menu there (#1919's phone journey). */
 @media (max-width: 640px) { #automation-button { display: none; } }

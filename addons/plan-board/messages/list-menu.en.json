@@ -27,7 +27,7 @@
   "unpinList": "Unpin list",
   "collapseList": "Collapse list",
   "setCardLimit": "Set card limit…",
-  "cardLimitHint": "A number from 1 to 5000. The list warns when it has more cards than this.",
+  "cardLimitHint": "From 1 to 5000. The list warns above it.",
   "removeLimit": "Remove limit",
   "listColour": "List colour",
   "noColour": "No colour",

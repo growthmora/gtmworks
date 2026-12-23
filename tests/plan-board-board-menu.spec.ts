@@ -613,7 +613,7 @@ test(`an Admin uses the board menu and sees each change as it was recorded`,asyn
   await expect(inner.locator('#closed-banner')).toContainText(t.boardClosedSaid);
   await expect(inner.getByRole('button',{name:`+ ${t.addCard}`})).toHaveCount(0);
   await member.page.reload();
-  await expect(theirs.locator('#closed-banner')).toContainText(t.boardClosedSaid);
+  await expect(theirs.locator('#closed-banner')).toHaveText(t.boardClosedSaid);
   await expect(theirs.locator('#reopen-board')).toHaveCount(0);
   await inner.locator('#reopen-board').click();
   await expect(inner.locator('#closed-banner')).toBeHidden();

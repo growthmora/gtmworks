@@ -332,14 +332,14 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   const list=inner.getByRole('dialog',{name:en.shortcutsTitle});
   await expect(list).toBeVisible();
   // The reading's shortcuts, in its order, the board's filter's and search's F, /, Q and X among them (#1877), each
-  // with its keys and what it does, as Trello's dialog lists them (#2362).
-  const rows=shortcutRows.map(row=>({title:en[row.title],keys:row.keys.map(key=>key==='@click'?en.keyClick:key),said:en[row.said]}));
+  // with its keys, and what it does where its title and keys do not say it (#2362, #4460).
+  const rows=shortcutRows.map(row=>({title:en[row.title],keys:row.keys.map(key=>key==='@click'?en.keyClick:key),said:row.said?[en[row.said]]:[]}));
   await expect(list.locator('.sc-row')).toHaveCount(rows.length);
   for(const [index,row] of rows.entries()) {
    const said=list.locator('.sc-row').nth(index);
    await expect(said.locator('h3')).toHaveText(row.title);
    await expect(said.locator('kbd')).toHaveText(row.keys);
-   await expect(said.locator('p')).toHaveText(row.said.split('\n'));
+   await expect(said.locator('p')).toHaveText(row.said);
   }
   // The dialog names every shortcut the old list named, from a list of its own (#2362), so a row lost from the
   // renderer's data fails here too; the 1-9 label keys keep the help they had.

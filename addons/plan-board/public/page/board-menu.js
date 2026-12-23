@@ -129,8 +129,9 @@ export function drawHead() {
   drawBoardTitle();
   drawFacepile();
   watchEye.hidden = !held.board.you?.watching;
-  nextStep.hidden = canChange;
-  if (!canChange) { nextStep.textContent = editRefusal(); if (!nextStep.isConnected) tools.after(nextStep); }
+  // A closed board's banner says it already.
+  nextStep.hidden = canChange || closed;
+  if (!nextStep.hidden) { nextStep.textContent = editRefusal(); if (!nextStep.isConnected) tools.after(nextStep); }
   starButton.setAttribute('aria-pressed', String(Boolean(held.board.you?.starred)));
   starButton.setAttribute('aria-label', t(held.board.you?.starred ? 'unstarBoard' : 'starBoard'));
   starButton.title = t(held.board.you?.starred ? 'unstarBoard' : 'starBoard');
@@ -140,9 +141,9 @@ export function drawHead() {
   canvas.dataset.covers = held.board.settings?.covers === false ? 'off' : 'on';
   canvas.dataset.aging = held.board.settings?.cardAging ?? 'off';
   closedBanner.hidden = !closed;
-  if (closed) closedBanner.replaceChildren(el('p', { text: t('boardClosedSaid') }), isAdmin ? el('div', { class: 'row' },
+  if (closed) closedBanner.replaceChildren(el('p', { text: t('boardClosedSaid') }), ...isAdmin ? [el('div', { class: 'row' },
     el('button', { type: 'button', class: 'primary', id: 'reopen-board', text: t('reopenBoard'), onclick: () => reopen() }),
-    el('button', { type: 'button', class: 'danger', id: 'delete-board', text: t('deleteBoard'), onclick: () => openBoardMenu('delete') })) : null);
+    el('button', { type: 'button', class: 'danger', id: 'delete-board', text: t('deleteBoard'), onclick: () => openBoardMenu('delete') }))] : []);
   // The Labels panel follows the board's labels, but a label being made or edited is not drawn again under the
   // person's hands.
   for (const drawn of heads) drawn();
@@ -271,7 +272,7 @@ function drawMenuItems(body) {
   if (starred) star.classList.add('is-starred');
   const groups = [
     [share],
-    [menuRow('menu-about', svgIcon('info'), t('aboutBoard'), { hint: description || t('aboutSub'), onclick: () => showPanel('about') }),
+    [menuRow('menu-about', svgIcon('info'), t('aboutBoard'), { hint: description || null, onclick: () => showPanel('about') }),
       menuRow('menu-visibility', svgIcon(visibilityIcon()), t('visibility'), { hint: visibilityWord(held.visibility), onclick: () => showPanel('visibility') }),
       ...items('export'), star],
     [menuRow('menu-settings', svgIcon('gear'), t('boardSettings'), { onclick: () => showPanel('settings') }),
@@ -388,10 +389,10 @@ function drawSettings(body) {
     values.map(value => el('label', {}, el('input', { type: 'radio', name: `setting-${name}`, value, checked: settings[name] === value, disabled: !changes,
       onchange: () => save(name, value) }), el('span', { text: t(settingWords[name][1][value]) }))));
   const toggle = (name, said) => el('label', { class: 'setting toggle' }, el('input', { type: 'checkbox', id: `setting-${name}`, checked: settings[name], disabled: !changes,
-    onchange: event => save(name, event.target.checked) }), el('span', {}, el('strong', { text: t(settingWords[name][0]) }), el('span', { class: 'note', text: t(said) })));
+    onchange: event => save(name, event.target.checked) }), el('span', {}, el('strong', { text: t(settingWords[name][0]) }), said ? el('span', { class: 'note', text: t(said) }) : null));
   if (!changes) body.append(el('p', { class: 'note', text: t(closed ? 'boardClosedSaid' : 'settingsAdminsOnly') }));
   body.append(el('h3', { text: t('permissions') }), choices('commenting'), choices('addingMembers'), toggle('companyEditing', 'companyEditingSaid'),
-    el('h3', { text: t('cardFronts') }), toggle('showComplete', 'showCompleteSaid'), toggle('covers', 'coversSaid'), toggle('cardCounts', 'cardCountsSaid'),
+    el('h3', { text: t('cardFronts') }), toggle('showComplete'), toggle('covers'), toggle('cardCounts'),
     // Card aging's style, while the board has the feature on (#1386): turned on and off in the board features panel.
     // Off, it says how to choose one (design-reference-layout), never the bare `false` it once appended.
     held.board.features?.cardAging ? choices('cardAging', ['fade', 'wear']) : el('p', { class: 'note', id: 'setting-aging-off', text: t('agingOffSaid') }));

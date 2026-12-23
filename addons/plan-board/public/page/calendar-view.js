@@ -291,7 +291,7 @@ export function drawCalendar() {
     calendar.picking ? drawMonthPicker() : null,
     canChange && !held.board.lists.length ? el('p', { class: 'note view-note', text: t('addListFirst') }) : null,
     // Nothing on the board has a date: the Calendar says so above its empty days.
-    !byDay.size ? el('div', { class: 'calendar-empty', role: 'status' }, el('p', { class: 'calendar-empty-title', text: t('calendarEmpty') }), el('p', { class: 'note', text: t('calendarEmptySaid') })) : null,
+    !byDay.size ? el('div', { class: 'calendar-empty', role: 'status' }, el('p', { class: 'calendar-empty-title', text: t('calendarEmpty') })) : null,
     el('div', { class: 'calendar-scroll', onscroll: event => { calendar.scrollTop = event.target.scrollTop; } },
       el('ol', { class: 'calendar-days' }, cells)));
   queueMicrotask(() => { const scroll = root.querySelector('.calendar-scroll'); if (scroll) scroll.scrollTop = calendar.scrollTop; });

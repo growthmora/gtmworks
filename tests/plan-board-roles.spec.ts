@@ -404,6 +404,10 @@ test(`an Admin shares a private board by name, by invite link and by a request, 
   const shown=inside(visitorPage);
   await expect(shown.getByRole('heading',{level:1,name:`Share en`})).toBeVisible();
   await expect(shown.getByText(en.publicReadOnly)).toBeVisible();
+  // Its Views menu holds the views alone, with no word of the workspace views a visitor has none of (#4460).
+  await shown.locator('.views-button').click();
+  await expect(shown.locator('#views-menu')).toHaveText(new RegExp(`^${en.views}.*${en.viewDashboard}(${en.viewMap})?$`));
+  await shown.locator('.views-button').click();
   await expect(shown.getByRole('button',{name:en.share})).toHaveCount(0);
   await expect(shown.getByRole('button',{name:en.addList})).toHaveCount(0);
   // The asker, now a Member, leaves the board from the Share dialog.

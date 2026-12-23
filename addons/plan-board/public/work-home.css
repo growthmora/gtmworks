@@ -48,7 +48,6 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .hm-page p { max-width: 75ch; color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
 .hm-content > .st-lede { margin: 0 0 20px; color: var(--pb-text-3); font-size: var(--pb-fs-sm); }
 /* what the Plan board is for, at Home's foot: the layout has no line above Popular templates (#3798) */
-.hm-content > #boards-purpose { margin: 20px 0 0; color: var(--pb-text-3); }
 .hm-sec { margin: 0 0 24px; }
 .hm-sec-h { gap: 8px; min-height: var(--pb-row); margin: 0 0 8px; }
 .hm-sec-h h2, .hm-sec-h h3 { font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); color: var(--pb-text-1); }
@@ -116,7 +115,6 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .hm-sec-h .hm-tpl-row { margin: 0; }
 .hm-sec-h .hm-tpl-row select, .templates .hm-sec-h .ibtn { height: var(--pb-row); }
 .templates .hm-sec-h .ibtn { width: var(--pb-row); padding: 4px; }
-.hm-sec-h .hm-tpl-row label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Up next, the layout's rows: the card's name and where it is, its due date at the end, a hairline between */
 .hm-up .hm-upnext { gap: 0; margin: 0 0 8px; }
 .hm-up .hm-upnext a { padding: 4px 0; min-height: 36px; border-radius: 0; background: none; box-shadow: none; border-block-end: 1px solid var(--pb-line-1); color: var(--pb-text-1); }
@@ -124,7 +122,6 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .hm-up .hm-upnext a:hover { background: none; }
 .hm-up .hm-upnext a:hover bdi { text-decoration: underline; }
 .hm-up .hm-feed-empty { padding: 4px 0 8px; font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
-.hm-up .hm-feed-empty strong { font-weight: var(--pb-fw-medium); color: var(--pb-text-2); }
 .hm-up .hm-feed-empty p { color: var(--pb-text-3); }
 :is(.templates, .hm-up) .d-link { display: inline-flex; align-items: center; height: 24px; padding: 0 6px; border-radius: var(--pb-r-6); color: var(--pb-text-2); font-size: var(--pb-fs-xs); text-decoration: none; }
 :is(.templates, .hm-up) .d-link:hover { background: var(--pb-hover); color: var(--pb-text-1); }

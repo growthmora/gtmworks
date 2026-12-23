@@ -308,7 +308,7 @@ test(`an Admin makes a board a template, a Member makes boards from it, groups t
   await mine.getByRole('button',{name:en.makeTemplate,exact:true}).click();
   await expect(mine.locator('#template-banner')).toContainText(en.templateBanner);
   await expect(mine.getByRole('button',{name:en.convertToBoard,exact:true})).toBeVisible();
-  await expect(theirs.locator('#template-banner')).toContainText(en.templateBanner);
+  await expect(theirs.locator('#template-banner')).toHaveText(en.templateBanner+en.createBoardFromTemplate);
   await theirs.locator('#template-banner').screenshot({path:test.info().outputPath(`template-banner-en.png`)});
 
   // The Member makes a board from it, from the banner, and lands on it with its list and card, no date on it.
@@ -363,7 +363,6 @@ test(`an Admin makes a board a template, a Member makes boards from it, groups t
   await mine.getByRole('button',{name:en.boardMenu,exact:true}).click();
   await mine.locator('#menu-calendar').click();
   const link=mine.getByRole('dialog',{name:en.calendarLink});
-  await expect(link.getByText(en.calendarOff)).toBeVisible();
   await link.getByRole('button',{name:en.makeCalendarLink,exact:true}).click();
   const url=link.getByLabel(en.yourCalendarLink,{exact:true}).first();
   await expect(url).toHaveValue(/\/c\/rs-learning\/plan\/addon\/calendar\/[0-9a-f-]{36}\/[0-9a-f]{64}\.ics$/);
