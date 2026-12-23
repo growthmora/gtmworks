@@ -3,6 +3,7 @@ import { useEffect, useId, useState, useSyncExternalStore, useTransition } from 
 import { useI18n } from '@/lib/i18n-client';
 import { whileSaving } from './while-saving';
 import { applyReduceMotion } from './reduce-motion-mark';
+import { noChange } from '@/lib/hydrated';
 import { pushDevice, pushState, setPush } from '@/addons/plan-board/public/page/push-client.js';
 
 // Settings › Your account's own parts (#3418): the person's density (#3701), their Plan board choices, and leaving their
@@ -89,7 +90,6 @@ async function addon<T>(slug:string,method:'GET'|'PUT',path:string,body?:object)
 }
 
 
-const noDeviceChange=()=>()=>{};
 const deviceKey=()=>{ const one=pushDevice(); return `${one.phone?'p':'d'}${one.installed?'i':'b'}${one.apple?'a':'o'}`; };
 
 type PushStatus='reading'|'on'|'off'|'blocked'|'unavailable';
@@ -99,7 +99,7 @@ function BrowserPush({slug}:{slug:string}) {
  const {t}=useI18n(); const id=useId();
  const root=`/c/${slug}/plan/addon/`;
  const [state,setState]=useState<PushStatus>('reading');
- const key=useSyncExternalStore(noDeviceChange,deviceKey,()=>'dio');
+ const key=useSyncExternalStore(noChange,deviceKey,()=>'dio');
  const device={phone:key[0]==='p',installed:key[1]==='i',apple:key[2]==='a'};
  const [saying,setSaying]=useState('');
  const [error,setError]=useState('');
