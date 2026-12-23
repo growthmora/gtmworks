@@ -258,7 +258,10 @@ test(`the keys, the web search and the video backend of Settings › Tools are o
   const {routine}=await createRoutine({address:fake.address,managementAddress:fake.managementAddress,key:'test-only-key',profile:people[1].profile},{name:'Leads',prompt:'Check the leads',schedule:'0 9 * * *'});
   const ran=Math.floor(Date.now()/1000)-3600;
   fake.settings.sessions.set(`cron_${routine.id}_${ran}`,{profile:people[1].profile,started_at:ran,ended_at:ran+60,active:false,messages:[]});
-  const week=await once(()=>readCompanyRoutineWeek(db,{company,since:ran-7*86400}));
+  // Its route is no Settings part: the read makes its own scope, or the plan would ask nothing.
+  fake.settings.managed.length=0; fake.settings.batches.length=0;
+  const week=await readCompanyRoutineWeek(db,{company,since:ran-7*86400});
+  assert.deepEqual([engineCalls(fake),fake.settings.batches.length],[[],1]);
   assert.deepEqual([week.partial,week.agents.map(row=>[row.agent.name,row.routines.map(one=>[one.name,one.runs.length])])],[false,[[people[1].name,[['Leads',1]]]]]);
   const keys=await once(()=>readToolKeys(db,service,{company}));
   assert.deepEqual(keys.keys.find(key=>key.name==='FIRECRAWL_API_KEY').leftover.map(row=>row.name),[people[2].name],'each Agent\'s own keys are told apart');
