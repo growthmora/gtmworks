@@ -73,7 +73,8 @@ select pg_temp.owner();
 insert into public.company_engines(id,address,key_encrypted) values ('4438aaaa-0000-4000-8000-0000000000e1','http://127.0.0.1:8642','test');
 update public.companies set engine_id='4438aaaa-0000-4000-8000-0000000000e1' where id='10000000-0000-0000-0000-000000000001';
 select pg_temp.worker();
-select results_eq($$select company_id,ai_on,alerts from public.company_alerts_work()$$,
+-- Raised in one transaction, the two share a time, so they are compared by their subject.
+select results_eq($$select company_id,ai_on,(select jsonb_agg(one order by one->>'subject') from jsonb_array_elements(alerts) one) from public.company_alerts_work()$$,
  $$values ('10000000-0000-0000-0000-000000000001'::uuid,true,'[{"kind":"ai_account","names":["Claude"],"reason":"quota","subject":"anthropic"},{"kind":"ai_account","names":["ChatGPT"],"reason":"quota","subject":"openai-codex"}]'::jsonb)$$,
  'the worker is given each Company with an Engine and its open alerts');
 select pg_temp.owner();
