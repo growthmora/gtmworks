@@ -246,6 +246,12 @@ class _Engine:
             found = get_execution(run)
         return found["status"] if found else None
 
+    def ends(self) -> dict:
+        """The profile's Runs that did not finish, of its last five hundred fires."""
+        from cron.executions import list_executions
+        with self._store():
+            return {run["id"]: run["status"] for run in list_executions(limit=500) if run["status"] in ("failed", "unknown", "cancelled")}
+
     def refuses(self, text: str) -> bool:
         """Whether Hermes would stop a Run told this (cron/scheduler_prompt.py ``_scan_assembled_cron_prompt``)."""
         from tools.cronjob_prompt_scan import _scan_cron_skill_assembled
@@ -325,9 +331,10 @@ def register(ctx) -> None:
     def swept(profile: str, job: str) -> None:
         try:
             with look_of(profile, SECONDS) as look:
+                look_store.keep_ends(look.engine.ends())
                 look.engine.sweep(job)
-        except Exception as error:  # noqa: BLE001 - what is left is taken off after the next look
-            logger.info("gtmworks: a look's empty session was left: %s", type(error).__name__)
+        except Exception as error:  # noqa: BLE001 - what is left is done after the next look
+            logger.info("gtmworks: a look was not tidied after: %s", type(error).__name__)
 
     # Hermes wires a plugin's factories once each by their qualified name, so this one's is its own (app_read.py `serve`).
     def wire_looks(app, adapter) -> None:
