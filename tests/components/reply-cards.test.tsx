@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
-import { commands } from 'vitest/browser';
+import { commands, page, userEvent } from 'vitest/browser';
 
 declare module 'vitest/browser' { interface BrowserCommands { frameUrls: () => Promise<string[]> } }
 import { ConversationTurns } from '@/app/conversation-thread';
@@ -25,8 +25,8 @@ const talk = (messages: Messages, more: Partial<ConversationRecord> = {}): Conve
 });
 type Live = ComponentProps<typeof ConversationTurns>['live'];
 const transcript = (record: ConversationRecord, { team = false, live = { view: null, reply: '', working: false } }: { team?: boolean, live?: Live } = {}): ReactNode =>
- <><div className="gw"><div className="chat"><div className="transcript__col">
-  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={live} names={team}/></div></div></div></>;
+ <><div className="gw"><div className="chat"><div className="transcript"><div className="transcript__col">
+  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={live} names={team}/></div></div></div></div></>;
 // What a person reads, without the marks that keep a value's direction apart.
 const words = (part: { element: () => Element }) => { try { return part.element().textContent!.replace(/[\u2066-\u2069]/g, ''); } catch { return ''; } };
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Make me the page.', created_at: at };
@@ -122,7 +122,12 @@ test('a video and a link card ask first; nothing is requested before the person 
  await expect.poll(() => words(video)).toMatch(/This video comes from video\.example\. Nothing loads from there until you choose to\./);
  await expect.element(video.getByRole('link', { name: 'Open link' })).toHaveAttribute('href', 'https://video.example/taste-test.mp4');
  const link = screen.getByRole('region', { name: 'brewtrade.example/rtd-launch-week' });
- await expect.poll(() => words(link)).toMatch(/Not loaded/);
+ // A link is one row, with no box and no sentence under it (#4398); what a yes means is the button's own description.
+ await expect.poll(() => words(link)).toBe('brewtrade.example/rtd-launch-weekLoad previewOpen link');
+ expect(link.element().querySelector('.gate')).toBeNull();
+ const load = link.getByRole('button', { name: 'Load preview from brewtrade.example' });
+ await expect.element(load).toHaveAccessibleDescription('Asks brewtrade.example for its title and picture. This browser remembers your answer for that site.');
+ await expect.element(link.getByRole('link', { name: 'Open link on brewtrade.example' })).toHaveAttribute('href', 'https://brewtrade.example/rtd-launch-week');
  expect(screen.container.querySelector('.turn--agent :is(video, iframe, img)')).toBeNull();
  expect(asked).toEqual([]);
 
@@ -139,8 +144,11 @@ test('a video and a link card ask first; nothing is requested before the person 
  await expect.poll(() => words(screen.getByRole('region', { name: 'Video' }))).toMatch(/Loaded from video\.example/);
  // The link's site is another: it still asks.
  expect(asked).toEqual([]);
- await link.getByRole('button', { name: 'Load preview' }).click();
+ (load.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
  await expect.element(screen.getByText('What a launch week looks like')).toBeVisible();
+ // The button is gone with the row: the keyboard stays on the same link.
+ await expect.poll(() => document.activeElement?.getAttribute('href')).toBe('https://brewtrade.example/rtd-launch-week');
  // A picture comes as the picture itself (lib/link-card.mjs pictureAddress); an address is never asked by the browser.
  expect(screen.container.querySelector('.lcard img')).toBeNull();
  expect(asked).toEqual([`/api/link-card?url=${encodeURIComponent('https://brewtrade.example/rtd-launch-week')}`]);
@@ -151,6 +159,28 @@ test('a video and a link card ask first; nothing is requested before the person 
  await expect.element(again.getByText('What a launch week looks like')).toBeVisible();
  expect(again.container.querySelector('iframe.vid__el')).not.toBeNull();
  expect(again.container.querySelector('.gate')).toBeNull();
+});
+
+test('on a phone a link nobody loaded is one row no taller than 64 px, in both kinds of chat and both directions, and both its controls take a finger', async () => {
+ await page.viewport(384, 798);
+ const long = `https://docs.example/${'a-very-long-folder-name/'.repeat(6)}page?id=1234567890`;
+ for (const team of [false, true]) for (const dir of ['ltr', 'rtl']) {
+  document.body.replaceChildren();
+  const screen = await render(<div dir={dir}>{transcript(talk([sent, reply(`See:\n\n${long}`)]), { team })}</div>);
+  const row = screen.getByRole('region', { name: /^docs\.example/ });
+  await expect.element(row).toBeVisible();
+  const card = row.element(); const box = card.getBoundingClientRect();
+  expect(box.height, `${team} ${dir}`).toBeLessThanOrEqual(64);
+  expect(box.right, `${team} ${dir}`).toBeLessThanOrEqual(384);
+  const address = card.querySelector('.linkrow__at')!;
+  expect(address.scrollWidth).toBeGreaterThan(address.clientWidth);
+  expect(address.clientWidth).toBeGreaterThan(80);
+  for (const control of card.querySelectorAll('button, a')) {
+   const at = control.getBoundingClientRect(); const x = at.left + at.width / 2; const y = at.top + at.height / 2;
+   expect(at.width).toBeGreaterThanOrEqual(44);
+   for (const dy of [-21, 21]) expect(control.contains(document.elementFromPoint(x, y + dy)), `${control.tagName} ${dy}`).toBe(true);
+  }
+ }
 });
 
 test('an artifact card counts its lines while it is written, then opens the finished artifact with its version', async () => {
