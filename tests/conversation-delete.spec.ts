@@ -154,3 +154,27 @@ test('A person exports and deletes a Conversation from its row in All conversati
   expect(fake.settings.sessionDeletes.map(asked=>asked.session)).toEqual([chat.session]);
  } finally { await fake.close(); }
 });
+
+// #4197: the retry a provider's limit scheduled lives in gtmworks's server, not in the session that was deleted.
+test('deleting a Conversation whose reply waits for a limit\'s reset lets that retry go: nothing is sent to the Engine at the reset',async({page})=>{
+ test.setTimeout(120000);
+ const fake=await laneHermes();
+ try {
+  const zein=await attachZein();
+  fake.settings.profiles.set(zein.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  const chat=await conversation(fake,zein,`Limited ${randomUUID().slice(0,6)}`);
+  await ownerSignIn(page,`/c/rs-learning/conversations/${chat.id}`);
+  const box=page.getByLabel('Message',{exact:true}); await expect(box).toBeVisible({timeout:20000});
+  await box.fill('LIMIT 12\nREPLY never sent again'); await box.press('Enter');
+  await expect(page.locator('[data-outcome="retry-at"]')).toBeVisible({timeout:20000});
+  const sent=()=>fake.settings.chat.submitted.filter((each:{text:string})=>each.text.includes('never sent again')).length;
+  expect(sent()).toBe(1);
+  await page.getByRole('button',{name:'More: this conversation'}).click();
+  await page.getByRole('menuitem',{name:'Delete the conversation'}).click();
+  await page.getByRole('dialog',{name:'Delete this conversation?'}).getByRole('button',{name:'Delete for good'}).click();
+  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/,{timeout:20000});
+  // Past the reset and the second the retry waits after it: only time can show that nothing comes.
+  await page.waitForTimeout(15000);
+  expect(sent()).toBe(1);
+ } finally { await fake.close(); }
+});

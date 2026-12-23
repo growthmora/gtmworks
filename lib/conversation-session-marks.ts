@@ -1,6 +1,6 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine, stoppableTurn } from './engine/handle.mjs';
+import { agentEngine, cancelScheduledRetry, stoppableTurn } from './engine/handle.mjs';
 import { noteSession, sessionFor } from './conversation-list';
 import { conversationForAct, readableConversation } from './conversation-access';
 
@@ -130,6 +130,8 @@ export async function deleteConversation(db:Database,company:string,id:string,pe
  // A first message from another tab gave it a session meanwhile: its Run is starting, and nothing here changed.
  if(removed.error?.code==='GW002') return 'busy';
  if(removed.error) return 'failed';
+ // A retry waiting for a rate limit's reset would send its words to the session that is gone (#4197).
+ cancelScheduledRetry(id);
  return removed.data===true?'deleted':'missing';
 }
 
