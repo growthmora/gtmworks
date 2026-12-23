@@ -3,6 +3,7 @@ import type { Route } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { dropKept } from './drop-kept';
 import { openApps, signIn } from './sign-in';
 
 // #3042: Settings › Apps and the Connect apps sheet tell only what is true. RS Learning has Lead, its main Agent on the
@@ -47,6 +48,9 @@ test.beforeAll(async({browser},testInfo)=>{
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
+  // The web process keeps each app's test by the Engine's address and the profile, which other files share: one an earlier
+  // file's page asked would say Notion waits before this file's own test answers (#4486). A save drops it.
+  await dropKept(page,company,lead);
  } finally { await page.close(); }
 });
 test.afterAll(async()=>{ await fake?.close(); });
