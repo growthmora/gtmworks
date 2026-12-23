@@ -24,26 +24,29 @@ export function AgentPageTabs({ slug, agent, tab, name }: { slug: string, agent:
   row.scrollLeft += open.getBoundingClientRect().left + open.offsetWidth / 2 - row.getBoundingClientRect().left - row.clientWidth / 2;
  }, [tab]);
  // An old address whose fragment named the Settings group now lands on the tab that holds that part (#4130), and a
- // fragment of the page takes the focus and scrolls there once it is drawn, as Settings' frame gave one (#2063).
+ // fragment of the page takes the focus and scrolls there once it is drawn, as Settings' frame gave one (#2063). The parts
+ // above it are read one by one and push it down, so it is kept in place until they came or the person moves (#4440).
  useEffect(() => {
   let anchor = '';
   try { anchor = decodeURIComponent(location.hash.slice(1)); } catch { return; }
   const target = legacyAgentAnchors[anchor];
   if (target && target !== tab) { location.replace(`${agentPageHref(slug, agent, target)}#${anchor}`); return; }
   if (!anchor) return;
-  let watcher: MutationObserver | null = null;
+  let focused = false;
   const take = () => {
    const element = document.getElementById(anchor);
-   if (!element) return false;
-   element.focus({ preventScroll: true });
+   if (!element) return;
+   if (!focused) { focused = true; element.focus({ preventScroll: true }); }
    element.scrollIntoView({ block: 'start' });
-   return true;
   };
-  if (take()) return;
-  watcher = new MutationObserver(() => { if (take()) { watcher?.disconnect(); watcher = null; } });
+  take();
+  const watcher = new MutationObserver(take);
   watcher.observe(document.body, { childList: true, subtree: true });
-  const timer = setTimeout(() => { watcher?.disconnect(); watcher = null; }, 3000);
-  return () => { watcher?.disconnect(); clearTimeout(timer); };
+  const moves = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+  const stop = () => { watcher.disconnect(); clearTimeout(timer); for (const move of moves) document.removeEventListener(move, stop, true); };
+  const timer = setTimeout(stop, 8000);
+  for (const move of moves) document.addEventListener(move, stop, true);
+  return stop;
  }, [slug, agent, tab]);
  useEffect(() => { if (focusOn !== tab) return; focusOn = null; document.getElementById(`agt-${tab}`)?.focus(); }, [tab]);
  const move = (event: KeyEvent<HTMLAnchorElement>) => {
