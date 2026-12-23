@@ -1,7 +1,6 @@
 // The Plan board's keyboard shortcuts list (#1391), drawn as design-reference-plan-board draws it (#2362): Trello's
 // rows, in its order, each a title and the keys pressed, and what they do where those do not say it. The words are in
-// messages/shortcuts.*.json; a key that is a word, `@click`, is a word of its own in both catalogues. The keys are the same in Arabic, except the
-// ones written as Latin or symbols, which stay as they are on the keyboard.
+// messages/shortcuts.en.json; a key that is a word, `@click`, is a word of its own there.
 /** @typedef {{title:string,said?:string,keys:string[]}} ShortcutRow */
 /** @type {ReadonlyArray<ShortcutRow>} */
 export const shortcuts=Object.freeze([
@@ -26,13 +25,13 @@ export const shortcuts=Object.freeze([
  {title:'scLabelNamesTitle',keys:[';']},
  {title:'scLabelNumberTitle',said:'scLabelNumberSaid',keys:['1 … 9 0']},
  {title:'scMembersTitle',keys:['M']},
- {title:'scNewCardTitle',keys:['N']},
+ {title:'scNewCardTitle',said:'scNewCardSaid',keys:['N']},
  {title:'scMoveBesideTitle',said:'scMoveBesideSaid',keys:[', .','< >']},
  {title:'scMyCardsTitle',keys:['Q']},
  {title:'scWatchTitle',keys:['S']},
  {title:'scAssignSelfTitle',keys:['Space']},
  {title:'scTitleTitle',keys:['T']},
- {title:'scVoteTitle',keys:['V']},
+ {title:'scVoteTitle',said:'scVoteSaid',keys:['V']},
  {title:'scClearFiltersTitle',keys:['X']},
  {title:'scShortcutsTitle',keys:['?']},
  {title:'scMentionTitle',keys:['@']},

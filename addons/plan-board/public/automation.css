@@ -21,7 +21,6 @@
 .au-head .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .au-explain { display: grid; grid-template-columns: minmax(0, 1fr) 192px; gap: 32px; align-items: start; }
 .au-explain h2 { margin: 0 0 24px; font-size: 20px; line-height: 24px; font-weight: 653; max-width: 24ch; }
-.au-explain h3 { margin: 0 0 12px; font-size: 16px; line-height: 20px; font-weight: 653; }
 .au-explain ol { display: grid; gap: 16px; max-width: 46ch; margin: 0; padding-inline-start: 20px; }
 .au-explain li { font-size: 16px; line-height: 20px; }
 .au-steps { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 32px 0; border-block: 1px solid var(--pb-divider); margin-bottom: 24px; }
@@ -125,4 +124,9 @@ body:has(#automation-panel) #board-menu { z-index: 13; }
   .au-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .au-side { padding: 16px; max-height: 160px; }
   .au-main { padding: 24px 16px 48px; }
+  /* A finger's 44 px around the same drawn switch, which stays at the row's end. */
+  .rule-head [role="switch"] { width: 44px; height: 44px; margin-block: -10px; }
+  .rule-head [role="switch"]::before { inset-inline-start: 12px; }
+  .rule-head [role="switch"]::after { inset-inline-start: 14px; }
+  .rule-head [role="switch"][aria-checked="true"]::after { inset-inline-start: 26px; }
 }

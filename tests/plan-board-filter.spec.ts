@@ -436,7 +436,7 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   // Add-on's top bar's, drawn where the page is not inside the Work page (opened at its own address here): inside it,
   // every page has gtmworks's one search box instead (#3702, #3704).
   await page.goto(`${addon}/`);
-  const away=page.locator('#boards-purpose');
+  const away=page.getByRole('heading',{name:t.upNext,exact:true});
   const box=page.getByRole('searchbox',{name:t.search,exact:true});
   await box.fill(`mine en`);
   const offered=page.locator('#search-suggestions');

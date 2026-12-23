@@ -47,7 +47,6 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .hm-page > h1 { margin: 4px 0 8px; font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); color: var(--pb-text-1); }
 .hm-page p { max-width: 75ch; color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
 .hm-content > .st-lede { margin: 0 0 20px; color: var(--pb-text-3); font-size: var(--pb-fs-sm); }
-/* what the Plan board is for, at Home's foot: the layout has no line above Popular templates (#3798) */
 .hm-sec { margin: 0 0 24px; }
 .hm-sec-h { gap: 8px; min-height: var(--pb-row); margin: 0 0 8px; }
 .hm-sec-h h2, .hm-sec-h h3 { font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); color: var(--pb-text-1); }
