@@ -4,8 +4,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AREA_SPECS, BUDGET_SECONDS, COMPONENT_AREAS, LANES, NO_BROWSER_SPECS, RUNNER_SECONDS, appAreas, appSegment, areasOf, selectSpecs, specsOf } from '../scripts/area-specs.mjs';
-import { plannedSeconds, shardTimes } from '../scripts/browser-shards.mjs';
+import { AREA_SPECS, BUDGET_SECONDS, COMPONENT_AREAS, LANES, NO_BROWSER_SPECS, RUNNER_SECONDS, appAreas, appSegment, areasOf, selectSpecs, specsNamed, specsOf } from '../scripts/area-specs.mjs';
+import { browserSpecs, plannedSeconds, shardTimes } from '../scripts/browser-shards.mjs';
 
 // #3536: a pull request runs, once, the browser specs of the app areas it changes. One map (scripts/area-specs.mjs) says
 // which specs an area has, with the stage's time budget beside it; past the budget as many as fit run and the
@@ -166,7 +166,8 @@ test('a shared-shell change selects the cross-screen set within the budget, and 
     assert.deepEqual(areasOf(file, appAreas()), ['shell'], file);
     const { run, left } = selectSpecs([file]);
     assert.deepEqual(left, [], `${file} fits the stage's budget`);
-    assert.deepEqual(run, want, file);
+    // With the specs named after the file, as `frame.spec.ts` is after `app/frame.tsx` (#4182).
+    assert.deepEqual(run, [...new Set([...want, ...[...specsNamed(file, browserSpecs()).keys()].map(spec => `tests/${spec}`)])].sort(), file);
   }
   // On a budget too small for the set, what fits runs and the rest are reported as left.
   const times = Object.fromEntries(want.map(spec => [spec.slice('tests/'.length), 120]));
@@ -175,20 +176,44 @@ test('a shared-shell change selects the cross-screen set within the budget, and 
   assert.deepEqual([...cut.run, ...cut.left].sort(), want);
 });
 
-// #3941: every tracked source file under app/, components/, addons/<name>/ and lib/ maps to an area or is listed as
+// #3941: every tracked source file under app/, components/, addons/<name>/ and lib/ maps to an area, or a spec is named after it (#4182), or is listed as
 // having no browser spec, so a new source path gets a decision when it is added.
+// #4182: a chat's own files named no area, so a pull request that broke the chat ran none of its specs: #4305 changed the list
+// of chats, ran no browser spec, and turned `conversation-archive.spec.ts` red on `main`.
+test('a change runs the specs named after its files, the nearest names first when they do not all fit', () => {
+  const specs = ['conversation-list.spec.ts', 'conversation-shelf.spec.ts', 'conversations.spec.ts', 'sidebar-rows.spec.ts', 'numbers.spec.ts', 'plan-board-card.spec.ts', 'plan-board.spec.ts'];
+  const named = path => Object.fromEntries(specsNamed(path, specs));
+  const chat = { 'conversation-list.spec.ts': 1, 'conversation-shelf.spec.ts': 1, 'conversations.spec.ts': 1 };
+  assert.deepEqual(named('app/conversation/shelf.tsx'), { ...chat, 'conversation-shelf.spec.ts': 2 });
+  assert.deepEqual(named('lib/conversation-list.ts'), { ...chat, 'conversation-list.spec.ts': 2 });
+  assert.deepEqual(named('app/api/conversations/route.ts'), chat, 'one or many of a thing is the same word');
+  assert.deepEqual(named('lib/engine/turns/steer.mjs'), chat);
+  assert.deepEqual(named('app/recent-chats.tsx'), { 'sidebar-rows.spec.ts': 1 });
+  assert.deepEqual(named('addons/plan-board/public/page/card.js'), { 'plan-board-card.spec.ts': 3, 'plan-board.spec.ts': 2 });
+  for (const path of ['tests/conversation-list.spec.ts', 'scripts/conversation.mjs', 'app/c/[slug]/layout.tsx', 'lib/whats-new/1.json', 'lib/uuid.mjs']) assert.deepEqual(named(path), {}, path);
+  // Room for one file: the one that shares the most of the changed file's name, though another is shorter.
+  const times = { 'conversation-list.spec.ts': 90, 'conversation-shelf.spec.ts': 100, 'conversations.spec.ts': 80 };
+  const cut = selectSpecs(['app/conversation/shelf.tsx'], { areas: [], specs: specs.slice(0, 3), times, budget: 120, lanes: 1 });
+  assert.deepEqual(cut.run, ['tests/conversation-shelf.spec.ts']);
+  // The whole of what #4305 changed under lib/.
+  const { run, left } = selectSpecs(['lib/agent-replies.mjs', 'lib/conversation-list.ts', 'lib/engine/handle.mjs', 'lib/engine/sessions.mjs']);
+  assert.ok(run.includes('tests/conversation-archive.spec.ts'), `${run.join(' ')} | ${left.join(' ')}`);
+});
+
 test('every tracked source file maps to an area or is listed in NO_BROWSER_SPECS (#3941)', () => {
   const source = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)
     .filter(path => /^(?:app|components|lib|addons\/[^/]+)\//.test(path) && /\.(?:mjs|js|tsx?|css|py)$/.test(path));
   assert.ok(source.length > 1000, `only ${source.length} source files listed`);
-  const areas = appAreas();
+  const areas = appAreas(), specs = browserSpecs();
   const listed = new Set(NO_BROWSER_SPECS);
-  assert.deepEqual(source.filter(path => areasOf(path, areas).length === 0 && !listed.has(path)), []);
-  // Every NO_BROWSER_SPECS entry is a tracked source file with no area; an entry that gains an area leaves the list.
+  const mapped = path => areasOf(path, areas).length > 0 || specsNamed(path, specs).size > 0;
+  assert.deepEqual(source.filter(path => !mapped(path) && !listed.has(path)), []);
+  // Every NO_BROWSER_SPECS entry is a tracked source file with no area and no spec of its name; one that gains either leaves
+  // the list.
   const tracked = new Set(source);
   for (const path of NO_BROWSER_SPECS) {
     assert.ok(tracked.has(path), `${path} is a tracked source file`);
-    assert.equal(areasOf(path, areas).length, 0, `${path} maps to no area`);
+    assert.equal(mapped(path), false, `${path} maps to no area, and no spec is named after it`);
   }
 });
 
