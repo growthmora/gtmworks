@@ -247,6 +247,21 @@ test('a pull request that changes an app area starts the area specs stage with i
   assert.equal(classify('pull_request', page, 'edited', '', {}, specs)['area-specs-run'], undefined);
 });
 
+// ADR 0055, as amended: a pull request that changes sign-in, sessions or Roles starts every job of the whole suite `check`
+// judges, by the real step's answer; its area specs are inside the shards, and a spec it changes is still repeated.
+test('a pull request that changes sign-in starts the whole suite, and the queue keeps its fast gate', () => {
+  const files = ['lib/session-token.mjs', 'app/c/[slug]/numbers/page.tsx'];
+  const answers = classify('pull_request', files, '', '', {}, ['tests/numbers.spec.ts']);
+  assert.equal(answers['install-areas'], full['install-areas']);
+  assert.equal(answers['area-specs-run'], undefined);
+  const wholeJobs = ['changes', 'chat-open', 'check', 'cloud-verify', 'database', 'fast', 'image', 'install', 'integration', 'node', 'sandbox-image', 'supabase-images'];
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files, answers }), wholeJobs);
+  const repeated = classify('pull_request', [...files, 'tests/numbers.spec.ts'], '', '', {}, ['tests/numbers.spec.ts']);
+  assert.equal(repeated['specs-shards'], '[1]');
+  assert.deepEqual(started({ event: 'pull_request', draft: false, files, answers: repeated }), [...wholeJobs, 'specs'].sort());
+  assert.deepEqual(started({ event: 'merge_group', files }), gateJobs);
+});
+
 // #3557: the area specs leave out exactly the specs the `specs` stage repeats, from that stage's own list (the merge commit
 // against its first parent), never from the three-dot diff: a spec edit main already has is repeated by neither otherwise.
 test('a changed area\'s spec main already has is run by the area specs stage, and one the specs stage repeats is not', () => {
