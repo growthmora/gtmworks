@@ -60,9 +60,10 @@ const choose=async(page:Page,value:string|RegExp,menu='Business line')=>{
 test('the board offers every line, Whole company and a name that is not a line, and shows only the Cards of the value chosen',async({page})=>{
  await signIn(page,'omar@example.com',board);
  await expect(cardOn(page,cards.platform)).toBeVisible();
- // Each Card shows its line on its tile: a line by its name, Whole company, an old name marked as not a line.
+ // Each Card shows its line on its tile: a line by its name, an old name marked as not a line.
  await expect(cardOn(page,cards.platform).locator('.card-line')).toHaveText('RS Learning');
- await expect(cardOn(page,cards.whole).locator('.card-line')).toHaveText('Whole company');
+ // A Task of the whole Company has no line to say on its tile (#4457); its window says it.
+ await expect(cardOn(page,cards.whole).locator('.card-line')).toHaveCount(0);
  await expect(cardOn(page,cards.old).locator('.card-line')).toHaveText('Spring launchnot a line');
  await expect(page.getByRole('article',{name:/^January platform offer.*Business line: RS Learning/})).toBeVisible();
  const all=await shownCards(page).count();

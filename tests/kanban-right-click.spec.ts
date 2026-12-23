@@ -158,7 +158,7 @@ test('an act chosen from the menu does what it does from the Task window, with t
  await again.getByRole('textbox',{name:'Completion summary'}).fill('Sent to 800 people.');
  kanban.status(cards.email,'todo');
  await again.getByRole('button',{name:'Complete the task'}).click();
- await expect(toast(page)).toContainText('The Engine didn’t take that move');
+ await expect(toast(page)).toContainText('The Engine refused that move');
  await expect(again).toBeVisible();
  await expect(again.getByRole('textbox',{name:'Completion summary'})).toHaveValue('Sent to 800 people.');
  kanban.status(cards.email,'ready');

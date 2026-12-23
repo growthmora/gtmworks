@@ -94,7 +94,8 @@ test('a Card an Agent works on asks once; Cancel archives nothing, "Archive and 
  const archive=async()=>{ await sheet.getByRole('button',{name:'More',exact:true}).click(); await page.getByRole('menuitem',{name:'Archive the task'}).click(); };
  await archive();
  const confirm=page.getByRole('dialog',{name:'Archive the task?'});
- await expect(confirm.getByRole('listitem')).toHaveText(['Ads stops working on “Meta campaign”']);
+ await expect(confirm.getByRole('listitem')).toHaveText(['“Meta campaign” · Ads']);
+ await expect(confirm.getByText('An Agent stops working on:')).toBeVisible();
  await confirm.getByRole('button',{name:'Cancel'}).click();
  await expect(confirm).toHaveCount(0);
  expect(status(cards.meta)).toBe('running');

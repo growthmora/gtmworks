@@ -113,7 +113,7 @@ test('a line added or removed while open conversations keep the old lines is dra
  await screen.getByRole('button', { name: 'Remove RS Learning' }).click();
  await screen.getByRole('button', { name: 'Remove the line' }).click();
  expect(removeBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', first.instance);
- await expect.poll(() => toast.mock.calls).toEqual([['“RS Learning” is removed. New conversations read the list without it, but conversations already open keep it until you start a new one.']]);
+ await expect.poll(() => toast.mock.calls).toEqual([['“RS Learning” removed. Conversations already open keep it.']]);
 });
 
 // #3482: another Administrator removed the line and made a new one at its slug. The form still open on the old line sends

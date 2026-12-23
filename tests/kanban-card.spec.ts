@@ -227,10 +227,10 @@ test('a Run the provider\'s usage limit stopped reads so in its Runs and once in
  const sheet=windowOf(page);
  const panel=sheet.getByRole('tabpanel');
  await sheet.getByRole('tab',{name:/^Activity \d+$/}).click();
- await expect(panel.locator('.lg-line')).toHaveText(['Task made','Started working','Stopped by the provider\'s usage limit: it tries again once the limit resets']);
+ await expect(panel.locator('.lg-line')).toHaveText(['Task made','Started working','Usage limit reached: it tries again after the reset']);
  await expect(panel.locator('[data-event="rate_limited"] .lg-meta')).toContainText('Ads');
  await sheet.getByRole('tab',{name:'Runs 1'}).click();
- await expect(panel.locator('.cw-run__t')).toHaveText(['#1 · Ads · Stopped by the provider\'s usage limit']);
+ await expect(panel.locator('.cw-run__t')).toHaveText(['#1 · Ads · Stopped by the provider’s usage limit']);
  await expect(sheet).not.toContainText('pid 54835');
 });
 
@@ -315,7 +315,7 @@ test('a Member who may write gives an open Task to an Agent or to nobody from it
  await menu.getByRole('menuitemradio',{name:'Ads'}).click();
  await expect.poll(()=>task.assignee).toBe(adsProfile);
  await expect(sheet.getByRole('button',{name:'Assignee: Ads'})).toBeVisible();
- await expect(page.locator(`#board-cols .kcard[data-card="${task.id}"] .kt-face`)).toHaveAttribute('title','Ads');
+ await expect(page.locator(`#board-cols .kcard[data-card="${task.id}"]`)).toHaveAccessibleName(/Assignee: Ads/);
  // Escape closes the menu, not the Task.
  await sheet.getByRole('button',{name:'Assignee: Ads'}).click();
  await page.keyboard.press('Escape');

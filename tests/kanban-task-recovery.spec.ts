@@ -192,7 +192,7 @@ test('the notification toggles are the platforms the Engine has connected, and e
  await page.goto(`${board}?card=${id}`);
  const notify=sheet.getByRole('region',{name:/^Notify the paired phone/});
  // It names what it does (ADR 0036, #3705): the Task's updates go to the phone paired with the Engine.
- await expect(notify).toContainText('Sends this task’s completed, blocked and gave-up updates to the phone paired with the Engine');
+ await expect(notify).toContainText('Notify the paired phone when it completes, blocks or gives up');
  await expect(notify.getByRole('button')).toHaveText(['telegram','slack']);
  await expect(notify.getByRole('button',{name:'telegram',pressed:false})).toBeVisible();
  await expect(notify.locator('button').first()).not.toContainText('-1001234');

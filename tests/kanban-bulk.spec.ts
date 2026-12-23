@@ -196,7 +196,8 @@ test('Archive asks once for what stops across the Tasks, archives them in one bu
  await bar(page).getByRole('button',{name:'Archive'}).click();
  const confirm=confirmOf(page);
  await expect(confirm.getByRole('heading')).toHaveText('Archive 3 tasks?');
- await expect(confirm.getByRole('listitem')).toHaveText(['Ads stops working on “Meta campaign”']);
+ await expect(confirm.getByRole('listitem')).toHaveText(['“Meta campaign” · Ads']);
+ await expect(confirm.getByText('An Agent stops working on:')).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(confirm).toHaveCount(0);
  expect(status(cards.meta)).toBe('running');
