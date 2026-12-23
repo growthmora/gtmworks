@@ -439,7 +439,7 @@ test(`a Member chooses their email notifications in Settings and reads their boa
   await frequency.selectOption({label:accountWords['accountEmail.instantly']});
   await expect.poll(async()=>(await call(member.request,'GET','email')).body).toEqual({sending:true,frequency:'instantly',events:allEvents});
   await saved();
-  await section.getByRole('checkbox',{name:accountWords.accountEmailCardsMoved}).uncheck();
+  await section.getByRole('checkbox',{name:accountWords.accountEmailCardsMoved}).click();
   await expect(section.getByRole('checkbox',{name:accountWords.accountEmailCardsMoved})).not.toBeChecked();
   await expect.poll(async()=>(await call(member.request,'GET','email')).body).toEqual({sending:true,frequency:'instantly',events:allEvents.filter(event=>event!=='cardsMoved')});
   await saved();

@@ -549,7 +549,7 @@ test(`the browser switch in Settings works on, off, blocked and unavailable, and
    if(location.protocol==='about:') return;
    try { localStorage.setItem('plan-board-test-push',JSON.stringify({endpoint,p256dh,auth,key})); } catch { /* another kind of document */ }
   },{endpoint,...keys,key:install.publicKey});
-  expect((await call(editor.request,'PUT','push',{endpoint,keys})).body).toEqual({subscribed:true});
+  expect((await call(page.request,'PUT','push',{endpoint,keys})).body).toEqual({subscribed:true});
   const [existing]=(await laneRowsAsync(`select company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions where endpoint='${endpoint}'`)) as Array<{company_id:string,made:string}>;
   const {made}=existing;
   // The browser already had the Plan board's worker and subscription from before the switch moved.
