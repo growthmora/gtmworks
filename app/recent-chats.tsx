@@ -1,15 +1,16 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type MouseEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { noChange, useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
-import { addSavedView, applySavedView, arrangeConversations, conversationsFiltered, defaultGroup, defaultRows, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, projectsFiltered, quietFirst, quietMore, removeSavedView, renameSavedView, standingCounts, standingOf, toggleGroup, updateSavedView, type ConversationGroup, type GroupPlace, type SavedView, type SidebarView } from '@/lib/sidebar.mjs';
+import { addSavedView, applySavedView, arrangeConversations, conversationsFiltered, defaultGroup, defaultRows, groupFolded, isQuiet, projectsFiltered, quietFirst, quietMore, removeSavedView, renameSavedView, standingCounts, standingOf, toggleGroup, updateSavedView, type ConversationGroup, type SavedView, type SidebarView } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
 import type { MoreMenuItem } from '@/app/more-menu';
 import { markConversations } from './conversation-archive-actions';
 import { publishStanding, publishUnread } from './unread-count';
+import { usePlaces, type Moves } from './conversation-places';
 import { RowOwner, RowStanding, RowWho, useNow, type RowPlace } from './conversation-row';
 import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat-row';
 import { ConversationLabelsDialog, useConversationLabels, type ConversationLabel } from './conversation-labels';
@@ -28,8 +29,8 @@ import { shownName, useAgentRenames } from './agent-renames';
 // `agent` and `created` (#3426): whose it is and when it was started, for the person's own view of the list. `owner` with
 // the other person's name and photo is another person's Conversation an Administrator lists (#3904). `status` is
 // whether its Agent works on it or waits on the person (#1485), which Group by status orders by (#3905). `line` is the
-// Engine session list's preview, shown under the title in Two-line rows (#3906). `labels` are the reader's own coloured
-// labels on it (#3908). `snoozedUntil` is set while the reader's own snooze hides it in the Snoozed fold (#3909). `asks`
+// Engine session list's preview (#3906), shown under its Agent's head when its last words are not known. `labels` are the reader's own coloured
+// labels on it (#3908). `snoozedUntil` is set while the reader's own snooze keeps it in the Snoozed group (#3909). `asks`
 // and `last` are what it ended with (#4434): a question nobody answered yet, and its Agent's last words.
 export type Chat={id:string,title:string,line?:string,at:string,created?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,snoozedUntil?:string,status?:'running'|'waiting'|'idle',tasksDone?:boolean,asks?:boolean,last?:string,labels?:ConversationLabel[]};
 // The projects the last read showed, each its Agent and its Conversations, kept in this browser (#3972) beside the
@@ -102,7 +103,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const shownKey=`${person}:${company}`;
  if(read&&inBrowser) shownLast.set(shownKey,read);
  const listed=read??(inBrowser?shownLast.get(shownKey):undefined)??null;
- const {chats,mark,change,undo,row,dialogs,own,menuOpen}=useChatRows({slug,company,listed,read:read??null,current,person});
+ const {chats,mark,change,undo,row,dialogs,moves,menuOpen}=useChatRows({slug,company,listed,read:read??null,current,person});
  const unread=chats?chats.filter(chat=>chat.unread&&ownsChat(chat,person)):[];
  useEffect(()=>{ publishUnread(unread.length); },[unread.length]);
  // What the phone's menu button says with the list closed (#4434), whatever the list's grouping and filter.
@@ -162,7 +163,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const inList=!chats?[]:conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id)||arrangedBy.conversations.group==='status'&&standingOf(chat,person)==='waiting');
  const arranged=arrangeConversations(inList,arrangedBy,{now,agents,people,person,projects:placed,projectOf:(id:string)=>placed.find(project=>project.conversations.includes(id))??null,labels:allLabels});
  const {groups,onList}=usePlaces([...arranged.groups,...(arranged.snoozed.length?[{key:'snoozed',items:arranged.snoozed}]:[])],
-  JSON.stringify([company,{...arrangedBy.conversations,folded:null},allLabels.map(one=>one.id),[...grouped]]),{own,menuOpen,current});
+  JSON.stringify([company,{...arrangedBy.conversations,folded:null},allLabels.map(one=>one.id),[...grouped]]),{moves,menuOpen,current});
  // How many rows of a quiet group (Recent, Older) show, by the group; one folded starts short again.
  const [more,setMore]=useState<Record<string,number>>({});
  const filtered=conversationsFiltered(view);
@@ -238,40 +239,6 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
 }
 
 /**
- * The groups with their rows where the reader last saw them (#4434): while the pointer, the keyboard or an open row menu is
- * on the list its rows keep their places, so a Conversation that answers never moves the row about to be pressed; each row
- * still says how it stands now. They settle when the reader leaves. What the reader did themselves (`own`: a pin, a snooze)
- * and a Conversation they just started (`current`) take their place at once, and a change to the view (`arrangement`) draws
- * the list anew. `onList` goes on the list's element. A finger is not a pointer that rests.
- */
-function usePlaces(fresh:ConversationGroup<Chat>[],arrangement:string,{own,menuOpen,current}:{own:Own,menuOpen:boolean,current?:string}) {
- const [pointer,setPointer]=useState(false); const [keys,setKeys]=useState(false); const list=useRef<HTMLDivElement>(null);
- const [held,setHeld]=useState<{arrangement:string,places:GroupPlace[],own:number}|null>(null);
- // A row that held the focus and left the page says nothing on its way out.
- useEffect(()=>{
-  if(!keys) return;
-  const timer=window.setTimeout(()=>{ if(!list.current?.contains(document.activeElement)) setKeys(false); });
-  return ()=>window.clearTimeout(timer);
- });
- const onList={ref:list,
-  onPointerEnter:(event:PointerEvent)=>{ if(event.pointerType!=='touch') setPointer(true); },onPointerLeave:()=>setPointer(false),
-  onFocus:(event:FocusEvent<HTMLElement>)=>{ if(event.target.matches(':focus-visible')) setKeys(true); },
-  onBlur:(event:FocusEvent<HTMLElement>)=>{ if(!event.currentTarget.contains(event.relatedTarget)) setKeys(false); }};
- let groups=fresh;
- if(!pointer&&!keys&&!menuOpen) { if(held) setHeld(null); }
- else if(!held||held.arrangement!==arrangement) setHeld({arrangement,places:placesOf(fresh),own:own.count});
- else {
-  const ids=[...(held.own!==own.count?own.ids:[]),...(current&&!isPlaced(held.places,current)&&isPlaced(placesOf(fresh),current)?[current]:[])];
-  const places=ids.length?movePlaces(held.places,fresh,ids):held.places;
-  if(ids.length||held.own!==own.count) setHeld({arrangement,places,own:own.count});
-  groups=drawPlaces(places,fresh);
- }
- return {groups,onList};
-}
-/** What the reader last did to their own rows, and how many times they have done so. */
-type Own={count:number,ids:string[]};
-
-/**
  * A list of the reader's Conversations as the sidebar draws it: each with the reader's own marks (a pin or a read just
  * changed is drawn at once, while the list it was made over is shown), and the row each draws, its title linked and its
  * menu pinning, reading, renaming and archiving it. The flat list here and a project's Conversations in the sidebar
@@ -287,18 +254,18 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
  useEffect(()=>{ shownNow.current=over; },[over]);
  const mark=useCallback((ids:string[],change:Omit<Marked,'over'>)=>setMarked(was=>{ const now=shownNow.current; return {...was,...Object.fromEntries(ids.map(id=>[id,{...(was[id]?.over===now?was[id]:{}),...change,over:now}]))}; }),[]);
  // The marks stay the reader's own Conversations only (#3904): another person's row shows no pin or unread dot.
- const [own,setOwn]=useState<Own>({count:0,ids:[]}); 
  // While a row's menu is open the list is drawn as it was (#4138): a Conversation that answers moves to the top, or from
  // Yesterday to Today, and its row would take the open menu with it.
  const [menu,setMenu]=useState<{of:string,listed:Chat[]|null}|null>(null);
  // Each row's link as this list draws it now, and the one whose menu closed last: the held list let go may draw that row again
  // in another group, and the focus its menu gave back would be gone with the old one (#4162).
  const links=useRef(new Map<string,HTMLAnchorElement>()); const closed=useRef<{of:string,link?:HTMLAnchorElement}|null>(null);
+ const [moves,setMoves]=useState<Moves>({count:0,ids:[]});
  // A row the reader moved themselves (a pin, a snooze) keeps the focus it had where it stands now.
  const moved=(ids:string[])=>{
   const of=ids.find(id=>links.current.get(id)?.closest('.thread-row')?.contains(document.activeElement));
   if(of) closed.current={of,link:links.current.get(of)};
-  setOwn(was=>({count:was.count+1,ids}));
+  setMoves(was=>({count:was.count+1,ids}));
  };
  const menuTurned=(of:string,on:boolean)=>{ closed.current=on?null:{of,link:links.current.get(of)}; setMenu(was=>on?{of,listed:was?was.listed:listed}:was?.of===of?null:was); };
  useEffect(()=>{
@@ -306,7 +273,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   closed.current=null;
   // After the press that closed it: one on something that takes the focus keeps it there.
   window.setTimeout(()=>{ const link=links.current.get(last.of); if(link!==last.link&&document.activeElement===document.body) link?.focus(); });
- },[menu,own]);
+ },[menu,moves]);
  const chats=(menu?menu.listed:listed)?.map(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; const mine=ownsChat(chat,person);
   const labels=(marks[chat.id]??[]).flatMap(id=>{ const label=allLabels.find(one=>one.id===id); return label?[label]:[]; });
   const snoozedUntil=held&&'snoozedUntil' in held?held.snoozedUntil:chat.snoozedUntil;
@@ -364,8 +331,8 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   <ChatRowLink chat={chat} drawn={link=>{ if(link) links.current.set(chat.id,link); }} here={here} href={`/c/${slug}/conversations/${chat.id}`} two={two}>
    {!two&&<RowOwner chat={chat} place={place} person={person} size={18}/>}
    <span className="thread-item__txt"><span className="od-truncate" dir="auto">{chat.title}</span>
-    {two&&<span className="thread-item__meta"><span className="sr-only">, </span><RowWho chat={chat} agent={agentName} place={place} person={person}/>{labelMarks}<span className="sr-only">, </span>{standing}</span>}</span>
-   {!two&&<>{labelMarks}{standing}{chat.unread&&<span className="sb-unread sb-unread--dot" data-new/>}</>}
+    {two&&<span className="thread-item__meta"><span className="sr-only">, </span><RowWho chat={chat} agent={agentName} place={place} person={person}/>{labelMarks}<span className="sr-only">, {chat.unread&&standingOf(chat,person)!=='finished'&&<>{t('teamChatNew')}, </>}</span>{standing}</span>}</span>
+   {!two&&<>{labelMarks}{standing}{chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">, {t('teamChatNew')}</span></span>}</>}
   </ChatRowLink>
   <div className="thread-acts">
    {snoozed&&mine
@@ -381,5 +348,5 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
      {key:'done',icon:'check',label:t('conversationDone'),apart:true,run:done}]}/>
   </div>
   </>; };
- return {chats,mark,change,undo,row,own,menuOpen:!!menu,dialogs:<>{confirm}{dialog}{labeling&&<ConversationLabelsDialog key={labeling.id} chat={labeling} close={()=>setLabeling(null)}/>}{snoozing&&<ConversationSnoozeDialog key={snoozing.id} chat={snoozing} close={()=>setSnoozing(null)} snooze={until=>setSnooze(snoozing,until)}/>}</>};
+ return {chats,mark,change,undo,row,moves,menuOpen:!!menu,dialogs:<>{confirm}{dialog}{labeling&&<ConversationLabelsDialog key={labeling.id} chat={labeling} close={()=>setLabeling(null)}/>}{snoozing&&<ConversationSnoozeDialog key={snoozing.id} chat={snoozing} close={()=>setSnoozing(null)} snooze={until=>setSnooze(snoozing,until)}/>}</>};
 }

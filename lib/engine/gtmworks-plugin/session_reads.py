@@ -148,7 +148,12 @@ def _text(content) -> str:
     return content if isinstance(content, str) else ""
 
 
+# A file the Agent hands with its message is a line of its own (ADR 0028), drawn as the file and not as its words.
+HANDED = re.compile(r"^[ \t]*MEDIA:.*$", re.MULTILINE)
+
+
 def _asks(text: str) -> bool:
+    text = HANDED.sub("", text)
     end = len(text)
     while end and (text[end - 1].isspace() or text[end - 1] in AFTER_QUESTION):
         end -= 1

@@ -164,17 +164,20 @@ test('what a Conversation ended with is asked only for the reader\'s own, never 
  // The read fails after a write: every row stays, and what was known to wait still does.
  fake.settings.pluginWordsFail=true;
  try {
-  const before=await list(page).locator('.thread-row').count();
-  said('Recent 1',{role:'assistant',content:'And this?',timestamp:Date.now()/1000-2*day*60});
+  const held=async()=>(await heads(page)).reduce((sum,head)=>sum+Number(head.split(' ').at(-1)),0);
+  const before=await held();
+  said('Recent 1',{role:'assistant',content:'And this?',timestamp:Date.now()/1000});
   await expect.poll(()=>asks().length,{timeout:30000}).toBeGreaterThan(asked);
   await page.reload(); await openNavigation(page);
   await expect.poll(()=>rowsIn(page,'waiting').then(rows=>rows.sort()),{timeout:20000}).toEqual(['Pricing page','Three ad angles']);
-  await expect(list(page).locator('.thread-row')).toHaveCount(before);
- } finally { fake.settings.pluginWordsFail=false; }
+  expect(await held()).toBe(before);
+ } finally { fake.settings.pluginWordsFail=false; sessionOf('Recent 1').messages.pop(); }
 });
 
 test('one in a project also stands in Waiting on you while it waits',async({page})=>{
  await open(page);
+ const work=`/opt/data/work/${profiles[cd]}`;
+ fake.settings.files.set(work,[{name:'launch',isFolder:true}]); fake.settings.files.set(`${work}/launch`,[]);
  const answer=await page.request.post('/api/projects',{data:{company,agent:cd,act:'make',folder:'launch'}});
  expect(answer.ok()).toBe(true);
  const project=(await answer.json() as {project:string}).project;
@@ -185,6 +188,12 @@ test('one in a project also stands in Waiting on you while it waits',async({page
  const head=page.locator('.prj-row').filter({hasText:'launch'});
  await expect(head.getByRole('button',{name:/^launch, 1 conversation/i})).toBeVisible({timeout:30000});
  await leave(page);
+ await expect.poll(()=>rowsIn(page,'waiting').then(rows=>rows.sort()),{timeout:20000}).toEqual(['Pricing page','Three ad angles']);
+ // Snoozed, it is under its project alone, as any snoozed one there is.
+ await laneRunAsync(`update public.conversations set snoozed_until=now()+interval '1 day',snoozed_at=now() where id='${ids['Pricing page']}'`);
+ await expect.poll(()=>rowsIn(page,'waiting'),{timeout:20000}).toEqual(['Three ad angles']);
+ await expect(list(page).getByRole('button',{name:'Snoozed 1'})).toBeVisible();
+ await laneRunAsync(`update public.conversations set snoozed_until=null,snoozed_at=null where id='${ids['Pricing page']}'`);
  await expect.poll(()=>rowsIn(page,'waiting').then(rows=>rows.sort()),{timeout:20000}).toEqual(['Pricing page','Three ad angles']);
 });
 
@@ -207,19 +216,25 @@ test('under Everyone another person\'s waiting Conversation stands in Recent and
 test('on a phone the closed menu\'s button says how many wait, a dot when something only finished, and nothing after',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:390,height:844});
+ // The list is filtered to another person: what waits on the reader is counted all the same.
+ const people=(chosen:string[])=>laneRunAsync(`update public.sidebar_views set view=jsonb_set(view,'{conversations}',(view->'conversations')||'{"everyone":false,"people":${JSON.stringify(chosen)}}'),revision=revision+1 where person_id='${omar}'`);
+ await people([mona]);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const menu=page.locator('.mobile-menu');
  await expect(menu).toHaveAccessibleName('Open menu, 2 waiting on you',{timeout:20000});
  await expect(menu.locator('.mobile-menu__count')).toHaveText('2');
  await shot(page,'phone-closed');
+ await people([]);
+ await page.reload();
  await menu.click();
  await expect(row(page,'Three ad angles')).toBeVisible();
  await expect(row(page,'Three ad angles').locator('.thread-end')).toBeVisible();
  await expect(row(page,'Three ad angles').locator('.thread-item--two')).toHaveCSS('height','56px');
  await row(page,'Three ad angles').scrollIntoViewIfNeeded();
  await shot(page,'phone');
- // Everything that waits is answered elsewhere, and one reply is new.
- for(const title of ['Three ad angles','Pricing page']) said(title,{role:'user',content:'Yes',timestamp:Date.now()/1000-4000},{role:'assistant',content:'It is done.',timestamp:Date.now()/1000-(title==='Pricing page'?0:3990)});
+ // Everything that waits is answered elsewhere, and only one of the two replies is unread.
+ for(const title of ['Three ad angles','Pricing page']) said(title,{role:'user',content:'Yes',timestamp:Date.now()/1000},{role:'assistant',content:'It is done.',timestamp:Date.now()/1000+1});
+ await laneRunAsync(`update public.conversations set read_at=now()+interval '1 minute' where id='${ids['Three ad angles']}'`);
  await page.reload();
  await expect(menu).toHaveAccessibleName('Open menu, 1 finished',{timeout:40000});
  await expect(menu.locator('.mobile-menu__dot')).toBeVisible();
@@ -236,11 +251,13 @@ test('an opened question is found however many are newer, and neither an archive
  await made({title:'Archived question',says:'Shall I start?',minutes:3,agent:cd});
  fake.settings.archivedSessions.add(`${profiles[cd]}:session-${ids['Archived question']}`);
  await made({title:'Her old question',says:'Shall I send it?',minutes:20*day,person:mona});
+ await laneRunAsync(`update public.sidebar_views set view=jsonb_set(view,'{conversations,everyone}','true'),revision=revision+1 where person_id='${omar}'`);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await openNavigation(page);
  await expect.poll(()=>rowsIn(page,'waiting'),{timeout:30000}).toEqual(['Old question']);
  await expect(row(page,'Archived question')).toHaveCount(0);
- // Everyone is on: hers, older than the newest, brings no row; the recent one still does not reach the list either.
- await expect(list(page).getByRole('button',{name:'Recent 20'})).toBeVisible();
+ // Under Everyone too, hers is older than the twenty newest and brings no row.
+ await expect(row(page,'Newer 1').first()).toBeVisible();
+ expect(fake.settings.sessionWordAsks.flatMap(ask=>ask.sessions)).not.toContain(`session-${ids['Her old question']}`);
  await expect(row(page,'Her old question')).toHaveCount(0);
 });

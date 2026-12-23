@@ -140,13 +140,12 @@
 .gw .thread-row:hover .thread-done, .gw .thread-row:focus-within .thread-done,
 .gw .thread-row:hover .thread-more, .gw .thread-row:focus-within .thread-more, .gw .thread-more[aria-expanded="true"] { opacity: 1; }
 @media (hover: hover) { .gw .thread-done:hover, .gw .thread-more:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
-/* The row's words end before the two, wherever they show: under the pointer, with the keyboard, and always on a touch
-   screen, where the time gives them its place. */
+/* The row's words end before the two while they show, under the pointer and with the keyboard (rows.css has the touch
+   screen's). */
 .gw .sidebar .thread-row:is(:hover, :focus-within, :has(.thread-more[aria-expanded="true"])):has(> .thread-acts) > .thread-item { padding-inline-end: 88px; }
 .gw .sidebar .thread-row:is(:hover, :focus-within, :has(.thread-more[aria-expanded="true"])):has(> .thread-acts) .sb-unread--dot { display: none; }
 @media (hover: none) {
   .gw .thread-done, .gw .thread-more { opacity: 1; }
-  .gw .sidebar .thread-row:has(> .thread-acts) > .thread-item { padding-inline-end: 108px; }
 }
 .gw .thread-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; max-width: 280px; }
 .gw .sb-empty { margin: 0; padding: 8px 12px; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }

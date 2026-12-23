@@ -218,6 +218,7 @@ session('english', ask, ('assistant', 'Two are ready. Which one first?'))
 session('arabic', ask, ('assistant', 'أبدأ بأنهي واحد؟'))
 session('bold', ask, ('assistant', '**Which one first?**\n'))
 session('bracket', ask, ('assistant', 'It is ready (shall I send it?)'))
+session('handed', ask, ('assistant', 'Shall I send it?\n\nMEDIA:/work/report.pdf'))
 session('said', ask, ('assistant', 'Which one? The second is my pick.'))
 session('answered', ask, ('assistant', 'Which one first?'), ('user', 'The second'))
 session('skill', ask, ('assistant', 'Which one first?'), ('user', '/plan', 'skill_invocation'))
@@ -264,7 +265,7 @@ test('the plugin says which sessions ended with a question nobody answered, and 
  const out=JSON.parse(run.stdout);
  const asks=Object.fromEntries(Object.entries(out.read).map(([name,read])=>[name,read.asks]));
  assert.deepEqual(asks,{
-  english:true,arabic:true,bold:true,bracket:true,said:false,answered:false,skill:false,
+  english:true,arabic:true,bold:true,bracket:true,handed:true,said:false,answered:false,skill:false,
   // A note the Engine writes as the person's (a model changed, a nudge, a compaction's summary) is no answer.
   noted:true,squeezed:true,
   worked:false,rewound:false,failed:false,parts:true,

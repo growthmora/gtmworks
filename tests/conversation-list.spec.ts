@@ -42,6 +42,8 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${faye}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${faye}','${company}','${randomUUID()}','Faye',false,'${fayeProfile}');
  end $$;`);
+ // By day the list draws every row it was given; by status Recent starts with five (#4434).
+ await query(`insert into public.sidebar_views(person_id,company_id,view,revision) values ('${omar}','${company}','{"conversations":{"group":"day"}}',1)`);
 });
 test.afterAll(async()=>{ await stopFake(); });
 

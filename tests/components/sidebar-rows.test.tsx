@@ -72,6 +72,10 @@ test('a row says who it is and how it stands: the face and name of its Agent, an
  const colour = (element: Element) => getComputedStyle(element).color;
  expect(colour(end('asked'))).not.toBe(colour(end('hers')));
  expect(colour(end('hers'))).toBe(colour(end('pin')));
+ for (const id of ['asked', 'done', 'work']) expect(colour(end(id).querySelector('.gw-icon')!), id).toBe(colour(end(id)));
+ // An Arabic title starts at the row's edge as an English one does.
+ const edges = (id: string) => { const { left, right } = row(id).querySelector('.od-truncate')!.getBoundingClientRect(); return [left, right]; };
+ expect(edges('work')).toEqual(edges('pin'));
  expect(colour(screen.container.querySelector('[data-group="waiting"] .sb-label')!)).toBe(colour(end('asked')));
 });
 
@@ -112,4 +116,9 @@ test('One line stays a choice in the view menu: the title and how it stands', as
  await expect.poll(() => row('asked').querySelector('.thread-item__who')).toBeNull();
  expect(row('asked').querySelector('.thread-item--two')).toBeNull();
  expect(row('asked').querySelector('.thread-end')!.textContent).toBe('Waiting on you, 12m');
+ // On a phone too, beside its ⋯, which holds Done.
+ await page.viewport(390, 900);
+ const [end, more] = [row('hers').querySelector('.thread-end')!, row('hers').querySelector('.thread-more')!].map(one => one.getBoundingClientRect());
+ expect(end.width).toBeGreaterThan(20);
+ expect(end.right).toBeLessThanOrEqual(more.left + 0.5);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, dayAhead, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, sinceMoved, standingCounts, toggleGroup, waitsOnOwner, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost } from '../lib/sidebar.mjs';
+import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, dayAhead, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, sinceMoved, standingCounts, standingOf, toggleGroup, waitsOnOwner, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 import { settingsHref } from '../lib/settings-sections.mjs';
@@ -282,6 +282,7 @@ test('Group by status puts Waiting on you above Pinned, then Finished, Working, 
  const mine = [['waiting', ['stopped', 'asked', 'pin-asks']], ['pinned', ['pin']], ['finished', ['done']], ['working', ['asked-goes-on']], ['recent', ['new', 'week']], ['older', ['old']]];
  assert.deepEqual(shape(arrange({})), mine, 'a pinned one that waits is under Waiting on you; the 7 days are counted by the hour');
  assert.deepEqual(arrange({}).snoozed.map(chat => chat.id), ['later'], 'a snoozed one waits for its time');
+ assert.equal(standingOf(chats.find(chat => chat.id === 'later'), 'me'), '');
  assert.equal(arrange({}).hidden, 2);
  assert.deepEqual(shape(arrange({ everyone: true })), [...mine.slice(0, 4), ['recent', ['new', 'mona-asks', 'week']], ['older', ['old', 'mona-works']]], 'another person\'s asks nothing of the reader');
  assert.deepEqual(shape(arrange({ sort: 'name' })).slice(0, 1), [['waiting', ['asked', 'stopped', 'pin-asks']]], 'each group keeps the Sort');
@@ -626,5 +627,5 @@ test('a saved view drops Administrator-only person choices for anyone else, and 
  assert.deepEqual(admin.saved.map(one => one.id), ['v1', 'v3']);
  assert.deepEqual(admin.saved[0].conversations, { sort: 'name', group: 'person', then: 'day', rows: 'two', unread: false, agents: [], everyone: true, people: ['mona'], labels: [] });
  const member = sidebarView(stored, { admin: false });
- assert.deepEqual(member.saved[0].conversations, { sort: 'name', group: 'status', then: 'none', rows: 'two', unread: false, agents: [], everyone: false, people: [], labels: [] }, 'a demoted Administrator\'s saved People view reads as the default arrangement');
+ assert.deepEqual(member.saved[0].conversations, { sort: 'name', group: 'status', then: 'day', rows: 'two', unread: false, agents: [], everyone: false, people: [], labels: [] }, 'a demoted Administrator\'s saved People view reads as the default arrangement');
 });
