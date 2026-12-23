@@ -1,9 +1,9 @@
-import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { moveServerClockOn } from './server-time';
+import { opensBeneath } from './opened-step';
 import { pdf, png } from '../docs/engine-probes/conversation-socket/attach-files.mjs';
 
 // #1510: the acceptance of spec #1460. Its seven seeded tasks, one per group, as a marketing manager does them: Nour
@@ -15,7 +15,6 @@ import { pdf, png } from '../docs/engine-probes/conversation-socket/attach-files
 // The result of each task is recorded on #1460 beside the baseline (docs/measurements/conversation-itself.md).
 test.use({permissions:['microphone','clipboard-read','clipboard-write'],launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
 
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const nour='20000000-0000-0000-0000-000000000002';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -30,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // The Agent's Skill that task 2 runs: one Step, then the Turn holds until the test lets it go.
  fake.settings.skills.set(profile,new Map([['launch-report',skill('launch-report','Write the launch report','CALL skills_list {}\nHOLD\nREPLY The launch report is written.')]]));
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.people set language='en' where id='${nour}';
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -62,9 +61,9 @@ const unreadInSidebar=async(page:Page,conversation:string)=>{
  return chat?!!chat.unread:'unlisted';
 };
 // A new private Conversation of Nour's with Lead: no session yet, so its first message makes one on the Engine.
-const fresh=()=>{
+const fresh=async()=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${nour}','${lead}','Lead',null)`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${nour}','${lead}','Lead',null)`);
  return conversation;
 };
 const address=(conversation:string)=>`/c/rs-learning/conversations/${conversation}`;
@@ -96,7 +95,7 @@ const reloadMidTurn=async(page:Page,conversation:string,request:RegExp,steps='Us
 
 test('1. Writing: a long message with a pasted image and a PDF is kept when the page closes, found when it opens again, and sent',async({page,context})=>{
  test.setTimeout(240000);
- const conversation=fresh();
+ const conversation=await fresh();
  await opening(page,conversation);
  const long=Array.from({length:34},(_,at)=>`Point ${at+1}: the launch brief asks for a warmer tone, shorter lines and one clear offer per post.`).join('\n');
  expect(long.length).toBeGreaterThan(3000);
@@ -155,7 +154,7 @@ test('1. Writing: a long message with a pasted image and a PDF is kept when the 
 
 test('2. Commands and Skills: "/" lists the Agent\'s Skills, one is picked and runs on a request',async({page})=>{
  test.setTimeout(180000);
- const conversation=fresh();
+ const conversation=await fresh();
  await opening(page,conversation);
  await box(page).fill('/');
  const shown=page.getByRole('listbox',{name:'Commands and Skills'});
@@ -176,7 +175,7 @@ test('2. Commands and Skills: "/" lists the Agent\'s Skills, one is picked and r
 
 test('3. Queue and steering: while the Agent works it is steered another way, a message is queued, and it is stopped',async({page})=>{
  test.setTimeout(180000);
- const conversation=fresh();
+ const conversation=await fresh();
  await opening(page,conversation);
  await send(page,'Write the ad copy for the spring sale.\nDELAY 60\nCALL skills_list {}\nHOLD\nREPLY Long copy, never seen.');
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(true);
@@ -247,7 +246,7 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
  // The Agent's profile listens in Arabic, and the Engine's speech-to-text hears these words.
  fake.settings.profiles.get(profile)!.config={stt:{language:'ar'}};
  fake.settings.transcriptionTranscript=arabic;
- const conversation=fresh();
+ const conversation=await fresh();
  await page.addInitScript(soundsStub);
  await page.addInitScript(recordersStub);
  await opening(page,conversation);
@@ -285,11 +284,13 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
 test('5. Reading a reply: the Steps read under Hermes\'s own labels, one opens to its detail, and the reply is formatted',async({page})=>{
  test.setTimeout(180000);
  fake.settings.chat.replyFrom=()=>'## Pricing summary\n\nThe two plans, read from the sheet:\n\n| Plan | Price |\n|---|---|\n| Basic | 10 |\n| Pro | 20 |\n\n- Pro sells best\n- Basic brings new people';
- const conversation=fresh();
+ const conversation=await fresh();
  await opening(page,conversation);
+ // Long enough to fill the reading width of the panel it opens in (#4474).
+ const notes='pricing notes as the team wrote them after the last review, with the price of each plan, what it includes and who asked for it';
  // The Agent reaches its connected apps through Hermes's tool bridge, whose calls the Engine labels in the session's read
  // too; a direct call is labelled only on the live event, and once its Turn ends reads by its name, as before #1329.
- await send(page,'Summarise our pricing.\nCALL tool_call {"calls":[{"name":"connectors__google-sheets__read_rows","arguments":{"preview":"Pricing sheet"}},{"name":"connectors__notion__search_pages","arguments":{"preview":"pricing notes"}}]}\nHOLD\nREPLY x');
+ await send(page,`Summarise our pricing.\nCALL tool_call {"calls":[{"name":"connectors__google-sheets__read_rows","arguments":{"preview":"Pricing sheet"}},{"name":"connectors__notion__search_pages","arguments":{"preview":"${notes}"}}]}\nHOLD\nREPLY x`);
  await working(page,conversation,'Used 2 tools');
  const labels=['Google Sheets · read rows','Notion · search pages'];
  const steps=(on:Page)=>on.locator('li[data-live] .steps__list .step .step__label');
@@ -314,11 +315,18 @@ test('5. Reading a reply: the Steps read under Hermes\'s own labels, one opens t
  await expect(reply.locator('.steps__list .step .step__label')).toHaveText(labels);
  await reply.getByRole('button',{name:'Notion · search pages'}).click();
  await expect(reply.locator('.sdet')).toContainText('pricing notes',{timeout:20000});
+ // Its panel is beneath its name and state at every width, the side panel open or folded, and on a right-to-left page (#4474).
+ const notion=reply.locator('.steps__list .step').nth(1);
+ await notion.locator('.step__open').click();
+ await opensBeneath(page,notion);
+ await page.evaluate(()=>{ document.documentElement.dir='rtl'; });
+ await expect(notion).toHaveCSS('direction','rtl');
+ await opensBeneath(page,notion);
 });
 
 test('6. Acting on a message: a reply is copied, a sent message edited and rerun, and a reply branched into a new Conversation',async({page})=>{
  test.setTimeout(240000);
- const conversation=fresh();
+ const conversation=await fresh();
  await opening(page,conversation);
  await send(page,'Draft the welcome email.\nREPLY Welcome to Tidewater, here is your first offer.');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
@@ -364,7 +372,7 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  // The lane's web server clock is moved ahead of the database's, as other tests on the lane move it too (#2904): the
  // Conversation's activity is timed by the server that heard it, and a read must still cover it, or the row stays unread.
  await moveServerClockOn(20000);
- const conversation=fresh();
+ const conversation=await fresh();
  await opening(page,conversation);
  // The Turn is held before its first model call (`DELAY`): Nour leaves before the Agent's Step lands, so the Step is
  // newer than all she read, and the row says unread on its own (#2050).

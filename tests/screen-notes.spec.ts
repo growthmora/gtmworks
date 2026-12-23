@@ -539,7 +539,7 @@ test.describe('on a phone', () => {
  // #4399: the page under the notes is what the person points at, so it is never inert, and a finger reaches it as a mouse
  // does on a computer. A real touch at the middle of the part, not a mouse press: the browser's own touch events are what
  // the layer has to keep from the page.
- type Saved = { words: string; picture: string | null; picked: { kind: string; name: string; role: string | null; markup: string | null; box: { left: number; top: number; width: number; height: number } } };
+ type Saved = { words: string; picture: string | null; pictureFailed: boolean; picked: { kind: string; name: string; role: string | null; markup: string | null; box: { left: number; top: number; width: number; height: number } } };
  /** A part of the page, or of the page in `frame`, by its selector: the board draws its cards again whenever it likes, so
   * where a part is is found and measured in one task of the page's (#4422). */
  type Part = { selector: string; frame?: string };
@@ -548,8 +548,8 @@ test.describe('on a phone', () => {
   const box = await boxOf(page, selector, frame);
   return { box, x: box.x + box.width / 2, y: box.y + box.height / 2 };
  };
- /** One finger on the middle of `part`, its note saved, and what the note holds of it. */
- const noteOn = async (page: Page, part: Part, name: string, words: string) => {
+ /** One finger on the middle of `part`, its note saved, and the note with the part's place as the finger found it. */
+ const tapNote = async (page: Page, part: Part, name: string, words: string) => {
   const at = await middle(page, part);
   await page.touchscreen.tap(at.x, at.y);
   await expect(page.locator('.sn-box .sn-what')).toHaveText(name);
@@ -559,6 +559,11 @@ test.describe('on a phone', () => {
   const note = (await savedCount(page) as unknown as Saved[]).find(one => one.words === words)!;
   expect(note.picked).toMatchObject({ kind: 'element', name });
   for (const [side, value] of [['left', at.box.x], ['top', at.box.y], ['width', at.box.width], ['height', at.box.height]] as const) expect(Math.abs(note.picked.box[side] - value), `${name}: ${side}`).toBeLessThan(2);
+  return { note, at };
+ };
+ /** The same, with a picture in the part's shape, and what the note holds of the part. */
+ const noteOn = async (page: Page, part: Part, name: string, words: string) => {
+  const { note, at } = await tapNote(page, part, name, words);
   // The picture is the part's own: its shape, not the whole screen's.
   expect(note.picture).not.toBeNull();
   const shape = await page.evaluate(async src => { const image = new Image(); image.src = src; await image.decode(); return image.naturalWidth / image.naturalHeight; }, note.picture!);
@@ -629,12 +634,12 @@ test.describe('on a phone', () => {
   await page.goBack();
   await expect(page).toHaveURL(here);
  });
- test('a tap inside the Plan board picks the card under the finger and does not open it', async ({ page }) => {
-  test.setTimeout(120000);
-  const board = '70000000-0000-4000-8000-000000004399', list = '71000000-0000-4000-8000-000000004399';
-  await laneRunAsync(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values ('${board}','${company}','Phone notes board','20000000-0000-0000-0000-000000000001',1);
+ /** A phone's Plan board of one card, open and drawn for good, with the notes started. */
+ const boardOfOneCard = async (page: Page, idTail: string, cardName: string) => {
+  const board = `70000000-0000-4000-8000-00000000${idTail}`, list = `71000000-0000-4000-8000-00000000${idTail}`;
+  await laneRunAsync(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values ('${board}','${company}','Phone notes board ${idTail}','20000000-0000-0000-0000-000000000001',1);
    insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values ('${list}','${company}','${board}','Ideas',1,'20000000-0000-0000-0000-000000000001');
-   insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values (gen_random_uuid(),'${company}','${board}','${list}','Point at this card',1,1,'20000000-0000-0000-0000-000000000001');`);
+   insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by) values (gen_random_uuid(),'${company}','${board}','${list}','${cardName}',1,1,'20000000-0000-0000-0000-000000000001');`);
   // An Administrator's board draws its cards a second time once their acts on it are read, after it says it has settled:
   // the card is picked once that is drawn, never one about to leave the page (#4422, #4484).
   const ofActs = (url: URL) => url.pathname.endsWith(`/api/boards/${board}/acts`);
@@ -647,12 +652,49 @@ test.describe('on a phone', () => {
   const inner = page.frameLocator(card.frame);
   await asked;
   await acts.quiet('the person\'s acts on the board');
-  await expect(inner.locator(card.selector)).toHaveText('Point at this card');
+  await expect(inner.locator(card.selector)).toHaveText(cardName);
   await start(page);
+  return { board, card, inner };
+ };
+ test('a tap inside the Plan board picks the card under the finger and does not open it', async ({ page }) => {
+  test.setTimeout(120000);
+  const { board, card, inner } = await boardOfOneCard(page, '4399', 'Point at this card');
   const picked = await noteOn(page, card, 'Point at this card', 'A card on a phone');
   expect(picked.role).toBe('part');
   expect(picked.markup).toMatch(/^<span[^>]*class="card-name"/);
   await expect(inner.locator('.card-window')).toBeHidden();
   expect(page.url()).toContain(`/plan/b/${board}`);
+ });
+ // #4484: the board draws its cards again whenever a change arrives, also between the pick and its picture.
+ test('a card drawn again as the note\'s box opens is still the note\'s picture, its place is when the card has gone, and one with no size is a failed picture', async ({ page }) => {
+  test.setTimeout(120000);
+  const { card, inner } = await boardOfOneCard(page, '4484', 'Drawn again');
+  /** Does `what` to the board's cards once, as soon as the note's box opens and before its picture is taken. */
+  const asBoxOpens = (what: 'copy' | 'remove' | 'hide') => page.evaluate(({ what, frame }) => {
+   const box = document.querySelector('.sn-box')!;
+   const seen = new MutationObserver(() => {
+    if (box.hasAttribute('hidden')) return;
+    seen.disconnect();
+    for (const one of document.querySelector<HTMLIFrameElement>(frame)!.contentDocument!.querySelectorAll<HTMLElement>('.card')) {
+     if (what === 'copy') one.replaceWith(one.cloneNode(true)); else if (what === 'remove') one.remove(); else one.style.display = 'none';
+    }
+    document.documentElement.dataset.cardsDid = what;
+   });
+   seen.observe(box, { attributes: true, attributeFilter: ['hidden'] });
+  }, { what, frame: card.frame });
+  const did = (what: string) => expect(page.locator('html')).toHaveAttribute('data-cards-did', what);
+  await asBoxOpens('copy');
+  await noteOn(page, card, 'Drawn again', 'A card drawn again');
+  await did('copy');
+  // Still in the page with no size: said as a picture that failed, never kept as one empty pixel.
+  await asBoxOpens('hide');
+  const { note } = await tapNote(page, card, 'Drawn again', 'A card with no size');
+  await did('hide');
+  expect(note).toMatchObject({ picture: null, pictureFailed: true });
+  await inner.locator('.card').evaluate(one => { (one as HTMLElement).style.display = ''; });
+  // Gone, with nothing of its name in its place: the picked box of the page, as an area is.
+  await asBoxOpens('remove');
+  await noteOn(page, card, 'Drawn again', 'A card gone');
+  await did('remove');
  });
 });

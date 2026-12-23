@@ -320,6 +320,10 @@ export const useAppsBusy=(reader:Reader):boolean=>useSyncExternalStore(subscribe
 // Conversation's sign-in line) reads again on each.
 export const useAppsChanges=():number=>useSyncExternalStore(subscribe,()=>changes,()=>0);
 export const useHeldApps=(reader:Reader):AppItem[]|null|undefined=>useSyncExternalStore(subscribe,()=>held.get(keyOf(reader))?.apps,()=>undefined);
+// Another Agent has the App on, as the Company's list says (#4487): its sign-in may be there to share (#4449). A list read
+// without tests says `checking` of an App that is on, signed in to or not, so the Agent asked for never counts itself.
+export const onForAnother=(apps:AppItem[]|null|undefined,app:string,agent:string):boolean=>
+ apps?.find(item=>item.key===app)?.agents.some(one=>one.id!==agent&&one.own&&(one.state==='connected'||one.state==='checking'))??false;
 // Nothing reads the list before a part that draws it is on the page: the Shell read it on every page for a count in a
 // closed menu, every Agent's profile asked on the Engine and the answer sent twice.
 // `shows`: this part shows the list itself (Settings › Apps, the apps sheet, the search box), so it reads it at once (#3228); a
