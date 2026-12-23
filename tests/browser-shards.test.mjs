@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { affectedSpecs, browserSpecs, measuredTimes, shardFiles, shardSeconds, shardTimes, timesOf } from '../scripts/browser-shards.mjs';
+import { affectedSpecs, browserSpecs, measuredTimes, piecesOf, plannedSeconds, shardFiles, shardSeconds, shardTimes, timesOf } from '../scripts/browser-shards.mjs';
 
 // The browser shards split the suite by measured time, not by test count (#653): Playwright's own --shard cuts the
 // suite into runs of equal test counts in file order, so the slow conversation and Engine files, side by side in that
@@ -27,16 +27,41 @@ test('the slow files that sit side by side in file order land in different shard
 
 test('a shard runs as Playwright runs it: a file in order holds one worker, a parallel file spreads its tests, and the first-run files come after the rest', () => {
   const times = { 'engine.spec.ts': 800, 'chat.spec.ts': 300, 'first-run.spec.ts': 100 };
-  const seconds = spec => times[spec.file];
-  const engine = { file: 'engine.spec.ts', tests: 4, parallel: true, firstRun: false };
-  const chat = { file: 'chat.spec.ts', tests: 3, parallel: false, firstRun: false };
-  const firstRun = { file: 'first-run.spec.ts', tests: 2, parallel: false, firstRun: true };
+  const seconds = spec => (spec.tests ? spec.tests.map(() => times[spec.file] / spec.tests.length) : [times[spec.file]]);
+  const engine = { file: 'engine.spec.ts', tests: ['a', 'b', 'c', 'd'], parallel: true, firstRun: false };
+  const chat = { file: 'chat.spec.ts', parallel: false, firstRun: false };
+  const firstRun = { file: 'first-run.spec.ts', parallel: false, firstRun: true };
   // chat's 300 s hold the first worker; engine's four tests of 200 s take the other three, and the fourth the first of
   // them to be free: 400 s, then first run's 100 s.
   assert.equal(shardSeconds([engine, chat, firstRun], seconds, 4), 500);
   // On two shards engine's tests alone take 200 s on four workers: chat's 300 s in order go to the other shard, and
   // first run then lengthens engine's shard least (300 s, against chat's 400 s), though it holds the most seconds.
-  assert.deepEqual(shardFiles([engine, chat, firstRun], times, 2, 4), [['engine.spec.ts', 'first-run.spec.ts'], ['chat.spec.ts']]);
+  assert.deepEqual(shardFiles([engine, chat, firstRun], times, 2, 4), [['chat.spec.ts'], ['engine.spec.ts', 'first-run.spec.ts']]);
+  // With a hook for all of its tests, Playwright gives each worker an equal count of them in file order: five tests on
+  // four workers go two, two and one.
+  const slowFirst = { file: 'walk.spec.ts', tests: ['a', 'b', 'c', 'd', 'e'], parallel: true, hooks: true, firstRun: false };
+  assert.equal(shardSeconds([slowFirst], () => [100, 100, 10, 10, 10], 4), 200);
+  assert.equal(shardSeconds([{ ...slowFirst, hooks: false }], () => [100, 100, 10, 10, 10], 4), 100);
+});
+
+// #4182: the role check (48 minutes of tests in parallel mode) went whole to one shard, which took 26 minutes where the
+// next took 15, so every full run waited for it.
+test('a file in parallel mode is split over the shards by the line its tests are declared at, and any other file never is', () => {
+  const loop = (line, ...titles) => titles.map(title => ({ line, title }));
+  const files = [
+    { file: 'roles.spec.ts', lines: [...loop(10, 'shell, Owner', 'shell, Viewer'), ...loop(20, 'board, Owner', 'board, Viewer')], parallel: true, firstRun: false },
+    { file: 'chat.spec.ts', lines: loop(5, 'a chat'), parallel: false, firstRun: false },
+  ];
+  const pieces = piecesOf(files, () => true);
+  assert.deepEqual(pieces.map(piece => piece.file), ['roles.spec.ts:10', 'roles.spec.ts:20', 'chat.spec.ts']);
+  // Each piece is placed by its own tests' measured seconds: the shell's 300 s alone, the board's 100 s beside the chat.
+  const times = { 'roles.spec.ts': { 'shell, Owner': 300, 'shell, Viewer': 250, 'board, Owner': 100, 'board, Viewer': 90 }, 'chat.spec.ts': 120 };
+  assert.deepEqual(shardFiles(pieces, times, 2, 2), [['roles.spec.ts:10'], ['chat.spec.ts', 'roles.spec.ts:20']]);
+  // A test with no time counts as the mean of its file's, and one of a file with none as its share of the middle file.
+  assert.deepEqual(shardFiles(pieces, { 'chat.spec.ts': 120 }, 2, 2).flat().sort(), pieces.map(piece => piece.file).sort());
+  // The reports of a run's shards hold the file's tests between them, each by its title.
+  const report = (title, ms) => ({ suites: [{ specs: [{ file: 'roles.spec.ts', title, tests: [{ results: [{ duration: ms }] }] }] }] });
+  assert.deepEqual(measuredTimes([report('shell, Owner', 300000), report('board, Owner', 100000)], () => true), { 'roles.spec.ts': { 'board, Owner': 100, 'shell, Owner': 300 } });
 });
 
 test('a shard that spends time before its spec files, as shard 1 does on the proxy suite, takes less of them', () => {
@@ -85,8 +110,11 @@ test('the measured times name only spec files the suite has', () => {
   for (const [file, seconds] of Object.entries(times)) {
     assert.match(file, /^[a-z0-9-]+\.spec\.ts$/, file);
     assert.doesNotThrow(() => readFileSync(`tests/${file}`), `tests/${file} exists`);
-    assert.ok(Number.isInteger(seconds) && seconds > 0, `${file}: whole seconds`);
+    for (const one of typeof seconds === 'object' ? Object.values(seconds) : [seconds]) assert.ok(Number.isInteger(one) && one > 0, `${file}: whole seconds`);
   }
+  // A file in parallel mode takes every lane a run has, so a plan shares its seconds between them (#4182).
+  assert.equal(plannedSeconds(['role-check.spec.ts'], { 'role-check.spec.ts': 2000 }, 4), 500);
+  assert.equal(plannedSeconds(['board.spec.ts'], { 'board.spec.ts': 2000 }, 4), 2000);
 });
 
 // #2364: a pull request's light check runs one browser job on the specs the change touches or that import a changed file,
@@ -130,7 +158,8 @@ test('the suite the changes job counts from names alone is the one Playwright gi
 // A change that deletes or breaks tests/browser-shard-times.json is promoted by the estimator (it imports no spec), so
 // every shard must still select its files: no measured time counts as the middle one, as a file absent from the split.
 test('a missing or broken times file counts as no measured times, and the shards still select their files', t => {
-  assert.deepEqual(shardTimes(), JSON.parse(readFileSync('tests/browser-shard-times.json', 'utf8')));
+  const kept = JSON.parse(readFileSync('tests/browser-shard-times.json', 'utf8'));
+  assert.deepEqual(shardTimes(), Object.fromEntries(Object.entries(kept).map(([file, seconds]) => [file, typeof seconds === 'object' ? Object.values(seconds).reduce((a, b) => a + b, 0) : seconds])));
   assert.deepEqual(shardTimes('tests/no-such-times.json'), {});
   mkdirSync('test-results', { recursive: true });
   const dir = mkdtempSync(join('test-results', 'shard-times-'));

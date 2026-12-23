@@ -100,10 +100,14 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  // Its end is the page's end (the end of `.board-view`, the box it is placed in), wherever the shell's Agent strip or Lead's
  // dock ends the page (#3815); the board's columns end where it begins (#3800).
  const columns=page.locator('.board-view > .board-cols');
- const [peek,top,side,cols,view]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox(),columns.boundingBox(),page.locator('.board-view:has(> .cw[open])').boundingBox()]);
- const end=Math.round(view!.x+view!.width);
+ // Read again until they agree: the head above the columns is still drawing its parts as the window opens, and each moves
+ // both, the window a frame after the columns.
+ const placed=()=>Promise.all([sheet.boundingBox(),columns.boundingBox(),page.locator('.board-view:has(> .cw[open])').boundingBox()]);
+ await expect.poll(async()=>{ const [peek,cols,view]=await placed();
+  const end=Math.round(view!.x+view!.width); return Object.values(peek!).map(Math.round).map((value,side)=>value-[end-600,Math.round(cols!.y),600,900-Math.round(cols!.y)][side]); }).toEqual([0,0,0,0]);
+ const [peek,,view]=await placed(); const end=Math.round(view!.x+view!.width);
+ const [top,side]=await Promise.all([sheet.locator('.cw-top').boundingBox(),details.boundingBox()]);
  expect(await sheet.evaluate(element=>element.matches(':modal'))).toBe(false);
- expect(Object.values(peek!).map(Math.round)).toEqual([end-600,Math.round(cols!.y),600,900-Math.round(cols!.y)]);
  // Where columns are past the board's end, its gutter (design-reference-layout: .board-edge) sits between them and the
  // window: the columns end where it begins and it ends where the window begins.
  // The board's pager (BoardPager) learns the room the open window leaves a frame after it opens, so both are read again

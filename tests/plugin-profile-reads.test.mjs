@@ -27,20 +27,23 @@ profile = 'ag-' + 'a' * 32
 out = {}
 good = [
     '/api/profiles', '/api/config/defaults', '/api/providers/oauth', '/api/credentials/pool', '/api/credentials/pool?profile=default',
+    '/api/plugins/gtmworks/subscription-accounts?profile=default',
     f'/api/config?profile={profile}', f'/api/config?profile={profile}&include_defaults=false', f'/api/config/schema?profile={profile}',
     f'/api/env?profile={profile}', f'/api/model/options?profile={profile}', f'/api/tools/toolsets/image_gen/config?profile={profile}',
     f'/api/providers/oauth?profile={profile}', f'/api/mcp/catalog?profile={profile}',
     f'/api/skills?profile={profile}', f'/api/skills/content?profile={profile}&name=social-post-copy', f'/api/learning/graph?profile={profile}', f'/api/cron/jobs?profile={profile}',
+    f'/api/analytics/usage?profile={profile}&days=30', f'/api/plugins/gtmworks/usage-sessions?profile={profile}&days=7', f'/api/plugins/gtmworks/usage-outcomes?profile={profile}',
 ] + [f'/api/env/reveal?profile={profile}&key={name}' for name in reads.REVEALED]
 out['good'] = reads.check(good) == good
 out['revealed'] = list(reads.REVEALED)
 bad = [
     '/api/env?profile=x;rm', '/api/env?profile=', '/api/env?profile=A', '/api/plugins/gtmworks/owner-sessions', '/api/env/reveal?profile=x',
+    '/api/plugins/gtmworks/subscription-accounts', '/api/plugins/gtmworks/subscription-accounts?profile=', '/api/plugins/gtmworks/subscription-accounts?x=1',
     '/api/config/defaults?profile=x', '/api/profiles?x=1', '//api/env', 'api/env', '/api/env?profile=x&include_defaults=false',
     '/api/env/reveal?profile=x&key=API_SERVER_KEY', '/api/env/reveal?profile=x&key=OPENROUTER_API_KEY', '/api/env/reveal?profile=x&key=',
     '/api/env/reveal?key=OPENCODE_GO_API_KEY', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY&x=1', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY_2',
     '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY;rm', '/api/env/reveal', '/api/env/reveal?profile=x', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY\n',
-    '/api/mcp/servers?profile=x', '/api/skills/content?profile=x', '/api/skills/content?profile=x&name=../etc', '/api/skills/content?profile=x&name=a&x=1', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', 7, None,
+    '/api/mcp/servers?profile=x', '/api/skills/content?profile=x', '/api/skills/content?profile=x&name=../etc', '/api/skills/content?profile=x&name=a&x=1', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', '/api/analytics/usage?profile=x', '/api/analytics/usage?profile=x&days=365', '/api/plugins/gtmworks/usage-sessions?profile=x', 7, None,
 ]
 out['bad'] = []
 for path in bad:
@@ -149,6 +152,27 @@ async def thread_runs_on():
     out['after_left'] = [after[0]['status'], len(asked)]
 asyncio.run(thread_runs_on())
 
+# A usage answer is counted once while the profile's store is not written, for MINUTES at most; any other route is always asked.
+async def same():
+    marks = {'a': 1, 'b': 1}
+    clock = {'at': 0.0}
+    counted = []
+    async def count(path):
+        counted.append(path)
+        return (200 if 'b&' not in path else 500, len(counted))
+    memo = reads.Unchanged(marks.get, lambda: clock['at'])
+    a, b = '/api/analytics/usage?profile=a&days=7', '/api/analytics/usage?profile=b&days=7'
+    seen = [await memo.answer(a, count), await memo.answer(a, count)]
+    marks['a'] = 2
+    seen.append(await memo.answer(a, count))
+    clock['at'] = memo.MINUTES * 60.0
+    seen.append(await memo.answer(a, count))
+    out['same'] = [value for _, value in seen]
+    out['same_failed'] = [(await memo.answer(b, count))[1] != (await memo.answer(b, count))[1], (await memo.answer('/api/env?profile=a', count))[1] != (await memo.answer('/api/env?profile=a', count))[1]]
+    gone = '/api/analytics/usage?profile=gone&days=7'
+    out['same_gone'] = (await memo.answer(gone, count))[1] != (await memo.answer(gone, count))[1]
+asyncio.run(same())
+
 # The answers come as they land, a JSON line each, the Engine's own JSON text passed on as it is.
 async def landing():
     first = asyncio.Event()
@@ -210,6 +234,8 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
  assert.deepEqual(out.landing,['/api/env?profile=sooner','/api/env?profile=later'],'each answer is given as it lands');
  assert.deepEqual(out.lines,['{"path":"/api/env","status":200,"body":{"a": 1}}\n','{"path":"/api/env","status":200,"body":null}\n',
   '{"path":"/api/env","status":200,"body":{"a": "x\\ny"}}\n','{"path":"/api/env","status":200,"body":{"a": 1}}\n'],'one line each, whatever the body holds');
+ assert.deepEqual(out.same,[1,1,2,3],'a period is counted once while the store is not written, again after a write and after ten minutes');
+ assert.deepEqual([...out.same_failed,out.same_gone],[true,true,true],'a failed count, another route and a profile with no store are asked every time');
  assert.equal(out.revealed_all,true,'every key and address of 19 profiles is answered, the value or the route\'s own 404, none refused as too many (#2478)');
  assert.equal(out.revealed_reads,38,'each from the profile\'s own .env');
  assert.equal(out.reveal_other,'refused','a variable that is no provider\'s key or address is never revealed');

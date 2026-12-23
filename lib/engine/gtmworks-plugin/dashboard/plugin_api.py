@@ -25,8 +25,11 @@ person stopped marked as theirs on the bare boundary the Engine closed it with (
 Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534,
 session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark, and that row's
 mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558); and, for one
-profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py). Only the hub check
-reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
+profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py); and, for the
+root profile's subscription accounts, each entry's email and whether the one provider-wide usage slot belongs to it
+(#4163, subscription_accounts.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
+Engine's own hub routes do, and the subscription accounts route asks Anthropic's own profile route for a Claude token's
+email."""
 from __future__ import annotations
 
 import asyncio
@@ -71,6 +74,7 @@ stops = _beside("stops")
 session_reads = _beside("session_reads")
 usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
+subscription_accounts = _beside("subscription_accounts")
 
 router = APIRouter()
 
@@ -249,6 +253,14 @@ def line_skill(space: str = Query(min_length=1, max_length=64), slug: str = Quer
         raise HTTPException(status_code=422, detail=str(error))
     except RuntimeError as error:
         raise HTTPException(status_code=500, detail=str(error))
+
+
+# The root profile's subscription accounts (#4163): each oauth entry gtmworks lists, its entry id, the email it is
+# signed in with (or null) and whether the Engine's one provider-wide usage slot belongs to it. Never a token, a token
+# preview, an account number or any other claim. The server leaves the email out for every Role but an Administrator.
+@router.get("/subscription-accounts")
+def subscription_account_list():
+    return subscription_accounts.accounts()
 
 
 class QuickCommand(BaseModel):
@@ -535,6 +547,15 @@ async def get_usage_outcomes(profile: str = Query(min_length=1, max_length=64)):
     return await asyncio.to_thread(engine_sessions._with_db, profile, usage_outcomes.read, read_only=True)
 
 
+# The profile's sessions of the last `days`, only the columns Settings › Usage counts by, in one answer.
+@router.get("/usage-sessions")
+async def get_usage_sessions(profile: str = Query(min_length=1, max_length=64), days: int = Query(ge=1, le=365)):
+    if not usage_outcomes.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    return await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: usage_outcomes.sessions(db, days), read_only=True)
+
+
 class Reads(BaseModel):
     paths: list[str] = Field(min_length=1, max_length=profile_reads.MAX)
 
@@ -546,6 +567,23 @@ class Reads(BaseModel):
 # JSON object a line; any other gets them all at once, as gtmworks's web before the lines did, which an update runs beside
 # this plugin for a moment.
 LINES = "application/x-ndjson"
+
+
+def _store_mark(profile: str):
+    """What says a profile's session store was written: its database's and write-ahead log's times and sizes."""
+    from hermes_cli.web_server_sessions import _session_db_path_for_profile
+    store = pathlib.Path(_session_db_path_for_profile(profile))
+    marks = []
+    for file in (store, store.with_name(store.name + "-wal")):
+        try:
+            at = file.stat()
+            marks.append((at.st_mtime_ns, at.st_size))
+        except FileNotFoundError:
+            marks.append(None)
+    return tuple(marks) if marks[0] else None
+
+
+unchanged = profile_reads.Unchanged(_store_mark)
 
 
 @router.post("/reads")
@@ -592,7 +630,8 @@ async def reads(request: Request, body: Reads):
     if lines:
         async def landing():
             async with client() as through:
-                async for answer in profile_reads.stream(asked, calling(through)):
+                call = calling(through)
+                async for answer in profile_reads.stream(asked, lambda path: unchanged.answer(path, call)):
                     yield profile_reads.line(answer)
         return StreamingResponse(landing(), media_type=LINES)
     async with client() as through:

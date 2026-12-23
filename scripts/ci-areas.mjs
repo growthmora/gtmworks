@@ -93,13 +93,13 @@ export const specFileBudget = 10;
 // at half again plus the setup.
 export const specMinutesBudget = 50;
 /** How many times the stage runs each spec file (`ci.sh specs`, --repeat-each=10) and on how many lanes (its GTMWORKS_TEST_LANES). */
-const specRepeats = 10;
+export const specRepeats = 10;
 const specLanes = 4;
-// The shard times are measured in the shards, one lane to a file's worker; in the `specs` job four lanes share one runner,
-// and a file runs far slower there (#3756): the role check, 950 s in a shard, took about 2250 s a repeat in the job (PR
-// #3738, run 50504638606, 236 runs in 90 minutes), 2.4 times as long. The repeat plans at the job's pace, so the budget's
-// minutes are the job's own.
-export const specJobSlowdown = 2.4;
+// A shard's times run a little longer in the `specs` job (#3756), its lanes' start included: 1.3 times at the median of 55
+// green jobs of 2026-12-21 and 22 (#4182). It was 2.4, from a time kept for the role check (950 s) that the file had long
+// outgrown (2833 s), so a pull request past 8 minutes of its specs ran the whole browser suite instead of its repeats. The
+// repeat plans at the job's pace, so the budget's minutes are the job's own.
+export const specJobSlowdown = 1.3;
 const isDocument = path => !path.startsWith('public/') && (path.startsWith('design/') || path.startsWith('docs/') || path.endsWith('.md'));
 
 /** Whether a path belongs to a suite's area, as the levels above draw it. */
@@ -126,6 +126,14 @@ export const specRepeatSeconds = (paths, times = shardTimes()) =>
 export const overSpecBudget = (paths, times = shardTimes()) =>
   changedSpecs(paths).length > specFileBudget || specRepeatSeconds(paths, times) > specMinutesBudget * 60;
 
+/** How many runners share the repeats of these spec files (#4182), one for each ten planned minutes: 1, 2 or 5, so each has
+ * a whole number of the ten. On one runner the layout walk's ten took 53 minutes, and its pull request waited for them.
+ * @param {string[]} paths @param {Record<string, number>} [times] */
+export const specRunners = (paths, times = shardTimes()) => {
+  const asked = Math.ceil(specRepeatSeconds(paths, times) / 600);
+  return asked <= 1 ? 1 : asked === 2 ? 2 : 5;
+};
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === '--spec-budget') {
     console.log(specFileBudget);
@@ -136,6 +144,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (process.argv[2] === '--over-spec-budget') {
     const named = process.argv.length > 3 ? process.argv.slice(3) : readFileSync(0, 'utf8').split('\0').filter(Boolean);
     console.log(overSpecBudget(named));
+    process.exit(0);
+  }
+  // The `specs` job's matrix for the spec files on stdin (NUL-separated), one entry for each runner that shares their repeats.
+  if (process.argv[2] === '--spec-runners') {
+    const runners = specRunners(readFileSync(0, 'utf8').split('\0').filter(Boolean));
+    console.log(JSON.stringify(Array.from({ length: runners }, (_, n) => n + 1)));
     process.exit(0);
   }
   const main = process.argv[2] === '--main';

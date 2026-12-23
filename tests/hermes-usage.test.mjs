@@ -163,7 +163,8 @@ test('usage reads the hours sessions started in and the days since the latest fa
   assert.equal(gone.state,'found');
   assert.equal(gone.failedRun,null,'a failed-turn read that did not answer leaves the streak unknown');
   assert.equal(gone.streak,null);
-  assert.deepEqual(gone.hours,hoursOf(hourStart,hourStart,hourStart-3600),'the hours still come from the period sessions');
+  assert.equal(gone.hours,null,'and the sessions of the period that did not answer leave the hours unknown');
+  assert.equal(gone.input,30,'the Engine\'s own totals stand');
  } finally { await fake.close(); }
 });
 
@@ -226,4 +227,44 @@ print(json.dumps(out))
  assert.deepEqual(out.fallback,{lastFailedAt:900},'a missing message timestamp reads the session\'s start');
  assert.deepEqual(out.bare,{lastFailedAt:null},'an older store with no messages columns reads null, never fails');
  assert.deepEqual(out.textMeta,{lastFailedAt:400},'malformed metadata is not a stop mark');
+});
+
+// The sessions Usage counts by are the Engine's own list, asked once: the ones started in the period with the columns Usage
+// reads, and `whole` false once the profile holds more than one answer does, so a part of them is never taken for all.
+test('the plugin gives the period\'s sessions from the Engine\'s own list, and says when they are not all of them',()=>{
+ const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
+ const script=String.raw`
+import importlib.util, json, pathlib, sys, types
+
+asked = []
+sessions_router = types.ModuleType('hermes_cli.web_routers.sessions')
+sessions_router.subagent_listing_scope = lambda home, **scope: (False, ['subagent'])
+for name in ('hermes_cli', 'hermes_cli.web_routers'):
+    sys.modules[name] = types.ModuleType(name)
+sys.modules['hermes_cli.web_routers.sessions'] = sessions_router
+spec = importlib.util.spec_from_file_location('usage_outcomes', pathlib.Path(sys.argv[1]) / 'usage_outcomes.py')
+outcomes = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(outcomes)
+class Store:
+    db_path = '/x/state.db'
+    def __init__(self, rows):
+        self.rows = rows
+    def list_sessions_rich(self, **how):
+        asked.append(how)
+        return self.rows[:how['limit']]
+day = 86400
+rows = [{'id': 'a', 'preview': 'private words', 'started_at': 100 * day, 'input_tokens': 5, 'source': 'cron'}, {'id': 'b', 'started_at': 80 * day}, {'id': 'c', 'started_at': None}]
+out = {'read': outcomes.sessions(Store(rows), 7, now=101 * day)}
+out['how'] = {name: asked[0][name] for name in ('include_archived', 'exclude_sources', 'include_subagents')}
+out['many'] = outcomes.sessions(Store([{'started_at': 1.0}] * (outcomes.MOST_SESSIONS + 5)), 7, now=101 * day)['whole']
+print(json.dumps(out))
+`;
+ const ran=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
+ assert.equal(ran.status,0,ran.stderr);
+ const out=JSON.parse(ran.stdout);
+ assert.equal(out.read.whole,true);
+ assert.deepEqual(out.read.sessions,[{source:'cron',created_source:null,title:null,model:null,input_tokens:5,output_tokens:null,cache_read_tokens:null,cache_write_tokens:null,cost_status:null,started_at:8640000}],
+  'the one started in the period, with no word of what was said in it');
+ assert.deepEqual(out.how,{include_archived:true,exclude_sources:['subagent'],include_subagents:false},'archived ones counted, a sub-agent\'s left out, as the list Usage read before');
+ assert.equal(out.many,false);
 });

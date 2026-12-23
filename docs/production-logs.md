@@ -52,7 +52,7 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   that opens none) and `source`: `engine` (the part was read from the Engine) or `kept` (the web process's last good
   read of it answered at once, with no Engine call; `profiles` is what that read opened). The web process keeps each
   part's last good read in memory per Company, reader, Role and the Agents the reader sees, until a write to the
-  Company's Engine drops it; the page draws a section's parts with it, read on the server before the page's first bytes
+  Company's Engine drops it (one of what Settings shows: a message, a Task, a file or speech drops nothing, #4248); the page draws a section's parts with it, read on the server before the page's first bytes
   leave (its `ms` is the time that took), and the browser reads the Engine again behind it, so one visit to a part
   read before writes a `kept` line and an `engine` line. A part drawn where the page has none to give asks the route for
   it first (`GET /api/settings-parts?…&kept=1`), which writes the same `kept` line. Never a body or a key. The target on the production install is
@@ -77,6 +77,9 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   too, so `dropped` is in the line alone, never in the answer's header). The answer carries the rest in its `Server-Timing`
   header (`auth`, `engine` with those counts, `read`), which a browser's resource timings show beside the time the part
   waited in the browser's own queue before it was asked.
+  `usage` reads every Company the reader manages, so it is kept under what they see of all of them (#4237), and a page never
+  draws with it: the part asks the route for the `kept` one first. `usage` and `agentUsage` ask three routes for each Agent in the
+  plugin's one call, which counts an Agent's period again only when its store was written since.
   The Company's apps list (`GET /api/company-apps`, #2498) writes the same line with `part` `apps`: the web process keeps its
   last good read in memory per Company, Engine, reader, Role, the Agents the reader sees and the reader's language, until a write to
   the Company's Engine drops it; the browser's first ask for a list it holds nothing of (`GET /api/company-apps?…&kept=1`)
