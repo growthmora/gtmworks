@@ -76,7 +76,6 @@ test('a deleted profile lists missing, and a busy or stopped Engine unreachable'
 test('the newest sessions come in one answer, then as unchanged until something is written, and page by page from a plugin without the route',async()=>{
  const fake=await fakeHermes();
  try {
-  fake.settings.bundledPlugin=true;
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   for(let at=0;at<130;at++) fake.settings.sessions.set(`s${String(at).padStart(3,'0')}`,{profile,messages:[user(1000+at,`Chat ${at}`)]});
   const paths=()=>fake.settings.managementRequests.splice(0).map(request=>String(request.path).split('?')[0]);
