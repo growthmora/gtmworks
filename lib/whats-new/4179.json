@@ -1,0 +1,5 @@
+{
+ "issue": 4179,
+ "date": "2026-12-23",
+ "en": { "title": "Undo on the Plan board leaves other people's changes alone", "body": "Undo takes back your own last change, never what one of your rules did, and never over a date, a place or a cover someone changed after you." }
+}
