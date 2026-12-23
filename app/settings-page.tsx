@@ -46,6 +46,7 @@ import { BackupSection } from './settings-backup';
 import { AddonsSection } from './settings-addons';
 import { addonsBySource, type AddonRow } from '@/lib/addons.mjs';
 import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
+import { pushInstall } from '@/lib/push-devices.mjs';
 import { AboutSection } from './settings-about';
 import { shippedWhatsNew } from '@/lib/whats-new.mjs';
 import { addablePeople } from '@/lib/addable-people.mjs';
@@ -57,7 +58,7 @@ import { counted } from '@/lib/i18n.mjs';
 import { outsideAssistantGrants, outsideAssistantUses, companyOutsideAssistants } from '@/lib/outside-assistant.mjs';
 import { AssistantsWithAccess, CompanyAssistants, type CompanyAssistant, type OutsideAssistant } from './settings-assistants';
 import { YourProfile } from './settings-profile';
-import { DensityChoice, PlanBoardChoices, LeaveAccount, BehaviourChoices, type OwnChoices } from './settings-account-parts';
+import { DensityChoice, DeviceNotifications, PlanBoardChoices, LeaveAccount, BehaviourChoices, type OwnChoices } from './settings-account-parts';
 import { PersonFace } from './person-face';
 import { photoHref } from '@/lib/person-profile.mjs';
 import { engineOf } from '@/lib/company-engine.mjs';
@@ -285,6 +286,7 @@ function AgentsSection({t,slug,company,agents,stateOf,readAt,canManage,owner}:{t
 }
 
 function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleName,companyName,company,memberNote,assistants,assistantsUsesUnread,canWrite}:{t:T,slug:string,userId:string,choices:OwnChoices|null,planBoard:boolean,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string,assistants:OutsideAssistant[]|null,assistantsUsesUnread:boolean,canWrite:boolean}) {
+ const administrator=roleAtLeast(role,'owner');
  return <><Head title={t('settingsAccount')} info={t('settingsAccountSub')}/>
   <div className="panel-card">
    <div className="panel-row"><PersonFace person={userId} name={personName} className="me__av sov-av"/><span className="panel-row__text"><span className="panel-row__t"><bdi>{personName}</bdi></span><span className="panel-row__d">{roleName} · <bdi>{companyName}</bdi></span></span></div>
@@ -295,6 +297,8 @@ function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleNam
    :<AssistantsWithAccess assistants={assistants} usesUnread={assistantsUsesUnread} canSetUp={canWrite}/>}
   <DensityChoice/>
   <BehaviourChoices person={userId} initial={choices}/>
+  {/* This browser's notifications (#4439): the Plan board's, and an Administrator's alerts with it off too. */}
+  {(planBoard||administrator&&pushInstall()!==null)&&<DeviceNotifications slug={slug} alerts={administrator}/>}
   {/* The person's own Plan board choices (#3418), where this Company has the Plan board on. */}
   {planBoard&&<PlanBoardChoices slug={slug} person={userId}/>}
   <MemberNote company={company} note={memberNote}/>

@@ -213,14 +213,14 @@ test('through the gate, each notification reaches the people it is about and no 
    expect(await call(viewer.request,'PUT','push',{endpoint,keys:given})).toEqual({status:400,body:{error:reason}});
   }
   expect((await call(viewer.request,'PUT','push',{endpoint:'https://push.example.com/viewer',keys})).body).toEqual({subscribed:true});
-  expect((await laneRowsAsync(`select person_id,language from plan_board.push_subscriptions where endpoint='https://push.example.com/viewer'`))).toEqual([{person_id:people.viewer,language:'en'}]);
+  expect((await laneRowsAsync(`select person_id from public.push_subscriptions where endpoint='https://push.example.com/viewer'`))).toEqual([{person_id:people.viewer}]);
   expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/viewer'})).body).toEqual({subscribed:false});
-  expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
+  expect((await laneRowsAsync('select count(*)::int as n from public.push_subscriptions'))).toEqual([{n:0}]);
   // A browser another person of the Company allowed is forgotten when the person signed in to it now names that person,
   // its push address, when it was given to them and the mark of a push to them there, which only a push carries (its
   // service worker, #1799).
   expect((await call(member.request,'PUT','push',{endpoint:'https://push.example.com/shared',keys})).body).toEqual({subscribed:true});
-  const given=async ()=>(await laneRowsAsync(`select company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions`))[0] as {company_id:string,made:string};
+  const given=async ()=>(await laneRowsAsync(`select company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from public.push_subscriptions`))[0] as {company_id:string,made:string};
   const {company_id:company,made}=await given();
   const {mark}=await pushKeys(planBoardKey);
   const shared='https://push.example.com/shared';
@@ -235,39 +235,39 @@ test('through the gate, each notification reaches the people it is about and no 
   // Named as the person whose it is not (any more): the row stays, and the answer says nothing went.
   expect((await asked(people.multi,made,mark(company,people.multi,shared,made))).body).toEqual({subscribed:false,forgotten:false});
   expect((await call(viewer.request,'DELETE','push',{endpoint:shared})).body).toEqual({subscribed:false});
-  expect((await laneRowsAsync('select person_id from plan_board.push_subscriptions'))).toEqual([{person_id:people.manager}]);
+  expect((await laneRowsAsync('select person_id from public.push_subscriptions'))).toEqual([{person_id:people.manager}]);
   expect((await call(viewer.request,'DELETE','push',{endpoint:shared,person:'not a person',made,mark:''})).body).toEqual({error:'personInvalid'});
   // The same person gave the browser again since: a push sent before that forgets nothing.
   expect((await call(member.request,'PUT','push',{endpoint:shared,keys})).body).toEqual({subscribed:true});
   const again=(await given()).made;
   expect(again).not.toBe(made);
   expect((await asked(people.manager,made,mark(company,people.manager,shared,made))).body).toEqual({subscribed:false,forgotten:false});
-  expect((await laneRowsAsync('select person_id from plan_board.push_subscriptions'))).toEqual([{person_id:people.manager}]);
+  expect((await laneRowsAsync('select person_id from public.push_subscriptions'))).toEqual([{person_id:people.manager}]);
   // A push to that registration: the row goes.
   expect((await asked(people.manager,again,mark(company,people.manager,shared,again))).body).toEqual({subscribed:false,forgotten:true});
-  expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
+  expect((await laneRowsAsync('select count(*)::int as n from public.push_subscriptions'))).toEqual([{n:0}]);
 
   // A page load tells the Add-on of the browser again only to renew it (#2078): another person signed in to a browser
   // the Member turned on renews nothing, it stays the Member's and is off for them; the Member's own renewal keeps it
   // theirs, given when it was. Turned on by the other person, it is theirs, and the Member's renewal takes it back no more.
   expect((await call(viewer.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:false});
-  expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
+  expect((await laneRowsAsync('select count(*)::int as n from public.push_subscriptions'))).toEqual([{n:0}]);
   expect((await call(member.request,'PUT','push',{endpoint:shared,keys})).body).toEqual({subscribed:true});
   const turnedOn=(await given()).made;
   expect((await call(viewer.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:false});
-  expect((await laneRowsAsync('select person_id from plan_board.push_subscriptions'))).toEqual([{person_id:people.manager}]);
+  expect((await laneRowsAsync('select person_id from public.push_subscriptions'))).toEqual([{person_id:people.manager}]);
   expect((await call(member.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:true});
   expect((await given()).made).toBe(turnedOn);
   expect((await call(viewer.request,'PUT','push',{endpoint:shared,keys})).body).toEqual({subscribed:true});
   expect((await call(member.request,'PUT','push',{endpoint:shared,keys,refresh:true})).body).toEqual({subscribed:false});
-  expect((await laneRowsAsync('select person_id from plan_board.push_subscriptions'))).toEqual([{person_id:people.viewer}]);
+  expect((await laneRowsAsync('select person_id from public.push_subscriptions'))).toEqual([{person_id:people.viewer}]);
   // A subscription made again on a page load (the install's push key changed) names the address it had: the browser stays
   // theirs at its new address, given anew, only when the old one was theirs; the Member naming the Viewer's moves nothing.
   const remade=`${shared}-remade`;
   expect((await call(member.request,'PUT','push',{endpoint:remade,keys,refresh:true,previous:shared})).body).toEqual({subscribed:false});
-  expect((await laneRowsAsync('select person_id,endpoint from plan_board.push_subscriptions'))).toEqual([{person_id:people.viewer,endpoint:shared}]);
+  expect((await laneRowsAsync('select person_id,endpoint from public.push_subscriptions'))).toEqual([{person_id:people.viewer,endpoint:shared}]);
   expect((await call(viewer.request,'PUT','push',{endpoint:remade,keys,refresh:true,previous:shared})).body).toEqual({subscribed:true});
-  expect((await laneRowsAsync('select person_id,endpoint from plan_board.push_subscriptions'))).toEqual([{person_id:people.viewer,endpoint:remade}]);
+  expect((await laneRowsAsync('select person_id,endpoint from public.push_subscriptions'))).toEqual([{person_id:people.viewer,endpoint:remade}]);
   expect((await call(viewer.request,'DELETE','push',{endpoint:remade})).body).toEqual({subscribed:false});
  } finally { for(const one of [admin,member,observer,viewer,owner]) await one.context.close(); }
 });
@@ -314,7 +314,12 @@ test('the database keeps each Company to its own notifications and browsers (row
  expect(Number((await asAddon(rs,'select count(*) from plan_board.notifications')))).toBeGreaterThan(0);
  expect((await asAddon(aleem,'select count(*) from plan_board.notifications'))).toBe('0');
  expect((await asAddon(null,'select count(*) from plan_board.notifications'))).toBe('0');
- await expect(asAddon(aleem,`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ('${rs}','${people.manager}','https://push.example.com/x','${'A'.repeat(87)}','${'A'.repeat(22)}','en')`)).rejects.toThrow(/row-level security/);
+ // The browsers are gtmworks's own rows (#4439): the Add-on reads its own Company's alone, and writes none.
+ await query(`insert into public.push_subscriptions(company_id,person_id,endpoint,p256dh,auth) values ('${rs}','${people.manager}','https://push.example.com/rls','${'A'.repeat(87)}','${'A'.repeat(22)}')`);
+ try {
+  for(const [company,count] of [[rs,'1'],[aleem,'0'],[null,'0']] as const) expect(await asAddon(company,`select count(*) from public.push_subscriptions where endpoint='https://push.example.com/rls'`)).toBe(count);
+  await expect(asAddon(rs,`update public.push_subscriptions set person_id='${people.viewer}'`)).rejects.toThrow(/permission denied/);
+ } finally { await query(`delete from public.push_subscriptions where endpoint='https://push.example.com/rls'`); }
 });
 
 const t=appMessages;
@@ -322,7 +327,7 @@ const settingsOf=(page:Page)=>page.getByRole('main',{name:'Settings'});
 const unreadCount=(page:Page,count:number)=>page.getByRole('button',{name:fill(t.bellUnread,String(count))});
 
 test(`a Member reads their notifications in the app's one bell, grouped by card, marks them read, filters them, and a notification made while the Plan board is open shows at once`,async({browser})=>{
- await query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
+ await query('delete from plan_board.notifications; delete from public.push_subscriptions');
  const author=await signedIn(browser,'reviewer@example.com',home);
  const reader=await signedIn(browser,'manager@example.com');
  try {
@@ -410,13 +415,13 @@ test(`a Member reads their notifications in the app's one bell, grouped by card,
   await reader.page.screenshot({path:test.info().outputPath(`bell-en.png`)});
   // Preferences opens Settings › Your account at the Plan board's notification choices, not at the top of the page.
   await reader.page.getByRole('link',{name:t.bellPreferences}).click();
-  await expect(reader.page).toHaveURL(/\/c\/rs-learning\/settings\?section=account#account-planboard$/);
-  await expect(reader.page.locator('#account-planboard')).toBeInViewport();
+  await expect(reader.page).toHaveURL(/\/c\/rs-learning\/settings\?section=account#account-notifications$/);
+  await expect(reader.page.locator('#account-notifications')).toBeInViewport();
  } finally { for(const one of [author,reader]) await one.context.close(); }
 });
 
 test(`a push reaches a browser's desktop as it was written only while its person is signed in there; otherwise the neutral line, and another person signed in there ends it (#1799)`,async({browser})=>{
- await query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
+ await query('delete from plan_board.notifications; delete from public.push_subscriptions');
  const reader=await signedIn(browser,'manager@example.com');
  await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
  await reader.context.addInitScript(pushService);
@@ -429,7 +434,7 @@ test(`a push reaches a browser's desktop as it was written only while its person
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked','true');
   await expect(settings.getByText(accountWords.accountPushDesktopOn)).toBeVisible();
-  const [row]=(await laneRowsAsync(`select endpoint,person_id,company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions`));
+  const [row]=(await laneRowsAsync(`select endpoint,person_id,company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from public.push_subscriptions`));
   expect(row.person_id).toBe(people.manager);
 
   const cdp=await reader.context.newCDPSession(reader.page);
@@ -468,14 +473,14 @@ test(`a push reaches a browser's desktop as it was written only while its person
   await reader.context.clearCookies();
   await deliverAndAwaitShown();
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
-  expect((await laneRowsAsync('select person_id from plan_board.push_subscriptions'))).toEqual([{person_id:people.manager}]);
+  expect((await laneRowsAsync('select person_id from public.push_subscriptions'))).toEqual([{person_id:people.manager}]);
 
   // Another person signs in to the same browser: the neutral line, and the first person's subscription is gone.
   await signIn(reader.page,'reviewer@example.com',frame);
   await expect(reader.page.getByRole('button',{name:t.bellLabel,exact:true})).toBeVisible({timeout:10000});
   await deliverAndAwaitShown();
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
-  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.push_subscriptions`)),{timeout:10000}).toEqual([{n:0}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.push_subscriptions`)),{timeout:10000}).toEqual([{n:0}]);
 
   // The person signed in now allows desktop notifications there. A late push for the first person, at the address that
   // is theirs now, shows the neutral line and leaves their subscription theirs.
@@ -484,16 +489,16 @@ test(`a push reaches a browser's desktop as it was written only while its person
   await expect(theirsToggle).toHaveAttribute('aria-checked','false');
   await theirsToggle.click();
   await expect(theirsToggle).toHaveAttribute('aria-checked','true');
-  const [theirs]=(await laneRowsAsync(`select endpoint,person_id from plan_board.push_subscriptions`));
+  const [theirs]=(await laneRowsAsync(`select endpoint,person_id from public.push_subscriptions`));
   expect(theirs.person_id).toBe(people.reviewer);
   await deliverAndAwaitShown(theirs.endpoint);
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
-  expect((await laneRowsAsync(`select endpoint,person_id from plan_board.push_subscriptions`))).toEqual([theirs]);
+  expect((await laneRowsAsync(`select endpoint,person_id from public.push_subscriptions`))).toEqual([theirs]);
  } finally { await reader.context.close(); }
 });
 
 test(`a browser's desktop notifications stay their person's when another person signs in there, off for them until they turn them on, then theirs alone (#2078)`,async({browser})=>{
- await query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
+ await query('delete from plan_board.notifications; delete from public.push_subscriptions');
  const reader=await signedIn(browser,'manager@example.com');
  await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
  await reader.context.addInitScript(keptPushService);
@@ -504,7 +509,7 @@ test(`a browser's desktop notifications stay their person's when another person 
   await expect(toggle).toBeVisible();
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked','true');
-  const [first]=(await laneRowsAsync(`select endpoint,person_id from plan_board.push_subscriptions`));
+  const [first]=(await laneRowsAsync(`select endpoint,person_id from public.push_subscriptions`));
   expect(first.person_id).toBe(people.manager);
 
   // Another person signs in to the same browser and opens the Plan board: its load tells the Add-on of the browser, which
@@ -513,7 +518,7 @@ test(`a browser's desktop notifications stay their person's when another person 
   const renewed=reader.page.waitForResponse(answer=>answer.url().endsWith('/api/push')&&answer.request().method()==='PUT');
   await signIn(reader.page,'reviewer@example.com',frame);
   expect(await (await renewed).json()).toEqual({subscribed:false});
-  expect((await laneRowsAsync('select endpoint,person_id from plan_board.push_subscriptions'))).toEqual([first]);
+  expect((await laneRowsAsync('select endpoint,person_id from public.push_subscriptions'))).toEqual([first]);
   await reader.page.goto('/c/rs-learning/settings?section=account');
   const second=settingsOf(reader.page).getByRole('switch',{name:accountWords.accountPushDesktop});
   await expect(second).toBeVisible();
@@ -524,13 +529,13 @@ test(`a browser's desktop notifications stay their person's when another person 
   await second.click();
   await expect(second).toHaveAttribute('aria-checked','true');
   await expect(settingsOf(reader.page).getByText(accountWords.accountPushDesktopOn)).toBeVisible();
-  expect((await laneRowsAsync('select endpoint,person_id from plan_board.push_subscriptions'))).toEqual([{endpoint:first.endpoint,person_id:people.reviewer}]);
-  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.push_subscriptions where person_id='${people.manager}'`))).toEqual([{n:0}]);
+  expect((await laneRowsAsync('select endpoint,person_id from public.push_subscriptions'))).toEqual([{endpoint:first.endpoint,person_id:people.reviewer}]);
+  expect((await laneRowsAsync(`select count(*)::int as n from public.push_subscriptions where person_id='${people.manager}'`))).toEqual([{n:0}]);
  } finally { await reader.context.close(); }
 });
 
 test(`the browser switch in Settings works on, off, blocked and unavailable, and a browser that allowed notifications before still gets them (#4131)`,async({browser})=>{
- await query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
+ await query('delete from plan_board.notifications; delete from public.push_subscriptions');
  const editor=await signedIn(browser,'reviewer@example.com',home);
  try {
   // A browser that already allowed notifications before the switch moved: its subscription is in the browser and its
@@ -550,7 +555,7 @@ test(`the browser switch in Settings works on, off, blocked and unavailable, and
    try { localStorage.setItem('plan-board-test-push',JSON.stringify({endpoint,p256dh,auth,key})); } catch { /* another kind of document */ }
   },{endpoint,...keys,key:install.publicKey});
   expect((await call(page.request,'PUT','push',{endpoint,keys})).body).toEqual({subscribed:true});
-  const [existing]=(await laneRowsAsync(`select company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions where endpoint='${endpoint}'`)) as Array<{company_id:string,made:string}>;
+  const [existing]=(await laneRowsAsync(`select company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from public.push_subscriptions where endpoint='${endpoint}'`)) as Array<{company_id:string,made:string}>;
   const {made}=existing;
   // The browser already had the Plan board's worker and subscription from before the switch moved.
   await page.evaluate(async()=>{ await navigator.serviceWorker.register('/c/rs-learning/plan/addon/sw.js'); });
@@ -559,7 +564,7 @@ test(`the browser switch in Settings works on, off, blocked and unavailable, and
   const toggle=settings.getByRole('switch',{name:accountWords.accountPushDesktop});
   await expect(toggle).toHaveAttribute('aria-checked','true');
   await expect(settings.getByText(accountWords.accountPushDesktopOn)).toBeVisible();
-  await expect.poll(async()=>(await laneRowsAsync(`select person_id from plan_board.push_subscriptions where endpoint='${endpoint}'`))).toEqual([{person_id:people.manager}]);
+  await expect.poll(async()=>(await laneRowsAsync(`select person_id from public.push_subscriptions where endpoint='${endpoint}'`))).toEqual([{person_id:people.manager}]);
   const cdp=await context.newCDPSession(page);
   const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
   cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
@@ -578,11 +583,11 @@ test(`the browser switch in Settings works on, off, blocked and unavailable, and
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked','false');
   await expect(settings.getByText(accountWords.accountPushDesktopOff)).toBeVisible();
-  await expect.poll(async()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.push_subscriptions`))).toEqual([{n:0}]);
+  await expect.poll(async()=>(await laneRowsAsync(`select count(*)::int as n from public.push_subscriptions`))).toEqual([{n:0}]);
   await expect(toggle).not.toHaveAttribute('aria-disabled','true');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked','true');
-  await expect.poll(async()=>(await laneRowsAsync(`select person_id from plan_board.push_subscriptions`))).toEqual([{person_id:people.manager}]);
+  await expect.poll(async()=>(await laneRowsAsync(`select person_id from public.push_subscriptions`))).toEqual([{person_id:people.manager}]);
   await context.close();
 
   // Blocked by the browser, and a browser that cannot show notifications at all: the switch is off and disabled, and

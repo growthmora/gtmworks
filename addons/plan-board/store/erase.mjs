@@ -4,10 +4,10 @@ import { eraseKeys, personKeyTables } from './request-keys.mjs';
 
 /**
  * A person's own rows (#2086), keyed on them and theirs alone: what they chose, saved, follow and were told, and the
- * browsers, addresses and calendar links that reach them. What they wrote on shared boards (cards, comments, votes,
+ * addresses and calendar links that reach them (their browsers are gtmworks's own, #4439). What they wrote on shared boards (cards, comments, votes,
  * reactions, a board's members, the activity) is not here: it stays, as core keeps what a deleted account wrote.
  */
-export const ownTables=Object.freeze(['person_settings','saved_searches','company_views','push_subscriptions','email_settings',
+export const ownTables=Object.freeze(['person_settings','saved_searches','company_views','email_settings',
  'board_emails','notifications','board_stars','board_views','card_views','calendar_links','list_watchers','board_watchers','card_watchers',
  'join_requests',...personKeyTables]);
 
@@ -121,10 +121,8 @@ export const eraseStore=({pool})=>{
      // person's calendar link to it too.
      await client.query(`delete from plan_board.collections c using public.addon_erasures e
       where e.id=$1 and c.company_id=e.company_id and c.made_at<=e.requested_at`,[id]);
-     // So do the browsers people allowed to show their notifications (#1377); a board's notifications went with it.
-     await client.query(`delete from plan_board.push_subscriptions s using public.addon_erasures e
-      where e.id=$1 and s.company_id=e.company_id and s.made_at<=e.requested_at`,[id]);
-     // So do people's email notification choices (#1396); a board's addresses for emailing cards in went with it.
+     // A board's notifications went with it; the browsers that showed them are gtmworks's own and stay (#4439).
+     // So do people's email notification choices go (#1396); a board's addresses for emailing cards in went with it.
      await client.query(`delete from plan_board.email_settings s using public.addon_erasures e
       where e.id=$1 and s.company_id=e.company_id and s.changed_at<=e.requested_at`,[id]);
      // When no board of the Company is left (one made after the request stays), its place on the list of Companies goes

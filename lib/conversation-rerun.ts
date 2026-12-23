@@ -8,6 +8,7 @@ import { leadingReferences } from './reference-text.mjs';
 import { startConversationTurn } from './conversation-start.mjs';
 import { readableConversation } from './conversation-access';
 import { linkedAgain } from './conversation-links.mjs';
+import { agentEngine } from './engine/handle.mjs';
 import type { EngineSend } from './conversation-send';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -23,6 +24,8 @@ type Service={rpc:(name:string,args:object)=>PromiseLike<{data?:unknown,error:un
 // references, and its images as their own bytes. The send is checked as any send is (start_engine_conversation: an active Member, not a Viewer, their own
 // Conversation, its own Agent), with the send key the page chose, so a press whose answer was lost runs once.
 // The Engine keeps no earlier version to go back to (part 11): nothing here offers one.
+// The Engine may have written the message on another row since the page drew it (#4477): one no page of the session holds on
+// `row` is looked for on the row that holds it now, and run again from there.
 // `nothing`: the session no longer holds that message as the page drew it (another tab ran it again, or the page is
 // behind); the page reads the session again.
 export async function rerunConversation(db:Database,service:Service,{company,person,conversation,row,message,sendKey}:{company:string,person:string,conversation:string,row:number,message?:string,sendKey:string}):Promise<EngineSend> {
@@ -34,17 +37,22 @@ export async function rerunConversation(db:Database,service:Service,{company,per
  const target={id:conversation,agent_id:found.agent_id,agent_name:'',hermes_session_id:found.hermes_session_id,person_id:found.person_id};
  // The newest page first, then older ones until the message is found: whether a message of the person's comes after it
  // says whether it is still their last.
- let said=null; let later=false;
+ let said=null; let later=false; let from=row;
  for(let offset=0;;) {
   const page=await conversationMessagesPage(db,company,target,{offset,limit:50});
   if(page.state==='agentMissing') return {state:'refused',error:'conversationAgentMissing',status:409};
   if(page.state!=='found') return {state:'refused',error:page.state==='notSeen'?'conversationNotFound':'conversationUnread',status:page.state==='notSeen'?404:503};
   const drawn=page.messages.filter(each=>!isAsked(each));
-  const at=drawn.findIndex(each=>each.author==='person'&&each.row===row);
+  const at=drawn.findIndex(each=>each.author==='person'&&each.row===from);
   if(at>=0) { said=drawn[at]; later||=drawn.slice(at+1).some(each=>each.author==='person'); break; }
   later||=drawn.some(each=>each.author==='person');
-  if(!page.hasMore) break;
-  offset=page.nextOffset;
+  if(page.hasMore) { offset=page.nextOffset; continue; }
+  if(from!==row) break;
+  const engine=await agentEngine(db,{company,agent:found.agent_id});
+  const moved=engine.state==='found'?await engine.engine.sessions.rowsNow(found.hermes_session_id,[row]):null;
+  const now=moved?.state==='found'?moved.rows.get(row)?.row:null;
+  if(!now||now===row) break;
+  from=now; later=false; offset=0;
  }
  if(!said||message===undefined&&later) return {state:'nothing'};
  // Its images go again as their own bytes, read from the Engine's session as the page opens them, and staged on the
@@ -69,7 +77,7 @@ export async function rerunConversation(db:Database,service:Service,{company,per
  const references=said.body.slice(0,said.body.length-leading.words.length).trim();
  const words=message===undefined?said.body:references?`${references} ${message.trim()}`:message;
  if(!words.trim()&&!refs.length&&!files.length) return {state:'refused',error:'conversationFailed',status:400};
- const sent=await startConversationTurn(db,service,{company,person,conversation,message:words,sendKey,refs,files,kept:message===undefined?true:stagedReferences(said.body),from:row,latest:message===undefined,...(message===undefined&&said.via?{mark:said.via}:{})});
+ const sent=await startConversationTurn(db,service,{company,person,conversation,message:words,sendKey,refs,files,kept:message===undefined?true:stagedReferences(said.body),from,latest:message===undefined,...(message===undefined&&said.via?{mark:said.via}:{})});
  if(sent.state==='refused'&&sent.error==='conversationHermesFailed') return {...sent,error:'conversationRerunFailed'};
  if(sent.state==='refused'&&sent.error==='conversationEngineBusy') return {...sent,error:'conversationRerunBusy'};
  return sent;

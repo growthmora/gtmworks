@@ -11,7 +11,7 @@ import en from '@/lib/messages/apps.en.json';
 import './sheet.css';
 import './settings.css';
 import './apps.css';
-import { AppsContext, useAppsCompany, useAppsReader, useAppsSheet, type Apps, type OpenApps } from './apps-sheet-open';
+import { AppsContext, useAppsCompany, useAppsReader, useAppsSheet, type Apps } from './apps-sheet-open';
 
 // Connect apps (#201; design-reference: openApps, renderApps, renderAppsBtn, the open-apps, apps-close, app-open and
 // apps-back cases, closeDlg): the apps Settings, Apps holds, drawn by the same components in a sheet docked at the
@@ -26,17 +26,15 @@ type Sheet={phase:'closed'}|{phase:'open'|'closing',view:string|null,opener:HTML
 // sheetOut in sheet.css.
 const leaveMs=190;
 
-// The apps are read by the browser after the page is drawn (app/company-apps-read.ts), again each time the sheet opens,
-// and after an app is connected or disconnected; the last good read stays shown meanwhile.
+// The apps are read by the browser when the sheet opens (app/company-apps-read.ts), again each time it does, and after an
+// app is connected or disconnected; the last good read stays shown meanwhile. A closed sheet reads nothing.
 export function AppsSheetProvider({company,slug,person,owner,children}:{company:string,slug?:string,person:string,owner:boolean,children:ReactNode}) {
  const text:Record<string,string>=en;
  const router=useRouter();
  useSignedIn(person);
  const [sheet,setSheet]=useState<Sheet>({phase:'closed'});
- // The open sheet shows the list, so a read it asks for (a tab come back to) goes at once (#3228); closed, it only counts it.
- const reader={company,person}; const open=sheet.phase==='open';
- // Closed, the sheet only counts the apps, so it reads them without asking for a test; opened, it shows their states (#3892).
- const items=useCompanyApps(reader,{shows:open,tests:open}); const busy=useAppsBusy(reader);
+ const reader={company,person};
+ const items=useHeldApps(reader); const busy=useAppsBusy(reader);
  const box=useRef<HTMLDialogElement>(null); const stopLeaving=useRef(()=>{});
  // Where the keyboard goes once the sheet has drawn the view it moved to; after back, the app's button keeps it.
  const focusNext=useRef<string|null>(null); const kept=useRef<string|null>(null);
@@ -74,7 +72,7 @@ export function AppsSheetProvider({company,slug,person,owner,children}:{company:
   {children}
   {/* Drawn only while open or leaving, so a page with the sheet closed holds no dialog. It sits beside the frame, as the
    reference's dialog#apps does, so it carries the shell's tokens (.gw) itself. */}
-  {sheet.phase!=='closed'&&<div className="gw" style={{display:'contents'}}><dialog ref={box} className={`sheet apps-sheet${sheet.phase==='closing'?' is-closing':''}`} id="apps" aria-labelledby="apps-title"
+  {sheet.phase!=='closed'&&<div className="gw" style={{display:'contents'}}><AppsRead company={company} person={person}/><dialog ref={box} className={`sheet apps-sheet${sheet.phase==='closing'?' is-closing':''}`} id="apps" aria-labelledby="apps-title"
    onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={closed} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
    <div className="apps-inner">{item
     ?<AppDetail key={item.key} place={place} company={company} owner={owner} item={item} text={text} failed={false} agent={sheet.agent}/>
@@ -83,15 +81,20 @@ export function AppsSheetProvider({company,slug,person,owner,children}:{company:
  </AppsContext.Provider>;
 }
 
+// The open sheet shows the list and each app's state, so it reads them at once (#3228), each app tested (#3892), and again
+// for a tab come back to.
+function AppsRead(reader:{company:string,person:string}) { useCompanyApps(reader,{shows:true,tests:true}); return null; }
+
 // "N connected", counting only the apps connected (#1362), once the apps are read, with the apps waiting for a sign-in
 // and those needing attention told after it in a few words; left out when the Engine could not be read. While an app is
 // still being checked the number is not final, so it is left out and the rest is still told (#2513), as in the "+" menu
-// and the Connect apps list's chip.
+// and the Connect apps list's chip. The menu it is in reads the apps as it opens, without asking for a test (#3892), the
+// list the web process kept first; pointing at the menu's button asks already (app/shell-rail.tsx).
 function AppsCount({company,className}:{company:string,className:string}) {
  return <Count company={company} className={className}/>;
 }
 function Count({company,className}:{company:string,className:string}) {
- const items=useHeldApps(useAppsReader(company));
+ const items=useCompanyApps(useAppsReader(company),{tests:false});
  if(!items) return null;
  const tally=appsTally(items);
  const words:Record<string,string>=en;

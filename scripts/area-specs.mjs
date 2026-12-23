@@ -170,6 +170,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/saves.py',
   'lib/engine/gtmworks-plugin/servers.py',
   'lib/engine/gtmworks-plugin/session_reads.py',
+  'lib/engine/gtmworks-plugin/settings_files.py',
   'lib/engine/gtmworks-plugin/skill_locks.py',
   'lib/engine/gtmworks-plugin/stops.py',
   'lib/engine/gtmworks-plugin/subscription_accounts.py',
@@ -369,6 +370,8 @@ const SPEC_NAMES = {
   'app/conversation-sheet.tsx': 'sidebar',
   'app/shell/rows.css': 'sidebar',
   'app/shell/row-facts.css': 'sidebar',
+  // The browsers a person's notifications go to (#4439).
+  'lib/push-devices.mjs': 'plan-board-notifications',
   'lib/session-words.ts': 'sidebar',
   'lib/session-word-reads.ts': 'sidebar',
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.
@@ -383,7 +386,7 @@ const sameWord = (one, other) => one === other || `${one}s` === other || one ===
  * (`c/[slug]`, `api`, `engine`, `messages/areas`, an Add-on's `public`, `page`, `store` and `routes`). None for any other file. */
 function nameWords(path) {
   const alias = Object.keys(SPEC_NAMES).find(start => path.startsWith(start));
-  if (alias) return [SPEC_NAMES[alias]];
+  if (alias) return SPEC_NAMES[alias].split('-');
   const inside = /^(?:app\/(?:c\/\[slug\]\/|api\/)?|lib\/(?:engine\/|messages\/areas\/)?|addons\/|components\/)(.+)$/.exec(path);
   return inside && !path.startsWith('lib/whats-new/') ? inside[1].split('/').filter(part => !/^(?:[[(@].*|public|page|store|routes)$/.test(part)).flatMap(wordsOf) : [];
 }

@@ -1,6 +1,6 @@
 // This browser's push notifications for the Plan board's notifications (#1377, #1397, #4131): the switch in gtmworks's
-// Settings › Your account and the page load's quiet renewal share the same registration, subscription and the Add-on's
-// push routes, so a browser allowed before the switch moved keeps its subscription and still receives notifications.
+// Settings › Your account and the page load's quiet renewal share the same registration, subscription and push route,
+// which gtmworks answers with the Plan board on or off (#4439, lib/push-devices.mjs), so a browser allowed before the switch moved keeps its subscription and still receives notifications.
 const webPush = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && typeof PushManager !== 'undefined' && 'Notification' in window && typeof Notification !== 'undefined';
 const rootOf = root => new URL(root, location.href);
 const workerOf = root => new URL('sw.js', rootOf(root)).href;
@@ -27,7 +27,7 @@ function activated(registration) {
     else if (worker.state === 'redundant') reject(new Error('The service worker was not installed.'));
   }));
 }
-/** Subscribes this browser with the install's push key and tells the Add-on, or with `refresh` only renews one already the person's. */
+/** Subscribes this browser with the install's push key and tells gtmworks, or with `refresh` only renews one already the person's. */
 async function subscribe(root, refresh = false) {
   const registration = await navigator.serviceWorker.register(workerOf(root));
   await activated(registration);
@@ -69,8 +69,10 @@ export async function setPush(root, on) {
   }
   return 'off';
 }
-/** A page load renews a browser that already allowed them, only when its subscription is the signed-in person's. */
+/** A page load renews a browser that already allowed them, only when its subscription is the signed-in person's, and has it
+ * take the service worker as it is now: a browser that opens no page of the Plan board would keep the old one (#4439). */
 export async function refreshPush(root) {
   if (!webPush() || Notification.permission !== 'granted') return false;
+  void navigator.serviceWorker.getRegistration(workerOf(root)).then(registration => registration?.update()).catch(() => {});
   return await subscription(root).then(made => Boolean(made) && subscribe(root, true)).catch(() => false);
 }

@@ -33,7 +33,7 @@ test('a refused Add-on change draws nothing again and says why', async () => {
 
 // #4186: one press took the Plan board from the whole Company with no question.
 test('Remove asks first: Cancel keeps the Add-on, and only the second press removes it for everyone', async () => {
- const row = { addon: 'plan-board', on: true, removed: false, erasing: false, version: '0.10.0', state: 'done', changedAt: null } as unknown as AddonRow;
+ const row = { addon: 'plan-board', on: true, removed: false, erasing: false, version: '0.11.0', state: 'done', changedAt: null } as unknown as AddonRow;
  removeAddon.mockResolvedValue({ outcome: 'addonActionFailed' });
  const screen = await render(<AddonsSection company="c-1" companyName="RS Learning" initial={[row]} available/>);
  const remove = screen.getByRole('button', { name: words.addonRemove, exact: true });

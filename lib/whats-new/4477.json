@@ -1,0 +1,8 @@
+{
+ "issue": 4477,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Your message shows once after you change the model",
+  "body": "When you change a Conversation's model and send a message, the thread no longer shows the Engine's own note about the change as if you wrote it, and your message shows once while the agent works."
+ }
+}
