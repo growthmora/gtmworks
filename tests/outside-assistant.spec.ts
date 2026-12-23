@@ -43,7 +43,8 @@ test('sign-in, then consent names the assistant and its Role; Deny grants nothin
   await signIn(page, 'omar@example.com', authorizeOutsideAssistant(clientId, first.challenge));
   await expect(page).toHaveURL(/\/oauth\/consent\?authorization_id=/);
   await expect(page.getByRole('heading', { name: 'Connect Claude' })).toBeVisible();
-  await expect(page.getByText(/^Administrator · .*RS Learning/)).toBeVisible();
+  // The Role is said once, over its Companies, each on a line of its own.
+  await expect(page.getByRole('listitem').filter({ hasText: /^Administrator/ }).getByRole('listitem').filter({ hasText: /^RS Learning$/ })).toBeVisible();
   await expect(page.getByText(new RegExp(`sends you back to ${new URL(outsideAssistantRedirect).host.replaceAll('.', '\\.')}`))).toBeVisible();
   await page.getByRole('button', { name: 'Deny' }).click();
   await page.waitForURL(new RegExp(`^${outsideAssistantRedirect.replaceAll('.', '\\.')}\\?`));

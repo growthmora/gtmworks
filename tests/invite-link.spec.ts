@@ -301,6 +301,7 @@ test('a Company worked alone lists its pending Invite link in Members settings, 
  await signIn(page,'omar@example.com',`/c/${solo}/home`);
  const dialog=await openTeam(page);
  // An email invitation left pending at the release is ended, and a Company worked alone is told so before it makes a link.
+ await expect(dialog.getByRole('heading',{name:'Email invite ended'})).toBeVisible();
  const ended=dialog.getByRole('list',{name:'Email invite ended'});
  await expect(ended.getByText('Viewer · ended-953@example.test')).toBeVisible();
  const first=await makeLink(page,dialog,'Solo Person','viewer','SEO');

@@ -91,7 +91,7 @@ test('a person removed from the Company is told so at 390 and 1440, and can sign
   await signIn(page, 'viewer@example.com', '/c/rs-learning/home');
   await expect(page).toHaveURL(/\/no-company\?removed=RS%20Learning$/);
   await expect(page.getByRole('heading', { name: 'You were removed from RS Learning.' })).toBeVisible();
-  await expect(page.getByText('An Administrator can add you back.')).toBeVisible();
+  await expect(page.getByText('You can’t open its Agents, chats or settings. An Administrator can add you back.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/c/rs-learning/home');

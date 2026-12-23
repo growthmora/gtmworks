@@ -33,7 +33,7 @@
   "forgotPasswordAsk": "Ask an Administrator or Manager of your Company for a password link: they make it in Settings › Members. It works once, for 24 hours.",
   "joinCompanyAsGuest": "You’re joining {0} as a Guest: you’ll see only the Plan boards you’re invited to.",
   "removedFromCompany": "You were removed from {0}.",
-  "removedFromCompanyHint": "An Administrator can add you back.",
+  "removedFromCompanyHint": "You can’t open its Agents, chats or settings. An Administrator can add you back.",
   "passwordTooLong": "Use at most 72 English letters and digits, or 36 Arabic letters.",
   "linkNotChecked": "Couldn’t check this link. Check your connection and try again."
 }
