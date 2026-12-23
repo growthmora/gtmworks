@@ -1,0 +1,5 @@
+{
+ "issue": 4186,
+ "date": "2026-12-23",
+ "en": { "title": "Removing an add-on asks first", "body": "Remove in Settings › Add-ons says that the add-on goes for everyone in the company and that its data is kept, and waits for a second press." }
+}

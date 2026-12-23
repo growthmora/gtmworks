@@ -30,7 +30,8 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 // names no test never is: its title names the job, not the fault, so a new fault of the same job is a new ticket.
 // The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
 // comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
-// The reports folder holds each shard's browser-times-<shard>/times.json and the fast job's fast-tests/ (#3633).
+// The reports folder holds each shard's browser-times-<shard>/times.json, the fast job's fast-tests/ (#3633) and each
+// failed shard of the node tests' node-tests-<shard>/, of the same shape (#4182).
 // Usage: node scripts/full-suite-tickets.mjs <jobs jsonl> <reports folder> <sha> <run url>
 //          prints one line of JSON per ticket: { title, body, comment, olderThanFix? }
 //        node scripts/full-suite-tickets.mjs file <jobs jsonl> <reports folder> <sha> <run url>
@@ -109,7 +110,7 @@ export function fastTests({ components, node = [], unfinished = [] } = {}) {
   return tests;
 }
 
-/** The red steps of the fast job that none of its named tests failed in (lint, typecheck, a test step whose report named
+/** The red steps of the fast job, or of a shard of the node tests, that none of its named tests failed in (lint, typecheck, a test step whose report named
  * nothing), or undefined when the job wrote no step results: then its tests account for nothing on their own (#3638's
  * review). */
 const unnamedSteps = (fast, tests) => fast?.steps?.filter(({ name, result }) => (result === 'failure' || result === 'cancelled')
@@ -248,13 +249,15 @@ export const holdsJob = (body, name) => String(body ?? '').includes(jobCheck(nam
 const testName = test => `  - \`${test.name}\` (`;
 
 /** The tickets a run's failures open or comment on: a failing test each, and one CI incident for every failing job whose
- * failure names no test (#3598); past the limit, the failing jobs list their tests in the incident. */
-export function tickets({ jobs, shards, fast, sha, runUrl }) {
+ * failure names no test (#3598); past the limit, the failing jobs list their tests in the incident. `nodes` holds the
+ * reports of each shard of the node tests that failed, by its job's name (`node (2)`), in the fast job's shape. */
+export function tickets({ jobs, shards, fast, nodes = {}, sha, runUrl }) {
+  const steps = { fast, ...nodes };
   const failed = jobs.map(job => ({ ...job, name: jobName(job.name) }))
     .filter(job => (job.conclusion === 'failure' || job.conclusion === 'timed_out') && !QUIET.has(job.name));
   const tests = [
     ...failingTests(shards).map(test => ({ ...test, kind: 'browser', job: shardJob(test.shard) })),
-    ...fastTests(fast).map(test => ({ ...test, job: 'fast' })),
+    ...Object.entries(steps).flatMap(([job, report]) => fastTests(report).map(test => ({ ...test, job }))),
   ];
   const testsOf = job => tests.filter(test => test.job === job.name);
   const out = [];
@@ -287,7 +290,7 @@ export function tickets({ jobs, shards, fast, sha, runUrl }) {
   for (const job of failed) {
     const own = testsOf(job);
     // The fast job runs checks beside its tests: its named tests stand for it only when they account for each red step.
-    const unnamed = job.name === 'fast' ? unnamedSteps(fast, own) : [];
+    const unnamed = job.name in steps ? unnamedSteps(steps[job.name], own) : [];
     if (perTest && own.length > 0 && unnamed?.length === 0) continue;
     const url = job.html_url ?? runUrl;
     const step = job.step || undefined;
@@ -569,10 +572,10 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
   return { failed };
 }
 
-/** The fast job's reports under the folder (`fast-tests/`, #3633); one it did not write, or an unreadable one, is none. */
-function readFast(folder) {
+/** The fast job's reports under the folder (`fast-tests/`, #3633), or another job's of the same shape; one it did not write, or an unreadable one, is none. */
+function readFast(folder, from = 'fast-tests') {
   const parse = text => { try { return JSON.parse(text); } catch { return undefined; } };
-  const read = file => (existsSync(join(folder, 'fast-tests', file)) ? readFileSync(join(folder, 'fast-tests', file), 'utf8') : undefined);
+  const read = file => (existsSync(join(folder, from, file)) ? readFileSync(join(folder, from, file), 'utf8') : undefined);
   return {
     components: parse(read('components.json')),
     // A line that does not read (one cut short) is left out, never the lines beside it.
@@ -582,6 +585,10 @@ function readFast(folder) {
     unfinished: [parse(read('components-unfinished.json'))].flat().filter(item => typeof item?.file === 'string'),
   };
 }
+
+/** The reports of each failed shard of the node tests (`node-tests-<shard>/`, #4182), by its job's name. */
+const readNodes = folder => Object.fromEntries((existsSync(folder) ? readdirSync(folder).sort() : [])
+  .flatMap(entry => { const shard = entry.match(/^node-tests-(.+)$/)?.[1]; return shard ? [[`node (${shard})`, readFast(folder, entry)]] : []; }));
 
 /** Every shard's report under the folder; a shard that wrote none, or an unreadable one, is left out. */
 function readShards(folder) {
@@ -600,7 +607,7 @@ const readJsonLines = file => existsSync(file) ? readFileSync(file, 'utf8').spli
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const filing = process.argv[2] === 'file';
   const [jobsFile, folder, sha, runUrl] = process.argv.slice(filing ? 3 : 2);
-  const items = tickets({ jobs: readJsonLines(jobsFile), shards: readShards(folder), fast: readFast(folder), sha, runUrl });
+  const items = tickets({ jobs: readJsonLines(jobsFile), shards: readShards(folder), fast: readFast(folder), nodes: readNodes(folder), sha, runUrl });
   if (!filing) for (const item of items) console.log(JSON.stringify(item));
   else if (items.length === 0) console.log('No failure to file.');
   else if (fileTickets({ repository: process.env.GITHUB_REPOSITORY, sha, items, gh: realGh }).failed) process.exit(1);
