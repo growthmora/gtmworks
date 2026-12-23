@@ -4,7 +4,8 @@ import { render } from 'vitest-browser-react';
 import { cdp, userEvent } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
-import { CallableAgentsProvider, MessageBox } from '@/app/conversation-composer';
+import { MessageBox } from '@/app/conversation-composer';
+import { CallableAgentsProvider } from '@/app/composer-place';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
