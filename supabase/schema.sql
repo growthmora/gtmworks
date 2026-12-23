@@ -3021,6 +3021,30 @@ end $$;
 ALTER FUNCTION public.check_permission_revoke(c uuid, agent uuid) OWNER TO postgres;
 
 --
+-- Name: check_request(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.check_request() RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare claims jsonb := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
+begin
+ perform public.check_outside_assistant();
+ -- Whether the session has ended is what these two are asked, and each answers it: no one.
+ if current_setting('request.path', true) in ('/rpc/session_person', '/rpc/outside_assistant_started') then return; end if;
+ -- The server's own key and a request with no sign-in name no session.
+ if coalesce(claims ->> 'session_id', '') = '' then return; end if;
+ if not exists(select 1 from auth.sessions s where s.id = (claims ->> 'session_id')::uuid and s.user_id = (claims ->> 'sub')::uuid
+  and (s.not_after is null or s.not_after > now())) then
+  -- PostgREST answers this code as 401.
+  raise exception 'sessionEnded' using errcode = 'PT401';
+ end if;
+end $$;
+
+ALTER FUNCTION public.check_request() OWNER TO postgres;
+
+--
 -- Name: check_routine_change(uuid, uuid, text, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -22563,6 +22587,15 @@ GRANT ALL ON FUNCTION public.check_outside_assistant() TO service_role;
 
 REVOKE ALL ON FUNCTION public.check_permission_revoke(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.check_permission_revoke(c uuid, agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION check_request(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.check_request() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.check_request() TO anon;
+GRANT ALL ON FUNCTION public.check_request() TO authenticated;
+GRANT ALL ON FUNCTION public.check_request() TO service_role;
 
 --
 -- Name: FUNCTION check_routine_change(c uuid, agent uuid, act text, routine text, schedule text, stored boolean); Type: ACL; Schema: public; Owner: postgres
