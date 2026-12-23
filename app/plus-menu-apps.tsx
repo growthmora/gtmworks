@@ -4,7 +4,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { useCompanyApps } from './company-apps-read';
 import { useAppsReader, useAppsSheet } from './apps-sheet-open';
 import { appsTally } from '@/lib/app-catalogue.mjs';
-import type { ComposerPlace } from './conversation-composer';
+import type { ComposerPlace } from './composer-place';
 
 // design-reference: plusMenuHTML's open-apps item and the open-apps case (#202): the menu closes first and the apps
 // sheet (app/apps-sheet.tsx) opens over the page with this composer's "+" as its opener, so the address and the

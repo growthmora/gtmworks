@@ -33,14 +33,12 @@ export function DensityChoice() {
  const {t}=useI18n(); const id=useId();
  const density=useSyncExternalStore(changed=>{ densityChanged.add(changed); return ()=>{ densityChanged.delete(changed); }; },densityNow,()=>'compact' as Density);
  return <section className="dp-sec" aria-labelledby={`${id}-head`}><h4 className="dp-label" id={`${id}-head`}>{t('accountDensity')}</h4>
-  <div className="panel-card" role="radiogroup" aria-labelledby={`${id}-head`} aria-describedby={`${id}-note`}>
+  <div className="panel-card" role="radiogroup" aria-labelledby={`${id}-head`}>
    {densityChoices.map(choice=><label key={choice} className="panel-row">
     <input type="radio" name={`${id}-density`} value={choice} checked={density===choice} onChange={()=>keepDensity(choice)}/>
-    <span className="panel-row__text"><span className="panel-row__t">{t(choice==='compact'?'accountDensityCompact':'accountDensityComfortable')}</span>
-     <span className="panel-row__d">{t(choice==='compact'?'accountDensityCompactNote':'accountDensityComfortableNote')}</span></span>
+    <span className="panel-row__text"><span className="panel-row__t">{t(choice==='compact'?'accountDensityCompact':'accountDensityComfortable')}</span></span>
    </label>)}
   </div>
-  <p className="set-hint" id={`${id}-note`}>{t('accountDensityNote')}</p>
  </section>;
 }
 
@@ -72,12 +70,12 @@ export function BehaviourChoices({person,initial}:{person:string,initial:OwnChoi
    setError(failure instanceof Error&&failure.message==='profileOtherPerson'?'accountPlanBoardOtherPerson':'accountChoicesNotSaved');
   }
  }); };
- const row=(name:'reduceMotion'|'showSuggestions',label:string,hint:string)=><div className="panel-row">
-  <span className="panel-row__text"><span className="panel-row__t" id={`${id}-${name}`}>{t(label)}</span><span className="panel-row__d" id={`${id}-${name}-d`}>{t(hint)}</span></span>
-  <button type="button" role="switch" className="switch" aria-checked={choices[name]} aria-labelledby={`${id}-${name}`} aria-describedby={`${id}-${name}-d`} {...whileSaving(pending)} onClick={()=>change({[name]:!choices[name]})}/>
+ const row=(name:'reduceMotion'|'showSuggestions',label:string)=><div className="panel-row">
+  <span className="panel-row__text"><span className="panel-row__t" id={`${id}-${name}`}>{t(label)}</span></span>
+  <button type="button" role="switch" className="switch" aria-checked={choices[name]} aria-labelledby={`${id}-${name}`} {...whileSaving(pending)} onClick={()=>change({[name]:!choices[name]})}/>
  </div>;
  return <section className="dp-sec" aria-labelledby={`${id}-h`}><h4 className="dp-label" id={`${id}-h`}>{t('accountBehaviour')}</h4>
-  <div className="panel-card">{row('reduceMotion','accountMotion','accountMotionHint')}{row('showSuggestions','accountSuggestions','accountSuggestionsHint')}</div>
+  <div className="panel-card">{row('reduceMotion','accountMotion')}{row('showSuggestions','accountSuggestions')}</div>
   {error&&<p className="set-err" role="alert">{t(error)}</p>}
  </section>;
 }
@@ -168,20 +166,19 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
   try { setEmail(await addon<EmailChoices>(slug,'PUT','email',change)); }
   catch { setEmail(before); setError('accountPlanBoardNotSaved'); }
  }); };
- const toggle=(name:'colourBlind'|'shortcuts'|'aiActs',label:string,hint:string)=><div className="panel-row">
-  <span className="panel-row__text"><span className="panel-row__t" id={`${id}-${name}`}>{t(label)}</span><span className="panel-row__d" id={`${id}-${name}-d`}>{t(hint)}</span></span>
-  <button type="button" role="switch" className="switch" aria-checked={!!board?.[name]} aria-labelledby={`${id}-${name}`} aria-describedby={`${id}-${name}-d`} {...whileSaving(pending)} onClick={()=>changeBoard({[name]:!board?.[name]})}/>
+ const toggle=(name:'colourBlind'|'shortcuts'|'aiActs',label:string)=><div className="panel-row">
+  <span className="panel-row__text"><span className="panel-row__t" id={`${id}-${name}`}>{t(label)}</span></span>
+  <button type="button" role="switch" className="switch" aria-checked={!!board?.[name]} aria-labelledby={`${id}-${name}`} {...whileSaving(pending)} onClick={()=>changeBoard({[name]:!board?.[name]})}/>
  </div>;
  return <section className="dp-sec pb-choices" id="account-planboard" tabIndex={-1} aria-labelledby={`${id}-h`}>
   <h4 className="dp-label" id={`${id}-h`}>{t('accountPlanBoard')}</h4>
-  <p className="set-hint">{t('accountPlanBoardSub')}</p>
   {state==='reading'?<div className="panel-card"><p className="panel-empty" aria-busy="true">{t('accountPlanBoardReading')}</p></div>
    :state==='unread'||!board||!email?<div className="panel-card"><p className="panel-empty" role="alert">{t('accountPlanBoardUnread')}</p></div>
    :<>
     <div className="panel-card">
      {email.sending?<>
-      <div className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor={`${id}-frequency`}>{t('accountEmailFrequency')}</label><span className="panel-row__d" id={`${id}-frequency-d`}>{t('accountEmailFrequencyHint')}</span></span>
-       <select className="set-input pb-select" id={`${id}-frequency`} aria-describedby={`${id}-frequency-d`} value={email.frequency} {...whileSaving(pending)} onChange={event=>changeEmail({frequency:event.target.value})}>
+      <div className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor={`${id}-frequency`}>{t('accountEmailFrequency')}</label></span>
+       <select className="set-input pb-select" id={`${id}-frequency`} value={email.frequency} {...whileSaving(pending)} onChange={event=>changeEmail({frequency:event.target.value})}>
         {frequencies.map(frequency=><option key={frequency} value={frequency}>{t(`accountEmail.${frequency}`)}</option>)}
        </select></div>
       <fieldset className="panel-row pb-events" disabled={email.frequency==='never'}>
@@ -192,13 +189,13 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
      <BrowserPush slug={slug}/>
     </div>
     <div className="panel-card">
-     {toggle('colourBlind','accountColourBlind','accountColourBlindHint')}
-     {toggle('shortcuts','accountShortcuts','accountShortcutsHint')}
-     {toggle('aiActs','accountAiActs','accountAiActsHint')}
-     <div className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor={`${id}-agent`}>{t('accountAiAgent')}</label><span className="panel-row__d" id={`${id}-agent-d`}>{t(agents.length?'accountAiAgentHint':'accountAiAgentNone')}</span></span>
-      {agents.length>0&&<select className="set-input pb-select" id={`${id}-agent`} aria-describedby={`${id}-agent-d`} value={agents.some(agent=>agent.id===board.aiAgent)?board.aiAgent!:''} {...whileSaving(pending)} onChange={event=>changeBoard({aiAgent:event.target.value||null})}>
+     {toggle('colourBlind','accountColourBlind')}
+     {toggle('shortcuts','accountShortcuts')}
+     {toggle('aiActs','accountAiActs')}
+     {agents.length>0&&<div className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor={`${id}-agent`}>{t('accountAiAgent')}</label></span>
+      <select className="set-input pb-select" id={`${id}-agent`} value={agents.some(agent=>agent.id===board.aiAgent)?board.aiAgent!:''} {...whileSaving(pending)} onChange={event=>changeBoard({aiAgent:event.target.value||null})}>
        <option value="">{t('accountAiAgentAny')}</option>{agents.map(agent=><option key={agent.id} value={agent.id}>{agent.name}</option>)}
-      </select>}</div>
+      </select></div>}
     </div>
    </>}
   {error&&<p className="set-err" role="alert">{t(error)}</p>}
@@ -236,9 +233,9 @@ export function LeaveAccount() {
  return <section className="dp-sec" aria-labelledby={`${id}-h`}>
   <h4 className="dp-label" id={`${id}-h`}>{t('accountLeave')}</h4>
   <ul className="panel-card">
-   <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountSignOutHere')}</span><span className="panel-row__d">{t('accountSignOutHereHint')}</span></span>
+   <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountSignOutHere')}</span></span>
     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={signOutHere}>{t('accountSignOutHereButton')}</button></li>
-   <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountSignOutAll')}</span><span className="panel-row__d">{t('accountSignOutAllHint')}</span></span>
+   <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountSignOutAll')}</span></span>
     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={signOutAll}>{t('accountSignOutAllButton')}</button></li>
    <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountDelete')}</span><span className="panel-row__d">{t('accountDeleteHint')}</span></span>
     <button type="button" className="btn btn--secondary btn--sm" aria-expanded={asking} {...whileSaving(pending)} onClick={()=>{ if(pending) return; setAsking(open=>!open); setError(''); }}>{t('accountDelete')}</button></li>

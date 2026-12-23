@@ -59,7 +59,7 @@ test('a switch whose save throws for another reason turns back with the refusal 
 // #902: the Role that can do everything reads Administrator / أدمن in the Team table and the role's description; the old
 // name, Owner / مالك, is nowhere.
 for (const [name, seesAll, description] of [
- ['Administrator', 'Administrators see every agent', 'Sees every agent, approves everything, and is the only Role that approves a change to any agent’s model or tools.'],
+ ['Administrator', 'Administrators see every agent', 'Sees every Agent, approves everything, and alone approves model or tool changes.'],
 ] as const) test(`the Team table and the Invite link form name the Role ${name}`, async () => {
  const screen = await render(<>
   <TeamTable company="co-1" members={[{ person_id: 'p-0', role: 'owner', people: { name: 'Omar' } }, { person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
@@ -195,7 +195,7 @@ test('Remove asks first in a line that names the Member, and Cancel removes nobo
  const screen = await render(tableWithChanges('p-0', true, change));
  await screen.getByRole('button', { name: 'Remove · Nour' }).click();
  const ask = screen.getByRole('group', { name: 'Remove Nour' });
- await expect.element(ask.getByText('Remove Nour from the team? They stop seeing this Company and its Agents at once. The Activity log keeps their name.')).toBeVisible();
+ await expect.element(ask.getByText('Remove Nour? They lose access to this Company at once. The Activity log keeps their name.')).toBeVisible();
  await expect.element(ask.getByRole('button', { name: 'Cancel' })).toHaveFocus();
  await ask.getByRole('button', { name: 'Cancel' }).click();
  expect(change).not.toHaveBeenCalled();
@@ -342,12 +342,10 @@ test('a Role\'s Save pressed with Enter keeps the focus while it saves, then giv
 test('each Role chosen on a Member\'s row says what it may do, Administrator included', async () => {
  const screen = await render(tableWithChanges('p-0', true, vi.fn<ChangeMember>(async () => '')));
  const select = screen.getByRole('combobox', { name: 'Member role · Nour' });
- const hint = () => document.getElementById('role-hint-p-1')?.textContent;
- expect(select.element().getAttribute('aria-describedby')).toBe('role-hint-p-1');
- await expect.poll(hint).toBe(i18n().t(roleDescription.contributor));
+ expect(document.getElementById('role-hint-p-1')).toBeNull();
+ expect(select.element().getAttribute('aria-describedby')).toBeNull();
  for (const role of ['viewer', 'manager', 'owner'] as const) {
   await select.selectOptions(role);
-  await expect.poll(hint).toBe(i18n().t(roleDescription[role]));
+  expect((select.element() as HTMLSelectElement).value).toBe(role);
  }
- expect(hint()).toContain('approves a change to any agent’s model or tools');
 });

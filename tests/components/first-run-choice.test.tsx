@@ -53,7 +53,7 @@ test('"With a team" turns the button into Continue, which opens step two with th
  expect(fields()).toHaveLength(1);
  await expect.poll(() => document.activeElement).toBe(fields()[0]);
  expect(roles()[0].value).toBe('contributor');
- expect(document.querySelector('.fr-roles')?.textContent).toContain('ManagerChooses the agents for each member');
+ expect(document.querySelector('.fr-roles')?.textContent).toContain('ManagerChooses each member’s Agents');
  expect(finish).not.toHaveBeenCalled();
 
  await screen.getByRole('button', { name: 'Back' }).click();

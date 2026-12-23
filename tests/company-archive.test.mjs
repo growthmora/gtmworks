@@ -56,7 +56,7 @@ const engine=async()=>{
 test('the Company choices are the approved values, each Company string is in English, and the interval is one hour', () => {
  assert.deepEqual(companyArchiveOptions,['off','0.5','1','3','7','30']);
  assert.equal(companyArchiveInterval,1);
- for(const key of ['settingsCompanyArchiveTitle','settingsCompanyArchiveLabel','settingsCompanyArchiveHint','settingsCompanyArchiveOff',
+ for(const key of ['settingsCompanyArchiveTitle','settingsCompanyArchiveLabel','settingsCompanyArchiveOff',
   'settingsCompanyArchive12h','settingsCompanyArchive1d','settingsCompanyArchive3d','settingsCompanyArchive7d','settingsCompanyArchive30d',
   'settingsCompanyArchiveOther','settingsCompanyArchiveDifferOne','settingsCompanyArchiveDifferTwo','settingsCompanyArchiveDifferFew',
   'settingsCompanyArchiveDifferMany','settingsCompanyArchiveUnread','settingsCompanyArchiveUnreadAgents','settingsCompanyArchiveReadOnly',

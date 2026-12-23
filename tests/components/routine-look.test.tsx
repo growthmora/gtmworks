@@ -17,7 +17,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const routine = (look: RoutineLook | null): Routine => ({ id: 'abc123abc123', name: 'New sales', prompt: 'Say what is new', schedule: { kind: 'cron', expr: '0 * * * *', minutes: null, display: '0 * * * *' }, timezone: 'UTC', on: true,
  state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [], options: { repeat: { times: null, completed: 0 }, graceMinutes: null, catchUp: null, effort: null, toolsets: null, alsoTo: [], failuresTo: null, watchUrl: null, after: [], onEngineDisk: false }, look });
-const held = (more: object = {}): RoutineLook => ({ state: 'found', source: 'odoo', kind: 'sale.order', name: 'Sales Order', filter: null, where: null, lookedAt: '2026-12-23T04:05:00.000Z', outcome: 'nothing', saved: 14, ranAt: null, ...more });
+const held = (more: object = {}): RoutineLook => ({ state: 'found', source: 'odoo', kind: 'sale.order', name: 'Sales Order', filter: null, where: null, lookedAt: '2026-12-23T04:05:00.000Z', outcome: 'nothing', saved: 14, ranAt: null, ranAs: null, ...more });
 const changed = vi.fn();
 const view = (look: RoutineLook | null, canManage = true) => render(<ul className="gw"><RoutineRow t={(key, ...values) => words(key, values)} company="co" agent="a1" agentName="Lead" routine={routine(look)} canManage={canManage} now="2026-12-23T05:00:00.000Z" onChanged={changed}/></ul>);
 // The words as the screen has them, filled in as t() fills them.

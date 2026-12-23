@@ -144,7 +144,7 @@ test('a page head keeps only its title; its help is beside it and a count stays 
 
 test('on an Arabic phone the help opens on a tap, reads in Arabic and stays inside the screen', async () => {
  await page.viewport(390, 800);
- const screen = await inSettings(<div style={{ display: 'flex', justifyContent: 'space-between' }}><Label id="md-h" info={en.settingsModelsDefaultHint}>{'الموديل الافتراضي للشركة'}</Label></div>);
+ const screen = await inSettings(<div style={{ display: 'flex', justifyContent: 'space-between' }}><Label id="md-h" info={en.settingsModelsSub}>{'الموديل الافتراضي للشركة'}</Label></div>);
  const info = screen.getByRole('button', { name: en.settingsInfoAbout.replace('{0}', 'الموديل الافتراضي للشركة') });
  await userEvent.click(info);
  await expect.poll(shown).toBe(true);

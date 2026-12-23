@@ -1,5 +1,5 @@
 {
-  "settingsAssistantsNone": "No assistant has access. Add this install’s /mcp address to Claude to connect one.",
+  "settingsAssistantsNone": "No assistant has access. Add this install’s /mcp address in Claude.",
   "settingsAssistantGranted": "Granted {0}",
   "settingsAssistantLastUsed": "Last used {0}",
   "settingsAssistantLastUsedUnknown": "Last used unknown",

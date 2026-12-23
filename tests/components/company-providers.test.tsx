@@ -144,10 +144,10 @@ test('a sign-in a stopped Disconnect left in an Agent\'s own profile reads partl
   expect(document.querySelector('#sub-openai-codex-state')?.textContent).toBe(en.signInSomeAgentsOnly);
   expect(buttons('pv-d-sub-openai-codex')).toEqual(['Connect ChatGPT', 'Remove ChatGPT']);
   // Its Advanced says what a subscription is, and that one account serves one Company.
-  expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${en.signInWhat} ${en.signInHint} ${en.signInOneAccount}`);
+  expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${en.signInWhat} ${en.signInOneAccount}`);
   document.body.innerHTML = '';
   await providers({ signIns: signIns('connected', 'notConnected') });
-  expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${en.signInWhat} ${en.signInHint} ${en.signInOneAccount}`);
+  expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${en.signInWhat} ${en.signInOneAccount}`);
 });
 
 test('a held key\'s row says it is a key; the Owner changes it, the value typed is sent once and never drawn, and Remove asks first', async () => {
@@ -407,13 +407,13 @@ test('each account lists its own models, closed until opened, with no switch bes
   await expect.poll(() => models.open).toBe(true);
   expect(modelRows('pv-d-sub-anthropic')).toEqual(['claude-opus-4-6', 'claude-sonnet-4-6']);
   expect(document.querySelectorAll('#pv-d-sub-anthropic-models [role="switch"], #pv-d-sub-anthropic-models button').length).toBe(0);
-  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).toContain(en.providersModelsHint);
+  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).not.toContain(en.providersModelsHint);
   expect(modelRows('pv-d-key-anthropic')).toEqual(['claude-opus-4-6']);
   await screen.unmount();
   await providers({ owner: false, signIns: signIns('notConnected', 'connected'), models: claudeModels });
   expect(modelRows('pv-d-sub-anthropic')).toEqual(['claude-opus-4-6', 'claude-sonnet-4-6']);
   expect(document.querySelectorAll('#pv-d-sub-anthropic-models [role="switch"]').length).toBe(0);
-  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).toContain(en.providersModelsHint);
+  expect(document.querySelector('#pv-d-sub-anthropic')?.textContent).not.toContain(en.providersModelsHint);
   expect(sent).not.toHaveBeenCalled();
 });
 
@@ -429,9 +429,9 @@ test('an account whose models could not be read says so, and one listing none sa
 test('an OpenCode Go key whose list OpenCode gave says its models come from OpenCode itself,; another key, or a list it did not give, does not', async () => {
   const held = keys({ keys: [{ provider: 'opencode-go', label: 'OpenCode Go', set: true }, { provider: 'anthropic', label: 'Anthropic', set: true }] });
   const models: ProviderModelsData = { 'key-opencode-go': [{ model: 'glm-5.3', served: true }], 'key-anthropic': [{ model: 'claude-opus-4-6' }] };
-  { const words = en;
+  {
     const screen = await providers({ signIns: signIns('notConnected', 'notConnected'), keys: held, models });
-    expect(document.querySelector('#pv-d-key-opencode-go-models-served')?.textContent).toBe(words.providersModelsServed.replace('{0}', 'OpenCode Go'));
+    expect(document.querySelector('#pv-d-key-opencode-go-models-served')).toBeNull();
     expect(document.querySelector('#pv-d-key-anthropic-models-served')).toBeNull();
     await screen.unmount();
   }

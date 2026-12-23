@@ -1855,11 +1855,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   return null;
  };
  const nextRun=()=>new Date(Date.now()+864e5).toISOString();
- const cronJob=({name,prompt,schedule,timezone=null,paused=false,origin=null,deliver='local'})=>{
+ const cronJob=({name,prompt,schedule,timezone=null,paused=false,origin=null,deliver='local',catchUp=null})=>{
   const parsed=parseCron(schedule); if(!parsed) throw new Error(`Invalid schedule '${schedule}'`);
   return {id:randomUUID().replaceAll('-','').slice(0,12),name:name||prompt.slice(0,50),prompt,skills:[],skill:null,model:null,provider:null,schedule:parsed,schedule_display:parsed.display,
    repeat:{times:parsed.kind==='once'?1:null,completed:0},enabled:!paused,state:paused?'paused':'scheduled',paused_at:null,paused_reason:null,created_at:new Date().toISOString(),
-   next_run_at:paused?null:parsed.kind==='once'?parsed.run_at:nextRun(),last_run_at:null,last_status:null,last_error:null,deliver,origin,...(timezone?{timezone}:{})};
+   next_run_at:paused?null:parsed.kind==='once'?parsed.run_at:nextRun(),last_run_at:null,last_status:null,last_error:null,deliver,origin,...(timezone?{timezone}:{}),...(catchUp===null?{}:{catch_up:catchUp})};
  };
  // Three of the pinned release's built-in blueprints (cron/blueprint_catalog.py CATALOG), with their slots as its form
  // schema gives them, and fill_blueprint's rules: an unknown slot, a missing value, a strict option not offered and a
@@ -1921,9 +1921,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   if(!failed) found.messages.push({role:'assistant',content:settings.reply(content,[],[],[]),finish_reason:'stop',timestamp:at+0.001});
  };
  // A job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
- // `active` is a run still going: no end, listed as active (#699).
+ // `active` is a run still going: no end, listed as active (#699) and held by its scheduler; `quiet` is one that wrote
+ // nothing for five minutes, which the Engine lists as active no more.
  const cronRuns=(owner,id)=>[...settings.sessions].filter(([session,found])=>found.profile===owner&&session.startsWith(`cron_${id}_`))
-  .map(([session,found])=>({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
+  .map(([session,found])=>({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true&&found.quiet!==true,scheduler_owned:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
   .sort((a,b)=>b.started_at-a.started_at);
  // The profile that holds a job: the hint when it does, else whichever profile does (web_routers/cron.py _job_owner_profile).
  const cronOwner=(id,hint)=>hint&&settings.cron.get(hint)?.some(job=>job.id===id)?hint:[...settings.cron].find(([,jobs])=>jobs.some(job=>job.id===id))?.[0]??null;
@@ -2496,7 +2497,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   if(url.pathname.startsWith('/api/plugins/gtmworks/routine-runs/')&&request.method==='GET') {
    const id=url.pathname.split('/').at(-1); const owner=url.searchParams.get('profile'); const limit=Number(url.searchParams.get('limit')??20);
    if(!cronStore(owner).some(job=>job.id===id)) return send(response,404,{detail:'Job not found'});
-   return send(response,200,{runs:cronRuns(owner,id).filter(run=>!settings.sessions.get(run.id)?.asleep).slice(0,limit),limit});
+   if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
+   const looks=url.searchParams.get('looks')!=='false';
+   // Each run with how it ended in the Engine's own ledger (`endedAs`), null for one going or forgotten there.
+   return send(response,200,{runs:cronRuns(owner,id).filter(run=>!looks||!settings.sessions.get(run.id)?.asleep).slice(0,limit).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null})),limit});
   }
   if(url.pathname==='/api/plugins/gtmworks/quick-commands') {
    const named=url.searchParams.get('profile')||'default';
@@ -4100,7 +4104,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
     if(typeof body?.schedule!=='string') return send(response,422,{detail:'schedule'});
     if(!String(body.prompt||'').trim()) return send(response,400,{detail:'A prompt, skill or script is required.'});
-    let job; try { job=cronJob({name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,paused:body.paused===true,deliver:settings.cronDropDeliver?'local':typeof body.deliver==='string'&&body.deliver.trim()?body.deliver.trim():'local'}); } catch(failure) { return send(response,400,{detail:failure.message}); }
+    let job; try { job=cronJob({name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,paused:body.paused===true,catchUp:body.catch_up??null,deliver:settings.cronDropDeliver?'local':typeof body.deliver==='string'&&body.deliver.trim()?body.deliver.trim():'local'}); } catch(failure) { return send(response,400,{detail:failure.message}); }
     cronStore(named).push(job);
     // A create whose answer is lost after the job was made (loseCronCreates of them): the connection closes unanswered.
     if(settings.loseCronCreates>0) { settings.loseCronCreates--; request.socket.destroy(); return; }
@@ -4208,14 +4212,14 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const end=()=>{
       if(ended) return;
       ended=true; settings.cronHeld.delete(end); clearTimeout(timer);
-      Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01)});
+      Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01),endedAs:settings.cronOutcome==='ok'?'completed':'failed'});
       // The one tool it used before it answered (#1825): a run opens with its Steps, as a chat reply's does.
       const call=`call_${Math.round(started*1000)}`;
       session.messages.push(
        {role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'web_search',arguments:'{"query":"weekly leads"}'}}],finish_reason:'tool_calls',timestamp:started+1},
        {role:'tool',tool_call_id:call,content:'{"success":true,"results":[]}',timestamp:started+1.5});
       if(settings.cronOutcome==='ok') session.messages.push({role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+2});
-      Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(started*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
+      Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(session.ended_at*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
       toBotChat(job,owner);
       // The run goes on whether or not the caller still waits for its answer (run_in_threadpool).
       if(lose) request.socket.destroy(); else if(!response.destroyed) send(response,200,annotated(job,owner));
@@ -4776,6 +4780,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  // An Engine that is not running (#387, #3006): `stop` closes its listeners, so every call is a refused connection, as
  // to a stopped container; `start` listens again on the same ports, the Engine started again with what it held.
  const stop=async()=>{ for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management),shut(events)]); };
- const start=async()=>{ await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); await new Promise(resolve=>events.listen(ports.webhook,host,resolve)); };
+ // The scan it starts with (#4375, cron/missed_runs.py retire_expired_oneshot): a one-time job more than two minutes past
+ // its moment by then (`now`) is taken away, never run, unless it was asked to catch up; that one runs, and stays listed as done.
+ const missedOnce=now=>{ for(const [name,jobs] of settings.cron) settings.cron.set(name,jobs.filter(job=>{
+  if(job.schedule.kind!=='once'||!job.enabled||!job.next_run_at||now-Date.parse(job.next_run_at)<=120000) return true;
+  if(job.catch_up===true) Object.assign(job,{enabled:false,state:'completed',last_run_at:new Date(now).toISOString(),last_status:'ok',next_run_at:null,repeat:{...job.repeat,completed:1}});
+  return job.catch_up===true;
+ })); };
+ const start=async(now=Date.now())=>{ missedOnce(now); await new Promise(resolve=>server.listen(ports.api,host,resolve)); await new Promise(resolve=>management.listen(ports.management,host,resolve)); await new Promise(resolve=>events.listen(ports.webhook,host,resolve)); };
  return {settings,sweepStaleSessions,stop,start,address:`http://${host}:${ports.api}`,managementAddress:`http://${host}:${ports.management}`,webhookAddress:`http://${host}:${ports.webhook}`,close:async()=>{ try { await payOwed(); } finally { await stop(); } }};
 }

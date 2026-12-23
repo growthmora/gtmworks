@@ -272,7 +272,6 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   <h3 className="dp-label" id="dp-lib-h"><span>{t('agentLibraryOf',name)} <span className="muted num">{count}</span></span></h3>
   {tools}{newFolder}{refusedNow}{question}
   {drawn??blank}
-  <p className="lib-hint">{t('agentLibraryHint',name)}</p>
   {/* The work folder is the Company's, not the Agent's (#395, ADR 0018): every Agent of it can read and change these
    files, so the Library says so in the hint's own style. */}
   <p className="lib-hint">{t('agentLibraryShared')}</p>

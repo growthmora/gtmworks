@@ -31,7 +31,7 @@
   "addMemberNotAllowed": "They’re not in a company you administer.",
   "addMemberFailed": "Couldn’t add them. Try again.",
   "memberRemoveTitle": "Remove {0}",
-  "memberRemoveConfirm": "Remove {0} from the team? They stop seeing this Company and its Agents at once. The Activity log keeps their name.",
+  "memberRemoveConfirm": "Remove {0}? They lose access to this Company at once. The Activity log keeps their name.",
   "memberRemoveGo": "Remove {0}",
   "memberRemoved": "{0} was removed from the team",
   "memberRoleChanged": "{0} is now {1}",
@@ -58,7 +58,7 @@
   "leaveCompanyButton": "Leave {0}…",
   "leaveCompanyAsk": "Leave {0}? You lose its boards and Agents; your account and other Companies stay.",
   "leaveCompanyGo": "Leave Company",
-  "leaveCompanyLast": "You are the last Administrator, so you can’t leave. Make someone else an Administrator first.",
+  "leaveCompanyLast": "You are the last Administrator. Make someone else an Administrator first.",
   "leaveCompanyFailed": "Could not leave the Company. Try again.",
-  "leaveCompanyHint": "You can be added again by an Administrator of {0}."
+  "leaveCompanyHint": "An Administrator of {0} can add you back."
 }

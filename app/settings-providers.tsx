@@ -160,8 +160,8 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
   <PlaceFacts company={company} owner={owner} entry={entry} placed={placed} gate={gate}/>
   {entry.kind==='subscription'&&entry.provider==='anthropic'&&entry.state==='connected'&&keyed&&<p className="set-hint" id="sub-anthropic-order">{t('signInKeyFallback')}</p>}
   {owner&&<RemoveAccount company={company} entry={entry} stops={stops}/>}
-  <ProviderModels panel={entry.id} name={entry.name} models={models}/>
-  <Advanced id={id} provider={entry.provider}><p className="set-hint">{entry.kind==='key'?<>{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</>:<>{t('signInWhat')} {t('signInHint')} {t('signInOneAccount')}</>}</p></Advanced>
+  <ProviderModels panel={entry.id} models={models}/>
+  <Advanced id={id} provider={entry.provider}><p className="set-hint">{entry.kind==='key'?t('settingsModelsKeyWhat'):`${t('signInWhat')} ${t('signInOneAccount')}`}</p></Advanced>
  </>;
 }
 
@@ -245,7 +245,7 @@ function AddAccount({company,companyName,subs,keys,chosen,choose,close}:{company
       ?<div className="panel-card"><div className="sub-row" id={`add-sub-${picked.provider}`}><SubscriptionActions company={company} companyName={companyName} owner provider={picked.provider as SubscriptionProvider} name={picked.name} state={subs.signIns![picked.provider as SubscriptionProvider].state} row/></div>
        <p className="set-hint pv-add__hint">{t('signInWhat')} {t('providersAnotherAccount')} {t('signInOneAccount')}</p></div>
       :<div className="panel-card md-keys"><div className="md-key" id={`mdl-key-row-${picked.provider}`}><KeyActions company={company} owner row={{provider:picked.provider,label:picked.name,set:false}} rowed startOpen/></div>
-       <p className="set-hint pv-add__hint">{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</p></div>}
+       <p className="set-hint pv-add__hint">{t('settingsModelsKeyWhat')}</p></div>}
     </div>:<>
      <span className="md-search"><SettingsIcon name="search"/><input className="set-input md-search__input" id="pv-add-search" type="search" autoComplete="off" spellCheck={false} autoFocus value={query}
       placeholder={t('providersAddSearch')} aria-label={t('providersAddSearch')} aria-controls="pv-add-grid" onChange={event=>setQuery(event.target.value)}/></span>
@@ -344,16 +344,14 @@ function PlaceFacts({company,owner,entry,placed,gate}:{company:string,owner:bool
    </div>
   </div>
   {error&&<p className="set-err" role="alert">{t(error)}</p>}
-  <p className="set-hint">{t('providersOrderHint')} {t('providersUseHint')}</p>
  </>;
 }
 
 // The models this Provider offers (#620, #939): every model it lists is offered in the chat's "+" menu, on every Agent
 // and for the Fallback model while the Provider is switched on; there is no switch for one model. Closed until opened
 // (#2705), its count in its summary. `panel` is the account row's own id.
-function ProviderModels({panel,name,models}:{panel:string,name:string,models:ProviderModelsData[string]|null}) {
+function ProviderModels({panel,models}:{panel:string,models:ProviderModelsData[string]|null}) {
  // The list is the provider's own when it said which models it serves the key (#643), not the Engine's catalogue.
- const served=!!models?.length&&models.every(row=>row.served);
  const {t}=useI18n();
  const id=`pv-d-${panel}-models`;
  return <details className="pv-adv" id={`${id}-open`}><summary className="link-btn pv-adv__s" id={`${id}-h`}><SettingsIcon name="forward"/><span>{models?.length?t('providersModelsCount',String(models.length)):t('providersModels')}</span></summary>
@@ -361,8 +359,6 @@ function ProviderModels({panel,name,models}:{panel:string,name:string,models:Pro
    :!models.length?<div className="panel-card"><p className="panel-empty">{t('providersModelsNone')}</p></div>
    :<ul className="panel-card" id={id} aria-labelledby={`${id}-h`}>{models.map(({model})=>
     <li className="panel-row" key={model}><span className="panel-row__text"><span className="panel-row__t"><bdi dir="ltr">{model}</bdi></span></span></li>)}</ul>}
-  {served&&<p className="set-hint" id={`${id}-served`}>{t('providersModelsServed',name)}</p>}
-  <p className="set-hint">{t('providersModelsHint')}</p>
  </details>;
 }
 
@@ -398,10 +394,9 @@ function NameFact({company,owner,entry}:{company:string,owner:boolean,entry:Entr
   <label className="set-label" htmlFor={id}>{t('providersName')}</label>
   <div className="pv-rename__row">
    <input className="set-input" id={id} type="text" maxLength={nameLimit} autoComplete="off" spellCheck={false} dir="auto" value={value} disabled={busy}
-    placeholder={entry.own} aria-describedby={`${id}-hint`} onChange={event=>{ setValue(event.target.value); setError(''); }}/>
+    placeholder={entry.own} onChange={event=>{ setValue(event.target.value); setError(''); }}/>
    <button type="submit" className="btn btn--secondary btn--sm" disabled={busy||unchanged}>{t('providersNameSave')}</button>
   </div>
-  <p className="set-hint" id={`${id}-hint`}>{t('providersNameHint')}</p>
   {error&&<p className="set-err" role="alert">{t(nameReason[error]??'providersNameFailed')}</p>}
  </form>;
 }

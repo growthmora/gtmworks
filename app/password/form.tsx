@@ -5,10 +5,11 @@ import { setupCodeFromHash } from '@/lib/setup-link.mjs';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
 import { BackToSignIn } from '@/app/sign-in/form';
+import { LinkUnchecked, linkUnread } from '@/app/link-check';
 const onHashChange=(changed:()=>void)=>{ window.addEventListener('hashchange',changed); return ()=>window.removeEventListener('hashchange',changed); };
-export type PasswordLinkInvalid='passwordTooShort'|'passwordsDoNotMatch'|'passwordNeedsVerificationCode'|'passwordLinkCodeRefused';
-export const passwordLinkInvalid:readonly string[]=['passwordTooShort','passwordsDoNotMatch','passwordNeedsVerificationCode','passwordLinkCodeRefused'];
-type Checked={code:string,state:'open'|'refused',company?:string,person?:string,email?:string,twoStep?:boolean};
+export type PasswordLinkInvalid='passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'passwordNeedsVerificationCode'|'passwordLinkCodeRefused';
+export const passwordLinkInvalid:readonly string[]=['passwordTooShort','passwordTooLong','passwordsDoNotMatch','passwordNeedsVerificationCode','passwordLinkCodeRefused'];
+type Checked={code:string,state:'open'|'refused'|'unchecked',company?:string,person?:string,email?:string,twoStep?:boolean};
 
 // A password link's page (#954, ADR 0019). Its secret sits after `#`, so the page reads it from the fragment and sends
 // it only in a request body. It first asks the server whether the link is open, and for whom; that check changes
@@ -18,6 +19,7 @@ export default function PasswordLinkForm({invalid}:{invalid?:PasswordLinkInvalid
  const [pending,setPending]=useState(false);
  const code=useSyncExternalStore(onHashChange,()=>setupCodeFromHash(window.location.hash),()=>null);
  const [checked,setChecked]=useState<Checked>();
+ const [asked,setAsked]=useState(0);
  useEffect(()=>{
   if(!code) return;
   let current=true;
@@ -25,15 +27,16 @@ export default function PasswordLinkForm({invalid}:{invalid?:PasswordLinkInvalid
   body.set('code',code);
   body.set('check','1');
   fetch('/password/submit',{method:'POST',body}).then(async response=>{
-   if(!response.ok) return null;
+   if(!response.ok) return linkUnread(response)?undefined:null;
    const answer=await response.json().catch(()=>null) as {company?:unknown,person?:unknown,email?:unknown,twoStep?:unknown}|null;
    return answer&&typeof answer.company==='string'&&answer.company&&typeof answer.person==='string'&&typeof answer.email==='string'?{company:answer.company,person:answer.person,email:answer.email,twoStep:answer.twoStep===true}:null;
-  },()=>null).then(open=>{
-   if(current) setChecked(open?{code,state:'open',...open}:{code,state:'refused'});
+  },()=>undefined).then(open=>{
+   if(current) setChecked(open===undefined?{code,state:'unchecked'}:open?{code,state:'open',...open}:{code,state:'refused'});
   });
   return ()=>{ current=false; };
- },[code]);
+ },[code,asked]);
  if(code===null || code && checked?.code!==code) return null;
+ if(checked?.state==='unchecked') return <LinkUnchecked again={()=>{ setChecked(undefined); setAsked(now=>now+1); }}/>;
  if(!code || checked?.state!=='open') return <div className="mt-6 space-y-4"><p role="alert">{t('passwordLinkNeedsNew')}</p><BackToSignIn/></div>;
  return <form action="/password/submit" method="post" onSubmit={()=>setPending(true)} className="mt-6 space-y-4">
   <p className="text-sm"><bdi>{t('passwordLinkFor',checked.person??'',checked.company??'')}</bdi></p>

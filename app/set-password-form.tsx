@@ -12,7 +12,7 @@ const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserS
 // without it the form says the password was saved.
 export default function SetPasswordForm({done}:{done?:string}) {
  const {t}=useI18n();
- const [message,setMessage]=useState<{key:'passwordTooShort'|'passwordsDoNotMatch'|'couldNotSavePassword'|'passwordSaved'|'passwordNeedsVerificationCode'|'couldNotStartVerification'|'incorrectCodeTryAgain',saved?:boolean}|null>(null);
+ const [message,setMessage]=useState<{key:'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'couldNotSavePassword'|'passwordSaved'|'passwordNeedsVerificationCode'|'couldNotStartVerification'|'incorrectCodeTryAgain',saved?:boolean}|null>(null);
  const [pending,setPending]=useState(false);
  // Shown once the session turns out to need the second step: a verified authenticator and an aal1 session (a password
  // sign-in or a reset link). The auth service refuses the password from such a session on its own.

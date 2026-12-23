@@ -3,7 +3,6 @@ import { NextRequest } from 'next/server';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
-import { personOf } from '@/lib/cookie-session.mjs';
 import { permitted, routePermission } from '@/lib/route-permissions.mjs';
 import { clientIdOf, outsideAssistantName, publicOrigin, assistantMarkName } from '@/lib/outside-assistant.mjs';
 import { conversationMessagesPage } from '@/lib/conversation-messages';
@@ -15,7 +14,7 @@ import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { readAgentAbouts } from '@/lib/agent-about.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { i18n } from '@/lib/i18n.mjs';
-import { agentNotPicked, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
+import { agentNotPicked, assistantPerson, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
 import { registerTurnTools, withFileAddresses } from '@/lib/outside-assistant-turn-tools';
 import { registerCardTools } from '@/lib/outside-assistant-cards';
 import { registerNoteTools } from '@/lib/outside-assistant-notes';
@@ -40,7 +39,9 @@ export const DELETE = handle;
 async function handle(request: NextRequest) {
  const token = bearer(request);
  if (!token) return challenge(request);
- const signer = await personOf(token);
+ const signer = await assistantPerson(token);
+ // The server's own trouble, never the token's: the client asks again and its person need not sign in again.
+ if (signer === 'unread') return Response.json({ error: 'temporarily_unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
  if (!signer) return challenge(request, true);
  const clientId = clientIdOf(token);
  if (!clientId) return challenge(request, true);

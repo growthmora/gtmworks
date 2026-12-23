@@ -42,9 +42,9 @@ test('alone: the sidebar has no channels and keeps the log; settings has no memb
  await page.goto('/c/rs-consultations/settings?section=members');
  await page.getByRole('button',{name:'Make an invite link'}).click();
  await expect(page.locator('#lnk-role')).toHaveValue('contributor');
- await expect(page.locator('#lnk-role-d')).toHaveText('Contributor: Writes with the agents you choose for them.');
+ await expect(page.locator('#lnk-role-d')).toHaveCount(0);
  await page.locator('#lnk-role').selectOption('viewer');
- await expect(page.locator('#lnk-role-d')).toHaveText('Viewer: Reads only, without writing or approving.');
+ await expect(page.locator('#lnk-role')).toHaveValue('viewer');
  await expect(page.getByRole('heading',{name:'Members and the agents they work with'})).toHaveCount(0);
  await expect(page.getByRole('switch')).toHaveCount(0);
 

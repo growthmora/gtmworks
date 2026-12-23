@@ -95,8 +95,7 @@ function LineRow({company,line,owner,hidden,onChanged}:{company:string,line:Busi
   {owner&&open&&<form className="sub-step" id={`${id}-form`} onSubmit={save} aria-busy={pending||undefined}>
    <div className="set-field"><label className="set-label" htmlFor={`${id}-name`}>{t('linesName')}</label>
     <input className="set-input" id={`${id}-name`} type="text" dir="auto" autoComplete="off" value={name} readOnly={pending}
-     aria-describedby={`${id}-name-hint ${id}-err`} aria-invalid={!!error||undefined} onChange={event=>{ setName(event.target.value); setError(''); }}/>
-    <span className="set-hint" id={`${id}-name-hint`}>{t('linesEditHint',line.slug)}</span></div>
+     aria-describedby={`${id}-err`} aria-invalid={!!error||undefined} onChange={event=>{ setName(event.target.value); setError(''); }}/></div>
    <div className="set-field"><label className="set-label" htmlFor={`${id}-description`}>{t('linesDescription')}</label>
     <input className="set-input" id={`${id}-description`} type="text" dir="auto" autoComplete="off" value={description} readOnly={pending}
      aria-describedby={`${id}-err`} aria-invalid={!!error||undefined} onChange={event=>{ setDescription(event.target.value); setError(''); }}/></div>
@@ -163,8 +162,7 @@ function NewLine({company,onMade}:{company:string,onMade:()=>void}) {
   <form className="panel-card set-card" id="bl-new" onSubmit={add} aria-busy={pending||undefined}>
    <div className="set-field"><label className="set-label" htmlFor="bl-name">{t('linesName')}</label>
     <input className="set-input" id="bl-name" type="text" dir="auto" autoComplete="off" value={name} readOnly={pending}
-     aria-describedby="bl-name-hint bl-err" aria-invalid={!!error||undefined} onChange={event=>{ setName(event.target.value); setError(''); }}/>
-    <span className="set-hint" id="bl-name-hint">{t('linesNameHint')}</span></div>
+     aria-describedby="bl-err" aria-invalid={!!error||undefined} onChange={event=>{ setName(event.target.value); setError(''); }}/></div>
    <div className="set-field"><label className="set-label" htmlFor="bl-description">{t('linesDescription')}</label>
     <input className="set-input" id="bl-description" type="text" dir="auto" autoComplete="off" value={description} readOnly={pending}
      aria-describedby="bl-err" aria-invalid={!!error||undefined} onChange={event=>{ setDescription(event.target.value); setError(''); }}/></div>
