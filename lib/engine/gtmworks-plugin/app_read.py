@@ -160,13 +160,13 @@ def zone_of(body) -> ZoneInfo | None:
         return None
 
 
-def now(readers: ZoneInfo | None = None):
+def now(reader_zone: ZoneInfo | None = None):
     """The time it is in the entered profile's own time zone, as its Routines read it, or, when it has none set, in its
     reader's: the Engine's own clock is then UTC, whose midnight is not the Company's."""
     import hermes_time
     hermes_time.reset_cache()
     here = hermes_time.now()
-    return here.astimezone(readers) if readers and hermes_time.get_timezone() is None else here
+    return here.astimezone(reader_zone) if reader_zone and hermes_time.get_timezone() is None else here
 
 
 class Company:
@@ -273,14 +273,14 @@ def serve(ctx, kind, routes: dict[str, str], answer) -> None:
     company_of)` gives a route's answer, or raises ValueError when the request is not one it answers."""
     from . import apps
 
-    def company_of(main: str, profiles: list[str], until: float, readers: ZoneInfo | None):
+    def company_of(main: str, profiles: list[str], until: float, reader_zone: ZoneInfo | None):
         from gateway.run import _profile_runtime_scope
         from hermes_cli.profiles import get_profile_dir
         homes = {name: Path(get_profile_dir(name)) for name in profiles}
         if not homes[main].is_dir():
             raise ValueError("company")
         holders = [name for name, home in homes.items() if home.is_dir() and kind.APP in apps.held(home)]
-        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), ctx.call_mcp, now=lambda: now(readers),
+        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), ctx.call_mcp, now=lambda: now(reader_zone),
                     seconds=until - time.monotonic())
 
     def wire(app, adapter) -> None:
