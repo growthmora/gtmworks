@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
-import { signIn } from './sign-in';
+import { signIn, sentByAnyone } from './sign-in';
 import { lockedSkills } from '../lib/shared-skills.mjs';
 import { businessLinesSkill, lineSkillName, linesOf, lineSkill } from '../lib/business-lines-skill.mjs';
 
@@ -78,7 +78,7 @@ test('an Administrator adds a line: the Engine holds the business-lines Skill wi
  await expect(overlay.locator('.ro-note')).toHaveCount(0);
 
  const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),add(page,'  RS Learning ',' The online platform: courses on demand. ','“RS Learning” is added. Every agent reads it from its next job.')]);
- action={url:request.url(),headers:request.headers()};
+ action={url:request.url(),headers:sentByAnyone(request.headers())};
  const row=overlay.locator('#bl-rs-learning');
  await expect(row.locator('.panel-row__t')).toHaveText('RS Learning');
  await expect(row).toContainText('The online platform: courses on demand.');
@@ -172,7 +172,7 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
 
  const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),
   edit(page,'rs-learning',' RS Platform ','Courses on demand, for working accountants.','“RS Platform” is saved. Its tasks still carry rs-learning, so none of them moves.')]);
- editAction={url:request.url(),headers:request.headers()};
+ editAction={url:request.url(),headers:sentByAnyone(request.headers())};
  await expect(row.locator('.panel-row__t')).toHaveText('RS Platform');
  await expect(row).toContainText('Courses on demand, for working accountants.');
  await expect(row).toContainText('Its tasks carry rs-learning');
@@ -248,7 +248,7 @@ test('an Administrator removes a line: told how many Cards carry it, refused whi
  // An open Card carries it: the count says so, and no removal is offered.
  const [counted]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),
   openRemoval(page,'rs-learning-2','One open task carries this line, so it can’t be removed. Move it under another line or archive it first.')]);
- countAction={url:counted.url(),headers:counted.headers()};
+ countAction={url:counted.url(),headers:sentByAnyone(counted.headers())};
  await expect(row.locator('#bl-rs-learning-2-remove-go')).toHaveCount(0);
  await row.locator('#bl-rs-learning-2-remove-cancel').click();
  await expect(row.locator('#bl-rs-learning-2-removal')).toHaveCount(0);
@@ -259,7 +259,7 @@ test('an Administrator removes a line: told how many Cards carry it, refused whi
  await openRemoval(page,'rs-learning-2','Two archived tasks carry this line. They keep its short name and show it marked as not a line.');
  const late=fake.settings.kanban.create({title:'Late promo',tenant:'rs-learning-2',assignee:profile});
  const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),row.locator('#bl-rs-learning-2-remove-go').click()]);
- removeAction={url:request.url(),headers:request.headers()};
+ removeAction={url:request.url(),headers:sentByAnyone(request.headers())};
  await expect(row.locator('#bl-rs-learning-2-remove-err')).toHaveText('Not removed: one open task carries this line. Move it under another line or archive it first.');
  await expect(row.locator('#bl-rs-learning-2-remove-go')).toHaveCount(0);
  expect(skill('line-rs-learning-2')).toBe(own);

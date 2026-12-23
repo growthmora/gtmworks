@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { inbox, mail } from './lane.mjs';
 import { motionEnded } from './settled';
+import { drawnForHeader } from '../lib/drawn-for.mjs';
 // The password every seeded person has on the local database (supabase/seed.sql).
 export const seededPassword='local-seed-password';
 export async function signIn(page:Page,email:string,path:string,password=seededPassword) {
@@ -94,3 +95,7 @@ export async function showPanel(page:Page) {
  if(await layout.getAttribute('data-panel')==='0') await page.getByRole('button',{name:'Show the side panel'}).click();
  await expect(layout).toHaveAttribute('data-panel','1');
 }
+
+/** A request's headers as another person's own page would send it again: each page names the person it was drawn for on its
+ * writes (lib/drawn-for.mjs), so one sent again as it was is refused as another person's tab, before the Role is asked. */
+export const sentByAnyone=(headers:Record<string,string>)=>Object.fromEntries(Object.entries(headers).filter(([name])=>name!==drawnForHeader));

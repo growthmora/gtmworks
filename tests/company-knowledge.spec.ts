@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
-import { openMore, signIn } from './sign-in';
+import { openMore, signIn, sentByAnyone } from './sign-in';
 import { dropKept } from './drop-kept';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 
@@ -236,7 +236,7 @@ test('a Contributor reads the knowledge with no Edit button, and the server refu
   await signIn(managerPage,'manager@example.com','/c/rs-learning/settings?section=knowledge');
   await openEditor(managerPage.locator('.know-page'));
   const [request]=await Promise.all([managerPage.waitForRequest(request=>!!request.headers()['next-action']),managerPage.locator('#know-save').click()]);
-  action={url:request.url(),headers:request.headers()};
+  action={url:request.url(),headers:sentByAnyone(request.headers())};
   await expect(managerPage.locator('.toast')).toHaveText('Nothing changed.');
  } finally { await other.close(); }
  const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'voice',voice,'Taken over'])});
