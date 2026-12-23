@@ -125,6 +125,13 @@ test('an Engine that did not take the event is answered 503, and the event sent 
  assert.equal((await door(one.agent, { headers, db: { ...db, from: () => { throw new Error('down'); } } })).status, 503, 'the database is down');
  assert.deepEqual(logged, []);
  assert.equal((await door(one.agent, { headers })).status, 202);
+ // Taken, with its answer lost: the sender's next try is a repeat to the Engine, and the Run it started still gets its line.
+ const lost = v2(one.hook.secret, said(), { id: 'lost' });
+ settings.webhookAnswer = [500, {}]; assert.equal((await door(one.agent, { headers: lost })).status, 503); settings.webhookAnswer = null;
+ settings.events.push({ profile: one.profile, route: one.hook.name, id: 'lost' });
+ assert.equal((await door(one.agent, { headers: lost })).status, 202);
+ assert.equal((await door(one.agent, { headers: lost })).status, 200);
+ assert.equal(logged.length, 2);
 }));
 
 test('what an event says, its signature and the secret are in no log, a failed log line included', () => install(async ({ one, door, db }) => {

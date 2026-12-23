@@ -76,14 +76,20 @@ def _words(prompt: str) -> str:
 
 def _completed(profile: str, held: dict) -> dict:
     out = {}
-    for name, route in held.items():
+    # The plain names last: Hermes's own command, run again for a name already completed here, wrote the newer record. As
+    # in Hermes's own update of a route (``_replace_subscription``), that does not switch on one switched off.
+    for name in sorted(held, key=lambda one: not one.startswith(f"{profile}-")):
+        route = held[name]
         if not isinstance(route, dict):
             continue
         key = name if name.startswith(f"{profile}-") else f"{profile}-{name}"
-        # A route already on the full name is kept over one that would take it.
-        if key != name and key in held:
-            continue
-        out[key] = {**route, "profile": profile, "prompt": _prompt(route.get("prompt")), MARK: "gtmworks"}
+        done = {**route, "profile": profile, MARK: "gtmworks"}
+        # A route that only delivers sends its prompt to people as it is; no Agent reads it.
+        if route.get("deliver_only") is not True:
+            done["prompt"] = _prompt(route.get("prompt"))
+        if key in out and out[key].get("enabled") is False:
+            done["enabled"] = False
+        out[key] = done
     return out
 
 
@@ -122,7 +128,7 @@ def settle(profile: str) -> list[dict]:
         "name": name[len(profile) + 1:],
         "description": route.get("description") or "",
         "events": [event for event in route.get("events") or [] if isinstance(event, str)],
-        "prompt": _words(route["prompt"]),
+        "prompt": _words(route.get("prompt") or ""),
         "deliver": route.get("deliver") or "log",
         "enabled": route.get("enabled", True) is not False,
         "secret_set": bool(route.get("secret")),

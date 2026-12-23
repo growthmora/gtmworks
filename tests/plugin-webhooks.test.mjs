@@ -36,6 +36,10 @@ out = {'one': webhooks.settle(one), 'two': webhooks.settle(two)}
 out['files'] = copy.deepcopy(files)
 before = len(writes); out['again'] = webhooks.settle(one); out['writes'] = len(writes) - before
 files[one].pop(f'{one}-lead'); webhooks.settle(one); out['removed'] = sorted(files['default'])
+# Hermes's own command run again for a webhook already completed, and a route that only delivers its words.
+files[one]['all'] = {'secret': 'new', 'prompt': 'Again', 'cron_job': 'job9'}
+files[one]['tell'] = {'secret': 's9', 'prompt': 'Paid: {sum}', 'deliver_only': True, 'deliver': 'slack'}
+webhooks.settle(one); out['redone'] = [files['default'][f'{one}-{name}'] for name in ('all', 'tell')]; out['own'] = sorted(files[one])
 def refusal(name):
     try: webhooks.settle(name)
     except Exception as error: return type(error).__name__
@@ -69,5 +73,9 @@ test('an Agent\'s webhooks are the same in its own file and the listener\'s, nam
  assert.deepEqual(out.again, out.one);
  assert.equal(out.writes, 0, 'nothing changed is nothing written');
  assert.deepEqual(out.removed, [`${two}-lead`, `${one}-all`, ...untouched].sort());
+ const [again, tell] = out.redone;
+ assert.deepEqual([again.secret, again.cron_job, again.enabled], ['new', 'job9', false], 'the newer record is kept, and one switched off stays off');
+ assert.equal(tell.prompt, 'Paid: {sum}', 'words sent to people are as written');
+ assert.deepEqual(out.own, [`${one}-all`, `${one}-tell`]);
  assert.deepEqual(out.refused, ['Invalid', 'Invalid', 'Invalid', 'Missing']);
 });

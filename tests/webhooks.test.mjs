@@ -54,6 +54,12 @@ test('a change the plugin did not take is not called saved', async () => {
   assert.equal((await createWebhook(connection, { name: 'lead', events: [], prompt: 'x' })).state, 'saved');
   fake.settings.bundledPlugin = false;
   assert.notEqual((await toggleWebhook(connection, 'lead', false)).state, 'saved');
+  assert.notEqual((await removeWebhook(connection, 'lead')).state, 'saved');
+  assert.equal(fake.settings.webhookCopies.size, 1, 'still on the listener');
+  fake.settings.bundledPlugin = true;
+  await removeWebhook(connection, 'lead');
+  assert.equal(fake.settings.webhookCopies.size, 0, 'the next try takes it out');
+  fake.settings.bundledPlugin = false;
   assert.deepEqual({ ...await createWebhook(connection, { name: 'next', events: [], prompt: 'x' }), state: '' }, { state: '', item: null, secret: null });
  } finally { await fake.close(); }
 });
