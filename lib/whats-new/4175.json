@@ -1,0 +1,8 @@
+{
+ "issue": 4175,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A queued message goes once the network is back",
+  "body": "A message waiting behind a reply stayed queued for good when the network was down as that reply ended. It is now sent as soon as the page is back online, with no reload."
+ }
+}

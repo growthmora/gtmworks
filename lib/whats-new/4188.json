@@ -1,0 +1,5 @@
+{
+ "issue": 4188,
+ "date": "2026-12-23",
+ "en": { "title": "Put the notes' bar away without sending", "body": "In Leave a note, Close stays beside Send. Your saved notes wait where you left them: open the bar again to go on, or they are sent on their own after ten minutes." }
+}

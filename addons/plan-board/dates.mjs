@@ -39,13 +39,29 @@ function instantOf(clock,zone) {
 }
 const daysIn=(/** @type {number} */ year,/** @type {number} */ month)=>new Date(Date.UTC(year,month,0)).getUTCDate();
 
+/** Whether a month's day is the one a series is on: its own day, or the month's last when the month has fewer. @param {{year:number,month:number,day:number}} clock @param {number} day */
+const onDay=(clock,day)=>clock.day===Math.min(day,daysIn(clock.year,clock.month));
+/**
+ * What a repeating card's due date `due` shares with `from`, the due date its repeat was set on (#4178): the day of the
+ * month, when `due` is on it or on the last day of a month without it, and the time of day, when `due` is at it or at the
+ * first moment after it on a day whose clocks skip it.
+ * @param {Date} due @param {Date} from @param {string} zone
+ */
+function sharedWith(due,from,zone) {
+ const clock=wallClock(due,zone), set=wallClock(from,zone);
+ const time={hour:set.hour,minute:set.minute,second:set.second,ms:set.ms};
+ return {clock,set,time,day:onDay(clock,set.day),clocks:instantOf({...clock,...time},zone).getTime()===due.getTime()};
+}
 /**
  * A repeating card's next due date: the same time of day, a day, a week, a month or a year on, on the wall clock of the
- * zone it was set in (UTC's when none). A month without the day ends on its last day.
- * @param {Date} due @param {string} repeat one of `repeats` @param {string} [zone]
+ * zone it was set in (UTC's when none). A month without the day ends on its last day. `from` is the due date the repeat was
+ * set on, whose day and time each later due date goes back to: a card of the 31st is due on 28 February and then on 31
+ * March, and one due at midnight is due at midnight again the day after one whose clocks skip it.
+ * @param {Date} due @param {string} repeat one of `repeats` @param {string} [zone] @param {Date|null} [from]
  */
-export function nextDue(due,repeat,zone='UTC') {
- const clock=wallClock(due,zone);
+export function nextDue(due,repeat,zone='UTC',from=null) {
+ const shared=sharedWith(due,from??due,zone);
+ const clock=shared.clocks?{...shared.clock,...shared.time}:shared.clock;
  if(repeat==='daily'||repeat==='weekly') {
   const moved=new Date(Date.UTC(clock.year,clock.month-1,clock.day+(repeat==='daily'?1:7)));
   return instantOf({...clock,year:moved.getUTCFullYear(),month:moved.getUTCMonth()+1,day:moved.getUTCDate()},zone);
@@ -53,7 +69,33 @@ export function nextDue(due,repeat,zone='UTC') {
  if(repeat!=='monthly'&&repeat!=='yearly') throw new Error(`Not a repeat: ${repeat}`);
  const months=clock.year*12+clock.month-1+(repeat==='monthly'?1:12);
  const year=Math.floor(months/12), month=months%12+1;
- return instantOf({...clock,year,month,day:Math.min(clock.day,daysIn(year,month))},zone);
+ return instantOf({...clock,year,month,day:Math.min(shared.day?shared.set.day:clock.day,daysIn(year,month))},zone);
+}
+/**
+ * The due date a repeat counts from once the card's due date is changed to `due` (#4178): the one it had, while `due` is
+ * one of its series (undoing a mark of done, say); its day at the new time, when only the time is another; else `due`.
+ * @param {Date} due @param {string} repeat @param {string} zone @param {Date|null} [from] the one the repeat had, if it had one
+ */
+export function repeatFrom(due,repeat,zone,from=null) {
+ if(!from) return due;
+ const {clock,set,day,clocks}=sharedWith(due,from,zone);
+ if(repeat==='daily'||repeat==='weekly') return clocks?from:due;
+ if(!day) return due;
+ return clocks?from:instantOf({...clock,year:set.year,month:set.month,day:set.day},zone);
+}
+
+/**
+ * Where a card's start goes when its due date moves from one day to another (#4173): as many days of the zone's calendar on,
+ * at its own time of day, never after the due date. Moved by the hours between the two due dates it would start on the day
+ * before, once a change of the clocks lies between them.
+ * @param {Date} start @param {Date} from the due date it had @param {Date} to the due date it has now @param {string} [zone]
+ */
+export function startAlongside(start,from,to,zone='UTC') {
+ const clock=wallClock(start,zone), was=wallClock(from,zone), is=wallClock(to,zone);
+ const days=Math.round((Date.UTC(is.year,is.month-1,is.day)-Date.UTC(was.year,was.month-1,was.day))/86400_000);
+ const day=dayAhead(clock,days);
+ const moved=instantOf({...clock,year:day.year,month:day.month,day:day.day},zone);
+ return moved>to?new Date(to.getTime()):moved;
 }
 
 /** A day of the calendar `ahead` days from a wall clock's, with its weekday. @param {{year:number,month:number,day:number}} from @param {number} ahead */

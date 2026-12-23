@@ -64,6 +64,7 @@
   "plusPartAttach": "attach",
   "plusAttach": "Attach a file",
   "draftRestored": "Restored your unsent message",
+  "draftMaybeSent": "This message was on its way when the page closed. Check the chat before you send it again.",
   "draftUndo": "Undo",
   "draftCleared": "Draft cleared",
   "draftLostOne": "1 attachment could not be restored: {0}. Attach it again.",

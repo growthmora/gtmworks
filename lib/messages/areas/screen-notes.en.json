@@ -9,6 +9,7 @@
   "screenNotesNotes": "Notes",
   "screenNotesSend": "Send {0}",
   "screenNotesClose": "Close",
+  "screenNotesPutAway": "Your notes are kept. They are sent on their own in ten minutes, or open the bar again.",
   "screenNotesListTitle": "Notes",
   "screenNotesListEmpty": "No notes yet.",
   "screenNotesArea": "Area",

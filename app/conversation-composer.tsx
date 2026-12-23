@@ -28,7 +28,7 @@ import { PreviewDialog } from './preview-dialog';
 import { useComposerDictation, type DictationTarget } from './composer-mic';
 import type { Accepted } from '@/lib/sending';
 import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-enter';
-import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, readDraft, readDraftFiles } from '@/lib/unsent-draft';
+import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, keepSending, readDraft, readDraftFiles, type KeptDraft } from '@/lib/unsent-draft';
 import { commandUses, countCommandUse } from '@/lib/command-notes';
 import { useBoxFloat } from '@/app/floating-box';
 import { signInHref } from '@/app/session-lost';
@@ -397,7 +397,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The refused message's key while the box holds that message: the kept draft keeps it, so the message sent again from
  // it after a reload or in another tab replays its Run too (Codex on #1575); any other message keeps none.
  const refusedKey=(said:string,carried:readonly File[])=>{ const was=refused.current; return was&&keyFor(said,carried)===was.key?was.key:undefined; };
- const [restored,setRestored]=useState(false); const [lost,setLost]=useState<string[]>([]); const [cleared,setCleared]=useState(false);
+ const [restored,setRestored]=useState(false); const [maybeSent,setMaybeSent]=useState(false); const [lost,setLost]=useState<string[]>([]); const [cleared,setCleared]=useState(false);
  const restoring=useRef(0);
  // While the kept files are being read the draft is not whole yet, so it is not sent (Codex on #1575): a send then
  // would go without them, and they would come back after it as a new draft. Send shows it is not yet available
@@ -421,7 +421,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
   // Its send key comes back with it, so a refused message sent again unchanged replays its Run; any change makes a new one.
-  setText(kept.text); setLinks(kept.links??[]); if(linkChats) linking.set(kept.chats??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key}:null; heldAfter.current=kept.after??''; setRestored(true); setKeeping(true);
+  setText(kept.text); setLinks(kept.links??[]); if(linkChats) linking.set(kept.chats??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key}:null; heldAfter.current=kept.after??''; setRestored(true); setMaybeSent(kept.sent===true); setKeeping(true);
   if(!kept.files.length) { setKeepingFiles(true); return; }
   const read=++restoring.current; reading.current=true; setReadingFiles(true); pendingNames.current=kept.files;
   void readDraftFiles(keepPerson,keepPlace).then(found=>{
@@ -439,8 +439,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
    setKeepingFiles(true);
   });
  }
- // A message on its way is no longer a draft: a box that holds it while it is sent keeps nothing of it, so leaving the
- // page mid-send brings back no words already sent; a refused send puts it back in the box, and so in the draft.
+ // A message on its way is no longer a draft: a box that holds it while it is sent keeps nothing of it, so opening the
+ // place again mid-send brings back no words already sent; a refused send puts it back in the box, and so in the draft.
+ // The page closed or reloaded mid-send is another matter (`going`, #4176).
  // The names of attachments that did not come back stay kept while their line shows, so leaving and coming back
  // untouched still names them (CodeRabbit on #1575); the person's next change lets them go with the line.
  const sending=busy&&!drawn; const editingQueued=!!editing;
@@ -452,16 +453,32 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // and the transcript drawn meanwhile ends `sending` with the box unchanged, so its refusal, which sets the refused
  // message's key and nothing the box shows, is kept with that key all the same (#3028).
  useEffect(()=>{ if(keeping&&keepPerson&&keepPlace&&!editingQueued) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withPicked(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links,sending?[]:linking.chats); },[keeping,keepPerson,keepPlace,text,files,links,linking.chats,sending,busy,lost,chips,referencesSent,editingQueued]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with or as the send ends
- useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace&&!editingQueued) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending,editingQueued]);
+ // The files of a message on its way stay on the shelf until it is answered: a page closed meanwhile still has them.
+ useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace&&!editingQueued&&!busy) void keepDraftFiles(keepPerson,keepPlace,files); },[keepingFiles,keepPerson,keepPlace,files,busy,editingQueued]);
+ // The message on its way (#4176): a page closed or reloaded before its answer cuts the request off, and the message, its
+ // files above all, may never have reached the server. As the page goes it is kept with its send key, and comes back in the
+ // box, which says it may have gone; sent again unchanged, the key answers the Turn it started. Files still going out
+ // ask the person first, as the browser asks of a form half sent.
+ // A browser cuts the request off before it says the page goes, so the message is let go here only once the box has been drawn
+ // with its answer, a refused one back in it.
+ const going=useRef<Omit<KeptDraft,'sent'|'from'>|null>(null);
+ useEffect(()=>{ if(!busy) going.current=null; },[busy]);
+ useEffect(()=>{
+  if(!keepPerson||!keepPlace) return;
+  const left=()=>{ if(going.current&&draftOwnedBy(keepPerson)) keepSending(keepPerson,keepPlace,going.current); };
+  const leaving=(event:BeforeUnloadEvent)=>{ if(going.current?.files.length) event.preventDefault(); };
+  window.addEventListener('pagehide',left); window.addEventListener('beforeunload',leaving);
+  return ()=>{ window.removeEventListener('pagehide',left); window.removeEventListener('beforeunload',leaving); };
+ },[keepPerson,keepPlace]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
- const touched=()=>{ setRestored(false); setLost([]); setCleared(false); setLeftOut(null); };
+ const touched=()=>{ setRestored(false); setMaybeSent(false); setLost([]); setCleared(false); setLeftOut(null); };
  // Linked from a row's menu in the phone's list sheet, which still covers the page as this runs: the frame gives the field
  // the focus once the sheet has closed (lib/composer-focus).
  linkAdded.current=()=>{ touched(); if(field.current?.closest('[inert]')) askComposerFocus(location.pathname+location.search); else field.current?.focus(); };
  // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
  function undoDraft() {
-  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; refused.current=null; setText(''); setFiles([]); setLinks([]); linking.clear(); setOpened(null); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
+  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; refused.current=null; setText(''); setFiles([]); setLinks([]); linking.clear(); setOpened(null); setRestored(false); setMaybeSent(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
  }
  // A send refused after its box was left (another chat opened mid-send) has no box to put it back in, and so no effect to
  // keep it (Codex on #1575): it is kept here, unless the place already holds a newer draft than the words left behind.
@@ -942,6 +959,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(chip) setChips([]);
   if(fromBox&&references.length) setReferences([]);
   setBlocked(null);
+  going.current={text:said,files:carried.map(file=>file.name),key,...(rest?{after:rest}:{}),links:[...linked],chats:chats.map(({id,title})=>({id,title}))};
   const answered=await send(said,key,carried,rest,[...linked],chats).finally(()=>{ flying.current=false; });
   setBusy(false);
   const failure=failureOf(answered);
@@ -1011,7 +1029,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   {editing&&<div className="composer__lines" role="status"><p className="composer__ctx"><ShellIcon name="pencil"/><span>{editing.line}</span>
    <button type="button" className="link-btn" onClick={()=>{ editing.leave(); field.current?.focus(); }}>{editing.cancel}</button></p></div>}
   {(restored||lost.length>0||cleared)&&<div className="composer__lines" role="status">
-   {restored&&<p className="composer__ctx"><ShellIcon name="unsent"/><span>{t('draftRestored')}</span><button type="button" className="link-btn link-btn--strong" onClick={undoDraft}>{t('draftUndo')}</button></p>}
+   {restored&&<p className="composer__ctx"><ShellIcon name="unsent"/><span>{t(maybeSent?'draftMaybeSent':'draftRestored')}</span><button type="button" className="link-btn link-btn--strong" onClick={undoDraft}>{t('draftUndo')}</button></p>}
    {lost.length>0&&<p className="composer__ctx composer__ctx--lost"><ShellIcon name="alert"/><span>{lostLine(t,locale,lost)}</span>
     {attach&&<button type="button" className="link-btn" onClick={()=>picker.current?.click()}>{t('plusAttach')}</button>}</p>}
    {cleared&&<p className="composer__ctx composer__ctx--done"><ShellIcon name="check"/><span>{t('draftCleared')}</span></p>}

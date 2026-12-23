@@ -52,7 +52,7 @@ const sessionOf=async(page:Page)=>String((await laneRowsAsync<{hermes_session_id
 
 test('one request goes on on the next account switched on: one reply, no word of it in the chat, one entry in the log', async({page},testInfo)=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT 2 Working','ChatGPT 3 Working','Add an account']);
+ await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Working','ChatGPT 2 Email not known Working','ChatGPT 3 Email not known Working','Add an account']);
  // The Owner switches the second account off; the Engine takes the switch at once.
  const second=page.locator('#pv-d-sub-openai-codex-c0dex2');
  await expect(second.getByRole('switch')).toBeVisible({timeout:30000});
@@ -94,7 +94,7 @@ test('one request goes on on the next account switched on: one reply, no word of
  await testInfo.attach('activity-log',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  // Settings shows the first account out of quota, still connected; no credential or Engine label is drawn anywhere.
  await page.goto('/c/rs-learning/settings?section=models');
- await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Hit its limit','ChatGPT 2 Switched off','ChatGPT 3 Working','Add an account']);
+ await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Hit its limit','ChatGPT 2 Email not known Switched off','ChatGPT 3 Email not known Working','Add an account']);
  await testInfo.attach('providers-after',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  for(const at of ['/c/rs-learning/settings?section=models','/c/rs-learning/log',`/c/rs-learning/conversations/${conversation}`]) {
   await page.goto(at);
@@ -131,5 +131,5 @@ test('the next request runs on the account that answered and logs nothing; one w
  await workerPasses();
  expect(await moves()).toHaveLength(1);
  await page.goto('/c/rs-learning/settings?section=models');
- await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Hit its limit','ChatGPT 2 Switched off','ChatGPT 3 Hit its limit','Add an account']);
+ await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Hit its limit','ChatGPT 2 Email not known Switched off','ChatGPT 3 Email not known Hit its limit','Add an account']);
 });

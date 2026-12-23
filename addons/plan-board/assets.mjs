@@ -31,8 +31,8 @@ try { files['/page/areas.js']={type:types.js,body:Buffer.from(pageAreasModule())
 
 /**
  * The page's stylesheets, every one of public/ (#1821): gtmworks's values and the Add-on's own look first, then each
- * area's own in name order, so a new area's look is a file of its own and no line here. The bell's (#1377) is last, on a
- * person's page alone, as it was linked before.
+ * area's own in name order, so a new area's look is a file of its own and no line here. The top bar's is last, on a
+ * person's page alone.
  * The board's own look is one part per area under public/styles/ (#2402), in the order app.css held them, so its cascade
  * is unchanged.
  */
@@ -43,7 +43,7 @@ const sheets=[...boardLook,...readdirSync(join(here,'public')).filter(name=>/^[a
  * The stylesheets a page links, as one file each (#2801): a page opened cold asked the gate for 45 of them, each admitting
  * the person again, before its modules. Each is the files it holds joined in the order they were linked, so the cascade
  * is the one the separate files made; it is served under the assets name like them, and named so the gate passes it to a
- * visitor as one of the page's files (contract.mjs visitorPath). A board's page (`sheets`, with the bell's look as its
+ * visitor as one of the page's files (contract.mjs visitorPath). A board's page (`sheets`, with the top bar's look as its
  * page needs it) and a card's embed view (`sheets-embed`, its front alone).
  */
 const sheetsFiles=Object.fromEntries([false,true].map(bell=>[sheetsOf({bell}),[...sheets,...bell?['bell.css']:[]]]));
@@ -62,7 +62,7 @@ export const sheetsIn=name=>sheetsFiles[name]??[];
  * for about 95 modules, six at a time, and its first Plan card waited for the last of them, the board's modules being one
  * knot of static imports. Each kind of page has one script, `built/<kind>.js` (pageScript below), which imports the
  * scripts the page ran one after another before (markdown.js, which reads a description and a comment (#1373), its own
- * module, app.js, on a person's page the bell, the search box and the menus, and page/wired.js last) in that order; rolldown keeps each module's body running in that order
+ * module, app.js, on a person's page the notification socket, the search box and the menus, and page/wired.js last) in that order; rolldown keeps each module's body running in that order
  * (`strictExecutionOrder`), whatever chunk it is written into. Their code is written into a few chunks under `built/`:
  * `common` holds every module the app and a person's top bar import, `board` every module a board's page imports beside
  * them, and a module imported only when it is needed (`import()`) its own, loaded then. A board's page so asks for its
@@ -70,13 +70,13 @@ export const sheetsIn=name=>sheetsFiles[name]??[];
  */
 const pageKinds=/** @type {const} */(['','start','home','me','board-import','company-views']);
 /** The modules a page of this kind runs, in their order. @param {string} script @param {boolean} visitor */
-export const modulesRun=(script,visitor)=>['/markdown.js',...script?[`/page/${script}.js`]:[],'/app.js',...visitor?[]:['/page/bell.js','/page/search.js','/page/menus.js'],'/page/wired.js'];
+export const modulesRun=(script,visitor)=>['/markdown.js',...script?[`/page/${script}.js`]:[],'/app.js',...visitor?[]:['/page/notes-live.js','/page/search.js','/page/menus.js'],'/page/wired.js'];
 /** A kind's script's name under built/: its own module's, and `-visitor` for a visitor's. @param {string} script @param {boolean} visitor */
 const kindOf=(script,visitor)=>`${script||'page'}${visitor?'-visitor':''}`;
 // A visitor reads a public board alone (contract.mjs visitorPath): its page and the page that says a board is not theirs.
 const kinds=pageKinds.flatMap(script=>(script===''||script==='start'?[false,true]:[false]).map(visitor=>({name:kindOf(script,visitor),modules:modulesRun(script,visitor)})));
 const entries=Object.fromEntries(kinds.map(kind=>[`/built/${kind.name}.entry.js`,kind.modules.map(path=>`import '..${path}';\n`).join('')]));
-const common=new Set(modulesOf(['/markdown.js','/app.js','/page/bell.js','/page/search.js','/page/menus.js','/page/wired.js']));
+const common=new Set(modulesOf(['/markdown.js','/app.js','/page/notes-live.js','/page/search.js','/page/menus.js','/page/wired.js']));
 const board=new Set(modulesOf(['/page/start.js']));
 const bundle=await rolldown({
  input:Object.fromEntries(kinds.map(kind=>[kind.name,`/built/${kind.name}.entry.js`])),

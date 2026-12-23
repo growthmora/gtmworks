@@ -1,6 +1,6 @@
 import { Refused } from '../refused.mjs';
 import { lockedBoard, lockedCard, personReads } from './access.mjs';
-import { coverSet } from './attachments.mjs';
+import { coverNow, coverSet } from './attachments.mjs';
 import { voteOn } from './card-actions.mjs';
 import { assignedBack, changeDates, changeOne, memberOff, memberOn } from './cards.mjs';
 import { recordActivity } from './activity.mjs';
@@ -29,11 +29,13 @@ import { dateKinds, repeatable, undoable } from '../public/page/undo-kinds.js';
 /** How many of the person's newest acts are read, and how many tried before there is nothing to undo, redo or repeat. */
 const largestRead=500, largestTries=20;
 
-/** The person's acts on the board since the page opened, newest first. @param {Connection} db @param {Asker} by @param {string} board @param {number} since */
+/**
+ * The person's own acts on the board since the page opened, newest first: what a rule they made did as them, or an Agent for
+ * them (its entry names it), is not their last act, which Z would take back on a card they never touched (#4179). @param {Connection} db @param {Asker} by @param {string} board @param {number} since */
 async function actsOf(db,by,board,since) {
  /** @type {Row[]} */
  const rows=await db.query(`select a.id,a.kind,a.at::text as stamp,a.list_id as list,a.card_id as card,a.before,a.after,a.undo,a.reverses
-  from plan_board.activity a where a.board_id=$1 and a.person_id=$2 and a.id>$3 order by a.id desc limit ${largestRead+1}`,[board,by.person,since]);
+  from plan_board.activity a where a.board_id=$1 and a.person_id=$2 and a.rule_id is null and a.agent_id is null and a.id>$3 order by a.id desc limit ${largestRead+1}`,[board,by.person,since]);
  // One row more than is read tells whether the oldest act read goes on beyond it: an act read in part is left out, so
  // none is undone in part.
  const more=rows.length>largestRead;
@@ -61,20 +63,25 @@ const datesWith=(card,given)=>({start:iso(card.start_at),due:iso(card.due_at),re
 async function reverse(db,by,entries,how) {
  /** @type {Map<string,Record<string,unknown>>} */
  const dates=new Map();
+ /** What the act left each of those dates as, which each must still be. @type {Map<string,Record<string,unknown>>} */
+ const left=new Map();
  for(const entry of [...entries].reverse()) {
   const {kind,card,before,after}=entry;
   if(!card) continue;
   if(kind in dateKinds) {
    const field=dateKinds[/** @type {keyof typeof dateKinds} */(kind)];
    // A repeat goes back to the zone it was set in, and a due date to the card's being done that its change took away.
+   left.set(card,{[field]:after?.[field]??null,...left.get(card)});
    dates.set(card,{...dates.get(card),[field]:before?.[field]??null,...before?.zone?{zone:before.zone}:{},...before?.complete?{complete:true}:{}});
    continue;
   }
   switch(kind) {
-   // A title or description changed by someone since is theirs: it is not written over, and the act is passed over.
+   // A title, a description, a date, a place or a cover changed by someone since is theirs: it is not written over, and the
+   // act is passed over (#4179).
    case 'card.renamed': await unlessChanged(db,card,'name',after.name); await changeOne(db,by,card,{name:before.name}); break;
    case 'card.described': await unlessChanged(db,card,'description',after.description); await changeOne(db,by,card,{description:before.description}); break;
    case 'card.moved':
+    await unlessMoved(db,by,card,entry.id);
     await changeOne(db,by,card,{...before.board?{board:before.board}:{},list:before.list,position:how==='redo'?before.position:await stoodAt(db,before)});
     if(before.board) await assignedBack(db,by,card,before);
     break;
@@ -92,7 +99,7 @@ async function reverse(db,by,entries,how) {
    case 'card.restored': await changeOne(db,by,card,{archived:true}); break;
    case 'card.template': await changeOne(db,by,card,{template:before.template}); break;
    case 'card.completed': await markComplete(db,by,card,before.complete); break;
-   case 'card.repeated': { const locked=await lockedCard(db,by,card); await changeDates(db,by,locked,datesWith(locked,{start:before.start,due:before.due})); break; }
+   case 'card.repeated': { const locked=await lockedCard(db,by,card); datesStill(locked,{start:after.start,due:after.due}); await changeDates(db,by,locked,datesWith(locked,{start:before.start,due:before.due})); break; }
    case 'card.label_added': await labelOff(db,by,card,after.label); break;
    case 'card.label_removed': await labelOn(db,by,card,{label:before.label}); break;
    case 'card.member_added': await memberOff(db,by,card,after.person); break;
@@ -108,7 +115,9 @@ async function reverse(db,by,entries,how) {
    case 'card.cover_changed': {
     // A cover of an image deleted since cannot be put back: the act is passed over.
     if(before?.cover?.attachment&&!(await db.query('select 1 from plan_board.attachments where id=$1',[before.cover.attachment])).length) throw new Refused(409,'cannotUndo');
-    await coverSet(db,by,await lockedCard(db,by,card),before.cover);
+    const locked=await lockedCard(db,by,card);
+    if(coverKey(coverNow(locked))!==coverKey(after?.cover)) throw new Refused(409,'cannotUndo');
+    await coverSet(db,by,locked,before.cover);
     break;
    }
    default: throw new Refused(400,'cannotUndo');
@@ -116,6 +125,7 @@ async function reverse(db,by,entries,how) {
  }
  for(const [card,{complete,...given}] of dates) {
   const locked=await lockedCard(db,by,card);
+  datesStill(locked,left.get(card)??{});
   await changeDates(db,by,locked,datesWith(locked,given));
   if(complete) await markComplete(db,by,card,true);
  }
@@ -126,6 +136,20 @@ async function unlessChanged(db,card,field,value) {
  const [found]=await db.query(`select ${field} as value from plan_board.cards where id=$1`,[card]);
  if(found&&found.value!==value) throw new Refused(409,'cannotUndo');
 }
+
+/** Refused when one of a card's dates is no longer what the act made it. @param {any} card the card as read locked @param {Record<string,unknown>} left */
+function datesStill(card,left) {
+ const now=/** @type {Record<string,unknown>} */({start:iso(card.start_at),due:iso(card.due_at),repeat:card.repeat,reminder:card.reminder});
+ if(Object.entries(left).some(([field,value])=>now[field]!==(value??null))) throw new Refused(409,'cannotUndo');
+}
+/** Refused when someone else, or a rule or an Agent, moved the card after the move `since`. @param {Connection} db @param {Asker} by @param {string} card @param {number} since */
+async function unlessMoved(db,by,card,since) {
+ const [later]=await db.query(`select 1 from plan_board.activity where card_id=$1 and kind='card.moved' and id>$2
+  and (person_id<>$3 or rule_id is not null or agent_id is not null) limit 1`,[card,since,by.person]);
+ if(later) throw new Refused(409,'cannotUndo');
+}
+/** A cover as text that is the same whenever the cover is. @param {any} cover */
+const coverKey=cover=>cover?JSON.stringify([cover.attachment??null,cover.colour??null,cover.photo?.id??null,cover.size??null]):null;
 
 /** A card marked complete or not, naming the due date it has now. @param {Connection} db @param {Asker} by @param {string} card @param {boolean} complete */
 async function markComplete(db,by,card,complete) {

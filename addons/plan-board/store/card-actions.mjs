@@ -9,7 +9,7 @@ import { featuresOf } from './features.mjs';
 import { copyAttachments, copyChecklists, copyFiles, copyStickers, labelsThere, listDropped, notErasing } from './copies.mjs';
 import { positionOf, spreadAfter } from './positions.mjs';
 import { claimKey, keptFor, sweepKeys } from './request-keys.mjs';
-import { aboutCard, cardColumns, cardOf, cardRead, cardRow, mirrored, nameOf, locationColumns, requestOf } from './rows.mjs';
+import { aboutCard, cardColumns, cardOf, cardRead, cardRow, mirrored, nameOf, dateColumns, locationColumns, requestOf } from './rows.mjs';
 
 // The open card's actions (#1379, #1701): a copy or a mirror of it, deleting it from the archive, merging another into
 // it, votes, and its JSON export.
@@ -117,8 +117,8 @@ export async function copyOne(db,by,cardId,body) {
  // Its description always comes with it, its images copied as the copy's own files (#1373), its dates as they are, and
  // its location (#1389) where the board it goes to has the Map on: a board whose Admin left it off is given no location.
  const located=board===source.board||(await featuresOf(db,board)).map;
- const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,${locationColumns},created_by)
-  select $1,$2,$3,$4,$5,start_at,due_at,complete,repeat,repeat_zone,reminder,description,${located?locationColumns:'null,null,null,null'},$7
+ const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,${dateColumns},description,${locationColumns},created_by)
+  select $1,$2,$3,$4,$5,${dateColumns},description,${located?locationColumns:'null,null,null,null'},$7
   from plan_board.cards where id=$6 returning id`,[by.company,board,list,name,position,source.id,by.person]);
  await copyFiles(db,source.id,made.id,by.person);
  // Its attachments, each file copied in the storage as the copy's own (#1719); an image its cover is made of is the
@@ -254,7 +254,7 @@ export const cardActionsStore=({inCompany,pool})=>({
    await db.query(`insert into plan_board.card_votes(company_id,board_id,card_id,person_id,voted_at)
     select company_id,board_id,$2,person_id,voted_at from plan_board.card_votes where card_id=$1 on conflict do nothing`,[other.id,card.id]);
    const dates=!card.start_at&&!card.due_at&&Boolean(other.start_at||other.due_at);
-   if(dates) await db.query(`update plan_board.cards c set start_at=o.start_at,due_at=o.due_at,complete=o.complete,repeat=o.repeat,repeat_zone=o.repeat_zone,reminder=o.reminder
+   if(dates) await db.query(`update plan_board.cards c set start_at=o.start_at,due_at=o.due_at,complete=o.complete,repeat=o.repeat,repeat_zone=o.repeat_zone,repeat_from=o.repeat_from,reminder=o.reminder
     from plan_board.cards o where c.id=$1 and o.id=$2`,[card.id,other.id]);
    await db.query('update plan_board.cards set archived_at=now() where id=$1',[other.id]);
    await recordActivity(db,by,{...aboutCard(card),kind:'card.merged',after:{card:other.id,name:other.name,members,labels,dates}});

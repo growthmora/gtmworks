@@ -1,0 +1,5 @@
+{
+ "issue": 4168,
+ "date": "2026-12-23",
+ "en": { "title": "The Agent strip answers the pointer, and names its Agent beside it", "body": "Each face and New agent on the Agent strip now fades its fill and colour under the pointer or keyboard focus, gives under a press, and never looks the same hovered as the current Agent, while the Agent's name and state show in a small label beside the strip." }
+}
