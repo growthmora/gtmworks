@@ -24,14 +24,14 @@ function load(file, imports) {
 }
 
 /** The door over a database whose reads named in `broken` fail, and a send the Engine's module answers with `sent`. */
-function door({ broken = [], sent = { state: 'started', run: 'r1', queued: false }, unread = false } = {}) {
+function door({ broken = [], sent = { state: 'started', run: 'r1', queued: false }, unread = false, refusing = false } = {}) {
  const rows = { companies: { id: company, name: 'Aleem', slug: 'aleem' }, members: { role: 'contributor' }, hermes_agents: { id: agent, name: 'Lead' },
   conversations: { id: conversation, company_id: company, agent_id: agent, agent_name: 'Lead', hermes_session_id: 's', lead_opening: false, person_id: person, created_at: '' } };
  const calls = { conversation_can_write: true, outside_assistant_started: new Date().toISOString(), permission_choices: [] };
  const answer = (name, data) => broken.includes(name) ? { data: null, error: { message: 'connection lost' } } : { data, error: null };
  const db = {
   from: name => { const query = { select: () => query, eq: () => query, is: () => query, order: async () => answer(name, [rows[name]]), maybeSingle: async () => answer(name, rows[name]), upsert: async () => ({ error: null }) }; return query; },
-  rpc: async name => answer(name, calls[name] ?? null),
+  rpc: async name => refusing ? { data: null, error: { code: '42501', message: 'permission denied' }, status: 401 } : { status: 200, ...answer(name, calls[name] ?? null) },
  };
  const nothing = new Proxy({}, { get: () => () => { throw new Error('not in this test'); } });
  const settled = { ...marks, outsideAssistantName: async () => 'Claude' };
@@ -66,6 +66,11 @@ test('the server\'s own trouble never makes a person sign their assistant in aga
   const reply = await door(trouble).post({ method: 'tools/list' });
   assert.equal(reply.status, 503); assert.equal(reply.headers.get('www-authenticate'), null);
  }
+});
+
+test('a token the database refuses, as it does an ID token, is asked to sign in again', async () => {
+ const reply = await door({ refusing: true }).post({ method: 'tools/list' });
+ assert.equal(reply.status, 401); assert.match(reply.headers.get('www-authenticate'), /invalid_token/);
 });
 
 test('Auth out of reach is told apart from a token that is no longer good', async () => {

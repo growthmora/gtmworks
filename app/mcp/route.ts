@@ -52,7 +52,8 @@ async function handle(request: NextRequest) {
  // one does. Auth keeps the session and its start; gtmworks reads it as the person, with no OAuth data of its own.
  const started = await signer.db.rpc('outside_assistant_started');
  const began = Date.parse(String(started.data ?? ''));
- if (started.error) return unavailable();
+ // The database refuses a token Auth reads but that is no access token (an ID token): the token's fault, not the server's.
+ if (started.error) return [401, 403].includes(started.status) ? challenge(request, true) : unavailable();
  if (!Number.isFinite(began) || Date.now() - began > 30 * 24 * 60 * 60 * 1000) return challenge(request, true);
  // When this assistant last acted, for the person's account page. A failed write never refuses the call.
  const { error: useError } = await signer.db.from('outside_assistant_uses')
