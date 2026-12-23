@@ -452,12 +452,19 @@ test('one sign-in connects an app for every picked Agent, and turning it on for 
   for(const name of ['Writer','Analyst']) await page.getByRole('checkbox',{name}).click();
   const [vendor]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:'Connect',exact:true}).click()]);
   const uses=(name:string)=>page.getByRole('switch',{name,exact:true});
-  for(const name of ['Lead','Writer','Analyst']) await expect(uses(name)).toHaveAttribute('aria-checked','true',{timeout:20000});
+  // A switch is on while its Agent is checked, waits or needs attention too. The App reads Connected and a row that is on
+  // names any state but connected (#4458), so a row with no line under a Connected App is a connected Agent.
+  const connected=async(name:string)=>{
+   await expect(uses(name)).toHaveAttribute('aria-checked','true',{timeout:20000});
+   await expect(page.locator('.sheet__meta .badge')).toHaveText('Connected',{timeout:20000});
+   await expect(page.locator('#app-who-h + .panel-card li').filter({has:uses(name)}).locator('.panel-row__d'),`${name} is connected`).toHaveCount(0,{timeout:20000});
+  };
+  for(const name of ['Lead','Writer','Analyst']) await connected(name);
   await expect(uses('Planner')).toHaveAttribute('aria-checked','false');
   expect([windows,having()]).toEqual([1,3]);
   await vendor.close();
   await page.getByRole('switch',{name:'Planner'}).click();
-  await expect(uses('Planner')).toHaveAttribute('aria-checked','true',{timeout:20000});
+  await connected('Planner');
   expect([windows,having(),context.pages().length],'no window for the fourth Agent').toEqual([1,4,1]);
   await page.screenshot({path:test.info().outputPath('one-sign-in.png')});
   expect((await laneRowsAsync(`select details->>'agent' as agent from public.company_log where company_id='${company}' and action='app_connected' and details->>'app'='gamma' order by id`)).length,'each Agent has its line').toBe(4);
