@@ -12,7 +12,7 @@ import { useMoreMenu } from './more-menu';
 import { toast } from './toast';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats } from './sidebar-live';
-import { ProjectMark, markStyle, projectKey, useProjects, type Placed } from './projects';
+import { ProjectMark, markStyle, projectKey, useProjects, useProjectsReading, type Placed } from './projects';
 import { useChatRows, type Chat } from './recent-chats';
 import { FilterOn, FoldButton, ViewMenu, agentChoices, useMoveSaid, useSectionFold, useSidebarView, useViewActs } from './sidebar-view';
 import { arrangeProjects, moveTo, projectsFiltered, type SidebarView } from '@/lib/sidebar.mjs';
@@ -43,7 +43,7 @@ function useHeldHeight(company:string|undefined):number|null {
 }
 
 export default function SidebarProjects({slug,chats:drawn,person}:{slug:string,chats:Chat[]|null,person?:string}) {
- const {t}=useI18n(); const projects=useProjects(); const router=useRouter();
+ const {t}=useI18n(); const projects=useProjects(); const reading=useProjectsReading(); const router=useRouter();
  const {conversation:current}=useShellPlace();
  const polled=useSidebarChats(); const listed=polled!==undefined?polled:drawn;
  const {chats,row:chatRow,dialogs}=useChatRows({slug,company:projects?.company??'',listed,read:listed,current,person});
@@ -159,7 +159,7 @@ export default function SidebarProjects({slug,chats:drawn,person}:{slug:string,c
     {inside.length<n&&<p className="prj-none"><Link className="link-btn" href={`/c/${slug}/conversations`}>{t('projectOlderConversations')}</Link></p>}</div>}
   </li>;
  };
- return <section ref={section} className="sb-sec prj-sec" aria-labelledby="lbl-projects">
+ return <section ref={section} className="sb-sec prj-sec" aria-labelledby="lbl-projects" aria-busy={reading}>
   <div className="prj-head"><h2 className="sb-label" id="lbl-projects">{t('projects')}</h2>
    <FoldButton section="projects" name={t('projects')} controls="sb-projects"/>
    <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" onClick={()=>setPicking(true)}><ShellIcon name="plus"/></button>

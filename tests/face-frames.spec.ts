@@ -52,9 +52,10 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  // The sidebar's first poll answers 5 seconds after the page opened (app/sidebar-live.tsx): until then its recent chats,
  // counts and project marks are the Shell's own, and its answer draws each of them from the poll once and starts the
  // projects' read again (app/projects.tsx, whose read follows the poll's list of chats). That is opening work, done once;
- // a later poll that changes nothing draws nothing. Each request is seen in the order the page made it, so a projects read
- // asked after the first poll's answer is the one that answer started (#3860: it fell inside the faces' window, and on a
- // slow runner made its one long task).
+ // a later poll that changes nothing draws nothing. Each request is seen in the order the page made it, so a projects
+ // read asked after the first poll's answer is the one that answer started (#3860: it fell inside the faces' window, and
+ // on a slow runner made its one long task). Its answer is waited for as drawn too: the response alone is not the draw
+ // (#4247).
  const pathOf=(url:string)=>new URL(url).pathname;
  let firstPollAnswered=false; let projectsReadAfterPoll:Promise<unknown>|undefined;
  page.on('response',response=>{ if(pathOf(response.url())==='/api/sidebar') firstPollAnswered=true; });
@@ -77,6 +78,7 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  await expect.poll(()=>projectsReadAfterPoll!==undefined,{timeout:20000,message:'the projects\' read the sidebar\'s first poll starts'}).toBe(true);
  await settled(page.locator('#sb-recent'),'the sidebar\'s recent chats');
  await projectsReadAfterPoll;
+ await settled(page.locator('.prj-sec'),'the projects\' read the sidebar\'s first poll starts');
  await page.evaluate(()=>new Promise(idle=>requestIdleCallback(()=>idle(0))));
  // Frames drawn and long tasks over the ten seconds.
  // Each window starts from a heap just collected: a major collection is a long task, and the first window would
