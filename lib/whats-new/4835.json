@@ -1,0 +1,5 @@
+{
+ "issue": 4835,
+ "date": "2026-12-24",
+ "en": { "title": "A chat's details no longer say Checking… for good", "body": "In the details beside a chat, an app of your agent whose state is not known shows its name and what it is for, instead of a Checking… that never ended." }
+}
