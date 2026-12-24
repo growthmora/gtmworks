@@ -871,3 +871,16 @@ test('an update by hand that does not come up names the way back until it is who
  assert.equal(m.gtmworks(['update','--version','v1.3.0'],{extra:{FAIL_REF:ref('v1.3.0')}}).status,3);
  assert.equal(existsSync(join(m.dir,'.gtmworks-way-back')),false);
 });
+
+test('a version that does not exist is told as that, and not as a machine without internet', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const none=m.gtmworks(['update','--version','v7.7.7']);
+ assert.equal(none.status,1);
+ assert.match(none.stderr,/A 404 is a version that does not exist; the ones that do are at https:\/\/github\.com\/.*\/releases/);
+ assert.doesNotMatch(none.stderr,/internet access/);
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ // No answer at all is the machine's own.
+ writeFileSync(join(m.root,'bin/curl'),'#!/bin/sh\necho "curl: (6) Could not resolve host" >&2\nexit 6\n',{mode:0o755});
+ assert.match(m.gtmworks(['update','--version','v1.3.0']).stderr,/Could not download .*\. Check this machine's internet access, then run this again\./);
+});
