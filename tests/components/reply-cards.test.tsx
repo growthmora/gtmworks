@@ -61,14 +61,15 @@ test('an interactive page an Agent made opens and runs, and cannot read the sess
   await expect.poll(() => document.querySelector('.made iframe.apage')).not.toBeNull();
   const frame = document.querySelector('.made iframe.apage')!;
   expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
-  // It ran: its script reported what it tried.
-  await expect.poll(() => heard.length).toBe(1);
-  const [{ probe: tried, route }] = heard;
-  expect(tried.cookie).not.toContain('secret-session');
-  expect(tried.storage).toBe('refused');
-  expect(tried.parent).toBe('refused');
-  expect(tried.top).toBe('refused');
-  expect(route).toBe('refused');
+  // It ran, in its reply and in the pane (#4565): each one's script reported what it tried.
+  await expect.poll(() => heard.length).toBe(2);
+  for (const { probe: tried, route } of heard) {
+   expect(tried.cookie).not.toContain('secret-session');
+   expect(tried.storage).toBe('refused');
+   expect(tried.parent).toBe('refused');
+   expect(tried.top).toBe('refused');
+   expect(route).toBe('refused');
+  }
  } finally { window.removeEventListener('message', listen); }
 });
 
