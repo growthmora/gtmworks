@@ -97,7 +97,7 @@ test('an SVG draws as a picture, and no script in it runs', async () => {
 test('a Mermaid block draws as a diagram when its person asks (#3706)', async () => {
  const screen = await render(transcript(talk([sent, reply('The funnel:\n\n```mermaid\ngraph LR\n  Saw --> Saved --> Bought\n```')])));
  const card = screen.getByRole('region', { name: 'Diagram' });
- await expect.poll(() => words(card)).toBe('DiagramLoad preview');
+ await expect.poll(() => words(card)).toBe('DiagramOpenLoad preview');
  expect(screen.container.querySelector('.turn--agent img')).toBeNull();
  await card.getByRole('button', { name: 'Load preview' }).click();
  const diagram = screen.getByRole('img', { name: 'The diagram in the reply' });
