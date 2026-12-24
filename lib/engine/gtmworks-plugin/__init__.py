@@ -106,7 +106,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, plan, plugin_box, presses, prompts, reactions, recall, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1431,6 +1431,8 @@ def register(ctx) -> None:
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
     ctx.register_hook("transform_tool_result", _transform_tool_result)
+    # What an Agent recalls of past sessions is what the person it is talking to may read (ADR 0072, recall.py).
+    ctx.register_middleware("tool_execution", recall.wrapped(_profile))
     # Any Agent may be mentioned on a Plan card (#1384): its Run's three tools, on every profile (plan.py).
     plan.register(ctx)
     # Any Agent may be added to a Plan board as a member (#3421): a board Member's acts as its tools, as itself (board.py).
