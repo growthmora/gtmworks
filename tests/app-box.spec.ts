@@ -201,3 +201,45 @@ test('an App whose sign-in ends on a page that does not open is finished on its 
   await expect(box(page,'canva')).toContainText('Connected',{timeout:20000});
  } finally { delete fake.settings.wayBackTaken.canva; }
 });
+
+// #4832: each App of a card reads connected as soon as the Engine says so, however it was connected.
+for(const kind of ['private','team'] as const) test(`in a ${kind} chat one of three Apps connected elsewhere reads connected at once, while the other two still wait for a press`,async({page})=>{
+ test.setTimeout(90000);
+ const asked=['canva','vercel','notion'];
+ await signIn(page,'omar@example.com',chats[kind]);
+ fake.settings.boxes=()=>kind==='team'?asked:[]; fake.settings.reply=()=>'I used what I have.';
+ const replies=await reply(page,'I used what I have.').count();
+ await send(page,kind==='team'?'Look at all three':`CALL manage_connections ${JSON.stringify({action:'enable',connectors:asked.map(name=>({name,mcp:true}))})}\nREPLY I used what I have.`);
+ const boxOf=(app:string)=>box(page,app).last();
+ for(const app of asked) await expect(boxOf(app).getByRole('button',{name:'Connect',exact:false})).toBeVisible({timeout:20000});
+ // Another Administrator connects one of them: no press of this page's.
+ fake.settings.profiles.get(profile)!.config.mcp_servers={vercel:{url:'https://mcp.vercel.com',enabled:true}};
+ await expect(boxOf('vercel')).toHaveAttribute('data-state','done',{timeout:10000});
+ await expect(boxOf('vercel')).toContainText('Connected'); await expect(boxOf('vercel').getByRole('button')).toHaveCount(0);
+ for(const app of ['canva','notion']) await expect(boxOf(app).getByRole('button')).toHaveText(['Connect','Not now']);
+ await expect(reply(page,'I used what I have.')).toHaveCount(replies);
+ // Not now lets the rest go, and the one that is connected stays so.
+ await boxOf('canva').getByRole('button',{name:'Not now'}).click();
+ await expect(reply(page,'I used what I have.')).toHaveCount(replies+1,{timeout:20000});
+ await expect(boxOf('vercel')).toHaveAttribute('data-state','done'); await expect(boxOf('canva')).toHaveAttribute('data-state','waiting');
+});
+
+test('an App that starts by a command, connected on its own page after the reply went on, tells the Agent once',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',chats.private);
+ await send(page,enable('odoo'));
+ await box(page,'odoo').getByRole('button',{name:'Not now'}).click({timeout:20000});
+ await expect(reply(page,'Here is what I found in it.')).toBeVisible({timeout:20000});
+ await box(page,'odoo').getByRole('button',{name:'Connect Odoo for Mona'}).click();
+ const sheet=page.getByRole('dialog');
+ await sheet.getByRole('textbox',{name:'Value 1'}).fill('odoo-api-key');
+ const words=page.locator('.msg[data-author=person]').getByText('Odoo is connected. Carry on with what I asked.');
+ await expect(words).toHaveCount(0);
+ await sheet.locator('#own-add').click();
+ await expect(box(page,'odoo').first()).toHaveAttribute('data-state','done',{timeout:30000});
+ await expect(words).toHaveCount(1,{timeout:20000});
+ expect(Object.keys(servers())).toEqual(['odoo']);
+ // The reply to that message lands, and nothing more is said for the person.
+ await expect(page.locator('.msg[data-author=agent]')).toHaveCount(2,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
+});
