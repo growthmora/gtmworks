@@ -169,7 +169,7 @@ export default function NewCard({company,person='',column='',columnName='',line:
   if(answer?.ok&&sent?.made) { forget(); onMade(sent); close(); if(sent.waits) toast(t('ncNothingStarts'),{icon:'alert'}); return; }
   setSaving(false);
   if(!sent) { lostKey.write(key); setFailed(t('ncAnswerLost',t('ncAdd'))); return; }
-  if(sent.error==='cardAlreadyMade'&&typeof sent.made==='string'&&sent.made) { setMadeBefore(sent.made); setFailed(t('ncAlreadyMade')); return; }
+  if(sent.error==='cardAlreadyMade'&&typeof sent.made==='string'&&sent.made) { lostKey.clear(); setMadeBefore(sent.made); setFailed(t('ncAlreadyMade')); return; }
   setFailed(sent.error==='cardAssigneeInvalid'?t('ncAssigneeGone'):sent.error==='cardLineInvalid'?t('ncLineGone'):sent.error==='cardParentInvalid'?t('ncParentGone'):t('ncFailed'));
  }
  return <dialog ref={box} className="gw modal modal--sm modal--fit nc-dlg" aria-labelledby="nc-title" onClose={()=>{ onClose(); if(opening.current) onOpen?.(opening.current); }}>
@@ -240,7 +240,7 @@ export default function NewCard({company,person='',column='',columnName='',line:
      </div></details>
     {removed&&<BoardNotMember name={removedFrom} className="set-err"/>}
     {failed&&<p className="set-err" role="alert">{failed}</p>}
-    {failed&&madeBefore&&onOpen&&<div className="nc-already"><button type="button" className="btn btn--secondary" onClick={()=>{ opening.current=madeBefore; close(); }}>{t('ncOpenCard')}</button></div>}
+    {failed&&madeBefore&&onOpen&&<div className="nc-already"><button type="button" className="btn btn--secondary" onClick={()=>{ opening.current=madeBefore; forget(); close(); }}>{t('ncOpenCard')}</button></div>}
    </div></div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" data-close onClick={()=>{ forget(); close(); }}>{t('cancel')}</button>

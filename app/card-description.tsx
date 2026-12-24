@@ -46,7 +46,8 @@ export function CardDescription({body,c,onTick}:{body:string,c:(key:string)=>str
   element.style.setProperty('--de-cap',`${cap}px`);
   setFold(element.scrollHeight>cap+line*2?'folded':'none'); },[body,fold]);
  if(!blocks.length) return null;
- if(plain) return <p className="de de--plain" dir={lineDirection(body)||'auto'}>{body}</p>;
+ // To-dos a person can tick stay boxes: they are the Task's controls, not its formatting.
+ if(plain&&!(onTick&&runs.size)) return <p className="de de--plain" dir={lineDirection(body)||'auto'}>{body}</p>;
  return <>
   <div ref={box} id={`${id}-de`} className={`de de--read${fold==='folded'?' is-fold':''}`}>
    {blocks.map((block:Block,index:number)=>{

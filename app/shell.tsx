@@ -141,8 +141,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const chatsPanel=<>
   {slug&&<div className="ctx-head"><h2 className="ctx-title">{t('chats')}</h2>{/* A Viewer cannot write in a chat, so none is offered them (#4185). */}
    {writer&&<div className="sb-icons"><Link className="circle-btn" href={`/c/${slug}/chat`} aria-label={t('newChat')} title={t('newChat')}><ShellIcon name="compose"/></Link></div>}</div>}
-  {slug&&id&&<TaskNews slug={slug} company={id} person={personId}/>}
-  {slug&&writer&&<><NewChatKey href={`/c/${slug}/chat`}/><NewTaskKey slug={slug}/></>}
+  {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('chats')}>{slug&&<>
    {/* The sections below come in the reader's own order, each shown or hidden as they chose (#3426, app/sidebar-view). */}
    <SidebarSections parts={{
@@ -164,7 +163,8 @@ export default async function Shell({company,companies,personId,personName,role,
   </>}</nav>
  </>;
  // Inbox has its own panel (#3706): Waiting on you, Mentions and Board updates, the person's own.
- const sidebar=<PlacePanel inbox={company?.id&&slug?<InboxPanel slug={slug} company={company.id} plan={addonsOn.includes('plan-board')&&planBoardRuns()} drawnCount={approvalCount} drawnDone={doneDrawn}/>:null}>{chatsPanel}</PlacePanel>;
+ // What a person hears of their Tasks and "T" stand beside both panels, so every page has them (#4908).
+ const sidebar=<>{slug&&id&&<TaskNews slug={slug} company={id} person={personId}/>}{slug&&writer&&<NewTaskKey slug={slug}/>}<PlacePanel inbox={company?.id&&slug?<InboxPanel slug={slug} company={company.id} plan={addonsOn.includes('plan-board')&&planBoardRuns()} drawnCount={approvalCount} drawnDone={doneDrawn}/>:null}>{chatsPanel}</PlacePanel></>;
  const leadAgent=agents.find(agent=>agent.is_default)??agents[0];
  const viewer=!!slug&&!writer;
  const leadFace=leadAgent?<AgentFace agent={leadAgent.id} size={18}/>:null;

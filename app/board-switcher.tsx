@@ -2,6 +2,7 @@
 import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { isolate } from '@/lib/bidi';
 import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { toast } from '@/app/toast';
@@ -165,7 +166,7 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
    {current?<BoardMark board={current}/>:<ShellIcon name="board"/>}<span className="bsw__label">{current?.name??t('boardSwitcher')}</span>{current&&<span className="bsw__n num">{current.total}</span>}<ShellIcon name="chevronDown"/>
   </button>
   {open&&<dialog ref={box} className="gw modal modal--sm cf-dlg bsw" aria-labelledby={titleId} onClose={close} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
-   <div className="bsw__head"><h2 id={titleId}>{mode==='archive'&&target?t('boardArchiveTitle',target.name):t(heads[mode])}</h2><button type="button" className="ib" aria-label={t('close')} title={t('close')} onClick={close}><ShellIcon name="x"/></button></div>
+   <div className="bsw__head"><h2 id={titleId}>{mode==='archive'&&target?isolate(t('boardArchiveTitle',target.name),false):t(heads[mode])}</h2><button type="button" className="ib" aria-label={t('close')} title={t('close')} onClick={close}><ShellIcon name="x"/></button></div>
    {mode==='list'&&<>
     {boards===null&&<p role="status" className="bsw__note">{t('boardReadingList')}</p>}
     {failed&&<p role="alert" className="bsw__note">{t('boardListFailed')} <button type="button" className="link-btn" onClick={()=>void readList()}>{t('tryAgain')}</button></p>}
@@ -204,7 +205,7 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
      <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={()=>void archive()}>{t('boardArchiveGo')}</button></div>
    </div>}
    {mode==='imported'&&came&&<div className="bsw__form" role="status">
-    <p>{t('boardImported',came.board.name)}</p>
+    <p>{isolate(t('boardImported',came.board.name),false)}</p>
     {came.renamed&&<p>{t('boardImportRenamed',came.renamed.from,came.renamed.to)}</p>}
     {came.warnings.map((warning,at)=><p key={at}>{warning.kind==='other'?t('boardImportOther'):t(...counted(importWords[warning.kind],warning.count))}</p>)}
     <div className="bsw__buttons"><button type="button" className="btn btn--primary btn--sm" onClick={close}>{t('close')}</button></div>

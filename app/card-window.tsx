@@ -20,7 +20,7 @@ import { PassedLine, ReviewCallout } from './card-review';
 import { CardFileChips, CardFilesRow } from './card-files';
 import { useCardChanges } from './board-live';
 import { opensHere } from '@/lib/opens-here';
-import { ownDirection } from '@/lib/bidi';
+import { isolate, ownDirection } from '@/lib/bidi';
 import { DescriptionEdit, EffortEdit, LineMenu, ModelEdit, PriorityEdit, StatusMenu, TitleEdit, WaitsFor, letGo, nextMoment, savedNow, type Chosen } from './card-window-edit';
 import { StatusActions } from './card-window-actions';
 import { EndRun, TaskNotifications, TaskWarnings } from './card-window-recovery';
@@ -238,7 +238,7 @@ function AssigneeMenu({company,board=boardChoice(company),card,running,agent,rea
     {item('',c('cwNoOne'),<NoOne size={20}/>)}
    </div>}
   </div>
-  {asking!==null&&running&&<div role="group" aria-label={question} className="cw-endrun__ask"><span className="cw-said">{question}</span>
+  {asking!==null&&running&&<div role="group" aria-label={question} className="cw-endrun__ask"><span className="cw-said">{isolate(question,false)}</span>
    <div className="cw-edit-row">
     <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setAsking(null); button.current?.focus(); }}>{c('cwCancel')}</button>
     <button ref={yes} type="button" className="btn btn--primary btn--sm" onClick={()=>{ button.current?.focus(); void give(asking,true); }}>{c('cwAssignYes')}</button>

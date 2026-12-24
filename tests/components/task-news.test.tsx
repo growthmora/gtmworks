@@ -58,12 +58,18 @@ test('what the person moved by hand, and a done Task brought back from the archi
  const moved = await tab(1, [card('t_1', 'Newsletter', 'done'), card('t_9', 'From the archive', 'done', { completedAt: at / 1000 - 86400 })]); await quiet(); await moved.unmount();
 });
 
-test('several at once are one toast that opens the board', async () => {
+test('several at once are told one after another, each opening its own Task, and past a few the rest are one that opens the board', async () => {
  const first = await tab(0, []); await first.unmount();
- const screen = await tab(1, [card('t_1', 'Brief', 'done'), card('t_2', 'Photos', 'blocked'), card('t_3', 'Copy', 'done')]);
- await expect.poll(toasted).toBe('“Brief” is done, and 2 more of your tasks have news');
- await userEvent.click(screen.getByRole('button', { name: 'Open Kanban' })); expect(page.push).toHaveBeenCalledWith('/c/nile/work/kanban');
- await screen.unmount();
+ const some = await tab(1, [card('t_1', 'Brief', 'done'), card('t_2', 'Photos', 'blocked')]);
+ await expect.poll(toasted).toBe('“Brief” is done');
+ await some.getByRole('button', { name: 'Open task' }).click(); expect(page.push).toHaveBeenLastCalledWith('/c/nile/work/kanban?card=t_1&board=default');
+ await expect.poll(toasted).toBe('“Photos” is blocked');
+ await some.getByRole('button', { name: 'Open task' }).click(); expect(page.push).toHaveBeenLastCalledWith('/c/nile/work/kanban?card=t_2&board=default');
+ await quiet(); await some.unmount();
+ const many = await tab(2, [1, 2, 3, 4, 5, 6].map(n => card(`t_m${n}`, `Copy ${n}`, 'done')));
+ for (const n of [1, 2, 3]) { await expect.poll(toasted).toBe(`“Copy ${n}” is done`); await many.getByRole('button', { name: 'Open task' }).click(); }
+ await expect.poll(toasted).toBe('3 more of your tasks have news');
+ await userEvent.click(many.getByRole('button', { name: 'Open Kanban' })); expect(page.push).toHaveBeenLastCalledWith('/c/nile/work/kanban');
 });
 
 test('out of sight it is a notification that opens the Task where the device has them on, and waits for the page where not', async () => {

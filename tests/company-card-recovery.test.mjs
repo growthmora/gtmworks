@@ -318,6 +318,11 @@ test('a running Task takes a note and starts again with it in one act, and a ste
   fake.settings.managedFail=(method,path)=>method==='POST'&&path.includes('/reclaim')?500:null;
   assert.deepEqual(await act(reader(),first),{state:'halfway',at:'stop'});
   assert.equal(kanban.comments.filter(comment=>comment.task_id===first).length,1);
+  // Its Agent finished it while the note was on its way: the finished work is not started again.
+  const ended=running('Price list');
+  fake.settings.managedFail=(method,path)=>{ if(method==='POST'&&path.includes('/reclaim')) { Object.assign(kanban.tasks.find(row=>row.id===ended),{status:'done',claim_lock:null,current_run_id:null}); for(const run of kanban.runs) if(run.task_id===ended) Object.assign(run,{outcome:'completed',ended_at:1}); } return null; };
+  assert.deepEqual(await act(reader(),ended),{state:'halfway',at:'start'});
+  assert.equal(kanban.tasks.find(row=>row.id===ended).status,'done');
   fake.settings.managedFail=null;
   const idle=kanban.task({title:'Not started',status:'todo'}).id;
   assert.deepEqual(await act(reader(),idle),{state:'idle'});

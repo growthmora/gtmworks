@@ -315,6 +315,24 @@ test(`a changed retry of a Task already made says so, keeps the dialog, and open
  expect(onOpen.mock.invocationCallOrder[0]).toBeGreaterThan(onClose.mock.invocationCallOrder[0]);
 });
 
+// #4908: the key of a lost answer is kept with the draft, so it goes once the server says what it made.
+test('after a lost answer, a new Task typed in the form opened again is told of the first one once, then added under its own key', async () => {
+ let answers: (() => Response)[] = [() => { throw new TypeError('Failed to fetch'); }, () => answer({ error: 'cardAlreadyMade', made: 't_e22658c0' }, 409), () => answer({ made: 't_0000abcd' })];
+ const sent = engine(() => { const [next, ...rest] = answers; answers = rest; return next(); });
+ const first = await open({ person: 'p-lost' });
+ await userEvent.fill(first.getByLabelText('Title'), 'Eid flyer');
+ await first.getByRole('button', { name: 'Add task' }).click();
+ await expect.element(first.getByRole('alert')).toBeVisible();
+ await first.unmount();
+ const onMade = vi.fn(); const again = await open({ person: 'p-lost', onMade });
+ await userEvent.fill(again.getByLabelText('Title'), 'Price list');
+ await again.getByRole('button', { name: 'Add task' }).click();
+ await expect.element(again.getByRole('alert')).toHaveTextContent('Already added, with what you sent first. Open it to change it.');
+ await again.getByRole('button', { name: 'Add task' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect(sent[1].key).toBe(sent[0].key); expect(sent[2].key).not.toBe(sent[0].key);
+});
+
 // #1161 (spec #1050): a Task's Business line is a choice, the Company's lines then Whole company, never a typed name. It
 // starts on the line the board is filtered by and sends that line's slug; Whole company sends none. A Company with no
 // lines sees no choice.

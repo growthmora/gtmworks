@@ -465,6 +465,10 @@ test('a Ready Task with no Agent names the default Agent that will take it, and 
   ({board,shown}=await read());
   assert.deepEqual([shown[loose].needsAssignee,shown[loose].taker],[false,{id:'',name:''}]);
   assert.ok(!JSON.stringify(board).includes(seo.replaceAll('-','')));
+  // One removed for good takes nothing: the Task needs an Agent.
+  kanban.orchestration.default_assignee=`ag-${'d'.repeat(32)}`;
+  ({board,shown}=await read());
+  assert.deepEqual([shown[loose].needsAssignee,shown[loose].taker],[true,null]);
   // Settings the Engine does not answer leave the board as it is, saying nothing of either.
   fake.settings.managedFail=(method,path)=>path.startsWith('/api/plugins/kanban/orchestration')?500:null;
   ({board,shown}=await read());

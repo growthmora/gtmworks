@@ -35,7 +35,7 @@ const flagKey:Record<string,string>={hallucinated_cards:'diagHallucinated',triag
 /** What a warning says under its name, in gtmworks's words (#4908): how long, then what it is, or the cause of the last failure. */
 function flagWords(flag:Flag,c:Say):string {
  const key=flag.cause?causeKey[flag.cause]:flagKey[flag.kind];
- return [flag.hours?c(...counted('diagHours',flag.hours) as [string,number]):'',key?c(key,flag.tasks?c(...counted('diagTasks',flag.tasks) as [string,number]):c('diagTasksOne')):''].filter(Boolean).join(' ');
+ return [flag.hours?c(...counted('diagHours',flag.hours) as [string,number]):'',key?c(key,flag.tasks?c(...counted('diagTasks',flag.tasks) as [string,number]):c('diagTasksSome')):''].filter(Boolean).join(' ');
 }
 
 // One warning flag: its kind in the board's own words, how often it was seen, and each act the Engine offers as a button.

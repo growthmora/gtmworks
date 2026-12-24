@@ -1,5 +1,5 @@
 {
  "issue": 4908,
  "date": "2026-12-24",
- "en": { "title": "The Kanban board does everything Hermes’s Kanban does", "body": "A failed task says why it failed, you hear when a task you made finishes or gets stuck, a board can be pinned, given a work folder and archived with its files kept, and a new task takes a description, a model and a rough estimate." }
+ "en": { "title": "The Kanban board says why a task failed, and tells you when yours is done", "body": "You hear when a task you made is done or stuck, a board can be pinned as a tab, given a work folder and archived with its files kept, and a new task takes a description, a model and a rough estimate." }
 }

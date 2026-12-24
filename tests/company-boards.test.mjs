@@ -288,7 +288,7 @@ test('an import says when the Engine changed the board\'s name and what it left 
   const imported=await importCompanyBoard(db,{company,file:{body}});
   assert.equal(imported.state,'imported');
   assert.deepEqual(imported.renamed,{from:'launch',to:'launch-2'});
-  assert.deepEqual(imported.warnings,[{kind:'files',count:2},{kind:'triage',count:1},{kind:'other',count:1}]);
+  assert.deepEqual(imported.warnings,[{kind:'files',count:2},{kind:'triage',count:1},{kind:'other'}]);
   assert.doesNotMatch(JSON.stringify(imported),/opt\/data|worktree/);
   fake.settings.kanban.importWarnings=[];
   const kept=await importCompanyBoard(db,{company,file:{body,slug:'elsewhere'}});

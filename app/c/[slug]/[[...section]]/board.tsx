@@ -133,7 +133,9 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // a Task the bar's count does not show.
  const selected=new Set([...picked].filter(id=>inView.some(card=>card.id===id)));
  const filterMenu=useRef<HTMLButtonElement>(null);
- const [archivedChoice,setShowArchived]=useState<boolean|null>(null); const showArchived=archivedChoice??defaults?.archived??false; const [searching,setSearching]=useState(false);
+ const [archivedChoice,setShowArchived]=useState<boolean|null>(null); const showArchived=archivedChoice??false;
+ // Where the Engine shows archived Tasks at first, their list starts under the board, which stays (#3189, #4908).
+ const archivedUnder=archivedChoice===null&&!!defaults?.archived; const archivedOn=showArchived||archivedUnder; const [searching,setSearching]=useState(false);
  const [archivedTotal,setArchivedTotal]=useState<number|null>(null); const [version,setVersion]=useState(0); const searchField=useRef<HTMLInputElement>(null);
  // A selection belongs to the board it was made on (#2162): another board starts with nothing selected and its own rows.
  // eslint-disable-next-line react-hooks/set-state-in-effect -- the chosen board is an external store, so its change resets the page's own tools
@@ -142,7 +144,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const [orchestrating,setOrchestrating]=useState(false); const orchOpener=useRef<HTMLButtonElement>(null);
  const archiving=useArchive({company,cards:cards??[],onBoard:accept,onChange:()=>setVersion(now=>now+1)});
  useEffect(()=>{ if(searching) searchField.current?.focus(); },[searching]);
- const toggleArchived=()=>{ setShowArchived(!showArchived); setSearching(!!query.trim()); setSelected(new Set()); archiving.clearLeft(); bulk.clearLeft(); deleting.clearLeft(); };
+ const toggleArchived=()=>{ setShowArchived(!archivedOn); setSearching(!!query.trim()); setSelected(new Set()); archiving.clearLeft(); bulk.clearLeft(); deleting.clearLeft(); };
  // Clear filters, as the Engine's own page does it: the search words, the Agent, the Business line and the archived list.
  const cleared=filter.who==='all'&&filter.line==='all'&&!query&&!showArchived;
  const clearAll=()=>{ setFilter(everything); setQuery(''); setSearching(false); if(showArchived) { setShowArchived(false); setSelected(new Set()); archiving.clearLeft(); deleting.clearLeft(); } };
@@ -151,7 +153,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // again only, so an answer after a switch neither moves the choice nor draws the old board. One press at a time on each board.
  const [attentionHidden,setAttentionHidden]=useState(false);
  // Refresh reads what is shown again: the board, or the archived list.
- const refresh=()=>{ if(showArchived) setVersion(now=>now+1); else rereadBoard(company); };
+ const refresh=()=>{ if(archivedOn) setVersion(now=>now+1); if(!showArchived) rereadBoard(company); };
  const nudging=useRef(new Set<string>());
  const nudge=async()=>{
   const pressed=boardChoice(company);
@@ -304,12 +306,12 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
      onBlur={()=>{ if(!query) setSearching(false); }} onKeyDown={event=>{ if(event.key==='Escape'&&!query) { event.preventDefault(); setSearching(false); } }}/></div>
     :<button type="button" className="ib" aria-label={t(showArchived?'boardSearchArchived':'boardSearch')} title={t(showArchived?'boardSearchArchived':'boardSearch')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>}
    <span className="vsep bt-desk" aria-hidden="true"/>
-   <label className={`bt-check bt-desk${showArchived?' is-on':''}`} title={t('showArchived')}><input type="checkbox" checked={showArchived} onChange={toggleArchived}/><ShellIcon name="archive"/><span>{t('showArchived')}</span>{showArchived&&archivedTotal!=null&&<span className="num">{archivedTotal}</span>}</label>
+   <label className={`bt-check bt-desk${archivedOn?' is-on':''}`} title={t('showArchived')}><input type="checkbox" checked={archivedOn} onChange={toggleArchived}/><ShellIcon name="archive"/><span>{t('showArchived')}</span>{archivedOn&&archivedTotal!=null&&<span className="num">{archivedTotal}</span>}</label>
    {!showArchived&&<label className={`bt-check bt-desk${lanes?' is-on':''}`}><input type="checkbox" checked={lanes} onChange={()=>setLanes(!lanes)}/><ShellIcon name="team"/><span>{t('boardLanes')}</span></label>}
    <button type="button" className="ib bt-desk" aria-label={t('boardRefresh')} title={t('boardRefresh')} onClick={refresh}><ShellIcon name="regen"/></button>
    {writer&&<button type="button" className="ib bt-nudge bt-desk" onClick={()=>void nudge()}><ShellIcon name="bolt"/><span className="ib__l">{t('boardNudge')}</span></button>}
    {admin&&<button ref={orchOpener} type="button" className="ib bt-desk" aria-label={t('orchestration')} title={t('orchestration')} aria-haspopup="dialog" onClick={()=>setOrchestrating(true)}><ShellIcon name="gear"/></button>}
-   <BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:showArchived,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
+   <BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:archivedOn,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
     refresh={refresh} nudge={writer?()=>void nudge():undefined} orchestrate={admin?()=>setOrchestrating(true):undefined} onClear={clearAll} cleared={cleared}/>
    {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} aria-keyshortcuts="T" disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({}); }}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
   </div>
@@ -326,7 +328,6 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   {deleting.left}
   {!showArchived&&read.state==='reading'&&!cards&&<p role="status" className="board-status">{t('boardReading')}</p>}
   {!showArchived&&read.state==='failed'&&(cards?<p role="status" className="board-status">{t('boardRefreshFailed')}</p>:<p role="alert" className="work-error">{t('boardReadFailed')}</p>)}
-  {showArchived&&<ArchivedList key={`${company}:${board}`} company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
   {!showArchived&&cards&&!cards.length&&main&&<div className="board-bare" role="note"><span aria-hidden="true"><AgentFace agent={main.id} size={32}/></span><p>{admin?t('boardEmpty',main.name):writer?t('boardEmptyMember',main.name):t('boardEmptyReader')}</p>{writer&&<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat`}><BoardIcon name="chat"/><span>{t('boardTalkTo',main.name)}</span></Link>}</div>}
   {!showArchived&&cards&&<WaitsStrip cards={cards} onOpen={showCard}/>}
   {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard} dismissed={attentionHidden} onDismiss={()=>setAttentionHidden(true)}/>}
@@ -349,6 +350,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
     </KanbanColumn>;
    })}
   </KanbanBoard>}
+  {archivedOn&&<ArchivedList key={`${company}:${board}`} company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
   {open&&<CardWindow key={`${company}:${board}`} company={company} cardBoard={cardOn} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,cardOn)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={manager?(id,title)=>deleting.ask([id],removed,{id,title}):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
   {writer&&archiving.confirm}

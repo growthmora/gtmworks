@@ -39,7 +39,7 @@ export function KanbanColumn({column,name,count,waiting=false,lead,head,about,co
  // The keyboard stays on the column's name when a press turns it into a strip, or back.
  const flip=()=>{ onCollapse?.(); requestAnimationFrame(()=>document.getElementById(`col-${column}`)?.querySelector('button')?.focus()); };
  if(collapsed) return <section ref={setNodeRef} {...props} data-column={column} aria-labelledby={`col-${column}`} className={`col is-collapsed${drop}`}>
-  <h2 className="col__name" id={`col-${column}`}><button type="button" className="col__strip" aria-expanded={false} aria-label={t('boardColumnOpen',name,count)} title={t('boardColumnOpen',name,count)} onClick={flip}>
+  <h2 className="col__name" id={`col-${column}`}><button type="button" className="col__strip" aria-expanded={false} aria-label={t('boardColumnOpen',name,count)} title={[t('boardColumnOpen',name,count),about].filter(Boolean).join('\n')} onClick={flip}>
    <ShellIcon name="chevron"/><span className="col__count num">{count}</span><span className="col__side">{name}</span></button></h2>
  </section>;
  return <section ref={setNodeRef} {...props} data-column={column} aria-labelledby={`col-${column}`} className={`col${waiting?' col--waiting':''}${drop}`}>
