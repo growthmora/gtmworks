@@ -532,6 +532,16 @@ test('Sign in again on a named ChatGPT account says when the login was another a
   }
 });
 
+// A key's switch is not given to the Engine, so its Agents go on answering on it: the page read them as stopped already, and so
+// said that no Agent stops when the key was removed.
+test('removing a key that is switched off names the Agents that still answer on it', async () => {
+  const agents: AnsweringAgent[] = [{ id: 'a-1', name: 'Lead', model: 'anthropic/claude-opus-4-6', fallback: { model: null } }];
+  const screen = await providers({ signIns: signIns('notConnected', 'notConnected'), agents, order: { 'anthropic:key': { place: null, enabled: false } } });
+  await screen.getByRole('button', { name: en.providersRemoveLabel.replace('{0}', 'Anthropic') }).click();
+  await expect.poll(() => document.querySelector('dialog.cf-dlg')?.textContent).toContain('Lead');
+  expect(document.querySelector('dialog.cf-dlg')?.textContent).not.toContain(en.providersRemoveNoneStop);
+});
+
 test('the Owner names an account in its row, or gives back its own name with an empty one; a member reads the name only', async () => {
   const sent: { url: string, body: object }[] = [];
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => { sent.push({ url, body: JSON.parse(String(init.body)) }); return Promise.resolve(new Response('{"name":"x"}')); });
