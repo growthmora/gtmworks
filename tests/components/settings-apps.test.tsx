@@ -298,6 +298,38 @@ test('Cancel says the sign-in was cancelled and names its window, leaves that wi
   await screen.unmount();
 });
 
+test('Cancel says what the server answers: connected of a sign-in that had just finished, and the failure when it could not be cancelled', async () => {
+  vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
+  answers([200, { url: 'https://auth.canva.example/a' }], [200, { status: 'connected' }], [200, { url: 'https://auth.canva.example/b' }], [503, { error: 'appsFailed' }]);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await screen.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(() => toast.mock.calls).toEqual([['Canva connected · Lead']]);
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await screen.getByRole('button', { name: 'Cancel' }).click();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(text['error.appsFailed']);
+  expect(toast).toHaveBeenCalledTimes(1);
+  await expect.element(screen.getByRole('button', { name: 'Connect', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+test('leaving the page while Cancel is being answered cancels once and says so once', async () => {
+  vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
+  let answer: (response: Response) => void = () => {}; const cancels: unknown[] = [];
+  vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+    const action = init?.body ? JSON.parse(String(init.body)).action : '';
+    if (action === 'cancel') { cancels.push(action); return new Promise<Response>(resolve => { answer = resolve; }); }
+    return Promise.resolve(new Response(JSON.stringify(action === 'connect' ? { url: 'https://auth.canva.example/a' } : action ? { status: 'waiting' } : { apps: items, history: { added: null, connected: null } }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await screen.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(() => cancels.length).toBe(1);
+  await screen.unmount();
+  answer(new Response(JSON.stringify({ status: 'cancelled' }), { status: 200 }));
+  await expect.poll(() => toast.mock.calls).toEqual([['The sign-in to Canva was cancelled. You can close its window.', { icon: 'x' }]]);
+  expect(cancels).toHaveLength(1);
+});
+
 test('Disconnect asks first, naming the Agents that lose it, then turns the app off for every one and returns to the list', async () => {
   const sent = answers([200, { status: 'off' }]);
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('klaviyo')} text={text} failed={false}/>);

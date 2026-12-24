@@ -360,9 +360,11 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
  // person told. A browser lets no page close the vendor's window once it shows the vendor (its opener is cut, so the vendor
  // can never move this page), so it is theirs to close (#4791).
  const followed=useRef<{company:string,agent:string,app:string,said:string}|null>(null);
+ // Cancel was pressed: its own answer says how the sign-in ended, not a poll already on its way nor the page closing.
+ const cancelling=useRef(false);
  useEffect(()=>{ followed.current=run.following?{company,agent:run.following,app:item.key,said:say('signInCancelled',item.name)}:null; });
  useEffect(()=>()=>{
-  const left=followed.current; if(!left) return;
+  const left=followed.current; if(!left||cancelling.current) return;
   void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company:left.company,agent:left.agent,app:left.app,action:'cancel'})}).catch(()=>{});
   toast(left.said,{icon:'x'});
  },[]);
@@ -383,7 +385,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
   let stopped=false, timer:ReturnType<typeof setTimeout>|undefined; const until=Date.now()+pollFor, again=askedAgain();
   const poll=async()=>{
    const answer=await ask({company,agent,app:item.key,action:'poll'});
-   if(stopped) return;
+   if(stopped||cancelling.current) return;
    const now=following.current;
    const status=String(answer.body.status||'');
    if((again(answer.lost)||answer.ok&&status==='waiting')&&Date.now()<until) { timer=setTimeout(poll,pollEvery); return; }
@@ -444,14 +446,19 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
   opened??=window.open('about:blank','_blank');
   if(!opened) { windowFirst.current=true; setError('popupBlocked'); await ask({company,agent,app:item.key,action:'cancel'}); return; }
   windowFirst.current=false;
-  opened.opener=null; opened.location.href=answer.body.url; setRun({agents:ids,following:agent,one,paste:answer.body.paste===true});
+  opened.opener=null; opened.location.href=answer.body.url; cancelling.current=false; setRun({agents:ids,following:agent,one,paste:answer.body.paste===true});
  });
- // Following stops at the press, so a poll already on its way never says the sign-in failed.
- const cancel=()=>{
+ // The page follows the sign-in no more from the press, and says what the server answers: one that had just finished is
+ // connected, never cancelled.
+ const cancel=()=>startTransition(async()=>{
   const agent=run.following; if(!agent) return;
-  setRun(idle); toast(say('signInCancelled',item.name),{icon:'x'});
-  startTransition(async()=>{ await ask({company,agent,app:item.key,action:'cancel'}); refreshApps(); });
- };
+  cancelling.current=true;
+  const answer=await ask({company,agent,app:item.key,action:'cancel'});
+  setRun(idle);
+  if(answer.ok&&answer.body.status==='connected') { connected(run.agents,run.one); return; }
+  if(answer.ok) toast(say('signInCancelled',item.name),{icon:'x'}); else setError(`error.${String(answer.body.error||'appsFailed')}`);
+  refreshApps();
+ });
  // A rotated key (#1023): only the values typed are sent, by name, to each Agent that has the server on and reads that
  // key, one after the other; a key left empty keeps its value. An Agent with it off is left to its switch, which asks for
  // every value, since its keys were removed when it was turned off.

@@ -6,7 +6,8 @@ vi.mock('@/app/toast', () => ({ toast }));
 
 // The Owner's sign-in to an app for one Agent (#203, #204; review of #330): every request to /api/company-apps has its
 // own deadline, its answer's body included, so a stalled one settles the caller well inside the fifteen minutes; a
-// failed sign-in is cancelled, and its window closed while it is still blank (#4791); a "waiting" answer, and a lost one, is followed by the next poll.
+// failed sign-in is cancelled, and its window closed while it is still blank (#4791); a "waiting" answer, and a lost one,
+// is followed by the next poll.
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); toast.mockReset(); });
 const vendor = () => { const opened = { close: vi.fn(), location: { href: '' }, opener: {} as unknown }; vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window); return opened; };
 const stalled = () => new Promise<Response>(() => {});

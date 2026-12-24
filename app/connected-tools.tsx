@@ -30,7 +30,7 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
  const {t}=useI18n(); const openSheet=useAppsSheet(); const reader=useAppsReader(company);
  const [managing,setManaging]=useState(false); const [states,setStates]=useState<Record<string,State>>({}); const [error,setError]=useState('');
  const manage=useRef<HTMLButtonElement>(null);
- // A sign-in still followed when the panel goes is cancelled, and the person told (app/app-sign-in.ts).
+ // A sign-in still followed when the panel goes is cancelled, and the person told of a window left open (app/app-sign-in.ts).
  const following=useRef(new Set<AbortController>());
  useEffect(()=>{ const open=following.current; return ()=>open.forEach(controller=>controller.abort()); },[]);
  // The list, each App's own test and a way to read again (app/agent-tools-read.ts, #770); a Conversation's details ask no test (#3892).

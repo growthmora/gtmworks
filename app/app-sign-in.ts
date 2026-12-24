@@ -8,8 +8,9 @@ import { toast } from './toast';
 // (before the answer, so the browser lets it open) and is pointed at the vendor's page once gtmworks has it, never
 // knowing this page; the sign-in is then followed through /api/company-apps until it connects, fails or is stopped,
 // and a stopped one is cancelled. Its window is closed while it is still blank; once it shows the vendor, a browser lets no
-// page close it (its opener is cut), so a person who stops the sign-in is told it is theirs to close (#4791). The route checks the Owner again for every step, and the
-// connect is logged there once. Used by an Agent's connect card (#203) and its details' Connect (#204).
+// page close it (its opener is cut), so a person who stops the sign-in is told it is theirs to close (#4791). The route
+// checks the Owner again for every step, and the connect is logged there once. Used by an Agent's connect card (#203) and
+// its details' Connect (#204).
 //
 // An app that needs a value gtmworks cannot ask for here (a token, or a field the Engine's catalogue declares) answers
 // `needs: 'details'`: the Connect apps sheet opens at that app's own page, where the Owner types it. An app with no
@@ -63,8 +64,8 @@ export async function signInToApp({company,agent,app,name=offeredApp(app)?.name?
  // Every outcome but connected cancels the sign-in, in case one was made, and closes its window if it is still blank, once.
  let stopped=false, atVendor=false;
  const stop=()=>{ if(stopped) return; stopped=true; void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,app,action:'cancel'})}).catch(()=>{}); if(!atVendor) opened?.close(); };
- const left=()=>{ if(atVendor&&!stopped) toast(en.signInCancelled.replace('{0}',()=>name),{icon:'x'}); stop(); };
- signal?.addEventListener('abort',left,{once:true});
+ const onAbort=()=>{ if(atVendor&&!stopped) toast(en.signInCancelled.replace('{0}',()=>name),{icon:'x'}); stop(); };
+ signal?.addEventListener('abort',onAbort,{once:true});
  try {
   const started=await ask({company,agent,app,action:'connect',...typed},signal);
   if(signal?.aborted) { stop(); return {error:'connectFailed'}; }
@@ -93,5 +94,5 @@ export async function signInToApp({company,agent,app,name=offeredApp(app)?.name?
    if(!again(polled.lost)&&!(polled.ok&&polled.body.status==='waiting')) break;
   }
   stop(); return {error:'connectFailed'};
- } finally { signal?.removeEventListener('abort',left); }
+ } finally { signal?.removeEventListener('abort',onAbort); }
 }
