@@ -57,6 +57,8 @@ the main Agent for an AI act on one, whose suggestion it hands with a fourth (#1
 read this card, read this board, comment on this card, each with the grant gtmworks handed the plugin for that Run's
 session, and refused in any other (plan.py).
 
+A patch of several files names each in full before it runs, as Hermes does for a chat on its own machine (patch_paths.py).
+
 Any Agent may send a voice note in its own saved voice and react to a person's message (#4567): ``gtmworks_voice_note``
 takes the words alone and ``gtmworks_react`` one of six emojis, each through Hermes's own function, whose tools stay off
 (ADR 0042, voice_note.py, reactions.py).
@@ -103,7 +105,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, voice_note, webhooks, work_faults, writers, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1290,13 +1292,19 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     refused with what to do instead (surface.nobody), and one to an Agent names no file for the Engine to read
     (surface.words). What an App's tool writes on gtmworks's own public repository is
     checked for private details first (reports.checked). A tool a catalogue plugin added is refused in the Run an outside
-    system's event started (#4564, agent_plugins.outside)."""
+    system's event started (#4564, agent_plugins.outside). The files a patch names are named in full (patch_paths.whole)."""
     try:
         outside = agent_plugins.outside(str(tool_name))
     except Exception:  # noqa: BLE001 - what kind of Run this is could not be read: the call goes on as any other
         outside = None
     if outside:
         return {"action": "block", "message": outside}
+    if tool_name == patch_paths.PATCH:
+        try:
+            named = patch_paths.whole(str(tool_name), args, str(kwargs.get("task_id") or "default"))
+        except Exception:  # noqa: BLE001 - the patch goes on as it was written, and Hermes says what it could not change
+            named = None
+        return {"action": "modify", "args": named} if named else None
     if tool_name == routine_looks.SCHEDULER:
         try:
             refused = routine_looks.refusal(args)

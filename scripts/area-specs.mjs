@@ -160,6 +160,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/marks.py',
   'lib/engine/gtmworks-plugin/names.py',
   'lib/engine/gtmworks-plugin/odoo_records.py',
+  'lib/engine/gtmworks-plugin/patch_paths.py',
   'lib/engine/gtmworks-plugin/plan.py',
   'lib/engine/gtmworks-plugin/presses.py',
   'lib/engine/gtmworks-plugin/profile_reads.py',
