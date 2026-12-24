@@ -145,7 +145,7 @@ The person who runs the install from its server: installs and updates it, makes 
 _Avoid_: admin, super admin, agency, instance admin
 
 **Updater / المحدّث**:
-The small timer the install puts on its server, run as the install owner, that carries out Update now and automatic updates by running `gtmworks update` itself, finishes an update that did not finish (#3411), and has each Company's Agents take the version the pages run once they have finished (#4492). The app only asks it; it chooses the version (ADR 0058).
+The small timer the install puts on its server, run as the install owner, that carries out Update now and automatic updates by running `gtmworks update` itself, finishes an update that did not finish (#3411), has each Company's Agents take the version the pages run once they have finished (#4492), and, where it is turned on, moves the pages while people and Agents work (#4495, ADR 0088). The app only asks it; it chooses the version (ADR 0058).
 _Avoid_: auto-updater service, update daemon
 
 **Invite link / لينك دعوة**:
