@@ -8,7 +8,7 @@
 // empty sub-agent child is added newer than every other, and the plugin's second page is read. The answers are printed
 // without ids or times, so two runs print the same lines.
 import {createHash} from 'node:crypto';
-import {engine,main,must,manage,makeProfile,docker} from '../engine-stack/engine.mjs';
+import {engine,main,must,manage,makeProfile,docker,sleep} from '../engine-stack/engine.mjs';
 
 const PROFILE='chat';
 const answer=(id,label,value)=>console.log(`${id} ${label}: ${value}`);
@@ -200,6 +200,9 @@ db.publish_compression_child(parent_session_id='files-carried', child_session_id
     messages=[{'role': 'user', 'content': '[CONTEXT COMPACTION] the handoff'}] + tail + [{'role': 'user', 'content': 'After it'}, {'role': 'assistant', 'content': 'MEDIA:/work/${PROFILE}/after.pdf'}], require_compression_lease=False)
 print('{}')
 `);
+ // A store that takes seconds holds Node: a moment for it to see the sockets the Engine closed meanwhile, or the next read
+ // goes out on one and fails.
+ await sleep(50);
  const filesOf=async session=>{
   let rows=[]; let answers=0; let most=0;
   for(;;) {
@@ -237,6 +240,7 @@ for each in range(200):
     db.append_messages_batch(f'year-{each}', [{'role': 'user' if n % 2 == 0 else 'assistant', 'content': f'Line {n}. ' * 60 + (f'MEDIA:/work/${PROFILE}/year-{each}.pdf' if each % 50 == 7 and n == 21 else '')} for n in range(40)])
 print('{}')
 `);
+ await sleep(50);
  const withFiles=async sessions=>(await must('which name a file',manage('/api/plugins/gtmworks/sessions-with-files',{method:'POST',body:{profile:PROFILE,sessions}}))).sessions;
  const year=Array.from({length:200},(_,n)=>`year-${n}`);
  answer(`${line+9}`,'of 200 sessions, those that name a file',(await withFiles(year)).join(', '));
