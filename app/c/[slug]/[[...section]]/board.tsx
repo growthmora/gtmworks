@@ -311,7 +311,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
     return <KanbanColumn key={column.key} column={column.key} name={columnName(column.key)} count={cards?list.length:''}
      lead={writer&&list.length>0?<input type="checkbox" className="col__sel" checked={list.every(card=>selected.has(card.id))} aria-label={b('bulkColumnAll',columnName(column.key))} onChange={()=>toggleColumn(column.key)}/>:undefined}
      head={<>
-      {column.key==='done'&&writer&&list.length>0&&<button type="button" className="ib ib--sm col__act" aria-label={t('boardArchiveDone',columnName(column.key))} title={t('boardArchiveAll')} onClick={()=>void archiving.archive(list.map(card=>card.id))}><ShellIcon name="archive"/></button>}
+      {column.key==='done'&&writer&&list.length>0&&<button type="button" className="ib ib--sm col__act" disabled={archiving.busy} aria-busy={archiving.busy||undefined} aria-label={t('boardArchiveDone',columnName(column.key))} title={t('boardArchiveAll')} onClick={()=>void archiving.archive(list.map(card=>card.id))}><ShellIcon name="archive"/></button>}
       {writer&&<button type="button" className="ib ib--sm col__act col__add" aria-haspopup="dialog" aria-label={t('ncNewIn',columnName(column.key))} title={t('ncNewIn',columnName(column.key))}
        disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({column:column.key}); }}><ShellIcon name="plus"/></button>}
      </>}>

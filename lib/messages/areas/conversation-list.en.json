@@ -46,5 +46,6 @@
   "conversationsTokensOne": "One token",
   "conversationsTokensTwo": "Two tokens",
   "conversationsTokensFew": "{0} tokens",
-  "conversationsTokensMany": "{0} tokens"
+  "conversationsTokensMany": "{0} tokens",
+  "conversationsMore": "{0} more"
 }
