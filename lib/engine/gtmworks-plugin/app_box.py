@@ -232,10 +232,11 @@ def _watch(home: Path, session_key: str, call_id: str, names: list[str], placed:
         return
     from tools.connectors.run import respond
     tried: dict[str, tuple] = {}
+    # What a sign-in has written is looked at first: one that begins as the time is cut is then seen to have begun.
+    before = {name: _touched(home, name) for name in names}
     # The Engine's own wait ends the card at this time, and reads it again at each look.
     whole = operation.deadline_at
     operation.deadline_at = min(whole, time.time() + BEGUN_WITHIN)
-    before = {name: _touched(home, name) for name in names}
     while not operation.settled and not over.is_set():
         if operation.deadline_at < whole and any(_touched(home, name) != before[name] for name in names):
             operation.deadline_at = whole
