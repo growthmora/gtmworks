@@ -24,7 +24,7 @@ const said=python(`${head}print(json.dumps({one: surface.text(one, sys.argv[2]) 
 test('the managed configuration replaces the Engine\'s words on a terminal with the plugin\'s own, on every platform a person is read on', () => {
  const {hint}=python(`${head}print(json.dumps({'hint': surface.HINT}))`,plugin);
  const hints=load(readFileSync('scripts/engine-managed.yml','utf8')).platform_hints;
- assert.deepEqual(hints,{tui:{replace:hint},cli:{replace:hint},api_server:{replace:hint}},'a Routine\'s own words (cron) are true and stay');
+ assert.deepEqual(hints,{tui:{replace:hint},cli:{replace:hint},desktop:{replace:hint},api_server:{replace:hint}},'a Routine\'s own words (cron) are true and stay');
  assert.match(hint,/"Where you are"/);
  for(const text of [said.tui,said.cli,said.api_server]) assert.match(text,/^## Where you are\n/,'the section those words send the Agent to');
 });
