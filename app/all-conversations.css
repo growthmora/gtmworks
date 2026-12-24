@@ -29,13 +29,11 @@
 .gw .all-convos .cv-t { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.5; }
 .gw .all-convos .cv-d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw .all-convos .cv-time { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-/* Archiving and restoring (#674; design-reference-card/index.html: .cv-act, .bsel, .sel-box): a row's own button shows
-   when the row is hovered or holds the keyboard, and always on a touch screen; selecting puts a box before each row. */
+/* Archiving and restoring (#674; design-reference-card/index.html: .cv-act, .bsel, .sel-box): each row's own button;
+   selecting puts a box before each row. */
 .gw .all-convos .cv-act { flex: none; color: var(--gw-text-2); }
 .gw .all-convos .cv-act .gw-icon { width: 16px; height: 16px; }
 @media (hover: hover) {
-  .gw .all-convos .cv-act { opacity: 0; }
-  .gw .all-convos .cv-row:hover .cv-act, .gw .all-convos .cv-row:focus-within .cv-act { opacity: 1; }
   .gw .all-convos .cv-act:hover { background: var(--gw-bg-active); color: var(--gw-text-1); }
 }
 /* A row's menu (#1261): Export and Delete, opened from its own button beside the archive one, below it at the row's end; while rows
@@ -43,7 +41,6 @@
 .gw .all-convos .cv-menu { position: relative; flex: none; }
 .gw .all-convos .cv-menu.more-menu--door { display: contents; }
 .gw .all-convos .cv-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; width: max-content; max-width: calc(100vw - 32px); z-index: 2; }
-.gw .all-convos .cv-menu .cv-act[aria-expanded="true"] { opacity: 1; }
 .gw .all-convos .bsel { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; max-width: 880px; margin: 0 var(--s8) var(--s4); padding: var(--s2); padding-inline: var(--s4) var(--s2);
   border-radius: var(--gw-r-full); background: var(--gw-bg-pane); box-shadow: var(--gw-shadow-card); font-size: var(--gw-fs-sm); }
 .gw .all-convos .bsel__n b { font-weight: var(--gw-fw-semibold); }
@@ -166,7 +163,6 @@
 .gw .all-convos .cv-list { padding: 0; border: 0; border-radius: 0; background: none; }
 .gw .all-convos .cv-row + .cv-row { border-top: 0; }
 .gw .all-convos .cv-row { border-bottom: 1px solid var(--gw-line-1); }
-.gw .all-convos .cv-act { opacity: 1; }
 @media (max-width: 767px) {
   .gw .all-convos .board-tools.cv-tools { flex-wrap: wrap; }
   .gw .all-convos .cv-seg button, .gw .all-convos .cv-select { min-height: 44px; }

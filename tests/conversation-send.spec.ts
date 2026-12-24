@@ -225,7 +225,7 @@ test('with the Engine stopped, the text stays in the box and nothing is drawn as
  await stopFake();
  await send(page,'Still there?');
  const line=page.locator('.composer-error');
- await expect(line).toHaveText(/could not be reached\. Your message was not sent/,{timeout:30000});
+ await expect(line).toHaveText(/^Not sent: the agent engine didn’t answer/,{timeout:30000});
  await expect(line.getByRole('button',{name:'Try again'})).toBeVisible();
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('Still there?');
  await expect(person(page)).toHaveCount(1);

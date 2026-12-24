@@ -48,7 +48,6 @@ const chips = (screen: Awaited<ReturnType<typeof chat>>) => [...screen.container
 const box = (button: Element) => button.getBoundingClientRect();
 
 const paragraphs: [EmptyChat, string | null][] = [
- [{ state: 'main', reader: 'alone', owners: [] }, null],
  [{ state: 'main', reader: 'owner', owners: [] }, null],
  [{ state: 'main', reader: 'member', owners: ['Omar'] }, 'Need a new agent? Ask Omar.'],
  [{ state: 'main', reader: 'member', owners: [] }, 'Need a new agent? Ask an Administrator.'],

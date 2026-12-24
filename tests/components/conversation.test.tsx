@@ -210,7 +210,7 @@ const asking = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'P
 // #422: a reply that failed because the Company has no model at all says so instead of offering a retry: the Owner
 // gets the way to Settings, Subscription and models; a Member is told to ask the Owner.
 const words = {
- en: { line: 'This company has no AI subscription or model key connected yet, so its agents can’t reply.', connect: 'Connect one in Providers', ask: 'Ask an Administrator of the company to connect one in Settings.', retry: 'Send the message again to retry.' }
+ en: { line: 'This company has no AI subscription or model key connected yet, so its agents can’t reply.', connect: 'Connect one in Providers', ask: 'Ask an Administrator of the company to connect one in Settings.', retry: 'Send the message again.' }
 } as const;
 for (const owner of [true, false]) test(`a reply that failed for want of a model tells ${owner ? 'the Owner where to connect one' : 'a Member to ask the Owner'}`, async () => {
  const said = words.en;
@@ -230,7 +230,7 @@ for (const owner of [true, false]) test(`a reply that failed for want of a model
 // #457: a model error a retry cannot fix names its cause, with no retry: the Owner gets the way to the Agent's model in
 // Subscription and models, a Member is told to ask the Owner, in English and Arabic.
 const refusedWords = {
- en: { credit: 'Mona could not reply: the company’s model key has no credit left.', key: 'Mona could not reply: the model provider refused the company’s key or sign-in.', model: 'Mona could not reply: its model is not available from the provider.', fix: 'Check the agent’s model in Providers', ask: 'Ask an Administrator of the company to check it in Settings.', retry: 'Send the message again to retry.' }
+ en: { credit: 'Mona could not reply: the company’s model key has no credit left.', key: 'Mona could not reply: the model provider refused the company’s key or sign-in.', model: 'Mona could not reply: its model is not available from the provider.', fix: 'Check the agent’s model in Providers', ask: 'Ask an Administrator of the company to check it in Settings.', retry: 'Send the message again.' }
 } as const;
 const refusedOutcome = { credit: 'no-credit', key: 'key-refused', model: 'model-missing' } as const;
 for (const reason of ['credit', 'key', 'model'] as const) for (const owner of [true, false]) test(`a reply that failed for ${reason === 'credit' ? 'no credit' : reason === 'key' ? 'a refused key' : 'a missing model'} tells ${owner ? 'the Owner where to check it' : 'a Member to ask the Owner'}`, async () => {

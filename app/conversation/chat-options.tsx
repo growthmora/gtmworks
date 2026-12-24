@@ -84,7 +84,7 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
  if(options.model&&!choices.some(row=>keyOf(row.model,row.provider)===current)) choices.push({provider:options.provider??'',providerName:options.provider??'',model:options.model});
  return <div className="chat-options" ref={place}>
   {context&&<div className="chat-gauge" role="group" aria-label={t('chatContextGauge')}>
-   <p className="chat-gauge__t">{t('chatContextPercent',context.percent,compact(context.used),compact(context.max))}</p>
+   <p className="chat-gauge__t">{t('chatContextUsed',context.percent,compact(context.used),compact(context.max))}</p>
    <div className="chat-gauge__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={context.percent} aria-label={t('chatContextGauge')}><span style={{width:`${Math.max(2,context.percent)}%`}}/></div>
    {context.percent>=85&&<p className="chat-gauge__warn">{t('chatContextNearlyFull')}</p>}
   </div>}

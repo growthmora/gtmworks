@@ -91,7 +91,7 @@ test('a usage limit read from the session is drawn under the person\'s message, 
  const kinds = [...document.querySelectorAll('.turns > li')].map(item => item.getAttribute('data-kind') ?? item.getAttribute('data-author'));
  expect(kinds.slice(0, 3)).toEqual(['person', 'limit', 'notice']);
  expect(document.querySelector('.turns > li[data-author="person"]')?.nextElementSibling?.getAttribute('data-kind')).toBe('limit');
- expect(document.body.textContent).not.toContain('Stopped.');
+ expect(document.body.textContent).not.toContain('was stopped');
  expect(note('cut')?.textContent).toContain('was cut off');
 });
 

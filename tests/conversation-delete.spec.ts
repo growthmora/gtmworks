@@ -73,7 +73,7 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
   const deleting=()=>page.getByRole('dialog',{name:'Delete this conversation?'});
   // Cancel deletes nothing.
   await menu('Delete');
-  await expect(deleting()).toContainText(`“${title}” and all its messages will be deleted, the Agent’s copy too. This can’t be undone.`);
+  await expect(deleting()).toContainText(`“${title}” and everything in it will be deleted, the Agent’s copy too. This can’t be undone.`);
   await deleting().getByRole('button',{name:'Cancel'}).click();
   await expect(deleting()).toHaveCount(0);
   const kept=async()=>{

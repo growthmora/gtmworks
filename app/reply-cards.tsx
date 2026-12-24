@@ -97,8 +97,7 @@ function drawDiagram(text:string,dark:boolean):Promise<string> {
 }
 // A Mermaid block drawn as its diagram: the reply's own words, drawn in the page, shown as a picture. One it cannot draw
 // shows its words, with a line that says so.
-// It is drawn when its person asks (design-reference-layout, #3706: "The preview draws when you ask."), as a video or a
-// link loads; Mermaid is a format, not a site, so the line says the preview is drawn, not that something loads.
+// It is drawn when its person asks (design-reference-layout, #3706), as a video or a link loads.
 function DiagramCard({card,writing,c}:{card:Extract<Card,{kind:'diagram'}>,writing:boolean,c:Text}) {
  const ref=useRef<HTMLElement>(null);
  const [svg,setSvg]=useState<{text:string,svg:string|null}|null>(null);

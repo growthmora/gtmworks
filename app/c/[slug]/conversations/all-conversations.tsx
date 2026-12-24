@@ -40,7 +40,8 @@ type Asked={show:ConversationTab,filters:ListFilters,sort:ConversationSort,q:str
 const choicesOf=(asked:Asked)=>({...asked.filters,sort:asked.sort,q:asked.q});
 type People=readonly PersonPhoto[];
 
-// A Conversation of one message is titled by its first words, so its line says the title again, whole or cut short.
+// The line is the first message's opening words (lib/conversation-list.ts), and many titles are too: then it only says
+// the title again, whole or cut short.
 const sameWords=(title:string,line:string)=>title.trim().startsWith(line.trim().replace(/(\.{3}|…)$/,''));
 
 // design-reference-card: renderConvos. The toolbar's Current, Archived and Both lists with their counts, the search behind

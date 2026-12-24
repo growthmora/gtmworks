@@ -413,7 +413,7 @@ test('a refused Regenerate still reads the session once and starts no new genera
  refusing=true;
  let asked=0; page.on('request',request=>{ if(reads(new URL(request.url()))) asked+=1; });
  await replies(page).nth(2).getByRole('button',{name:'Regenerate'}).click();
- await expect(page.locator('.toast')).toContainText('The run again could not be confirmed',{timeout:20000});
+ await expect(page.locator('.toast')).toContainText('this may not have run again',{timeout:20000});
  await expect.poll(()=>failed,{timeout:20000}).toBe(true);
  await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
  expect(asked,'a refused rerun reads the session once').toBe(1);

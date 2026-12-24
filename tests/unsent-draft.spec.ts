@@ -98,7 +98,7 @@ test('a message the Engine took whose answer was lost, sent again from its resto
  await box(page).fill('Draft the Friday post');
  await box(page).press('Enter');
  await expect.poll(()=>first?.run).toBeTruthy();
- await expect(page.getByRole('alert').filter({hasText:'your message may be in the chat already'})).toBeVisible({timeout:20000});
+ await expect(page.getByRole('alert').filter({hasText:'Maybe sent: the answer was lost.'})).toBeVisible({timeout:20000});
  await expect(box(page)).toHaveValue('Draft the Friday post');
  // Back after a reload, the words are the unsent draft; sent again unchanged, they are the same message, and the server
  // answers with the Turn it already started.
@@ -205,7 +205,7 @@ test('a new chat\'s first message whose answer was lost, sent again after a relo
  const starts=fake.settings.chat.prompts.length;
  await box(page).fill('Name the spring campaign'); await box(page).press('Enter');
  await expect.poll(()=>first?.run).toBeTruthy();
- await expect(page.getByRole('alert').filter({hasText:'your message may be in the chat already'})).toBeVisible({timeout:20000});
+ await expect(page.getByRole('alert').filter({hasText:'Maybe sent: the answer was lost.'})).toBeVisible({timeout:20000});
  await expect(box(page)).toHaveValue('Name the spring campaign');
  cut=false;
  await page.reload(); await ready(page);

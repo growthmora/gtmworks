@@ -19,7 +19,7 @@ import type { Made } from '@/lib/agent-made';
 // Owner's name to give, the request goes to "the Owner".
 export type EmptyChat=
  | {state:'fresh'}
- | {state:'main',reader:'alone'|'owner'|'member',owners:string[]}
+ | {state:'main',reader:'owner'|'member',owners:string[]}
  | {state:'new',works:'you'|'part'|'team',line:string|null,handoff:string|null,example:string,made:Made|null}
  | {state:'known',example:string|null};
 

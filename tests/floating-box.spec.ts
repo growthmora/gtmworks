@@ -70,7 +70,7 @@ test('pressed, the box floats over the thread; its grip moves it by hand and by 
  const room=(await page.locator('.chat').boundingBox())!;
  await expect.poll(async()=>(await inChat(page)).x).toBe(Math.round(room.width-480-32));
  await expect(box(page)).toHaveValue('Kept while it floats');
- await expect(page.getByRole('status').filter({hasText:'The box floats over the thread.'})).toBeAttached();
+ await expect(page.getByRole('status').filter({hasText:'The box floats.'})).toBeAttached();
  // Its grip drags it, by 100 to the start and 150 up.
  const from=await inChat(page);
  await dragBy(page,'Move the box',-100,-150);

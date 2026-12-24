@@ -80,7 +80,7 @@ export function BranchConfirm({company,slug,conversation,asked,agent,close}:{com
   onClose={close}>
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="branch-title">{own('conversationBranchAsk')}</h2></div></header>
-   <div className="modal__body" id="branch-body">
+   <div className="modal__body" id="branch-body"><p>{own('conversationBranchBody')}</p>
     <ul className="branch-dlg__list">
      <li><ShellIcon name="chat"/><span>{asked.count===1?own('conversationBranchOneMessage',agent,at):asked.count===null?own('conversationBranchAllMessages',agent,at):own('conversationBranchMessages',asked.count,agent,at)}</span></li>
      {asked.files.map(file=><li key={file}><ShellIcon name="file"/><span>{own('conversationBranchFile',file,agent)}</span></li>)}

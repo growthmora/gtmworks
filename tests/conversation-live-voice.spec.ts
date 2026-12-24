@@ -409,7 +409,7 @@ test('a microphone that goes away ends the conversation with a line that says so
  await openConversation(page);
  await startTalking(page);
  await unplug(page);
- await expect(page.getByText('The microphone went away, so the voice conversation ended.',{exact:false})).toBeVisible();
+ await expect(page.getByText('The microphone went away, so this ended.',{exact:false})).toBeVisible();
  await expect(panel(page)).toHaveCount(0);
  // Mid-sentence: the words heard until then go, their reply is said, and then it ends.
  fake.settings.transcriptionTranscript='Check the stock of brochures';

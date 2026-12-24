@@ -119,7 +119,7 @@ test('a video and a link card ask first; nothing is requested before the person 
  const body = 'Two things to see:\n\nhttps://video.example/taste-test.mp4\n\nhttps://brewtrade.example/rtd-launch-week';
  const screen = await render(transcript(talk([sent, reply(body)])));
  const video = screen.getByRole('region', { name: 'A video from video.example' });
- await expect.poll(() => words(video)).toMatch(/Load video.*Loads from video\.example\./);
+ await expect.poll(() => words(video)).toMatch(/Load video.*Nothing loads from video\.example until you press\./);
  await expect.element(video.getByRole('link', { name: 'Open link' })).toHaveAttribute('href', 'https://video.example/taste-test.mp4');
  const link = screen.getByRole('region', { name: 'brewtrade.example/rtd-launch-week' });
  // A link is one row, with no box and no sentence under it (#4398); what a yes means is the button's own description.

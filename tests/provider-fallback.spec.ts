@@ -183,7 +183,7 @@ test('with None, a request that ran out of every ChatGPT account asks no other k
  await expect(page.locator('.convo-status[role="alert"] time')).toContainText('The usage resets on');
  expect(Math.abs(await resetsAt(page)-Date.now()-121*3600_000)).toBeLessThan(5*60_000);
  await expect(page.locator('.convo-status[role="alert"]')).toContainText('ChatGPT and Omar’s ChatGPT ran out of usage.');
- await expect(page.getByText('Send the message again to retry.')).toHaveCount(0);
+ await expect(page.getByText('Send the message again.')).toHaveCount(0);
  await testInfo.attach('chat-out-of-usage-again',{body:await page.locator('.convo-status[role="alert"]').screenshot(),contentType:'image/png'});
 });
 

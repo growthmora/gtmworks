@@ -60,7 +60,7 @@ test('the Owner sees the notice before writing, and the failed reply links to Su
  const failed=page.locator('[data-outcome=no-model]');
  await expect(failed).toContainText(line);
  await expect(failed.getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
- await expect(page.getByText('Send the message again to retry.')).toHaveCount(0);
+ await expect(page.getByText('Send the message again.')).toHaveCount(0);
 });
 
 test('a Member sees the same notice and line, telling them to ask the Owner, with no link',async({page})=>{
@@ -164,7 +164,7 @@ test('a reply the Engine fails for no credit, a refused key or sign-in, or a mis
   const failed=page.locator(`[data-outcome="${outcome.replace('_','-')}"]`);
   await expect(failed).toContainText(line);
   await expect(failed.getByRole('link',{name:refusedFix})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
-  await expect(page.getByText('Send the message again to retry.')).toHaveCount(0);
+  await expect(page.getByText('Send the message again.')).toHaveCount(0);
  }
 });
 

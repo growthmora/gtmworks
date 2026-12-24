@@ -136,7 +136,7 @@ test('a steer whose answers are lost on the network is given to the Agent once, 
  });
  await box(page).fill('Make it shorter.\nREPLY Shorter copy, as asked.');
  await steerButton(page).click();
- await expect(page.getByText(/^The answer was lost, so the agent may have these words\./)).toBeVisible({timeout:20000});
+ await expect(page.getByText(/^Maybe steered: the answer was lost\./)).toBeVisible({timeout:20000});
  await steerButton(page).click();
  await expect(box(page)).toHaveValue('',{timeout:20000});
  expect(keys.length).toBe(4); expect(new Set(keys).size).toBe(1);

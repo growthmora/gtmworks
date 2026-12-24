@@ -159,7 +159,7 @@ test('a file that is not a session is refused with the reason, and nothing is ma
  await choose(dialog,'codex.jsonl',codexLog);
  await dialog.getByRole('radio',{name:'Claude Code'}).click();
  await dialog.getByRole('button',{name:'Import'}).click();
- await expect(dialog.getByRole('alert')).toContainText('isn’t a Claude Code or Codex session',{timeout:20000});
+ await expect(dialog.getByRole('alert')).toContainText('Nothing was imported: no conversation in this file',{timeout:20000});
  await expect(dialog).toBeVisible();
  expect((await conversationsOf(omar)).length).toBe(before);
  expect(leftOnDisk()).toEqual([]);
