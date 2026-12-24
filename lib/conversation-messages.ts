@@ -23,7 +23,7 @@ import { agentReaction, rowReactions } from './message-reactions.mjs';
 import { linkedChatsOf, linkedSession, linkedTeamChats } from './conversation-links.mjs';
 import { skillInvocationText } from './skill-invocation.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
-import { isKanbanNotice, kanbanNotice } from './kanban-notice.mjs';
+import { isKanbanNotice, kanbanNotices, taskTitle } from './kanban-notice.mjs';
 import { conversationWriters } from './conversation-writers.mjs';
 import { engineNote } from './engine-notes.mjs';
 import { agentRowSummary, carriedId, carriedSummary, liveRows, summaryAlone, summaryIn } from './compaction-carrier.mjs';
@@ -336,8 +336,10 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    // The Engine's Kanban notifier wakes the session a Task was made from with a message of its own (#844, lib/kanban-notice.mjs):
    // never the person's words, it is drawn as the Engine's line naming the Task and what happened to it (#2882), so the
    // Agent's answer under it has its cause on the screen.
-   const notice=kanbanNotice(body);
-   if(notice) { shown.push({id:idOf(message),author:'engine',author_name:'',body:notice.title,created_at:atOf(message),kind:'notice',notice,turn:turnKey(turn)}); continue; }
+   const notices=kanbanNotices(body);
+   notices.forEach((each,at)=>{ const notice=each.title?each:{...each,title:taskTitle(all,each.task,textOf)};
+    shown.push({id:at?carriedId(idOf(message)+at/64):idOf(message),author:'engine',author_name:'',body:notice.title,created_at:atOf(message),kind:'notice',notice,turn:turnKey(turn)}); });
+   if(notices.length) continue;
    if(compactedMessage(message)) { compacted(message,turn); continue; }
    const {files,via,pressed}=namedFiles(message,idOf(message),reader);
    // A Skill run from "/" is drawn as the invocation the person typed, never the Skill's whole message (#1490).

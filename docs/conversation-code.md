@@ -74,7 +74,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A reply read aloud | `lib/conversation-messages/speak.ts` |
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
 | A Conversation a message links, checked as the sender's own and written as Hermes Desktop's `@session:` line; read back as the reader's own (#1505) | `lib/conversation-links.mjs` |
-| The Engine's Kanban wake (`[kanban] Task …`) read as its Task, title and state, drawn as an Engine line over the Agent's answer, never as the person's message (#2882) | `lib/kanban-notice.mjs` |
+| The Engine's Kanban wake (`[kanban] Task …`, and the chat socket's `✔ … Kanban t_… done`, #4787) read as its Task, title and state, drawn as an Engine line over the Agent's answer, never as the person's message (#2882) | `lib/kanban-notice.mjs` |
 | Who wrote each person's message (#3903): conversation_writers joined by the send key, then by the message's own uid, or the Engine's row where either side knows none (#4482), never its words, read for the messages a page draws alone (#4542); an old or unmapped message is the owner's | `lib/conversation-writers.mjs` |
 | The one server gate on reading a Conversation: its owner or an Administrator of its Company, the same clause as the database's read policies (#3902) | `lib/conversation-access.ts` |
 

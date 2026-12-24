@@ -58,7 +58,7 @@ Technical calls of the grill, told to Omar:
 
 - What a Member writes in a team chat is read by every Member who may talk to that Agent, and cannot be made private afterwards.
 - gtmworks stores two facts about people for it and nothing about the chat itself.
-- An Agent can ask another Agent directly only from a team chat turn: a Routine's result, another Agent's message, or a person writing there. In a private Conversation it makes a Card.
+- An Agent can ask another Agent directly only from a team chat turn: a Routine's result, another Agent's message, or a person writing there. In a private Conversation it makes a Card, for the Agent by the name people call it, and the result comes back there (#4787, `docs/engine-probes/ask-a-colleague.md`).
 - A Routine sent to the chat costs one more model reply for each run.
 - A turn in the team chat cannot be stopped and shows nothing until it ends.
 - Each bump of the Engine pin runs the Bot Mode probe again; an Engine that wakes the asking Agent by itself, or sends live events, removes the matching part here.

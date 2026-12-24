@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isKanbanNotice, kanbanNotice } from '../lib/kanban-notice.mjs';
+import { isKanbanNotice, kanbanNotices } from '../lib/kanban-notice.mjs';
+
+const kanbanNotice=text=>kanbanNotices(text)[0]??null;
 
 // The pinned Engine's wake text (locales/en.yaml gateway.kanban.wake.message, with its guidance after it).
 const wake=(status,title='بوست فيسبوك: شهادة كورس Excel',extra='')=>`[kanban] Task t_45be8db8 ${status}.\nTitle: ${title}\nAssignee: @ads\nBoard: default\n\nCheck the result or decide the next step.${extra}\n\nThis is an automatic task-status notification, not a request to decompose the task again.`;
@@ -22,4 +24,13 @@ test('any other words are no notice', () => {
  assert.equal(kanbanNotice('Write the plan'),null);
  assert.equal(isKanbanNotice('Tell me about [kanban] Task t_1 completed.'),false);
  assert.equal(isKanbanNotice(wake('completed')),true);
+});
+
+test('the same news in the words a private Conversation gets it in, one line for each Task (#4787, docs/engine-probes/ask-a-colleague.md)', () => {
+ const who='✔ [default] @ag-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb Kanban t_199ac3a9';
+ assert.deepEqual(kanbanNotices(`${who} done — لوجو الكورس\nThe logo is blue`),[{task:'t_199ac3a9',title:'لوجو الكورس',state:'completed'}]);
+ assert.deepEqual(kanbanNotices('⏸ [default] @ag-1 Kanban t_1 blocked: which blue?\n✔ Kanban t_2 done — Post\n✖ @ag-2 Kanban t_3 gave up after repeated spawn failures\nno key\n✖ Kanban t_4 worker crashed (pid gone); dispatcher will retry\n⏱ Kanban t_5 timed out (max_runtime=60s); will retry\n🔄 Kanban t_6 → review\n🔄 Kanban t_7 → ready')
+  .map(each=>[each.task,each.title,each.state]),[['t_1','','blocked'],['t_2','Post','completed'],['t_3','','gaveUp'],['t_4','','crashed'],['t_5','','timedOut'],['t_6','','review'],['t_7','','changed']]);
+ assert.ok(isKanbanNotice(who+' done — x'));
+ for(const own of ['✔ done','Kanban t_1 done — x','I saw this: ✔ Kanban t_1 done — x','✔ Kanban board looks good']) { assert.equal(isKanbanNotice(own),false,own); assert.deepEqual(kanbanNotices(own),[]); }
 });

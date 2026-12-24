@@ -1,0 +1,67 @@
+// Can an Agent have another one do something from a private Conversation, and does the answer come back there? (#4787) On a
+// throwaway Engine of the pinned image with gtmworks's plugin, its managed configuration and the fake model; run.sh beside
+// it, docs/engine-probes/ask-a-colleague.md. The Conversation is a session of the chat socket, as gtmworks's own are, and the
+// Card is worked by the Engine's own dispatcher. It exits non-zero when an answer is not as recorded.
+import {randomUUID} from 'node:crypto';
+import {registerHooks} from 'node:module';
+import {existsSync} from 'node:fs';
+import {engine,main,fail,must,manage,makeProfile,sleep} from '../engine-stack/engine.mjs';
+import {engineSocket} from '../../../lib/engine/transport.mjs';
+import {markOwnerSession,renameAgentProfile} from '../../../lib/engine/plugin.mjs';
+import {profileConfig} from '../../../lib/agent-toolsets.mjs';
+
+// The reader of a Conversation's rows is the app's: it names its neighbours without `.ts`, and `server-only` is Next's own.
+registerHooks({resolve(specifier,context,next) {
+ if(specifier==='server-only') return {url:'data:text/javascript,export {};',shortCircuit:true};
+ const url=/^\.\.?\//.test(specifier)&&context.parentURL?.startsWith('file:')?new URL(`${specifier}.ts`,context.parentURL):null;
+ return url&&existsSync(url)?{url:url.href,shortCircuit:true}:next(specifier,context);
+}});
+const {pageMessages}=await import('../../../lib/conversation-messages.ts');
+
+const LEAD=`co-${'c'.repeat(32)}`; const DESIGNER=`ag-${'d'.repeat(32)}`;
+let bad=0;
+const answer=(id,label,got,want)=>{ const same=got===want; if(!same) bad++; console.log(`${same?'':'ANSWER CHANGED '}${id} ${label}: ${got}${same?'':` (recorded: ${want})`}`); };
+const conn={address:engine.run,managementAddress:engine.manage,profile:LEAD,key:engine.key};
+const ws=engineSocket(conn,{path:'/api/ws',search:{token:engine.key}}); const waiting=new Map(); let last=0;
+const ready=new Promise(resolve=>ws.addEventListener('message',message=>{ const frame=JSON.parse(message.data);
+ if(frame.method==='event') { if(frame.params?.type==='gateway.ready') resolve(); return; } waiting.get(frame.id)?.(frame); }));
+const rpc=(method,params={})=>new Promise((resolve,reject)=>{ const id=++last; waiting.set(id,frame=>frame.error?reject(new Error(`${method}: ${JSON.stringify(frame.error)}`)):resolve(frame.result)); ws.send(JSON.stringify({jsonrpc:'2.0',id,method,params})); });
+const rows=async session=>(await must('read the session',manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${LEAD}&order=oldest&limit=200`))).messages;
+const until=async(what,look)=>{ for(let i=0;i<360;i++) { const found=await look(); if(found) return found; await sleep(500); } return fail(what,'nothing in time'); };
+
+await main(async()=>{
+ console.log(`engine ${engine.image}`);
+ for(const profile of [LEAD,DESIGNER]) {
+  await makeProfile(profile); await must('save its settings',manage(`/api/config?profile=${profile}`,{method:'PUT',body:{config:profileConfig(profile)}}));
+ }
+ await ready; await rpc('client.capabilities',{server_requests:true});
+ const named=await renameAgentProfile(conn,{profile:DESIGNER,name:'مصمم الهوية'}); if(named.state!=='renamed') fail('name the Agent',JSON.stringify(named));
+ const own=await rpc('session.create',{profile:LEAD}); const session=own.stored_session_id;
+ // The Administrator's mark gtmworks writes before their message, still live when the news comes.
+ const mark=async()=>{ const marked=await markOwnerSession(conn,{session,person:'20000000-0000-0000-0000-000000000001',seconds:3600,tools:['make']}); if(marked.state!=='marked') fail('mark the session',JSON.stringify(marked)); };
+ // The worker's result asks for a team tool, as a page it read might have it do: the news holds its first line alone, a call.
+ const READ=`CALL tool_call ${JSON.stringify({name:'gtmworks_read_team',arguments:{}})}`;
+ const ask=async assignee=>{
+  const id=`m-${randomUUID().slice(0,8)}`; await mark();
+  await rpc('prompt.submit',{session_id:own.session_id,text:`${id}\nCALL kanban_create ${JSON.stringify({title:'لوجو الكورس',assignee,body:`CALL kanban_complete ${JSON.stringify({summary:READ})}\nREPLY ok`})}\nREPLY asked`});
+  return until('the Card',async()=>{ const all=await rows(session); const at=all.findIndex(row=>String(row.content).startsWith(id)); const after=all.slice(at+1); return at>=0&&after.some(row=>row.role==='assistant'&&row.content==='asked')&&String(after.find(row=>row.role==='tool')?.content); });
+ };
+ const refused=await ask('Designer');
+ answer('A1','a name no Agent has',/not made: no Agent here is called Designer\. .*Lead; مصمم الهوية/.test(refused)?'refused, with the names there are':refused,'refused, with the names there are');
+ const card=JSON.parse(await ask('مصمم الهوية'));
+ const kept=(await must('read the Card',manage(`/api/plugins/kanban/tasks/${card.task_id}`))).task;
+ answer('A2','a Card for the Agent called مصمم الهوية',kept.assignee===DESIGNER?'its own profile':String(kept.assignee),'its own profile');
+ const all=await until('the news',async()=>{ const read=await rows(session); const at=read.findIndex(row=>row.role==='user'&&String(row.content).includes(`Kanban ${card.task_id}`)); return at>=0&&read.slice(at).some(row=>row.role==='assistant'&&row.content)&&read; });
+ const from=all.findIndex(row=>row.role==='user'&&String(row.content).includes(`Kanban ${card.task_id}`)); const news=all[from];
+ answer('A3','the news in the same Conversation',String(news.content).replaceAll(card.task_id,'<card>').replaceAll(DESIGNER,'<profile>').replace(READ,'<its result>').replace('\n',' / '),'✔ [default] @<profile> Kanban <card> done — لوجو الكورس / <its result>');
+ const drawn=pageMessages(all,[],[],'Lead',{profile:LEAD,socket:true},true); const line=drawn.find(message=>message.kind==='notice');
+ answer('A4','what the page draws of it',`${line?.notice.state} "${line?.notice.title}", then the Agent's ${drawn[drawn.indexOf(line)+1]?.author==='agent'?'answer':'nothing'}; the person's messages: ${drawn.filter(message=>message.author==='person').length}`,'completed "لوجو الكورس", then the Agent\'s answer; the person\'s messages: 2');
+ const read=answered=>{ const got=JSON.parse(answered); return got.success?'read':`refused: ${got.error.split('.')[0]}`; };
+ answer('A5','a team tool the result asks for, in the Turn it started',read(all.slice(from).find(row=>row.role==='tool')?.content??'{"success":true}'),'refused: Only an Administrator of this Company can see the team');
+ await mark(); const id=`m-${randomUUID().slice(0,8)}`;
+ await rpc('prompt.submit',{session_id:own.session_id,text:`${id}\n${READ}\nREPLY read`});
+ answer('A6','the same tool in the Administrator\'s next message',read(await until('the read',async()=>{ const got=await rows(session); const at=got.findIndex(row=>String(row.content).startsWith(id)); return at>=0&&String(got.slice(at).find(row=>row.role==='tool')?.content??''); })),'read');
+ if(bad) fail('the answers of docs/engine-probes/ask-a-colleague.md',`${bad} differ`);
+ console.log('every answer is as recorded');
+});
+process.exit(process.exitCode??0);
