@@ -363,6 +363,10 @@ test('each person\'s due notifications are one email in English, grouped by boar
  assert.equal(many.text,'Board: Content plan\n- Sara commented on Brief\n\nBoard: Ads\n- Sara mentioned you on Brief\n\nChange how often you get these emails in Settings › Your account.');
  // An Agent's comment is emailed under the Agent's name, for the Member it acted for; the Member it answered is told it did (#1846).
  const nour={id:'a1384000-0000-4000-8000-000000000001',agent:true,name:'Nour',colour:'slate',for:'Sara'};
+ // A Guest has no Settings (#1371): theirs are in the bell over their board, so the email leads there (#4151).
+ const guests=notesMail({slug:'rs-learning',guest:true,notes:[note(1,'commented')]},'https://gtm.example.com').text;
+ assert.match(guests,/in Preferences, in the Plan board’s notifications\.\nhttps:\/\/gtm\.example\.com\/c\/rs-learning\/plan\/$/);
+ assert.doesNotMatch(guests,/ettings/);
  assert.equal(notesMail({slug:'rs-learning',notes:[{...note(1,'commented'),actor:nour}]},'').subject,'Nour (for Sara) commented on Brief');
  assert.equal(notesMail({slug:'rs-learning',notes:[{...note(1,'agentAnswered'),actor:nour}]},'').subject,'Nour answered you on Brief');
  const catcher=await smtpCatcher();

@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -13,7 +13,8 @@ import { addon, noteFace, noteHref, noteWords, noteWhen as when, notesRead, onNo
 // behind this Company's gate (addons/plan-board/routes/notifications.mjs), which answer only the signed-in person's: so the
 // bell counts, shows and clears nobody else's. It opens a panel of them grouped by Plan card (a board's own in the board's
 // group), newest first, with Only unread, a filter by kind, Mark read or unread on each, "Mark card read" on a card's group,
-// Mark all as read, Show more, and Preferences (Settings › Your account, at the notification choices).
+// Mark all as read, Show more, and Preferences: Settings › Your account, at the notification choices, or, over a Guest's
+// board, whose reader has no Settings (`preferences` is 'here'), the choices themselves in the panel.
 // `plan` is the Company's Plan board path while it has the Plan board on, `alertsOf` the Company whose alerts the reader is
 // told of, an Administrator's only (#4438, app/shell-alerts.tsx): they stand above the notifications whatever the filter, and
 // are the whole panel in a Company without the Plan board. With neither there is no bell. A notification made while a Plan board page is open reaches it at
@@ -39,12 +40,13 @@ function groupsOf(notes:Note[]):Group[] {
 }
 
 const firstCountAfter=1500;
+const NoteChoices=lazy(()=>import('./plan-note-choices').then(module=>({default:module.NoteChoices})));
 
-export function ShellBell({slug,plan,alertsOf,preferences=true}:{slug:string,plan?:string,alertsOf?:string,preferences?:boolean}) {
+export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:string,plan?:string,alertsOf?:string,preferences?:'settings'|'here'}) {
  const {t,locale}=useI18n(); const id=useId();
  const {alerts,device,read:readAlerts,mark:markAlerts,handle:handleAlert}=useCompanyAlerts(slug,alertsOf);
  const [unread,setUnread]=useState<number|null>(null);
- const [open,setOpen]=useState(false);
+ const [open,setOpen]=useState(false); const [choosing,setChoosing]=useState(false);
  const [onlyUnread,setOnlyUnread]=useState(false);
  const [filter,setFilter]=useState('');
  const [notes,setNotes]=useState<Note[]|null>(null);
@@ -157,21 +159,22 @@ export function ShellBell({slug,plan,alertsOf,preferences=true}:{slug:string,pla
  const opens=(note:Note)=>noteHref(slug,plan!,note);
  return <div className="bell-place">
   <button ref={button} type="button" className="top-btn bell-btn" aria-haspopup="dialog" aria-expanded={open} aria-controls={open?id:undefined}
-   aria-label={waiting?t('bellUnread',String(waiting)):t('bellLabel')} title={t('bellLabel')} onClick={()=>setOpen(!open)}>
+   aria-label={waiting?t('bellUnread',String(waiting)):t('bellLabel')} title={t('bellLabel')} onClick={()=>{ setChoosing(false); setOpen(!open); }}>
    <ShellIcon name="bell"/>{waiting>0&&<span className="bell-count num" aria-hidden="true">{waiting>99?t('bellMany'):waiting}</span>}
   </button>
   {open&&<div ref={box} className="bell-pop" id={id} role="dialog" aria-label={t('bellLabel')} aria-busy={board&&!groups&&!failed} onKeyDown={keys}>
    <div className="bell-pop__head">
     <h2 className="bell-pop__t">{t('bellLabel')}</h2>
-    {board&&<span className="bell-pop__only"><span id={`${id}-only`}>{t('bellOnlyUnread')}</span><button type="button" role="switch" className="switch" aria-checked={onlyUnread} aria-labelledby={`${id}-only`} onClick={()=>setOnlyUnread(!onlyUnread)}/></span>}
+    {board&&!choosing&&<span className="bell-pop__only"><span id={`${id}-only`}>{t('bellOnlyUnread')}</span><button type="button" role="switch" className="switch" aria-checked={onlyUnread} aria-labelledby={`${id}-only`} onClick={()=>setOnlyUnread(!onlyUnread)}/></span>}
     <button type="button" className="bell-icon-btn bell-pop__close" aria-label={t('close')} title={t('close')} onClick={close}><ShellIcon name="x"/></button>
    </div>
-   {board&&<div className="bell-pop__kinds" role="group" aria-label={t('bellShow')}>
+   {board&&!choosing&&<div className="bell-pop__kinds" role="group" aria-label={t('bellShow')}>
     {filters.map(([value,word])=><button key={value||'all'} type="button" className="bell-kind" aria-pressed={filter===value} onClick={()=>setFilter(value)}>{t(word)}</button>)}
    </div>}
    <div className="bell-pop__body">
+    {choosing?<Suspense fallback={<p className="bell-pop__empty">{t('accountPlanBoardReading')}</p>}><NoteChoices slug={slug}/></Suspense>:<>
     {!!alerts?.length&&<BellAlerts slug={slug} alerts={alerts} onMark={(alert,to)=>void markAlert(alert,to)} onHandle={alert=>void endAlert(alert)} onOpen={()=>setOpen(false)}/>}
-    {preferences&&device===false&&<BellNoDevice slug={slug} onOpen={()=>setOpen(false)}/>}
+    {preferences==='settings'&&device===false&&<BellNoDevice slug={slug} onOpen={()=>setOpen(false)}/>}
     {!board?!alerts?.length&&<p className="bell-pop__empty">{t('bellNone')}</p>
      :failed?<p className="bell-pop__empty" role="alert">{t('bellFailed')}</p>
      :!groups?<p className="bell-pop__empty">{t('bellReading')}</p>
@@ -205,12 +208,13 @@ export function ShellBell({slug,plan,alertsOf,preferences=true}:{slug:string,pla
         </li>;
        })}</ul>
       </li>;
-     })}</ul>}
+     })}</ul>}</>}
    </div>
    <div className="bell-pop__foot">
     <button type="button" className="btn btn--primary btn--sm" disabled={!waiting} onClick={markEverything}>{t('bellMarkAll')}</button>
-    {board&&more&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>void read(true,notes??[])}>{t('bellMore')}</button>}
-    {board&&preferences&&<Link className="btn btn--secondary btn--sm bell-pop__prefs" href={`${settingsHref(slug,'account')}#account-notifications`} onClick={()=>setOpen(false)}>{t('bellPreferences')}</Link>}
+    {board&&more&&!choosing&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>void read(true,notes??[])}>{t('bellMore')}</button>}
+    {board&&preferences==='here'&&<button type="button" className="btn btn--secondary btn--sm bell-pop__prefs" aria-pressed={choosing} onClick={()=>setChoosing(!choosing)}>{t('bellPreferences')}</button>}
+    {board&&preferences==='settings'&&<Link className="btn btn--secondary btn--sm bell-pop__prefs" href={`${settingsHref(slug,'account')}#account-notifications`} onClick={()=>setOpen(false)}>{t('bellPreferences')}</Link>}
    </div>
   </div>}
  </div>;
