@@ -176,3 +176,43 @@ test('a copied table cell a spreadsheet would read as a formula starts with an a
  // The table drawn on the page keeps its words as written.
  assert.deepEqual(part.rows[1][0], [text('+cmd')]);
 });
+
+// #4758: a quote, a checklist and struck-out words are read as their parts, never shown as the marks they are typed with.
+const paragraph = (...inline) => ({ kind: 'paragraph', inline });
+
+test('lines that start with > are one quote that holds blocks of its own, a quote inside it included', () => {
+ assert.deepEqual(parseReply('Send this:\n> Welcome to **the course**\n> See you on Sunday\n\nDone.'), [
+  paragraph(text('Send this:')),
+  { kind: 'quote', blocks: [paragraph(text('Welcome to '), { kind: 'strong', children: [text('the course')] }, { kind: 'break' }, text('See you on Sunday'))] },
+  paragraph(text('Done.')),
+ ]);
+ assert.deepEqual(parseReply('> - one\n> - two\n>\n> > inner\n> ```\n> a > b\n> ```')[0].blocks.map(part => part.kind), ['list', 'quote', 'code']);
+ // Its headings are sized by the reply's largest, as every other's; a # in its code is no heading.
+ assert.deepEqual(parseReply('# Plan\n> ## Part\n> ```\n> # note\n> ```')[1].blocks[0].level, 3);
+ // A > inside a line is a word, and a quote whose words have not come yet draws nothing.
+ assert.deepEqual(parseReply('a > b'), [paragraph(text('a > b'))]);
+ assert.deepEqual(parseReply('>'), []);
+});
+
+test('a list item that starts with [x] or [ ] is done or not, and keeps its words alone', () => {
+ const [list] = parseReply('- [x] done\n- [ ] **not** yet\n- plain\n- [x](https://example.com)');
+ assert.deepEqual(list.items.map(item => [item.done, plainOf(item.inline)]), [[true, 'done'], [false, 'not yet'], [undefined, 'plain'], [undefined, 'x']]);
+ assert.deepEqual(parseReply('1. [X] first')[0].items[0], { done: true, inline: [text('first')], blocks: [] });
+});
+
+test('words between two ~~ are struck out, and a ~~ that never closes stays words', () => {
+ const words = reply => parseReply(reply)[0].inline;
+ const del = (...children) => ({ kind: 'del', children });
+ assert.deepEqual(words('~~old~~ new'), [del(text('old')), text(' new')]);
+ assert.deepEqual(words('**~~a~~ b** ~~*c* d~~'), [{ kind: 'strong', children: [del(text('a')), text(' b')] }, text(' '), del({ kind: 'em', children: [text('c')] }, text(' d'))]);
+ assert.deepEqual(words('~~use `~~` here~~'), [del(text('use '), { kind: 'code', text: '~~' }, text(' here'))]);
+ for (const open of ['~~old so far', 'about ~5 or ~~ 6', 'a~~~b~~~c']) assert.deepEqual(words(open), [text(open)]);
+});
+
+test('a reply of many quote marks or open ~~ is read in time', () => {
+ const started = performance.now();
+ assert.equal(parseReply('>'.repeat(20000) + ' deep')[0].kind, 'quote');
+ const long = '~~a '.repeat(20000).trimEnd();
+ assert.equal(plainOf(parseReply(long)[0].inline), long);
+ assert.ok(performance.now() - started < 5000);
+});

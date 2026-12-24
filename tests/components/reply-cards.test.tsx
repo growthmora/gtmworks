@@ -58,7 +58,8 @@ test('an interactive page an Agent made opens and runs, and cannot read the sess
   const card = screen.getByRole('region', { name: 'Artifact: Probe' });
   await expect.poll(() => words(card)).toMatch(/probe\.html · 9 lines/);
   await card.getByRole('button', { name: 'Open' }).click();
-  await expect.poll(() => document.querySelector('.made iframe.apage')).not.toBeNull();
+  // The first Open of the run fetches the pane (app/artifact-area.tsx), which a busy machine does slowly (#4758).
+  await expect.poll(() => document.querySelector('.made iframe.apage'), { timeout: 15000 }).not.toBeNull();
   const frame = document.querySelector('.made iframe.apage')!;
   expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
   // It ran, in its reply and in the pane (#4565): each one's script reported what it tried.

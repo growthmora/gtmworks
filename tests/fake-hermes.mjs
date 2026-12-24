@@ -11,6 +11,7 @@ import { archiveRoot, buildTarGz, parseTarGz } from '../lib/tar-gz.mjs';
 import { noteRoute } from './engine-routes.mjs';
 import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
+import { agentVoice } from '../lib/engine/speech.mjs';
 import { ownProfile } from '../lib/engine/skills.mjs';
 import { everyAgentTools, mainAgentTools } from '../lib/engine/plan-board-tools.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
@@ -1495,7 +1496,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const mainAgent=main.config?.agent&&typeof main.config.agent==='object'?{...main.config.agent}:{};
    delete mainAgent.reasoning_effort;
    const agent={...mainAgent,...(typeof mark.effort==='string'&&['low','medium','high'].includes(mark.effort)?{reasoning_effort:mark.effort}:{})};
-   const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(Object.keys(agent).length?{agent}:{}),terminal:{cwd:`/work/${profile}`},
+   const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(Object.keys(agent).length?{agent}:{}),terminal:{cwd:`/work/${profile}`},tts:{edge:{voice:agentVoice}},
     ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
     // Each side job's provider and model (#1262), never its address or key.
     ...(main.config?.auxiliary&&typeof main.config.auxiliary==='object'?{auxiliary:Object.fromEntries(Object.entries(main.config.auxiliary)
@@ -3722,6 +3723,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
     if(typeof body?.text!=='string'||!body.text.trim()) return send(response,400,{detail:'Text is required'});
     if(settings.speakRefusal) return send(response,400,{detail:settings.speakRefusal});
+    // The free Microsoft voices (#4758): an English-only one gives no sound at all for words with no Latin letter.
+    const tts=effectiveConfig(home.config)?.tts, voice=tts?.edge?.voice??'en-US-AriaNeural';
+    if((tts?.provider??'edge').toLowerCase()==='edge'&&/^en-(?!.*Multilingual)/.test(voice)&&!/\p{Script=Latin}/u.test(body.text)) return send(response,400,{detail:'TTS generation failed (edge): No audio was received. Please verify that your parameters are correct.'});
     if(settings.speakLarge) return send(response,200,{ok:true,data_url:`data:audio/mpeg;base64,${'A'.repeat(4*1024*1024+16)}`,mime_type:'audio/mpeg',provider:'edge'});
     return send(response,200,{ok:true,data_url:settings.speakDataUrl,mime_type:'audio/mpeg',provider:(home.config?.tts?.provider)||'edge'});
    }

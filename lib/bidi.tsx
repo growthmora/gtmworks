@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from 'react';
 import { lineDirection } from '@/lib/card-description.mjs';
 
 // A line keeps the interface's direction and isolates the runs of the other script it quotes (design-reference: bx,
@@ -8,16 +9,61 @@ import { lineDirection } from '@/lib/card-description.mjs';
 // marks, which Unicode counts as Inherited, not Arabic, and crosses anything but a Latin letter, a line break and "“”.
 const latinRun=/([0-9]*\p{Script=Latin}(?:[^\p{Script_Extensions=Arabic}\n«»]*[\p{Script=Latin}0-9\p{M}/])?)/u;
 const arabicRun=/(\p{Script_Extensions=Arabic}(?:[^\p{Script=Latin}“”"\n]*[\p{Script_Extensions=Arabic}\p{M}])?)/u;
+// A run that opened a bracket inside itself keeps the closing one that follows it at once (#4758): «Hermes (test)» is one
+// name, and the bracket left to the line would be drawn on its far side, turned round. One opened before the run is the
+// line's own. Says how many of `next`'s first characters are the run's.
+const opener:Record<string,string>={')':'(',']':'[','}':'{'};
+function closing(run:string,next:string) {
+ const open:string[]=[];
+ const shuts=(char:string)=>{ const at=open.lastIndexOf(opener[char]); if(at>=0) open.length=at; return at>=0; };
+ for(const char of run) if('([{'.includes(char)) open.push(char); else if(opener[char]) shuts(char);
+ let taken=0;
+ while(taken<next.length&&opener[next[taken]]&&shuts(next[taken])) taken++;
+ return taken;
+}
 /** The text cut into what keeps the line's direction (even places) and the other script's runs (odd places). */
-export const otherRuns=(text:string,rtl:boolean)=>text.split(rtl?latinRun:arabicRun);
+function otherRuns(text:string,rtl:boolean) {
+ const parts=text.split(rtl?latinRun:arabicRun);
+ for(let at=1;at<parts.length;at+=2) {
+  const taken=closing(parts[at],parts[at+1]);
+  parts[at]+=parts[at+1].slice(0,taken); parts[at+1]=parts[at+1].slice(taken);
+ }
+ return parts;
+}
 /** Whether `text` may sit inside one run of the other script, so the runs on either side of it read as one. */
-export const joinsRuns=(text:string,rtl:boolean)=>rtl?/^[^\p{Script_Extensions=Arabic}\n«»]+$/u.test(text):/^[^\p{Script=Latin}“”"\n]+$/u.test(text);
+const joinsRuns=(text:string,rtl:boolean)=>rtl?/^[^\p{Script_Extensions=Arabic}\n«»]+$/u.test(text):/^[^\p{Script=Latin}“”"\n]+$/u.test(text);
 /** Whether `text` holds a letter of the line's own script, only the other script's, or no letter of either. */
-export const scriptIn=(text:string,rtl:boolean):'own'|'other'|'none'=>{
+const scriptIn=(text:string,rtl:boolean):'own'|'other'|'none'=>{
  const arabic=/\p{Script_Extensions=Arabic}/u.test(text), latin=/\p{Script=Latin}/u.test(text);
  return (rtl?arabic:latin)?'own':(rtl?latin:arabic)?'other':'none';
 };
 export const isolate=(text:string,rtl:boolean)=>otherRuns(text,rtl).map((part,index)=>index%2?<bdi key={index} dir={rtl?'ltr':'rtl'}>{part}</bdi>:part);
+// A line of drawn parts (an Agent's reply, a Card's description), cut into pieces: a run of the other script, a piece that
+// may join two runs, or one that keeps the line's own direction. A run is found across bold, struck, italic and links, so
+// «راجع **Google** Ads» isolates "Google Ads" as one run and never reads it reversed. A piece with no `node` is its text.
+export type Piece={kind:'run'|'join'|'own',text:string,node?:ReactNode};
+export const textPieces=(text:string,rtl:boolean):Piece[]=>otherRuns(text,rtl).flatMap((bit,at)=>bit?[{kind:at%2?'run':joinsRuns(bit,rtl)?'join':'own',text:bit}]:[]);
+/** A part that holds words of its own (bold, a link): `draw` is given the line's direction when its runs are its own to isolate. */
+export function partPiece(text:string,rtl:boolean,draw:(rtl?:boolean)=>ReactNode):Piece {
+ const script=scriptIn(text,rtl);
+ const kind=script==='other'?'run':script==='none'&&joinsRuns(text,rtl)?'join':'own';
+ return {kind,text,node:draw(kind==='own'?rtl:undefined)};
+}
+export function isolatedRuns(pieces:Piece[],rtl:boolean):ReactNode[] {
+ const node=(piece:Piece,key:number)=><Fragment key={key}>{piece.node??piece.text}</Fragment>;
+ const out:ReactNode[]=[];
+ for(let at=0;at<pieces.length;at+=1) {
+  if(pieces[at].kind!=='run') { out.push(node(pieces[at],at)); continue; }
+  let last=at;
+  for(let next=at+1;next<pieces.length&&pieces[next].kind!=='own';next+=1) if(pieces[next].kind==='run') last=next;
+  const run=pieces.slice(at,last+1), after=pieces[last+1];
+  const taken=after&&after.node===undefined?closing(run.map(piece=>piece.text).join(''),after.text):0;
+  out.push(<bdi key={`run${at}`} dir={rtl?'ltr':'rtl'}>{run.map(node)}{taken>0&&after.text.slice(0,taken)}</bdi>);
+  if(taken) out.push(after.text.slice(taken));
+  at=taken?last+1:last;
+ }
+ return out;
+}
 // An Agent's or a person's own words on a Card and on its question card (#1042): each line laid out in its main
 // language by word count (lineDirection), never by its first letter, so one English word at the start of an Arabic line
 // does not turn it round, and the other script's runs inside it are isolated so each reads in place. The whole text
