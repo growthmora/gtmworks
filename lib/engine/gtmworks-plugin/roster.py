@@ -9,6 +9,9 @@ file changes), ``get_profile_dir`` and ``profile_exists``, and on ``hermes_cli.p
 ``list_projects`` and ``get_active_id``, the three ``projects.list`` is made of (tui_gateway/methods_projects.py
 ``_projects_payload``). A profile the Engine does not have is left out, and so is one whose projects cannot be read:
 gtmworks asks for that one as before.
+
+A profile's projects are kept while its store's file, and its write-ahead log's, are the ones they were read from: every
+read looks at both, so a project made, renamed or deleted a moment ago is read, by whichever process wrote it.
 """
 from __future__ import annotations
 
@@ -16,6 +19,8 @@ import sqlite3
 
 # The most profiles one read names; gtmworks asks for more in several.
 MOST = 100
+# What each profile's store told last, with what its files were just before that read.
+_KEPT: dict[str, tuple[tuple, dict]] = {}
 
 
 def _homes(profiles):
@@ -28,14 +33,30 @@ def abouts(profiles) -> dict:
     return {name: read_profile_meta(home)["description"] for name, home in _homes(profiles).items()}
 
 
+def _files(store) -> tuple:
+    marks = []
+    for file in (store, store.with_name(store.name + "-wal")):
+        try:
+            at = file.stat()
+            marks.append((at.st_ino, at.st_mtime_ns, at.st_size))
+        except FileNotFoundError:
+            marks.append(None)
+    return tuple(marks)
+
+
 def projects(profiles) -> dict:
     from hermes_cli import projects_db
     told = {}
     for name, home in _homes(profiles).items():
         store = home / "projects.db"
         # A profile that never had a project has no store, and a read makes none.
-        if not store.exists():
+        files = _files(store)
+        if files[0] is None:
             told[name] = {"projects": [], "active_id": None}
+            continue
+        kept = _KEPT.get(str(store))
+        if kept and kept[0] == files:
+            told[name] = kept[1]
             continue
         try:
             with projects_db.connect_closing(store) as conn:
@@ -43,4 +64,5 @@ def projects(profiles) -> dict:
                               "active_id": projects_db.get_active_id(conn)}
         except (sqlite3.Error, OSError):
             continue
+        _KEPT[str(store)] = (files, told[name])
     return told

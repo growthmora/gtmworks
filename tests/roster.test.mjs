@@ -68,7 +68,7 @@ test('the Abouts are one read of the Company\'s own Agents, never the Engine\'s 
 test('the plugin tells each profile the Engine has, makes no store, and leaves out one it cannot read',()=>{
  const script=String.raw`
 import contextlib, importlib.util, json, pathlib, sqlite3, sys, tempfile, types
-root = pathlib.Path(tempfile.mkdtemp())
+root = pathlib.Path(tempfile.mkdtemp()); opened = []
 for name in ('ag-a', 'ag-b', 'ag-broken'): (root / name).mkdir()
 (root / 'ag-b' / 'projects.db').write_text('one'); (root / 'ag-broken' / 'projects.db').write_text('broken')
 profiles = types.ModuleType('hermes_cli.profiles')
@@ -78,6 +78,7 @@ profiles.read_profile_meta = lambda home: {'description': 'About ' + home.name, 
 db = types.ModuleType('hermes_cli.projects_db')
 @contextlib.contextmanager
 def connect_closing(path):
+    opened.append(path.parent.name)
     if path.read_text() == 'broken': raise sqlite3.DatabaseError('malformed')
     yield 'conn'
 db.connect_closing = connect_closing
@@ -87,10 +88,20 @@ cli = types.ModuleType('hermes_cli'); cli.profiles = profiles; cli.projects_db =
 sys.modules.update({'hermes_cli': cli, 'hermes_cli.profiles': profiles, 'hermes_cli.projects_db': db})
 spec = importlib.util.spec_from_file_location('roster', sys.argv[1]); roster = importlib.util.module_from_spec(spec); spec.loader.exec_module(roster)
 asked = ['ag-a', 'ag-b', 'ag-b', 'ag-broken', 'ag-gone']
-print(json.dumps({'abouts': roster.abouts(asked), 'projects': roster.projects(asked), 'made': (root / 'ag-a' / 'projects.db').exists()}))
+told = {'abouts': roster.abouts(asked), 'projects': roster.projects(asked), 'made': (root / 'ag-a' / 'projects.db').exists()}
+def reads():
+    opened.clear(); again = roster.projects(['ag-b']); return [len(opened), again['ag-b']['active_id']]
+told['again'] = reads()
+db.get_active_id = lambda conn: 'p_2'
+(root / 'ag-b' / 'projects.db-wal').write_text('w'); told['logged'] = reads()
+(root / 'ag-b' / 'projects.db').write_text('changed'); told['written'] = reads()
+(root / 'ag-b' / 'projects.db').unlink(); told['removed'] = reads()
+print(json.dumps(told))
 `;
  const ran=spawnSync('python3',['-c',script,'lib/engine/gtmworks-plugin/roster.py'],{encoding:'utf8'});
  assert.equal(ran.status,0,ran.stderr);
  assert.deepEqual(JSON.parse(ran.stdout),{abouts:{'ag-a':'About ag-a','ag-b':'About ag-b','ag-broken':'About ag-broken'},
-  projects:{'ag-a':{projects:[],active_id:null},'ag-b':{projects:[{id:'p_1',archived:true}],active_id:'p_1'}},made:false});
+  projects:{'ag-a':{projects:[],active_id:null},'ag-b':{projects:[{id:'p_1',archived:true}],active_id:'p_1'}},made:false,
+  // The store is opened again only after one of its files changed; one that is gone holds nothing.
+  again:[0,'p_1'],logged:[1,'p_2'],written:[1,'p_2'],removed:[0,null]});
 });
