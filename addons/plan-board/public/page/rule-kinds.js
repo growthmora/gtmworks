@@ -3,6 +3,7 @@ import { held, personNamed } from './state.js';
 import { dateSaid, listName, listOptions, moreActions, moreTriggers } from './automation.js';
 import { byChoices, bySaid, dateChoiceFields, inside, insideInput, sentence, word } from './rule-editor.js';
 import { featureOn } from './features.js';
+import { calledApart } from './faces.js';
 
 /** When this area starts: its kinds join the rule editor's once the panel is (../../areas.mjs pageAreas). */
 export const starts = { when: 'menu-panels', after: ['automation'] };
@@ -79,7 +80,7 @@ for (const { op, head, said } of itemOps) moreActions.push({
     word(t(op === 'add' ? 'ruleToChecklist' : 'ruleInChecklist')),
     insideInput(id('checklist'), t(op === 'add' ? 'ruleChecklistName' : 'ruleChecklistOptional'), action.checklist ?? '', checklist => { if (checklist || op === 'add') action.checklist = checklist; else delete action.checklist; },
       { type: 'text', maxlength: '512', dir: 'auto', ...op === 'add' ? {} : { placeholder: t('ruleAnyChecklist') } }),
-    op === 'assign' ? [word(t('ruleAssignTo')), inside(id('person'), t('ruleWho'), action.person ?? '', held.board.people.map(person => [person.id, person.name ?? '…']), person => { action.person = person; })] : null,
+    op === 'assign' ? [word(t('ruleAssignTo')), inside(id('person'), t('ruleWho'), action.person ?? '', held.board.people.map(person => [person.id, calledApart(person) ?? '…']), person => { action.person = person; })] : null,
     op === 'due' ? [word(t('automationDateTo')), ...dateChoiceFields(action, id)] : null),
 });
 
