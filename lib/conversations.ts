@@ -51,8 +51,8 @@ export type RunSteps={list:RunStep[],seconds:number|null};
 // `linked`: a Conversation the message links (#1505), by its Engine session; `chat` the reader's own Conversation that
 // session is, when it is one they see (lib/conversation-links.mjs linkedChatsOf), which the chip opens. The page is given
 // `linked` as true alone; the line Try again sends again is `ref`, as a file's and a link's are, and `copy` is where the Agent's
-// tools open that file (#4633).
-export type MessageFile={id:number,name:string,image?:true,media?:'video'|'audio',key?:string,state?:'notNow',link?:string,pasted?:true,ref?:string,copy?:string,linked?:string|true,chat?:string,team?:string,own?:string};
+// tools open that file (#4633). `said`: the words of a voice note (#4567, lib/reply-voice-notes.mjs), under its sound.
+export type MessageFile={id:number,name:string,said?:string,image?:true,media?:'video'|'audio',key?:string,state?:'notNow',link?:string,pasted?:true,ref?:string,copy?:string,linked?:string|true,chat?:string,team?:string,own?:string};
 // The cards a Turn leaves under its reply (#1488, lib/turn-cards.mjs): a sub-agent it handed work to, as the session says
 // it is and, while this process follows it, as it works (lib/engine/turns.mjs: its Steps, `lines`, the newest of `count`,
 // and its result in a line, `summary`); and a file it changed, named inside its Agent's folder, with its lines added and

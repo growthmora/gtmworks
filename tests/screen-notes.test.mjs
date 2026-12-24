@@ -27,7 +27,7 @@ function fakeDb(notes, drops) {
   removed,
   from(table) {
    if (table === 'screen_notes') return {
-    select: () => ({ not: () => ({ in: () => chain({ data: notes.filter(note => note.picture), error: null }) }) }),
+    select: () => ({ not: () => ({ in: () => ({ order: () => ({ range: (from, to) => chain({ data: notes.filter(note => note.picture).slice(from, to + 1), error: null }) }) }) }) }),
     update: patch => ({ eq: (_one, id) => ({ eq: (_two, picture) => { const note = notes.find(one => one.id === id && one.picture === picture); if (note) Object.assign(note, patch); return chain({ error: null }); } }) }),
    };
    if (table === 'screen_note_picture_drops') return {

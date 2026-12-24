@@ -15,7 +15,8 @@ export function useFlagToast(flags: string[], message: string | null, icon?: She
  const names = flags.join(',');
  useEffect(() => {
   if (message === null) return;
-  toast(message, icon ? { icon } : undefined);
+  // An empty notice says nothing: the flag leaves the address all the same.
+  if (message) toast(message, icon ? { icon } : undefined);
   const url = new URL(location.href);
   for (const name of names.split(',')) url.searchParams.delete(name);
   const clean = `${url.pathname}${url.search}${url.hash}`;

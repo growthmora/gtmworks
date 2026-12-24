@@ -89,6 +89,28 @@ test('the Total, the day and the model each name the Engine\'s estimated cost, t
   await expect.element(screen.getByText('Includes auxiliary work the total leaves out.', { exact: true })).toBeVisible();
 });
 
+// A profile the Engine did not answer for: the Company's figures are unknown, as Numbers shows them, never a zero or the
+// other Agents' alone.
+for (const [which, known] of [['one', rows.slice(0, 1)], ['every', []]] as const) test(`with the use of ${which} Agent unknown, no figure of the Company is a number`, async () => {
+  const { t } = i18n();
+  const lost = rows.slice(known.length, 2).map(row => ({ ...row, input: null, output: null, sessions: null, cost: null, actual: null, apiCalls: null, daily: null, models: null, skills: null, tools: null, byKind: null, hours: null, streak: null, failedRun: null })) as unknown as UsageRow[];
+  await render(<div className="gw"><UsageSection t={t} locale={locale} company="rs" rows={[...known, ...lost]}/></div>);
+  expect(values()).toEqual(['Unavailable', 'Unavailable', 'Unavailable', 'Unavailable', '—']);
+});
+
+// The Engine's hours are UTC: a team reads them on its own clock, halves of an hour included, from its own midnight.
+for (const [ahead, busiest, first] of [[120, '03:00–04:00', '00:00 · 0 runs'], [330, '06:30–07:30', '00:30 · 0 runs'], [-210, '21:30–22:30', '00:30 · 0 runs']] as const) test(`the busiest hours are the reader's own, ${ahead} minutes from UTC`, async () => {
+  const offset = vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-ahead);
+  try {
+    const screen = await render(draw());
+    await expect.element(screen.getByText(busiest, { exact: true })).toBeVisible();
+    const bars = [...document.querySelectorAll('.st-hour')];
+    expect(bars).toHaveLength(24);
+    expect(bars[0].getAttribute('title')).toBe(first);
+    await expect.element(screen.getByText('Days start at midnight UTC.')).toBeVisible();
+  } finally { offset.mockRestore(); }
+});
+
 for (const width of [390, 1440] as const) test(`the cost is drawn at ${width} with nothing scrolling sideways`, async () => {
   await page.viewport(width, 900);
   document.documentElement.dir = 'ltr';

@@ -5,7 +5,7 @@
   "conversationMessage": "Message",
   "conversationSend": "Send",
   "conversationPrivate": "A private chat with {0}",
-  "conversationNoAgent": "No agent yet. An Administrator can attach one on the Agents page.",
+  "conversationNoAgent": "Lead is being set up and appears here by itself. If it takes more than a few minutes, ask the install owner whether the Engine is running.",
   "conversationMessages": "Messages",
   "conversationReplyFailed": "The agent didn’t finish this reply. Send the message again.",
   "conversationRunLost": "Lost: the agent engine no longer has this reply.",

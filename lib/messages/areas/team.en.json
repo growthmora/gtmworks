@@ -58,5 +58,7 @@
   "leaveCompanyLast": "You are the last Administrator. Make someone else an Administrator first.",
   "leaveCompanyFailed": "Could not leave the Company. Try again.",
   "leaveCompanyHint": "An Administrator of {0} can add you back.",
-  "membersAgents": "Agents: {0} of {1}"
+  "membersAgents": "Agents: {0} of {1}",
+  "changeLogNewest": "Showing the newest {0} of {1} changes.",
+  "changeLogAll": "See every change in the Activity log"
 }
