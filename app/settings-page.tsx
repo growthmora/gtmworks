@@ -209,7 +209,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   // Backup is the install owner's alone (#33, #917): pickSection never opens it for anyone else, and the server renders it
   // only here.
   // The Add-ons are an Administrator's alone (#1367): pickSection opens them for no other Role.
-  :section==='addons'&&owner?<><Head title={t('settingsAddons')} info={t('settingsAddonsSub')}/><AddonsSection company={company.id} companyName={company.name} initial={addons} available={planBoardRuns()} bySource={addonsBySource(process.env.GTMWORKS_VERSION)}/></>
+  :section==='addons'&&owner?<><Head title={t('settingsAddons')} info={t('settingsAddonsSub')}/><AddonsSection company={company.id} companyName={company.name} initial={addons} available={planBoardRuns()} installOwner={installOwner} bySource={addonsBySource(process.env.GTMWORKS_VERSION)}/></>
   :section==='backup'&&installOwner?<BackupSection t={t}/>
   // About (#616) is every Role's: the version this image was built as, and the notes and licenses it ships.
   :section==='about'?<AboutSection t={t} locale={locale} version={process.env.GTMWORKS_VERSION} entries={shippedWhatsNew()} writer={canWrite}/>
