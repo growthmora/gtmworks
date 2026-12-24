@@ -165,6 +165,10 @@ test('whether many Agents wrote since is one read, and only one that did is list
   fake.settings.sessions.get(`s-${names[1]}`).messages.push(replied(9000,'Written since.'));
   assert.deepEqual((await again()).map(read=>read.state),['unchanged','found','unchanged']);
   assert.deepEqual(paths(),['session-marks','session-list']);
+  // Two readers of one Agent from two moments: only the one that saw the newest is told nothing changed.
+  assert.deepEqual(await Promise.all([storeSince(on(names[0]),marks[0]),storeSince(on(names[0]),'1.1')]),['unchanged','written']);
+  assert.deepEqual(await Promise.all([storeSince(on(names[0]),'1.1'),storeSince(on(names[0]),marks[0])]),['written','written']);
+  paths();
   // An Agent the Engine lost is said so by its own read, as before.
   fake.settings.profiles.delete(names[2]); fake.settings.sessions.delete(`s-${names[2]}`);
   assert.deepEqual((await again()).map(read=>read.state),['unchanged','found','missing']);
