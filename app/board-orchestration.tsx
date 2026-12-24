@@ -46,23 +46,17 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  // The settings and the roster are read each time the dialog opens and after each change. A read is not awaited before
  // the dialog draws: it says it is reading meanwhile.
- useEffect(()=>{
-  let live=true; const asked=order.next();
-  void fetch(`/api/board/orchestration?company=${encodeURIComponent(company)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as Data:null,()=>null)
-   .then(body=>{
-    if(!live||order.older(asked)) return;
-    // A failed read says nothing of the settings: it draws nothing, and what is not confirmed stays so.
-    if(!body||!body.settings||!Array.isArray(body.agents)) { setFailed(t('orchestrationLoadFailed')); return; }
-    order.draw(asked); setFailed(''); setUnsure(new Set()); setData(body);
+ // A failed read says nothing of the settings: it draws nothing, and what is not confirmed stays so.
+ useEffect(()=>order.ask(signal=>fetch(`/api/board/orchestration?company=${encodeURIComponent(company)}`,{cache:'no-store',signal})
+   .then(async response=>response.ok?await response.json() as Data:null).then(body=>body?.settings&&Array.isArray(body.agents)?body:null),
+   body=>{
+    setFailed(''); setUnsure(new Set()); setData(body);
     // An Agent's field takes the description read while the person has not written in it: the first time it is drawn,
     // and when the Engine's description changed under it, as a describe whose answer was lost does (#2474). A field the
     // person is writing in keeps what they wrote.
     const before=drawn.current; drawn.current=Object.fromEntries(body.agents.map(agent=>[agent.id,agent.description]));
     setDrafts(now=>{ const next={...now}; for(const agent of body.agents) if(!(agent.id in next)||next[agent.id]===before[agent.id]) next[agent.id]=agent.description; return next; });
-   });
-  return ()=>{ live=false; };
- },[company,version,t,order]);
+   },{failed:()=>setFailed(t('orchestrationLoadFailed'))}),[company,version,t,order]);
  const reload=()=>setVersion(now=>now+1);
  // A change begins: none while another is open, and every one ends in a read (saved, or reload where it failed).
  const begin=(kind:string)=>{ if(busy) return false; order.fence(); setBusy(kind); setNotice(null); return true; };

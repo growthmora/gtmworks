@@ -68,3 +68,16 @@
 .gw .scrim { display: none; }
 .gw.is-chat .shell { background: var(--gw-bg-chrome); }
 .gw.is-chat .topbar { display: none; }
+
+/* A strip that scrolls sideways fades at the side where it holds more (its scrollbar is hidden), so its last tabs are not a
+   secret: on a phone an Agent's page showed six of its nine, cut exactly at the screen's edge. The browser drives it by the
+   strip's own scroll; one that cannot draws the strip as before. */
+@property --gw-more-before { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --gw-more-after { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes gw-strip-more { 0% { --gw-more-before: 0px; --gw-more-after: 48px; } 4% { --gw-more-before: 48px; } 96% { --gw-more-after: 48px; } 100% { --gw-more-before: 48px; --gw-more-after: 0px; } }
+@supports (animation-timeline: scroll(self inline)) {
+  .gw :is(.ag-tabs, .sk-chips, .tpl-cats, .lib-chips, .att-row) {
+    mask-image: linear-gradient(to right, transparent, #000 var(--gw-more-before), #000 calc(100% - var(--gw-more-after)), transparent);
+    animation: gw-strip-more linear both; animation-timeline: scroll(self inline);
+  }
+}

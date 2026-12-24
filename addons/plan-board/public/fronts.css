@@ -1,11 +1,18 @@
 /* A Plan card's front, its quick editor and cards selected together (#1378, spec #1365 stories 32 to 36): the labels as
    bars or names, the complete box, the badges and faces, the edit button, separator and link cards, the selection and
-   its bar. gtmworks's values only (tokens.css); public/styles/ holds the rest of the board. */
+   its bar; and the labels and dates a person's tables draw with the same parts. gtmworks's values only (tokens.css);
+   public/styles/ holds the rest of the board. */
 
 /* Labels: bars of their colours, or chips with their names (`;`). */
 .front-labels { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .label-bar { display: block; width: 40px; height: 8px; border-radius: var(--pb-radius-full); background-color: var(--label); }
 .front-labels.named .chip { min-width: 0; min-height: 20px; padding: 0 var(--pb-space-xs); font-size: var(--pb-fs-xs); }
+/* In a person's tables (the workspace's Table, Your cards) a label's name stays on one line, cut at its column's width with an
+   ellipsis (#4891): each label asks its column for no width of its own, so the list keeps a least one. An
+   unnamed label is its colour, 40 px wide. */
+:is(.wt, .my-cards) .front-labels.named { min-width: 120px; }
+:is(.wt, .my-cards) .front-labels.named > li { display: grid; grid-template-columns: minmax(0, max-content); min-width: 0; max-width: 100%; }
+:is(.wt, .my-cards) .front-labels.named .chip { display: block; min-width: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .card.cover-full .front-labels { position: relative; padding: 8px var(--pb-space-md) 0; margin: 0; }
 
 /* The name, after its complete box: the box shows under the pointer or with the front's focus, and always once checked. */

@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -85,8 +86,6 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const [open,setOpen]=useState(openAtFirst);
  const [more,setMore]=useState(moreAtFirst);
  const run=useRef<string|null>(null);
- // Counted up at each send: a read begun before a send answers for the Run before it, never for the new one (#3250).
- const sends=useRef(0);
  const [older,setOlder]=useState(false);
  const [moreFailed,setMoreFailed]=useState(false);
  const cursor=useRef(offsetAtFirst);
@@ -125,8 +124,10 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // Nor does a reload forget the Run of a message the session already holds (#4414): the first read names it.
  useEffect(()=>{ if(keepAt) run.current??=readRun(keepAt); },[keepAt]);
  const readOnce=useRef(false);
- // Each read's number as it is asked, and the newest one laid on the page: an older answer coming later changes nothing (#4214).
- const asked=useRef(0); const laid=useRef(0);
+ // The order of the chat's reads (ADR 0063, #4455): the poll's, a Turn's end's, a Stop's and "Try again"'s of its newest page,
+ // where an answer older than the one laid on the page changes nothing (#4214) and leaves the newer one, `last`, to speak; and
+ // of its older pages, each asked from the window drawn then.
+ const [reads]=useState(readOrder); const [olderReads]=useState(readOrder); const last=useRef<ChatRead|null>(null);
  // The chat could not be read a few times in a row: what is drawn is what was last read, and nobody can say who is writing.
  const [unread,setUnread]=useState(false); const missed=useRef(0);
 
@@ -142,19 +143,20 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   const going=sentRef.current.filter(one=>one.run&&!one.end);
   // After a reload the Run of the latest send comes from what the tab kept, and is followed on once the session holds its message.
   run.current=going.at(-1)?.run??run.current;
-  const named=going[0]?.run??run.current; const mine=++asked.current;
-  const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store'}).catch(()=>null);
-  const body=response?.ok?await response.json().catch(()=>null) as ChatRead|null:null;
-  // A failed read asked before one already laid on the page says nothing of now either.
-  if(!body) { if(mine>laid.current&&++missed.current>=unreadAfter) setUnread(true); return null; }
-  missed.current=0; setUnread(false);
-  if(mine<laid.current) return body;
-  laid.current=mine;
+  const named=going[0]?.run??run.current;
+  const taken=await reads.take(signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}${named?`&run=${encodeURIComponent(named)}`:''}`,{cache:'no-store',signal})
+   .then(async response=>response.ok?await response.json() as ChatRead:null));
+  if(!taken) return last.current;
+  const body=taken.answer;
+  if(!body) { if(++missed.current>=unreadAfter) setUnread(true); return null; }
+  missed.current=0; setUnread(false); last.current=body;
   const gap=!!body.more&&body.messages.length>0&&!body.messages.some(message=>message.id===newestSeen.current);
   if(gap) {
    // The page no longer reaches the last one read: a whole page was missed. The newest page is drawn whole and the
    // older one is asked for, rather than a transcript with a hole in it.
    setRecord(current=>({...current,messages:body.messages}));
+   // A page of older messages still on its way was asked from the window this one replaced: it does not join it.
+   olderReads.fence();
    cursor.current=body.nextOffset; setMore(body.more);
   } else {
    setRecord(current=>{
@@ -256,18 +258,17 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const earlier=async()=>{
   if(!more||older) return;
   setOlder(true); setMoreFailed(false);
-  try {
-   const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}&offset=${cursor.current}`,{cache:'no-store'});
-   if(!response.ok) { setMoreFailed(true); return; }
-   const body=await response.json() as {messages:ConversationMessage[],more:boolean,nextOffset:number};
-   hold();
-   setRecord(current=>{
-    const known=new Set(current.messages.map(message=>message.id));
-    return {...current,messages:[...body.messages.filter(message=>!known.has(message.id)),...current.messages]};
-   });
-   cursor.current=body.nextOffset; setMore(body.more);
-  } catch { setMoreFailed(true); }
-  finally { setOlder(false); }
+  const taken=await olderReads.take(signal=>fetch(`/api/team-chat?company=${company}&agent=${agent.id}&offset=${cursor.current}`,{cache:'no-store',signal})
+   .then(async response=>response.ok?await response.json() as {messages:ConversationMessage[],more:boolean,nextOffset:number}:null));
+  setOlder(false);
+  if(!taken) return;
+  const body=taken.answer; if(!body) { setMoreFailed(true); return; }
+  hold();
+  setRecord(current=>{
+   const known=new Set(current.messages.map(message=>message.id));
+   return {...current,messages:[...body.messages.filter(message=>!known.has(message.id)),...current.messages]};
+  });
+  cursor.current=body.nextOffset; setMore(body.more);
  };
 
  // The reader's place, as an open Conversation keeps it: at the end until they leave it, then where they read.
@@ -323,7 +324,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // A new message is the reader's try again: the turn that was not answered no longer stands over the chat (#3250). One that
   // does not go leaves the chat as it was, its last turn still not answered and nobody writing (#4214).
   const wasFailed=failedTurn; const wasOpen=open;
-  setFailedTurn(null); sends.current+=1;
+  setFailedTurn(null);
   // The Run before stays named until the new one is: a send the server refuses leaves it followed, and its end still read.
   // Files go as a form (#2084), the same fields a message of words alone posts in JSON.
   const form=new FormData();

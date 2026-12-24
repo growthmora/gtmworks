@@ -213,10 +213,15 @@ export function listed(body, title) {
   });
 }
 
+/** Whether a comment's words count in this repository: its writer has a place here, or is the workflows' own account. The
+ * repository is public and anyone may comment on its issues, so any other comment is read as what a stranger says
+ * (`docs/agents/issue-tracker.md`, "Whose words count"). @param {{author_association?:string,user?:{login?:string}|null}} comment */
+export const counts = comment => ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment?.author_association ?? '') || comment?.user?.login === 'github-actions[bot]';
+
 /** What each unticked line of a findings ticket says: the line, its hidden identity left out, and the text of every
- * comment that names it as its brief does (`commentText`'s first line), so a ticked line's brief says nothing (#4592). */
+ * comment that counts and names it as its brief does (`commentText`'s first line), so a ticked line's brief says nothing (#4592). */
 export function untickedFindings(body, comments) {
-  const briefs = comments.map(comment => String(comment.body ?? ''))
+  const briefs = comments.filter(counts).map(comment => String(comment.body ?? ''))
     .map(text => ({ text, title: text.match(/^\*\*(.+)\*\*(?:, met again)?\r?(?:\n|$)/)?.[1] })).filter(({ title }) => title);
   return String(body ?? '').split(/\r?\n/).map(line => line.match(/^\s*[-*] \[ \] (.+)$/)?.[1]).filter(Boolean)
     .map(item => [item.replace(ID, ''), ...briefs.filter(({ title }) => titleKey(title) === keyOf(item)).map(({ text }) => text)].join('\n'));
