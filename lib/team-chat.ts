@@ -30,6 +30,7 @@ import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import { delegationRow } from './turn-cards.mjs';
 import { engineNote } from './engine-notes.mjs';
+import { agentRowSummary, carriedId, carriedSummary, liveRows } from './compaction-carrier.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import type { StepDetail } from './step-detail.mjs';
 import { refusalCause, type NotAnswered } from './model-causes';
@@ -197,12 +198,21 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
 // `waits` is filled with the wait of each card, by its message id, which who answered is joined to.
 /** @param {{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}} read */
 export function drawn({messages,context,from,newest,names,agentName,agents,waits,files:handed}:{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}):PageMessage[] {
+ // A row the Engine folded its compaction summary into (#4624) is read as the message it carries, on the whole context: a
+ // request restated after the compaction is not drawn while its original is there.
+ context=liveRows(context); messages=context.slice(from,from+messages.length);
  return messages.flatMap((message,at):PageMessage[]=>{
+  const summary=carriedSummary(message);
+  const said=drawnRow(message,at);
+  // The summary is the folded line a private Conversation draws (#2142), above the words it was written before.
+  return summary===null?said:[{id:carriedId(idOf(message)),author:'engine',author_name:'',body:summary,created_at:atOf(message),kind:'summary'},...said];
+ });
+ function drawnRow(message:SessionMessage,at:number):PageMessage[] {
   const exchanged=agentLines(message,context,{agents,agentName,files:handed});
   if(exchanged) return exchanged;
   if(message?.role==='user') {
-   // What the Engine hides is its own bookkeeping (a compaction summary), never a turn: the Conversation's reader hides it
-   // the same way. The wake gtmworks started is its own words, never a turn of a person's. The row a background delegation's
+   // What the Engine hides is its own bookkeeping (a compaction summary alone, a request it restated), never a turn: the
+   // Conversation's reader hides it the same way. The wake gtmworks started is its own words, never a turn of a person's. The row a background delegation's
    // result comes back in is the Engine's instructions and the sub-agents' raw results, never a turn either (#3332, #1488);
    // nor is a note the Engine wrote for the Agent of a model or a personality switched (#4477).
    if(message.display_kind==='hidden'||engineNote(message)||isWakeTurn(message)||delegationRow(message)) return [];
@@ -229,6 +239,8 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
    const body=clean(raw);
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
   }
+  // The summary alone in a row of the Agent's (#4624) is no reply, and draws nothing here, as in a `user` row.
+  if(agentRowSummary(message)!==null) return [];
   // The line the Engine closes a Turn a Member stopped with (#2082) stays the Agent's message; `stoppedBy` is set once the row
   // gtmworks keeps for the stop is read (a row with no name leaves the line as it was, and an empty one is not drawn). It keeps
   // the Steps the Turn made before the stop, as a reply keeps its Turn's (#4530).
@@ -249,7 +261,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
    return says(reply)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message),...replySteps(context,from+at)}]:[];
   }
   return [];
- });
+ }
 }
 // A Run whose last stored turn has no reply is open. The age bound keeps a failed or stopped turn from reading as
 // "writing" for ever: a turn older than ten minutes is taken as ended.
