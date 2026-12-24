@@ -589,6 +589,10 @@ copy_database() {
 # release's tag is read instead, or main for a main build.
 stage_command() {
   from=
+  # Downloaded by name first: a run of an image that could not be downloaded (a full disk, a registry that does not answer)
+  # would read as one that carries no command, and send its owner after the machine's internet access.
+  docker image inspect "$release_ref" > /dev/null 2>&1 || docker pull "$release_ref" \
+    || fail "Docker could not download gtmworks $1 ($release_ref): the reason is above. Nothing was changed."
   if ! docker run --rm "$release_ref" cat /app/release-source/scripts/get.sh > "$stage/gtmworks.sh" 2> /dev/null; then
     case "$1" in v*) from=https://raw.githubusercontent.com/$repository/$1/scripts/get.sh;; *) from=$get_url;; esac
     fetch "$from" "$stage/gtmworks.sh"
@@ -3099,7 +3103,8 @@ ROW
   failed_stage=$(reported_stage)
   recovery=unconfirmed
   reason=
-  ! grep -q '^Not enough free space in ' "$log" || reason=space
+  # So does Docker, of a download the disk had no room for.
+  ! grep -qi -e '^Not enough free space in ' -e 'no space left on device' "$log" || reason=space
   # The release from before serves again on its own record while the install's files stay the release it moved to (#3411):
   # the next quiet hour, or Update now, finishes that release. Finishing it is the only way on, so nothing is put back
   # from a backup: its migrations may have run. A run that left no record at all is put back from its backup below, save
