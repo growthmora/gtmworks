@@ -9,23 +9,24 @@ import { lineDirection } from '@/lib/card-description.mjs';
 // marks, which Unicode counts as Inherited, not Arabic, and crosses anything but a Latin letter, a line break and "“”.
 const latinRun=/([0-9]*\p{Script=Latin}(?:[^\p{Script_Extensions=Arabic}\n«»]*[\p{Script=Latin}0-9\p{M}/])?)/u;
 const arabicRun=/(\p{Script_Extensions=Arabic}(?:[^\p{Script=Latin}“”"\n]*[\p{Script_Extensions=Arabic}\p{M}])?)/u;
-// A run that opened a bracket inside itself keeps the closing one that follows it at once (#4758): «Hermes (test)» is one
-// name, and the bracket left to the line would be drawn on its far side, turned round. One opened before the run is the
-// line's own. Says how many of `next`'s first characters are the run's.
+// A run that opened a bracket inside itself keeps the closing one that follows it (#4758), with the marks before it: «Acme
+// (Inc.)» is one name, and the bracket left to the line would be drawn on its far side, turned round. One opened before
+// the run is the line's own, and so is all that follows the line's own words. Says how many of `next`'s first characters
+// are the run's.
 const opener:Record<string,string>={')':'(',']':'[','}':'{'};
-function closing(run:string,next:string) {
+function closersTaken(run:string,next:string,rtl:boolean) {
  const open:string[]=[];
- const shuts=(char:string)=>{ const at=open.lastIndexOf(opener[char]); if(at>=0) open.length=at; return at>=0; };
- for(const char of run) if('([{'.includes(char)) open.push(char); else if(opener[char]) shuts(char);
- let taken=0;
- while(taken<next.length&&opener[next[taken]]&&shuts(next[taken])) taken++;
+ const read=(char:string)=>{ if('([{'.includes(char)) open.push(char); else if(opener[char]) { const at=open.lastIndexOf(opener[char]); if(at>=0) open.length=at; } };
+ for(const char of run) read(char);
+ let taken=0, left=open.length;
+ for(let at=0;left&&at<next.length&&joinsRuns(next[at],rtl);at++) { read(next[at]); if(open.length<left) { left=open.length; taken=at+1; } }
  return taken;
 }
 /** The text cut into what keeps the line's direction (even places) and the other script's runs (odd places). */
 function otherRuns(text:string,rtl:boolean) {
  const parts=text.split(rtl?latinRun:arabicRun);
  for(let at=1;at<parts.length;at+=2) {
-  const taken=closing(parts[at],parts[at+1]);
+  const taken=closersTaken(parts[at],parts[at+1],rtl);
   parts[at]+=parts[at+1].slice(0,taken); parts[at+1]=parts[at+1].slice(taken);
  }
  return parts;
@@ -57,7 +58,7 @@ export function isolatedRuns(pieces:Piece[],rtl:boolean):ReactNode[] {
   let last=at;
   for(let next=at+1;next<pieces.length&&pieces[next].kind!=='own';next+=1) if(pieces[next].kind==='run') last=next;
   const run=pieces.slice(at,last+1), after=pieces[last+1];
-  const taken=after&&after.node===undefined?closing(run.map(piece=>piece.text).join(''),after.text):0;
+  const taken=after&&after.node===undefined?closersTaken(run.map(piece=>piece.text).join(''),after.text,rtl):0;
   out.push(<bdi key={`run${at}`} dir={rtl?'ltr':'rtl'}>{run.map(node)}{taken>0&&after.text.slice(0,taken)}</bdi>);
   if(taken) out.push(after.text.slice(taken));
   at=taken?last+1:last;

@@ -423,8 +423,8 @@ def _same_tools(path, effort=None) -> None:
     if agent:
         config["agent"] = agent
     config["terminal"] = {**(config.get("terminal") or {}), "cwd": f"/work/{Path(str(path)).name}"}
-    # A voice that reads Arabic and English (#4758), as lib/engine/speech.mjs giveVoice gives one: the Engine's own default
-    # makes no sound for words that are only Arabic. A new profile holds none of its own.
+    # A voice that reads Arabic and English (#4758), the one lib/engine/speech.mjs gives: the Engine's own default makes
+    # no sound for words that are only Arabic. A new profile has no `tts` of its own, so there is never one to look into.
     config.setdefault("tts", {"edge": {"voice": VOICE}})
     atomic_yaml_write(target, config, sort_keys=False)
 

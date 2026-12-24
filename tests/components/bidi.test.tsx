@@ -34,7 +34,10 @@ test.each([
   ['لـ «Hermes (test)» و', ['Hermes (test)']],
   ['شوف الملف Report (final [v2])، تمام', ['Report (final [v2])']],
   ['Ask سارة (مبيعات) about the plan today', ['سارة (مبيعات)']],
-  // A bracket that opened before the run is the line's own.
+  // The marks a name ends with before its bracket are the name's too.
+  ['عميلنا Acme (Inc.)، و CTR (50%) زاد مع Lang (C++) و Plan (v2 ) بس كده', ['Acme (Inc.)', 'CTR (50%)', 'Lang (C++)', 'Plan (v2 )']],
+  // A bracket that opened before the run is the line's own, and one a run opened is never looked for past the line's own words.
+  ['الاسم Hermes (test. ده الاسم) بس كده', ['Hermes (test']],
   ['رقم (test) بس', ['test']],
   ['الفريق (مع Hermes (test)) جاهز', ['Hermes (test)']],
   ['دي قائمة المهام Report (a [b) كده تمام خلاص', ['Report (a [b)']],

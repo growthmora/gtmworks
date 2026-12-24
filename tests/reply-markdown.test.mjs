@@ -189,6 +189,8 @@ test('lines that start with > are one quote that holds blocks of its own, a quot
  assert.deepEqual(parseReply('> - one\n> - two\n>\n> > inner\n> ```\n> a > b\n> ```')[0].blocks.map(part => part.kind), ['list', 'quote', 'code']);
  // Its headings are sized by the reply's largest, as every other's; a # in its code is no heading.
  assert.deepEqual(parseReply('# Plan\n> ## Part\n> ```\n> # note\n> ```')[1].blocks[0].level, 3);
+ // A code block its quote ends is whole; one the reply ends inside is still being written.
+ assert.deepEqual(['> ```\n> a\n\nafter','> ```\n> a'].map(reply => parseReply(reply)[0].blocks[0].open), [false, true]);
  // A > inside a line is a word, and a quote whose words have not come yet draws nothing.
  assert.deepEqual(parseReply('a > b'), [paragraph(text('a > b'))]);
  assert.deepEqual(parseReply('>'), []);
