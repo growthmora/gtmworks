@@ -245,6 +245,9 @@ export function turnsOf(ctx) {
    // staged for the session now.
    const taken=images??chat.images??[]; if(images===undefined) chat.images=[];
    state.turnImages.push([...taken]);
+   // The row takes what the Engine read of the references as the turn begins (_adopt_submit_user_row, set_user_message_content).
+   const row=store(chat)?.messages.find(each=>each.role==='user'&&each.row_id===chat.userRow);
+   if(row&&prompt!==text) row.content=taken.length?`${prompt}\n${taken.map(path=>`@image:${path}`).join('\n')}`:prompt;
   }
   const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:linkedFirst(planOf(prompt,replyTo(prompt)),prompt);
   emit(chat,'session.info',infoOf(chat));

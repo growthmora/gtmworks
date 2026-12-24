@@ -4602,7 +4602,7 @@ echo main > .gtmworks-version
 # a name of its own.
 local from=$candidate
 switch_release() {
-  { echo "FROM $from"; [[ $from == "$candidate" ]] || echo 'RUN old=$(node /app/scripts/pages-switch.mjs build) && new=g$(node -p "crypto.randomBytes(12).toString(\"hex\")") && grep -rlF "$old" /app/.next | xargs sed -i "s/$old/$new/g"'
+  { echo "FROM $from"; [[ $from == "$candidate" ]] || echo 'RUN old=$(node /app/scripts/pages-switch.mjs build) && new=g$(node -p "crypto.randomBytes(12).toString(\"hex\")") && grep -rlF "$old" /app/.next | xargs sed -i "s/$old/$new/g" && find /app/.next -name "*.br" -delete'
     printf '%s\n' "$2"; } | docker build -q -t "localhost:5000/gtmworks:$1-ci" - > /dev/null || fail "build the release $1"
   image=$(publish "$1-ci") || fail "push the release $1"
   (cd "$workspace" && node scripts/release-assets.mjs "$image" "$releases/v$1" "$sandbox" "${3:-$plan_board}") || fail "the files of the release $1"

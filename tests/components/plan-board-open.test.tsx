@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { WorkTabs } from '@/app/work-tabs';
+import { PlanBoardFrame } from '@/app/c/[slug]/plan/[[...path]]/plan-frame';
+import { goToWork } from '@/lib/plan-board-open';
+import { pageBeingOpened, setPageBeingOpened } from '@/lib/page-opening';
+
+const router = vi.hoisted(() => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/c/acme/work/kanban' }));
+vi.mock('@/app/shell-bell', () => ({ ShellBell: () => null }));
+
+// #4547: a press of the Plan tab, as of the rail's Work, asks which board the person viewed last as it is made, so a board
+// opened since the press before is the one that opens; and it goes nowhere the person no longer wants.
+const boardA = '70000000-0000-4000-8000-00000000000a', boardB = '70000000-0000-4000-8000-00000000000b';
+const last = vi.fn<(url: string) => Promise<Response>>();
+const says = (board: string | null) => last.mockResolvedValueOnce(Response.json({ board }));
+beforeEach(() => { vi.stubGlobal('fetch', last); });
+afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); setPageBeingOpened(null); });
+
+test('each press opens the board viewed last by then, and prepares no page before it', async () => {
+ const screen = await render(<WorkTabs slug="acme" plan/>);
+ const plan = screen.getByRole('link', { name: 'Plan' });
+ says(boardA);
+ await plan.click();
+ await expect.poll(() => router.push.mock.calls).toEqual([[`/c/acme/plan/b/${boardA}`]]);
+ expect(last.mock.lastCall?.[0]).toBe('/c/acme/plan/addon/api/me/last-board');
+ await expect.poll(pageBeingOpened).toBeNull();
+ says(boardB);
+ await plan.click();
+ await expect.poll(() => router.push.mock.lastCall).toEqual([`/c/acme/plan/b/${boardB}`]);
+ expect(router.prefetch).not.toHaveBeenCalled();
+ // A new tab asks the server, which leads to the same board.
+ expect(plan.element().getAttribute('href')).toBe('/c/acme/work');
+});
+
+test('with no last board, or none that can be read, the Plan board\'s Home opens', async () => {
+ const plan = (await render(<WorkTabs slug="acme" plan/>)).getByRole('link', { name: 'Plan' });
+ for (const answer of [() => says(null), () => last.mockResolvedValueOnce(new Response('', { status: 503 })), () => last.mockRejectedValueOnce(new TypeError('Failed to fetch'))]) {
+  router.push.mockClear();
+  answer();
+  await plan.click();
+  await expect.poll(() => router.push.mock.calls).toEqual([['/c/acme/plan']]);
+  await expect.poll(pageBeingOpened).toBeNull();
+ }
+});
+
+test('a person who opened another page while it was asked stays there', async () => {
+ const plan = (await render(<WorkTabs slug="acme" plan/>)).getByRole('link', { name: 'Plan' });
+ let answer: (response: Response) => void = () => {};
+ last.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+ await plan.click();
+ expect(pageBeingOpened()).toBe('/c/acme/plan');
+ setPageBeingOpened('/c/acme/numbers');
+ // Pressed again while the first is still asked: the later press counts, and the first one's answer opens nothing.
+ says(boardB);
+ await plan.click();
+ await expect.poll(() => router.push.mock.calls).toEqual([[`/c/acme/plan/b/${boardB}`]]);
+ answer(Response.json({ board: boardA }));
+ await expect.poll(pageBeingOpened).toBeNull();
+ expect(router.push).toHaveBeenCalledTimes(1);
+});
+
+test('of two controls pressed one after the other, only the later one\'s answer opens a board', async () => {
+ const screen = await render(<><WorkTabs slug="acme" plan/><div data-testid="other"><WorkTabs slug="acme" plan/></div></>);
+ const [first, second] = screen.getByRole('link', { name: 'Plan' }).all();
+ const answers: ((response: Response) => void)[] = [];
+ last.mockImplementation(() => new Promise(resolve => { answers.push(resolve); }));
+ await first!.click();
+ await second!.click();
+ answers[0]!(Response.json({ board: boardA }));
+ // The first one's answer has been read by the time a later one has.
+ await expect.poll(() => answers.length).toBe(2);
+ answers[1]!(Response.json({ board: boardB }));
+ await expect.poll(() => router.push.mock.calls).toEqual([[`/c/acme/plan/b/${boardB}`]]);
+ await expect.poll(pageBeingOpened).toBeNull();
+});
+
+test('Work from the search box or the Company menu opens the last board there, and nothing once the person goes elsewhere', async () => {
+ const push = vi.fn();
+ says(boardA);
+ await goToWork('birch', push, '/c/birch/work');
+ expect(last.mock.lastCall?.[0]).toBe('/c/birch/plan/addon/api/me/last-board');
+ // That Company has no Plan board to say one: the server sends its Work on.
+ last.mockResolvedValueOnce(new Response('', { status: 404 }));
+ await goToWork('birch', push, '/c/birch/work');
+ expect(push.mock.calls).toEqual([[`/c/birch/plan/b/${boardA}`], ['/c/birch/work']]);
+ says(boardB);
+ const late = goToWork('birch', push);
+ setPageBeingOpened('/c/acme/numbers');
+ await late;
+ expect(push).toHaveBeenCalledTimes(2);
+});
+
+test('with the Plan board on screen, its own page goes to the board and the router stays', async () => {
+ const screen = await render(<><WorkTabs slug="acme" plan/><PlanBoardFrame title="Plan board" frame="/c/acme/plan" addon="/c/acme/plan/addon" page=""/></>);
+ const inside = () => document.querySelector('iframe')!.contentWindow!.location.pathname;
+ await expect.poll(inside).toBe('/c/acme/plan/addon');
+ says(boardA);
+ await screen.getByRole('link', { name: 'Plan' }).click();
+ await expect.poll(inside).toBe(`/c/acme/plan/addon/b/${boardA}`);
+ expect(router.push).not.toHaveBeenCalled();
+ expect(pageBeingOpened()).toBeNull();
+});

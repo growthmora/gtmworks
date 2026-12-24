@@ -11,6 +11,12 @@ export const pruneSharers=settings=>{ for(const names of settings.appSharers.val
 
 /** A management call for shared sign-ins, answered; false when it is none. @param {any} settings @param {{url:URL,method:string|undefined,body:any,send:(status:number,body:any)=>void}} call */
 export function answerAppSignIns(settings,{url,method,body,send}) {
+ // The Apps a profile has on that nobody signed in to (#4621, gtmworks-plugin/apps.py waiting).
+ if(url.pathname==='/api/plugins/gtmworks/app-sign-ins/waiting'&&method==='GET') {
+  const profile=url.searchParams.get('profile')??'';
+  const servers=Object.entries(settings.profiles.get(profile)?.config?.mcp_servers??{});
+  send(200,{apps:servers.filter(([name,entry])=>entry?.enabled!==false&&(entry?.auth==='oauth'||entry?.oauth)&&!settings.appTokens.has(`${profile}:${name}`)).map(([name])=>name)}); return true;
+ }
  const step=url.pathname.match(/^\/api\/plugins\/gtmworks\/app-sign-ins\/(join|share|leave|prune)$/)?.[1];
  if(!step||method!=='POST') return false;
  if(step==='prune') { pruneSharers(settings); send(200,{ok:true}); return true; }

@@ -5126,7 +5126,7 @@ declare me uuid := auth.uid(); note public.screen_notes;
 begin
  if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
  select * into note from public.screen_notes where id = n for update;
- if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if not found or note.person_id <> me or not public.is_member(note.company_id) then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
  if note.state <> 'saved' then raise exception 'screenNoteNotEditable' using errcode = '42501'; end if;
  delete from public.screen_notes where id = n;
  return note.picture;
@@ -5332,7 +5332,7 @@ declare me uuid := auth.uid(); note public.screen_notes; cleaned text := btrim(c
 begin
  if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
  select * into note from public.screen_notes where id = n for update;
- if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if not found or note.person_id <> me or not public.is_member(note.company_id) then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
  if note.state <> 'saved' then raise exception 'screenNoteNotEditable' using errcode = '42501'; end if;
  if char_length(cleaned) > 5000 then raise exception 'screenNoteTooLong' using errcode = '22023'; end if;
  if cleaned = '' and voice_error_text is null then raise exception 'screenNoteWordsRequired' using errcode = '22023'; end if;
@@ -17166,7 +17166,7 @@ CREATE TABLE public.screen_notes (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT screen_notes_answer_check CHECK (((answer IS NULL) OR ((char_length(answer) >= 1) AND (char_length(answer) <= 5000)))),
     CONSTRAINT screen_notes_check CHECK (((picture IS NULL) OR ((split_part(picture, '/'::text, 1) = (company_id)::text) AND (split_part(picture, '/'::text, 2) = (person_id)::text) AND (picture ~ (((('^'::text || (company_id)::text) || '/'::text) || (person_id)::text) || '/[0-9a-f]{32}\.(png|jpg|jpeg|webp)$'::text))))),
-    CONSTRAINT screen_notes_check1 CHECK (((state = 'saved'::text) OR ((char_length(btrim(words)) >= 1) AND (char_length(btrim(words)) <= 5000)) OR (voice_error IS NOT NULL))),
+    CONSTRAINT screen_notes_check1 CHECK (((state = 'saved'::text) OR (char_length(btrim(words)) >= 1) OR (voice_error IS NOT NULL))),
     CONSTRAINT screen_notes_check2 CHECK (((state <> 'needs_answer'::text) OR ((question IS NOT NULL) AND (char_length(btrim(question)) > 0)))),
     CONSTRAINT screen_notes_check3 CHECK (((state <> 'closed'::text) OR ((reason IS NOT NULL) AND (char_length(btrim(reason)) > 0)))),
     CONSTRAINT screen_notes_errors_check CHECK (((jsonb_typeof(errors) = 'array'::text) AND (jsonb_array_length(errors) <= 10))),
@@ -17182,7 +17182,7 @@ CREATE TABLE public.screen_notes (
     CONSTRAINT screen_notes_state_link_check CHECK (((state_link IS NULL) OR ((char_length(state_link) >= 1) AND (char_length(state_link) <= 2000)))),
     CONSTRAINT screen_notes_version_check CHECK (((char_length(version) >= 1) AND (char_length(version) <= 100))),
     CONSTRAINT screen_notes_voice_error_check CHECK (((voice_error IS NULL) OR (voice_error = ANY (ARRAY['no_words'::text, 'failed'::text])))),
-    CONSTRAINT screen_notes_words_check CHECK ((char_length(words) <= 5000))
+    CONSTRAINT screen_notes_words_check CHECK ((char_length(words) <= (5000 + (5001 * sent_back_count))))
 );
 
 ALTER TABLE public.screen_notes OWNER TO postgres;

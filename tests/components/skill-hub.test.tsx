@@ -5,6 +5,7 @@ import en from '@/lib/messages/skills.en.json';
 import '@/app/shell.css';
 
 vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 // #2539: the hub's install check. Hermes's `safe` verdict means no high or critical finding, not no finding at all, so a

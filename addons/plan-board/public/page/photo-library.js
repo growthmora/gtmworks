@@ -6,11 +6,11 @@ import { api, canChange, el, outLink, t } from './shared.js';
 // (contract.mjs photoHeaders). `draw` gives the section's nodes as they now are, `open` its photos once, the library's
 // newest before anything is searched.
 /**
- * @param {{id:string,redraw:()=>void,chosen:()=>string|null,choose:(photo:any)=>void}} asked
+ * @param {{id:string,redraw:()=>void,may?:boolean,chosen:()=>string|null,choose:(photo:any)=>void}} asked
  * `id` names the section's search box, list and photos; `redraw` draws the panel or popover again when what it shows
- * changes; `chosen` is the id of the photo shown now, if any; `choose` keeps the photo chosen.
+ * changes; `may` is whether the person may choose one, who may change the page unless said; `chosen` is the id of the photo shown now, if any; `choose` keeps the photo chosen.
  */
-export function photoLibrary({ id, redraw, chosen, choose }) {
+export function photoLibrary({ id, redraw, may = canChange, chosen, choose }) {
   const photos = { query: '', typed: '', found: [], page: 0, more: false, busy: false, failed: false, turn: 0 };
   const search = async (more = false) => {
     const turn = ++photos.turn;
@@ -25,7 +25,7 @@ export function photoLibrary({ id, redraw, chosen, choose }) {
     } catch { if (turn === photos.turn) photos.failed = true; }
     finally { if (turn === photos.turn) { photos.busy = false; redraw(); } }
   };
-  const open = () => { if (canChange && !photos.page && !photos.busy) search(); };
+  const open = () => { if (may && !photos.page && !photos.busy) search(); };
   const draw = () => {
     // What is typed and not yet searched stays when the section is drawn again; the card's popover and the board's menu
     // give the search back its focus and caret.
