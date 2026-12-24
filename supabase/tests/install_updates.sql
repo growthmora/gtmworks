@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(38);
+select plan(43);
 -- Update now (#443, #917): the install owner asks for an update and reads its state; an Owner of a second Company who is
 -- not the install owner, a Manager, a Viewer and anyone signed out are refused and read nothing; the button the install
 -- owner turned off refuses even them; and no role of the app reaches the row itself, so the switches and the state are
@@ -106,5 +106,24 @@ select is((public.install_update()->'backup'->>'failedAt')::timestamptz||' '||(p
 select set_config('request.jwt.claim.sub','a9170000-0000-0000-0000-000000000001',true);
 select ok(public.install_update() is null,'an Owner of another Company who is not the install owner reads none of it');
 reset role;
+-- #4492: the Companies whose Agents wait for the version the pages run, by name and with why, for the install owner alone.
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select ok(json_typeof(public.install_update()->'agents') = 'null','no Company''s Agents wait, nothing to read');
+insert into public.company_engines(id,address,key_encrypted) values
+ ('44920000-0000-0000-0000-000000000001','http://gtmworks-engine-busy:8642','x'),('44920000-0000-0000-0000-000000000003','http://gtmworks-engine-old:8642','x');
+update public.companies set engine_id=('44920000-0000-0000-0000-00000000000'||right(id::text,1))::uuid
+ where id in ('10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000003');
+update public.install_updates set agents_waiting='[{"engine":"gtmworks-engine-old","why":"backup"},{"engine":"gtmworks-engine-busy","why":"working"},{"engine":"gtmworks-engine-nobody","why":"unread"}]';
+set local role authenticated;
+select is(public.install_update()->>'agents',
+ (select json_agg(json_build_object('company',c.name,'why',case when c.id='10000000-0000-0000-0000-000000000001' then 'working' else 'backup' end) order by c.name)::text
+  from public.companies c where c.id in ('10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000003')),
+ 'the install owner reads each Company that waits by its name and why, and no Engine nobody is on');
+select set_config('request.jwt.claim.sub','a9170000-0000-0000-0000-000000000001',true);
+select ok(public.install_update() is null,'an Owner of a Company that waits, who is not the install owner, reads none of it');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select ok(public.install_update() is null,'nor does a Manager');
+reset role;
+select throws_ok($$update public.install_updates set agents_waiting='{}'$$,'23514',null,'only a list is kept');
 select * from finish();
 rollback;

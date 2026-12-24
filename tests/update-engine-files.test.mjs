@@ -248,6 +248,41 @@ for (const mode of ['source', 'release']) {
   });
 }
 
+// #4492: an automatic update that moves the pages alone puts the release in place under Engines that go on running: each
+// Company's Agents keep the files they run from, and take the release by themselves later (company-agents-update.test.mjs).
+test('a release update of the pages alone starts no Engine and leaves each one its own files, with the release ready beside them', t => {
+  const install = settingsInstall(t, 'release');
+  const read = path => readFileSync(join(install.directory, path), 'utf8');
+  writeFileSync(join(install.directory, 'bring-next.sh'), '');
+  const same = install.run();
+  assert.equal(same.status, 0, same.stderr);
+  const [first, release] = [read('.engines/first/.env'), read('.engines/.release')];
+  const template = /^ENGINE_TEMPLATE=(.*)$/m.exec(first)[1];
+  assert.ok(release.trim().split('\n').every(line => first.split('\n').includes(line)), 'every Engine is of the release the install runs whole');
+
+  writeFileSync(join(install.directory, 'bring-next.sh'), "printf 'one: 2 # next\\n' > scripts/engine-managed.yml\n");
+  // One that fails says nothing of a release it did not become.
+  const failed = install.run({ GTMWORKS_AGENTS_FOLLOW: 'yes', MIGRATION_EXIT: '3' });
+  assert.equal(failed.status, 3, failed.stderr);
+  assert.equal(read('.engines/.release'), release);
+
+  const updated = install.run({ GTMWORKS_AGENTS_FOLLOW: 'yes' });
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.deepEqual(updated.commands.filter(line => /--project-name gtmworks-engine-\S+ .* up /.test(line) || /^(stop|start|restart|rm) /.test(line) || / stop worker/.test(line)), []);
+  assert.equal(read('.engines/first/.env'), first);
+  assert.equal(read(join(template, '../engine-managed.yml')), 'one: 1\n', 'what a restart of the Engine by itself would read is what it runs');
+  const waiting = /^ENGINE_TEMPLATE=(.*)$/m.exec(read('.engines/.release'))[1];
+  assert.notEqual(waiting, template);
+  assert.equal(read(join(waiting, '../engine-managed.yml')), 'one: 2 # next\n');
+  assert.equal(read('scripts/engine-managed.yml'), 'one: 2 # next\n');
+
+  // Any other update brings them all together, and the files nobody runs from go.
+  const together = install.run();
+  assert.equal(together.status, 0, together.stderr);
+  for (const company of ['first', 'second']) assert.ok(read('.engines/.release').trim().split('\n').every(line => read(`.engines/${company}/.env`).includes(line)));
+  assert.equal(existsSync(join(install.directory, template)), false);
+});
+
 test('every file the Engine template mounts from scripts/ is in the revision, which the Engine\'s environment holds', t => {
   const directory = mkdtempSync(join(tmpdir(), 'gtmworks-engine-revision-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));

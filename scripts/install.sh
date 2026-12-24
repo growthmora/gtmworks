@@ -679,7 +679,7 @@ sandbox_keys() {
   test -n "$volume" || { echo "The Engine $slug names no data volume: run sh scripts/install.sh." >&2; return 1; }
   # An Engine the exit handler starts after a run that failed before the image was recorded (a failed update, a backup)
   # starts only from an image an earlier run recorded: this never builds or pulls one from the exit handler (#393).
-  image=$(work_sandbox_ref)
+  image=$(engine_sandbox_ref "$slug")
   test -n "$image" || { echo "The work sandbox image is not recorded: run sh scripts/install.sh." >&2; return 1; }
   docker volume create "$volume" > /dev/null || return 1
   docker volume create "$(host_key_volume "$slug")" > /dev/null || return 1
@@ -758,7 +758,10 @@ engine_names() {
 engine() {
   slug=$1
   shift
-  SANDBOX_IMAGE=${SANDBOX_IMAGE:-$(work_sandbox_ref || printf '%s' "$work_sandbox_tag")} \
+  # A template asked about before it is in place (agents_unchanged) is read where it is, as from the folder it would be in.
+  engine_file=$engine_template engine_as=
+  if [ -n "${engines_as_next:-}" ]; then engine_as=$PWD/$agents_folder/scripts; else engine_file=$(engine_template_of "$slug"); fi
+  SANDBOX_IMAGE=${SANDBOX_IMAGE:-$(engine_sandbox_ref "$slug" || printf '%s' "$work_sandbox_tag")} \
   SANDBOX_NAME=$(sandbox_container "$slug") \
   SANDBOX_AUTHORIZED_KEY=${sandbox_key:-} \
   SANDBOX_MEMORY=$(sandbox_limit "$slug" MEMORY) \
@@ -771,7 +774,7 @@ engine() {
   EXIT_NAME=$(exit_container "$slug") \
   SCREEN_DRIVER_NAME=$(screen_driver_container "$slug") \
   EXIT_NETWORK=$(exit_network "$slug") \
-  docker compose --project-name "$(engine_project "$slug")" ${engines_as_next:+--project-directory} ${engines_as_next:+"$PWD/scripts"} --env-file "$(engine_folder "$slug")/.env" -f "$engine_template" "$@" 2>&"${engine_errors_fd:-2}"
+  docker compose --project-name "$(engine_project "$slug")" ${engine_as:+--project-directory} ${engine_as:+"$engine_as"} --env-file "$(engine_folder "$slug")/.env" -f "$engine_file" "$@" 2>&"${engine_errors_fd:-2}"
 }
 # An Engine's key lives in its own file, never in .env.install, the file the app and the worker read their environment
 # from (#385, ADR 0018). A fresh install makes the first Engine's; an install the previous release made keeps the key it
@@ -872,6 +875,70 @@ engine_files_revision() {
 engine_named_files_revision() {
   sed -n 's/^ENGINE_FILES_REVISION=//p' "$(engine_folder "$1")/.env" 2> /dev/null
 }
+# What one Company's Agents run from (#4492): the files the Engine's template mounts, the template and the plugin's package,
+# in a folder of their own that is never written again. An Engine reads these files whenever it starts, by itself too, so
+# while one Company waits for its Agents to finish, a newer release's files must not take the place of the ones it runs
+# from. The folder is named by what is in it, so a release that changes none of them gives an Engine the same folder and
+# leaves it running. It has the install's own layout, so the template's mounts are right in it as they are written. An
+# Engine's own file names its template there, and the image of its work sandbox: the four lines of engine_release_lines are
+# all that moves one Company from a release to another, written at once. The lines of the release the install runs are in
+# .engines/.release, once it runs whole: an Engine whose file has others waits for it (scripts/get.sh agents_waiting).
+agents_releases=.engines/.releases
+agents_release_file=.engines/.release
+template_name() { printf 'engine-template-%s.yml' "$(cksum < "$1" | tr ' ' -)"; }
+# The folder of a release with this plugin revision and this revision of the mounted files.
+agents_folder_of() { printf '%s/%s-%s' "$agents_releases" "${1:-none}" "${2:-none}"; }
+# The four lines: <plugin revision> <files' revision> <template, by its path in the folder> <work sandbox image>.
+engine_release_lines() {
+  printf 'ENGINE_PLUGIN_REVISION=%s\nENGINE_FILES_REVISION=%s\nENGINE_TEMPLATE=%s\nENGINE_SANDBOX_IMAGE=%s\n' "$1" "$2" "$3" "$4"
+}
+engine_release_names='ENGINE_PLUGIN_REVISION|ENGINE_FILES_REVISION|ENGINE_TEMPLATE|ENGINE_SANDBOX_IMAGE'
+# This release's folder made from the files on disk, whole or not at all, and its lines in .install-lock/agents-release.
+agents_release() {
+  package_plugin || return 1
+  ar_plugin=$(plugin_release_revision) ar_files=$(engine_files_revision)
+  agents_folder=$(agents_folder_of "$ar_plugin" "$ar_files")
+  if [ ! -d "$agents_folder" ]; then
+    rm -rf "$agents_releases/.staged" || return 1
+    mkdir -p "$agents_releases/.staged/scripts" "$agents_releases/.staged/.engines" || return 1
+    for ar_file in scripts/engine-*; do
+      case "$ar_file" in scripts/engine-template.yml) continue;; esac
+      [ ! -f "$ar_file" ] || cp -p "$ar_file" "$agents_releases/.staged/scripts/" || return 1
+    done
+    [ ! -d "$plugin_package" ] || cp -R "$plugin_package" "$agents_releases/.staged/.engines/" || return 1
+    # The Engine's user reads them, whatever the installer's umask.
+    chmod -R a+rX "$agents_releases/.staged" || return 1
+    mv "$agents_releases/.staged" "$agents_folder" || return 1
+  fi
+  ar_template=$agents_folder/scripts/$(template_name "$engine_template")
+  if [ ! -f "$ar_template" ]; then
+    cp "$engine_template" "$ar_template.tmp" && mv "$ar_template.tmp" "$ar_template" || return 1
+  fi
+  engine_release_lines "$ar_plugin" "$ar_files" "$ar_template" "$(work_sandbox_ref || true)" > .install-lock/agents-release
+}
+engine_line() { sed -n "s/^$2=//p" "$1/.env" 2> /dev/null; }
+# The template an Engine starts from: its own, or the install's for an Engine no run of this installer started yet.
+engine_template_of() {
+  et_own=$(engine_line "$(engine_folder "$1")" ENGINE_TEMPLATE)
+  if [ -n "$et_own" ] && [ -f "$et_own" ]; then printf '%s' "$et_own"; else printf '%s' "$engine_template"; fi
+}
+engine_sandbox_ref() {
+  es_own=$(engine_line "$(engine_folder "$1")" ENGINE_SANDBOX_IMAGE)
+  if [ -n "$es_own" ] && [ -f "$(engine_line "$(engine_folder "$1")" ENGINE_TEMPLATE)" ]; then printf '%s\n' "$es_own"; else work_sandbox_ref; fi
+}
+# The release's lines from the file $2 in place of an Engine's own, every other line kept, in one rename.
+set_engine_release() {
+  sr_file=$(engine_folder "$1")/.env
+  { grep -Ev "^($engine_release_names)=" "$sr_file" || true; cat "$2"; } > "$sr_file.tmp" || return 1
+  chmod 600 "$sr_file.tmp" && mv "$sr_file.tmp" "$sr_file"
+}
+# The folders no Engine runs from any more go, once a run left the install whole.
+drop_old_agents_releases() {
+  for old_folder in "$agents_releases"/*/; do
+    [ -d "$old_folder" ] || continue
+    grep -qsF "ENGINE_TEMPLATE=$old_folder" .engines/*/.env .engines/*/.env.before "$agents_release_file" || rm -rf "$old_folder"
+  done
+}
 # One line of an Engine's own file replaced, or added: <Engine> <name> <value>.
 set_engine_line() {
   file=$(engine_folder "$1")/.env
@@ -935,31 +1002,26 @@ write_engine_env() {
   # The Company's own sandbox limits (#396) stay when the file is written again, as each run writes the first Engine's,
   # with the default its memory limit was written under (#711), so an update does not raise the Owner's own limit again.
   kept=$(grep -E '^SANDBOX_(MEMORY|CPUS|MEMORY_DEFAULT|DISK)=' "$folder/.env" 2> /dev/null || true)
-  # The revision the file names is the package's on disk, written first (#3206).
-  package_plugin || return 1
+  # The release the file names is the one on disk, its folder made first (#3206, #4492).
+  agents_release || return 1
   {
     printf 'ENGINE_NAME=%s\n' "$(engine_project "$slug")" &&
     printf 'ENGINE_KEY=%s\n' "$key" &&
     printf 'ENGINE_VOLUME=%s\n' "$volume" &&
     printf 'ENGINE_NETWORK=%s\n' "$network" &&
-    printf 'ENGINE_PLUGIN_REVISION=%s\n' "$(plugin_release_revision)" &&
-    printf 'ENGINE_FILES_REVISION=%s\n' "$(engine_files_revision)" &&
+    cat .install-lock/agents-release &&
     { [ -z "$kept" ] || printf '%s\n' "$kept"; }
   } > "$folder/.env.tmp" || return 1
   chmod 600 "$folder/.env.tmp" || return 1
   mv "$folder/.env.tmp" "$folder/.env" || return 1
 }
-# The release's plugin revision, and its mounted files' (#4499), written into every Engine's file before its start: Compose
-# recreates an Engine whose environment changed, so a release that changes only the plugin, a managed setting or a start
-# hook still reaches it (#1056). A fresh install has no Engine file yet; write_engine_env writes the same values when it
-# makes one.
+# This release's lines written into every Engine's file before its start: Compose recreates an Engine whose environment or
+# mounts changed, so a release that changes only the plugin, a managed setting or a start hook still reaches it (#1056,
+# #4499). A fresh install has no Engine file yet; write_engine_env writes the same lines when it makes one.
 write_plugin_revisions() {
-  package_plugin || return 1
-  revision=$(plugin_release_revision)
-  files_revision=$(engine_files_revision)
+  agents_release || return 1
   for name in $(engine_names); do
-    set_engine_line "$name" ENGINE_PLUGIN_REVISION "$revision" || return 1
-    set_engine_line "$name" ENGINE_FILES_REVISION "$files_revision" || return 1
+    set_engine_release "$name" .install-lock/agents-release || return 1
   done
 }
 # A container from the one-Hermes install (before ADR 0018) is not part of this compose file any more. An install whose
@@ -1027,11 +1089,21 @@ join_started_engine_networks() {
 # it always did. With `engine` as the second argument, the Engine alone is asked about. It leaves sandbox_key, which every
 # start reads again, as the key the sandbox was made with.
 template_lines() { sed -e '/^ *#/d' -e '/^ *$/d' "$1"; }
+# The template an Engine last started from: the one its file named before this run changed it, or, for an Engine from
+# before #4492, the install's own from before this release's files came.
+engine_template_before() {
+  if [ -f ".engines/$1/.env.before" ]; then tb_own=$(sed -n 's/^ENGINE_TEMPLATE=//p' ".engines/$1/.env.before")
+  elif [ -z "${engines_as_next:-}" ] && [ -f .install-lock/previous-engine/template-revisions ]; then
+    tb_own=$(sed -n "s/^$1=//p" .install-lock/previous-engine/template-revisions)
+  else tb_own=$(engine_line ".engines/$1" ENGINE_TEMPLATE); fi
+  printf '%s' "${tb_own:-${kept_template:-.install-lock/previous-engine/engine-template.yml}}"
+}
 engine_unchanged() {
-  case "${operation:-}" in update|leaves-agents) ;; *) return 1;; esac
+  case "${operation:-}" in update|leaves-agents|agents|disks) ;; *) return 1;; esac
   # A network or a volume of the template is in no service's hash.
-  eu_kept=${kept_template:-.install-lock/previous-engine/engine-template.yml}
-  [ -f "$eu_kept" ] && [ "$(template_lines "$eu_kept")" = "$(template_lines "$engine_template")" ] || return 1
+  eu_kept=$(engine_template_before "$1") eu_now=$engine_template
+  [ -n "${engines_as_next:-}" ] || eu_now=$(engine_template_of "$1")
+  [ -f "$eu_kept" ] && [ "$(template_lines "$eu_kept")" = "$(template_lines "$eu_now")" ] || return 1
   # The key the sandbox was made with is in its definition; that it is still its Engine's is asked last, over ssh.
   sandbox_key=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(sandbox_container "$1")" 2> /dev/null | sed -n 's/^SSH_AUTHORIZED_KEY=//p')
   [ -n "$sandbox_key" ] || return 1
@@ -1062,17 +1134,17 @@ no_engine_changes() {
   done
 }
 # Whether a release would leave every Company's Agents as they are, asked before anything of it is written (#4493): each
-# Engine's file as the release would write it goes into a scratch folder $1 of this run, with the plugin revision $2, and
+# Engine's file as the release would write it, with the lines in the file $2, goes into a scratch folder $1 of this run, and
 # engine_unchanged reads that in its place. The template is the one $engine_template names. It names the first it would
 # start again.
 agents_unchanged() {
-  [ -n "$2" ] || { echo "the release's plugin could not be read."; return 1; }
+  [ -s "$2" ] || { echo "the release's plugin could not be read."; return 1; }
   [ -n "$(engine_names)" ] || { echo 'this install has no Engine of its own yet.'; return 1; }
   au_changed=
   for name in $(engine_names); do
-    mkdir -p "$1/$name" || return 1
-    { grep -v '^ENGINE_PLUGIN_REVISION=' ".engines/$name/.env"; printf 'ENGINE_PLUGIN_REVISION=%s\n' "$2"; } > "$1/$name/.env" || return 1
+    mkdir -p "$1/$name" && cp ".engines/$name/.env" "$1/$name/.env" || return 1
     engines_as_next=$1
+    set_engine_release "$name" "$2" || return 1
     engine_unchanged "$name" || au_changed=${au_changed:-$name}
     engines_as_next=
   done
@@ -1080,17 +1152,35 @@ agents_unchanged() {
   echo "it starts the Engine or the work sandbox of $(engine_project "$au_changed") again, or what runs there could not be read."
   return 1
 }
+# Whether every Company's Agents can go on as they run while the pages move to this release, and take it later, each when
+# they have finished (#4492): the Engine image is the one that runs, the release names the plugin each Engine loaded as one
+# its pages are proven with (release-source/plugin-revisions, #4491, in the file $1) or ships it itself (the revision $2,
+# which a release built with no such list has too), and each Engine runs from a folder of its own, so nothing the release
+# writes is under a running Engine.
+agents_can_follow() {
+  [ -n "$(engine_names)" ] || { echo 'this install has no Engine of its own yet.'; return 1; }
+  cf_image=$(sed -n 's/^    image: //p' "$engine_template" | head -n 1)
+  for name in $(engine_names); do
+    cf_own=$(engine_line ".engines/$name" ENGINE_TEMPLATE)
+    [ -n "$cf_own" ] && [ -f "$cf_own" ] || { echo "$(engine_project "$name") does not run from its own files yet."; return 1; }
+    [ -n "$cf_image" ] && [ "$(sed -n 's/^    image: //p' "$cf_own" | head -n 1)" = "$cf_image" ] || { echo "it pins another Engine than $(engine_project "$name") runs."; return 1; }
+    cf_loaded=$(engine_line ".engines/$name" ENGINE_PLUGIN_REVISION)
+    [ -n "$cf_loaded" ] && { [ "$cf_loaded" = "$2" ] || grep -Fxq "$cf_loaded" "$1" 2> /dev/null; } \
+      || { echo "its pages are not proven with the version $(engine_project "$name") runs."; return 1; }
+  done
+}
 plugin_revision_in() { sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' | head -n 1; }
-# `leaves-agents <install folder>`: whether an update of that install to this release needs no more than a copy of the
-# database before it (#4493, ADR 0057). get.sh runs it from the folder it downloaded the release's two files to, before
-# anything is placed; it changes nothing of the install. It answers no, with the reason, when the release applies a
-# cutover, changes a service around the app (the database, sign-in, the database's API, storage, the gateway) or starts a
-# Company's Engine or work sandbox again, and whenever one of these cannot be read: unknown is never safe.
+# `leaves-agents <install folder>` and `agents-follow <install folder>`: whether an update of that install to this release
+# needs no more than a copy of the database before it (#4493, ADR 0057), as it leaves every Company's Agents as they are, or
+# as they can take the release later, each Company by itself (#4492). get.sh runs them from the folder it downloaded the
+# release's two files to, before anything is placed; they change nothing of the install. Each answers no, with the reason,
+# when the release applies a cutover, changes a service around the app (the database, sign-in, the database's API, storage,
+# the gateway) or fails its own question about the Agents, and whenever one of these cannot be read: unknown is never safe.
 leaves_agents() {
   la_files=$PWD la_next=$PWD/.install-lock/next
   mkdir -p "$la_next" || return 1
   la_unread='what the release changes could not be read.'
-  docker run --rm "$release_image" cat /app/install/scripts/engine-template.yml > "$la_next/engine-template.yml" \
+  docker run --rm "$release_image" sh -c 'cd /app/install && tar -cf - scripts/engine-*' > "$la_next/engine.tar" && tar -xf "$la_next/engine.tar" -C "$la_next" \
     && docker run --rm "$release_image" ls /app/install/supabase/migrations > "$la_next/migrations" \
     && docker run --rm "$release_image" node /app/install/lib/engine/plugin-package-write.mjs manifest /app/install/lib/engine/gtmworks-plugin > "$la_next/plugin.yaml" \
     || { echo "$la_unread"; return 1; }
@@ -1115,16 +1205,39 @@ leaves_agents() {
     || { echo "$la_unread"; return 1; }
   [ -s "$la_next/hashes" ] && [ "$(sed 's/$/ running/' "$la_next/hashes" | la_around)" = "$(la_around < "$la_next/running")" ] \
     || { echo 'it changes a service around the app, or one does not run as it was made.'; return 1; }
-  engine_template=$la_next/engine-template.yml kept_template=scripts/engine-template.yml SANDBOX_IMAGE=$sandbox_image
-  agents_unchanged "$la_next/engines" "$(plugin_revision_in < "$la_next/plugin.yaml")"
+  if [ "$operation" = agents-follow ]; then
+    engine_template=$la_next/scripts/engine-template.yml
+    docker run --rm "$release_image" cat /app/release-source/plugin-revisions > "$la_next/plugin-revisions" 2> /dev/null || true
+    agents_can_follow "$la_next/plugin-revisions" "$(plugin_revision_in < "$la_next/plugin.yaml")"
+    return
+  fi
+  next_release_lines "$la_next" "$(plugin_revision_in < "$la_next/plugin.yaml")" "$sandbox_image" || { echo "$la_unread"; return 1; }
+  engine_template=$la_next/scripts/engine-template.yml kept_template=scripts/engine-template.yml SANDBOX_IMAGE=$sandbox_image
+  agents_unchanged "$la_next/engines" "$la_next/agents-release"
+}
+# The lines the release whose scripts/ are in the folder $1 would write, into $1/agents-release, with nothing made: <folder>
+# <plugin revision> <work sandbox image>. It sets agents_folder to the folder its Engines would run from.
+next_release_lines() {
+  rm -f "$1/agents-release"
+  [ -n "$2" ] || return 0
+  nl_files=$( cd "$1" && engine_template=scripts/engine-template.yml && engine_files_revision ) || return 1
+  agents_folder=$(agents_folder_of "$2" "$nl_files")
+  engine_release_lines "$2" "$nl_files" "$agents_folder/scripts/$(template_name "$1/scripts/engine-template.yml")" "$3" > "$1/agents-release"
 }
 # The same question asked again by the update itself, right before its first migration, when only the database was copied
 # (GTMWORKS_DATABASE_COPY, scripts/get.sh): something of the Agents may have changed since the first asking. It stops with
 # 76, a wait and no failure (scripts/get.sh waits_status), and the next try takes the full backup.
 agents_still_left() {
   [ -n "${GTMWORKS_DATABASE_COPY:-}" ] || return 0
-  as_why=$(agents_unchanged "$PWD/.install-lock/next-engines" "$(docker run --rm -v "$PWD/lib:/code:ro" "$node_image" \
-    node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin | plugin_revision_in)") && return 0
+  as_plugin=$(docker run --rm -v "$PWD/lib:/code:ro" "$node_image" node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin | plugin_revision_in)
+  if [ -n "${GTMWORKS_AGENTS_FOLLOW:-}" ]; then
+    docker run --rm "$release_image" cat /app/release-source/plugin-revisions > .install-lock/named-revisions 2> /dev/null || true
+    as_why=$(agents_can_follow .install-lock/named-revisions "$as_plugin") && return 0
+  else
+    mkdir -p .install-lock/next && cp -R scripts .install-lock/next/ || return 1
+    next_release_lines "$PWD/.install-lock/next" "$as_plugin" "$(work_sandbox_ref)" || return 1
+    as_why=$(agents_unchanged "$PWD/.install-lock/next-engines" "$PWD/.install-lock/next/agents-release") && return 0
+  fi
   echo "The automatic update waits: only the database was copied, and $as_why Nothing was migrated: the next try takes the full backup."
   return 76
 }
@@ -1170,6 +1283,9 @@ engine_start() {
   # it is kept for a rollback to that release.
   stash_old_profile_plugin "$1" || return 1
   raise_sandbox_memory "$1" || return 1
+  # One Company's Agents updated alone (#4492): the last asking whether they work, with nothing new let in, and the stop
+  # right after it. Everything slow is behind it already.
+  if [ -n "${agents_hold_seconds:-}" ]; then agents_hold "$1" "$agents_hold_seconds" || { agents_left=$?; return 1; }; fi
   engine_up_again_once "$1" || return 1
   container=$(engine_project "$1")
   healthy_within "$container" "$wait" || { echo "The Engine $container did not become healthy." >&2; return 1; }
@@ -1300,6 +1416,174 @@ report_stage() {
   printf '%s\n' "update public.install_updates set stage=:'stage', stage_done=:'done'::int, stage_total=:'total'::int, stage_unit=:'unit', stage_at=now() where state='updating';" \
     | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "stage=$1" -v "done=$2" -v "total=$3" -v "unit=$4" > /dev/null 2>&1 || true
 }
+# One Company's Agents updated by themselves (#4492, ADR 0058), run by the updater (scripts/get.sh follow_agents) as
+# `agents <Engine> [<seconds>]`, for an Engine whose file names another release than the one the install runs whole.
+#
+# What an Agent does is the Engine's to say, and so is letting nothing new begin: Hermes's own emergency stop holds its
+# Routines, its board and messages, its drain refuses new Runs, and the management listener's retirement permit refuses a
+# private Conversation's next message and says in the same step that none is being answered. Each leaves running work
+# alone. Measured on the pinned Engine: docs/engine-probes/agents-update.md. Work found under them lets all go again, and
+# the Company is left for the next run. They hold through the start as well, so nothing runs on an Engine that is not
+# whole; what came due meanwhile begins, once, when they are let go.
+#
+# The Engine's file from before is kept beside it (.env.before) from before the change until the new one is whole. While it
+# is there the move is not finished: a failure, and the next run of the installer after a run that was cut off, puts it
+# back and starts that release again, Engine and work sandbox together (agents_undo), or finishes the start of a new Engine
+# that is up already (agents_undo_all). .held is there while something may
+# still be held.
+agents_hold_mark="gtmworks is updating this Company's Agents"
+agents_hold_code='
+import json, os, sys, time, urllib.error, urllib.request
+sys.path[:0] = ["/opt/hermes", "/etc/hermes"]
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+from agent import estop
+from gateway.control_socket import query_gateway_control
+from gateway.drain_control import write_drain_request
+seconds, mark = float(sys.argv[1]), sys.argv[2]
+home = Path(os.environ.get("HERMES_HOME") or "/opt/data").resolve()
+spec = spec_from_file_location("listener", "/etc/hermes/listener-address.py")
+listener = module_from_spec(spec)
+spec.loader.exec_module(listener)
+address = listener.install_network_address()
+def ask(port, path, key, body=None):
+    request = urllib.request.Request(f"http://{address}:{port}{path}", data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Authorization": f"Bearer {os.environ[key]}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as answer:
+            return json.loads(answer.read())
+    except (urllib.error.URLError, OSError, ValueError):
+        return {}
+def gateway():
+    before = query_gateway_control(home, "identify", timeout=3)
+    work = query_gateway_control(home, "active-work", timeout=8)
+    after = query_gateway_control(home, "identify", timeout=3)
+    if not all(isinstance(one, dict) for one in (before, work, after)):
+        return "unread"
+    # One gateway, the one that serves this home, answered all three (scripts/engines-busy.mjs asks the same of the look).
+    if any(before.get(key) != after.get(key) for key in ("pid", "start_time", "hermes_home")) or before.get("kind") != "hermes-gateway":
+        return "unread"
+    if not before.get("pid") or before["pid"] != work.get("pid") or before.get("hermes_home") != str(home):
+        return "unread"
+    active, units = work.get("active_agents"), work.get("active_work")
+    if type(active) is not int or active < 0 or not isinstance(units, list):
+        return "unread"
+    return "working" if active or units else "idle"
+def held():
+    state = gateway()
+    if state != "idle":
+        return state
+    permit = ask(9119, "/api/health/retirement", "HERMES_DASHBOARD_SESSION_TOKEN", {"action": "prepare"})
+    if permit.get("ok") is True and permit.get("idle") is True:
+        return "held"
+    return "working" if permit.get("idle") is False else "unread"
+if not estop.is_engaged():
+    estop.engage(reason=mark)
+write_drain_request(principal="gtmworks", suppress_notification=True)
+draining = time.monotonic() + 15
+while ask(8642, "/health/detailed", "API_SERVER_KEY").get("gateway_state") != "draining":
+    if time.monotonic() > draining:
+        print("unread")
+        raise SystemExit
+    time.sleep(0.3)
+until = time.monotonic() + seconds
+state = held()
+while state == "working" and time.monotonic() < until:
+    time.sleep(1)
+    state = held()
+print(state)
+'
+# Nothing new begins, and the Engine is stopped once nothing runs. What it found otherwise is the run's exit status, which
+# scripts/get.sh follow_agents reads: 76 when an Agent works, 77 when the Engine could not say.
+agents_hold() {
+  # An Engine Docker names stopped runs nothing that a start could cut.
+  case "$(docker inspect -f '{{.State.Status}}' "$(engine_project "$1")" 2> /dev/null)" in exited|created|dead) return 0;; esac
+  ah_state=$(printf '%s\n' "$agents_hold_code" | docker exec -i -u hermes "$(engine_project "$1")" /opt/hermes/.venv/bin/python - "$2" "$agents_hold_mark" 2> /dev/null | tail -n 1) || ah_state=
+  case "$ah_state" in
+    held) docker stop "$(engine_project "$1")" > /dev/null 2>&1 || true; return 0;;
+    working) echo "The Agents of $(engine_project "$1") wait: an Agent is working."; return 76;;
+    *) echo "The Agents of $(engine_project "$1") wait: whether one works could not be read."; return 77;;
+  esac
+}
+# Let go again, whatever state the Engine is in: the marks are files of its volume, and only gtmworks's own are taken. An
+# emergency stop a person pressed stays.
+agents_let_go() {
+  al_volume=$(engine_line "$(engine_folder "$1")" ENGINE_VOLUME)
+  docker run --rm --user 0 -v "$al_volume:/data" --entrypoint sh "$node_image" -ec '
+    if grep -qsF "$1" /data/ESTOP; then rm -f /data/ESTOP; fi
+    if grep -qsF "\"gtmworks\"" /data/.drain_request.json; then rm -f /data/.drain_request.json; fi
+  ' sh "$agents_hold_mark"
+}
+# The release from before put back under one Company, and started again unless it runs as it was. An Engine that came up on
+# the new version may have been given work since (a new process keeps the emergency stop alone), so it is asked as before any
+# stop: one at work is left until the next run. One that cannot answer did not come up, and goes back. The mark that it was
+# not finished goes last, so an undo that was cut off itself is done again.
+agents_undo() {
+  ag_folder=$(engine_folder "$1")
+  agents_hold_seconds=
+  ag_undone=0
+  if [ -f "$ag_folder/.env.before" ]; then
+    cp "$ag_folder/.env" "$ag_folder/.env.moved" && cp "$ag_folder/.env.before" "$ag_folder/.env.tmp" && mv "$ag_folder/.env.tmp" "$ag_folder/.env" || return 1
+    # Agents that were only asked, and those no stop reached, still run as they did: nothing is started.
+    case "${agents_left:-}" in
+      76|77) ;;
+      *) if ! engine_unchanged "$1"; then
+          ag_asked=0
+          agents_hold "$1" 60 || ag_asked=$?
+          if [ "$ag_asked" = 76 ]; then mv "$ag_folder/.env.moved" "$ag_folder/.env"; agents_let_go "$1"; return 1; fi
+          engine_start "$1" && sandbox_reachable "$1" || ag_undone=1
+        fi;;
+    esac
+    rm -f "$ag_folder/.env.moved"
+  fi
+  agents_free "$1" || ag_undone=1
+  [ "$ag_undone" = 0 ] && rm -f "$ag_folder/.env.before"
+}
+# A move that is whole: the Engine's file from before goes, then the Agents are let go.
+agents_settle() {
+  rm -f "$(engine_folder "$1")/.env.before"
+  echo "The Agents of $(engine_project "$1") run the new version."
+  agents_free "$1" || echo "The Agents of $(engine_project "$1") could not be let go again: the next run tries again." >&2
+}
+agents_free() { agents_let_go "$1" && rm -f "$(engine_folder "$1")/.held"; }
+# What a run that was cut off left (the server restarted) is put right before anything else is done.
+agents_undo_all() {
+  for name in $(engine_names); do
+    if [ -f ".engines/$name/.env.before" ]; then
+      # The new Engine is up already: its work sandbox follows, which cuts nothing an Agent began on it meanwhile.
+      if engine_unchanged "$name" engine && engine_start "$name" && sandbox_reachable "$name"; then agents_settle "$name"; continue; fi
+      echo "An update of the Agents of $(engine_project "$name") did not finish: they go back to the version before, and are tried again later."
+      agents_undo "$name" || echo "The Agents of $(engine_project "$name") are not back on the version before yet: the next run tries again." >&2
+    elif [ -f ".engines/$name/.held" ]; then
+      agents_free "$name" || echo "The Agents of $(engine_project "$name") could not be let go again: the next run tries again." >&2
+    fi
+  done
+}
+agents_update() {
+  slug=$1
+  case "$slug" in ''|*[!a-z0-9-]*) echo 'Usage: sh install.sh agents <Engine> [<seconds>]' >&2; return 1;; esac
+  [ -f ".engines/$slug/.env" ] || { echo "This install has no Engine $slug." >&2; return 1; }
+  { [ -s "$agents_release_file" ] && [ "$(cat .install-release 2> /dev/null)" = "$release_image" ]; } \
+    || { echo 'This install does not run this release whole, so no Company of it is updated alone.' >&2; return 1; }
+  agents_company=$slug agents_left=1
+  # From here a signal undoes it; a run that dies leaves .env.before to the next one.
+  trap 'agents_undo "$agents_company" || true; exit 1' HUP INT TERM
+  : > ".engines/$slug/.held"
+  cp ".engines/$slug/.env" ".engines/$slug/.env.tmp" && mv ".engines/$slug/.env.tmp" ".engines/$slug/.env.before" || return 1
+  agents_hold_seconds=${2:-0}
+  if set_engine_release "$slug" "$agents_release_file" && engine_start "$slug" && sandbox_reachable "$slug"; then
+    trap 'exit 1' HUP INT TERM
+    agents_settle "$agents_company"
+    drop_old_agents_releases
+    return 0
+  fi
+  ag_back=0
+  agents_undo "$agents_company" || ag_back=1
+  trap 'exit 1' HUP INT TERM
+  if [ "$ag_back" = 1 ]; then echo "The Agents of $(engine_project "$agents_company") are not back on the version before yet: the next run tries again." >&2; return 1; fi
+  [ "$agents_left" != 1 ] || echo "The Agents of $(engine_project "$agents_company") did not start on the new version: they run the version before again." >&2
+  return "$agents_left"
+}
 # Every Engine the install has, the first one included: an update starts each from its own folder after the release's
 # template replaced the one on disk, so a release that pins another Engine image recreates every Company's Engine with
 # its data volume, its key and its network, and no Company is left on an old Engine (#386). A Company whose Agents the
@@ -1381,9 +1665,14 @@ keep_previous_engine() {
   # recreates the Engine (#1056).
   : > .install-lock/previous-engine/plugin-revisions || return 1
   : > .install-lock/previous-engine/files-revisions || return 1
+  : > .install-lock/previous-engine/template-revisions || return 1
+  : > .install-lock/previous-engine/sandbox-revisions || return 1
   for name in $(engine_names); do
     printf '%s=%s\n' "$name" "$(engine_plugin_revision "$name")" >> .install-lock/previous-engine/plugin-revisions || return 1
     printf '%s=%s\n' "$name" "$(engine_named_files_revision "$name")" >> .install-lock/previous-engine/files-revisions || return 1
+    # And the folder it runs from, with its work sandbox's image (#4492).
+    printf '%s=%s\n' "$name" "$(engine_line ".engines/$name" ENGINE_TEMPLATE)" >> .install-lock/previous-engine/template-revisions || return 1
+    printf '%s=%s\n' "$name" "$(engine_line ".engines/$name" ENGINE_SANDBOX_IMAGE)" >> .install-lock/previous-engine/sandbox-revisions || return 1
   done
   keep_previous_release || return 1
   keep_sandbox_parts
@@ -1418,6 +1707,8 @@ refuse_plugin_not_one_release() {
   # A release install runs the install.sh it holds where it stands; a source checkout runs scripts/install.sh (#3358).
   if [ -n "$release_image" ]; then installer='sh install.sh'; else installer='sh scripts/install.sh'; fi
   for name in $(engine_names); do
+    # An Engine that runs from a folder of its own (#4492) is one release by itself, whatever these files are.
+    [ "$(engine_template_of "$name")" = "$engine_template" ] || continue
     named=$(engine_plugin_revision "$name")
     [ "$named" = "$stated" ] || {
       echo "The files on disk are not one release: $(engine_folder "$name")/.env names the plugin revision ${named:-none}, and the plugin package on disk states ${stated:-none}. Nothing was changed. Run the install command ($installer) to finish the files on disk, or restore a backup ($installer restore <archive>), then run the update again." >&2
@@ -1426,6 +1717,7 @@ refuse_plugin_not_one_release() {
   done
   files_named=
   for name in $(engine_names); do
+    [ "$(engine_template_of "$name")" = "$engine_template" ] || continue
     # The mark before the value tells an Engine whose file names none from no Engine read yet.
     files_named=${files_named:-=$(engine_named_files_revision "$name")}
     [ "$files_named" = "=$(engine_named_files_revision "$name")" ] || {
@@ -1482,10 +1774,10 @@ previous_engine_files_kept_back() {
   fi
   # Each Engine's own file takes its previous plugin revision and mounted files' revision (#4499) back, so the rollback
   # starts the previous plugin and settings, and a retried update sees the revision change again (#1056).
-  for kind in plugin files; do
+  for kind in plugin files template sandbox; do
     record=.install-lock/previous-engine/$kind-revisions
     [ -f "$record" ] || continue
-    if [ "$kind" = plugin ]; then line=ENGINE_PLUGIN_REVISION; else line=ENGINE_FILES_REVISION; fi
+    case "$kind" in plugin) line=ENGINE_PLUGIN_REVISION;; files) line=ENGINE_FILES_REVISION;; template) line=ENGINE_TEMPLATE;; *) line=ENGINE_SANDBOX_IMAGE;; esac
     while IFS='=' read -r name revision; do
       [ -n "$name" ] || continue
       [ -f "$(engine_folder "$name")/.env" ] || continue
@@ -2872,6 +3164,7 @@ if [ -f .install-paused ]; then
   if backup_release; then echo 'A backup that stopped while it held the install left containers paused: they run again.' >&2
   else echo 'A backup that stopped while it held the install left containers paused, and they could not all run again: run the install command again.' >&2; fi
 fi
+agents_undo_all
 if [ -n "$release_image" ]; then
   # Release mode replaces the install files below; a checkout's own copies of them are source code.
   test ! -e scripts/install.sh || {
@@ -3031,6 +3324,7 @@ elif [ "$operation" = restore ]; then
   fi
   # The image the restored install's sandboxes start from is recorded only now that the restore is whole (#393).
   mv .install-lock/work-sandbox-image .work-sandbox-image || { echo 'The restored install could not record its work sandbox image.' >&2; return 1; }
+  [ ! -f .install-lock/agents-release ] || mv .install-lock/agents-release "$agents_release_file"
   drop_moved_work_volumes
   # The cutover (ADR 0023), once this release's app answers on the restored database and its worker runs.
   apply_migrations cutover || { echo 'The restore finished, but its cutover migrations did not apply: run the install command again.' >&2; return 1; }
@@ -3048,8 +3342,8 @@ elif [ "$operation" = same-engines ]; then
   engine_addresses "${2:?Usage: sh install.sh same-engines <database>}" > .install-lock/copied && engine_addresses postgres > .install-lock/now \
     && cmp -s .install-lock/copied .install-lock/now || exit 1
   return
-elif [ "$operation" = leaves-agents ]; then
-  test -n "$release_image" && test -f "${2:-}/.env.install" || { echo 'Usage: sh install.sh leaves-agents <install folder> (from the folder of a release)' >&2; exit 1; }
+elif [ "$operation" = leaves-agents ] || [ "$operation" = agents-follow ]; then
+  test -n "$release_image" && test -f "${2:-}/.env.install" || { echo "Usage: sh install.sh $operation <install folder> (from the folder of a release)" >&2; exit 1; }
   # Alone in its own shell: the folder it goes to is the install's, and this run's scratch folder is not there.
   ( leaves_agents "$2" ) || exit 1
   return
@@ -3171,6 +3465,9 @@ elif [ "$operation" = disks ]; then
     echo "The work disk of the Engine $name is mounted, and its Engine and sandbox started."
   done
   return "$status"
+elif [ "$operation" = agents ]; then
+  agents_update "${2:-}" "${3:-0}" || exit $?
+  return
 elif [ "$operation" = images ]; then
   # The updater's run of the downloads clean-up (#3064, prune_pulled_images), under this lock, after gtmworks.sh recorded
   # a pull of a moving tag: an update or a rollback holds the lock, so it never runs during one, and it never waits.
@@ -3269,12 +3566,17 @@ fi
 # image, and left running otherwise, with its work sandbox (#4490). An update whose Engines or sandboxes do not all start
 # puts the previous release's Engines back and stops before its app or worker is replaced (ADR 0023), and the exit handler
 # removes this release's Engine files after its rollback.
+agents_before=
+if [ "$operation" = update ]; then agents_before=$(agents_state); fi
+if [ "$operation" = update ] && [ -n "${GTMWORKS_AGENTS_FOLLOW:-}" ]; then
+  # The pages alone (#4492): no Engine and no work sandbox is touched, and each Company whose Agents run another version
+  # than this release's takes it by itself, once they have finished (agents_update).
+  agents_release || exit 1
+else
 if [ -n "$engine_files" ]; then engine_files=rollback; fi
 # The release's plugin revision and its mounted files' reach every Engine's file before its start, so a release that changes
 # only the plugin (#1056) or a managed setting or start hook (#4499) recreates the Engine and Hermes loads it.
 write_plugin_revisions || exit 1
-agents_before=
-if [ "$operation" = update ]; then agents_before=$(agents_state); fi
 if ! engines_up; then
   if [ "$operation" = update ]; then
     if restore_previous_engine; then
@@ -3290,11 +3592,14 @@ if ! engines_up; then
   fi
   exit 1
 fi
-# Every Engine started from this release's files, which stay whatever fails next.
-engine_files=
-if [ "$operation" = update ]; then say_agents "$agents_before"; fi
+# Nothing is left of a move of one Company's Agents that was cut off: every Engine runs this release.
+rm -f .engines/*/.env.before
 # The per-profile copies the update took out are no longer needed: a rollback cannot follow this point.
 drop_stashed_profile_plugins || echo 'The old per-profile plugin copies could not all be removed: remove .gtmworks-plugin under each profile.' >&2
+fi
+# Every Engine started from this release's files, or none was to, and they stay whatever fails next.
+engine_files=
+if [ "$operation" = update ]; then say_agents "$agents_before"; fi
 if [ "$operation" = update ] && [ -z "$release_image" ]; then
   # The database's API and Storage are given the install's keys before Auth signs with them (#4456), so no one's new token
   # is refused in between. A release's one `up` below recreates all three together.
@@ -3378,6 +3683,9 @@ if [ -n "$release_image" ]; then printf '%s\n' "$release_image" > .install-relea
 # The work sandbox image this run made is recorded only now, with the install whole (#393, as before #393): a run that
 # failed leaves the image an earlier run recorded, and the exit handler starts no build.
 mv .install-lock/work-sandbox-image .work-sandbox-image
+# So are the lines every Engine of this release has in its file (#4492): one whose file has others waits for it.
+mv .install-lock/agents-release "$agents_release_file"
+drop_old_agents_releases
 # Each Company's previous work folder, moved onto its work disk by this run, goes now that the run is whole (#507).
 drop_moved_work_volumes
 # Whether first run is still open, asked through the app's service role; it answers open or closed and nothing else.
