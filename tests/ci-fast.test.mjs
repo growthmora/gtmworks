@@ -65,7 +65,7 @@ test('a red step whose record names its failing tests ends on each with its file
 
 // #4182: most first runs a good pull request failed were on a rule the repository holds its own files to.
 test('`./ci.sh tree` runs the quick checks of the checkout and the tests that read nothing else, each of them a file there is', () => {
-  assert.deepEqual(treeSteps.map(({ name }) => name), ['discovery', 'docs', 'i18n', 'temporary', 'knip', 'tree']);
+  assert.deepEqual(treeSteps.map(({ name }) => name), ['discovery', 'docs', 'i18n', 'stale-words', 'temporary', 'knip', 'tree']);
   const command = treeSteps.at(-1)?.command ?? '';
   for (const name of treeTests) {
     const file = `tests/${name}.test.mjs`;
@@ -176,7 +176,7 @@ test('the command writes each step\'s result to the ledger as steps.json', t => 
 });
 
 test('the fast layer is the static checks, the node tests and the component tests', () => {
-  assert.deepEqual(steps.map(step => step.name), ['discovery', 'docs', 'i18n', 'temporary', 'probes', 'openapi', 'lint', 'typecheck', 'knip', 'node', 'components']);
+  assert.deepEqual(steps.map(step => step.name), ['discovery', 'docs', 'i18n', 'stale-words', 'temporary', 'probes', 'openapi', 'lint', 'typecheck', 'knip', 'node', 'components']);
   const command = name => steps.find(step => step.name === name).command;
   assert.match(command('node'), / 'tests\/\*\*\/\*\.test\.mjs'$/);
   // Offline, as `npm test` runs them (#266).
