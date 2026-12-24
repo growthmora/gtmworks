@@ -31,3 +31,4 @@ provides_tools:
   - gtmworks_voice_note
   - gtmworks_react
   - gtmworks_offer_skill
+  - gtmworks_offer_plugin
