@@ -92,9 +92,13 @@ export function ShellBell({slug,plan,alertsOf,preferences='settings'}:{slug:stri
  useEffect(()=>{ if(open) queueMicrotask(readAlerts); },[open,readAlerts]);
  // A read elsewhere (the Inbox) counts again; the bell's own marks tell the Inbox the same way.
  useEffect(()=>onNotesRead(count),[count]);
- // A notification made while a Plan board page is open reaches the count, and the open panel, at once (#4131).
+ // A notification made while a Plan board page is open reaches the count, and the open panel, at once (#4131). That page
+ // reads its notifications as it opens and says how many are unread: the bell takes its number and asks nothing again.
  useEffect(()=>{
-  const heard=()=>{ void count(); if(open) void read(); };
+  const heard=(event:Event)=>{
+   const told=(event as CustomEvent<{unread?:unknown}|null>).detail?.unread;
+   if(open) void read(); else if(typeof told==='number') setUnread(told); else count();
+  };
   window.addEventListener('planboard:notes',heard);
   return ()=>window.removeEventListener('planboard:notes',heard);
  },[count,read,open]);
