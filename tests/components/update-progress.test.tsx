@@ -235,6 +235,24 @@ test('the Companies whose Agents wait for the new version are said in one line, 
  await expect.element(item(screen, /Updates/)).not.toBeInTheDocument();
 });
 
+test('why the newest version waits is said in one line, whatever holds it, with no dot (#4495)', async () => {
+ const said = async (why: string, key: number) => {
+  answering([{ ...idle, pages: why }]);
+  const screen = await render(shown(key));
+  await expect.poll(itemText(screen)).toBe('Updates');
+  const window = await openWindow(screen, /^Updates/);
+  await expect.element(window.getByText(/^The newest version/)).toBeVisible();
+  const line = window.getByText(/^The newest version/).element().textContent;
+  await screen.unmount();
+  return line;
+ };
+ expect(await said('cutover', 0)).toBe('The newest version waits for a quiet time: it changes the database in a way this version cannot run on.');
+ expect(await said('memory', 1)).toBe('The newest version waits for a quiet time: the server has too little free memory to run two versions side by side.');
+ expect(await said('alaterword', 2)).toBe('The newest version waits for a quiet time: what it changes could not be read.');
+ expect(await said('open', 3)).toBe('The newest version waits until tabs opened before the last update are closed or loaded again.');
+ expect(await said('failed', 4)).toBe('The newest version did not pass its checks, so this version stays. A newer one is tried as soon as it is out.');
+});
+
 test('a nightly backup that failed is said in the updates window with the date of the last good one, until a full backup is made (#4493)', async () => {
  const backup = { failedAt: '2026-12-23T03:20:00Z', lastGoodAt: '2026-12-21T03:19:00Z' };
  const day = (when: string) => new Intl.DateTimeFormat('en', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(when));

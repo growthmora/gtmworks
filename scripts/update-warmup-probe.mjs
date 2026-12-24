@@ -9,7 +9,9 @@ if (!origin) {
   process.stderr.write('usage: update-warmup-probe.mjs <origin> [expected identity]\n');
   process.exit(2);
 }
-const result = await probeCandidate({ origin, expectedIdentity });
+// The Company whose Plan board is asked too: the switch of the pages names it, empty when none has the board on (#4495).
+const board = process.env.GTMWORKS_PROBE_BOARD_COMPANY;
+const result = await probeCandidate({ origin, expectedIdentity, ...(board === undefined ? {} : { company: board || null, checkBoard: Boolean(board) }) });
 const redacted = {
   ok: result.ok,
   code: result.code,

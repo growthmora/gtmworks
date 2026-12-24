@@ -1049,8 +1049,9 @@ join_engine_network() {
   write_engines_file || return 1
   for service in web worker; do
     # A stopped service is joined by the caller after it starts (the Engines' start stops the worker, #1056).
-    id=$(compose ps -q "$service") || return 1
-    [ -n "$id" ] || continue
+    ids=$(compose ps -q "$service") || return 1
+    # Two apps while the version before is kept beside the new one (#4495): each is on the network.
+    for id in $ids; do
     container_name=$(docker inspect -f '{{.Name}}' "$id") || return 1
     container_name=${container_name#/}
     alias=
@@ -1066,6 +1067,7 @@ join_engine_network() {
     else
       docker network connect "$network" "$id" || return 1
     fi
+    done
   done
 }
 engine_network_of() { sed -n 's/^ENGINE_NETWORK=//p' "$(engine_folder "$1")/.env"; }
@@ -1163,10 +1165,10 @@ agents_can_follow() {
   for name in $(engine_names); do
     cf_own=$(engine_line ".engines/$name" ENGINE_TEMPLATE)
     [ -n "$cf_own" ] && [ -f "$cf_own" ] || { echo "$(engine_project "$name") does not run from its own files yet."; return 1; }
-    [ -n "$cf_image" ] && [ "$(sed -n 's/^    image: //p' "$cf_own" | head -n 1)" = "$cf_image" ] || { echo "it pins another Engine than $(engine_project "$name") runs."; return 1; }
+    [ -n "$cf_image" ] && [ "$(sed -n 's/^    image: //p' "$cf_own" | head -n 1)" = "$cf_image" ] || { echo "it pins another Engine than $(engine_project "$name") runs."; return 82; }
     cf_loaded=$(engine_line ".engines/$name" ENGINE_PLUGIN_REVISION)
     [ -n "$cf_loaded" ] && { [ "$cf_loaded" = "$2" ] || grep -Fxq "$cf_loaded" "$1" 2> /dev/null; } \
-      || { echo "its pages are not proven with the version $(engine_project "$name") runs."; return 1; }
+      || { echo "its pages are not proven with the version $(engine_project "$name") runs."; return 84; }
   done
 }
 plugin_revision_in() { sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' | head -n 1; }
@@ -1176,6 +1178,9 @@ plugin_revision_in() { sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' | head 
 # release's two files to, before anything is placed; they change nothing of the install. Each answers no, with the reason,
 # when the release applies a cutover, changes a service around the app (the database, sign-in, the database's API, storage,
 # the gateway) or fails its own question about the Agents, and whenever one of these cannot be read: unknown is never safe.
+# Its exit status says which (scripts/get.sh pages_code): 81 a cutover, 82 another Engine, 83 a service around the app, 84 a
+# plugin its pages are not proven with, 1 what could not be read. With GTMWORKS_PAGES_SWITCH the pages are to move while the
+# version before serves beside them (#4495), so the Plan board's own migrations are asked about too (board_staged).
 leaves_agents() {
   la_files=$PWD la_next=$PWD/.install-lock/next
   mkdir -p "$la_next" || return 1
@@ -1188,14 +1193,14 @@ leaves_agents() {
   compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c 'select name from gtmworks_install.schema_migrations;' < /dev/null > "$la_next/applied" \
     && [ -s "$la_next/applied" ] || { echo 'the migrations this install applied could not be read.'; return 1; }
   la_cutover=$(grep '_cutover\.sql$' "$la_next/migrations" | grep -Fvx -f "$la_next/applied" | head -n 1 || true)
-  [ -z "$la_cutover" ] || { echo "it applies a cutover ($la_cutover)."; return 1; }
+  [ -z "$la_cutover" ] || { echo "it applies a cutover ($la_cutover)."; return 81; }
   # The settings the release would add are in the services' definitions too.
   docker run --rm --env-file .env.install "$release_image" node /app/install/lib/install-env.mjs missing > "$la_next/missing" \
     && { cat .env.install; echo; cat "$la_next/missing"; } > "$la_next/.env.install" || { echo "$la_unread"; return 1; }
   # What those services read from the install's files (the gateway's configuration) is in no definition's hash.
   for la_file in $(sed -n 's/^ *- \.\/\([^:]*\.[a-z]*\):.*/\1/p' "$la_files/docker-compose.install.yml"); do
     docker run --rm "$release_image" cat "/app/install/$la_file" > "$la_next/mounted" || { echo "$la_unread"; return 1; }
-    cmp -s "$la_next/mounted" "$la_file" || { echo "it changes a file a service around the app reads ($la_file)."; return 1; }
+    cmp -s "$la_next/mounted" "$la_file" || { echo "it changes a file a service around the app reads ($la_file)."; return 83; }
   done
   # The app, the worker and the Plan board are what such an update replaces; every other service runs as it would be made.
   la_around() { grep -Ev '^(web|worker|plan-board) ' | sort; }
@@ -1204,16 +1209,31 @@ leaves_agents() {
       --format '{{.Label "com.docker.compose.service"}} {{.Label "com.docker.compose.config-hash"}} {{.State}}' > "$la_next/running" \
     || { echo "$la_unread"; return 1; }
   [ -s "$la_next/hashes" ] && [ "$(sed 's/$/ running/' "$la_next/hashes" | la_around)" = "$(la_around < "$la_next/running")" ] \
-    || { echo 'it changes a service around the app, or one does not run as it was made.'; return 1; }
+    || { echo 'it changes a service around the app, or one does not run as it was made.'; return 83; }
   if [ "$operation" = agents-follow ]; then
     engine_template=$la_next/scripts/engine-template.yml
     docker run --rm "$release_image" cat /app/release-source/plugin-revisions > "$la_next/plugin-revisions" 2> /dev/null || true
-    agents_can_follow "$la_next/plugin-revisions" "$(plugin_revision_in < "$la_next/plugin.yaml")"
+    agents_can_follow "$la_next/plugin-revisions" "$(plugin_revision_in < "$la_next/plugin.yaml")" || return $?
+    [ -z "${GTMWORKS_PAGES_SWITCH:-}" ] || board_staged "$la_files/docker-compose.install.yml" "$la_next"
     return
   fi
   next_release_lines "$la_next" "$(plugin_revision_in < "$la_next/plugin.yaml")" "$sandbox_image" || { echo "$la_unread"; return 1; }
   engine_template=$la_next/scripts/engine-template.yml kept_template=scripts/engine-template.yml SANDBOX_IMAGE=$sandbox_image
   agents_unchanged "$la_next/engines" "$la_next/agents-release"
+}
+# Whether the Plan board of the version before runs on what the one the compose file $1 pins does to its tables (#4495): each of
+# its migrations this install has not applied says so with a line that starts `-- staged` (addons/plan-board/README.md). One
+# that does not is taken as a cutover: nothing else tells. An install without the Plan board has none to ask about.
+board_staged() {
+  bs_none=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "select to_regclass('plan_board.migrations') is null;" < /dev/null) || bs_none=
+  [ "$bs_none" != t ] || return 0
+  bs_image=$(sed -n '/^  plan-board:$/,/^  [a-z]/s/^    image: //p' "$1" | head -n 1)
+  [ "$bs_none" = f ] && [ -n "$bs_image" ] \
+    && compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c 'select name from plan_board.migrations;' < /dev/null > "$2/board-applied" \
+    && docker run --rm --entrypoint sh "$bs_image" -c 'cd /addon/migrations && ls | while read -r one; do grep -q "^-- staged" "$one" || echo "$one"; done' > "$2/board-unsaid" \
+    || { echo "what the release changes in the Plan board's tables could not be read."; return 1; }
+  bs_unsaid=$(grep -Fvx -f "$2/board-applied" "$2/board-unsaid" | head -n 1 || true)
+  [ -z "$bs_unsaid" ] || { echo "it changes the Plan board's tables without saying that the version before runs on them ($bs_unsaid)."; return 81; }
 }
 # The lines the release whose scripts/ are in the folder $1 would write, into $1/agents-release, with nothing made: <folder>
 # <plugin revision> <work sandbox image>. It sets agents_folder to the folder its Engines would run from.
@@ -2557,10 +2577,22 @@ volumes() {
 # conversations: this transaction takes both tables in that order before any migration alters them (#981), so the update
 # cannot wait for companies while the session waits for conversations. A fresh install has neither table yet, and the
 # Supabase CLI runs the migrations without this transaction, so the lock is taken only where both tables exist.
+#
+# While the pages switch with people at work (#4495), nobody may wait on a migration for longer than a moment: only what this
+# install has not applied is sent, a lock not had within 0.8 seconds is let go and asked for again, and a transaction that
+# holds its locks for 1.8 seconds is ended by the database. One that cannot be applied so is the quiet hour's: the run ends
+# with 85 (scripts/get.sh pages_code), and nothing was applied.
 apply_migrations() {
   stage=${1:-}
   migration_attempts=5
   migration_attempt=1
+  moment=
+  : > .install-lock/migrated
+  if [ -n "${GTMWORKS_PAGES_SWITCH:-}" ]; then
+    compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c 'select name from gtmworks_install.schema_migrations;' < /dev/null > .install-lock/migrated || return 1
+    moment="set local lock_timeout='800ms'; set local transaction_timeout='1800ms';"
+    ls supabase/migrations/*.sql | sed 's#.*/##' | grep -v '\.verify\.sql$' | grep -Fvxq -f .install-lock/migrated || return 0
+  fi
   while :; do
     if {
       printf '%s\n' 'select pg_advisory_xact_lock(237);' 'create schema if not exists gtmworks_install;' \
@@ -2568,7 +2600,7 @@ apply_migrations() {
         'create table if not exists gtmworks_install.schema_migrations(name text primary key);' \
         'select not exists(select 1 from gtmworks_install.schema_migrations) as bootstrap \gset' \
         '\if :bootstrap' '\ir /bootstrap-grants.sql' '\endif' \
-        "select to_regclass('public.companies') is not null and to_regclass('public.conversations') is not null as both_tables \\gset" \
+        "$moment" "select to_regclass('public.companies') is not null and to_regclass('public.conversations') is not null as both_tables \\gset" \
         '\if :both_tables' 'lock table public.companies, public.conversations in access exclusive mode;' '\endif'
       for file in supabase/migrations/*.sql; do
         case "$file" in *.verify.sql) continue;; esac
@@ -2577,6 +2609,7 @@ apply_migrations() {
           *) [ "$stage" != cutover ] || continue;;
         esac
         migration=${file##*/}
+        ! grep -Fxq "$migration" .install-lock/migrated || continue
         printf '%s\n' "select exists(select 1 from gtmworks_install.schema_migrations where name='$migration') as applied \gset" \
           '\if :applied' '\else' "\echo Applying migration: $migration" "\ir /migrations/$migration" \
           "insert into gtmworks_install.schema_migrations values ('$migration');" '\endif'
@@ -2593,11 +2626,13 @@ apply_migrations() {
     # the other order deadlocks with it (#981). Postgres rolls the whole transaction back and names the deadlock, so the
     # same migrations run again, five attempts at most, as the first-run reset does for its own deadlocks (#326); any
     # other failure stops at once.
-    if [ "$migration_attempt" -ge "$migration_attempts" ] || ! grep -q 'ERROR:  deadlock detected' .install-lock/migrations.log; then
+    if [ -n "$moment" ] && grep -Eq 'due to (lock|transaction) timeout' .install-lock/migrations.log; then
+      [ "$migration_attempt" -lt "$migration_attempts" ] || { echo 'The migrations of this release need longer than people may wait while they work.' >&2; return 85; }
+    elif [ "$migration_attempt" -ge "$migration_attempts" ] || ! grep -q 'ERROR:  deadlock detected' .install-lock/migrations.log; then
       return "$migration_status"
     fi
     migration_attempt=$((migration_attempt + 1))
-    echo "The database rolled the migrations back on a deadlock: running them again (attempt $migration_attempt of $migration_attempts)." >&2
+    echo "The database rolled the migrations back$([ -n "$moment" ] || echo ' on a deadlock'): running them again (attempt $migration_attempt of $migration_attempts)." >&2
     sleep 1
   done
 }
@@ -3345,7 +3380,7 @@ elif [ "$operation" = same-engines ]; then
 elif [ "$operation" = leaves-agents ] || [ "$operation" = agents-follow ]; then
   test -n "$release_image" && test -f "${2:-}/.env.install" || { echo "Usage: sh install.sh $operation <install folder> (from the folder of a release)" >&2; exit 1; }
   # Alone in its own shell: the folder it goes to is the install's, and this run's scratch folder is not there.
-  ( leaves_agents "$2" ) || exit 1
+  ( leaves_agents "$2" ) || exit $?
   return
 elif [ "$operation" = save-since ]; then
   # The updater's step before it puts back a backup an earlier try took (#4451, scripts/get.sh). Everything stops first and
@@ -3608,16 +3643,22 @@ if [ "$operation" = update ] && [ -z "$release_image" ]; then
   compose up -d --no-deps --wait --wait-timeout 300 auth web worker
 else
   # A release pins every service by digest: compose recreates each one the release changed and leaves the rest running.
-  compose up -d --wait --wait-timeout 300
+  [ -n "${GTMWORKS_PAGES_SWITCH:-}" ] || compose up -d --wait --wait-timeout 300
 fi
-remove_old_mailbox
-worker_stopped=no
-# Each Add-on the install has takes this run's version with it, the newest of its channel (#1367).
-addons_again
+if [ -n "${GTMWORKS_PAGES_SWITCH:-}" ]; then
+  # The app, the worker and the Plan board move while people and Agents work (#4495, ADR 0084): nothing else changed.
+  . ./.gtmworks-switch/pages-switch.sh
+  sw_side_by_side || exit $?
+else
+  remove_old_mailbox
+  worker_stopped=no
+  # Each Add-on the install has takes this run's version with it, the newest of its channel (#1367).
+  addons_again
+fi
 # The app and the worker join every Engine's network once they exist, and again after every recreation.
-join_engine_networks
+[ -n "${GTMWORKS_PAGES_SWITCH:-}" ] || join_engine_networks
 # The extraction replaced the gateway configuration in place; Nginx reads it again without dropping connections.
-if [ "$operation" = update ] && [ -n "$release_image" ]; then compose exec -T gateway nginx -s reload; fi
+if [ "$operation" = update ] && [ -n "$release_image" ] && [ -z "${GTMWORKS_PAGES_SWITCH:-}" ]; then compose exec -T gateway nginx -s reload; fi
 # The install's Engine record (#380, #378, ADR 0018): its address and key, the key encrypted with WEBHOOK_ENCRYPTION_KEY,
 # kept in the database for the app and the worker to answer from. The installer passes the Engine's own address and key to
 # this script alone; they are not in the app's or the worker's environment. A fresh install leaves one record waiting for

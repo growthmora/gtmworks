@@ -22,7 +22,9 @@ WORKDIR /app
 # The version this image is (#442): the release workflow passes X.Y.Z for a release and main for a main build, and the app
 # compares it with the newest on that channel (lib/updates.mjs). A local or CI build has none and checks nothing.
 ARG GTMWORKS_VERSION=
-ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 GTMWORKS_VERSION=$GTMWORKS_VERSION
+# GTMWORKS_WEB_PLACE: where this container keeps what its web process is while two versions run (lib/web-place.mjs, #4495).
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 GTMWORKS_VERSION=$GTMWORKS_VERSION GTMWORKS_WEB_PLACE=/place/web
+RUN mkdir /place && chown node:node /place
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
@@ -43,7 +45,7 @@ COPY --from=build --chown=node:node /app/scripts/install-engine.mjs /app/scripts
 COPY --from=build --chown=node:node /app/scripts/engines-busy.mjs ./scripts/
 # gtmworks's own web server (ADR 0060): Next's standalone build, and the Screen's live stream on the same address.
 COPY --from=build --chown=node:node /app/scripts/web-server.mjs /app/scripts/web-requests.mjs ./scripts/
-COPY --from=build --chown=node:node /app/scripts/update-artifacts.mjs /app/scripts/update-decision.mjs /app/scripts/update-warmup.mjs /app/scripts/update-warmup-probe.mjs ./scripts/
+COPY --from=build --chown=node:node /app/scripts/update-artifacts.mjs /app/scripts/update-decision.mjs /app/scripts/update-warmup.mjs /app/scripts/update-warmup-probe.mjs /app/scripts/pages-switch.mjs ./scripts/
 COPY --from=build --chown=node:node /app/package.json ./package.json
 # Settings › About opens both as plain text (/licenses/<name>, #616).
 COPY --from=build --chown=node:node /app/LICENSE /app/THIRD_PARTY_NOTICES.md ./
@@ -51,7 +53,7 @@ COPY --from=build --chown=node:node /app/components/paperclip/fonts/*.txt /app/c
 # Everything an install reads from a source checkout, so a release install needs only its compose file and install
 # script: in release mode scripts/install.sh copies /app/install into the install directory (#49).
 COPY --from=build --chown=node:node /app/lib ./install/lib
-COPY --from=build --chown=node:node /app/scripts/install-db.sql /app/scripts/local-default-privileges.sql /app/scripts/install-key.sh /app/scripts/install-nginx.conf /app/scripts/install-gateway-real-ip.sh /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-ssh-sync-files.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh ./install/scripts/
+COPY --from=build --chown=node:node /app/scripts/install-db.sql /app/scripts/local-default-privileges.sql /app/scripts/install-key.sh /app/scripts/install-nginx.conf /app/scripts/install-gateway-real-ip.sh /app/scripts/pages-switch.sh /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-ssh-sync-files.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh ./install/scripts/
 COPY --from=build --chown=node:node /app/supabase/migrations ./install/supabase/migrations
 # The main channel (scripts/get.sh --channel main) has no GitHub Release: its compose file and install script are written
 # from these source files by release-assets.mjs, run inside the main image for the digest the install just pulled. Every

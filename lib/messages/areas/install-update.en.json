@@ -71,5 +71,18 @@
   "agentsWaitWorking": "an Agent is working",
   "agentsWaitUnread": "whether an Agent is working could not be read",
   "agentsWaitBackup": "there is no full backup from the last 26 hours",
-  "agentsWaitFailed": "they did not start on the new version and are tried again within the hour"
+  "agentsWaitFailed": "they did not start on the new version and are tried again within the hour",
+  "pagesWaiting": "The newest version waits for a quiet time:",
+  "pagesWaitCutover": "it changes the database in a way this version cannot run on",
+  "pagesWaitEngine": "it brings another Engine",
+  "pagesWaitServices": "it changes a service around the app",
+  "pagesWaitPlugin": "it is not proven with the version the Agents run",
+  "pagesWaitSlow": "it changes the database for longer than people may wait",
+  "pagesWaitUnproven": "it could not be proved to be the build that passed the checks",
+  "pagesWaitMemory": "the server has too little free memory to run two versions side by side",
+  "pagesWaitDisk": "the server has too little free disk space to run two versions side by side",
+  "pagesWaitUnread": "what it changes could not be read",
+  "pagesWaitBusy": "a long write is still running",
+  "pagesHeldOpen": "The newest version waits until tabs opened before the last update are closed or loaded again.",
+  "pagesHeldFailed": "The newest version did not pass its checks, so this version stays. A newer one is tried as soon as it is out."
 }

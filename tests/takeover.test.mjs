@@ -2,6 +2,9 @@ import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import WebSocket from 'ws';
 import { engineServing, rpcsAsked } from './engine-records.mjs';
 import { ownerKey, ownerKeyHeader } from '../lib/open-turns-read.mjs';
@@ -30,9 +33,9 @@ const running=new Set();
 const open=new Set();
 afterEach(()=>{ for(const close of open) close(); open.clear(); for(const child of running) child.kill('SIGKILL'); });
 after(()=>fake.close());
-/** @param {'owner'|'page'} role @param {object} [limits] @returns {Promise<Web>} */
-async function web(role,limits={}) {
- const child=spawn(process.execPath,['tests/takeover-web.mjs'],{env:{...process.env,GTMWORKS_WEB_ROLE:role,TAKEOVER_LIMITS:JSON.stringify(limits)},stdio:['ignore','pipe','pipe']});
+/** @param {'owner'|'page'} role @param {object} [limits] @param {Record<string,string>} [env] @returns {Promise<Web>} */
+async function web(role,limits={},env={}) {
+ const child=spawn(process.execPath,['tests/takeover-web.mjs'],{env:{...process.env,GTMWORKS_WEB_ROLE:role,TAKEOVER_LIMITS:JSON.stringify(limits),...env},stdio:['ignore','pipe','pipe']});
  running.add(child);
  const said=/** @type {string[]} */([]); const gone=new Promise(resolve=>child.once('exit',()=>{ running.delete(child); resolve(undefined); }));
  child.stderr.on('data',chunk=>said.push(String(chunk)));
@@ -488,4 +491,65 @@ test('a Screen, a board and a Team chat go on in the new process, each with one 
  assert.ok(team.drawn.reply.endsWith('listed by the team')&&team.drawn.reply.split('listed').length===2,team.drawn.reply); assert.equal(new Set(team.drawn.runs).size,1); assert.equal(team.drawn.ends[0].outcome,undefined,'it ended well');
  const waits={'watching a Screen':mona.longest(),'following a board':board.longest(),'reading a Team chat':team.drawn.longest};
  for(const [journey,ms] of Object.entries(waits)) { t.diagnostic(`${journey}: back after ${Math.round(ms)} ms`); assert.ok(ms>0&&ms<2000,`${journey} waited ${ms} ms`); }
+});
+
+// Two versions of gtmworks beside each other (#4495, ADR 0084): each process in a container of its own, which Docker starts
+// again when it dies, with a file that says what it is (lib/web-place.mjs).
+/** @param {import('node:test').TestContext} t */
+function containers(t) {
+ const folder=mkdtempSync(join(tmpdir(),'web-place-')); t.after(()=>rmSync(folder,{recursive:true,force:true}));
+ const file=(/** @type {string} */ name)=>join(folder,name);
+ return {
+  place:(/** @type {string} */ name)=>{ try { return readFileSync(file(name),'utf8'); } catch { return ''; } },
+  put:(/** @type {string} */ name,/** @type {string} */ text)=>writeFileSync(file(name),text),
+  /** Its first start on a port Docker gives, or a later one on the port it had. @param {string} name @param {Web} [before] */
+  start:(name,before)=>web('owner',{},{GTMWORKS_WEB_PLACE:file(name),PLAN_BOARD_ADDRESS:'http://plan-board:8080',PLAN_BOARD_KEY:'a'.repeat(64),...before?{TAKEOVER_PORT:new URL(before.at).port}:{}}),
+ };
+}
+const phases=async(/** @type {Web[]} */ ...webs)=>Promise.all(webs.map(async one=>(await ask(one,{ask:'state'})).body.phase));
+
+test('a new version checked in private passes on what is the holder\'s, and each version reaches its own Plan board (#4495)',async t=>{
+ const at=containers(t);
+ const a=await at.start('a');
+ assert.deepEqual((await ask(a,{ask:'place',planBoard:'http://board-1:8080'})).body.place,{planBoard:'http://board-1:8080'});
+ at.put('b',`role=page\nholder=${a.at}\nplan-board=http://board-2:8080\n`);
+ const b=await at.start('b');
+ assert.deepEqual(await phases(a,b),['holder','page']);
+ // An Engine that asks for the app by its name may reach either: the holder answers.
+ const on=await sends(b,'REPLY through the new one');
+ await until(async()=>(await seen(a,on.conversation)).turn===null,'the Turn to end where it is held');
+ assert.equal((await seen(b,on.conversation)).memory,null,'the new one held nothing');
+ const board=async(/** @type {Web} */ of,path='api/boards')=>(await fetch(`${of.at}/c/acme/plan/addon/${path}`)).json();
+ assert.deepEqual([await board(a),await board(b)],[{by:'holder',addon:'http://board-1:8080'},{by:'page',addon:'http://board-2:8080'}]);
+ // Once the old one gave, its pages' boards are read and written where every live change is; its files stay its own.
+ assert.equal(await takeOver(b,a),'took');
+ assert.deepEqual([await board(a),await board(a,'assets/0123456789abcdef/page/x.js')],[{by:'holder',addon:'http://board-2:8080'},{by:'follower',addon:'http://board-1:8080'}]);
+ // The old one gone for good, the new one forgets it and calls the Plan board by the install's own name again.
+ await ask(b,{ask:'settled'});
+ assert.deepEqual([at.place('b'),await board(b)],['role=owner\n',{by:'holder',addon:'http://plan-board:8080'}]);
+ assert.equal((await ask(b,{ask:'place',planBoard:'http://evil.example/x?y'})).body.place.planBoard,undefined,'only an address of the install\'s network');
+});
+
+test('a web process Docker starts again is never a second holder (#4495)',async t=>{
+ const at=containers(t);
+ const a=await at.start('a');
+ at.put('b',`role=page\nholder=${a.at}\n`);
+ let b=await at.start('b');
+ assert.equal(await takeOver(b,a),'took');
+ assert.deepEqual([at.place('a'),at.place('b')],[`role=page\nholder=${b.at}\n`,`role=owner\nfrom=${a.at}\n`]);
+ // The new one dies and is started again at once: the old one takes back, and only one holds at any look.
+ await b.stop('SIGKILL');
+ b=await at.start('b',b);
+ let held=0;
+ await until(async()=>{ const now=await phases(a,b); assert.ok(now.filter(one=>one==='holder').length<2,now.join()); held+=Number(now[0]==='holder'); return held>5; },'the old one to hold again');
+ assert.deepEqual(await phases(a,b),['holder','page']);
+ // It takes over again, and the old one is started again: it follows nothing and holds nothing.
+ assert.equal(await takeOver(b,a),'took');
+ await a.stop('SIGKILL');
+ const again=await at.start('a',a);
+ assert.deepEqual(await phases(again,b),['page','holder']);
+ // Both at once, as a server that restarts: the one that took over holds.
+ await Promise.all([again.stop('SIGKILL'),b.stop('SIGKILL')]);
+ const [first,second]=await Promise.all([at.start('a',a),at.start('b',b)]);
+ assert.deepEqual(await phases(first,second),['page','holder']);
 });

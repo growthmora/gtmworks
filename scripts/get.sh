@@ -10,6 +10,7 @@
 # (the image carries it, #437) in the folder as gtmworks.sh and puts a `gtmworks` command in ~/.local/bin that runs it:
 #   gtmworks status | update | backup | restore <archive> | install | sign-in claude
 #   gtmworks update-button on|off | gtmworks auto-update on|off | gtmworks updater (one run of the updater, #443)
+#   gtmworks pages-switch on|off|back  (the pages of a main install move to each new build while people and Agents work, #4495)
 #   gtmworks company add --name <Company> [--owner <email>] [--memory <size>] [--cpus <number>] [--disk <size>]
 #   gtmworks company limits <Company> [--memory <size>] [--cpus <number>] [--disk <size>] | gtmworks company link <Company>
 #   gtmworks company password-link <Company> --email <email>
@@ -70,6 +71,8 @@ Usage:
   gtmworks install-owner --email <email>  (hand the install's ownership, Update now, Backup and the Engine dashboard, to another Administrator)
   gtmworks update-button on|off  (the Update now button Administrators see; on by default)
   gtmworks auto-update on|off    (install each newer version of this channel by itself; off by default; an automatic update waits for an hour with no one using gtmworks and no Agent working)
+  gtmworks pages-switch on|off   (on the main channel with automatic updates on: the pages move to each newer version while people and Agents work; off by default)
+  gtmworks pages-switch back     (the version before the last switch of the pages serves again, while it is kept beside the new one)
   gtmworks updater          (one run of the updater; its timer runs it every minute)
 USAGE
   exit "${1:-2}"
@@ -99,15 +102,16 @@ while [ $# -gt 0 ]; do
        elif [ "$operation" = restore ] && [ -z "$archive" ]; then archive=$1
        elif [ "$operation" = backup ] && [ -z "$destination" ]; then destination=$1
        elif [ "$operation" = sign-in ] && [ -z "$provider" ]; then provider=$1
-       elif { [ "$operation" = update-button ] || [ "$operation" = auto-update ]; } && [ -z "$setting" ]; then setting=$1
+       elif { [ "$operation" = update-button ] || [ "$operation" = auto-update ] || [ "$operation" = pages-switch ]; } && [ -z "$setting" ]; then setting=$1
        else wrong "Unexpected argument: $1"; fi;;
   esac
   shift
 done
 # The line installs; the gtmworks command does what it is told and nothing when told nothing.
 if [ -z "$operation" ]; then [ "$command_mode" = no ] || usage; operation=install; fi
-case "$operation" in install|update|backup|restore|status|company|sign-in|updater|update-button|auto-update|install-owner) ;; *) wrong "Unknown command: $operation";; esac
-case "$operation" in update-button|auto-update) case "$setting" in on|off) ;; *) wrong "gtmworks $operation takes on or off.";; esac;; esac
+case "$operation" in install|update|backup|restore|status|company|sign-in|updater|update-button|auto-update|pages-switch|install-owner) ;; *) wrong "Unknown command: $operation";; esac
+case "$operation" in update-button|auto-update) case "$setting" in on|off) ;; *) wrong "gtmworks $operation takes on or off.";; esac;;
+  pages-switch) case "$setting" in on|off|back) ;; *) wrong 'gtmworks pages-switch takes on, off or back.';; esac;; esac
 if [ -n "$version" ] && ! printf '%s\n' "$version" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+|main@sha256:[a-f0-9]{64}'; then
   wrong "--version takes a release version such as v1.2.3, not $version."
 fi
@@ -246,6 +250,10 @@ carried_for() {
 # (release_ref), $2 holds the applied migrations, $3 is the target's compose file (with the Plan board Add-on's image).
 refuse_older() {
   carried=$(carried_for "$2" "$3") || fail "Could not read the migrations of $release_ref. Nothing was changed."
+  # What a switch of the pages applied before it went back to this very release (#4495): its changes are staged, so this
+  # release runs on them (ADR 0023).
+  [ "$(sed -n 1p "$dir/$ahead_file" 2> /dev/null)" != "$release_ref" ] || carried="$carried
+$(sed 1d "$dir/$ahead_file")"
   missing=$(missing_from "$carried" "$2" | tr '\n' ' ')
   [ -z "$missing" ] || fail "gtmworks $1 is older than the data in $dir: a later release applied migrations that $1 does not carry (${missing% }). Nothing was changed. To go back to $1, restore a backup made with it: gtmworks restore <archive> --version $1"
 }
@@ -601,6 +609,7 @@ op_install() {
   need_curl
   lock_update
   check_project_owner
+  [ ! -f "$dir/$switch_state" ] || ( cd "$dir" && switch_settle )
   # The updater's finish of an update that did not finish (#3411) is asked again under the lock: one a person finished
   # meanwhile with gtmworks install is not installed over again.
   if [ -n "${GTMWORKS_FINISH:-}" ] && ! unfinished; then
@@ -731,6 +740,7 @@ op_update() {
   in_install
   lock_update
   check_project_owner
+  switch_settle
   previous=$(recorded)
   running=$(cat .install-release 2> /dev/null || true)
   ! unfinished || fail "The files in $dir are not those of the release it runs: an install or update did not finish. Repair it first with: gtmworks install. Nothing was changed."
@@ -787,6 +797,8 @@ install_lock_held() {
 # moved past the moment of the decision. Returns 0 while still quiet.
 automatic_quiet() {
   case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 0;; esac
+  # The pages that switch while people work wait for nobody (#4495).
+  [ -z "${GTMWORKS_PAGES_SWITCH:-}" ] || return 0
   # The pages alone touch no Agent (#4492): only a person's use holds them.
   if [ -n "$pages_alone" ]; then holding=; else engines_look; fi
   # The 24-hour fallback decided it (the updater says so in GTMWORKS_AUTOMATIC_FALLBACK): it is held by what holds the
@@ -956,12 +968,14 @@ copy_refused=.gtmworks-copy-refused
 # The published build whose installer said no: the pages do not go before the quiet hour for it again (auto_due).
 together_file=.gtmworks-needs-quiet
 agents_follow_release() {
+  follow_status=1
   case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 1;; esac
   [ "$previous" = main ] || return 1
   if [ -f "$dir/$copy_refused" ]; then why_full='the last one copied only the database, and then found that the Agents cannot take it later.'
   # A release from before #4492 has no answer.
   elif ! grep -q 'agents-follow' "$stage/install.sh"; then why_full='the release does not say whether its pages can go first.'
-  elif why_full=$( cd "$stage" && sh ./install.sh agents-follow "$dir" 2>&1 < /dev/null ); then return 0; fi
+  elif why_full=$( cd "$stage" && sh ./install.sh agents-follow "$dir" 2>&1 < /dev/null ); then return 0
+  else follow_status=$?; fi
   printf '%s\n' "${release_ref##*@}" > "$dir/$together_file"
   return 1
 }
@@ -981,6 +995,7 @@ update_to() {
     exit "$waits_status"
   fi
   archive= copy= why_full=
+  if [ -n "${GTMWORKS_PAGES_SWITCH:-}" ] && ! pages_published; then automatic_waits; fi
   automatic_quiet || automatic_waits
   if [ "$backup" = yes ] && agents_follow_release; then
     pages_alone=yes
@@ -991,6 +1006,11 @@ update_to() {
     copy=$copy_made
     say "Database copy: $copy"
     say "The copy was taken at $(moment "$copy_at"), and was read back whole."
+  elif [ -n "${GTMWORKS_PAGES_SWITCH:-}" ]; then
+    # Never for this build again: it is the quiet hour's.
+    switch_held_for "$(pages_code "$follow_status")" 9999999999
+    waiting="this release cannot go in while people and Agents work: ${why_full%.}"
+    automatic_waits
   elif [ -n "$pages_alone" ]; then
     # Decided while an Agent works, for the pages alone, and this release needs everything together.
     waiting="an Agent is working, and this release cannot go in without the Agents: ${why_full%.}"
@@ -1037,6 +1057,10 @@ update_to() {
   pin=$target
   [ "$target" != main ] || pin=main@${release_ref##*@}
   forget_waiting_backup
+  if [ -n "${GTMWORKS_PAGES_SWITCH:-}" ] && ! switch_begin; then
+    waiting='the pages that run could not be told, so nothing could be switched beside them'
+    automatic_waits
+  fi
   save_pending "$pin" "$stage"
   place_release "$stage"
   report_stage install
@@ -1044,6 +1068,7 @@ update_to() {
   # #4493): one that finds otherwise stops there with waits_status, and the next try takes the full backup.
   if GTMWORKS_DATABASE_COPY=$copy GTMWORKS_AGENTS_FOLLOW=$pages_alone run_installer update; then :; else
     status=$?
+    [ -z "${GTMWORKS_PAGES_SWITCH:-}" ] || switch_failed "$status"
     # 75: this update's installer could not take its lock and ran nothing, but the step that held it may have run on the
     # files this update placed, migrations included (#1596). The update waits for that lock itself, and under it judges
     # the schema and puts the previous release's files back, so nothing moves the schema between the two. It keeps 75, so
@@ -1096,8 +1121,9 @@ update_to() {
     exit "$status"
   fi
   record_target "$target"
-  rm -f "$copy_refused" "$together_file"
+  rm -f "$copy_refused" "$together_file" "$ahead_file"
   place_command
+  [ -z "${GTMWORKS_PAGES_SWITCH:-}" ] || switch_done
   say "gtmworks $target is running: $release_ref"
   say_copies
   say_go_back
@@ -1320,6 +1346,7 @@ op_restore() {
   restore_archive=$(readlink -f "$archive" 2> /dev/null) || restore_archive=$archive
   lock_update
   check_project_owner
+  switch_settle
   if is_database_copy "$archive"; then restore_database; return; fi
   incomplete=
   # The data a restore puts back is not what a waiting update's backup holds, and this one keeps the data volume, so that
@@ -1496,6 +1523,12 @@ ROW
       [ -z "$reason" ] || say "Why it waits: $reason"
     fi
   fi
+  if switch_on; then
+    say 'The pages move to each newer version while people and Agents work (gtmworks pages-switch off turns it off).'
+    [ -z "$(switch_held)" ] || say "The newest version's pages did not: $(pages_why "$(switch_held)")."
+  fi
+  if [ -f "$switch_state" ]; then say "The version before is kept beside the one that runs: $(switch_now open | sed 's/^unread$/an unread number of/;s/^$/some/') connections to it when last looked at."; fi
+  if [ -s .gtmworks-switches ]; then tail -n 1 .gtmworks-switches | switch_said; fi
   # The Companies whose Agents wait for the version that runs (#4492), as the updater last looked.
   if [ -s "$agents_file" ]; then
     while read -r engine _ _ _ why; do say "The Agents of gtmworks-engine-$engine still run the version before: $(agents_why "$why")."; done < "$agents_file"
@@ -1507,7 +1540,9 @@ ROW
     total=$((total + 1))
     id=$(compose ps -aq "$service" 2> /dev/null || true)
     if [ -z "$id" ]; then state='not created'
-    else state=$(docker inspect -f '{{.State.Status}}{{if .State.Health}} {{.State.Health.Status}}{{end}}' "$id" 2> /dev/null || echo unknown); fi
+    # Two containers while the version before is kept beside the new one (#4495): both are said when they differ.
+    # shellcheck disable=SC2086 # one container ID per word
+    else state=$(docker inspect -f '{{.State.Status}}{{if .State.Health}} {{.State.Health.Status}}{{end}}' $id 2> /dev/null || echo unknown); state=$(printf '%s\n' "$state" | sort -u | paste -sd ',' -); fi
     case "$state" in
       'running healthy') shown=healthy;;
       running) shown='healthy (running; it has no health check of its own)';;
@@ -1553,6 +1588,7 @@ updates() {
   elif [ "$1" = generation ]; then v_generation=${2:-}
   elif [ "$1" = backup-failed ]; then v_good=${2:-}
   elif [ "$1" = agents-waiting ]; then v_agents=${2:-}
+  elif [ "$1" = pages-waiting ]; then v_reason=${2:-}
   else v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-}; fi
   claimed=; [ -z "$v_attempt" ] || claimed=" where attempt=:'attempt'"
   case "$1" in
@@ -1597,6 +1633,9 @@ update public.install_updates set state='failed', version=nullif(:'version',''),
     # Which Companies' Agents wait for the version the pages run, and why (#4492), for the same window. A database from
     # before the column takes no write.
     agents-waiting) sql="update public.install_updates set agents_waiting=nullif(:'agents','[]')::jsonb;";;
+    # Why the pages of the newest version did not move while people and Agents work (#4495), a code of pages_code's, or
+    # nothing. A database from before the column takes no write.
+    pages-waiting) sql="update public.install_updates set pages_waiting=nullif(:'reason','') where pages_waiting is distinct from nullif(:'reason','');";;
     backup-good) sql="update public.install_updates set backup_failed_at=null, backup_good_at=null;";;
     *) echo "gtmworks knows no updater step $1." >&2; return 2;;
   esac
@@ -1833,6 +1872,8 @@ addons_behind() {
 addon_requests() {
   # A person's own update or install holds the update lock: every request waits for the next run, as an update does.
   flock -n "$update_lock" true || return 0
+  # Two Plan boards while the version before is kept beside the new one (#4495): starting the service would take one away.
+  [ -z "$(switch_now new_board)" ] || return 0
   # A request no Company wants any more (each removed it while it waited) is dropped, not carried out.
   addon_sql "update public.install_addons i set state='idle', changed_at=now() where state in ('requested','working')
     and not exists(select 1 from public.company_addons c where c.addon=i.addon and c.turned_on);" > /dev/null 2>&1 || return 0
@@ -2049,6 +2090,11 @@ auto_due() {
   last_use || return 1
   since=$(number_in "$due_file")
   if [ -z "$since" ]; then since=$now; printf '%s\n' "$now" > "$due_file"; fi
+  # The pages first, whoever works (#4495). What holds them leaves the update to the quiet hour below, but for two: a build
+  # that failed its checks, which nothing installs until the channel has a newer one or a day has passed, and pages of the
+  # version kept beside that are still open, as that version goes only once nobody is connected to it.
+  if switch_due; then pages_switch=yes pages_alone=yes; return 0; fi
+  case "$switch_code" in failed|open) wait_line "The automatic update waits: $(pages_why "$switch_code")."; return 1;; esac
   busy_at=$(number_in "$busy_file")
   person_quiet=yes agents_quiet=yes
   # The app writes the time of use at most once a minute, so a person may have acted up to a minute after it: each wait
@@ -2078,6 +2124,7 @@ auto_due() {
   elif [ -z "$person_quiet" ]; then why_waiting="someone used gtmworks $(minutes "$used") ago"
   else why_waiting="the Engines have been idle for $(minutes $((now - busy_at))), $(minutes $((quiet_wait - (now - busy_at)))) to go"; fi
   [ -z "$engines_note" ] || why_waiting="$why_waiting. Signals that disagree: $engines_note"
+  [ -z "$switch_code" ] || why_waiting="$why_waiting. The pages did not go first: $(pages_why "$switch_code")"
   wait_line "The automatic update waits for a quiet hour: $why_waiting.$overdue"
   return 1
 }
@@ -2682,6 +2729,207 @@ warm_switch_to() {
   return 0
 }
 
+# The pages' switch while people and Agents work (#4495, ADR 0084): the app, the worker and the Plan board move to a newer
+# main build beside the ones that serve, at any time. This file decides whether, says why not, and records it; the switch
+# itself is scripts/pages-switch.sh, taken out of the new release's image into .gtmworks-switch/, so the version that began
+# one also finishes or undoes it.
+#
+# It is off until `gtmworks pages-switch on` is run on the host. That writes a private marker that names this install's folder
+# and this machine, outside the install, so a copy of the folder on another machine has it off. No web setting, request or
+# environment value turns it on.
+switch_dir=.gtmworks-switch
+switch_state=$switch_dir/state
+switch_script=$switch_dir/pages-switch.sh
+# The build the pages did not move to: its digest, until when it is not tried again, and the code of why.
+switch_held_file=.gtmworks-switch-held
+# The migrations a switch that went back left applied, after the release they were left to (refuse_older).
+ahead_file=.gtmworks-ahead
+switch_marker() { printf '%s/gtmworks/pages-switch' "${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}"; }
+switch_identity() {
+  sw_machine=$(cat /etc/machine-id 2> /dev/null || cat /var/lib/dbus/machine-id 2> /dev/null || true)
+  [ -n "$sw_machine" ] || return 1
+  printf 'schema=1\ninstall=%s\nhost=%s\n' "$(cd "$dir" && pwd -P)" "$sw_machine"
+}
+switch_on() { [ -f "$(switch_marker)" ] && sw_mine=$(switch_identity) && [ "$(cat "$(switch_marker)")" = "$sw_mine" ]; }
+switch_now() { sed -n "s/^$1=//p" "$dir/$switch_state" 2> /dev/null | tail -n 1; }
+# Why the pages of a build did not move, as a code the database and the updates window know (pages_waiting), from the status
+# its installer answered with (install.sh leaves_agents, apply_migrations).
+pages_code() { case "$1" in 81) echo cutover;; 82) echo engine;; 83) echo services;; 84) echo plugin;; 85) echo slow;; *) echo unread;; esac; }
+pages_why() {
+  case "$1" in
+    cutover) echo 'the release changes the database in a way the version before cannot run on';;
+    engine) echo 'the release pins another Engine';;
+    services) echo 'the release changes a service around the app';;
+    plugin) echo "the release's pages are not proven with the version the Agents run";;
+    slow) echo 'the release changes the database for longer than people may wait';;
+    unproven) echo 'the build could not be proved to be the one the checks passed';;
+    memory) echo 'this machine has too little free memory to run two versions beside each other';;
+    disk) echo 'this machine has too little free disk space to run two versions beside each other';;
+    open) echo 'pages opened before the last update are still open in a browser, and only two versions run at once: it goes on once they are closed or loaded again';;
+    busy) echo 'a long write kept the running version from handing over';;
+    failed) echo 'the newest version did not pass its checks or stopped answering, so the version before serves; a newer version is tried as soon as it is out';;
+    *) echo 'what the release changes could not be read';;
+  esac
+}
+pages_waiting() { updates pages-waiting "$1" > /dev/null 2>&1 || true; }
+switch_held_for() { printf '%s %s %s\n' "${release_ref##*@}" "$2" "$1" > "$dir/$switch_held_file"; }
+# The code the newest build is held by now, or nothing.
+switch_held() {
+  read -r sh_digest sh_until sh_code 2> /dev/null < "$dir/$switch_held_file" || return 0
+  [ "$sh_digest" = "${probed:-$sh_digest}" ] && [ "$(date +%s)" -lt "$sh_until" ] || return 0
+  printf '%s\n' "$sh_code"
+}
+# When the updater first saw that the channel names this build, in seconds: at most a minute after it was published.
+switch_seen() {
+  [ -n "$probed" ] || return 0
+  read -r se_digest se_at 2> /dev/null < "$dir/.gtmworks-switch-seen" || se_digest=
+  if [ "$se_digest" != "$probed" ]; then se_at=$(date +%s); printf '%s %s\n' "$probed" "$se_at" > "$dir/.gtmworks-switch-seen"; fi
+  printf '%s\n' "$se_at"
+}
+# Whether this machine has room for two versions beside each other. What cannot be read is no room.
+switch_room() {
+  sr_mem=$(warm_mem_mb) sr_disk=$(warm_disk_mb)
+  case "$sr_mem" in ''|*[!0-9]*) return 1;; esac
+  [ "$sr_mem" -ge "${GTMWORKS_SWITCH_MIN_MEM_MB:-1536}" ] || { switch_code=memory; return 1; }
+  case "$sr_disk" in ''|*[!0-9]*) return 1;; esac
+  [ "$sr_disk" -ge "${GTMWORKS_SWITCH_MIN_DISK_MB:-4096}" ] || { switch_code=disk; return 1; }
+}
+# Whether the pages can move to the newest build now, whoever works; switch_code says what holds them, and is empty where
+# this install does not switch at all.
+switch_due() {
+  switch_code=
+  if ! switch_on || [ "$(recorded)" != main ]; then return 1; fi
+  switch_seen > /dev/null
+  [ -z "$repair" ] || { switch_code=unread; pages_waiting unread; return 1; }
+  switch_code=$(switch_held)
+  if [ -z "$switch_code" ]; then
+    switch_code=unread
+    if [ -f "$dir/$switch_state" ]; then switch_code=open
+    elif agents_on_their_own && switch_room; then switch_code=; fi
+  fi
+  pages_waiting "$switch_code"
+  [ -z "$switch_code" ]
+}
+# The build is the one the successful run of main's checks published, and so is the Plan board it pins (#3503,
+# lib/update-eligibility.mjs), asked of GitHub and the registry. Test releases have neither. An answer of no is asked again
+# after ten minutes, as GitHub answers a machine without a token 60 times an hour.
+pages_published() {
+  [ -z "$releases" ] || return 0
+  waiting="$(pages_why unproven)"
+  pp_platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}' 2> /dev/null) || pp_platform=
+  pp_image=$(docker image inspect --format '{{.Id}}' "$release_ref" 2> /dev/null) || pp_image=
+  pp_answer=$(printf '{"platform":"%s","remote":{"repository":"%s","api":"https://api.github.com","raw":"https://raw.githubusercontent.com","registry":"https://ghcr.io","image":"%s"},"digest":"%s","imageId":"%s","pin":"%s"}' \
+    "$pp_platform" "$repository" "$image" "${release_ref##*@}" "$pp_image" "$(pin_in_compose "$stage/docker-compose.install.yml" plan-board)" \
+    | docker run --rm -i "$release_ref" node /app/scripts/update-decision.mjs published 2> /dev/null) && return 0
+  waiting="$waiting$(printf '%s' "$pp_answer" | sed -n 's/^  "reason": "\(.*\)",*$/ (\1)/p' | head -n 1)"
+  switch_held_for unproven $(( $(date +%s) + 600 ))
+  return 1
+}
+switch_run() { sh "$dir/$switch_script" "$@"; }
+# The new release's own script, then the files of the one that runs, kept before anything of the new one is placed.
+switch_begin() {
+  ( umask 077; mkdir -p "$switch_dir" ) && docker run --rm "$release_ref" cat /app/install/scripts/pages-switch.sh > "$switch_script" 2> /dev/null && [ -s "$switch_script" ] \
+    && switch_run begin "$release_ref" "${GTMWORKS_SWITCH_SEEN:-}" && return 0
+  # Nothing began: the next look is in ten minutes.
+  switch_held_for unread $(( $(date +%s) + 600 ))
+  return 1
+}
+# What a switch that went back left the database with, for the release that serves again.
+switch_leaves_ahead() { { cat .install-release; database_migrations; } > "$ahead_file.tmp" && mv "$ahead_file.tmp" "$ahead_file" || rm -f "$ahead_file.tmp"; }
+# The installer stopped before the switch was whole: the version before serves, on its own files, and the database keeps what
+# was written. It ends this update.
+switch_failed() {
+  if ! switch_run undo; then
+    say "Putting the version before back did not finish: the updater does it on its next run, or run gtmworks install." >&2
+    say_copies >&2
+    exit 1
+  fi
+  switch_leaves_ahead
+  say "gtmworks ${previous:-(the previous release)} keeps serving, on its own files again." >&2
+  case "$1" in
+    75) rm -f -- "$copy"; exit 75;;
+    76) switch_held_for busy $(( $(date +%s) + 300 )); waiting=$(pages_why busy); automatic_waits;;
+    85) switch_held_for slow 9999999999; waiting=$(pages_why slow); automatic_waits;;
+  esac
+  switch_held_for failed $(( $(date +%s) + 86400 ))
+  say "The switch of the pages to $target failed (exit $1): the new version was never served, or gave its place back." >&2
+  say_copies >&2
+  exit 1
+}
+# The new version is whole. It is watched for half a minute, and gives its place back when it stops answering.
+switch_done() {
+  switch_run commit "$(date -d "$(docker image inspect --format '{{.Created}}' "$release_ref" 2> /dev/null)" +%s 2> /dev/null || true)"
+  rm -f "$switch_held_file"
+  tail -n 1 .gtmworks-switches | switch_said
+  switch_watched=0
+  switch_run watch "${GTMWORKS_SWITCH_WATCH:-30}" || switch_watched=$?
+  [ "$switch_watched" -ne 0 ] || return 0
+  switch_failed "$switch_watched"
+}
+# A line of .gtmworks-switches in words: how long after its publication a build was live.
+switch_said() {
+  read -r sd_release sd_built sd_seen _ sd_live || return 0
+  sd_built=${sd_built#built=} sd_seen=${sd_seen#seen=} sd_live=${sd_live#live=}
+  case "$sd_live" in ''|*[!0-9]*) return 0;; esac
+  sd_words="The pages moved to ${sd_release##*/} at $(moment "$sd_live")"
+  case "$sd_seen" in ''|*[!0-9]*) ;; *) sd_words="$sd_words, $((sd_live - sd_seen)) seconds after this machine saw it published";; esac
+  case "$sd_built" in ''|*[!0-9]*) ;; *) sd_words="$sd_words and $((sd_live - sd_built)) seconds after it was built";; esac
+  say "$sd_words."
+}
+# While the version before may still take back by itself (scripts/pages-switch.sh sw_can_go_back), no Company's Agents move to
+# the new one: a page of the version before is not proven with them.
+switch_may_go_back() { [ -f "$dir/$switch_state" ] && { [ "$(switch_now phase)" != kept ] || [ $(( $(date +%s) - $(switch_now live) )) -lt "${GTMWORKS_SWITCH_KEEP:-600}" ]; }; }
+# The updater's look at a switch each minute. 3: the version before serves again, after a switch that was cut off or a fault;
+# another failure is tried again on the next run.
+switch_tick() {
+  [ -f "$dir/$switch_state" ] || return 0
+  st_status=0
+  switch_run tick || st_status=$?
+  # Another install step holds the lock: the next run looks again.
+  [ "$st_status" -ne 75 ] || return 0
+  [ "$st_status" -ne 3 ] || switch_went_back
+  # Cut off between the installer's end and this command's own record of it.
+  if [ "$(switch_now phase)" = kept ] && [ -n "$(pending)" ]; then record_target main; fi
+  return "$st_status"
+}
+switch_went_back() {
+  switch_leaves_ahead
+  release_ref=$(switch_now new_release)
+  [ -n "$release_ref" ] || release_ref=$(tail -n 1 .gtmworks-switches 2> /dev/null | cut -d' ' -f1)
+  [ -z "$release_ref" ] || switch_held_for failed $(( $(date +%s) + 86400 ))
+}
+# Before anything else changes the install, a switch is over: one that was cut off is undone, and the version kept beside goes.
+switch_settle() {
+  [ -f "$switch_state" ] || return 0
+  switch_tick || true
+  [ ! -f "$switch_state" ] || switch_run settle || fail 'The version kept beside the one that runs could not be removed. Nothing was changed.'
+}
+op_pages_switch() {
+  check_prerequisites
+  in_install
+  check_project_owner
+  if [ "$setting" = on ]; then
+    [ "$(recorded)" = main ] || fail 'Only an install that follows the main channel moves its pages while people and Agents work. Nothing was changed.'
+    sw_mine=$(switch_identity) || fail 'This machine has no identity of its own (/etc/machine-id), so the switch cannot be tied to it. Nothing was changed.'
+    ( umask 077; mkdir -p "$(dirname "$(switch_marker)")" && printf '%s\n' "$sw_mine" > "$(switch_marker)" ) || fail 'It could not be turned on.'
+    say 'On: with automatic updates on, the pages of each newer main build go live while people and Agents work. Turn it off with: gtmworks pages-switch off'
+    return
+  fi
+  if [ "$setting" = off ]; then
+    rm -f "$(switch_marker)" || fail 'It could not be turned off.'
+    pages_waiting ''
+    say 'Off: updates wait for a quiet hour again. A version kept beside the one that runs goes once nobody is connected to it.'
+    return
+  fi
+  lock_update
+  [ "$(switch_now phase)" = kept ] || fail 'No version before is kept beside the one that runs. To go back with a full update, see docs/install.md. Nothing was changed.'
+  release_ref=$(switch_now new_release)
+  switch_run undo || fail 'Going back did not finish: the updater does it on its next run.'
+  switch_leaves_ahead
+  switch_held_for failed $(( $(date +%s) + 86400 ))
+  say "gtmworks $(running_version) serves again, with everything written since. The version you went back from is not installed again."
+}
+
 # A line of the updater that also goes in the update's own log, where a person looks for what the update did.
 tell() { say "$1"; say "$1" >> "$log"; }
 # The new version did not come up: the backup the update took ($archive) goes back with $back, the version from before. A
@@ -2760,6 +3008,10 @@ op_updater() {
   # An unfinished private warm-up or a committed pair that no longer matches is recovered under the update lock before
   # the updater reads its row (#3504): a crash either side of the switch never leaves a partial route or uncertain state.
   ( flock -n 9 || exit 0; warm_recover_route ) 9>> "$update_lock"
+  # A switch of the pages (#4495): one that was cut off is undone, a new version at fault gives its place back, and the
+  # version kept beside goes once nobody is connected to it.
+  switched=0
+  ( flock -n 9 || exit 0; switch_tick ) 9>> "$update_lock" || switched=$?
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0
   # #2119's wait file, replaced by the quiet hour's (#2889).
@@ -2782,6 +3034,11 @@ ROW
     date +%s > "$failed_file"
     return 0
   fi
+  if [ "$switched" -ne 0 ]; then
+    date +%s > "$failed_file"
+    updates failed "$(running_version)" install "$( [ "$switched" -eq 3 ] && echo restored || echo unconfirmed)" interrupted "$attempt" > /dev/null 2>&1 || true
+    return 0
+  fi
   if [ "$state" = requested ] && [ "$button" != t ]; then
     updates ignore > /dev/null
     say 'An update was asked for while the Update now button is off (gtmworks update-button off): ignored.'
@@ -2793,7 +3050,7 @@ ROW
   if [ "$state" != requested ] && ! unfinished && nightly_due && nightly_backup; then return 0; fi
   # The Companies whose Agents wait for the release that runs (#4492) are looked at before a newer one, under the update
   # lock. Update now brings everything together, so it does not wait for them.
-  if [ "$state" != requested ] && ! unfinished; then
+  if [ "$state" != requested ] && ! unfinished && ! switch_may_go_back; then
     followed=0
     ( flock -n 9 || exit 1; ( check_project_owner ) > /dev/null 2>&1 || exit 1; follow_agents ) 9>> "$update_lock" || followed=$?
     [ "$followed" -ne 0 ] || return 0
@@ -2813,6 +3070,7 @@ ROW
   fallback=
   probed=
   pages_alone=
+  pages_switch=
   # Update now is a person's own choice and never waits (#2119, #2889).
   if [ "$why" = auto ] && ! auto_due; then return 0; fi
   # #3504: while a verified pair handoff is active or a rolled-back candidate still serves retained clients, a later
@@ -2832,7 +3090,7 @@ ROW
   # decision keeps the update due (no failure pause) and re-evaluates on the next run; an unsafe change is held even
   # at the aged 04:00 fallback, and a repair never bypasses the decision.
   eligibility_proof=
-  if [ "$why" = auto ] && [ "$(recorded)" = main ] && [ -e "$(designation_marker)" ]; then
+  if [ "$why" = auto ] && ! switch_on && [ "$(recorded)" = main ] && [ -e "$(designation_marker)" ]; then
     eligibility_tag_checked=yes
     eligibility_target_digest=$probed
     if [ -n "$repair" ]; then
@@ -2878,15 +3136,17 @@ ROW
     export GTMWORKS_ELIGIBILITY_PROOF="$eligibility_proof" GTMWORKS_ELIGIBLE_TARGET="$eligibility_target_ref" \
       GTMWORKS_ELIGIBLE_TAG_DIGEST="$eligibility_target_digest" GTMWORKS_ELIGIBLE_TAG_CHECKED="$eligibility_tag_checked"
   fi
-  GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback GTMWORKS_PAGES_ALONE=$pages_alone GTMWORKS_FINISH=$repair sh "$dir/gtmworks.sh" --command --dir "$dir" "$updater_step" >> "$log" 2>&1 || status=$?
+  GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback GTMWORKS_PAGES_ALONE=$pages_alone GTMWORKS_PAGES_SWITCH=$pages_switch GTMWORKS_SWITCH_SEEN=$(switch_seen) GTMWORKS_FINISH=$repair sh "$dir/gtmworks.sh" --command --dir "$dir" "$updater_step" >> "$log" 2>&1 || status=$?
   # The database it saved beside a kept backup is for putting that backup back, below.
   unfinished || forget_update_dump
   # Someone came back, or an Agent began working, after it was decided (#3079): nothing was switched, and it stays due,
   # with the time it has waited, for the next quiet hour or its fallback. It is not a failure, so no hour's pause.
   if [ "$status" -eq "$waits_status" ] && [ "$why" = auto ]; then
     say "$(grep '^The automatic update waits: ' "$log" | tail -n 1)"
+    [ -z "$pages_switch" ] || pages_waiting "$(switch_held)"
     return 0
   fi
+  [ -z "$pages_switch" ] || pages_waiting "$(switch_held)"
   # The installer could not take its lock, so the update changed nothing: it waits for the next run (#1596). An automatic
   # one stays due, with the time it has waited.
   if [ "$status" -eq 75 ]; then
@@ -2902,6 +3162,7 @@ ROW
   # install never repeats a backup-and-restore cycle every minute.
   rm -f "$due_file"
   [ "$status" -eq 0 ] || date +%s > "$failed_file"
+  [ "$status" -ne 0 ] || pages_waiting ''
   if [ "$status" -eq 0 ]; then
     if [ "$(cat .install-release 2> /dev/null || true)" = "$before" ]; then
       # Nothing newer behind the tag it read: that tag is not asked about again until it moves.
@@ -3057,6 +3318,7 @@ install_updater() {
 case "$operation" in
   sign-in) op_signin;;
   update-button|auto-update) op_switch;;
+  pages-switch) op_pages_switch;;
   company) "op_company" "$@";;
   install-owner) op_install_owner;;
   *) "op_$operation";;
