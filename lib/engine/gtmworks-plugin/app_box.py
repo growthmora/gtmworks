@@ -47,6 +47,9 @@ NO_CHAT = ("An App is connected in a chat, where a person can press its box, and
 UNKNOWN = ("gtmworks has no App called {name}. The Apps it can connect: {apps}. An Administrator can add any other "
            "service that has an MCP server, by its address, on the Apps screen. If none of them does what was asked, say "
            "so and do it another way.")
+# Said before UNKNOWN: a server the Company added by its address is in no catalogue, and the Agent may have its name nearly
+# right. The Agent picks: a near name opens no box by itself (#4860).
+ALREADY_HAS = "This Agent already has: {names}; use one of these names if it is the one meant. "
 NONE_NAMED = ("Name the App to connect: action \"enable\" with connectors [{{\"name\": \"<app>\", \"mcp\": true}}]. This "
               "Agent has {names}.")
 CARRY_ON = " Now carry on with what the person asked for, in this same reply."
@@ -255,7 +258,8 @@ def opened(args, home: str, *, session_id: str = "", tool_call_id: str = "") -> 
     for one in said:
         key = key_of(one, own)
         if key is None:
-            return {"message": UNKNOWN.format(name=str(one)[:80], apps=", ".join(catalogue().values()))}
+            has = ALREADY_HAS.format(names=", ".join(own)) if own else ""
+            return {"message": has + UNKNOWN.format(name=str(one)[:80], apps=", ".join(catalogue().values()))}
         if key not in names:
             names.append(key)
     if _surface() != CARD:
