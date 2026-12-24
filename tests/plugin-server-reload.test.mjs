@@ -134,7 +134,9 @@ module('gateway.session_policy_refresh', refreshed_policy=lambda policy, live, t
 module('tools')
 module('tools.mcp_tool_agent', refresh_agent_mcp_tools=lambda agent, enabled_override: taken.append([agent.session_id, enabled_override]))
 
-spec = importlib.util.spec_from_file_location('servers', pathlib.Path(sys.argv[1]) / 'servers.py')
+module('box')
+module('box.agent_plugins', toolsets=lambda: set(given.get('plugins', [])))
+spec = importlib.util.spec_from_file_location('box.servers', pathlib.Path(sys.argv[1]) / 'servers.py')
 servers = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(servers)
 servers._restart_asked = lambda home, wait: None
@@ -150,6 +152,10 @@ const chatTurn=given=>{
 test('a Team chat\'s turn takes the servers its Agent has on now, an App added since included and one removed left out', () => {
  assert.deepEqual(chatTurn({had:['web'],now:['miro']}),[['chat',['web','miro']]]);
  assert.deepEqual(chatTurn({had:['web','miro'],now:[]}),[['chat',['web']]]);
+});
+test('and what the plugins its Agent has now add (#4564), one switched off since left out', () => {
+ assert.deepEqual(chatTurn({had:['web'],now:['miro'],plugins:['stamp','miro']}),[['chat',['web','miro','stamp']]]);
+ assert.deepEqual(chatTurn({had:['web','stamp'],now:[]}),[['chat',['web']]]);
 });
 test('a Team chat that has its Agent\'s servers already keeps its tools as they are, and a Run\'s session is left to the Engine', () => {
  assert.deepEqual(chatTurn({had:['web','miro'],now:['miro']}),[]);

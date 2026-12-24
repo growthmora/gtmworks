@@ -129,9 +129,14 @@ test('through the gate, the search finds cards and boards with every operator, A
   // What is not understood is said back, and finds nothing of itself; a search too long is refused.
   expect((await search(member.request,'reel due:tomorrow')).search.unknown).toEqual(['due:tomorrow']);
   expect(await call(member.request,'GET',`search?q=${'a'.repeat(501)}`)).toEqual({status:400,body:{error:'searchTooLong'}});
-  expect(await search(member.request,'')).toEqual({search:{terms:[],sort:'edited',unknown:[]},cards:[],boards:[],most:200});
+  expect(await search(member.request,'')).toEqual({search:{terms:[],sort:'edited',unknown:[]},cards:[],boards:[],cardsFound:0,boardsFound:0,most:200});
  // Past the most cards a search gives, a larger limit is not given more, and the answer says the most (#1878).
  expect(((await call(member.request,'GET','search?q=reel&limit=500')).body as {most:number}).most).toBe(200);
+  // How many there are is told whatever is given of them, and more boards than twenty are.
+  expect((await call(member.request,'GET',`search?q=${encodeURIComponent('board:ramadan')}&limit=1`)).body).toMatchObject({cards:[{}],cardsFound:3,boards:[{id:board}],boardsFound:1});
+  await query(`insert into plan_board.boards(company_id,name,visibility,made_by) select company_id,'Launch plan '||n,visibility,made_by from plan_board.boards,generate_series(1,23) n where id='${board}'`);
+  const plans=await call(member.request,'GET','search?q=launch%20plan');
+  expect([plans.body.boards.length,plans.body.boardsFound]).toEqual([23,23]);
   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where board_id='${board}'`))).toEqual([{n:4}]);
  } finally { await Promise.all([owner,member,viewer].map(one=>one.context.close())); }
 });

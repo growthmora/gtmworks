@@ -867,6 +867,15 @@ test('an event that started a Run says whose Run and through which webhook', () 
  assert.equal(i18n('en').t('logActAgentEventRun', 'Lead'), 'started a run of Lead for an outside event, through the webhook');
 });
 
+// #4564: a plugin of Hermes's catalogue on an Agent, by the person who pressed, or by gtmworks when it did not run.
+test('a plugin given to an Agent, switched, removed or switched off by itself names the Agent and the plugin', () => {
+ const words = { installed: 'gave Mona the plugin', on: 'switched on for Mona the plugin', off: 'switched off for Mona the plugin', removed: 'took from Mona the plugin', stopped: 'switched off for Mona, since it didn’t run, the plugin' };
+ for (const [act, said] of Object.entries(words)) {
+  const line = describeEntry({ subject: 'agent', action: `agent_plugin_${act}`, actor_kind: act === 'stopped' ? 'system' : 'person', actor_id: act === 'stopped' ? null : 'p-1', agent_id: 'a-1', details: { plugin: 'paper-stamp', agent_name: 'Mona' } });
+  assert.equal(line.obj, 'paper-stamp'); assert.equal(i18n('en').t(line.act[0], 'Mona'), said);
+ }
+});
+
 // #3370: the period is read from the address as calendar days in the reader's zone, and the kind is the acts it holds.
 test('the period reads today, the last 7 or 30 days, or the two days chosen, in the reader\'s zone (#3370)', () => {
  const now = new Date('2026-12-14T10:00:00Z');

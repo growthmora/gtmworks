@@ -217,7 +217,7 @@ if (searchPage) {
     if (!pageReads.draw(mine)) return;
     // What is drawn is what this read asked for: a larger Show more that failed meanwhile asks again from here.
     limit = asking;
-    said.textContent = [t('searchFound', String(found.cards.length), String(found.boards.length)),
+    said.textContent = [t('searchFound', String(found.cardsFound), String(found.boardsFound)),
       found.search.unknown.length ? t('searchUnknown', found.search.unknown.join(' ')) : ''].filter(Boolean).join(' ');
     if (!found.cards.length && !found.boards.length) { results.replaceChildren(el('p', { class: 'empty', id: 'search-nothing', text: t('searchNothing') })); return; }
     results.replaceChildren(...[
@@ -227,7 +227,8 @@ if (searchPage) {
         found.cards.length < asking ? null : asking >= (found.most ?? Infinity) ? el('p', { class: 'note', id: 'search-most', text: t('searchMost', String(found.most)) })
           : el('button', { type: 'button', id: 'search-more', text: t('searchShowMore'), onclick: () => { limit = Math.min(limit + shownAtOnce, found.most ?? Infinity); read(); } })) : null,
       found.boards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-boards-title' }, el('h2', { id: 'search-boards-title', text: t('searchBoardsHeading') }),
-        el('ul', { class: 'search-boards', id: 'search-boards' }, found.boards.map(boardRow))) : null].filter(Boolean));
+        el('ul', { class: 'search-boards', id: 'search-boards' }, found.boards.map(boardRow)),
+        found.boards.length < found.boardsFound ? el('p', { class: 'note', text: t('searchMostBoards', String(found.boards.length)) }) : null) : null].filter(Boolean));
   });
   read();
 }

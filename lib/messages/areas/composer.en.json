@@ -103,5 +103,8 @@
   "chatLinkOnlyOwn": "You can link your own conversations and Team chats.",
   "replyFileGone": "{0} was moved, or never saved under this name. Ask for it again.",
   "replyFileTooLarge": "{0} is over 25 MB, the most a chat can hand over. Ask for a smaller one.",
-  "draftAside": "Your unsent message comes back once this is sent."
+  "draftAside": "Your unsent message comes back once this is sent.",
+  "chatLinkFind": "Find by title",
+  "chatLinkNoneFound": "No conversation of yours has that title.",
+  "chatLinkFirst": "The newest {0} of {1}. Type a title to find the others."
 }

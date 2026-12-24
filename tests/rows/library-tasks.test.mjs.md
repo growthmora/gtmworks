@@ -6,6 +6,7 @@ promise: Waiting on you is the Task's own state for that reader (#2786).
 promise: A board the Engine cannot read leaves its files out and says so (#2786).
 promise: A Task given to an Agent hidden from the reader between the board's read and the Task's is not listed (#2786).
 promise: A Task the board showed with an Agent that has none by the Task's read is listed only for a reader whose Role sees a Card with no Agent (#2786).
+promise: A board larger than any other Engine answer keeps every file; an answer with the archive that cannot be read keeps the live files and says some may be missing (#3189).
 runtime: 0.3 s
 also guarded by: library.spec.ts (the page in a browser)
 also guarded by, company-card-files.test.mjs (the Card's own files, read the same way)

@@ -225,6 +225,21 @@ test('a nightly backup missed while the server was off is made when it is back, 
  assert.deepEqual(m.steps(),['backup'],'and the next night as ever');
 });
 
+// A server's clock that was ahead when the last one was made (a machine that had not asked the time yet) left its moment in
+// the future, and no backup was due until that day came, with nothing said.
+test('a nightly backup made while the clock was ahead does not end the nights until that day', t => {
+ const {m,tick}=nightly(t,{at:Date.UTC(2031,0,5,3)/1000});
+ ok(tick()); m.tick(86400); ok(tick());
+ assert.deepEqual(m.steps(),['backup'],'a year that has not come');
+ // The clock is put right, at noon: the first night after it is as any other.
+ m.freeze(Date.UTC(2026,11,23,12)/1000);
+ ok(tick());
+ assert.deepEqual(m.steps(),[]);
+ m.freeze(Date.UTC(2026,11,24,3,1)/1000);
+ ok(tick());
+ assert.deepEqual(m.steps(),['backup']);
+});
+
 test('the nightly backup never runs beside an update, and Update now goes first', t => {
  const {m,tick}=nightly(t);
  ok(tick());
@@ -271,6 +286,33 @@ test('an update that did not finish is finished before the nightly backup, which
  assert.equal(m.file('.install-release'),release);
  ok(tick());
  assert.deepEqual(m.steps(),['backup']);
+});
+
+// With automatic updates off nothing finishes a half installed update until a person does. No backup can be taken
+// meanwhile, and nobody was told: such an install went on with none.
+test('a night with no backup, as an update did not finish, is told once a night until one is made', t => {
+ const {m,tick}=nightly(t);
+ ok(tick());
+ const whole=m.file('.install-release');
+ rmSync(join(m.dir,'.install-release'));
+ m.tick(120);
+ ok(tick());
+ assert.deepEqual(m.updates(),['read '],'an update may finish in the hours after it was due');
+ m.tick(3*3600);
+ const told=tick();
+ ok(told);
+ assert.deepEqual(m.steps(),[]);
+ assert.ok(m.updates().some(line=>line.startsWith('backup-failed')),m.updates().join());
+ assert.match(m.file('.gtmworks-backup.log'),/an update did not finish.*gtmworks install/);
+ assert.match(m.gtmworks(['status']).stdout,/^The last nightly backup failed: see /m);
+ m.tick(60);
+ ok(tick());
+ assert.deepEqual(m.updates(),['read '],'and not again every minute');
+ // Finished, the backup that waited is made at once, and the notice ends.
+ writeFileSync(join(m.dir,'.install-release'),whole);
+ ok(tick());
+ assert.deepEqual(m.steps(),['backup']);
+ assert.ok(m.updates().some(line=>line.startsWith('backup-good')),m.updates().join());
 });
 
 test('a nightly backup that fails is recorded with the last good one, and any full backup after it ends that', t => {

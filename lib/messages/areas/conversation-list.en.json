@@ -47,5 +47,6 @@
   "conversationsTokensTwo": "Two tokens",
   "conversationsTokensFew": "{0} tokens",
   "conversationsTokensMany": "{0} tokens",
-  "conversationsMore": "{0} more"
+  "conversationsMore": "{0} more",
+  "conversationsFormerPeople": "Left the Company"
 }

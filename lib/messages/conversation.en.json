@@ -46,6 +46,7 @@
   "stepAsking": "Asking you",
   "stepConnectingApp": "Connecting an App",
   "stepFindingSkill": "Finding a Skill",
+  "stepFindingPlugin": "Finding a plugin",
   "stepVoiceNote": "Recording a voice note",
   "stepListening": "Listening to a recording",
   "stepReacting": "Reacting to a message",

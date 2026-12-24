@@ -16,7 +16,7 @@ test('every tool of gtmworks\'s own plugin, and each that waits on a person, is 
  for(const tool of [...tools,'manage_connections','clarify']) {
   const said=messages[stepWords(tool)??'']; assert.ok(said,`${tool} has words`); assert.doesNotMatch(said,/_/);
  }
- for(const tool of ['gtmworks_voice_note','gtmworks_react','gtmworks_offer_skill']) assert.notEqual(stepWords(tool),'stepGtmworks',`${tool} says what it does`);
+ for(const tool of ['gtmworks_voice_note','gtmworks_react','gtmworks_offer_skill','gtmworks_offer_plugin']) assert.notEqual(stepWords(tool),'stepGtmworks',`${tool} says what it does`);
  assert.equal(stepWords('gtmworks_not_yet_made'),'stepGtmworks');
 });
 
