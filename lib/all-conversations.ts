@@ -3,6 +3,7 @@ import type { supabase } from './supabase';
 import { personConversations, type PersonConversation } from './conversation-list';
 import { conversationChoices, conversationViewPage, type ConversationChoices, type ConversationShow, type ConversationStatus, type ConversationView, type ConversationViewCursor } from './conversation-filter.mjs';
 import { photoHref } from './person-profile.mjs';
+import { formerMembers } from './former-members';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Translate=(key:string,...values:unknown[])=>string;
@@ -28,10 +29,13 @@ const listedOf=(chat:PersonConversation,owner:{name:string,photo:string|null})=>
 
 // The owner's name and photo for the rows shown, read once for each person the list names. A row of someone else's
 // Conversation shows its owner (#3902).
-async function ownerFaces(db:Database,people:string[]):Promise<Map<string,{name:string,photo:string|null}>> {
+// One who left is named from the Company's former Members, as their own row is hidden.
+async function ownerFaces(db:Database,company:string,people:string[]):Promise<Map<string,{name:string,photo:string|null}>> {
  const unique=[...new Set(people)]; if(!unique.length) return new Map();
  const {data}=await db.from('people').select('id,name,photo').in('id',unique);
- return new Map(((data??[]) as {id:string,name:string,photo:string|null}[]).map(row=>[row.id,{name:row.name,photo:photoHref(row.id,row.photo)}]));
+ const faces=new Map(((data??[]) as {id:string,name:string,photo:string|null}[]).map(row=>[row.id,{name:row.name,photo:photoHref(row.id,row.photo)}]));
+ if(unique.some(id=>!faces.has(id))) for(const {id,name} of await formerMembers(db,company)) if(!faces.has(id)) faces.set(id,{name,photo:null});
+ return faces;
 }
 
 // One page of fifty of the list the choices show, the next after `after`, with the counts its panel gives. A failed read
@@ -44,7 +48,7 @@ export async function conversationPage(db:Database,company:string,{tab='current'
  // The archived ones hold no work: Archived reads no Run (#1601).
  const conversations=await personConversations(db,company,t,{person:reader.person,all}).catch(()=>null);
  if(!conversations) return null;
- const faces=await ownerFaces(db,conversations.map(chat=>chat.owner));
+ const faces=await ownerFaces(db,company,conversations.map(chat=>chat.owner));
  const shelved=conversations.filter(chat=>chat.archived).length;
  const {items,...view}=conversationViewPage(conversations.map(chat=>listedOf(chat,faces.get(chat.owner)??{name:'',photo:null})),{...choices,show:tab},after,conversationPageSize);
  return {...view,counts:{current:conversations.length-shelved,archived:shelved},

@@ -237,6 +237,7 @@ export const NO_BROWSER_SPECS = [
   'lib/fetch-retry.mjs',
   'lib/file-preview.mjs',
   'lib/foreign-log.mjs',
+  'lib/former-members.ts',
   'lib/graceful-close.mjs',
   'lib/held-sockets.mjs',
   'lib/html-words.mjs',

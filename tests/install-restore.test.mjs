@@ -133,6 +133,36 @@ esac
  assert.doesNotMatch(run().stderr,/stopped in the middle/);
 });
 
+// A power cut while Compose replaced an Engine left the new one under a half made name, and every install after it failed on
+// it: "container 36ecfe30c967_gtmworks-engine-first has no healthcheck configured".
+test('a container Compose had half made when a run was cut off is put right by the next run', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-half-made-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder));
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ writeFileSync(join(directory,'.env.install'),'KEYS=kept\n');
+ const commands=join(directory,'commands');
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+ 'ps -a --filter label=com.docker.compose.project --format '*) cat <<'ROWS'
+aaaaaaaaaaaa gtmworks-engine-first 111111111111_gtmworks-engine-first
+bbbbbbbbbbbb gtmworks-engine-first gtmworks-engine-first
+cccccccccccc gtmworks-install 222222222222_gtmworks-install-web-1
+dddddddddddd gtmworks-install gtmworks-install-db-1
+eeeeeeeeeeee somebody-else 333333333333_gtmworks-engine-first
+ROWS
+ ;;
+ 'inspect gtmworks-engine-first') ;;
+ inspect\\ *) exit 1;;
+esac
+`,{mode:0o755});
+ const run=spawnSync('sh',['scripts/install.sh','disks'],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands}});
+ assert.equal(run.status,0,run.stderr);
+ const did=readFileSync(commands,'utf8').split('\n').filter(line=>/^(rm|rename|start) /.test(line));
+ assert.deepEqual(did,['rm -f aaaaaaaaaaaa','rename cccccccccccc gtmworks-install-web-1','start cccccccccccc'],'the one whose place is taken goes, the other gets its name, and nobody else\'s is touched');
+});
+
 // #3079: .install-paused goes only once every container it names runs again or is gone. A container whose state Docker
 // cannot tell (its daemon not answering) keeps the file, so the next run of the installer tries again.
 test('a held container whose state Docker cannot tell keeps .install-paused for the next run; a gone one does not', t => {

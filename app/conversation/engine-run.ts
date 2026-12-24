@@ -343,10 +343,12 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
      // A failed or stopped Run shows its line now; its transcript catches up without holding the next Run.
      const bare=settleEnd(); setWorking(false);
      void catchUp(told.lost===true?bare:null);
-     // A follow asked while this read told the asked Turn's own failed or stopped end (#1944) lets that end's line go, as
-     // any new follow does: unless a newer send named its own Turn meanwhile, that read asks for the told Turn by its name
-     // again, and is told its end again, so the line that says why stays.
-     if(again.current&&toldOwn&&mineTurnRef.current===null) mineTurnRef.current=toldOwn;
+     // A follow asked while this read told a failed or stopped end (#1944) lets that end's line go, as any new follow does:
+     // unless a newer send named its own Turn meanwhile, that read asks for the told Turn by its name again, and is told its
+     // end again, so the line that says why stays. The Turn need not be the one asked for: a late sidebar poll asks while a
+     // rate limit's retry waits, and the person then cancels that retry (#4665).
+     const why=toldOwn??(told.refused||told.lost?null:endRun);
+     if(again.current&&why&&mineTurnRef.current===null) mineTurnRef.current=why;
      if(end!=='none'||again.current) { const sent=again.current; again.current=false; if(!sent) setWorking(false); follow(!sent); }
      else { again.current=false; setFollowing(false); }
      return;
