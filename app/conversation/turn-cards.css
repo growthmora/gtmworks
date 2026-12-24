@@ -34,9 +34,10 @@
 .gw .art__sk .sk { display: block; height: 10px; }
 .gw .art__sk .sk:nth-child(2) { width: 82%; }
 .gw .art__sk .sk:nth-child(3) { width: 64%; }
-/* A page the Agent made, running isolated in its frame; drawn small as a preview of its file. */
-.gw .apage { display: block; width: 100%; height: 420px; border: 0; border-radius: var(--gw-r-sm); background: var(--gw-bg-chrome); box-shadow: var(--gw-block-ring); }
-.gw .apage--small { height: 240px; }
+/* A page the Agent made, running isolated in its frame, as tall as its content up to a limit (app/agent-made-page.tsx). A frame of
+   another colour scheme than its page's is painted opaque, so both are dark. */
+.gw .apage { display: block; width: 100%; max-height: 72dvh; border: 0; border-radius: var(--gw-r-sm); background: transparent; color-scheme: dark; }
+.gw .apage--fills { height: 100%; max-height: none; border-radius: 0; }
 /* A sub-agent's card, the files a Turn changed and a compacted message (#1488; design-reference-conversation/
    5-reading-a-reply.html, "The sub-agent and 'files changed' cards" and "the compacted line"). */
 .gw .tcard__task { margin: 0; color: var(--gw-text-2); overflow-wrap: anywhere; white-space: pre-line; }
@@ -131,7 +132,6 @@
   .gw .linkrow .tcard__link { justify-content: center; min-width: 44px; padding: 0; }
   .gw .linkrow .tcard__link > span { display: none; }
   .gw .gate--video { aspect-ratio: auto; min-height: 188px; }
-  .gw .apage { height: 360px; }
 }
 @media (max-width: 599px) {
   .gw .copy { position: relative; }
@@ -154,7 +154,10 @@
 .gw .made__acts { flex: none; display: inline-flex; align-items: center; }
 .gw .made .circle-btn[aria-pressed="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
 .gw .made__body { min-width: 0; min-height: 0; overflow: auto; }
-.gw .made__body > .apage { height: 100%; border-radius: 0; box-shadow: none; }
+.gw .made__body:has(> .made__mark) { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.gw .made__mark { display: flex; align-items: center; min-height: 40px; margin: 0; padding: 8px 16px; border-bottom: 0.5px solid var(--gw-border-3); background: var(--gw-bg-tertiary); color: var(--gw-text-1); font-size: var(--gw-fs-xs); line-height: 1.5; }
+@media (hover: none) { .gw .made__keys { display: none; } }
+.gw .made__mark > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .gw .made__pic { display: grid; place-items: center; min-height: 100%; padding: 16px; }
 .gw .made__pic .tcard__pic { max-height: none; }
 .gw .made__doc { padding: 16px 20px 32px; line-height: 1.6; }
@@ -163,5 +166,8 @@
 .gw .made__body > .made__note { padding: 4px 20px; }
 @media (max-width: 599px) {
   .gw .made__head { padding-inline: 12px 4px; }
+  /* A page with versions has no room for its steps and its buttons in one row (#4565). */
+  .gw .made__head:has(.made__steps) { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
+  .gw .made__head:has(.made__steps) > .made__titles { flex-basis: 100%; justify-content: space-between; }
   .gw :is(.made__acts, .made__steps) .circle-btn { width: 44px; height: 44px; }
 }

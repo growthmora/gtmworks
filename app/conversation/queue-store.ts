@@ -25,7 +25,8 @@ import { useCallback, useSyncExternalStore } from 'react';
 //    delete, and the messages after it go on. It takes a new send key, so sent again it is a new message to the server;
 //    edited or sent next, it is theirs again.
 // Every read and write is tried and let go: with storage blocked the queue lives in this tab's memory only.
-export type Queued={id:string,key:string,text:string,at:string,handing?:true,unsure?:true,doubt?:true};
+//  - `pressed` (#4565): the page whose button the person pressed, whose words these are. Edited, the words are their own.
+export type Queued={id:string,key:string,text:string,at:string,pressed?:string,handing?:true,unsure?:true,doubt?:true};
 // Where a deleted message stood, by the messages either side of it, so Undo puts it back among those still waiting.
 export type Place={after:string|null,before:string|null};
 export type Queue={entries:Queued[],paused:boolean,next?:string};
@@ -83,7 +84,7 @@ function subscribe(listener:()=>void) {
 export const queueActs={
  // `key`: the send key the box chose for the message (#3696), so one sent again after its answer was lost (it may have
  // started its Turn) is handed over under its first key, which the server answers with that Turn; else the id.
- add:(queue:Queue,text:string,id=crypto.randomUUID(),key=id):Queue=>({...queue,entries:[...queue.entries,{id,key,text,at:new Date().toISOString()}]}),
+ add:(queue:Queue,text:string,id=crypto.randomUUID(),key=id,pressed?:string):Queue=>({...queue,entries:[...queue.entries,{id,key,text,at:new Date().toISOString(),...(pressed?{pressed}:{})}]}),
  remove:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.filter(each=>each.id!==id),...(queue.next===id?{next:undefined}:{})}),
  // A message deleted and brought back by Undo takes its place again among the messages still waiting: after the one before
  // it, or else before the one after it, or else first, as those before it have gone. It is Next again if it was, and a
@@ -98,12 +99,12 @@ export const queueActs={
  placeOf:(queue:Queue,id:string):Place=>{ const at=queue.entries.findIndex(each=>each.id===id); return {after:queue.entries[at-1]?.id??null,before:queue.entries[at+1]?.id??null}; },
  handing:(queue:Queue,id:string,on:boolean,{unsure=false}:{unsure?:boolean}={}):Queue=>({...queue,entries:queue.entries.map(each=>{
   if(each.id!==id) return each;
-  if(on) return {id:each.id,key:each.key,text:each.text,at:each.at,handing:true as const};
-  return {id:each.id,key:each.key,text:each.text,at:each.at,...(unsure?{unsure:true as const}:{})};
+  const kept={id:each.id,key:each.key,text:each.text,at:each.at,...(each.pressed?{pressed:each.pressed}:{})};
+  return on?{...kept,handing:true as const}:{...kept,...(unsure?{unsure:true as const}:{})};
  })}),
  // Saved words go under a new send key: the Engine never took these words, and a key it may have seen stands for the old.
  edit:(queue:Queue,id:string,text:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text,at:each.at}:each)}),
- doubt:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text:each.text,at:each.at,doubt:true as const}:each)}),
+ doubt:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text:each.text,at:each.at,...(each.pressed?{pressed:each.pressed}:{}),doubt:true as const}:each)}),
  first:(queue:Queue,id:string):Queue=>{ const entry=queue.entries.find(each=>each.id===id); if(!entry) return queue; const {doubt:_,...sure}=entry; void _; return {...queue,entries:[sure,...queue.entries.filter(each=>each!==entry)],next:id}; },
  pause:(queue:Queue):Queue=>({...queue,paused:queue.entries.length>0}),
  resume:(queue:Queue):Queue=>({...queue,paused:false}),

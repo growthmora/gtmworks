@@ -3,9 +3,10 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefOb
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { useSiteConsent } from '@/lib/embed-consent';
-import { artifactKey, pageDocument, svgAddress, videoDocument, type Card } from '@/lib/reply-embeds.mjs';
+import { artifactKey, svgAddress, videoDocument, type Card } from '@/lib/reply-embeds.mjs';
 import { MdBlock, MarkdownBlocks } from '@/app/reply-markdown';
 import { parseReply } from '@/lib/reply-markdown.mjs';
+import { AgentPage } from '@/app/agent-made-page';
 import { useOpenMade } from '@/app/artifact-area';
 import type { MessageFile } from '@/lib/conversations';
 
@@ -40,19 +41,11 @@ const CodeView=({text,c}:{text:string,c:Text})=><MdBlock what="code" copy={text}
 const Generating=({lines,c}:{lines:number,c:Text})=><span className="gen">{c(...counted('artifactGenerating',lines))}</span>;
 const Placeholder=()=><div className="tcard__body"><span className="art__sk" aria-hidden="true"><i className="sk"/><i className="sk"/><i className="sk"/></span></div>;
 
-// A page an Agent made, running in frames of its own (lib/reply-embeds.mjs pageDocument): sandboxed with scripts alone, it
-// cannot read gtmworks's cookies, session or storage, nor touch the page around it, request any address, or move its own
-// frame elsewhere. It draws and runs what it holds, and nothing else.
-export function AgentPage({html,title,c,small=false}:{html:string,title:string,c:Text,small?:boolean}) {
- const document=useMemo(()=>pageDocument(html,title),[html,title]);
- return <iframe className={`apage${small?' apage--small':''}`} sandbox="allow-scripts" srcDoc={document} title={c('artifactPageFrame',title)} referrerPolicy="no-referrer" allow=""/>;
-}
-
 const artifactIcons={page:'page',svg:'image',code:'code'} as const;
 const artifactKinds={page:'artifactPage',svg:'artifactSvg',code:'replyBlockCode'} as const;
 // An artifact: "Generating… N lines" while its block is written, never a guessed share; "Not finished" when its run
 // stopped first; finished, its name and lines, its version in the Conversation, and Open, which draws it large beside the
-// chat, or over it on a phone (app/artifact-pane.tsx, #4562).
+// chat, or over it on a phone (app/artifact-pane.tsx, #4562). A finished page is drawn in the reply itself (#4565).
 function ArtifactCard({card,version,writing,c}:{card:Extract<Card,{kind:'artifact'}>,version:number,writing:boolean,c:Text}) {
  const openMade=useOpenMade();
  const generating=card.open&&writing;
@@ -67,6 +60,7 @@ function ArtifactCard({card,version,writing,c}:{card:Extract<Card,{kind:'artifac
   <button type="button" className="tcard__btn" onClick={event=>openMade({card,version},event.currentTarget)}>{c('artifactOpen')}</button></>;
  return <Frame icon={artifactIcons[card.type]} title={title} meta={meta} end={end} label={c('artifactLabel',title)} kind={`artifact-${card.type}`}>
   {generating&&<Placeholder/>}
+  {card.type==='page'&&!card.open&&<div className="tcard__body"><AgentPage html={card.text} title={title} name={card.name||title} c={c}/></div>}
  </Frame>;
 }
 
@@ -242,7 +236,7 @@ export function useFileText(url:string,most=previewBytes,again=0) {
 
 export type PreviewKind='page'|'svg'|'markdown'|'text';
 const previewIcons={page:'globe',svg:'image',markdown:'file',text:'file'} as const;
-/** A file the Agent handed over, previewed under its reply: a page drawn small and running isolated, an SVG as a picture,
+/** A file the Agent handed over, previewed under its reply: a page running isolated at its own height, an SVG as a picture,
  * Markdown drawn, plain text as it is. The first part shows, fading, with Show all; `onClose` adds ×. */
 export function FilePreview({file,kind,href,agent,c,onClose}:{file:MessageFile,kind:PreviewKind,href:string,agent?:string,c:Text,onClose?:()=>void}) {
  const read=useFileText(href);
@@ -260,7 +254,7 @@ export function FilePreview({file,kind,href,agent,c,onClose}:{file:MessageFile,k
   {onClose&&<button type="button" className="tcard__x" aria-label={c('previewClose')} title={c('previewClose')} onClick={onClose}><ShellIcon name="x"/></button>}</>;
  return <Frame icon={previewIcons[kind]} title={<bdi>{file.name}</bdi>} meta={meta} end={end} label={c('previewLabel',file.name)} kind={`preview-${kind}`} className={folds?`pvc${all?' is-open':''}`:''}>
   {!read?<Placeholder/>:read.text===null?null
-   :kind==='page'?<div className="tcard__body"><AgentPage html={read.text} title={file.name} c={c} small/></div>
+   :kind==='page'?<div className="tcard__body"><AgentPage html={read.text} title={file.name} c={c}/></div>
    :kind==='svg'?<div className="tcard__body"><SvgPicture svg={read.text} alt={file.name}/></div>
    :parts?<div className="pvc__body md md--sm" id={id}><MarkdownBlocks blocks={parts} c={c}/></div>
    :<div className="pvc__body" id={id}><pre className="mdcode">{read.text}</pre></div>}
