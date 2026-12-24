@@ -3,7 +3,7 @@ import { act } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import FirstRunChoice, { FirstRunGate, type FirstRunState } from '@/app/first-run-choice';
 import { untilDrawn, fakeClock } from './fake-clock';
 import { agentRenamed, agentsRead } from '@/app/agent-renames';
@@ -160,6 +160,22 @@ test('the made Invite links are shown once to copy, and the question leaves only
  expect(push).not.toHaveBeenCalled();
  await vi.advanceTimersByTimeAsync(190);
  expect(push.mock.calls).toEqual([['/c/acme-abcd1234/conversations/cv-1?first=team&invites=2']]);
+});
+
+// A long name without a space pushed every Copy link off a phone's screen, on the only screen that shows the links.
+test('on a phone a long name leaves Copy link on the screen', async () => {
+ await page.viewport(390, 844);
+ try {
+  const label = 'محمدعبدالرحمن'.repeat(9);
+  finish.mockResolvedValue({ opened: '/c/acme-abcd1234/chat', links: [{ label, link: `http://127.0.0.1:3000/join#code=${'d'.repeat(64)}` }] });
+  const screen = await show();
+  await showStepTwo(screen);
+  await userEvent.fill(fields()[0], label);
+  await screen.getByRole('button', { name: 'Make invite links' }).click();
+  const copy = screen.getByRole('button', { name: 'Copy link' });
+  await expect.element(copy).toBeVisible();
+  expect(copy.element().getBoundingClientRect().right).toBeLessThanOrEqual(390);
+ } finally { await page.viewport(1440, 900); }
 });
 
 test('Enter in a name field opens the links, never Skip, the form\'s first submit button', async () => {
