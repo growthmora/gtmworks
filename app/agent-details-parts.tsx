@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useCallback, useEffect, useState } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { useI18n } from '@/lib/i18n-client';
@@ -29,20 +30,15 @@ export function usePart<T>(url:string,parse:(body:unknown)=>T|null,shared?:()=>P
  // A request is out: the part's region is busy through it, and settled in the pause before a failed one is asked again (#2752).
  const [out,setOut]=useState(false);
  useEffect(()=>{
-  const stopped=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined; let tries=0;
-  const asked=async()=>{ const response=await settingsReads(()=>readRoute(url,{signal:stopped.signal}),stopped.signal);
+  const reads=readOrder(); let leave=()=>{}; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0;
+  const asked=async(signal:AbortSignal)=>{ const response=await settingsReads(()=>readRoute(url,{signal}),signal);
    if(response.ok) return await response.json() as unknown;
    await response.arrayBuffer().catch(()=>{}); return null; };
-  const ask=()=>{ if(stopped.signal.aborted) return; setOut(true); void (shared??asked)().then(body=>{
-   if(stopped.signal.aborted) return;
-   const value=body===null?null:parse(body);
-   if(!stopped.signal.aborted) setOut(false);
-   if(value!==null) { setRead({state:'found',value}); return; }
-   failed();
-  }).catch(()=>{ if(!stopped.signal.aborted) { setOut(false); failed(); } }); };
+  const ask=()=>{ setOut(true); leave=reads.ask(async signal=>{ const body=await (shared?shared():asked(signal)); return body===null?null:parse(body); },
+   value=>{ setOut(false); setRead({state:'found',value}); },{failed:()=>{ setOut(false); failed(); }}); };
   const failed=()=>{ setRead(was=>was.state==='found'?was:{state:'failed'}); timer=setTimeout(ask,againAfter[Math.min(tries++,againAfter.length-1)]); };
   ask();
-  return ()=>{ stopped.abort(); clearTimeout(timer); };
+  return ()=>{ leave(); clearTimeout(timer); };
  },[url,asked]); // eslint-disable-line react-hooks/exhaustive-deps
  useReadOpen(out||read.state==='loading');
  return [read,useCallback(()=>setAsked(value=>value+1),[])];

@@ -17,6 +17,12 @@ test('a read a component draws as it lands is named, and one asked through an or
   assert.deepEqual(reads(list(` const load=async()=>{ const taken=await reads.take(()=>fetch('/api/list')); if(taken?.answer) setRows(taken.answer); };`)), []);
 });
 
+test('a component\'s own function that reads is no read outside an order while each call of it is inside one', () => {
+  const list = body => ({ 'app/list.tsx': `export function List() { const load=async signal=>{ const answer=await fetch('/api/list',{signal}); return answer.json(); }; ${body} }` });
+  assert.deepEqual(reads(list(`useEffect(()=>reads.ask(load,setRows)); const again=()=>reads.ask(signal=>load(signal),setRows);`)), []);
+  assert.deepEqual(reads(list(`useEffect(()=>reads.ask(load,setRows)); const again=async()=>setRows(await load());`)), [`app/list.tsx:1 fetch('/api/list')`]);
+});
+
 test('a write is no read, whatever its method is called', () => {
   assert.deepEqual(reads({ 'app/list.tsx': `export function List() { const save=method=>fetch('/api/list',{method,body:''}); void fetch('/api/list',{method:'DELETE'}); }` }), []);
 });
