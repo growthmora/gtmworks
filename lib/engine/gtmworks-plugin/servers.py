@@ -106,24 +106,13 @@ def _lock(home: str) -> threading.Lock:
         return _homes.setdefault(home, threading.Lock())
 
 
-def _beside(name: str):
-    """A module beside this one: the dashboard and the tests load this file alone, outside the plugin's package."""
-    import importlib.util
-    import pathlib
-    spec = importlib.util.spec_from_file_location(f"gtmworks_plugin_{name}", pathlib.Path(__file__).with_name(f"{name}.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def _live(names: set[str]) -> set[str]:
     """Which of these servers are live in this process, under the profile scope the caller entered."""
-    from tools.mcp_tool_scope import _key_name
-    moved = _beside("engine_moved")
-    scope, runtime = moved.app_scope(), moved.app_runtime()
-    with runtime.lock:
-        return {_key_name(key) for key, owner in runtime.scope_keys.items()
-                if owner == scope and key in runtime.servers and _key_name(key) in names}
+    from tools.mcp.models import _key_name, _mcp_registry_scope, get_runtime_store
+    held, scope = get_runtime_store(), _mcp_registry_scope()
+    with held.lock:
+        return {_key_name(key) for key, owner in held.scope_keys.items()
+                if owner == scope and key in held.servers and _key_name(key) in names}
 
 
 def _runner():
@@ -186,7 +175,7 @@ def _take_servers(home: str, session: str) -> None:
         from gateway.session_local import load_profile_config
         from gateway.session_policy import SURFACES, policy_for_source, policy_turn_toolsets
         from gateway.session_policy_refresh import refreshed_policy
-        from tools.mcp_tool_agent import refresh_agent_mcp_tools
+        from agent.tool_snapshot import refresh_agent_mcp_tools
         authority, live, agent = _live_chat(runner, session)
         if live is None:
             return
@@ -214,11 +203,10 @@ def _restart(home: str, wanted: dict[str, float]):
         try:
             from pathlib import Path
             from gateway.run import _profile_runtime_scope
-            from tools import mcp_tool_discovery as discovery
-            from tools.mcp_oauth import suppress_interactive_oauth
-            from tools.mcp_tool_agent import reprobe_tool_availability
-            moved = _beside("engine_moved")
-            shutdown_mcp_servers = moved.name("shutdown_mcp_servers", "tools.mcp.runtime", "tools.mcp_tool_lifecycle")
+            from agent.tool_snapshot import reprobe_tool_availability
+            from tools.mcp.auth.flows import suppress_interactive_oauth
+            from tools.mcp.models import _mcp_registry_scope
+            from tools.mcp.runtime import reconcile_mcp_servers_with_config, shutdown_mcp_servers
             with _profile_runtime_scope(Path(home)):
                 live = _live(set(wanted))
                 # A server this plugin stopped whose connection did not come back is connected again on the retry,
@@ -226,14 +214,14 @@ def _restart(home: str, wanted: dict[str, float]):
                 with _guard:
                     stopped = set(_stopped.get(home, ()))
                 if live:
-                    shutdown_mcp_servers(scope=moved.app_scope(), names=live)
+                    shutdown_mcp_servers(scope=_mcp_registry_scope(), names=live)
                     with _guard:
                         _stopped.setdefault(home, set()).update(live)
                 # The asked server may be new (not live here yet) or changed under its own name; the reconcile connects
                 # every enabled entry that is missing and drops the ones gone from config, as the Engine's reload does.
                 reprobe_tool_availability()
                 with suppress_interactive_oauth():
-                    discovery.reconcile_mcp_servers_with_config()
+                    reconcile_mcp_servers_with_config()
                 with _guard:
                     _stopped.pop(home, None)
                 logger.info("gtmworks: MCP server(s) %s loaded from their saved entry", ", ".join(sorted(set(wanted) | stopped)))

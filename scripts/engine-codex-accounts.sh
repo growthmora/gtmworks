@@ -66,7 +66,7 @@ helper = '''def _gtmworks_save_codex_login(tokens: dict[str, str]) -> None:
 def _codex_full_login_worker(session_id: str) -> None:'''
 removal = '''def _remove_codex_device_code(provider: str, removed) -> RemovalResult:
     """gtmworks patch (#618, scripts/engine-codex-accounts.sh): an independent account leaves alone."""
-    from agent.credential_pool import _codex_entry_tracks_singleton
+    from agent.credential_pool.entries import _codex_entry_tracks_singleton
     from hermes_cli.auth import _load_auth_store
     singleton = ((_load_auth_store().get("providers") or {}).get(provider) or {}).get("tokens") or {}
     if removed.source != "device_code" and not _codex_entry_tracks_singleton(removed, singleton):
@@ -79,7 +79,7 @@ patches = [
     # Removing one ChatGPT account from the pool (DELETE /api/credentials/pool, ops.py 438-488) runs this step, which in
     # the pinned release clears the singleton and suppresses its source for every `*:device_code` row, so removing a
     # second account would take the first's sign-in with it. A `manual:device_code` row that does not track the singleton
-    # is an independent account (credential_pool.py _codex_entry_tracks_singleton): it has nothing outside the pool to
+    # is an independent account (agent/credential_pool/entries.py _codex_entry_tracks_singleton): it has nothing outside the pool to
     # clean and is not re-seeded, so it leaves alone; the singleton's own row, or its legacy alias, still clears it.
     (root / "agent/credential_sources.py",
      'def _remove_codex_device_code(provider: str, removed) -> RemovalResult:',

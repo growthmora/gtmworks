@@ -176,7 +176,7 @@ def _specs(manifest: dict, entry) -> list[dict]:
 
 
 def _scan(tree: Path, source: str) -> dict:
-    from tools.plugin_guard import scan_plugin, should_allow_plugin_install
+    from hermes_cli.plugins_install_scan import scan_plugin, should_allow_plugin_install
     result = scan_plugin(tree, source=source)
     allowed, _why = should_allow_plugin_install(result)
     found = [f"{one.file}{f':{one.line}' if one.line else ''}: {line(one.description, 160)}" for one in result.findings]
@@ -305,7 +305,7 @@ def why_not(manager, key: str) -> str:
 
 def _shut_server(manager, key: str) -> str:
     """Why a server of tools the plugin brings did not connect, or "" (one not asked yet included)."""
-    from tools.mcp_tool_discovery import get_mcp_status
+    from tools.mcp.manager import get_mcp_status
     mine = {name for name, owner in manager.get_portable_mcp_server_plugins().items() if owner == key}
     for one in get_mcp_status() if mine else ():
         said = str(one.get("error") or "")
@@ -480,7 +480,7 @@ def _told(manager, new: list[str], gone: list[str]) -> None:
     """The profile's open chats in this process given what the new plugins add, and rid of what the gone ones had."""
     from hermes_cli.plugins_activation import plugin_activation_summary
     from hermes_cli.plugins_activation_live import connect_plugin_mcp, live_notice, plugin_skills
-    from tools.mcp_oauth import suppress_interactive_oauth
+    from tools.mcp.auth.flows import suppress_interactive_oauth
     if not new and not gone:
         return
     home = str(manager.home_path)
@@ -488,7 +488,7 @@ def _told(manager, new: list[str], gone: list[str]) -> None:
         # A server that wants a sign-in is never waited on for one: nobody is at a browser of the Engine's.
         with suppress_interactive_oauth():
             if gone:
-                from tools.mcp_tool_discovery import reconcile_mcp_servers_with_config
+                from tools.mcp.runtime import reconcile_mcp_servers_with_config
                 reconcile_mcp_servers_with_config()
                 _refresh(home, "", "")
             for key in new:
@@ -501,7 +501,7 @@ def _told(manager, new: list[str], gone: list[str]) -> None:
 
 def _refresh(home: str, key: str, note: str) -> None:
     import sys
-    from tools.mcp_tool_agent import refresh_agent_mcp_tools
+    from agent.tool_snapshot import refresh_agent_mcp_tools
     management = sys.modules.get("tui_gateway.server")
     if management is not None:
         management.refresh_plugin_sessions(Path(home), key, note)

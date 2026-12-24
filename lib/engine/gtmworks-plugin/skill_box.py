@@ -158,16 +158,23 @@ def _reserved(name: str) -> bool:
 _passed: set[tuple[str, str, str]] = set()
 
 
+def _record(agent):
+    """The Engine's store this chat is kept in, or None in one it keeps nowhere."""
+    from agent.agent_init_session import agent_interface
+    from . import store
+    held = agent_interface(agent)
+    return None if held is None else store.Store(held)
+
+
 def _was_passed(agent, home: Path, session: str, identifier: str, kind: str = "skill") -> bool:
     """Whether a person passed over this Skill, or this plugin (plugin_box.py), in this chat, by the card's own answer in
     Hermes's record of it."""
     if (str(home), session, identifier) in _passed:
         return True
-    db = getattr(agent, "_session_db", None)
-    if db is None or not session:
+    held = _record(agent)
+    if held is None or not session:
         return False
-    from . import engine_store
-    for row in engine_store.of(db).get_messages(session, include_compacted=True, include_ancestors=True):
+    for row in held.messages(session):
         said = row.get("content")
         if row.get("role") != "tool" or not isinstance(said, str) or identifier not in said:
             continue

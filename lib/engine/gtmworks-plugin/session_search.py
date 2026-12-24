@@ -7,7 +7,7 @@ said it was told as not found. This is the same search, by the Engine's own `sea
 as the route makes them, walked on until enough of the sessions asked for are found or there are no more hits. A tool's
 output is not searched: gtmworks lists only what was said (lib/conversation-search.mjs).
 
-A hit in a segment a compression left behind belongs to the session its chain now runs on (`get_compression_tip`), as the
+A hit in a segment a compression left behind belongs to the session its chain now runs on (store.py `tip`), as the
 route's own answer names it.
 
 This module needs no web framework: `find` is given the Engine's store, so it is tested alone."""
@@ -24,7 +24,6 @@ HITS_OF_ONE = 3
 PAGE = 1000
 MOST_WALKED = 20000
 SAID = ["user", "assistant"]
-FIELDS = ("session_id", "role", "snippet")
 
 
 def prefixes(text: str) -> str:
@@ -39,14 +38,14 @@ def find(db, text: str, sessions: list, *, limit: int, page: int = PAGE, walked:
 
     def tip(session_id: str) -> str:
         if session_id not in tips:
-            tips[session_id] = db.get_compression_tip(session_id) or session_id
+            tips[session_id] = db.tip(session_id)
         return tips[session_id]
 
     asked = set(sessions)
     by_tip = None
     told, hits, offset = {}, [], 0
     while offset < walked:
-        read = db.search_messages(query=prefixes(text), role_filter=SAID, limit=page, offset=offset, fields=FIELDS)
+        read = db.search(prefixes(text), roles=SAID, limit=page, offset=offset)
         for row in read:
             held = row["session_id"]
             if held not in asked:

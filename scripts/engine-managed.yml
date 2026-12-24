@@ -105,13 +105,27 @@ display:
 # socket on to its gateway unless this says otherwise (hermes_cli/web_server_session_relay.py).
 dashboard:
   sessions: legacy
+# How far work runs with nobody watching stays what it was before v1.1.0, which raised a goal's turns from 20 to 250 and took
+# a sub-agent's limit of steps away: both are the Company's money.
+goals:
+  max_turns: 20
+delegation:
+  max_iterations: 250
+# A conversation is made shorter the way it was before v1.1.0: Hermes writes the summary itself, when it is needed. The two
+# ways that release turned on keep a ChatGPT account's history at OpenAI in a form no one can read, where gtmworks reads the
+# summary's own rows (lib/compaction-carrier.mjs), and write each summary ahead of time, one that may never be used.
+compression:
+  codex_responses_native: false
+  prepare_ahead: false
 # Hermes does not propose scheduled work of its own (v1.1): its card for that is one no chat of gtmworks draws, and an Agent
 # makes a Routine when a person asks.
 cron:
   proactive: false
 # Hermes puts nothing in an Engine by itself. Since v1 it downloads the plugins its catalogue marks as everyone's into each
-# profile and switches them on, at an Engine's start and as an Agent is made (the first is its phone app's connector). An
-# Agent's plugins are the ones an Administrator put on it (ADR 0087). The image brings every package gtmworks's screens need.
+# profile and switches them on, at an Engine's start and as an Agent is made: the connector of its phone apps, which sends
+# what an Agent says to an outside relay, QQ, WeChat, and Google's own models, which were built in before and now run only
+# inside the Engine's process, where `plugins.isolation` lets no catalogue plugin run. An Agent's plugins are the ones an
+# Administrator put on it (ADR 0087).
 security:
   allow_lazy_installs: false
 # The tools no Agent gets (ADR 0018, lib/agent-toolsets.mjs noAgentGets), pinned so a write from the Owner's Hermes

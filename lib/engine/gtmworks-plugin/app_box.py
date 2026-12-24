@@ -99,10 +99,10 @@ def _surface() -> str:
 def _write(home: Path, change) -> None:
     """The profile's Apps changed under the Engine's own lock for them, as its own route changes them."""
     from hermes_cli.config import read_user_config_raw
-    from . import engine_moved
+    from hermes_cli.config_backend import CONFIG_MUTATION_LOCK
     from utils import atomic_yaml_write
     path = home / "config.yaml"
-    with engine_moved.config_lock():
+    with CONFIG_MUTATION_LOCK:
         config = read_user_config_raw(path)
         servers = config.get("mcp_servers")
         servers = dict(servers) if isinstance(servers, dict) else {}
@@ -176,7 +176,7 @@ def _saved(home: Path, name: str) -> tuple | None:
 def _answers(name: str, home: Path) -> bool:
     """Whether the App's server answers with what the profile has saved, opening no browser sign-in."""
     from hermes_cli.mcp_config import _probe_single_server
-    from tools.mcp_oauth import suppress_interactive_oauth
+    from tools.mcp.auth.flows import suppress_interactive_oauth
     from . import apps
     entry = apps._servers(apps._read_config(home)).get(name)
     try:

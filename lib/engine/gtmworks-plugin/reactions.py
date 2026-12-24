@@ -82,9 +82,9 @@ def _of_person(row, platform: str) -> bool:
 
 def _engine():
     import types
-    from . import engine_store
+    from . import store
     from tools.react_to_message_tool import react_to_message_tool
-    return types.SimpleNamespace(acquire=engine_store.acquire, release=engine_store.release, react=react_to_message_tool)
+    return types.SimpleNamespace(acquire=store.acquire, release=store.release, react=react_to_message_tool)
 
 
 def react(args, *, session_id: str, platform: str, engine=None) -> str:
@@ -104,12 +104,14 @@ def react(args, *, session_id: str, platform: str, engine=None) -> str:
         db = engine.acquire()
         try:
             # With what a compaction archived, as the chat draws it: a request still being answered may be there alone.
-            rows = db.get_messages(session_id, limit=MOST, latest=True, include_compacted=True)
+            rows = db.messages(session_id, limit=MOST, ancestors=False)
             persons = [row["id"] for row in rows if _of_person(row, platform)]
             if back >= len(persons):
                 return _refused(NO_MESSAGE)
             row = persons[-1 - back]
-            held = next((each.get("emoji") for each in db.get_message_reactions(session_id, row) if each.get("author") == "agent"), None)
+            shown = next(each for each in rows if each["id"] == row).get("display_metadata")
+            put = (shown if isinstance(shown, dict) else {}).get("reactions") or []
+            held = next((each.get("emoji") for each in put if isinstance(each, dict) and each.get("author") == "agent"), None)
         finally:
             engine.release(db)
         if _bare(held or "") != wanted:
