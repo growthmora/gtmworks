@@ -121,10 +121,14 @@ test('an Owner\'s empty Conversation with Lead, opened by its address in a Compa
   delete from public.conversations where company_id='${id}';
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${empty}','${id}','${omar}','${lead}','Lead');
  end $$;`);
- await signIn(page,'omar@example.com',`/c/${slug}/conversations/${empty}?first=alone`);
+ // Signed in first: sign-in's way back keeps the address without its flag.
+ await signIn(page,'omar@example.com',`/c/${slug}/settings?section=account`);
+ // A toast leaves by itself, so it is watched for from before the page opens.
+ const said=expect(page.locator('.toast')).toHaveText('All set. Ask Lead for your first Agent.',{timeout:30000}); said.catch(()=>{});
+ await page.goto(`/c/${slug}/conversations/${empty}?first=alone`);
+ await said;
  await expect(leadTurns(page)).toHaveCount(1);
  await expect(leadTurns(page)).toContainText('What does R&S Consultations sell?');
- await expect(page.getByText(/All set\./)).toBeVisible();
  await expect(page.locator('.composer-area [data-no-model]')).toHaveCount(0);
  expect(await openings(id)).toEqual([{id:empty,person_id:omar}]);
 });
