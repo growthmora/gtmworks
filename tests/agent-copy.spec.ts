@@ -76,7 +76,7 @@ test('an Administrator exports an Agent, after the page says what travels and wh
  await expect(importButton).toBeVisible();
  await importButton.click();
  await expect(dialog(page)).toBeVisible();
- await expect(dialog(page).getByText(/The imported Agent starts with no connected Apps and no active Routines\./)).toBeVisible();
+ await expect(dialog(page).getByText(/The Agent starts with no Apps and no Routines\./)).toBeVisible();
  await noSideScroll(page);
  await page.setViewportSize({ width: 390, height: 844 });
  await noSideScroll(page);
@@ -84,7 +84,7 @@ test('an Administrator exports an Agent, after the page says what travels and wh
  await dialog(page).getByLabel('Agent file').setInputFiles(String(archive));
  await dialog(page).getByRole('button', { name: 'Import', exact: true }).click();
  await expect(dialog(page).getByText('Imported Writer.')).toBeVisible();
- await expect(dialog(page).getByText(/Writer starts with no Apps or Routines\. Connect Apps on Tools and add Routines on Routines\./)).toBeVisible();
+ await expect(dialog(page).getByText(/Writer starts with no Apps and no Routines\./)).toBeVisible();
  const tools = dialog(page).getByRole('link', { name: 'Connect its Apps' });
  const routines = dialog(page).getByRole('link', { name: 'Add its Routines' });
  await expect(tools).toBeVisible();

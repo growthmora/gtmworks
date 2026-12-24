@@ -40,7 +40,7 @@ test('an Administrator adds an alias quick command, sees it refused twice, remov
  await signIn(page, 'omar@example.com', `/c/rs-learning/agents/${lead}/settings`);
  const quick = quickOf(page);
  await expect(panelOf(page).getByRole('heading', { name: 'Quick commands' })).toBeVisible();
- await expect(quick.getByText('None yet. A quick command is a short name for a request you make often.')).toBeVisible();
+ await expect(quick.getByText('None yet.')).toBeVisible();
  const name = quick.getByLabel('Quick command name', { exact: true }), target = quick.getByLabel('What it runs');
  await name.fill('weekly');
  await target.fill('/goal Write the weekly report');
@@ -62,14 +62,14 @@ test('an Administrator adds an alias quick command, sees it refused twice, remov
  await name.fill('Bad Name');
  await target.fill('no slash');
  await quick.getByRole('button', { name: 'Add', exact: true }).click();
- await expect(quick.getByRole('alert')).toHaveText('Use a lowercase name, and a command starting with / as what it runs.');
+ await expect(quick.getByRole('alert')).toHaveText('Use a lowercase name and a command starting with /.');
  expect(configOf().quick_commands).toEqual({ weekly: { type: 'alias', target: '/goal Write the weekly report' } });
 
  // Removed from the profile and the Engine's catalogue at once.
  await name.fill('');
  await target.fill('');
  await quick.getByRole('button', { name: 'Remove /weekly' }).click();
- await expect(quick.getByText('None yet. A quick command is a short name for a request you make often.')).toBeVisible();
+ await expect(quick.getByText('None yet.')).toBeVisible();
  expect(configOf().quick_commands).toEqual({});
  expect(fake.settings.chat.quick.size).toBe(0);
 

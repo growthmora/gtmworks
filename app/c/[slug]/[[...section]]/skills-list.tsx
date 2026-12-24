@@ -12,7 +12,8 @@ import { holders, shownGroups, type PageAgent, type PageSkill } from '@/lib/skil
 // same save an Agent's Skills tab in Settings makes (POST /api/agent-page, `skill:<name>`, which asks the Engine's own
 // /api/skills/toggle and logs it), shows Saved beside it and a toast with Undo. A Skill of the Company's shared folder,
 // which the Engine does not switch per profile, an Agent still on the Company's shared profile, and a person whose Role
-// may not change Skills (`manage` false) show the state instead of a switch, the first two with their reason. Its words
+// may not change Skills (`manage` false) have no switch: a Skill that is off says so, and why there is no switch is said once
+// over the Skills it covers (#4459). A Skill every Agent has on says nothing of who has it. Its words
 // come from the server component (skills.en.json), so no catalogue reaches the browser.
 type Words=Record<string,string>;
 type Model={agents:PageAgent[],skills:PageSkill[]};
@@ -72,12 +73,12 @@ export default function SkillsList({company,model,manage,words}:{company:string,
   toast(said,again?{action:{label:s('undo'),run:()=>{ if(used) return; used=true; void flip(holder,skill,!next,false); }}}:{});
  }
 
- // The control a Skill has for one Agent: its switch, or its state with the reason it has none.
+ // The control a Skill has for one Agent: its switch; or, where it has none, Off when it is off and, on the row of an Agent
+ // that differs from the ones beside it, why.
  function control(holder:PageAgent,skill:PageSkill,label:string) {
   const key=`${holder.id}:${skill.name}`;
   const state=skill.on[holder.id]===true;
-  const why=skill.shared?s('whyShared'):!holder.own?s('whyNotOwn'):null;
-  if(!manage||why) return <span className="sk-state"><span>{state?s('on'):s('off')}</span>{manage&&why&&<span className="sk-why">{why}</span>}</span>;
+  if(!manage||skill.shared||!holder.own) return <span className="sk-state">{!state&&<span>{s('off')}</span>}{manage&&!skill.shared&&!picked&&<span className="sk-why">{s('whyNotOwn')}</span>}</span>;
   return <span className="sk-ctl">
    {saved===key&&<span className="sk-saved"><ShellIcon name="check"/>{s('saved')}</span>}
    <button type="button" className="switch" role="switch" aria-checked={state} aria-label={label} aria-busy={busy[key]||undefined} onClick={()=>void flip(holder.id,skill,!state)}/>
@@ -95,6 +96,7 @@ export default function SkillsList({company,model,manage,words}:{company:string,
   </div>
   <label className="sk-search"><ShellIcon name="search"/><span className="sr-only">{s('searchLabel')}</span>
    <input ref={search} type="search" value={query} placeholder={s('searchPlaceholder')} onChange={event=>setQuery(event.target.value)} enterKeyHint="search" autoComplete="off" spellCheck={false}/></label>
+  {manage&&picked?.read&&!picked.own&&<p className="sk-why">{s('whyNotOwn')}</p>}
   {picked&&!picked.read?<p className="sk-empty">{s('skillsNotRead')}</p>
    :groups.length===0?<div className="sk-empty" role="status"><p>{s('noSkillMatches')}</p><button type="button" className="sk-clear" onClick={clear}>{s('clearSearch')}</button></div>
    :groups.map(({group,items,count,on:onCount,open:atFirst})=>{
@@ -105,6 +107,7 @@ export default function SkillsList({company,model,manage,words}:{company:string,
       <span className="sk-group__t">{labels[group]}</span>
       <span className="sk-group__n num">{picked?s('onOf',onCount,count):count}</span>
       {count>0&&<ShellIcon name={open?'up':'chevronDown'} className="sk-group__c"/>}</button></h2>
+     {open&&manage&&picked?.own&&items.some(({skill})=>skill.shared)&&<p className="sk-why">{s('whyShared')}</p>}
      {open&&count>0&&<ul className="sk-list" id={body}>{items.map(({skill,raw})=>{
       const text=<span className="sk-text">
        <span className="sk-title"><bdi>{skill.title}</bdi></span>
@@ -120,13 +123,14 @@ export default function SkillsList({company,model,manage,words}:{company:string,
         <span className="sk-text">
          <span className="sk-title"><bdi>{skill.title}</bdi></span>
          {raw&&<span className="sk-raw">{s('alsoCalled',skill.name)}</span>}
-         <span className="sk-who"><span className="sk-faces" aria-hidden="true">{has.filter(one=>skill.on[one.id]).slice(0,8).map(one=><AgentFace key={one.id} agent={one.id} size={18}/>)}</span>
-          <span>{who.kind==='all'?s('onAll'):who.kind==='none'?s('offAll'):s('onSome',who.on,who.total)}</span></span>
+         {who.kind!=='all'&&<span className="sk-who"><span className="sk-faces" aria-hidden="true">{has.filter(one=>skill.on[one.id]).slice(0,8).map(one=><AgentFace key={one.id} agent={one.id} size={18}/>)}</span>
+          <span>{who.kind==='none'?s('offAll'):s('onSome',who.on,who.total)}</span></span>}
         </span>
         <ShellIcon name={shown?'up':'chevronDown'} className="sk-row__c"/>
        </button>
        {shown&&<div className="sk-more">
         {skill.description&&<p className="sk-desc"><bdi>{skill.description}</bdi></p>}
+        {manage&&skill.shared&&<p className="sk-why">{s('whyShared')}</p>}
         <ul className="sk-agents">{has.map(one=><li key={one.id} className="sk-agent"><AgentFace agent={one.id} size={22}/><span className="sk-agent__n" dir="auto">{one.name}</span>{control(one,skill,s('switchFor',skill.as?.[one.id]?.title??skill.title,one.name))}</li>)}</ul>
        </div>}
       </li>;

@@ -3,7 +3,6 @@
  "tests/agent-details-working-now.spec.ts",
  "tests/agent-face.spec.ts",
  "tests/agent-file-preview.spec.ts",
- "tests/agent-screen.spec.ts",
  "tests/card-archive-list.spec.ts",
  "tests/company-assistants.spec.ts",
  "tests/conversation-commands.spec.ts",

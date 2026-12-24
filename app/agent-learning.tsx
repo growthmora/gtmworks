@@ -51,10 +51,11 @@ export function AgentLearning({company,agent,name,chatHref,lastChatHref,writer,m
 function Journey({steps,name}:{steps:LearningStep[],name:string}) {
  const {t}=useI18n();
  if(!steps.length) return <div className="panel-card"><p className="panel-empty">{t('learningJourneyEmpty',name)}</p></div>;
- return <ol className="ag-journey" aria-labelledby="lj-h">{steps.map(step=><li key={`${step.kind}:${step.id}`} className="ag-journey__i">
-  <p className="ag-journey__k">{t(stepWords(step))}{step.at!==null&&<> · <time dateTime={new Date(step.at).toISOString()}>{day(step.at)}</time></>}
-   {step.pinned&&<span className="badge">{t('learningPinned')}</span>}</p>
-  <p className="ag-journey__t" dir="auto">{step.label}</p>
+ // Steps of one kind in a row say what they are, and their day, once, over the first of them (#4459).
+ const head=(step:LearningStep)=>`${stepWords(step)}|${step.at===null?'':day(step.at)}`;
+ return <ol className="ag-journey" aria-labelledby="lj-h">{steps.map((step,at)=><li key={`${step.kind}:${step.id}`} className="ag-journey__i">
+  {(at===0||head(steps[at-1])!==head(step))&&<p className="ag-journey__k">{t(stepWords(step))}{step.at!==null&&<> · <time dateTime={new Date(step.at).toISOString()}>{day(step.at)}</time></>}</p>}
+  <p className="ag-journey__t" dir="auto">{step.label}{step.pinned&&<> <span className="badge">{t('learningPinned')}</span></>}</p>
  </li>)}</ol>;
 }
 

@@ -44,7 +44,7 @@ test('a teammate\'s Run says so; once it ended, a new Run shows the row again wi
  await vi.advanceTimersByTimeAsync(5000);
  await expect.poll(() => screen.container.querySelector('.dp-now')).toBeNull();
  // Nothing else in Activity: the empty line, as with no row at all.
- expect(screen.container.textContent).toContain('Nothing done this week yet.');
+ expect(screen.container.textContent).toContain('Nothing done this week.');
  await vi.advanceTimersByTimeAsync(5000);
  await expect.poll(() => screen.container.querySelector('.dp-now')?.textContent).toBe('Working now');
  expect(screen.container.querySelector('.dp-now time')).toBeNull();
@@ -54,7 +54,7 @@ test('an Agent waiting on the reader shows no row even with a Run the server rea
  polls(['waiting']);
  const screen = await details({ state: 'waiting', run: { startedAt: '2026-12-05T11:12:00Z', mine: true } }, 'waiting');
  expect(screen.container.querySelector('.dp-now')).toBeNull();
- expect(screen.container.textContent).toContain('Nothing done this week yet.');
+ expect(screen.container.textContent).toContain('Nothing done this week.');
 });
 
 test('a Run the server draws after the last one ended gives the row its start again', async () => {

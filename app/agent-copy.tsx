@@ -59,7 +59,7 @@ function ExportDialog({company,agent,done}:{company:string,agent:{id:string,name
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="ex-title">{t('agentExportTitle',agent.name)}</h2></div></header>
    <div className="modal__body">
-    <p className="import-dlg__lead" id="ex-lead">{t('agentExportLead',agent.name)}</p>
+    <p className="import-dlg__lead" id="ex-lead">{t('agentExportLead')}</p>
     <ul className="agent-copy-list" id="ex-travels" aria-label={t('agentExportTravels')}>
      <li>{t('agentExportTravels')}</li>
      <li id="ex-not">{t('agentExportNot')}</li>
@@ -104,7 +104,7 @@ function ImportDialog({slug,company,done}:{slug:string,company:string,done:()=>v
   const key=body?.error;
   setProblem(t(typeof key==='string'&&importSaid.has(key)?key:answer?.ok===false&&answer.status===413?'agentImportTooLarge':'agentImportFailed'));
  };
- return <dialog ref={box} className="gw modal modal--sm cf-dlg import-dlg agent-copy-dlg" aria-labelledby="im-title" aria-describedby="im-lead im-starts"
+ return <dialog ref={box} className="gw modal modal--sm cf-dlg import-dlg agent-copy-dlg" aria-labelledby="im-title" aria-describedby="im-starts"
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const onSurface=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(onSurface&&!busy) box.current?.close(); }}
   onCancel={event=>{ if(busy) event.preventDefault(); }} onClose={done}>
@@ -119,12 +119,10 @@ function ImportDialog({slug,company,done}:{slug:string,company:string,done:()=>v
      </div>
     </div>
     :<div className="modal__body">
-     <p className="import-dlg__lead" id="im-lead">{t('agentImportLead')}</p>
-     <p className="agent-copy-note" id="im-starts">{t('agentImportStarts')} {t('agentImportConnect')}</p>
+     <p className="import-dlg__lead" id="im-starts">{t('agentImportStarts')}</p>
      <label className="set-label" htmlFor="im-file">{t('agentImportFile')}</label>
-     <input type="file" className="set-input" id="im-file" accept=".tar.gz,.tgz,application/gzip,application/x-gzip" aria-describedby="im-where im-err" aria-invalid={!!problem||undefined}
+     <input type="file" className="set-input" id="im-file" accept=".tar.gz,.tgz,application/gzip,application/x-gzip" aria-describedby="im-err" aria-invalid={!!problem||undefined}
       disabled={busy} onChange={event=>{ setFile(event.target.files?.[0]??null); setProblem(''); }}/>
-     <span className="set-hint" id="im-where" dir="auto">{t('agentImportWhere')}</span>
      <span className="set-err" id="im-err" role="alert" hidden={!problem}>{problem}</span>
     </div>}
    <footer className="modal__foot modal__foot--end">
