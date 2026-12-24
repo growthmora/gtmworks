@@ -56,3 +56,4 @@ It is off until `gtmworks pages-switch on` is run on the host, which writes a ma
 - The machine needs room for two apps and two Plan boards for as long as one is kept.
 - A migration of the Plan board that the version before runs on says so with a line that starts `-- staged` (`addons/plan-board/README.md`). One that does not is safe, and waits for a quiet hour.
 - Each switch's times are kept in `.gtmworks-switches`: when the build was made, when this machine saw it published (at most a minute late), and when it was live.
+- What each journey waited, measured on a real install, is in [`docs/measurements/pages-switch.md`](../measurements/pages-switch.md).
