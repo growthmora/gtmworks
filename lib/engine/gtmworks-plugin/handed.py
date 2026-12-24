@@ -34,6 +34,8 @@ BARE = re.compile(r"(?<![\w/~.\\-])((?:/opt/data)?/work/[A-Za-z0-9_-]{1,64}/[^\n
 
 GONE = "it is not there"
 LARGE = "it is over 25 MB, the most a chat can hand over"
+# A Team chat's readers are more than the person who sent a file (lib/reply-files.mjs inAttachments).
+SENT = "it lies in your attachments folder, which holds what people sent you in private too: copy it out of that folder first"
 OUTSIDE = "it lies outside the folders a chat can hand over from"
 
 
@@ -129,7 +131,10 @@ def note(history, platform: str, home: str, work: str | None = None) -> str:
     if "/" not in reply and "MEDIA:" not in reply:
         return ""
     spaces = _spaces(home)
-    told = [(path, why) for path in named(reply) if (why := fault(path, home, spaces, work))]
+    own = f"{WORK}/{Path(home).name}/"
+    told = [(path, why) for path in named(reply)
+            if (why := (SENT if platform == "cli" and path.removeprefix(own).removeprefix("./").startswith("attachments/")
+                        else fault(path, home, spaces, work)))]
     if not told:
         return ""
     lines = "\n".join(f"- {path}: {why}" for path, why in told[:MOST])

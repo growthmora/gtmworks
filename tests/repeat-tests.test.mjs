@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { LIMIT, ROUNDS, componentStep, copiesFor, copiesOf, nodeStep, repeat } from '../scripts/repeat-tests.mjs';
+import { LIMIT, ROUNDS, componentStep, copiesFor, copiesOf, nodeStep, partOf, repeat } from '../scripts/repeat-tests.mjs';
 
 // #4182: a node or component test ran once on the pull request that wrote it, so one that failed one run in ten was merged
 // and threw three other pull requests out of the merge queue within twenty minutes (#4362).
@@ -54,16 +54,28 @@ test('no round begins once the limit has passed, and one always runs, so slow fi
   assert.equal(LIMIT, 2 * 60 * 1000);
 });
 
-test('a pull request\'s first node shard repeats them, with the browser only when a component test changed', async () => {
+// #4492: a pull request that touched twenty of the installer's test files needed more than one step's limit for one round on
+// one shard, so each shard repeats its own part.
+test('the node shards share the changed files: each file in one part, component tests in the first', () => {
+  const files = ['tests/a.test.mjs', 'tests/b.test.mjs', 'tests/c.test.mjs', 'tests/components/x.test.tsx', 'tests/d.test.mjs'];
+  assert.deepEqual(partOf(files, '1/3'), { node: ['tests/a.test.mjs', 'tests/d.test.mjs'], components: ['tests/components/x.test.tsx'] });
+  assert.deepEqual(partOf(files, '2/3'), { node: ['tests/b.test.mjs'], components: [] });
+  assert.deepEqual(partOf(files, '3/3'), { node: ['tests/c.test.mjs'], components: [] });
+  assert.deepEqual(partOf(files), { node: files.filter(file => file.endsWith('.mjs')), components: ['tests/components/x.test.tsx'] }, 'by hand, all of them');
+  for (const wrong of ['0/3', '4/3', '1', 'x/3', '']) assert.throws(() => partOf(files, wrong), /part/, wrong);
+});
+
+test('a pull request\'s node shards repeat them, with the browser only when a component test changed', async () => {
   const { load } = await import('js-yaml');
   const { steps } = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs.node;
   const at = name => steps.findIndex(step => step.name === name), step = name => steps[at(name)];
-  assert.equal(step('the changed tests').if, "${{ github.event_name == 'pull_request' && matrix.shard == 1 }}");
-  assert.equal(step('the changed tests').run, 'node scripts/repeat-tests.mjs list "$BASE_SHA"');
+  assert.equal(step('the changed tests').if, "${{ github.event_name == 'pull_request' }}");
+  assert.equal(step('the changed tests').run, 'node scripts/repeat-tests.mjs list "$BASE_SHA" "$PART"');
+  for (const name of ['the changed tests', 'repeat the changed tests']) assert.equal(step(name).env.PART, '${{ matrix.shard }}/${{ strategy.job-total }}', name);
   assert.match(step('browser version').if, /steps\.changed\.outputs\.components != '0'/);
   assert.match(step('repeat the changed tests').if, /steps\.changed\.outcome == 'success'/);
-  assert.equal(step('repeat the changed tests').run, './ci.sh again "$BASE_SHA"');
+  assert.equal(step('repeat the changed tests').run, './ci.sh again "$BASE_SHA" "$PART"');
   assert.ok(at('repeat the changed tests') > at('the node tests'), 'after the shard\'s own tests');
   assert.equal(steps.some(one => one['continue-on-error'] && /repeat/.test(one.name ?? '')), false, 'a red repeat is red');
-  assert.match(readFileSync('ci.sh', 'utf8'), /^ again\)\n(?: {2}#.*\n)* {2}rm -rf ci-ledger\/again\n {2}node scripts\/repeat-tests\.mjs run "\$\{2:-\}" ci-ledger\/again$/m);
+  assert.match(readFileSync('ci.sh', 'utf8'), /^ again\)\n(?: {2}#.*\n)* {2}rm -rf ci-ledger\/again\n {2}node scripts\/repeat-tests\.mjs run "\$\{2:-\}" ci-ledger\/again "\$\{3:-1\/1\}"$/m);
 });

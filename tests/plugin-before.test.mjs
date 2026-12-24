@@ -56,6 +56,28 @@ test('the plugin without a route is the plugin but for that route',t=>{
  assert.throws(()=>withoutRoute(folder,example.route),/does not serve/);
 });
 
+// Docker Hub cut the stack's own pull of its Node image and the job failed before its walk (#4623, run 51489248680): the
+// command brings both images here through the mirror first, so the stack finds them and pulls nothing. The stack that runs
+// is the base's, so the images are the ones the base names: here the checkout already names others.
+test('the images the stack needs are read through the mirror before the walk, as the build before names them',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'plugin-images-')); t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const git=(/** @type {string[]} */ ...args)=>execFileSync('git',['-c','user.name=ci','-c','user.email=ci@example.invalid',...args],{cwd:dir,encoding:'utf8'}).trim();
+ const [template,stack]=['scripts/engine-template.yml','docs/engine-probes/engine-stack/stack.sh'];
+ for(const part of ['ci.sh','scripts/ci-install-machine.sh',template,stack]) { mkdirSync(join(dir,part,'..'),{recursive:true}); cpSync(part,join(dir,part)); }
+ git('init','-q','-b','main'); git('add','.'); git('commit','-q','-m','the build before');
+ const base=git('rev-parse','HEAD');
+ const engine=/image: (nousresearch\/hermes-agent:\S+)/.exec(readFileSync(template,'utf8'))?.[1], node=/^NODE=(node:\S+)$/m.exec(readFileSync(stack,'utf8'))?.[1];
+ assert.ok(engine&&node,'the template and the stack name their images');
+ for(const [part,image] of [[template,engine],[stack,node]]) writeFileSync(join(dir,part),readFileSync(join(dir,part),'utf8').replaceAll(image,`${image.split(':')[0]}:later`));
+ mkdirSync(join(dir,'bin'));
+ writeFileSync(join(dir,'bin/docker'),'#!/bin/sh\ncase "$1" in image) exit 1;; esac\necho "docker $*" >> asked\n',{mode:0o755});
+ writeFileSync(join(dir,'bin/node'),'#!/bin/sh\necho "node $*" >> asked\n',{mode:0o755});
+ execFileSync(join(dir,'ci.sh'),['plugin-before',base],{cwd:dir,stdio:'pipe',env:{...process.env,PATH:`${join(dir,'bin')}:${process.env.PATH}`}});
+ const asked=readFileSync(join(dir,'asked'),'utf8').trim().split('\n');
+ assert.deepEqual(asked.filter(line=>!line.startsWith('docker tag ')),[`docker pull -q mirror.gcr.io/${engine}`,`docker pull -q mirror.gcr.io/library/${node}`,`node scripts/plugin-before.mjs prove ${base}`]);
+ assert.ok(asked.includes(`docker tag mirror.gcr.io/library/${node} ${node}`),'under the name the stack looks for');
+});
+
 // What a release names, from the real script over a throwaway repository of two builds.
 test('a release names its own plugin and the one before it, and its own alone when the change says it cannot work with it',t=>{
  const dir=mkdtempSync(join(tmpdir(),'plugin-revisions-')); t.after(()=>rmSync(dir,{recursive:true,force:true}));

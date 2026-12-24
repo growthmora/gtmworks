@@ -8,8 +8,20 @@
 // record (docs/engine-probes/zip-read.md): a different one exits non-zero.
 import {randomUUID} from 'node:crypto';
 import {deflateRawSync,crc32} from 'node:zlib';
+import {registerHooks} from 'node:module';
+import {existsSync} from 'node:fs';
 import {engine,main,must,manage,makeProfile,docker,imageLine,sleep} from '../engine-stack/engine.mjs';
 import {engineSocket} from '../../../lib/engine/transport.mjs';
+import {copyFilesToWork,forgetTurns} from '../../../lib/engine/turns.mjs';
+import {prepareAttachments} from '../../../lib/conversation-references.mjs';
+
+// The reader of a Conversation's rows is the app's: it names its neighbours without `.ts`, and `server-only` is Next's own.
+registerHooks({resolve(specifier,context,next) {
+ if(specifier==='server-only') return {url:'data:text/javascript,export {};',shortCircuit:true};
+ const url=/^\.\.?\//.test(specifier)&&context.parentURL?.startsWith('file:')?new URL(`${specifier}.ts`,context.parentURL):null;
+ return url&&existsSync(url)?{url:url.href,shortCircuit:true}:next(specifier,context);
+}});
+const {messageParts}=await import('../../../lib/conversation-messages.ts');
 
 const P=`ag-${'d'.repeat(32)}`;
 const Q=`ag-${'e'.repeat(32)}`;
@@ -151,10 +163,32 @@ await main(async()=>{
   check('4-agent',answers.length===2&&answers.every(answer=>/"ok": false/.test(answer))&&await modelHolds(secret)===before,'another Agent never reads it, even with its path in its own message');
  }
 
- // 5. Nothing was copied to the work folder, and nothing of a ZIP was written into the sandbox.
+ // 5. The tool copies nothing itself: it reads the ZIP where the Engine staged it.
  const copies=inSandbox('sh','-c','find /work -name "*.zip" -o -name "plan.txt" | head -5');
  say(`5: ZIPs or entries in the work folder: ${copies||'none'}`);
- check('5-no-copy',copies==='','no copy of the ZIP or its entries is in the work folder');
+ check('5-no-copy',copies==='','the tool writes no copy of the ZIP or its entries in the work folder');
+
+ // 6. A message's files staged and copied as gtmworks sends them (#4633, lib/conversation-references.mjs prepareAttachments):
+ // the Agent's terminal changes the sheet and unpacks the ZIP at the paths its words give.
+ {
+  const inside=marker(); const made=await socket.must('session.create',{profile:P});
+  const attach=async file=>{ const answer=await socket.must('file.attach',{session_id:made.session_id,name:file.name,data_url:`data:${file.type};base64,${Buffer.from(file.body).toString('base64')}`}); return {state:'attached',ref:answer.ref_text}; };
+  const ready=await prepareAttachments({attach,detach:async()=>{},copy:files=>copyFilesToWork({...connection,profile:P},files)},{text:'change both',links:[],refs:[],files:[
+   {name:'أسعار الشتاء.csv',type:'text/csv',body:new TextEncoder().encode('item,price\nlatte,40\n')},
+   {name:'brief.zip',type:'application/zip',body:new Uint8Array(zip({'plan.txt':`The launch code is ${inside}.\n`}))}]});
+  if(ready.state!=='ready') throw new Error(`6: the files were ${ready.state}`);
+  const [sheet,archive]=ready.text.split('\n').filter(line=>line.startsWith('- /work/')).map(line=>line.slice(2));
+  const run=command=>`CALL terminal ${JSON.stringify({command,timeout:60})}`;
+  await turn(socket,made.session_id,ready.text.replace('change both',`change both\n${run(`sed -i s/40/55/ "${sheet}" && cat "${sheet}"`)}\n${run(`unzip -p "${archive}" plan.txt`)}\nREPLY changed`));
+  const answers=await toolAnswers(P,made.stored_session_id);
+  say(`6: the words give ${sheet} and ${archive}; the Agent's terminal answered ${answers.map(each=>each.replace(inside,'<marker>').replace(/\s+/g,' ').slice(0,120)).join(' | ')}`);
+  check('6-changed',inSandbox('cat',sheet).includes('latte,55')&&await modelHolds(inside)>0,'a sheet and a ZIP a person sent are changed and unpacked by the Agent\'s own tools, at the paths the message gives');
+  const row=(await rows(P,made.stored_session_id)).find(each=>each.role==='user');
+  const parts=messageParts(row,P);
+  say(`6: drawn: ${JSON.stringify(parts.body.slice(0,40))}…, files ${parts.refs.map(ref=>ref.copy).join(' and ')}`);
+  check('6-drawn',parts.body.startsWith('change both')&&!parts.body.includes('Your copies')&&parts.refs[0]?.copy===sheet&&parts.refs[1]?.copy===archive,'the thread draws the person\'s words alone, and each file keeps its path for the message sent again');
+  forgetTurns();
+ }
  socket.close();
  say(process.exitCode?'VERDICT: an answer differs from the record':'VERDICT: a ZIP a person attached is read for that Turn\'s Agent alone, from the pinned Engine and its ssh sandbox');
 });

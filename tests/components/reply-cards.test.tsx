@@ -58,7 +58,8 @@ test('an interactive page an Agent made opens and runs, and cannot read the sess
   const card = screen.getByRole('region', { name: 'Artifact: Probe' });
   await expect.poll(() => words(card)).toMatch(/probe\.html · 9 lines/);
   await card.getByRole('button', { name: 'Open' }).click();
-  const frame = screen.container.querySelector('iframe.apage')!;
+  await expect.poll(() => document.querySelector('.made iframe.apage')).not.toBeNull();
+  const frame = document.querySelector('.made iframe.apage')!;
   expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
   // It ran: its script reported what it tried.
   await expect.poll(() => heard.length).toBe(1);
@@ -199,8 +200,9 @@ test('an artifact card counts its lines while it is written, then opens the fini
  await expect.poll(() => words(cards.nth(0).getByLabelText('Version 1'))).toMatch(/v1/);
  await expect.poll(() => words(cards.nth(1).getByLabelText('Version 2'))).toMatch(/v2/);
  await cards.nth(1).getByRole('button', { name: 'Open' }).click();
- await expect.element(cards.nth(1).getByRole('button', { name: 'Close' })).toHaveAttribute('aria-expanded', 'true');
- const frame = cards.nth(1).element().querySelector('iframe')!;
+ const pane = page.getByRole('dialog', { name: 'Week 2 plan' });
+ await expect.element(pane.getByRole('status')).toHaveTextContent('Version 2 of 2');
+ const frame = pane.element().querySelector('iframe')!;
  expect(frame.getAttribute('srcdoc')).toContain('<p>Tue</p>');
  expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
 });
@@ -236,4 +238,32 @@ test('a file the Agent handed over previews in place: a page drawn small and iso
  await expect.element(report.getByRole('heading', { name: 'Report' })).toBeVisible();
  await report.getByRole('button', { name: 'Close the preview' }).click();
  await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('what is open stays on the version a person chose, and follows the newest otherwise, as the Agent writes another', async () => {
+ const plan = (day: string) => `\`\`\`html plan.html\n<title>Plan</title><p>${day}</p>\n\`\`\``;
+ const messages = [sent, reply(plan('Mon')), reply(plan('Tue'), { id: 3 })];
+ const screen = await render(transcript(talk(messages)));
+ const made = page.getByRole('dialog', { name: 'Plan' });
+ const html = () => made.element().querySelector('iframe')?.getAttribute('srcdoc');
+ await screen.getByRole('region', { name: 'Artifact: Plan' }).nth(1).getByRole('button', { name: 'Open' }).click();
+ await expect.element(made.getByRole('status')).toHaveTextContent('Version 2 of 2');
+ await screen.rerender(transcript(talk([...messages, reply(plan('Wed'), { id: 4 })])));
+ await expect.element(made.getByRole('status')).toHaveTextContent('Version 3 of 3');
+ expect(html()).toContain('Wed');
+ await made.getByRole('button', { name: 'Older version' }).click();
+ await screen.rerender(transcript(talk([...messages, reply(plan('Wed'), { id: 4 }), reply(plan('Thu'), { id: 5 })])));
+ await expect.element(made.getByRole('status')).toHaveTextContent('Version 2 of 4');
+ expect(html()).toContain('Tue');
+ await userEvent.keyboard('{Escape}');
+ await expect.element(made).not.toBeInTheDocument();
+});
+
+test('a diagram opens large and draws there, without being drawn in the chat, and is saved as a picture', async () => {
+ const screen = await render(transcript(talk([sent, reply('```mermaid\ngraph TD; A-->B\n```')])));
+ await screen.getByRole('button', { name: 'Open' }).click();
+ const made = page.getByRole('dialog', { name: 'Diagram' });
+ await expect.element(made.getByRole('img', { name: 'The diagram in the reply' })).toBeVisible();
+ await expect.element(made.getByRole('button', { name: 'Download' })).toBeVisible();
+ expect(screen.container.querySelector('.transcript .tcard__pic')).toBeNull();
 });

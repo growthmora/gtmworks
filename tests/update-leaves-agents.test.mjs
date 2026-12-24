@@ -18,7 +18,7 @@ const fn = name => {
   return line.trimEnd().endsWith('}') ? line : install.slice(start + 1, install.indexOf('\n}\n', start) + 3);
 };
 const real = ['engine_project', 'engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'engine_names', 'image_id_of',
-  'sandbox_reachable', 'template_lines', 'engine_unchanged', 'no_engine_changes', 'agents_state', 'say_agents', 'engine_start', 'first_engine_up', 'engines_up'].map(fn).join('');
+  'sandbox_reachable', 'template_lines', 'engine_line', 'engine_template_of', 'engine_template_before', 'engine_unchanged', 'no_engine_changes', 'agents_state', 'say_agents', 'engine_start', 'first_engine_up', 'engines_up'].map(fn).join('');
 
 // What the start does besides is stubbed, each part writing its name to the log; `up` makes a container again when its
 // definition or its image moved on, and starts the one-off helper again whatever changed, as Compose does.
@@ -192,6 +192,6 @@ test('containers that cannot be read once the Engines run are never said to be l
 // The words come from the containers, so they hold whatever the update meant to do; they are said once the Engines run.
 test('the update reads the containers before the Engines start, and says what happened once they all run', () => {
   const at = text => { const index = install.indexOf(text); assert.ok(index > 0, text); return index; };
-  const order = ['\nwrite_plugin_revisions || exit 1\n', 'agents_before=$(agents_state)', '\nif ! engines_up; then\n', '\nengine_files=\nif [ "$operation" = update ]; then say_agents "$agents_before"; fi\n'].map(at);
+  const order = ['agents_before=$(agents_state)', '\nwrite_plugin_revisions || exit 1\n', '\nif ! engines_up; then\n', '\nengine_files=\nif [ "$operation" = update ]; then say_agents "$agents_before"; fi\n'].map(at);
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });

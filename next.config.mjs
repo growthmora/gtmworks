@@ -19,6 +19,9 @@ const nextConfig = {
   },
   // The development "N" badge is never part of a screen: it would show in design captures (dev only).
   devIndicators: false,
+  // The `next dev` command would end AGENTS.md, which every session here reads, with two blocks of Next's own rules (#4623):
+  // this turns off the first and `agentUpgrade` below the second. The app's own start (scripts/web-server.mjs) writes neither.
+  agentRules: false,
   // `next dev` serves its own scripts only to the address it was started on, unless told otherwise (Next 16, dev only);
   // `cloud:up` opens the app at 127.0.0.1 (scripts/cloud-up.sh), so without it no page there hydrates (#2886).
   allowedDevOrigins: ['127.0.0.1'],
@@ -38,7 +41,7 @@ const nextConfig = {
   // The request proxy (`proxy.ts`, #2955) passes a request's body on only up to this size, and cuts the rest (Next's
   // default is 10 MB): a file uploaded to an Agent's Library (#1263) is up to the Library's upload limit, and a session
   // file brought from another app (#1498) up to the Engine's importer's, with its form, so the proxy passes either whole.
-  experimental: { staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, proxyClientMaxBodySize: Math.max(libraryUploadLimit,foreignLogLimit+foreignFormRoom,boardArchiveLimit+boardArchiveFormRoom) },
+  experimental: { agentUpgrade: false, staleTimes: { dynamic: 300, static: 300 }, serverActions: { bodySizeLimit: '51mb' }, proxyClientMaxBodySize: Math.max(libraryUploadLimit,foreignLogLimit+foreignFormRoom,boardArchiveLimit+boardArchiveFormRoom) },
   ...(skipChecks ? { typescript: { ignoreBuildErrors: true } } : {}),
 };
 export default nextConfig;

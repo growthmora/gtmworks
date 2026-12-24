@@ -9,4 +9,4 @@ export function pictureType(name:string):string;
 export function replyMediaKind(name:string):'image'|'video'|'audio'|'file';
 export function replyMediaType(name:string):string;
 // A CSV as its preview draws it (#1604): its header, its first 7 rows, and how many rows it has in all.
-export function csvTable(text:string):{head:string[]|null,rows:string[][],total:number};
+export function csvTable(text:string,most?:number):{head:string[]|null,rows:string[][],total:number};

@@ -181,10 +181,10 @@ for(const [who,profile] of [['another Agent',`ag-${'a'.repeat(32)}`],['the main 
  assert.equal(count(out.routine.text,knowledge),1,'the Company knowledge is in the Routine\'s prompt once');
  assert.equal(count(out.routine.text,lines),1,'the Business lines are in the Routine\'s prompt once');
  assert.ok(out.routine.text.includes(out.routine_rule),'the rules stay');
- // #4586: an App's box and an attached ZIP are a chat's: their tools refuse in a Routine's run, so their two rules, and no
+ // #4586: an App's box and an attached file are a chat's: neither can be in a Routine's run, so their two rules, and no
  // other, are left out of it, and stand in every other session.
  assert.equal(out.routine_rule,`## Publishing and spending\n${publishingRule}\n\n## Doing the work\n${doingWorkRule}\n\n## Handing work in for review\n${reviewRule}`);
- assert.doesNotMatch(out.routine.text,/manage_connections|gtmworks_read_zip/);
+ assert.doesNotMatch(out.routine.text,/manage_connections|A file a person attached|gtmworks_read_zip/);
  for(const [platform,other] of Object.entries(out.others)) assert.ok(other.text.includes(out.rule),`every rule on platform "${platform}"`);
  // #4581: the team tools answer an Administrator's private conversation alone, so their rule takes no room from the
  // Skills in a Routine's run, and stays in every other session of the main Agent, and of no other Agent.
