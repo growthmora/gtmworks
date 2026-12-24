@@ -398,7 +398,7 @@ export function cardEmbedPage(at,card) {
  const members=mirror?[]:card.members;
  const description=mirror?null:card.description;
  const open=shown?.id??card.id;
- const short=(/** @type {string} */ iso)=>new Intl.DateTimeFormat(locale,{day:'numeric',month:'short'}).format(new Date(iso));
+ const short=(/** @type {string} */ iso)=>{ const at=new Date(iso); return new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',...at.getFullYear()!==new Date().getFullYear()&&{year:'numeric'}}).format(at); };
  const dates=()=>{
   if(!start&&!due) return '';
   const now=Date.now(), at=due?Date.parse(due):null;
