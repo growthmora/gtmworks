@@ -61,7 +61,7 @@ What Hermes tells an Agent to open on the Engine's own disk, a Skill's scripts o
 the work sandbox, at the same path, just before a tool call that names it runs (told_files.py).
 
 An Arabic PDF an Agent reads with ``read_file`` is read again in the work sandbox, as Hermes's own reader turns its numbers or
-its letters round (arabic_pdfs.py). A command that was cut with its connection to the sandbox says so (cut_commands.py).
+its letters round (arabic_pdfs.py). An answer made while the sandbox was away says that (sandbox_away.py).
 
 A patch of several files names each in full before it runs, as Hermes does for a chat on its own machine (patch_paths.py).
 
@@ -114,7 +114,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, cut_commands, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, sandbox_away, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips, zips
 from . import recall
 
 TOOL = "gtmworks_make_agent"
@@ -1385,10 +1385,10 @@ def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
     """The scheduling tool's answer, with where the Routine's results really go (#4658, results.told). The connections tool's answer, with what the Agent does next (#4561, app_box.told). An image or video the Agent
     generated, copied into its own work folder and given that path as `agent_visible_image` (#2396, generated.py); Hermes's `post_tool_call` is
     observer-only, so this is the hook that may replace the result. A right-to-left PDF read again, as it is written (arabic_pdfs.py). A
-    command that was cut says so (cut_commands.told). Any other answer is left as it is."""
-    if tool_name == cut_commands.TOOL:
+    answer made while the sandbox was away says that (sandbox_away.told). Any other answer is left as it is."""
+    if tool_name in sandbox_away.TOOLS:
         try:
-            return cut_commands.told(tool_name, result)
+            return sandbox_away.told(tool_name, result)
         except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
             return None
     if tool_name == arabic_pdfs.TOOL:
