@@ -2,6 +2,7 @@ import { test as base, expect, type BrowserContext, type Page, type TestInfo } f
 import { nowhere, watchApi, watchOutside } from './offline.mjs';
 import { measureAtRest, measureInMotion } from './at-rest';
 import { actBeforeWired, actWhenWired } from './wired';
+import { watchWrites } from './writes';
 
 export * from '@playwright/test';
 // Every act waits until its target is wired (#3226): `expect` adds `toBeWired()` for a spec whose subject is the wiring.
@@ -134,12 +135,14 @@ export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void;
     browser.on('context', watchDuplicateIds);
     browser.on('context', actWhenWired);
     browser.on('context', measureAtRest);
+    browser.on('context', watchWrites);
     await use(browser);
     browser.off('context', watch);
     browser.off('context', watchErrors);
     browser.off('context', watchDuplicateIds);
     browser.off('context', actWhenWired);
     browser.off('context', measureAtRest);
+    browser.off('context', watchWrites);
   }, { scope: 'worker' }],
   // Every act of a test waits until the control it acts on is wired (tests/wired.ts, #3226). A spec whose subject is a press
   // made before then, its page's scripts held on purpose, turns that off with `test.use({ actBeforeWired: true })`.

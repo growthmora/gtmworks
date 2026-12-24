@@ -97,13 +97,49 @@ function animationWaits(source) {
   return found;
 }
 
+// What a locator answers once, as the page is at that moment.
+const looks = /^(textContent|innerText|innerHTML|getAttribute|count|isVisible|isChecked|isEnabled|isDisabled|isEditable|inputValue|allTextContents|allInnerTexts)$/;
+/** Whether an expression is one look at the page, or made of it alone: `await row.textContent()`, `(await rows.allTextContents()).slice(0, 3)`, `Number(await badge.textContent())`, `[await a.count(), await b.count()]`. @param {ts.Node} node @returns {boolean} */
+function looked(node) {
+  if (ts.isParenthesizedExpression(node)) return looked(node.expression);
+  if (ts.isAwaitExpression(node)) return ts.isCallExpression(node.expression) && ts.isPropertyAccessExpression(node.expression.expression) && looks.test(node.expression.expression.name.text);
+  if (ts.isArrayLiteralExpression(node)) return node.elements.some(looked);
+  if (ts.isCallExpression(node)) return (ts.isPropertyAccessExpression(node.expression) && looked(node.expression.expression)) || (ts.isIdentifier(node.expression) && node.expression.text === 'Number' && node.arguments.some(looked));
+  return false;
+}
+
+/**
+ * A test's one look at the page (#4772), each as it is written: `expect(await row.textContent()).toBe('Launch')` reads the page
+ * once, before what it expects is drawn on one run in many, where `await expect(row).toHaveText('Launch')` or
+ * `await expect.poll(() => row.textContent()).toBe('Launch')` waits for it. A look that expects nothing there (`.not`, 0,
+ * null, false, an empty list) passes at once either way and is left as it is. A look kept in a value first is not seen here:
+ * whether it was too early depends on what the test did before it.
+ * @param {ts.SourceFile} source @returns {ts.CallExpression[]} the matchers' calls
+ */
+export function onceLooks(source) {
+  /** @type {ts.CallExpression[]} */
+  const found = [];
+  /** @param {ts.Node} node */
+  const visit = node => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isCallExpression(node.expression.expression)) {
+      const { name, expression: expected } = node.expression;
+      const nothing = /^toBe(Null|Falsy|Undefined)$/.test(name.text) || /^(0|null|false|undefined|''|\[\])$/.test(node.arguments[0]?.getText(source) ?? '');
+      if (ts.isIdentifier(expected.expression) && expected.expression.text === 'expect' && expected.arguments.length && looked(expected.arguments[0]) && !nothing) found.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
 /**
  * The fixed waits one file's text holds, each as it is written: a `waitForTimeout` call (Playwright's fixed wait),
  * a `setTimeout` given a delay inside a `new Promise` (a timer sleep), an awaited `setTimeout` (`node:timers/promises`), and
  * a loop that waits a fixed count of steps (`countedLoops`). A `setTimeout` with no delay is a task's turn, not a time,
  * and one neither in a promise nor awaited waits for nothing. A component test moves a fake clock on and holds no timer
  * sleep, so `timers: false` leaves the timer sleeps out for it. A test's own wait for motion to end (`animationWaits`) is
- * refused too: each copy chose its own limit and what counts, where `motionEnded` is the one wait.
+ * refused too: each copy chose its own limit and what counts, where `motionEnded` is the one wait; and so is a one-time
+ * look at the page that expects something there (`onceLooks`).
  * @param {string} text @param {string} [file] @param {{ timers?: boolean }} [options] @returns {string[]}
  */
 export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
@@ -124,7 +160,9 @@ export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
     ts.forEachChild(node, child => visit(child, inPromise));
   };
   visit(source, false);
-  return [...found, ...countedLoops(source), ...animationWaits(source)];
+  // A component test's page is drawn by the test itself, and its looks have rules of their own (`vitest-browser`).
+  const once = timers ? onceLooks(source).map(node => node.getText(source).replace(/\s+/g, ' ')) : [];
+  return [...found, ...countedLoops(source), ...animationWaits(source), ...once];
 }
 
 /** Every browser test file and helper: each tracked .ts file under tests/ but the component tests, which fake timers. */
