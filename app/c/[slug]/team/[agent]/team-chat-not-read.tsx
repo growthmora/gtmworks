@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { useReadAgain, type Refreshed } from '@/app/conversation/engine-page';
+import { readOrder } from '@/lib/read-order';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { DetailsAgent } from '@/app/agent-details';
@@ -17,21 +18,26 @@ type Answer=Loaded&{failedMessage?:number|null};
 // Once one lands the chat takes the line's place with no reload.
 export default function TeamChatNotRead({slug,company,agent,personName,details=null,detailsAgent=null}:{slug:string,company:string,agent:string,personName:string,details?:Promise<AgentDetailsView>|AgentDetailsView|null,detailsAgent?:DetailsAgent|null}) {
  const {t}=useI18n();
- const [chat,setChat]=useState<Loaded|null>(null);
+ const [chat,setChat]=useState<Loaded|null>(null); const [reads]=useState(readOrder);
  // No chat is drawn yet, so there are no details beside it; the chat that takes this line's place says its own.
  useDetailsPanel(null);
  const refresh=async():Promise<Refreshed>=>{
-  try {
-   const response=await fetch(`/api/team-chat?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'});
+  // The read again on its own and "Try again" are often out together: the first to land with the chat is the one drawn.
+  const taken=await reads.take<Loaded|'stop'>(async signal=>{
+   const response=await fetch(`/api/team-chat?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store',signal});
    if(response.ok) {
     const body=await response.json() as Partial<Answer>;
-    if(typeof body?.agent?.id!=='string'||typeof body.agent.name!=='string'||!Array.isArray(body.messages)||typeof body.writer!=='boolean'||typeof body.writing!=='boolean'||typeof body.more!=='boolean'||typeof body.nextOffset!=='number'||!Number.isSafeInteger(body.nextOffset)) return 'again';
-    setChat({agent:{id:body.agent.id,name:body.agent.name},messages:body.messages,writer:body.writer,writing:body.writing,more:body.more,nextOffset:body.nextOffset});
-    return 'read';
+    if(typeof body?.agent?.id!=='string'||typeof body.agent.name!=='string'||!Array.isArray(body.messages)||typeof body.writer!=='boolean'||typeof body.writing!=='boolean'||typeof body.more!=='boolean'||typeof body.nextOffset!=='number'||!Number.isSafeInteger(body.nextOffset)) return null;
+    return {agent:{id:body.agent.id,name:body.agent.name},messages:body.messages,writer:body.writer,writing:body.writing,more:body.more,nextOffset:body.nextOffset};
    }
    await response.arrayBuffer().catch(()=>{});
-   return response.status===400||response.status===401||response.status===403||response.status===404?'stop':'again';
-  } catch { return 'again'; }
+   return response.status===400||response.status===401||response.status===403||response.status===404?'stop':null;
+  });
+  if(!taken) return 'read';
+  if(!taken.answer) return 'again';
+  if(taken.answer==='stop') return 'stop';
+  reads.fence(); setChat(taken.answer);
+  return 'read';
  };
  useReadAgain(refresh,!chat);
  if(chat) {
