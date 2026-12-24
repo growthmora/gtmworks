@@ -155,6 +155,14 @@ test('the sidebar keeps the twenty newest current Conversations, and every pinne
  assert.deepEqual(kept, [...Array.from({ length: 20 }, (_, n) => `c${n}`), 'c23', 'c24']);
 });
 
+// A person filters to an Agent they last wrote to months ago: its Conversations are listed though none is among the newest of all.
+test('a filtered sidebar lists the twenty newest of what it is filtered to, besides the twenty newest of all', () => {
+ const chats = Array.from({ length: 90 }, (_, n) => ({ id: `c${n}`, at: new Date(Date.UTC(2026, 11, 4, 0, 90 - n)).toISOString(), agent: n < 40 ? 'daily' : 'rare', archived: n === 41, pinned: false, unread: false }));
+ const kept = sidebarChats(chats, 20, chat => chat.agent === 'rare');
+ assert.deepEqual(kept.filter(chat => chat.agent === 'daily').length, 20);
+ assert.deepEqual(kept.filter(chat => chat.agent === 'rare').map(chat => chat.id), ['c40', ...Array.from({ length: 19 }, (_, n) => `c${n + 42}`)]);
+});
+
 // #3426: the sidebar's own view. The Conversations a person lists are sorted, grouped and filtered as they chose, and
 // the pinned ones stay on top in every combination.
 const viewChats = (() => {

@@ -71,12 +71,15 @@ export async function recentChats(db:Db,company:string,person?:string):Promise<S
  // What each ended with (#4434): asked of every current Conversation of the reader's own, before the list is cut to its
  // newest, so an old question is listed however many are newer; of another person's only when it is listed anyway (none of
  // theirs is unread to the reader), as their question, like their pin, brings no older row into the reader's list.
- const {agents,unread}=view.conversations;
- const theirs=unread?[]:sidebarChats(unmarked.filter(chat=>inView(chat.owner))).filter(chat=>chat.owner!==person&&(!agents.length||agents.includes(chat.agent)));
+ const {agents,labels,unread}=view.conversations;
+ // The reader's own labels are asked for only by a view filtered to some; not read, that filter brings nothing older.
+ const marks=labels.length?((await db.rpc('conversation_labels_read',{c:company})).data as {marks?:Record<string,string[]>}|null)?.marks??{}:{};
+ const fits=agents.length||labels.length?(chat:{id:string,agent:string})=>(!agents.length||agents.includes(chat.agent))&&(!labels.length||(marks[chat.id]??[]).some(label=>labels.includes(label))):null;
+ const theirs=unread?[]:sidebarChats(unmarked.filter(chat=>inView(chat.owner)),20,fits).filter(chat=>chat.owner!==person&&(!agents.length||agents.includes(chat.agent)));
  await refreshWords(company,[...unmarked.filter(chat=>chat.owner===person&&!chat.archived),...theirs],listBegan);
  const words=new Map(unmarked.map(chat=>[chat.id,heldWords(company,chat)]));
  const asking=unmarked.map(chat=>({...chat,asks:chat.owner===person&&!!words.get(chat.id)?.asks}));
- const listed=[...sidebarChats(asking.filter(chat=>inView(chat.owner))),...sidebarChats(asking.filter(chat=>!inView(chat.owner)),0)];
+ const listed=[...sidebarChats(asking.filter(chat=>inView(chat.owner)),20,fits),...sidebarChats(asking.filter(chat=>!inView(chat.owner)),0)];
  return listed.map(chat=>{ const said=words.get(chat.id); const own=chat.owner===person; const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); const face=faces.get(chat.owner); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,line:chat.line,agent:chat.agent,owner:chat.owner,status:chat.status,
   ...(!own?{ownerName:face?.name??'',ownerPhoto:face?.photo??null}:{}),
   ...(own&&chat.pinned?{pinned:true}:{}),...(own&&chat.unread?{unread:true}:{}),...(own&&chat.snoozedUntil?{snoozedUntil:chat.snoozedUntil}:{}),...(turn?{turn}:{}),...(own&&chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{}),...(said?.asks?{asks:true}:{}),...(said?.words?{last:said.words}:{})}; });
