@@ -1,5 +1,6 @@
 file: `plan-board-phone-keyboard.spec.ts`
 promise: A word written with a phone's keyboard, which writes it as one composition, is whole in every search box the Plan board draws around (a card's members and labels, the archive, the board's labels), and a comment half written stays as it is while the card changes, which is shown once the word ends.
+promise: A finger is told of no file to drag.
 promise: Over a phone's keyboard the people an @ offers in a comment or a description are in sight, and once one is picked the list is gone, so Enter starts a line and never opens Share.
 runtime: 9 s
 also guarded by: nothing: Playwright's own typing never composes
