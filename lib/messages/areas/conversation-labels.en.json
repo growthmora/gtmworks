@@ -3,7 +3,7 @@
   "conversationLabelsNew": "New label",
   "conversationLabelsName": "Label name",
   "conversationLabelsMake": "Make label",
-  "conversationLabelsNone": "No labels yet. Make one to group and filter your Conversations.",
+  "conversationLabelsNone": "No labels yet.",
   "conversationLabelsRename": "Rename {0}",
   "conversationLabelsDelete": "Delete {0}",
   "conversationLabelsDeleteAsk": "Delete “{0}”? It will be taken off every Conversation.",
@@ -11,7 +11,7 @@
   "conversationLabelsDone": "Done",
   "conversationLabelsUnread": "Your labels couldn’t be read.",
   "conversationLabelsReading": "Reading your labels…",
-  "conversationLabelsUnsure": "The answer was lost, so the label may have saved. Close this and look again before you repeat it.",
+  "conversationLabelsUnsure": "Maybe saved: the answer was lost. Close this and look again.",
   "conversationLabelsFailed": "The label didn’t save. Try again.",
-  "conversationLabelsInvalid": "A label needs a name of up to 60 characters and one of the colours."
+  "conversationLabelsInvalid": "Give it a name of up to 60 characters and a colour."
 }

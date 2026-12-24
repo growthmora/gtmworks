@@ -2,6 +2,7 @@
 import { useEffect, useId, useState, useSyncExternalStore, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { whileSaving } from './while-saving';
+import { useSettingsRedraw } from './settings-redraw';
 import { applyReduceMotion } from './reduce-motion-mark';
 import { noChange } from '@/lib/hydrated';
 import { pushDevice, pushState, setPush } from '@/addons/plan-board/public/page/push-client.js';
@@ -50,7 +51,7 @@ export function DensityChoice() {
 // with the reason, if it could not be saved.
 export type OwnChoices={reduceMotion:boolean,showSuggestions:boolean};
 export function BehaviourChoices({person,initial}:{person:string,initial:OwnChoices|null}) {
- const {t}=useI18n(); const id=useId();
+ const {t}=useI18n(); const id=useId(); const redraw=useSettingsRedraw();
  const [choices,setChoices]=useState(initial);
  const [error,setError]=useState('');
  const [pending,startTransition]=useTransition();
@@ -65,6 +66,8 @@ export function BehaviourChoices({person,initial}:{person:string,initial:OwnChoi
    if(!answer.ok||typeof body.reduceMotion!=='boolean'||typeof body.showSuggestions!=='boolean') throw new Error(body.error??'accountChoicesNotSaved');
    setChoices({reduceMotion:body.reduceMotion,showSuggestions:body.showSuggestions});
    window.dispatchEvent(new CustomEvent('planboard:settings',{detail:{reduceMotion:body.reduceMotion,suggestions:body.showSuggestions}}));
+   // The page the browser keeps shows the choice as it was before.
+   redraw.inPlace();
   } catch(failure) {
    setChoices(before); applyReduceMotion(before.reduceMotion);
    setError(failure instanceof Error&&failure.message==='profileOtherPerson'?'accountPlanBoardOtherPerson':'accountChoicesNotSaved');

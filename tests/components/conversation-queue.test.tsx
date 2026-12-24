@@ -35,7 +35,7 @@ test('nothing queued draws nothing; two queued read "2 queued" with the next one
  await expect.poll(() => text(screen.getByRole('region', { name: 'Queued messages' }))).toMatch(/2 queued/);
  await expect.poll(() => text(screen.container.querySelector('.queue__next'))).toBe('Draft the welcome email');
  // Its head says where the queue is kept and when it sends.
- expect(screen.getByRole('button', { name: /2 queued/ }).query()?.getAttribute('title')).toBe('Kept in this browser, and sent only while this Conversation is open here');
+ expect(screen.getByRole('button', { name: /2 queued/ }).query()?.getAttribute('title')).toBe('Kept in this browser, sent only while this Conversation is open');
  await screen.getByRole('button', { name: /2 queued/ }).click();
  expect(rows(screen)).toEqual(['Draft the welcome email', 'Then the follow-up']);
  expect([...screen.container.querySelectorAll('.qrow__n')].map(number => number.textContent)).toEqual(['1', '2']);
@@ -113,7 +113,7 @@ test('a message the Engine may have already is kept "Maybe sent" for its person 
  await expect.poll(() => text(screen.container.querySelector('.queue__next'))).toBe('two');
  await screen.getByRole('button', { name: /2 queued/ }).click();
  const mark = screen.getByText('Maybe sent');
- await expect.poll(() => mark.query()?.getAttribute('title')).toBe('Ads may have this already. Send next sends it again; Remove leaves it.');
+ await expect.poll(() => mark.query()?.getAttribute('title')).toBe('Ads may have this already. Send next sends it again.');
  changeQueue('p1', 'c1', queue => queueActs.first(queue, first.id));
  expect([readQueue('p1', 'c1').entries[0].doubt, nextUp(readQueue('p1', 'c1'))?.text]).toEqual([undefined, 'one']);
  changeQueue('p1', 'c1', queue => queueActs.edit(queueActs.doubt(queue, first.id), first.id, 'one, edited'));
@@ -129,7 +129,7 @@ test('Send next while a Turn runs puts a message first, marked Next', async () =
  await screen.getByRole('button', { name: /3 queued/ }).click();
  await screen.getByRole('button', { name: 'More for queued message 3' }).click();
  const menu = screen.getByRole('menu', { name: 'Queued message 3' });
- await expect.poll(() => text(menu.getByRole('menuitem', { name: /Send next/ }))).toMatch(/Goes right after this Turn/);
+ await expect.poll(() => text(menu.getByRole('menuitem', { name: /Send next/ }))).toBe('Send next');
  await menu.getByRole('menuitem', { name: /Send next/ }).click();
  expect(words()).toEqual(['three', 'one', 'two']);
  await expect.poll(() => text(screen.container.querySelector('.qrow'))).toMatch(/Next/);
@@ -147,7 +147,7 @@ test('Steer with this sends a queued message into the running Turn, and is offer
  await screen.getByRole('button', { name: /2 queued/ }).click();
  await screen.getByRole('button', { name: 'More for queued message 2' }).click();
  const item = screen.getByRole('menu', { name: 'Queued message 2' }).getByRole('menuitem', { name: /Steer with this/ });
- await expect.poll(() => text(item)).toMatch(/Sends it into this Turn now/);
+ await expect.poll(() => text(item)).toBe('Steer with this');
  await item.click();
  expect(steer).toHaveBeenCalledWith(expect.objectContaining({ text: 'two' }));
 });

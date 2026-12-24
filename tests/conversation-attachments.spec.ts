@@ -137,7 +137,7 @@ test('files dropped on the Conversation are attached; one over the limit is refu
  await page.locator('.composer input[type=file]').setInputFiles({name:'cut.mov',mimeType:'video/quicktime',buffer:Buffer.from('not a film')});
  await expect(tiles(page).nth(1)).toHaveText('cut.movNo preview');
  await page.getByRole('button',{name:/^Preview cut\.mov/}).click();
- await expect(page.getByRole('region',{name:'Preview of cut.mov'})).toContainText('This file can’t be shown here. It still goes with your message, and Mira reads it when you send.');
+ await expect(page.getByRole('region',{name:'Preview of cut.mov'})).toContainText('It can’t be shown here, but Mira reads it when you send.');
 });
 
 test('a link is attached and the Agent has its page',async({page})=>{
@@ -220,7 +220,7 @@ test('words ending in another Conversation\'s staged image are refused by the se
  const typed=`Whose is this?\n@image:${staged}`;
  await box.fill(typed);
  await page.locator('.composer').getByRole('button',{name:'Send',exact:true}).click();
- await expect(page.locator('.composer-error')).toHaveText('The last line of your message reads like an attached image, so it can’t be sent. Change that line and send again.');
+ await expect(page.locator('.composer-error')).toHaveText('Not sent: the last line reads like an attached image. Change it and send again.');
  await expect(box).toHaveValue(typed);
  // Nothing reached the Engine: no session was made for the Conversation, and none on the fake.
  expect((await list(`select hermes_session_id from public.conversations where id='${second}'`))[0].hermes_session_id).toBeNull();

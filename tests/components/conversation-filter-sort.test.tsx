@@ -111,10 +111,10 @@ test('a filter that shows nothing says so, and offers each way out that shows so
 test('the order is chosen from its menu, shows tokens by tokens used, and is remembered for that person in their browser', async () => {
  const screen = await draw();
  await screen.getByRole('button', { name: 'Sort: Updated' }).click();
- await screen.getByRole('menuitemradio', { name: /Tokens used/ }).click();
+ await screen.getByRole('menuitemradio', { name: /Most tokens/ }).click();
  await vi.waitFor(() => expect(titles()).toEqual(['Launch-week emails', 'The brewing reel', 'Stockist outreach list', 'Shelf photos']));
  await expect.element(screen.getByText('48.2K tokens')).toBeVisible();
- await screen.getByRole('button', { name: 'Sort: Tokens used' }).click();
+ await screen.getByRole('button', { name: 'Sort: Most tokens' }).click();
  await screen.getByRole('menuitemradio', { name: /Created/ }).click();
  await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos', 'The brewing reel', 'Launch-week emails']));
  // The page opened again for the same person starts in their order; another person's starts in Updated.

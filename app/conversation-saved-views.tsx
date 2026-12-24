@@ -48,9 +48,8 @@ export function SavedViewsMenu({ views, close, save, apply, rename, update, remo
 }
 
 // The name of a saved view, for Save view… and Rename view…: Enter saves, Escape and Cancel close it.
-export function SavedViewDialog({ title, say, submit, initial = '', done }: {
+export function SavedViewDialog({ title, submit, initial = '', done }: {
  title: string;
- say: string;
  submit: string;
  initial?: string;
  done: (name: string | null) => void;
@@ -71,10 +70,10 @@ export function SavedViewDialog({ title, say, submit, initial = '', done }: {
  const end = (value: string | null) => { if (ended.current) return; ended.current = true; done(value); };
  const close = (value: string | null) => { ended.current = true; box.current?.close(); done(value); };
  const submitNow = () => { if (!clean) return; close(clean); };
- return <dialog ref={box} className="gw modal modal--sm cf-dlg sv-dlg" aria-labelledby={`${id}-title`} aria-describedby={`${id}-say`} onClose={() => end(null)}>
+ return <dialog ref={box} className="gw modal modal--sm cf-dlg sv-dlg" aria-labelledby={`${id}-title`} onClose={() => end(null)}>
   <div className="modal__inner">
    <header className="modal__head">
-    <div className="modal__titles"><h2 className="modal__title" id={`${id}-title`}>{title}</h2><p className="modal__sub" id={`${id}-say`}>{say}</p></div>
+    <div className="modal__titles"><h2 className="modal__title" id={`${id}-title`}>{title}</h2></div>
     <button type="button" className="ibtn" aria-label={t('close')} onClick={() => close(null)}><ShellIcon name="x"/></button>
    </header>
    <div className="modal__body sv-body">

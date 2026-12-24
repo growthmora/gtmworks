@@ -105,7 +105,7 @@ test('a refused send takes the drawn message out, puts its words and file back i
 // #1632: words whose last line would read back as an image attached to the message are refused by the send; the box
 // says why in the person's language and keeps the words as they were, and no message is drawn.
 test.each([
- ['en', 'Message', 'Send', 'The last line of your message reads like an attached image, so it can’t be sent. Change that line and send again.'],
+ ['en', 'Message', 'Send', 'Not sent: the last line reads like an attached image. Change it and send again.'],
 ] as const)('in the %s interface, words ending in an image marker are refused with their own line and stay in the box', async (language, label, send, line) => {
  const posts = routes({ post: async () => Response.json({ error: 'conversationImageMarkerRefused' }, { status: 400 }), read: session([before, hello]) });
  const screen = await conversation(talk([before, hello]));
@@ -635,7 +635,7 @@ test('a message no answer comes to is asked three times under its key, then says
  const box = screen.getByRole('textbox', { name: 'Message', exact: true });
  await box.fill('Plan the December campaign');
  await screen.getByRole('button', { name: 'Send', exact: true }).click();
- await expect.element(screen.getByRole('alert'), { timeout: 8000 }).toHaveTextContent('The answer was lost, so your message may be in the chat already. Send it again as it is to check: it never goes twice.');
+ await expect.element(screen.getByRole('alert'), { timeout: 8000 }).toHaveTextContent('Maybe sent: the answer was lost. Send it again as it is; it never goes twice.');
  expect(posts).toHaveLength(3);
  await expect.element(box).toHaveValue('Plan the December campaign');
 });

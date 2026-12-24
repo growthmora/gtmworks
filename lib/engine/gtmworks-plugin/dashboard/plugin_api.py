@@ -546,11 +546,34 @@ async def session_messages(profile: str = Query(min_length=1, max_length=64), se
         db, session, offset=offset, limit=limit, include_compacted=include_compacted), read_only=True)
     if read is None:
         raise HTTPException(status_code=404, detail="Session not found")
+    return await _page_shown(profile, read, limit, offset, inline_images)
+
+
+async def _page_shown(profile: str, read, limit: int, offset: int, inline_images: bool) -> dict:
+    from hermes_cli.web_routers import sessions as engine_sessions
     landed, messages = read
     shown = await asyncio.to_thread(engine_sessions._project_for_display, messages,
                                     home=engine_sessions._history_profile_home(profile), inline_images=inline_images)
     return {"session_id": landed, "profile": engine_sessions._serving_profile(profile), "messages": shown,
             "pagination": {"limit": limit, "offset": offset, "order": "latest", "returned": len(shown)}}
+
+
+# An Agent's Team chat as a page opens it (#4510, teamchat.py): the name its profile is marked with, its Bot Chat's session
+# (null when the Engine's own roster is to say), and, with a `limit`, that session's newest page as `session-messages`
+# answers it. One read of one profile, where the socket's `profiles.list` read every profile the Engine has.
+@router.get("/bot-chat")
+async def bot_chat(profile: str = Query(min_length=1, max_length=64), limit: int = Query(default=0, ge=0, le=session_reads.MOST)):
+    if not session_reads.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    from hermes_state_sessions import INTERNAL_LISTING_SOURCES
+
+    def found(db):
+        session = teamchat.chat_in(db, INTERNAL_LISTING_SOURCES)
+        return session, session_reads.page(db, session, offset=0, limit=limit, include_compacted=True) if session and limit else None
+    session, read = await asyncio.to_thread(engine_sessions._with_db, profile, found, read_only=True)
+    name = await asyncio.to_thread(teamchat.name_in, engine_sessions._history_profile_home(profile))
+    return {"name": name, "session": session, "page": await _page_shown(profile, read, limit, 0, True) if read else None}
 
 
 # One message of a session as `session-messages` shows it, by the number gtmworks draws it under or by its row, with how many

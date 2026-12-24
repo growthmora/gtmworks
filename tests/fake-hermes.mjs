@@ -1145,6 +1145,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // POST /p/<profile>/api/sessions (api_server_bot_chat.py create_peer_bot_chat) and named canonical by profiles.list.
   // The marking the Desktop's Bots editor writes (profiles.configure): the Agent's name in the profile's ui_meta.
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
+  // The profiles whose Bot Chat the plugin was asked for (#4510), in order.
+  botChatReads:/** @type {string[]} */([]),botChatGone:false,
   // The watches of a Team chat opened on the plugin's route (#2081), in the order they were opened.
   teamWatches:/** @type {{profile:string,chat:string,at:number,socket:import('ws').WebSocket}[]} */([]),
   // Each call a caller sent that route (#2082), the method and params as sent, in order.
@@ -3320,6 +3322,17 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const pluginFind=url.pathname==='/api/plugins/gtmworks/session-message';
    if(pluginFind&&settings.pluginFindGone) return send(response,404,{detail:'Not Found'});
    const pluginMessages=pluginFind||url.pathname==='/api/plugins/gtmworks/session-messages';
+   // A profile's Bot Chat with its name and newest page (#4510, gtmworks-plugin/teamchat.py): the page is the messages route's
+   // own answer. `botChatGone`: a plugin from before it.
+   if(url.pathname==='/api/plugins/gtmworks/bot-chat'&&request.method==='GET') {
+    const profile=url.searchParams.get('profile')??''; settings.botChatReads.push(profile);
+    if(settings.botChatGone) return send(response,404,{detail:'Not Found'});
+    if(profile!=='default'&&!settings.profiles.has(profile)) return send(response,404,{detail:`Profile '${profile}' does not exist.`});
+    const session=settings.botChats.get(profile)?.id??null; const limit=Number(url.searchParams.get('limit')??0);
+    const page=session&&limit?await fetch(`http://${request.headers.host}/api/plugins/gtmworks/session-messages?${new URLSearchParams({profile,session,limit:String(limit),offset:'0',include_compacted:'true'})}`,{headers:{authorization:request.headers.authorization??''}}):null;
+    if(page&&!page.ok) return send(response,page.status,await page.json());
+    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?await page.json():null});
+   }
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;
     // A dashboard whose profile has no gtmworks plugin loaded (or an earlier one) serves no such route (#3534 review).

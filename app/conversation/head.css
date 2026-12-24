@@ -19,7 +19,7 @@
 @media (hover: hover) { .gw button.head-pill:hover { background: var(--gw-bg-elevated-hover); } }
 .gw .head-pill__title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw .chat__back { flex: none; }
-.gw .chat__sub { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw .chat__sub { flex: none; white-space: nowrap; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 /* The chat's own menu, at the row's end (#674; design-reference-layout: the head's ⋯). */
 .gw .chat__start { position: relative; flex: none; }
 .gw .chat__start .more-menu { position: relative; }

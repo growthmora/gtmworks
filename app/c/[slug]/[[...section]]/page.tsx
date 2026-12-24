@@ -47,6 +47,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const moved=movedSections(slug); if(Object.hasOwn(moved,section)) redirect(moved[section]);
  // The app opens on Chats (#3701; design-reference-layout: the first screen): the main Agent's Team chat, as the rail's
  // Chats does, or a new chat while the Company has no Agent. `/c/<slug>` and every landing after a sign-in come here.
+ // proxy.ts sends a person on before this page is drawn (lib/chats-home.mjs, #4510); this answers when it could not.
  if(section==='chats') { const {data:agents}=await db.from('hermes_agents').select('id,is_default').eq('company_id',company.id).order('name');
   const main=(agents??[]).find(agent=>agent.is_default)??agents?.[0];
   redirect(main?`/c/${slug}/team/${main.id}`:`/c/${slug}/chat`); }
