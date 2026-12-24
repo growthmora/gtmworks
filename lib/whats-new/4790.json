@@ -1,0 +1,5 @@
+{
+ "issue": 4790,
+ "date": "2026-12-24",
+ "en": { "title": "Escape closes the Card templates menu", "body": "On the Plan board, the Card templates menu at a list's foot now closes with Escape or a press outside it, and no longer stays open behind another menu or a card's quick edit." }
+}

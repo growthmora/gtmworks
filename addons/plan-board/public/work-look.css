@@ -117,7 +117,7 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
 .board .template-menu-title { margin: 0; padding: 6px 8px 4px; color: var(--pb-text-3); font: var(--pb-fw-semibold) var(--pb-fs-2xs)/16px var(--pb-font); }
 .board .template-pick { height: var(--pb-row); padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: none; color: var(--pb-text-1); font: var(--pb-fs-sm)/var(--pb-row) var(--pb-font); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .board .template-pick:hover { background: var(--pb-hover); }
-.board .template-menu .note { margin: 0; padding: 4px 8px 6px; color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
+.board .template-menu .note { margin: 0; padding: 4px 8px 6px; color: var(--pb-text-3); font-size: var(--pb-fs-xs); outline: none; }
 
 /* ───────── a member's card, from a face in the head (face-card.js) ───────── */
 .face-card { position: fixed; z-index: 40; width: 280px; max-width: calc(100vw - 16px); padding: 12px; display: grid; gap: 8px; border-radius: var(--pb-r-8);
