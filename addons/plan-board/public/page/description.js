@@ -4,7 +4,7 @@ import { write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, cardWindow, drawCard, initials, saveCard } from './card.js';
 import { held, personNamed } from './state.js';
-import { micFor } from './dictation.js';
+import { finishDictation, micFor, recordingIn, stopDictation, writingIn } from './dictation.js';
 import { linkMention, linkOption, linksFound } from './mention-links.js';
 import { holds } from '../folded.mjs';
 
@@ -124,11 +124,24 @@ function startDescribing(card) {
   const area = held.describing?.area;
   if (area) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }
 }
+/** Saves the description once what was said is written in it. Words that did not come leave it open, saying why. */
+async function saveOnceHeard(editor) {
+  if (editor.hearing) return;
+  editor.hearing = true;
+  editor.offerSave();
+  const heard = await finishDictation(editor.area);
+  editor.hearing = false;
+  editor.offerSave();
+  if (heard && held.describing === editor) stopDescribing(true);
+}
 /** Leaves the editor: its text saved as the card's description, or let go. */
 function stopDescribing(save) {
   if (!held.describing) return;
   const { card: id, area } = held.describing;
   if (save && uploading.get(id) > 0) { say(t('imagesUploading')); return; }
+  // Saved while it is spoken, or while the words are being written: they are in it before it is saved, as in a comment.
+  if (save && (recordingIn(area) || writingIn(area))) { void saveOnceHeard(held.describing); return; }
+  if (recordingIn(area)) void stopDictation(false);
   drafts.delete(id);
   const onBoard = startedOn.get(id) ?? undefined;
   startedOn.delete(id);
@@ -265,8 +278,9 @@ function editorFor(card) {
     newerShown.has(id) ? el('div', { class: 'hint newer-description', role: 'status' }, el('p', { text: t('descriptionNewer') }),
       el('div', { class: 'markdown' }, drawMarkdown(newerShown.get(id)))) : null,
     el('div', { class: 'row' }, save, el('button', { type: 'button', text: t('cancel'), onclick: () => stopDescribing(false) }), micFor(area, 'card')));
-  const editor = { card: id, area, root, suggest: null, settle: null };
-  save.disabled = uploading.get(id) > 0;
+  const editor = { card: id, area, root, suggest: null, settle: null, hearing: false,
+    offerSave: () => { save.disabled = editor.hearing || uploading.get(id) > 0; if (editor.hearing) save.setAttribute('aria-busy', 'true'); else save.removeAttribute('aria-busy'); } };
+  editor.offerSave();
   held.describing = editor;
 
   /** What is typed is kept, and what is typed before the caret may open a list of suggestions. */
@@ -388,7 +402,7 @@ function editorFor(card) {
   // ---------- images: pasted, dropped or chosen ----------
   /** Puts an image's address, or nothing if it was not saved, where the line saying it was on its way is. */
   editor.settle = (waiting, now) => {
-    save.disabled = uploading.get(id) > 0;
+    editor.offerSave();
     const at = area.value.indexOf(waiting);
     if (at === -1) return;
     // Written where the person is not, it takes nothing of theirs: not the focus, nor what they are typing elsewhere.

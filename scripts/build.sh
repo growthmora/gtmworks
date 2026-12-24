@@ -8,4 +8,6 @@ cd "$(dirname "$0")/.."
 # the caller names one.
 export NEXT_DEPLOYMENT_ID=${NEXT_DEPLOYMENT_ID:-$(node lib/build-identity.mjs fresh)}
 if [[ ${NEXT_SKIP_CHECKS:-} != true ]]; then npx --no-install eslint app components lib proxy.ts; fi
-exec npx --no-install next build
+npx --no-install next build
+# Its scripts and stylesheets, packed once here instead of for every browser that asks (#4510).
+exec node scripts/pack-files.mjs

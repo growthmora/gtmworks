@@ -1,0 +1,8 @@
+{
+ "issue": 4586,
+ "date": "2026-12-24",
+ "en": {
+  "title": "A Routine works with your Company knowledge in front of it",
+  "body": "A Routine’s run is given the Company knowledge word for word when it is a few paragraphs long, where a few lines used to be enough to leave it out, and the Agent is told to read a longer one before it starts; an Agent’s card in the strip now closes when you follow one of its links."
+ }
+}

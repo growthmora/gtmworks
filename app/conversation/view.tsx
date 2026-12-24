@@ -48,8 +48,9 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const view=useMemo(()=>({slug,agent:shownAgent,company,conversation:shownConversation,writer,person,personName,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),live,store,chatRead}),[slug,shownAgent,company,shownConversation,writer,person,personName,live,store,chatRead]);
  const say=useCallback((text:string)=>composer.current?.say(text),[]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
+ const start=useCallback((command:string)=>composer.current?.start(command),[]);
  // A chat opened from its Agent's Learning tab with /refine written in its box (#3707).
- useSaidCommand(fill,writer);
+ useSaidCommand(start,writer);
  // Read aloud (#1482) works in the person's own Conversation with an Agent, for a person who may write here; the same object for the
  // page's life, as `view` is.
  const agentId=shownConversation.agent_id; const agentName=shownConversation.agent_name; const agentFace=shownConversation.face;

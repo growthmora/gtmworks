@@ -106,5 +106,6 @@
   "chatLinkCancel": "Cancel",
   "chatLinkOnlyOwn": "You can link your own conversations and Team chats.",
   "replyFileGone": "{0} is not there: the agent did not save it under this name, or it was moved since. Ask for it again.",
-  "replyFileTooLarge": "{0} is over 25 MB, the most a chat can hand over. Ask the agent for a smaller one."
+  "replyFileTooLarge": "{0} is over 25 MB, the most a chat can hand over. Ask the agent for a smaller one.",
+  "draftAside": "Your unsent message comes back once this is sent."
 }

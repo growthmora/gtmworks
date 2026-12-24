@@ -80,7 +80,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  const composer=useRef<HTMLDivElement>(null); const transcript=useRef<HTMLDivElement>(null); const picking=!!gallery; const wasPicking=useRef(picking);
  const box=useRef<MessageBoxHandle>(null);
  // A chat opened from an Agent's Learning tab with /learn or /bundles written in its box (#3707).
- useSaidCommand(text=>box.current?.fill(text),writer);
+ useSaidCommand(command=>box.current?.start(command),writer);
  useEffect(()=>{ if(wasPicking.current&&!picking) composer.current?.querySelector('textarea')?.focus(); wasPicking.current=picking; },[picking]);
  // The Agent on screen: the one this page opened, or the one picked from its chips. The pick draws the new state at once,
  // with no navigation, and the focus follows it.
