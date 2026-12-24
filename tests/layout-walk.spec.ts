@@ -323,7 +323,8 @@ for(const [role,email] of roles) for(const size of sizes){
    // This chat's own options and context gauge, opened in the Agent's Activity tab (#3707 closing slice, #4042): on a
    // phone the details panel covers the chat until the title pill opens it.
    const details=page.getByRole('complementary',{name:'Details: Lead',exact:true});
-   if(await page.locator('#btn-details').getAttribute('aria-expanded')==='false') await page.locator('#btn-details').click();
+   if(narrow) await page.locator('.chat__top .dp-toggle').click();
+   else if(await page.locator('#btn-details').getAttribute('aria-pressed')==='false') await page.locator('#btn-details').click();
    await expect(details).toBeVisible();
    // Of this chat's own row: each chat's button comes with its own read, so the first one shown is not always the same.
    const row=details.locator(`[data-conversation="${new URL(conversation).pathname.split('/').pop()}"]`), options=row.getByRole('button',{name:'This chat’s options'});

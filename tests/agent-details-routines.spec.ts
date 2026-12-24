@@ -176,7 +176,7 @@ test('a sentence that does not say when asks for a time, and no Routine is made 
 for(const width of [1440,390]) test(`with no Routine the section says how to make one, and Try writing puts the example in the chat's field and sends nothing, at ${width}`,async({page})=>{
  await page.setViewportSize({width,height:900});
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${seo}`);
- if(width<1024) await page.locator('#btn-details').click();
+ if(width<1024) await page.locator('.chat__top .dp-toggle').click();
  const section=routines(page,'SEO');
  await expect(section.locator('.panel-empty')).toHaveText('No routines yet. Write what you want repeated in the chat, and SEO sets it up on its own.');
  await expect(section.locator('.dp-label')).toHaveText(/^Routines\s*Add$/);
