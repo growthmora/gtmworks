@@ -22,6 +22,7 @@ const until=async(/** @type {()=>Promise<boolean>} */ check)=>{ for(const ends=D
 test('a page of a signed-in person is counted until it closes, a takeover leaves its socket, and one that stopped answering goes',async t=>{
  const {url,count,beat}=await serving(t,async()=>({db:{},person:'p',expiresAt:Date.now()}));
  const page=new WebSocket(url); await once(page,'open'); const quiet=new WebSocket(url,{autoPong:false}); await once(quiet,'open');
+ t.after(()=>{ page.terminate(); quiet.terminate(); });
  // Another process holds from here on: the page's own build still serves its files.
  enter('follower','http://other:3000'); t.after(()=>enter('holder'));
  // The server answers the page's own ping only after it read the page's answer to its beat, as both are on one socket.
