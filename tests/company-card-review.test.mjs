@@ -155,6 +155,60 @@ test('a reviewing Agent the Engine started is stopped first, so the pass or the 
  } finally { await fake.close(); }
 });
 
+// #4863: the Engine's own tick starts a reviewer between the pass's read of the Card and its completion, which then closes
+// that reviewer's Run with the person's summary.
+test('a pass the Engine\'s own tick met with a new reviewer is the person\'s, in the review, the Activity and the Run', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=handedIn(kanban);
+  const status=kanban.status;
+  kanban.status=function(card,to,fields) { if(to==='done') this.claimReview(card,companyProfile); return status.call(this,card,to,fields); };
+  assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'passed'});
+  const read=async()=>(await readCompanyCard(reader({name:'Someone else'}),{company,card:id})).card;
+  const card=await read();
+  assert.deepEqual(card.symbol,{kind:'passed'});
+  assert.equal(card.summary,'Wrote the article, 1,850 words.');
+  assert.deepEqual(card.review,{state:'passed',by:{person:'Omar Abdo'},text:null,at:card.review.at});
+  const passed=card.activity.find(event=>event.kind==='passed');
+  assert.deepEqual([passed.agent,passed.by],[null,'Omar Abdo']);
+  assert.deepEqual(card.runs.map(run=>[run.state,run.agent,run.by??null,run.summary]),[['review',Ads,null,'Wrote the article, 1,850 words.'],['passed',null,{person:'Omar Abdo'},'Wrote the article, 1,850 words.']]);
+  // Opened again, handed in again and passed by a reviewer that copies the line: that pass is the Agent's, the first one still the person's.
+  kanban.status=status;
+  kanban.status(id,'ready');
+  kanban.dispatch();
+  kanban.requestReview(id,'Fixed the price.');
+  kanban.claimReview(id,companyProfile);
+  kanban.reviewerPasses(id,'Looks right.\n\nPassed by Omar Abdo');
+  const again=await read();
+  assert.deepEqual(again.review.by,{agent:Lead});
+  assert.equal(again.summary,'Looks right.\n\nPassed by Omar Abdo');
+  assert.deepEqual(again.activity.filter(event=>event.kind==='passed').map(event=>[event.agent,event.by??null]),[[null,'Omar Abdo'],[Lead,null]]);
+ } finally { await fake.close(); }
+});
+
+test('a pass a new reviewer met names its person whatever spaces their name holds', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=handedIn(kanban);
+  const status=kanban.status;
+  kanban.status=function(card,to,fields) { if(to==='done') this.claimReview(card,companyProfile); return status.call(this,card,to,fields); };
+  assert.deepEqual(await passCard(reader({name:'Omar  Abdo'}),{company,person:omar,card:id}),{state:'passed'});
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(card.review.by,{person:'Omar Abdo'});
+ } finally { await fake.close(); }
+});
+
+test('a pass no reviewer met leaves no comment, as its Run already names no Agent', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  assert.deepEqual(await passCard(reader(),{company,person:omar,card:handedIn(kanban)}),{state:'passed'});
+  assert.deepEqual(kanban.comments,[]);
+ } finally { await fake.close(); }
+});
+
 test('a reviewing Agent that returns or passes the work is named the same way, and a line it writes names no person', async () => {
  const fake=await engineServing(company);
  try {
@@ -271,6 +325,24 @@ test('a Card moved back later, with no word, is not named the return of the pers
   kanban.status(id,'ready');
   const {card}=await readCompanyCard(reader(),{company,card:id});
   assert.deepEqual([card.review.state,card.review.by],['sentBack',null]);
+ } finally { await fake.close(); }
+});
+
+// #4863: a return every move of which was turned back never went through, so a plain move just after it is no one's return.
+test('a Card moved back with no word just after a return that was turned back every time names no one', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=handedIn(kanban);
+  const status=kanban.status;
+  startsReviewer(kanban,Infinity);
+  assert.equal((await sendBackCard(reader(),{company,person:omar,card:id,reason:'Shorter headline.'})).state,'failed');
+  kanban.status=status;
+  kanban.status(id,'ready');
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual([card.review.state,card.review.by,card.review.text],['sentBack',null,null]);
+  const back=card.activity.find(event=>event.kind==='review_reopened');
+  assert.deepEqual([back.agent,back.by??null],[null,null]);
  } finally { await fake.close(); }
 });
 
