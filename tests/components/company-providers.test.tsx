@@ -532,6 +532,28 @@ test('Sign in again on a named ChatGPT account says when the login was another a
   }
 });
 
+// The code is typed on another page, often on a phone: one check that did not get through took the code and its link away while
+// the Engine still waited for the person.
+test('a lost check of a ChatGPT sign-in keeps its code and link, and the next one that gets through finishes it', async () => {
+  const sent: string[] = [];
+  vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
+    const { intent } = JSON.parse(String(init.body)) as { intent: string }; sent.push(intent);
+    if (intent === 'start') return Promise.resolve(new Response(JSON.stringify({ session: 'session-lost', code: 'ABCD-1234', link: 'https://sign-in.example/device', interval: 1 })));
+    if (sent.length === 2) return Promise.reject(new TypeError('Failed to fetch'));
+    if (sent.length === 3) return Promise.resolve(new Response(JSON.stringify({ error: 'signInFailed' }), { status: 503 }));
+    return Promise.resolve(new Response(JSON.stringify({ status: 'approved', email: null })));
+  });
+  await providers({ signIns: signIns('notConnected', 'notConnected'), keys: keys({ keys: [] }) });
+  await page.getByRole('button', { name: en.providersAdd }).click();
+  await userEvent.click(document.querySelector('#pv-add-openai-codex')!);
+  await userEvent.click(document.querySelector('#add-sub-openai-codex button')!);
+  await expect.poll(() => sent.length, { timeout: 5000 }).toBe(3);
+  expect(document.querySelector('.sub-code')?.textContent).toBe('ABCD-1234');
+  await expect.poll(() => refresh.mock.calls.length, { timeout: 5000 }).toBe(1);
+  expect(sent).toEqual(['start', 'poll', 'poll', 'poll']);
+  expect(document.querySelector('.sub-code')).toBeNull();
+});
+
 test('the Owner names an account in its row, or gives back its own name with an empty one; a member reads the name only', async () => {
   const sent: { url: string, body: object }[] = [];
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => { sent.push({ url, body: JSON.parse(String(init.body)) }); return Promise.resolve(new Response('{"name":"x"}')); });

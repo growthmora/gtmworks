@@ -86,9 +86,14 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // first Conversation, once the Company has a model (lib/lead-opening.mjs). The opening is no message: the row is marked,
  // and the transcript draws it. Only a Conversation with no session yet asks, so every other
  // open costs nothing more.
- if(own&&!conversation.hermes_session_id&&!conversation.lead_opening&&agent?.is_default&&roleAtLeast(role,'owner'))
+ // Without a model the box says so above it, as a new chat's does (#422), and first run is not told that all is set.
+ let noModel=false;
+ if(own&&!conversation.hermes_session_id&&!conversation.lead_opening&&agent?.is_default&&roleAtLeast(role,'owner')) {
+  const model=companyHasModel(db,{company:company.id}).catch(()=>null);
   await openOnVisit(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),
-   {model:companyHasModel(db,{company:company.id}).catch(()=>null),company:company.id,person:user.id,conversation:id,owner:person?.name||'',lead:agent.name,companyName:company.name});
+   {model,company:company.id,person:user.id,conversation:id,owner:person?.name||'',lead:agent.name,companyName:company.name});
+  noModel=await model===false;
+ }
  // The Agent's details are handed over unread: the chat is drawn without waiting for them, and they take their place
  // when read (decision 0042). The title and the archived mark are the session's own (#881), as the lists' last read of
  // the Engine holds them; a session it holds nothing of yet is named by its Agent and is not archived, as the lists draw
@@ -98,7 +103,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
   {/* Opening one's own Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
   {own&&<OpenedHere company={company.id} agent={conversation.agent_id} place={{conversation:conversation.id}}/>}
-  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer&&canAct} own={canAct} person={user.id} personName={person?.name||''} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')} first={firstMessages}/></ConversationView></main>
+  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer&&canAct} own={canAct} person={user.id} personName={person?.name||''} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived} noModel={noModel}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')} first={firstMessages}/></ConversationView></main>
  </Page>;
 }
 

@@ -17,7 +17,7 @@ import { FigureTile, oldest, type Value } from './tile';
 export const odoo='Odoo';
 const count=(value:number):Value[]=>[{value,digits:0}];
 // An order's total, one amount a currency; nothing sold is 0 in no currency.
-export const money=(sums:Amount[]):Value[]=>sums.length?sums.map(({currency,value})=>({currency,value:Number(value),digits:moneyDigits(Number(value))})):count(0);
+export const money=(sums:Amount[]):Value[]=>sums.length?sums.map(({currency,value})=>({currency,value:Number(value),digits:moneyDigits(Number(value),currency)})):count(0);
 
 export function AppFigure({name,company,period,owner,spend,sales}:{name:FigureName,company:string,period:Period,owner:boolean,spend:AppRead<AdSpend>,sales:AppRead<SalesRead>}) {
  const {t}=useI18n(); const [ruling,setRuling]=useState<SalesRule|null>(null);
@@ -58,7 +58,7 @@ function CostTile({company,name,label,period,spend,sales}:{company:string,name:'
   const span=sales.read?.state==='read'?sales.read[when]:null;
   return costEach(spend.read?.state==='read'?spend.read[when]:null,span&&{since:span.since,until:span.until,...(sale?span.sales:span.leads)});
  };
- const values=(one:CostEach)=>'why' in one?null:[{currency:one.currency,value:one.value,digits:moneyDigits(one.value)}];
+ const values=(one:CostEach)=>'why' in one?null:[{currency:one.currency,value:one.value,digits:moneyDigits(one.value,one.currency)}];
  const now=each('current'),then=each('previous'); const span=sales.read?.state==='read'?sales.read:null;
  const why={unread:sale?'numbersCostSaleUnread':'numbersCostLeadUnread',none:sale?'numbersCostNoSales':'numbersCostNoLeads',currencies:sale?'numbersCostSaleCurrencies':'numbersCostLeadCurrencies'} as const;
  const first=spend.read===null||sales.read===null, shown=!first&&!('why' in now);

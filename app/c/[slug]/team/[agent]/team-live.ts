@@ -100,6 +100,8 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
         const card:LiveAsking=told.kind==='question'&&!told.parts?{...told,parts:[{text:told.text,choices:told.choices,multiple:told.multiple}]}:told;
         setAsking(now=>now.some(each=>each.card.id===card.id)?now.map(each=>each.card.id!==card.id||each.settled?each:{...each,card}):[...now,{card,settled:null,at:null}]); setWorking(true);
        }
+       // The Agent reacted to a message (#4567): the session holds it on the message's row, so the chat is read again.
+       else if('reacted' in line) void endedRef.current();
        else if('settled' in line&&line.settled&&typeof line.settled==='object') { const settled=line.settled as LiveSettled; setAsking(now=>now.map(each=>settledOver(each,settled))); }
        else if('wait' in line&&typeof line.wait==='string') { setWait(line.wait); if(line.wait) setWorking(true); }
        else if('detail' in line&&line.detail&&typeof line.detail==='object') { const {call,...detail}=line.detail as {call:string}&StepDetail; setDetails(now=>new Map(now).set(call,detail)); }

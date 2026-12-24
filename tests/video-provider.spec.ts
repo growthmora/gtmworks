@@ -42,7 +42,9 @@ test('an Administrator applies what every Agent makes videos with, from the back
  for(const profile of [co,writer]) fake.settings.profiles.get(profile)!.env={FAL_KEY:'fal-test-key',OPENROUTER_API_KEY:'or-test-key'};
  await page.reload();
  const uses=page.getByRole('combobox',{name:'Videos are made with'});
- await expect(uses.getByRole('option')).toHaveText(['FAL','OpenRouter']);
+ // Nothing was picked for any Agent yet, and the list says so instead of reading as the first backend.
+ await expect(uses.getByRole('option')).toHaveText(['Nothing yet','FAL','OpenRouter']);
+ await expect(uses).toHaveValue('');
  await uses.selectOption({label:'OpenRouter'});
  await expect(page.getByText('Video backend applied to every agent.')).toBeVisible();
  await expect.poll(()=>[videoOf(co),videoOf(writer)]).toEqual(['openrouter','openrouter']);

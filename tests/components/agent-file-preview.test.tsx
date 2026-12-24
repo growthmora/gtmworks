@@ -277,6 +277,6 @@ test('a file whose work sandbox is stopped says so in the preview, and still off
  engine();
  const screen = await drawn();
  await open(screen, 'kept.md');
- await expect.element(screen.getByText('This Company’s work sandbox is not running. Ask the install owner to start it.')).toBeVisible();
+ await expect.element(screen.getByText('This Company’s work sandbox is not running. The install owner can start it from the server.')).toBeVisible();
  await expect.element(screen.getByRole('link', { name: 'Download' })).toBeVisible();
 });

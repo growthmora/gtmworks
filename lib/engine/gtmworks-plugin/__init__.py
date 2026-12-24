@@ -57,6 +57,10 @@ the main Agent for an AI act on one, whose suggestion it hands with a fourth (#1
 read this card, read this board, comment on this card, each with the grant gtmworks handed the plugin for that Run's
 session, and refused in any other (plan.py).
 
+Any Agent may send a voice note in its own saved voice and react to a person's message (#4567): ``gtmworks_voice_note``
+takes the words alone and ``gtmworks_react`` one of six emojis, each through Hermes's own function, whose tools stay off
+(ADR 0042, voice_note.py, reactions.py).
+
 A Routine's run is given the Skills every session auto-loads, the Company knowledge and the Business lines, which the
 Engine leaves out of a Routine's run with no workdir: a section of the prompt for each Skill renders the Engine's own
 auto-loaded block in a ``cron`` session only (#1884, #4586, auto_load.py).
@@ -98,7 +102,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, plan, presses, prompts, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, plan, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, voice_note, webhooks, work_faults, writers, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1232,6 +1236,7 @@ def _turn(kwargs) -> tuple:
 
 
 def _turn_started(**kwargs) -> None:
+    surface.began(str(kwargs.get("session_id") or ""), str(kwargs.get("platform") or ""))
     try:
         app_sign_ins.settle(_home())
     except Exception:  # noqa: BLE001 - files not linked again are tried at the next turn's start; the Agent has its own
@@ -1248,6 +1253,7 @@ def _handed_over(conversation_history=None, platform="", session_id="", **_kwarg
 
 
 def _turn_ended(**kwargs) -> None:
+    surface.ended(str(kwargs.get("session_id") or ""))
     servers.turn_ended(_home(), _turn(kwargs))
 
 
@@ -1383,6 +1389,10 @@ def register(ctx) -> None:
     board.register(ctx)
     # Any Agent may be given a ZIP in a private Conversation (#3534): its text, read for the Turn it came with (zips.py).
     ctx.register_tool(name=zips.TOOL, toolset="gtmworks", schema=zips.SCHEMA, handler=read_zip, description=zips.SCHEMA["description"])
+    # Any Agent may answer with a voice note and react to a person's message (#4567): Hermes's own speech and reaction,
+    # given words or an emoji alone (voice_note.py, reactions.py).
+    voice_note.register(ctx)
+    reactions.register(ctx)
     # Any Agent may offer a Skill of the hub in the chat it is in (#4563): its box, installed by an Administrator's press.
     ctx.register_tool(name=skill_box.TOOL, toolset="gtmworks", schema=skill_box.SCHEMA, handler=offer_skill,
                       description=skill_box.SCHEMA["description"])

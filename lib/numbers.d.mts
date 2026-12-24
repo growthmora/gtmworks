@@ -4,7 +4,7 @@ export type FigureName = 'spend' | 'leads' | 'sales' | 'costPerSale' | 'revenue'
 export type Counted = { since: string, until: string, state: 'read' | 'unread', at?: number, count?: number, revenue?: { currency: string, value: string }[] };
 export type CostEach = { currency: string, value: number, at: number } | { why: 'unread' | 'none' | 'currencies' };
 export function costEach(spend: import('./engine/ad-spend.mjs').SpendPeriod | null | undefined, counted: Counted | null | undefined): CostEach;
-export function moneyDigits(value: number): 0 | 2;
+export function moneyDigits(value: number, currency?: string): number;
 export function niceTop(most: number): number;
 export function formatNumber(value: number, digits: number, locale: string): string;
 export function countAt(from: number, to: number, elapsed: number): number;
