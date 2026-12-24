@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Bubble, MarkdownBlocks, replyDirection, type FilePreviews } from '@/app/reply-markdown';
 import { FilePreview, ReplyCards } from '@/app/reply-cards';
 import { isRich, parseReply } from '@/lib/reply-markdown.mjs';
-import { previewKind, splitReply } from '@/lib/reply-embeds.mjs';
+import { madeFileName, previewKind, splitReply } from '@/lib/reply-embeds.mjs';
 import type { MessageFile } from '@/lib/conversations';
 
 // An Agent's reply: its words drawn as Markdown in its bubble (#1474), then the cards it left (#1489): artifacts,
@@ -15,8 +15,9 @@ type Text=(key:string,...values:unknown[])=>string;
 type FileHref=(file:MessageFile)=>string;
 
 // The previews of the files a reply handed over: a page is drawn small at once, as it comes from the Agent's own work
-// folder (NOTES: "Preview of a page"); any other opens in place from its file link in the words, with ×.
-function usePreviews(files:MessageFile[]) {
+// folder (NOTES: "Preview of a page"), unless a finished page card of the reply has its name (`drawn`), which draws it
+// already (#4740); any other opens in place from its file link in the words, with ×.
+function usePreviews(files:MessageFile[],drawn:string[]) {
  const [opened,setOpened]=useState<ReadonlySet<string>>(new Set());
  const kindOf=(file:MessageFile)=>file.key&&!file.image&&file.state!=='notNow'?previewKind(file.name):null;
  const previews:FilePreviews={
@@ -26,7 +27,7 @@ function usePreviews(files:MessageFile[]) {
  };
  const shown=files.flatMap(file=>{
   const kind=kindOf(file);
-  return kind&&(kind==='page'||opened.has(file.key!))?[{file,kind}]:[];
+  return kind&&(kind==='page'?!drawn.includes(file.name.toLowerCase()):opened.has(file.key!))?[{file,kind}]:[];
  });
  return {previews,shown};
 }
@@ -35,7 +36,8 @@ function usePreviews(files:MessageFile[]) {
 // shows. The bubble is drawn only when the reply has words beside its cards.
 export function AgentBubble({text,c,files=[],href,writing=false,before,agent}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,writing?:boolean,before?:Map<string,number>,agent?:string}) {
  const {words,cards}=useMemo(()=>splitReply(parseReply(text)),[text]);
- const {previews,shown}=usePreviews(href?files:[]);
+ const drawn=cards.flatMap(card=>card.kind==='artifact'&&card.type==='page'&&!card.open?[madeFileName(card).toLowerCase()]:[]);
+ const {previews,shown}=usePreviews(href?files:[],drawn);
  const rich=isRich(words);
  const dir=replyDirection(words);
  return <>
