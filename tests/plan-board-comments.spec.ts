@@ -469,6 +469,8 @@ test(`a Member mentions a card and a board in a comment and in a description, ea
   const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Talking'})).body.id as string;
   const target=(await call(author.request,'POST',`lists/${list}/cards`,{name:`Zebra launch en`})).body.id as string;
   const secret=(await call(author.request,'POST','boards',{name:`Zebra secrets en`,visibility:'private'})).body.id as string;
+  // Newer cards that hold the words in their text alone, more than one search gives, leave the card named by them its place.
+  await query(`insert into plan_board.cards(company_id,board_id,list_id,name,description,position,created_by,created_at) select company_id,board_id,list_id,'Note '||n,'For the Zebra launch and the Zebra secrets',position+n*1024,created_by,created_at+interval '1 minute' from plan_board.cards,generate_series(1,25) n where id='${target}'`);
   await author.page.goto(`${frame}/c/${card}`);
   const open=inside(author.page).getByRole('dialog',{name:'Talking'});
   await expect(open.getByRole('heading',{name:t.commentsActivity})).toBeVisible();

@@ -7,6 +7,8 @@ import { recordActivity, mirrorsOfBoard } from './activity.mjs';
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+/** The most people, and the most Agents, offered for what is typed; the page says when there may be more (page/sharing.js). */
+const mostInvited=100;
 /**
  * The board, locked unless `lock` is false, when the person may add and remove its members (mayAdd).
  * @param {Connection} db @param {Asker} by @param {string} id @param {{lock?:boolean}} [options]
@@ -112,7 +114,7 @@ export const membersStore=({inCompany})=>({
   },{snapshot:true}),
 
   /**
-   * People of the Company a board Admin may invite: not on the board yet, whose name holds what was typed, or whose
+   * People of the Company a board Admin may invite, at most `mostInvited` and as many Agents: not on the board yet, whose name holds what was typed, or whose
    * email is what was typed, whole. Each comes with their Role in the Company, so a Viewer is offered Observer alone.
    * Nobody's email is answered back. A Guest whom the board lets add members is offered nobody: the Company's people are
    * not theirs to know (#4452), and they add someone by an email they already have, typed whole.
@@ -124,13 +126,13 @@ export const membersStore=({inCompany})=>({
    if(!said||by.role===guest) return [];
    const people=await db.query(`select p.person_id as id,p.name,p.role as "companyRole" from plan_board.people p where p.company_id=$2
     and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=p.person_id)
-    and (strpos(lower(p.name),lower($3))>0 or p.email=lower($3)) order by p.name,p.person_id limit 10`,[access.id,by.company,said]);
+    and (strpos(lower(p.name),lower($3))>0 or p.email=lower($3)) order by p.name,p.person_id limit ${mostInvited}`,[access.id,by.company,said]);
    // And the Company's Agents shown to the person adding (#3421, ADR 0033 item 5), whose name holds what was typed: an
    // Agent joins as a Member or an Observer, never an Admin.
    const agents=await db.query(`select a.agent_id as id,a.name,'${agentRole}' as "companyRole",true as agent,a.colour from plan_board.agent_picks k
     join plan_board.agents a on a.agent_id=k.agent_id and a.company_id=$2 where k.person_id=$4
     and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=a.agent_id)
-    and strpos(lower(a.name),lower($3))>0 order by a.name,a.agent_id limit 10`,[access.id,by.company,said,by.person]);
+    and strpos(lower(a.name),lower($3))>0 order by a.name,a.agent_id limit ${mostInvited}`,[access.id,by.company,said,by.person]);
    return [...people,...agents];
   }),
 

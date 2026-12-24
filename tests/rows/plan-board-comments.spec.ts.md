@@ -12,6 +12,7 @@ promise, edits it (marked edited)
 promise, opens Show details to see the card's change made between the comment and the reply shown between them, copies a comment's link (gtmworks's own address) which opens the card scrolled to that comment, deletes it once they confirm, and watches the card (marked on its front) and a list, each kept after a reload and none of them the other person's.
 promise: An Observer reads a card's comments, is offered no box to comment in, and watches the card.
 promise: Through the gate, a mention of a card or a board is kept as its id alone with no title, written only by someone who reads it, and named only to a reader who reads it; in the browser, in English and in Arabic right to left, a Member picks a card and a board from the @ list of a comment and of a description, each drawn as a link that opens it, and a reader who may not see one reads no title (#2455).
+promise: The @ list finds a card by its name however many newer cards hold the words in their text.
 runtime: 90 s
 also guarded by: plan-board-addon.test.mjs (a comment's Markdown and mentions read, a Viewer's comment writes refused before the board is asked)
 decision: new (#1376)
