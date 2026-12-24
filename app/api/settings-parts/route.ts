@@ -89,7 +89,7 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  keys:{read:({db,company})=>readCompanyKeys(db,service(),{company})},
  providers:{read:({db,company})=>readProviderModels(db,{company})},
  speech:{read:({db,company})=>readCompanySpeech(db,{company})},
- // The two lines a new chat says above its box (#4909): whether the Company has any model (#422; `failed` when no read could
+ // The two lines a new chat says above its box (#4909), the first in an empty Conversation too (#4942): whether the Company has any model (#422; `failed` when no read could
  // tell), and each provider whose every account is at its limit (#3997). Only who may write there reads them, as the section says.
  hasModel:{read:async({db,company})=>{ const has=await companyHasModel(db,{company}).catch(()=>null); return has===null?{state:'failed'}:{state:'found',has}; }},
  providerLimits:{read:async({db,company})=>{ const limits=await readCompanyProviderLimits(db,{company}).catch(()=>null); return limits===null?{state:'failed'}:{state:'found',limits}; }},
