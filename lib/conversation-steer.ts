@@ -1,6 +1,6 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, openTurn, steeredBefore, turnEvents } from './engine/handle.mjs';
+import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, leaveApps, openTurn, steeredBefore, turnEvents } from './engine/handle.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import { outsideAssistantMark } from './outside-assistant-mark.mjs';
@@ -110,6 +110,12 @@ export async function answerConversationTurn(db:Database,steer:Steer&{question:s
  const own=await ownTurn(db,steer);
  if(own!==true) return own.error==='conversationNotRunning'?{error:'questionClosed',status:409}:own;
  const asked=askedTurn({conversation:steer.conversation,turn:steer.run,request:steer.question});
+ // "Not now" on the box that connects an App (#4561): the Turn goes on without it.
+ if(asked?.kind==='apps') {
+  if('parts' in steer.answer||!('skip' in steer.answer)) return {error:'conversationFailed',status:400};
+  const left=await leaveApps({conversation:steer.conversation,turn:steer.run,request:steer.question});
+  return left==='answered'?{state:'answered',answer:[]}:left==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'questionClosed',status:409};
+ }
  const card=asked?liveAskingOf(steer.run,asked,[]):null;
  if(!asked||asked.kind!=='question'||card?.kind!=='question') return {error:'questionClosed',status:409};
  const parts=card.parts??[{text:card.text,choices:card.choices,multiple:card.multiple}];

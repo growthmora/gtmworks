@@ -14,7 +14,9 @@ const read = path => { try { return readFileSync(path, 'utf8'); } catch { return
 // GitHub's issue chooser reads this file itself and cannot take the owner from lib/repository.json, so its two links name
 // the owner; the test below holds them to the one place.
 const TEMPLATE = '.github/ISSUE_TEMPLATE/config.yml';
-const code = tracked.filter(path => !path.endsWith('.md') && !path.startsWith('docs/') && path !== NAMED && path !== TEMPLATE);
+// The plugin cannot read the app's modules, so it ships a copy (#4561); the test below holds it to the one place.
+const PLUGIN = 'lib/engine/gtmworks-plugin/repository.json';
+const code = tracked.filter(path => !path.endsWith('.md') && !path.startsWith('docs/') && path !== NAMED && path !== TEMPLATE && path !== PLUGIN);
 // The owner the one place must hold since the move (#1218), on this one line, which the scan below leaves out.
 const movedTo = 'growthmora';
 const THIS = 'tests/repository.test.mjs';
@@ -28,6 +30,7 @@ test('the owner is the organization the repository moved to, written in lib/repo
  const text = path => path === GET ? read(path).replace(/^repository_owner=.*$/gm, '') : path === THIS ? read(path).replace(/^const movedTo = .*$/m, '') : read(path);
  const found = code.filter(path => word.test(text(path)));
  assert.deepEqual(found, [], `${owner} is written out in ${found.join(', ')}: take it from lib/repository.mjs`);
+ assert.deepEqual(JSON.parse(read(PLUGIN)), { owner }, `run node scripts/plugin-settings.mjs write`);
  const template = read(TEMPLATE);
  for (const path of ['/discussions', '/security/advisories/new']) {
   assert.ok(template.includes(`url: ${repositoryUrl}${path}`), `${TEMPLATE} links ${repositoryUrl}${path}`);

@@ -113,3 +113,26 @@ test('a person saves, switches, renames, updates and deletes saved views of the 
  expect(opened.getByRole('menuitem', { name: 'Unread' }).query()).toBeNull();
  expect(opened.getByRole('menuitem', { name: 'Daily' }).query()).not.toBeNull();
 });
+
+test('a view saved while another device changed the list keeps the arrangement the person saw, not the other device\'s', async () => {
+ // The phone has since sorted the list by name: the laptop's save is answered with that view, and is made again on it.
+ let kept: { view: unknown; revision: number } = { view: { conversations: { sort: 'name', group: 'agent', rows: 'two' } }, revision: 2 };
+ vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (String(input) !== '/api/sidebar/view' || init?.method !== 'PUT') return new Response('{}', { status: 404 });
+  const body = JSON.parse(String(init.body)) as { view: SidebarView; revision: number };
+  if (body.revision !== kept.revision) return Response.json({ error: 'sidebarViewChanged', ...kept }, { status: 409 });
+  kept = { view: body.view, revision: body.revision + 1 };
+  return Response.json(kept);
+ }));
+ const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { group: 'day', rows: 'one' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
+  <RecentChats person="p-1" slug="rs" company="co-1" chats={[{ id: 'one', title: 'Alpha plan', at: new Date().toISOString(), agent: 'lead' }]}/>
+ </SidebarViewProvider></div>);
+ await userEvent.click(screen.getByRole('button', { name: 'View options for Conversations' }));
+ await userEvent.click(screen.getByRole('menuitem', { name: 'Save view…' }));
+ await screen.getByRole('textbox', { name: 'View name' }).fill('My day');
+ await userEvent.click(screen.getByRole('dialog').getByRole('button', { name: 'Save view', exact: true }));
+ await expect.poll(() => kept.revision).toBe(3);
+ const view = kept.view as SidebarView;
+ expect(view.saved).toMatchObject([{ name: 'My day', conversations: { sort: 'activity', group: 'day', rows: 'one' } }]);
+ expect(view.conversations).toMatchObject({ sort: 'name', group: 'agent', rows: 'two' });
+});

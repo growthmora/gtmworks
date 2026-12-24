@@ -540,7 +540,7 @@ export async function stopTeamChat(db:Database,{company,agent,person}:{company:s
 export const teamChatChoices:readonly PermissionChoice[]=['once','session','deny'];
 
 /** A part of a question's answer as the card sends it: a pick by its place among the choices drawn, several, or the words. */
-export type TeamChatGiven={choice:number|number[]}|{text:string};
+export type TeamChatGiven={choice:number|number[]}|{text:string}|{skip:true};
 
 /** A Member answers the question or the Permission request the Agent's Team chat Turn waits on (#2083, ADR 0041 items 6 and 7).
  * The server checks the act as a message is checked: an active Member, not a Viewer, on an Agent they may see; a choice is one
@@ -576,7 +576,13 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
   const card=ask?liveAskingOf('',ask,[]):null;
   // A question already answered here is told taken, with who answered; one this process never held, or no longer waits, gone.
   if(!ask) { const answered=target.engine.teamChat.answered(agent,prompt); return answered?{state:'taken',name:answered.name}:{state:'gone'}; }
-  if(card?.kind!=='question') return {state:'invalid'};
+  // "Not now" on the box that connects an App (#4561): whoever may write in the chat may let the Turn go on without it.
+  if(ask.kind==='apps') {
+   if(!('skip' in given)) return {state:'invalid'};
+   const left=await target.engine.teamChat.answer(agent,{prompt,leave:true,by:async()=>null});
+   return left.state==='answered'?{state:'answered',name:null}:left;
+  }
+  if(card?.kind!=='question'||'skip' in given) return {state:'invalid'};
   if('text' in given) answer=card.multiple?[given.text]:given.text;
   else if(typeof given.choice==='number') answer=card.choices[given.choice];
   else if(card.multiple&&new Set(given.choice).size===given.choice.length) { const picked=given.choice.map(index=>card.choices[index]); answer=picked.some(pick=>pick===undefined)?undefined:picked; }

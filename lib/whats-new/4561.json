@@ -1,0 +1,5 @@
+{
+ "issue": 4561,
+ "date": "2026-12-23",
+ "en": { "title": "Connect an app without leaving the chat", "body": "When an Agent needs an app it does not have, it puts a box in its reply: an Administrator presses it, signs in or pastes a key there, and the Agent carries on with what you asked. GitHub is now one of the apps, and you can tell an Agent that something in gtmworks is broken: it reports it for you, without your names or details." }
+}

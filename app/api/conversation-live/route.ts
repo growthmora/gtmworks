@@ -11,7 +11,6 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { adoptMadeAgents, type LiveMade } from '@/lib/made-agents.mjs';
-import { connectionsTool, noteToolSignIns } from '@/lib/company-apps.mjs';
 import { adoptAgentActs, agentRemovalTool, madeAgentTool, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { withBeat } from '@/lib/live-beat.mjs';
@@ -98,12 +97,9 @@ export async function GET(request:NextRequest) {
  } catch { return refuse('conversationFailed',500); }
 }
 
-// What a Turn of the Conversation did that gtmworks keeps (#885, #1133, #1134, #1136), read from its session:
+// What a Turn of the Conversation did that gtmworks keeps (#885, #1134, #1136), read from its session:
 // the Agents the main Agent's tool made, added naming the reader as the Owner whose ask it was, and the team tools' acts
-// written into the Activity log (`adopted`, a `{made}` line for the page when it changed a list); and the sign-in Hermes's
-// connections tool started (#1133), kept for the way back (`signIns`): the vendor's link comes back to gtmworks, the open
-// sign-in row it matches names the person, the Company and the Agent whose profile the tool ran in, and nothing of it is
-// told to the page. Turns name their messages' rows; without them the session's last turn is read.
+// written into the Activity log (`adopted`, a `{made}` line for the page when it changed a list). Turns name their messages' rows; without them the session's last turn is read.
 function sessionHooks(db:Database,{company,conversation,person,engine,session}:{company:string,conversation:string,person:string,engine:Engine,session:string|null}) {
  // The writer of a Turn's message names the Administrator the main Agent's acts are logged under (#3903); an old
  // Conversation's message, with no writer row, is its owner's.
@@ -120,13 +116,7 @@ function sessionHooks(db:Database,{company,conversation,person,engine,session}:{
   const added=[...new Set([...made,...acts.added])];
   return added.length||acts.removed.length?{made:added,...(acts.removed.length?{removed:acts.removed}:{})}:null;
  };
- // `turns`: the messages of the Turns to read (#1473), each read from its own message on.
- const signIns=async(turns:ReturnType<typeof turnMessages>):Promise<void>=>{
-  if(!session) return;
-  const writer=turns.length?await writerOf(turns.at(-1)!):person;
-  await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person:writer,on:engine,turns}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
- };
- return {adopted,signIns};
+ return {adopted};
 }
 
 // The Conversation's sub-agents as they work (#1488), one line each time one changes.
@@ -175,7 +165,6 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
  const hooks=engine?sessionHooks(db,{company,conversation,person,engine,session}):null;
  const kept=async(controller:ReadableStreamDefaultController,row?:number)=>{
   if(!hooks) return;
-  await hooks.signIns(turnMessages(conversation));
   const made=main?await hooks.adopted(row):null;
   if(made) controller.enqueue(line(made));
  };
@@ -185,7 +174,7 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
  const since=request.nextUrl.searchParams.get('shelf');
  const shelfSince=since!==null&&/^\d{1,9}$/.test(since)?Number(since):undefined;
  const turn=untilMoved(whileAllowed(withBeat(withShelf(turnLines(conversation,ended.signal,may,{mine,sends:true}),conversation,ended.signal,shelfSince)),still,{refused:()=>ended.abort()}));
- let doneCalls=0; let doneSignIns=0;
+ let doneCalls=0;
  return new Response(new ReadableStream({
   async pull(controller) {
    try {
@@ -197,9 +186,7 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
     if('end' in value&&(value.end==='ended'||value.end==='none'&&endedHere)) await kept(controller,'row' in value&&typeof value.row==='number'?value.row:undefined);
     if('steps' in value&&hooks) {
      const done=value.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;
-     const signs=value.steps.filter(step=>step.tool===connectionsTool&&step.state==='done').length;
      if(done>doneCalls) { doneCalls=done; const made=main?await hooks.adopted():null; if(made) controller.enqueue(line(made)); }
-     if(signs>doneSignIns) { doneSignIns=signs; await hooks.signIns(turnMessages(conversation)); }
     }
     controller.enqueue(line(await named(db,company,profile,value)));
    } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }

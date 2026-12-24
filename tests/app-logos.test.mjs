@@ -68,7 +68,7 @@ test('a letter mark is the first letter of the name, uppercase', () => {
     airtable:'A', algolia:'A', alltrails:'A', amplitude:'A', asana:'A', atlassian:'A', attio:'A', 'aws-knowledge':'A',
     betterstack:'B', buildkite:'B', calendly:'C', canva:'C', circleci:'C', clickup:'C', close:'C', cloudflare:'C',
     cloudinary:'C', 'comfy-cloud':'C', context7:'C', craft:'C', datadog:'D', deepwiki:'D', dropbox:'D', figma:'F',
-    fireflies:'F', gamma:'G', gitlab:'G', globalping:'G', grafana:'G', 'hugging_face':'H', indeed:'I', intercom:'I',
+    fireflies:'F', gamma:'G', github:'G', gitlab:'G', globalping:'G', grafana:'G', 'hugging_face':'H', indeed:'I', intercom:'I',
     kiwi:'K', klaviyo:'K', linear:'L', 'microsoft-learn':'M', miro:'M', mixpanel:'M', monday:'M', motherduck:'M',
     'n8n-official':'N', neon:'N', netlify:'N', notion:'N', paypal:'P', plaid:'P', postman:'P', 'prisma-postgres':'P',
     railway:'R', rentahuman:'R', robinhood:'R', semgrep:'S', sentry:'S', square:'S', strava:'S', stripe:'S',

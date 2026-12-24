@@ -1,0 +1,44 @@
+# Can an App be connected by a box in the chat, with the same turn carrying on? (#4561, ADR 0083)
+
+**Yes, in both kinds of chat, on Hermes's own connection card and with its code unchanged.** Measured on 2026-12-23 on
+`nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`, the image
+`scripts/engine-template.yml` pins, with gtmworks's plugin mounted as an install mounts it, the fake model of `engine-stack/`
+and the stand-in vendor of `team-tools/`.
+
+Run it again with `sh docs/engine-probes/app-box/run.sh` (about a minute). An answer other than the recorded one exits non-zero.
+Nothing in it reaches GitHub or another vendor.
+
+## 1. The answers
+
+B1 to B6 were asked twice, in a private Conversation and in a Team chat, with the same answers.
+
+| | Question | Answer |
+| --- | --- | --- |
+| B1 | What does the Agent's call do? | It opens one card for the App and the turn waits. The vendor is asked nothing and the profile keeps nothing. |
+| B2 | And once the App is signed in from gtmworks? | The card closes by itself (`all_resolved`), the same turn gets the App's tools, and its next call uses them. |
+| B3 | An App with a key? | The same. The key is in no event of the chat. |
+| B4 | An App that works already? | It answers `connected`, with no press. |
+| B5 | "Not now"? | `connection.respond` with `continue`, or the watch's `connection`, closes the card; the turn goes on, told the box stays. |
+| B6 | A service gtmworks has no App for? | No card, and the Agent reads which Apps there are. |
+| B7 | A run nobody watches (the Run API)? | No card and no wait; nothing is left in the profile. |
+| B8 | Is the typed key in a log? | No. |
+| B9 | A sign-in at a vendor that answers as GitHub documents it? | It fails (section 3). |
+| B10 | A report on gtmworks's own repository, through the App `github`? | One that names a Member, or carries `ready-for-agent`, is refused before the App's server is asked. The same words about nobody go. Another repository is not checked. |
+
+## 2. How the card is held open
+
+- `manage_connections` opens a card for a session with a page on it (`tools/connectors/turn.py` `connection_surface`), and holds
+  the turn for ten minutes at most (`tools/connectors/run.py`, `operation.py`).
+- Of its actions, `enable` alone waits for a press and contacts nobody before it. The plugin writes each call that names an App
+  so (`gtmworks-plugin/app_box.py`).
+- `validate_mcp_names` refuses a name the profile does not have. So an App that is not there yet is written, switched off and at
+  an address of nobody's, until the card is open, and then taken out.
+- The card's own sign-in ends at the Engine's loopback ([connections-tool.md](connections-tool.md), C8), which a person's browser
+  cannot reach. So the press is gtmworks's own connect, and the plugin gives the card its approval once the server answers.
+
+## 3. GitHub's sign-in
+
+GitHub's guide for hosts of its MCP server says it takes no client that registers itself. With an App registered by hand the
+sign-in still cannot end: the Engine sends the token request with no `Accept` header and reads the answer as JSON alone (B9),
+and GitHub documents a form-encoded answer unless JSON is asked for. A renewal is asked the same way. So GitHub is connected
+with a fine-grained token. One `Accept: application/json` in Hermes would open the sign-in.
