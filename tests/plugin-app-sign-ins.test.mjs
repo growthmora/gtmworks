@@ -191,6 +191,37 @@ said(waits=waits, empties=empties, picked=picked, again=again, started=[(tokens(
  assert.deepEqual(out.started,[false,false,'second','alone']);
 });
 
+// A backup holds no link (ADR 0048), and the links are all that says which Agents have a sign-in, so a restore brought the
+// token back and signed every Agent out of the App.
+test('after a restore, which brings back no link, every Agent that has the App on has its sign-in again', () => {
+ const out=run(String.raw`
+s.join('miro', [A, B]); signed(A, 'first'); s.share('miro', A)
+on(C, enabled=False); on(D, 'https://other.example/mcp')
+def restored():
+    for path in list(base.rglob('*')):
+        if path.is_symlink():
+            path.unlink()
+restored()
+lost = [holds(A), holds(B)]
+s.give_back()
+back = [holds(name) for name in (A, B, C, D)]
+# The links are the shared sign-in's, so a renewal by one is the other's.
+pathlib.Path(os.path.realpath(tokens(B) / 'miro.json')).write_text(json.dumps({'access_token': 'renewed', 'expires_at': 200}))
+renewed = [holds(A), own(A)]
+# An Agent signed in on its own keeps that, and one that has its links already leaves an Agent nobody picked with none.
+restored(); signed(B, 'alone')
+s.give_back()
+alone = [holds(A), holds(B), own(B)]
+on(C); s.give_back()
+said(lost=lost, back=back, renewed=renewed, alone=alone, unpicked=holds(C))
+`);
+ assert.deepEqual(out.lost,[null,null],'a restore brings back no link');
+ assert.deepEqual(out.back,['first','first',null,null],'and nobody with the App off, or at another address, is given it');
+ assert.deepEqual(out.renewed,['renewed',false]);
+ assert.deepEqual(out.alone,['renewed','alone',true]);
+ assert.equal(out.unpicked,null);
+});
+
 test('two servers under one name are two sign-ins, and an Agent with the App off is given none', () => {
  const out=run(String.raw`
 on(B, 'https://other.example/mcp')

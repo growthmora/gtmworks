@@ -14,6 +14,8 @@ import { writeClipboard } from '@/lib/clipboard';
 import { toast } from './toast';
 import type { FirstRunFinish, FirstRunLink } from '@/lib/first-run-choice';
 import { shownName, useAgentRenames } from './agent-renames';
+import { newId } from '@/lib/new-id';
+import { useHydrated } from '@/lib/hydrated';
 export type { FirstRunState, FirstRunFinish } from '@/lib/first-run-choice';
 
 type Mode='alone'|'team';
@@ -50,6 +52,8 @@ export default function FirstRunChoice({slug,company,person,personName,lead,bran
  const nextRow=useRef(1);
  const [rows,setRows]=useState<Row[]>(()=>[freshRow(0)]);
  // An answer that cannot be sent is a refused one: the question stays with what was typed, never the error screen.
+ // One question is one attempt: links sent for again after their answer was lost are the ones already made.
+ const [attempt]=useState(newId); const hydrated=useHydrated();
  const [result,action,pending]=useActionState(async(before:Awaited<ReturnType<FirstRunFinish>>,form:FormData)=>await finish(before,form).catch(():Awaited<ReturnType<FirstRunFinish>>=>({error:'firstRunFailed'})),{});
  const [acknowledged,setAcknowledged]=useState(false);
  const [keptLinks,setKeptLinks]=useState<FirstRunLink[]>([]);
@@ -162,7 +166,7 @@ export default function FirstRunChoice({slug,company,person,personName,lead,bran
      <button type="submit" name="choice" value="open" className="btn btn--primary" id="fr-open" disabled={pending||!rows.some(row=>row.label.trim())}>{t('firstRunMakeLinks')}</button></div>
    </>}
    <input type="hidden" name="company" value={company}/><input type="hidden" name="slug" value={slug}/>
-   <input type="hidden" name="mode" value={mode??''}/><input type="hidden" name="rows" value={data}/><input type="hidden" name="made" value={String(links.length)}/>
+   <input type="hidden" name="mode" value={mode??''}/><input type="hidden" name="rows" value={data}/><input type="hidden" name="made" value={String(links.length)}/>{hydrated&&<input type="hidden" name="attempt" value={attempt}/>}
   </form></div>
  </div></div>;
 }

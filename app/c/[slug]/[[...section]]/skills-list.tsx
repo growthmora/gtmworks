@@ -43,6 +43,9 @@ export default function SkillsList({company,model,manage,words}:{company:string,
  const skills=model.skills.map(skill=>({...skill,on:Object.fromEntries(Object.entries(skill.on).map(([holder,state])=>[holder,on[`${holder}:${skill.name}`]??state]))}));
  const groups=shownGroups({agents:model.agents,skills},{agent,query,labels});
  const picked=model.agents.find(one=>one.id===agent)||null;
+ // The Agents whose Skills the Engine did not answer for: the list says so, and counts nothing when it has none of them.
+ const unread=model.agents.filter(one=>!one.read);
+ const again=<button type="button" className="sk-clear" onClick={()=>redraw.inPlace()}>{s('skillsReadAgain')}</button>;
  const agentName=(holder:string)=>model.agents.find(one=>one.id===holder)?.name||'';
 
  async function flip(holder:string,skill:PageSkill,next:boolean,again=true) {
@@ -101,7 +104,8 @@ export default function SkillsList({company,model,manage,words}:{company:string,
   <label className="sk-search"><ShellIcon name="search"/><span className="sr-only">{s('searchLabel')}</span>
    <input ref={search} type="search" value={query} placeholder={s('searchPlaceholder')} onChange={event=>setQuery(event.target.value)} enterKeyHint="search" autoComplete="off" spellCheck={false}/></label>
   {manage&&picked?.read&&!picked.own&&<p className="sk-why">{s('whyNotOwn')}</p>}
-  {picked&&!picked.read?<p className="sk-empty">{s('skillsNotRead')}</p>
+  {!picked&&unread.length>0&&unread.length<model.agents.length&&<div className="sk-empty" role="status"><p>{s('skillsSomeNotRead',unread.map(one=>one.name).join(', '))}</p>{again}</div>}
+  {(picked?!picked.read:unread.length===model.agents.length)?<div className="sk-empty" role="status"><p>{s('skillsNotRead')}</p>{again}</div>
    :groups.length===0?<div className="sk-empty" role="status"><p>{s('noSkillMatches')}</p><button type="button" className="sk-clear" onClick={clear}>{s('clearSearch')}</button></div>
    :groups.map(({group,items,count,on:onCount,open:atFirst})=>{
     const open=query?true:opened[group]??atFirst;

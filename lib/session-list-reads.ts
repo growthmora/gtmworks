@@ -56,7 +56,7 @@ export function askList(kept:ListKept,asked:string[],young:ReadonlySet<string>,n
 }
 
 // What is kept of one Agent's sessions (lib/conversation-list.ts says each field) and how it is read.
-export type SessionsKept={mark:string,chat:SessionListed|null,at:number,began:number,tried:number,count:number,beganOrder:number,triedOrder:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,wanted:Map<string,number>,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
+export type SessionsKept={early:Map<string,SessionListed>|null,mark:string,chat:SessionListed|null,at:number,began:number,tried:number,count:number,beganOrder:number,triedOrder:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,wanted:Map<string,number>,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
 type Newest=(SessionListRead&{mark:string,chat?:SessionListed|null})|{state:'unchanged'};
 type Sessions={newest:(ask:{limit:number,mark?:string})=>Promise<Newest>,
  named:(sessions:string[])=>Promise<{state:'found',sessions:SessionListed[]}|{state:'missing'|'older'|'refused'|'unreachable'}>};
@@ -96,5 +96,7 @@ export async function readList(kept:SessionsKept,on:Sessions,order:number,{chatO
  }
  const chat=read.state!=='found'?null:read.chat===undefined?chatOf(read.sessions):read.chat;
  for(const [id,{at,change}] of kept.noted) { if(at<began) kept.noted.delete(id); else { const held=sessions.get(id); if(held) Object.assign(held,change); } }
- Object.assign(kept,{at:Date.now(),began,beganOrder:order,sessions,complete,gone,missing,chat,mark:read.state==='found'?read.mark:''});
+ // Before anyone's rows have named a session, the first read's list is held whole (lib/lists-at-start.ts).
+ const early=kept.at||read.state!=='found'?null:new Map(read.sessions.map(session=>[session.id,session]));
+ Object.assign(kept,{at:Date.now(),began,beganOrder:order,early,sessions,complete,gone,missing,chat,mark:read.state==='found'?read.mark:''});
 }

@@ -50,3 +50,6 @@ profile", and leaves the rest of it: the Engine profile is still the Agent.
   the Engine starts again, so what holds the App loads it and has nothing to renew. With no file there it renewed what it
   held: the token came back in the profile after Remove, and the Agents that kept the App were left with a refresh token
   already used ([app-life](../engine-probes/app-life.md), L).
+- A backup holds no link ([ADR 0048](0048-a-backup-leaves-out-what-an-engine-rebuilds-and-every-link.md)), so a restore brings
+  back the sign-in and not who was picked. As the Engine starts, a sign-in that no Agent has goes to every Agent that has the
+  App on at its address and no sign-in of its own (`give_back`): in every other case the last Agent to lose it takes it along.

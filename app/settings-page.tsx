@@ -27,7 +27,7 @@ import { LeaveCompany } from './settings-leave-company';
 import { EndedInvitations, type TeamEndedInvitation } from './team-table';
 import { MembersList } from './settings-members-list';
 import { AgentsList } from './settings-agents-list';
-import { MemberChangeLog, type MemberAudit } from './member-change-log';
+import { MemberChangeLog, changeLogShown, type MemberAudit } from './member-change-log';
 import { SettingsIcon } from './settings-icons';
 import PasswordSettings from './password-settings';
 import { readProviderNames } from '@/lib/provider-names.mjs';
@@ -66,6 +66,7 @@ import { engineOf } from '@/lib/company-engine.mjs';
 import { companyProfile } from '@/lib/agent-toolsets.mjs';
 import { companyLogoHref } from '@/lib/company-logo-href';
 import { mustRead } from '@/lib/read-failed';
+import { readWhole } from '@/lib/read-whole.mjs';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null,last_active_at?:string|null,boards?:number|null};
@@ -100,8 +101,9 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(read=>mustRead(read,'the Members')||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
   section==='company'&&workMode!=='alone'?db.from('members').select('person_id',{count:'exact',head:true}).eq('company_id',company.id).is('removed_at',null).then(({count})=>count??0):0,
-  // Which Agents each Member sees (#15): every Member's switches, read by an Owner or a Manager.
-  section==='members'&&canManage?db.from('member_agent_access').select('person_id,agent_id').eq('company_id',company.id).then(read=>mustRead(read,'the Agents each Member sees')||[]):[],
+  // Which Agents each Member sees (#15): every Member's switches, read by an Owner or a Manager to the last one: a switch
+  // left out is drawn off for a Member who has the Agent.
+  section==='members'&&canManage?readWhole<{person_id:string,agent_id:string}>(()=>db.from('member_agent_access').select('person_id,agent_id').eq('company_id',company.id).order('person_id').order('agent_id')).then(read=>mustRead(read,'the Agents each Member sees')||[]):[],
   // Email invitations ended by the Invite link release (#953): listed as ended, never claimed, for an Administrator or a
   // Manager to read and make a link for that person instead.
   section==='members'&&canManage?db.from('member_invitations').select('id,email,role').eq('company_id',company.id).is('claimed_at',null).not('ended_at','is',null).order('created_at').then(({data})=>(data||[]) as TeamEndedInvitation[]):[],
@@ -111,9 +113,9 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   // The links this Administrator made that a Person has joined with (#3993): read for the Members table's live update,
   // to tell them who arrived without a reload. A failed read leaves none; the next poll asks again.
   section==='members'&&owner?db.rpc('invite_link_joins',{c:company.id}).then(({data})=>(data||[]) as unknown as JoinedInviteLink[]):[],
-  // The Members' change log (#1351), newest first, for a Contributor and up in a Company with a team, as row-level security
+  // The Members' change log (#1351), the newest of it and how many there are, for a Contributor and up in a Company with a team, as row-level security
   // allows (#3995). A read that fails is null, said as unread rather than as an empty history, and logged.
-  section==='members'&&workMode!=='alone'&&canWrite?db.from('member_audit').select('id,actor_id,actor_name,person_id,person_name,action,created_at,before_data,after_data').eq('company_id',company.id).order('created_at',{ascending:false}).then(read=>read):null,
+  section==='members'&&workMode!=='alone'&&canWrite?db.from('member_audit').select('id,actor_id,actor_name,person_id,person_name,action,created_at,before_data,after_data',{count:'exact'}).eq('company_id',company.id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(changeLogShown).then(read=>read):null,
   // Settings → Models draws what gtmworks stores here and reads each part the Engine backs from the browser (#791, ADR
   // 0030; app/settings-models-parts.tsx): the sign-ins, the model choices, the keys, each Provider's models and speech.
   section==='models'?readProviderNames(db,company.id):{},
@@ -175,6 +177,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  const allowed=new Set(accessRows.map(row=>`${row.person_id}:${row.agent_id}`));
  if(auditRead?.error) console.error('Settings: the Members\' change log not read:',company.id,auditRead.error.message||'unknown error');
  const audit:MemberAudit[]|null=auditRead?(auditRead.error?null:(auditRead.data||[]) as MemberAudit[]):[];
+ const auditCount=auditRead?.count??audit?.length??0;
  const ownVoice=voiceRead?voicePreferencesRead(voiceRead):null;
  // The account page's Outside assistants (#2134, ADR 0051): a failed grants read leaves the section unread; a failed
  // last-use read still lists the grants, so Revoke stays available, and says the last use is unknown.
@@ -193,7 +196,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  // A learned Skill's page (#181) at ?agent=…&skill=…; one this person has no page for opens Learning once read.
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt} details={companyDetails}/>
-  :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} joined={joinedLinks} agents={agents} allowed={allowed} candidates={candidates} audit={audit} userId={userId} owner={owner} canManage={canManage} canWrite={canWrite} ro={ro} assistants={companyAssistants as CompanyAssistant[]|null}/>
+  :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} joined={joinedLinks} agents={agents} allowed={allowed} candidates={candidates} audit={audit} auditCount={auditCount} slug={slug} userId={userId} owner={owner} canManage={canManage} canWrite={canWrite} ro={ro} assistants={companyAssistants as CompanyAssistant[]|null}/>
   :section==='agents'?<AgentsSection t={t} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} owner={owner}/>
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'} engineApi={engineRead?`${engineRead.address.replace(/\/$/,'')}/p/${companyProfile(company.id)}/v1`:null}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
@@ -253,7 +256,7 @@ function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,comp
 // The Company's Members on their own page (#612): who is in the team, which Agents each one sees, and each one's Role and
 // removal (#1351), for an Administrator or a Manager; the names and Roles for anyone else; the change log of the Members for
 // a Contributor and up in a team (#3995); and, for a Company worked alone, the Owner's invitation to the first one.
-function MembersSection({t,company,solo,members,ended,links,joined,agents,allowed,candidates,audit,userId,owner,canManage,canWrite,ro,assistants}:{t:T,company:{id:string,name:string},solo:boolean,members:Member[],ended:TeamEndedInvitation[],links:InviteLink[],joined:JoinedInviteLink[],agents:Agent[],allowed:Set<string>,candidates:{person_id:string,name:string,company:string}[],audit:MemberAudit[]|null,userId:string,owner:boolean,canManage:boolean,canWrite:boolean,ro:ReactNode,assistants:CompanyAssistant[]|null}) {
+function MembersSection({t,company,solo,members,ended,links,joined,agents,allowed,candidates,audit,auditCount,slug,userId,owner,canManage,canWrite,ro,assistants}:{t:T,company:{id:string,name:string},solo:boolean,members:Member[],ended:TeamEndedInvitation[],links:InviteLink[],joined:JoinedInviteLink[],agents:Agent[],allowed:Set<string>,candidates:{person_id:string,name:string,company:string}[],audit:MemberAudit[]|null,auditCount:number,slug:string,userId:string,owner:boolean,canManage:boolean,canWrite:boolean,ro:ReactNode,assistants:CompanyAssistant[]|null}) {
  const count=members.length;
  const table=<section className="dp-sec" aria-labelledby="co-h-mem"><Label id="co-h-mem" info={t('settingsTeamHint')}>{t('settingsMembersAgents')}</Label><div className="ta sov-ta">
   <SettingsTeamTable company={company.id} members={members} ended={ended} links={links} joined={joined} agents={agents} allowed={allowed} userId={userId} owner={owner} candidates={candidates}/>
@@ -269,7 +272,7 @@ function MembersSection({t,company,solo,members,ended,links,joined,agents,allowe
   <MembersList members={members} userId={userId}/></section>;
  const names=Object.fromEntries(members.map(member=>[member.person_id,member.people?.name||t('member')]));
  const assistantsPanel=owner&&<CompanyAssistants company={company.id} assistants={assistants}/>;
- return <><Head title={t('members')}/>{ro}{solo?<>{invite}{assistantsPanel}</>:<>{canManage?table:list}{assistantsPanel}{canWrite&&<MemberChangeLog t={t} audit={audit} names={names}/>}<LeaveCompany company={company.id} companyName={company.name} lastAdministrator={members.filter(member=>roleAtLeast(member.role,'owner')).length<=1&&members.some(member=>member.person_id===userId&&roleAtLeast(member.role,'owner'))}/></>}</>;
+ return <><Head title={t('members')}/>{ro}{solo?<>{invite}{assistantsPanel}</>:<>{canManage?table:list}{assistantsPanel}{canWrite&&<MemberChangeLog t={t} audit={audit} count={auditCount} slug={slug} names={names}/>}<LeaveCompany company={company.id} companyName={company.name} lastAdministrator={members.filter(member=>roleAtLeast(member.role,'owner')).length<=1&&members.some(member=>member.person_id===userId&&roleAtLeast(member.role,'owner'))}/></>}</>;
 }
 
 
