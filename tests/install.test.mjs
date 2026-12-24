@@ -1770,6 +1770,9 @@ case "$*" in
   # The app is not on the network yet: the first connection is made, and reported afterwards.
   case "$*" in *"$FAIL_ENGINE"*) exit 1;; esac
   grep -qx "$*" "$JOINED" 2> /dev/null;;
+ # A container that stops as soon as it starts (CRASHING) is between two starts, and Docker joins it to no network.
+ *'.State.Restarting'*' web-id') [ -z "\${CRASHING:-}" ] && echo false || echo true;;
+ *'network connect --alias web '*) [ -z "\${CRASHING:-}" ] || { echo 'Error response from daemon: network sandbox for container web-id not found' >&2; exit 1; }; echo "$*" >> "$JOINED";;
  *'network connect '*) echo "$*" >> "$JOINED";;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
@@ -1794,6 +1797,11 @@ esac
  assert.match(commands,/gtmworks-engine-second-company --env-file \.engines\/second-company\/\.env -f \.engines\/\.releases\/[^ ]+\/scripts\/engine-template-\d+-\d+\.yml up/);
  joined=readFileSync(join(directory,'joined'),'utf8');
  assert.match(joined,/network connect --alias web gtmworks-engine-second-company web-id/);
+ // Pages that crash on the release before are no fault of an Engine's: this run goes on to the release that may repair them.
+ rmSync(join(directory,'commands'),{force:true}); rmSync(join(directory,'joined'),{force:true});
+ const crashed=spawnSync('sh',['scripts/install.sh'],{cwd:directory,env:{...env,FAIL_ENGINE:'no-such-engine',CRASHING:'1'},encoding:'utf8'});
+ assert.doesNotMatch(crashed.stderr,/The Engine .* did not start/);
+ assert.match(readFileSync(join(directory,'commands'),'utf8'),/^compose .*-f docker-compose\.engines\.yml up -d --wait --wait-timeout 300$/m,'the app of this release starts');
 });
 
 // #3411: Docker answered a stop it asked during an Engine's start with "did not receive an exit event", a passing fault

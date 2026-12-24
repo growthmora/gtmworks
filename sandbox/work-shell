@@ -1,77 +1,84 @@
-#!/bin/sh
+#!/usr/bin/perl
 # The work sandbox's login shell (§7 of docs/engine-probes/work-sandbox-ssh.md, #393): every ssh session the Engine opens
-# starts here, so this is where an Agent's own start folder is made.
+# starts here. It makes an Agent's own start folder, tells the Agent's Python code where that is, and ends a command that
+# nobody is waiting for any more.
 #
+# Perl, as it starts in 2 ms where Python takes 70 (an Agent's file tools run several commands for one file), and every
+# Debian has it.
+use strict;
+use warnings;
+
 # The Engine's `ssh` backend opens each command with `builtin cd -- <folder> || exit 126`
-# (tools/environments/base_session_env.py) and refuses the whole command when the folder does not exist. A profile's
-# start folder is its own folder in the Company's work folder; it is made here from the path the command names, before
-# bash runs, so it exists before the Engine's first command and again after a sandbox restart. Only a plain folder
-# directly under the work folder is made: nothing here can reach outside it.
-for arg do
-  case $arg in
-    *'builtin cd -- '*) ;;
-    *) continue ;;
-  esac
-  folder=$(printf '%s\n' "$arg" | sed -n 's/.*builtin cd -- \([^ ]*\).*/\1/p' | head -n 1)
-  case $folder in
-    /work/*) ;;
-    *) continue ;;
-  esac
-  name=${folder#/work/}
-  case $name in
-    ''|*/*|*..*) continue ;;
-  esac
-  mkdir -p -- "$folder" 2> /dev/null || true
-done
-
-# A command server gtmworks writes (lib/sandbox-command.mjs, lib/open-design.mjs) is one line,
-# `builtin cd -- /work/<profile> || exit 126; exec …`, and lives as long as its ssh session. When the Engine ends the
-# session, sshd signals nothing to a session with no terminal, and a server that never stops at the end of its input
-# kept running for ever: `npm exec @delorenj/mcp-server-trello` left about 220 processes and 1.7 GB behind in one
-# afternoon. For that one shape only, the server runs in a process group of its own and the group ends when the session's
-# sshd does: TERM first, KILL five seconds later (npm exec ignores TERM). A terminal command (several lines, `eval`) still
-# runs exactly as before, so whatever an Agent leaves running in the background on purpose keeps running.
-server_session=
-if [ "$#" -eq 2 ] && [ "$1" = -c ]; then
-  case $2 in
-    *'
-'*) ;;
-    'builtin cd -- /work/'*' || exit 126; exec '*) server_session=1 ;;
-  esac
-fi
-[ -n "$server_session" ] || exec /bin/bash "$@"
-
-# sshd made this shell the leader of the session's process group, so the server started below is no group leader and
-# setsid gives it a group of its own without forking: its pid is that group's id. The server keeps the session's input.
-sshd_pid=$PPID
-exec 3<&0
-setsid /bin/bash "$@" <&3 3<&- &
-server=$!
-exec 3<&-
-
-session_open() {
-  kill -0 "$sshd_pid" 2> /dev/null || return 1
-  parent=$(sed 's/.*) //' "/proc/$$/stat" 2> /dev/null | cut -d ' ' -f 2)
-  [ "$parent" = "$sshd_pid" ]
+# (tools/environments/base_session_env.py) and refuses the whole command when the folder does not exist. A profile's start
+# folder is its own folder in the Company's work folder; it is made here from the path the command names, before bash runs,
+# so it exists before the Engine's first command and again after a sandbox restart. Only a plain folder directly under the
+# work folder is made: nothing here can reach outside it.
+for my $argument (@ARGV) {
+    next unless $argument =~ m{builtin cd -- /work/([^ \n]+)};
+    mkdir "/work/$1" unless $1 =~ m{/|\.\.};
 }
+# Where an Agent's Python code works, and that Hermes still waits for it (agent_code.py, which says why). Hermes starts and
+# asks after that code with commands of the chat's own terminal, which all name the terminal. A command that begins in the
+# work folder says where the chat works; what the last one left behind, where it ended, is the folder in the environment
+# Hermes keeps of the terminal between commands. Kept in /tmp, as Hermes's own files of the terminal and of the code are.
+my $text = join ' ', @ARGV;
+if (my ($terminal) = $text =~ m{/tmp/hermes-snap-([0-9a-f]+)\.sh}) {
+    my $place = "/tmp/hermes-folder-$terminal";
+    if ($text =~ m{builtin cd -- (/work/[^\s'"\\]+)}) { put($place, $1) }
+    elsif (open my $kept, '<', "/tmp/hermes-snap-$terminal.sh") {
+        while (<$kept>) { put($place, $1) if m{^declare -x PWD="(/work/[^"\\]+)"$} }
+    }
+    if ($text =~ m{(/tmp/hermes_(?:rkernel|exec)_[0-9a-f]+)} && -d $1) {
+        my $code = $1;
+        if (!-e "$code/folder" && open my $kept, '<', $place) { put("$code/folder", <$kept>) }
+        if ($text =~ m{cat \S*cell_res_\d}) { put("$code/waited", '') }
+        elsif ($text =~ m{rm -f \S*cell_res_\d}) { unlink "$code/waited" }
+    }
+}
+sub put { my ($file, $words) = @_; if (open my $kept, '>', $file) { print $kept $words; close $kept } }
 
-# The watcher holds none of the session's streams, so the session ends the moment the server does.
-(
-  while session_open; do sleep 5; done
-  kill -s TERM -- "-$server" 2> /dev/null || kill -s TERM "$server" 2> /dev/null
-  sleep 5
-  kill -s KILL -- "-$server" 2> /dev/null || kill -s KILL "$server" 2> /dev/null
-) < /dev/null > /dev/null 2>&1 &
-watcher=$!
-wait "$server"
-status=$?
-# A server that ends while its session is open ends the session at once. Once the session is gone, the watcher's TERM may
-# end the server's first process while a child of it ignores TERM, so the watcher runs to its KILL: nobody waits on a
-# closed session. The watcher is ended with KILL: dash defers TERM while it waits on its `sleep`, and a watcher left
-# running would later signal a server process id that may by then belong to another process.
-if session_open; then
-  kill -s KILL "$watcher" 2> /dev/null
-else
-  wait "$watcher"
-fi
-exit "$status"
+# A person who logs in by hand gets a plain shell.
+exec '/bin/bash', @ARGV unless @ARGV;
+
+# What runs belongs to its session. The Engine stops a command (Stop, its time ran out, the Engine itself restarted), and
+# ends a command server (lib/sandbox-command.mjs, lib/open-design.mjs), by ending its ssh client. sshd signals nothing to a
+# session with no terminal, so the command ran on: a render stopped by its person kept both CPUs, a script told to stop
+# still wrote its files beside the next try, and `npm exec @delorenj/mcp-server-trello` left 220 processes behind in one
+# afternoon. So bash runs in a process group of its own, and when the session closes before bash has ended, the group ends:
+# TERM first, KILL five seconds later (npm exec ignores TERM). This is what Hermes does itself to a command on its own
+# machine. A command whose bash has ended is over: what it left running in the background on purpose keeps running.
+pipe(my $ended, my $ending) or die "work-shell: $!";
+$SIG{CHLD} = sub { syswrite $ending, '.' };
+my $command = fork // die "work-shell: $!";
+if (!$command) {
+    $SIG{CHLD} = 'DEFAULT';
+    setpgrp 0, 0;
+    exec '/bin/bash', @ARGV;
+    die "work-shell: bash: $!";
+}
+setpgrp $command, $command;
+# The input is the command's alone. Its text is not on this process's own line, where a command that looks for processes by
+# their text (the Engine's own stop of the Screen) would find this one too.
+open STDIN, '<', '/dev/null';
+$0 = 'work-shell';
+
+# sshd holds the other end of the command's output for as long as the session is open. Once it lets go, select() says so
+# of the end held here; nothing else ever makes the writing end of a pipe readable, so this sleeps until the command or its
+# session ends. An output that is no pipe, a person's terminal or a file, says nothing of a session and is not asked.
+my $wait = '';
+vec($wait, fileno(STDOUT), 1) = 1 if -p STDOUT;
+vec($wait, fileno($ended), 1) = 1;
+my $ready;
+do { $ready = $wait } while select($ready, undef, undef, undef) < 0;
+
+if (waitpid($command, 1) != $command) {
+    kill 'TERM', -$command;
+    for (1 .. 50) {
+        select undef, undef, undef, 0.1;
+        waitpid $command, 1;
+        last unless kill 0, -$command;
+    }
+    kill 'KILL', -$command;
+    exit 143;
+}
+exit($? & 127 ? 128 + ($? & 127) : $? >> 8);

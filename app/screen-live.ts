@@ -12,9 +12,12 @@ import { movedCode } from '@/lib/holding.mjs';
 // the person's still when the server has not yet found the old socket dead, which hands it to the new one (#752): the
 // page says control went back only once the new socket says someone else has it, or as the stream ends (`lost`). `lost`
 // says whether it went back because the person closed the view or for any other cause (#1288): the view calls
-// `closedByPerson` as the person closes it, before it is removed and its stream ends.
+// `closedByPerson` as the person closes it, before it is removed and its stream ends. While control is being regained
+// nothing the person does arrives, and `reconnecting` says so (#4709); a move to another process of gtmworks's server, which
+// reconnects at once, does not. `press` sends one key to the Screen, for a phone's keyboard (app/screen-typing.ts), and
+// `typing` says that keyboard is open: a tap on the Screen, or a stream that comes back, then leaves the focus in its field.
 export type Control = 'agent' | 'mine' | 'other';
-type Rfb = { viewOnly: boolean, background: string, scaleViewport: boolean, resizeSession: boolean, focusOnClick: boolean, disconnect: () => void, focus: () => void, addEventListener: (type: string, listener: () => void) => void };
+type Rfb = { viewOnly: boolean, background: string, scaleViewport: boolean, resizeSession: boolean, focusOnClick: boolean, disconnect: () => void, focus: () => void, sendKey: (keysym: number, code: string | null) => void, addEventListener: (type: string, listener: () => void) => void };
 type Events = { taken: () => void, given: () => void, refused: (reason: 'held' | 'notAllowed' | 'failed') => void, lost: (cause: 'closed' | 'other') => void };
 
 // The channel noVNC reads one RFB stream from (core/websock.js attach: send, close, binaryType, the on* handlers,
@@ -38,6 +41,7 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
   const [control, setControl] = useState<Control>('agent');
   const [by, setBy] = useState('');
   const [live, setLive] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const handlers = useRef(events);
   useEffect(() => { handlers.current = events; });
@@ -47,6 +51,8 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
   // The person closed the view: control that goes back as its stream ends goes back for that.
   const closed = useRef(false);
   const rfb = useRef<Rfb | null>(null);
+  // The phone's keyboard is open on the view's own field.
+  const typed = useRef(false);
   // The socket that listens to the person: one that said who controls the Screen, which the server says once it takes what
   // the page asks.
   const listening = useRef<WebSocket | null>(null);
@@ -69,7 +75,7 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
       if (ended || channel !== here || !target.current) return;
       const client = new RFB(target.current, here, { shared: true });
       // The frame's own background shows around the Screen, in either theme, in place of noVNC's dark grey.
-      client.background = 'transparent'; client.scaleViewport = true; client.resizeSession = false; client.focusOnClick = true; client.viewOnly = !mine.current;
+      client.background = 'transparent'; client.scaleViewport = true; client.resizeSession = false; client.focusOnClick = !typed.current; client.viewOnly = !mine.current;
       client.addEventListener('connect', () => { if (channel === here) setLive(true); });
       client.addEventListener('disconnect', () => { if (rfb.current === client) rfb.current = null; if (channel === here) setLive(false); });
       rfb.current = client;
@@ -88,11 +94,11 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
         if (message.stream === 'open') void startStream(open);
         else if (message.stream === 'closed') stopStream();
         if (message.control) {
-          const was = mine.current, regained = regaining.current; mine.current = message.control === 'mine'; regaining.current = false;
+          const was = mine.current, regained = regaining.current; mine.current = message.control === 'mine'; regaining.current = false; setReconnecting(false);
           if (regained && !mine.current) handlers.current.lost('other');
           setControl(message.control); setBy(message.by ?? '');
           if (rfb.current) rfb.current.viewOnly = !mine.current;
-          if (mine.current && !was) { if (!regained) handlers.current.taken(); rfb.current?.focus(); }
+          if (mine.current && !was) { if (!regained) handlers.current.taken(); if (!typed.current) rfb.current?.focus(); }
           if (listening.current !== open) { listening.current = open; if (unanswered.current) open.send(unanswered.current); }
         }
         if (message.given) handlers.current.given();
@@ -106,8 +112,8 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
         const held = mine.current || regaining.current; mine.current = false; regaining.current = false;
         // A socket that dropped on its own while in control: the view still reads as theirs until the next socket says
         // whether it is (#752).
-        if (held && event.code !== 4001 && event.code !== 4404 && event.code !== 4401) { regaining.current = true; retry = setTimeout(connect, event.code === movedCode ? 0 : retryMs); return; }
-        setControl('agent'); setBy('');
+        if (held && event.code !== 4001 && event.code !== 4404 && event.code !== 4401) { regaining.current = true; if (event.code !== movedCode) setReconnecting(true); retry = setTimeout(connect, event.code === movedCode ? 0 : retryMs); return; }
+        setControl('agent'); setBy(''); setReconnecting(false);
         if (held) handlers.current.lost('other');
         if (event.code === 4001 || event.code === 4404) { onStale(); return; }
         if (event.code === 4401) onStale();
@@ -122,7 +128,7 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
       const open = socket.current; socket.current = null;
       const held = mine.current || regaining.current; mine.current = false; regaining.current = false;
       open?.close(1000);
-      setControl('agent'); setBy(''); listening.current = null; unanswered.current = null;
+      setControl('agent'); setBy(''); setReconnecting(false); listening.current = null; unanswered.current = null;
       if (held) handlers.current.lost(closed.current ? 'closed' : 'other');
     };
   }, [on, company, agent, target, onStale]);
@@ -132,5 +138,7 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
     unanswered.current = text;
     if (listening.current?.readyState === WebSocket.OPEN) listening.current.send(text);
   }, []);
-  return { control, by, live, mine: control === 'mine', closedByPerson: useCallback(() => { closed.current = true; }, []), take: useCallback(() => ask({ take: true }), [ask]), giveBack: useCallback(() => ask({ giveBack: true }), [ask]) };
+  const press = useCallback((keysym: number) => rfb.current?.sendKey(keysym, null), []);
+  const typing = useCallback((open: boolean) => { typed.current = open; if (rfb.current) rfb.current.focusOnClick = !open; }, []);
+  return { control, by, live, reconnecting, press, typing, mine: control === 'mine', closedByPerson: useCallback(() => { closed.current = true; }, []), take: useCallback(() => ask({ take: true }), [ask]), giveBack: useCallback(() => ask({ giveBack: true }), [ask]) };
 }

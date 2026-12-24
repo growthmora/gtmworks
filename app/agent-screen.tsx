@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -8,6 +8,7 @@ import { leave } from '@/lib/motion';
 import { toast } from '@/app/toast';
 import type { AgentScreen as Screen } from '@/lib/agent-screen.mjs';
 import { useScreenLive } from '@/app/screen-live';
+import { typeInto } from '@/app/screen-typing';
 
 // The "Agent's screen" card at the top of an Agent's details' Activity tab, and its large view (#712; design-reference:
 // screenSecHTML, scrStatusHTML, scrLine, scrScreenHTML, renderViewer, openViewer, scrWake, closeDlg, the viewer's close
@@ -30,12 +31,18 @@ import { useScreenLive } from '@/app/screen-live';
 // keyboard work the Screen. "Done" gives it back; closing the view, leaving the page, the Screen sleeping or going, or
 // losing the connection gives it back too, said once by the live stream (#1184): closing the view in the reference's
 // words, every other way with the same words naming no cause (#1288).
+// While that connection is lost and opened again, the foot says so in place of "You have control" (#4709).
 // Anyone else watching meanwhile sees "Watching only" with who has control, and no picture of what is typed.
+// On a phone or a tablet the person in control also has "Keyboard" (#4709): it opens the device's own keyboard on a field
+// kept out of sight, whose typing goes to the Screen (app/screen-typing.ts), and the view keeps to the room above it.
 //
 type Read=Screen|'unreadable'|null|undefined;
 const leaveMs=190;
 // The picture refreshes at least every two seconds; the state is read again every ten, to see the Screen wake by itself.
 const pictureEvery=1500, stateEvery=10000;
+// A device worked by touch, whose keyboard opens only for a text field.
+const coarse='(pointer: coarse)';
+const onCoarse=(notify:()=>void)=>{ const media=window.matchMedia(coarse); media.addEventListener('change',notify); return ()=>media.removeEventListener('change',notify); };
 const refusalKeys={busy:'screenWakeBusy',missing:'screenWakeMissing',failed:'screenWakeFailed'} as const;
 
 export function AgentScreen({company,agent,name,canWake}:{company:string,agent:string,name:string,canWake:boolean}) {
@@ -172,6 +179,23 @@ function ScreenFrame({state,picture,withheld,large,control=false,live,streaming=
  </div>;
 }
 
+// The field a phone's keyboard opens on, out of sight over the Screen (#4709). While it has the focus the view takes the
+// height the keyboard leaves (the page's own height does not change as a phone's keyboard opens), so the Screen stays in
+// sight above it.
+function ScreenField({ref,box,label,press,typing}:{ref:RefObject<HTMLTextAreaElement|null>,box:RefObject<HTMLDialogElement|null>,label:string,press:(keysym:number)=>void,typing:(open:boolean)=>void}) {
+ useEffect(()=>{
+  const field=ref.current, dialog=box.current, room=window.visualViewport;
+  if(!field||!dialog) return;
+  const stop=typeInto(field,press);
+  const fit=()=>{ dialog.style.setProperty('--vw-room',`${room?.height??window.innerHeight}px`); dialog.style.setProperty('--vw-top',`${room?.offsetTop??0}px`); };
+  const open=()=>{ typing(true); fit(); dialog.classList.add('is-typing'); room?.addEventListener('resize',fit); room?.addEventListener('scroll',fit); };
+  const closed=()=>{ typing(false); dialog.classList.remove('is-typing'); room?.removeEventListener('resize',fit); room?.removeEventListener('scroll',fit); };
+  field.addEventListener('focus',open); field.addEventListener('blur',closed);
+  return ()=>{ stop(); closed(); field.removeEventListener('focus',open); field.removeEventListener('blur',closed); };
+ },[ref,box,press,typing]);
+ return <textarea ref={ref} className="vw-type" aria-label={label} tabIndex={-1} rows={1} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}/>;
+}
+
 function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused,onWake,onStale,onLive,onControl,onClosed}:{company:string,agent:string,name:string,state:'asleep'|'waking'|'awake',picture:string|null,withheld:boolean,canWake:boolean,refused:ReactNode,onWake:()=>void,onStale:()=>void,onLive:(live:boolean)=>void,onControl:(mine:boolean)=>void,onClosed:()=>void}) {
  const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const first=useRef<HTMLButtonElement|null>(null); const closeButton=useRef<HTMLButtonElement>(null);
@@ -187,6 +211,8 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
   // Closing the view says so in the reference's words; a drop, sleep, a Screen not found or leaving the page names no cause.
   lost:cause=>toast(t(cause==='closed'?'screenClosedToast':'screenControlBackToast',name),{icon:'hand'}),
  });
+ const touch=useSyncExternalStore(onCoarse,()=>window.matchMedia(coarse).matches,()=>false);
+ const field=useRef<HTMLTextAreaElement>(null);
  const mine=screen.control==='mine'; const other=screen.control==='other';
  useEffect(()=>{ onLive(screen.live); },[screen.live,onLive]);
  useEffect(()=>{ onControl(mine); },[mine,onControl]);
@@ -205,15 +231,18 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
   screen.closedByPerson();
   stopLeaving.current=leave(leaveMs,()=>setLeaving(true),()=>dialog.close());
  };
- const awake=state==='awake';
+ // Hidden with the phone's own key, the keyboard leaves its field focused, and only a new focus opens it again.
+ const openKeyboard=()=>{ field.current?.blur(); field.current?.focus({preventScroll:true}); };
+ const awake=state==='awake'; const types=awake&&mine&&touch;
  const named=(key:string)=>t(key,'{0}').split('{0}').flatMap((part,at)=>at?[<bdi key={at}>{name}</bdi>,part]:[part]);
  let foot:ReactNode;
  // Asleep or waking up, the picture says so itself.
  if(!awake) foot=null;
  else if(other) foot=<div className="vw-mode"><b>{t('screenWatchingOnly')}</b><span>{screen.by?t('screenHeldBy',screen.by):t('screenHeldByOther')}</span></div>;
  else if(!canWake) foot=<div className="vw-mode"><b>{t('screenWatchingOnly')}</b><span>{t('screenFootViewer')}</span></div>;
- else if(mine) foot=<><div className="vw-mode"><b>{t('screenYouHaveControl')}</b><span>{t('screenFootControl',name)}</span></div>
-  <span className="vw-foot__acts"><button ref={doneButton} type="button" className="btn btn--primary" onClick={()=>screen.giveBack()}>{t('screenDone')}</button></span></>;
+ else if(mine) foot=<><div className={`vw-mode${screen.reconnecting?' is-lost':''}`} aria-live="polite">{screen.reconnecting?<><b>{t('screenConnectionLost')}</b><span>{t('screenReconnecting')}</span></>:<><b>{t('screenYouHaveControl')}</b><span>{t('screenFootControl',name)}</span></>}</div>
+  <span className="vw-foot__acts">{types?<button type="button" className="btn btn--secondary" onClick={openKeyboard}><ShellIcon name="keyboard"/><span>{t('screenKeyboard')}</span></button>:null}
+   <button ref={doneButton} type="button" className="btn btn--primary" onClick={()=>screen.giveBack()}>{t('screenDone')}</button></span></>;
  else if(asking) foot=<><div className="vw-mode" id="vw-confirm-t"><b>{named('screenTakeAsk')}</b><span>{t('screenTakeBody')}</span></div>
   <span className="vw-foot__acts"><button type="button" className="btn btn--secondary" onClick={()=>{ setAsking(false); focusLater(takeButton); }}>{t('cancel')}</button>
    <button ref={allowButton} type="button" className="btn btn--primary" aria-describedby="vw-confirm-t" onClick={()=>screen.take()}>{t('screenAllow')}</button></span></>;
@@ -227,6 +256,9 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
   // Escape closes the view and must not reach the details panel's own Escape listener, which would close it too.
   onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}
   onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }}
+  // A press on the view's own buttons leaves the phone's keyboard open: closing it would give the view its height back, and
+  // the button would move from under the finger before the press ends (#4709).
+  onMouseDown={event=>{ if(field.current&&document.activeElement===field.current) event.preventDefault(); }}
   onClose={()=>{ stopLeaving.current(); setLeaving(false); screen.closedByPerson(); onClosed(); }}
   onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
   <div className="vw">
@@ -235,7 +267,8 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
     <button ref={closeButton} type="button" className="circle-btn" aria-label={t('screenClose')} onClick={close}><ShellIcon name="x"/></button>
    </header>
    <div className="vw__body"><div className="vw__stage">
-    <div className="vw__screen"><ScreenFrame state={state} picture={picture} withheld={withheld&&!mine||other} large control={mine} live={live} streaming={screen.live} t={t}/></div>
+    <div className="vw__screen"><ScreenFrame state={state} picture={picture} withheld={withheld&&!mine||other} large control={mine} live={live} streaming={screen.live} t={t}/>
+     {types?<ScreenField ref={field} box={box} label={t('screenTypeField')} press={screen.press} typing={screen.typing}/>:null}</div>
     {state==='asleep'?<div className="vw-off"><p>{t('screenSleepNote',name)}</p>
      {canWake?<button ref={first} type="button" className="btn btn--primary" onClick={onWake}><ShellIcon name="sun"/><span>{t('screenWake')}</span></button>:null}
     </div>:null}

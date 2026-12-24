@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
+import { moveServerClockOn } from './server-time';
 import { openNavigation, signIn } from './sign-in';
 
 // #4434: the side panel opens on who waits. A Conversation whose Agent ended with a question stands in Waiting on you, above
@@ -157,10 +158,17 @@ test('what a Conversation ended with is asked only for the reader\'s own, never 
  await expect.poll(()=>rowsIn(page,'waiting').then(rows=>rows.sort()),{timeout:20000}).toEqual(['Pricing page','Three ad angles']);
  const mine=new Set(Object.entries(ids).filter(([title])=>title!=='Invoice wording').map(([,id])=>`session-${id}`));
  expect(asks().flatMap(ask=>ask.sessions).filter(session=>!mine.has(session)),'no session of another person\'s').toEqual([]);
- // Nothing is written: the list's own reads go on, and none of them asks.
- const lists=()=>fake.settings.managementRequests.filter(request=>/\/session-list\?/.test(String(request.path))).length;
- const [asked,listed]=[asks().length,lists()];
- await expect.poll(()=>lists()-listed,{timeout:40000}).toBeGreaterThanOrEqual(2);
+ // Nothing is written: the list's own reads go on, and none of them asks. Twice the list goes stale: the page's next poll
+ // reads it again and the one after is drawn from that read. The page's polls are counted, not the Engine's reads, as the
+ // worker asks the Engine the same every 5 seconds. The write below is noticed only because a poll reads the list.
+ const asked=asks().length;
+ for(let read=0;read<2;read++) {
+  await moveServerClockOn(16000);
+  for(let poll=0;poll<2;poll++) {
+   const request=await page.waitForRequest(one=>new URL(one.url()).pathname==='/api/sidebar',{timeout:20000});
+   expect((await request.response())?.ok()).toBe(true);
+  }
+ }
  expect(asks().length).toBe(asked);
  // The read fails after a write: every row stays, and what was known to wait still does.
  fake.settings.pluginWordsFail=true;
@@ -168,6 +176,7 @@ test('what a Conversation ended with is asked only for the reader\'s own, never 
   const held=async()=>(await heads(page)).reduce((sum,head)=>sum+Number(head.split(' ').at(-1)),0);
   const before=await held();
   said('Recent 1',{role:'assistant',content:'And this?',timestamp:Date.now()/1000});
+  await moveServerClockOn(16000);
   await expect.poll(()=>asks().length,{timeout:30000}).toBeGreaterThan(asked);
   await page.reload(); await openNavigation(page);
   await expect.poll(()=>rowsIn(page,'waiting').then(rows=>rows.sort()),{timeout:20000}).toEqual(['Pricing page','Three ad angles']);

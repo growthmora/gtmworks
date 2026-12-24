@@ -110,6 +110,8 @@
   "replyBlockTable": "Table",
   "replyBlockCode": "Code",
   "replyBlockTerminal": "Terminal",
+  "replyTaskDone": "Done",
+  "replyTaskOpen": "Not done",
   "replyCopy": "Copy",
   "replyCopied": "Copied",
   "replyNotCopied": "Not copied",

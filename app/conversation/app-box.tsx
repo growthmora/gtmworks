@@ -71,7 +71,7 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
   setMissing(false); setRefused('');
   const ended=new AbortController();
   setPress(key,{at:'connecting',stop:()=>ended.abort()});
-  const result:SignInOutcome=await signInToApp({company,agent:agent.id,app,shared:onForAnother(items,app,agent.id),auth:item?.auth,clientReady:!!item&&!item.clientNeeded,signal:ended.signal,openApp:one=>openSheet?.(null,one,agent.id),
+  const result:SignInOutcome=await signInToApp({company,agent:agent.id,app,name,shared:onForAnother(items,app,agent.id),auth:item?.auth,clientReady:!!item&&!item.clientNeeded,signal:ended.signal,openApp:one=>openSheet?.(null,one,agent.id),
    typed:{...(item?.auth==='header'?{token}:{}),...(item?.fields?.length?{fields:values}:{}),...(keyNames.length?{keys:keyNames.map(one=>({name:one,value:values[one]??''}))}:{})}});
   if('state' in result&&result.state==='connected') { setToken(''); setValues({}); setHere(true); setPress(key,{at:'connected'}); void Promise.resolve(appsChanged(reader)).finally(()=>letGo(key,'read')); return; }
   setPress(key,ended.signal.aborted||!('error' in result)?null:{at:'failed',error:result.error,...(result.why?{why:result.why}:{})});

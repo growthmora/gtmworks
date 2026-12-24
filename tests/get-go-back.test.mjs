@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, copyFileSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, copyFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { installJob } from './install-job.mjs';
@@ -607,11 +607,21 @@ test('gtmworks backup takes an optional destination and keeps backups/ in the in
  m.clear();
  ok(m.gtmworks(['backup',elsewhere]));
  assert.deepEqual(m.installer(),[`${hex('c')} backup ${elsewhere}`]);
+ // A folder named without its whole path is the one where the person stands, not one of that name in the install.
+ m.clear();
+ ok(m.gtmworks(['backup','my copies']));
+ assert.deepEqual(m.installer(),[`${hex('c')} backup ${join(m.work,'my copies')}`]);
  // One destination, and nothing more.
  m.clear();
  const extra=m.gtmworks(['backup',elsewhere,'another']);
  assert.equal(extra.status,2);
  assert.match(extra.stderr,/Unexpected argument: another/);
+ assert.deepEqual(m.installer(),[]);
+ // An update that did not finish: what to run, in the words of this command.
+ rmSync(join(m.dir,'.install-release'));
+ const half=m.gtmworks(['backup']);
+ assert.equal(half.status,1);
+ assert.match(half.stderr,/did not finish, and no backup is taken until it has\. Finish it with: gtmworks install\. Then run gtmworks backup again\. Nothing was archived\./);
  assert.deepEqual(m.installer(),[]);
 });
 
@@ -621,8 +631,10 @@ test('gtmworks restore finds backups/<name> in the install folder when the curre
  mkdirSync(join(m.dir,'backups'));
  writeFileSync(join(m.dir,'backups/gtmworks-1.tgz'),'archive');
  m.clear();
- ok(m.gtmworks(['restore','backups/gtmworks-1.tgz']));
+ const restored=m.gtmworks(['restore','backups/gtmworks-1.tgz']);
+ ok(restored);
  assert.deepEqual(m.installer(),[`${hex('c')} restore ${join(m.dir,'backups/gtmworks-1.tgz')}`]);
+ assert.match(restored.stdout.trimEnd().split('\n').at(-1)??'',/^The backup .*\/backups\/gtmworks-1\.tgz is restored: gtmworks serves it at/,'its last line says it is done');
  // One in the current folder is the one meant.
  mkdirSync(join(m.work,'backups'));
  writeFileSync(join(m.work,'backups/gtmworks-1.tgz'),'mine');
@@ -651,6 +663,34 @@ test('gtmworks status reports every service and fails when one is not healthy', 
  ok(withBackups);
  assert.match(withBackups.stdout,/^Backups: 1 archives, [0-9.]+[KMG] in .*\/backups\.$/m);
  assert.doesNotMatch(withBackups.stdout,/^Backups: 1 archives, 0 /m);
+ // When the newest one was made says whether the install is backed up; how many there are does not.
+ utimesSync(join(disk,`gtmworks-${today}T000000Z-1.tgz`),new Date(Date.now()-3*86400000),new Date(Date.now()-3*86400000));
+ assert.match(m.gtmworks(['status']).stdout,/^The newest full backup was made [0-9-]+ [0-9:]+ [A-Z+0-9]+, 72 hours 0 minutes ago\.$/m);
+ // An updater that is installed and does not run is told: nothing else shows that the nights go without a backup.
+ assert.match(m.gtmworks(['status']).stdout,/^The updater has not run yet, though it is due every minute: until it runs there are no updates and no nightly backup\. If it stops when .* signs out, run: sudo loginctl enable-linger /m);
+ writeFileSync(join(m.dir,'.gtmworks-disks.log'),'');
+ assert.doesNotMatch(m.gtmworks(['status']).stdout,/The updater (last ran|has not run)/);
+ utimesSync(join(m.dir,'.gtmworks-disks.log'),new Date(Date.now()-2*86400000),new Date(Date.now()-2*86400000));
+ assert.match(m.gtmworks(['status']).stdout,/^The updater last ran 48 hours 0 minutes ago, though it is due every minute/m);
+ // The Plan board counts once the install has it: one that is down is not "All services are healthy".
+ const board=m.gtmworks(['status'],{extra:{ADDON_INSTALLED:'1',UNHEALTHY:'plan-board'}});
+ assert.equal(board.status,1);
+ assert.match(board.stdout,/^plan-board NOT HEALTHY: exited$/m);
+ assert.match(board.stderr,/Not healthy: plan-board\./);
+ assert.equal(m.gtmworks(['status'],{extra:{ADDON_INSTALLED:'1'}}).stdout.trim().split('\n').at(-1),'All 4 services are healthy.');
+ // A disk with little room is named, and a full one is what stopped the install: a repair helps nothing there.
+ const df=(/** @type {number} */ megabytes)=>writeFileSync(join(m.root,'bin/df'),`#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 1000000 1 ${megabytes*1024} 99%% /\\n"\n`,{mode:0o755});
+ df(1500);
+ const low=m.gtmworks(['status']);
+ ok(low);
+ assert.match(low.stdout,/^The disk of .* has 1500 MB left\. Free space: with too little there is no backup, and when it is full the database stops until there is room\.$/m);
+ df(0);
+ const full=m.gtmworks(['status'],{extra:{UNHEALTHY:'web'}});
+ assert.equal(full.status,1);
+ assert.match(full.stderr,/The disk is full\. Not healthy: web\. Free space on it, and what stopped starts again by itself\./);
+ assert.doesNotMatch(full.stderr,/Repair with/);
+ df(9000);
+ assert.doesNotMatch(m.gtmworks(['status']).stdout,/The disk of/);
  const sick=m.gtmworks(['status'],{extra:{UNHEALTHY:'web'}});
  assert.equal(sick.status,1);
  assert.match(sick.stdout,/^web +NOT HEALTHY: exited$/m);
@@ -797,4 +837,50 @@ test('the install guide installs with the one line, keeps the source route under
  // names the install job's idle-Engine measurement as where it comes from.
  assert.doesNotMatch(guide,/repeat facts from one company/);
  assert.match(guide,/install job prints the memory one idle Engine uses/);
+});
+
+// A version whose pages never come up is not repaired by gtmworks install, which runs that same version again, and a full
+// backup is refused while an update is unfinished: so install, update and going back each refused, naming the other.
+test('an update by hand that does not come up names the way back until it is whole, and that way works from there', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const broken={FAIL_REF:ref('v1.3.0'),FAIL_AFTER_MIGRATE:'1'};
+ const failed=m.gtmworks(['update','--version','v1.3.0'],{extra:broken});
+ assert.equal(failed.status,3);
+ const line=/^If that does not bring it up, go back to gtmworks v1\.2\.3, with what was there at [0-9-]+ [0-9:]+ [A-Z+0-9]+: gtmworks restore '(.*\/backups\/gtmworks-[^']+\.tgz)' --version v1\.2\.3$/m;
+ assert.match(failed.stderr,line);
+ const archive=line.exec(failed.stderr)?.[1]??'';
+ for(const [args,extra,said] of [[['install'],broken,'stderr'],[['update'],{},'stderr'],[['status'],{},'stdout']]) {
+  const told=m.gtmworks(args,{extra});
+  assert.match(told[said],line,args[0]);
+ }
+ m.clear();
+ const back=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes']);
+ ok(back);
+ assert.match(back.stdout,/^Copy of the current database: .*\/backups\/database-.*\.dump$/m,'what was written since is kept');
+ assert.doesNotMatch(m.installer().join('\n'),/ backup /);
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ assert.doesNotMatch(m.gtmworks(['status']).stdout,/go back to gtmworks/);
+ // A copy that cannot be made changes nothing, and says how to go on without one.
+ assert.equal(m.gtmworks(['update','--version','v1.3.0'],{extra:broken}).status,3);
+ const stuck=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes'],{extra:{DUMP_FAILS:'1'}});
+ assert.equal(stuck.status,1);
+ assert.match(stuck.stderr,/The database could not be copied, so nothing was changed\. .* add --no-backup\./);
+ // An update whose migrations rolled back serves on its own files again: there is nothing to go back from.
+ ok(m.gtmworks(['restore',archive,'--version','v1.2.3','--yes']));
+ assert.equal(m.gtmworks(['update','--version','v1.3.0'],{extra:{FAIL_REF:ref('v1.3.0')}}).status,3);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-way-back')),false);
+});
+
+test('a version that does not exist is told as that, and not as a machine without internet', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const none=m.gtmworks(['update','--version','v7.7.7']);
+ assert.equal(none.status,1);
+ assert.match(none.stderr,/A 404 is a version that does not exist; the ones that do are at https:\/\/github\.com\/.*\/releases/);
+ assert.doesNotMatch(none.stderr,/internet access/);
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ // No answer at all is the machine's own.
+ writeFileSync(join(m.root,'bin/curl'),'#!/bin/sh\necho "curl: (6) Could not resolve host" >&2\nexit 6\n',{mode:0o755});
+ assert.match(m.gtmworks(['update','--version','v1.3.0']).stderr,/Could not download .*\. Check this machine's internet access, then run this again\./);
 });
