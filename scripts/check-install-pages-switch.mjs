@@ -175,7 +175,8 @@ if(mode==='model') {
    assert.equal(await allow.count(),1,'the request is on the page');
    assert.equal(await draft.inputValue(),typed);
    const pressed=performance.now(); await allow.click({timeout:10000}); await allow.waitFor({state:'hidden',timeout:10000}); found.allowMs=Math.round(performance.now()-pressed);
-   await until('the reply after the request',120,async()=>(await asking.text()).includes(`approved-${tag}`));
+   // The words are in the person's own message too: the reply has them once more.
+   await until('the reply after the request',120,async()=>(await asking.text()).split(`approved-${tag}`).length>2);
    const model=await asked();
    assert.deepEqual([0,1].map(done=>model.filter(one=>one.said.startsWith('RUN')&&one.said.includes(tag)&&one.done===done).length),[1,1],'the command was asked for once and ran once');
   });
@@ -212,8 +213,7 @@ if(mode==='model') {
    found[name]={asked:one.asked,failed:one.failed.length,longestMs:Math.round(one.longest),longestBetweenAnswersMs:Math.round(one.gap)};
    await judge(name,()=>{ assert.equal(one.failed.join(', '),'','no failure'); assert.ok(one.longest<2000,`waited ${Math.round(one.longest)} ms`); });
   }
-  if(faults.length) throw new Error(`${JSON.stringify(found)}\n${JSON.stringify(moments)}\n- ${faults.join('\n- ')}`);
-  return found;
+  return {...found,moments,faults};
  }
  /** What a person taken off the board and the Company may still do with the tab and the sign-in they had. */
  async function remove() {
@@ -233,6 +233,6 @@ if(mode==='model') {
   '/write':async query=>({status:(await call('POST',`${plan}/cards/${card}/comments`,{cookie:admin.cookie,body:{body:query.get('text')}})).status}),
  };
  createServer((request,response)=>{ const url=new URL(request.url,'http://x');
-  Promise.resolve(answers[url.pathname]?.(url.searchParams)).then(body=>{ response.statusCode=body?200:404; response.end(`${JSON.stringify(body??null)}\n`); },error=>{ console.error(error); response.statusCode=500; response.end(`${error.message}\n`); });
+  Promise.resolve(answers[url.pathname]?.(url.searchParams)).then(body=>{ response.statusCode=body?.faults?.length?500:body?200:404; response.end(`${JSON.stringify(body??null)}\n`); },error=>{ console.error(error); response.statusCode=500; response.end(`${error.message}\n`); });
  }).listen(4495,'127.0.0.1',()=>console.log('the people are at work'));
 }

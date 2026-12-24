@@ -37,6 +37,13 @@ test('each broken version is caught and named: a page that fails, one of another
  }
 });
 
+test('a new process is asked several times over before anyone is let to it, and one that fails later on is caught too',async()=>{
+ const whole=version(); assert.deepEqual(await whole.check({rounds:3}),{ok:true}); assert.equal(whole.asked.filter(one=>one.path==='/c/acme/home').length,3);
+ let answered=0; const {page}=version();
+ const tired=version({'/c/acme/home':()=>++answered<3?page(build):new Response('',{status:500})});
+ assert.deepEqual(await tired.check({rounds:5}),{ok:false,code:'company-page',reason:'answered 500'}); assert.equal(answered,3);
+});
+
 test('the session is the app\'s own cookie, signed with the install\'s secret, for one person and two minutes',async()=>{
  const cookie=checkCookie({secret:'s',issuer:'https://gtm.example/auth/v1',session:'00000000-0000-4000-8000-000000000002',person:'00000000-0000-4000-8000-000000000001'});
  const before=process.env.GTMWORKS_SELF_HOSTED; process.env.GTMWORKS_SELF_HOSTED='true';

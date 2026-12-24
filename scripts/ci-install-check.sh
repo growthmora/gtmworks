@@ -4667,21 +4667,27 @@ for attempt in $(seq 1 240); do
 done
 docker logs switch-people
 agents_containers > "$RUNNER_TEMP/switch-agents-before" || fail 'read the Agents'
-# Beside the switch: how many workers run at any look, and a catcher in the new Plan board as soon as there is one.
-( most=0; while [[ ! -f "$RUNNER_TEMP/switch-watched" ]]; do
-    now=$(serving worker | grep -c . || true); (( now > most )) && most=$now && echo "$most" > "$RUNNER_TEMP/switch-workers"
-    board=$(state_of new_board); if [[ -n $board && ! -f "$RUNNER_TEMP/switch-mail" && $(docker inspect -f '{{.State.Running}}' "$board" 2> /dev/null) == true ]] && catcher switch-mail-new "$board" 2> /dev/null; then : > "$RUNNER_TEMP/switch-mail"; fi
-    sleep 0.2; done ) &
+# Beside the switch: every start and end of a worker, as Docker tells them, and a catcher in the new Plan board as soon as
+# there is one. Nothing is asked of Docker over and over: what a person waits for is measured on this same machine.
+docker events --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=worker \
+  --filter event=start --filter event=die --format '{{.Action}}' > "$RUNNER_TEMP/switch-workers" 2> /dev/null &
+telling=$!
+( until [[ -f "$RUNNER_TEMP/switch-watched" ]]; do
+    board=$(state_of new_board)
+    if [[ -n $board && $(docker inspect -f '{{.State.Running}}' "$board" 2> /dev/null) == true ]] && catcher switch-mail-new "$board" 2> /dev/null; then break; fi
+    sleep 0.3; done ) &
 watching=$!
 
 echo '== the switch'
 { switch_to v0.0.1 || fail 'the switch to v0.0.1'; } 2>&1 | tee "$RUNNER_TEMP/switch-1.log"
-: > "$RUNNER_TEMP/switch-watched"; wait "$watching" || true
+: > "$RUNNER_TEMP/switch-watched"; wait "$watching" || true; sleep 1; kill "$telling" 2> /dev/null || true
 new_web=$(state_of new_web) new_board=$(state_of new_board)
 grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' "$RUNNER_TEMP/switch-1.log" || miss 'the switch says the Agents were left running'
 agents_containers | diff "$RUNNER_TEMP/switch-agents-before" - || miss 'every Engine, work sandbox and helper is the same container'
 [[ $(state_of phase) == kept && $(serving web) == "$old_web"$'\n'"$new_web" && $(serving plan-board) == "$old_board"$'\n'"$new_board" ]] || fail 'the version before is kept beside the new one'
-[[ $(cat "$RUNNER_TEMP/switch-workers") == 1 && $(docker inspect -f '{{.Id}}' "$(serving worker)") != "$old_worker" ]] || miss 'there was never more than one worker, and it is the new one'
+# One ran before it: an end brings it to none, and the start after that to one again.
+echo "workers: $(paste -sd ' ' "$RUNNER_TEMP/switch-workers")"
+[[ $(paste -sd ' ' "$RUNNER_TEMP/switch-workers") == 'die start' && $(docker inspect -f '{{.Id}}' "$(serving worker)") != "$old_worker" ]] || miss 'there was never more than one worker, and it is the new one'
 [[ $(docker exec "$old_board" cat /place/plan-board.now) == standby && $(docker exec "$new_board" cat /place/plan-board.now) == held ]] || miss 'the new Plan board alone owns the timers'
 [[ $(admin_db -c "select count(*) from pg_locks l join pg_stat_activity a using(pid) where l.locktype='advisory' and l.granted and a.application_name='plan-board timers'") == 1 ]] || miss 'the database gave the timers to one'
 [[ $(db -c "select to_regclass('gtmworks_install.switch_probe') is not null") == t && $(cat .install-release) == "$image" ]] || fail 'the staged migration is applied and the release recorded'
@@ -4755,7 +4761,11 @@ for attempt in 1 2 3; do GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || true; done
 probe 'after a version that stopped answering'
 
 echo '== a run cut off at any step is undone by the next run of the updater'
-switch_release 0.0.4 'RUN true' "$plan_board"
+# Its Plan board is another build too, so the timers move in each of these switches.
+printf '%s\n' 'FROM localhost:5000/gtmworks-plan-board:switch-1' 'ENV PLAN_BOARD_BUILD="main b2c3d4e"' | docker build -q -t localhost:5000/gtmworks-plan-board:switch-2 - > /dev/null \
+  && docker push -q localhost:5000/gtmworks-plan-board:switch-2 > /dev/null || fail 'the second changed Plan board'
+board_2=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' localhost:5000/gtmworks-plan-board:switch-2 | sed -n 's#^localhost:5000/gtmworks-plan-board@#localhost:5000/gtmworks-plan-board:switch-2@#p' | head -n 1)
+switch_release 0.0.4 'RUN true' "$board_2"
 for phase in preparing taking routing worker timers switched; do
   echo main > .gtmworks-version
   setsid env GTMWORKS_AUTOMATIC_UPDATE="$(date +%s)" GTMWORKS_PAGES_ALONE=yes GTMWORKS_PAGES_SWITCH=yes gtmworks update --version v0.0.4 > "$RUNNER_TEMP/switch-cut-$phase.log" 2>&1 &

@@ -147,11 +147,10 @@ sw_healthy() {
 }
 # The database's own hand, for the check's session alone: its row is Auth's, which no other role of ours writes.
 sw_sql() { compose exec -T db psql -X -q -U supabase_admin -d postgres -At -v ON_ERROR_STOP=1; }
-# One address checked as a signed-in person finds it: their Company's page, drawn by the build named, and the Plan board
-# behind its gate (lib/pages-check.mjs). The person is one Administrator of the install's, of a Company that has the Plan
-# board on when any has; their session is made for this check, ends after two minutes whatever happens, and is deleted here.
-sw_probe() {
-  sp_session=$(cat /proc/sys/kernel/random/uuid)
+# The session the checks are signed in with: one Administrator of the install's, of a Company that has the Plan board on when
+# any has. It is made for the checks, ends after two minutes whatever happens, and is deleted as the switch ends.
+sw_sign() {
+  sp_session=$(cat /proc/sys/kernel/random/uuid) sp_at=$(date +%s)
   sp_who=$(sw_sql <<SQL
 insert into auth.sessions(id,user_id,created_at,updated_at,aal,not_after)
  select '$sp_session',m.person_id,now(),now(),'aal2',now()+interval '2 minutes' from public.members m join auth.users u on u.id=m.person_id
@@ -166,20 +165,32 @@ SQL
 $sp_who
 WHO
   # The board's own container is checked with its app where this install runs one.
-  if [ "$sp_board" = true ] && [ -z "$(sw_containers plan-board running)" ]; then sw_say 'A Company has the Plan board on, and it does not run.' >&2; sw_unsign; return 1; fi
+  if [ "$sp_board" = true ] && [ -z "$(sw_containers plan-board running)" ]; then sw_say 'A Company has the Plan board on, and it does not run.' >&2; return 1; fi
   sp_cookie=
-  [ -z "$sp_person" ] || sp_cookie=$(docker run --rm --env-file .env.install --entrypoint node "$(sw_get new_release)" "$sw_helper" session "{\"session\":\"$sp_session\",\"person\":\"$sp_person\"}") || { sw_unsign; return 1; }
+  [ -z "$sp_person" ] || sp_cookie=$(docker run --rm --env-file .env.install --entrypoint node "$(sw_get new_release)" "$sw_helper" session "{\"session\":\"$sp_session\",\"person\":\"$sp_person\"}") || return 1
+}
+sw_unsign() {
+  [ -n "${sp_session:-}" ] || return 0
+  printf "delete from auth.sessions where id='%s';\n" "$sp_session" | sw_sql > /dev/null 2>&1 || true
+  sp_session=
+}
+# One address checked as a signed-in person finds it: their Company's page, drawn by the build named, and the Plan board
+# behind its gate (lib/pages-check.mjs), $3 times over. The session of the check before does while it is fresh: people are
+# already being let in at the second, and each thing started on this machine then is time they wait.
+sw_probe() {
+  if [ -z "${sp_session:-}" ] || [ $(( $(date +%s) - sp_at )) -gt 60 ]; then
+    sw_unsign
+    sw_sign || return 1
+  fi
   sp_tries=${GTMWORKS_SWITCH_PROBE_TRIES:-20} sp_passed=1
   while [ "$sp_tries" -gt 0 ]; do
-    if sp_found=$(printf '%s' "$sp_cookie" | docker exec -i "$(sw_get new_web)" node "$sw_helper" check "{\"origin\":\"$1\",\"build\":\"$2\",\"slug\":\"$sp_slug\",\"board\":${sp_board:-false}}" 2> /dev/null); then sp_passed=0; break; fi
+    if sp_found=$(printf '%s' "$sp_cookie" | docker exec -i "$(sw_get new_web)" node "$sw_helper" check "{\"origin\":\"$1\",\"build\":\"$2\",\"slug\":\"$sp_slug\",\"board\":${sp_board:-false},\"rounds\":$3}" 2> /dev/null); then sp_passed=0; break; fi
     sp_tries=$((sp_tries - 1))
     [ "$sp_tries" -eq 0 ] || sleep 1
   done
-  sw_unsign
   [ "$sp_passed" -eq 0 ] || sw_say "The new version did not pass its check: ${sp_found:-it did not answer}." >&2
   return "$sp_passed"
 }
-sw_unsign() { printf "delete from auth.sessions where id='%s';\n" "$sp_session" | sw_sql > /dev/null 2>&1 || true; }
 # The Plan board container $1 told to own its timers or to stand by with them ($2), and waited for: an owner lets go once the
 # passes under way have ended.
 sw_timers() {
@@ -209,6 +220,12 @@ sw_worker() {
 # The switch itself, for the installer (scripts/install.sh), after it applied the release's staged migrations. 86 is a wait:
 # the old app never stood still long enough to give what it holds. Anything else but 0 is a failure; scripts/get.sh undoes both.
 sw_side_by_side() {
+  ss_status=0
+  sw_beside || ss_status=$?
+  sw_unsign
+  return "$ss_status"
+}
+sw_beside() {
   sw_phase preparing
   so_web=$(sw_get old_web)
   so_board=$(sw_containers plan-board running | head -n 1)
@@ -234,7 +251,7 @@ ${sn_board:+plan-board=http://$sn_board:8080
 }" && docker start "$sn_web" > /dev/null && sw_healthy "$sn_web" 120 || return 1
   sn_build=$(docker exec "$sn_web" node "$sw_helper" build) && [ -n "$sn_build" ] && [ "$sn_build" != "$(sw_get old_build)" ] || { sw_say 'The new build could not be told from the one that runs.' >&2; return 1; }
   sw_set new_build "$sn_build"
-  sw_probe http://127.0.0.1:3000 "$sn_build" || return 1
+  sw_probe http://127.0.0.1:3000 "$sn_build" 8 || return 1
   sw_say 'The new version answered its private checks.'
   sw_phase taking
   st_outcome=$(sw_take "$sn_web" "$so_web")
@@ -247,7 +264,7 @@ ${sn_board:+plan-board=http://$sn_board:8080
   sw_set routed yes
   sw_phase routing
   sw_route_two "$sn_web" "$so_web" "$(sw_get old_build)" || return 1
-  sw_probe http://gateway:8080 "$sn_build" || return 1
+  sw_probe http://gateway:8080 "$sn_build" 1 || return 1
   sw_phase worker
   sw_worker || return 1
   sw_phase timers
