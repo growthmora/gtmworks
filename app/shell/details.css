@@ -372,7 +372,7 @@
 /* A phone's keyboard open on the Screen (#4709): its field is out of sight, at a size a phone does not zoom in on, and the
    view takes the height the keyboard leaves (--vw-room and --vw-top, app/agent-screen.tsx) with its foot in one line. */
 .gw .vw__screen:has(> .vw-type) { position: relative; }
-.gw .vw-type { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; font-size: 16px; }
+.gw .vw-type { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; font-size: var(--gw-fs-lg); }
 .gw .vw-off { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .gw .vw-off p { flex: 1 1 260px; margin: 0; font-size: var(--gw-fs-sm); line-height: 1.7; color: var(--gw-text-2); }
 .gw .vw-off .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 36px; padding: 0 var(--s4); border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); white-space: nowrap; background: var(--gw-primary); color: var(--gw-on-primary); cursor: pointer; }
