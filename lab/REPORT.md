@@ -17,8 +17,8 @@ A fault is written here only as what is now checked, and an install has a check 
 | A write from a page of another site is refused once, for every route. | #4906, merged |
 | The pages' switch takes a build's name only in a build's own letters. | #4950, merged |
 | The gateway runs nginx's current stable release, 1.30.9. | #4954, open |
-| The threat model and the production log page say what the code does today. | #4955, in the merge queue |
-| The database runs PostgreSQL's current minor release, 17.12. | #4961, open; its whole-suite run is being read |
+| The threat model and the production log page say what the code does today. | #4955, merged |
+| The database runs PostgreSQL's current minor release, 17.12. | #4961, a draft: two jobs of its whole suite are not explained yet |
 
 **One thing a person may notice.** In a Team chat, a Routine or a Task, an Agent no longer brings up words from a private Conversation, since everybody there reads the answer (#4873). A Member who is also a Guest of another Company needs someone with a place in both to make their password link (#4869).
 
