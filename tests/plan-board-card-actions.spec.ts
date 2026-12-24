@@ -541,6 +541,33 @@ test('a visitor to a public board opens a Plan card and is offered no Share, who
   await expect(open.getByRole('group',{name:en.actions}).getByRole('button')).toHaveCount(0);
  } finally { await Promise.all([context.close(),stranger.close()]); }
 });
+test('a Plan card printed from a phone is on the paper, in ink that reads on white, without its tools',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com',home,{width:390,height:844});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Printed'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'أفكار'})).body.id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'بوست إطلاق الكورس'})).body.id as string;
+  expect((await call(page.request,'POST',`boards/${board}/labels`,{name:'عاجل',colour:'red'})).status).toBe(201);
+  const label=(await contents(page.request,board)).labels.find(one=>one.name==='عاجل')!.id;
+  expect((await call(page.request,'POST',`cards/${card}/labels`,{label})).status).toBe(200);
+  // The Add-on's page itself, as the browser prints the frame the person is in.
+  await page.goto(`${addon}/c/${card}`);
+  const open=page.getByRole('dialog',{name:'بوست إطلاق الكورس'});
+  await expect(open.locator('.chip.label')).toHaveText('عاجل');
+  // Paper: the print's styles at a sheet's width, wider than the phone. An opening fade that begins there prints nothing.
+  await page.evaluate(()=>{ (window as unknown as {began:string[]}).began=[]; document.addEventListener('animationstart',event=>{ (window as unknown as {began:string[]}).began.push(event.animationName); },true); });
+  await page.emulateMedia({media:'print'});
+  await page.setViewportSize({width:794,height:1123});
+  await expect(open.locator('.card-title')).toBeVisible();
+  await page.evaluate(()=>new Promise(drawn=>requestAnimationFrame(()=>requestAnimationFrame(drawn))));
+  expect(await page.evaluate(()=>(window as unknown as {began:string[]}).began)).toEqual([]);
+  const ink=(selector:string)=>open.locator(selector).first().evaluate(element=>getComputedStyle(element).color);
+  expect(await ink('.card-title')).toBe('rgb(0, 0, 0)');
+  expect(await ink('.card-list')).toBe('rgb(0, 0, 0)');
+  expect(await open.locator('.chip.label').evaluate(element=>getComputedStyle(element).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  await expect(open.locator('.edit-description')).toBeHidden();
+ } finally { await context.close(); }
+});
 const cardNames=(board:FrameLocator,list:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${list}")`)}).locator('.card .card-name').allTextContents();
 
 test(`a Member moves, copies, mirrors, templates, shares, merges, votes on, archives and deletes a Plan card from its actions menu (#1379)`,async({browser})=>{

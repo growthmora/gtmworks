@@ -30,7 +30,13 @@ a.button.secondary { background: var(--pb-btn2); color: var(--pb-text-1); font-w
  /* What the card says stays, its list and its members drawn as text; what changes it goes. */
  .card-window .card-tools, .card-window .card-nav, .card-window .card-side, .card-window .card-actrow, .card-window .face.add, .card-window .chip.add,
  .card-window .popover, .card-window .card-menu, .card-window .card-menu-panel, .card-window .archived-note .row, .card-window input[type="checkbox"] { display: none !important; }
+ .card-window :is(.edit-description, .checklist-tools, .item-tools, .add-item, .card-buttons, .card-acts, .card-data-item > .card-back-button) { display: none !important; }
  .card-window button { border: none; background: none; padding: 0; color: inherit; }
+ /* Paper is wider than a phone, so the wide card's opening fade began as a phone printed, and the sheet was blank. */
+ *, *::before, *::after { animation: none !important; transition: none !important; }
+ /* The page's letters are light, for its dark ground, and a browser prints no ground: black on white, but a label's own colours. */
+ body, body *:not(.chip.label) { color: #000 !important; background-color: transparent !important; border-color: #999 !important; box-shadow: none !important; }
+ .chip.label { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
 /* The archived card's banner (#2357): its 20 px archive icon and its words, then Send to board (a ring, no fill) and Delete (red)

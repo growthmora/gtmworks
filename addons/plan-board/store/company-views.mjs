@@ -2,6 +2,7 @@ import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { askerReads, memberReads, notFound, personAsking } from './access.mjs';
 import { iso } from './rows.mjs';
+import { nameOrder } from '../public/folded.mjs';
 
 // Company views (#1389, spec #1365 story 74): a table or a calendar of the open Plan cards across the boards a person
 // picks, among the open boards of the Company they read (a Guest's are the boards they are on). The boards picked and the view are the person's own
@@ -30,7 +31,7 @@ const person=personAsking;
 async function viewsOf(db,by) {
  const me=person(by);
  const boards=await db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.closed_at is null and ${askerReads('o.id')}
-  order by lower(o.name),o.id limit ${mostBoards*5}`,[by.company,me]);
+  order by ${nameOrder('o.name')},o.id limit ${mostBoards*5}`,[by.company,me]);
  const [kept]=await db.query('select boards,view,due,completed from plan_board.company_views where company_id=$1 and person_id=$2',[by.company,me]);
  const due=kept?.due??'any', completed=kept?.completed??true;
  // A board kept as picked stays picked while the person reads it and it is open, whether or not it is among the boards offered.
@@ -46,7 +47,7 @@ async function viewsOf(db,by) {
   from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
   where c.company_id=$1 and c.board_id=any($3::uuid[]) and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.mirror_of is null
    and ${askerReads('c.board_id')} and ${dueSql[due]??'true'}${completed?'':' and not c.complete'}
-  order by c.due_at nulls last,lower(b.name),b.id,l.position,c.position,c.id limit ${mostCards+1}`,[by.company,me,picked]):[];
+  order by c.due_at nulls last,${nameOrder('b.name')},b.id,l.position,c.position,c.id limit ${mostCards+1}`,[by.company,me,picked]):[];
  // More than the views show at once: the page says so, so a person picks fewer boards to see the rest.
  const more=cards.length>mostCards;
  return {boards,picked,view:kept?.view??companyViews[0],due,completed,more,cards:cards.slice(0,mostCards).map(card=>({...card,start:iso(card.start),due:iso(card.due)}))};

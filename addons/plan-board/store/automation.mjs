@@ -7,6 +7,7 @@ import { recordActivity } from './activity.mjs';
 import { valueOf } from './custom-fields.mjs';
 import { refuseOff } from './features.mjs';
 import { iso } from './rows.mjs';
+import { nameOrder } from '../public/folded.mjs';
 
 // A board's automation rules (#1392, spec #1365 stories 29, 66, 78 and 81): made, changed, turned on and off and deleted
 // by the board's Admins, read with their log by whoever reads the board. What a trigger and an action may be is
@@ -113,7 +114,7 @@ export const automationStore=({inCompany})=>({
    const board=await readBoard(db,by,boardId);
    const rules=(await db.query(`select ${ruleColumns} from plan_board.rules r where r.board_id=$1 order by r.made_at,r.id`,[board.id])).map(ruleOf);
    const agents=by.role===guest||!by.person?[]:await db.query(`select a.agent_id as id,a.name,a.colour from plan_board.agent_picks k join plan_board.agents a on a.agent_id=k.agent_id
-    where k.person_id=$1 order by a.name,a.agent_id`,[by.person]);
+    where k.person_id=$1 order by ${nameOrder('a.name')},a.agent_id`,[by.person]);
    return {rules,agents};
   },{snapshot:true}),
 

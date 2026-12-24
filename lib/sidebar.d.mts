@@ -1,4 +1,4 @@
-export function orderAgents<T extends { is_default: boolean }>(agents: T[]): T[];
+export function orderAgents<T extends { name: string, is_default: boolean }>(agents: T[]): T[];
 export function recentDay(value: string, now?: Date): 'today' | 'yesterday' | 'earlier';
 export function dayGroup(value: string, now?: Date, locale?: string): 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'older';
 export function groupRecents<T extends { at: string, pinned?: boolean }>(conversations: T[], now?: Date): { day: 'pinned' | 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'older', items: T[] }[];
