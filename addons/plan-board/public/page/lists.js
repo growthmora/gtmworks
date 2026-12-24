@@ -449,7 +449,31 @@ function badgesOf(card, mirror = null) {
 /** The button beside Add a card that lists the board's card templates. */
 const templateButton = list => el('button', { type: 'button', class: 'add-template', 'aria-label': t('createFromTemplateIn', list.name), title: t('createFromTemplate'),
   'aria-haspopup': 'menu', 'aria-expanded': String(held.templateMenu === list.id),
-  onclick: () => { held.templateMenu = held.templateMenu === list.id ? null : list.id; draw(held.templateMenu ? '.template-menu button' : `[data-list="${list.id}"] .add-template`); } }, icon('template'));
+  onclick: () => {
+    held.templateMenu = held.templateMenu === list.id ? null : list.id;
+    // One menu on the page: pressed from the keyboard, no press outside an open list menu has closed it.
+    held.menu = null;
+    draw(held.templateMenu ? '.template-menu button, .template-menu .note' : `[data-list="${list.id}"] .add-template`);
+  } }, icon('template'));
+/** Closes the open templates menu without drawing the board, so what was pressed stays and its press still works. */
+export function closeTemplateMenu({ focus = false } = {}) {
+  if (!held.templateMenu) return;
+  held.templateMenu = null;
+  canvas.querySelector('.template-menu')?.remove();
+  const button = canvas.querySelector('.add-template[aria-expanded="true"]');
+  button?.setAttribute('aria-expanded', 'false');
+  if (focus) button?.focus();
+}
+// Escape closes it wherever the focus is, as the board switcher's does, and puts the keyboard back on its button.
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.defaultPrevented || !held.templateMenu) return;
+  event.preventDefault();
+  closeTemplateMenu({ focus: true });
+});
+// A press outside closes it, once it is a whole press and before what was pressed does its work: the menu stands in its
+// list, so gone at the pointer's way down it would move the list's foot from under the pointer. A button pressed from
+// the keyboard is a click too.
+document.addEventListener('click', event => { if (!event.target.closest('.template-menu, .add-template')) closeTemplateMenu(); }, true);
 /** The board's card templates: one picked opens it with Create card from template, this list chosen (card-popovers.js). */
 function templateMenu(list) {
   const templates = held.board.lists.flatMap(one => one.cards).filter(card => card.template && !card.id.startsWith('pending-'));
@@ -457,7 +481,7 @@ function templateMenu(list) {
     el('p', { class: 'template-menu-title', text: t('cardTemplates') }),
     templates.length ? templates.map(card => el('button', { type: 'button', role: 'menuitem', class: 'template-pick', dir: 'auto', text: card.name,
       onclick: () => { held.templateMenu = null; held.placeIn = list.id; draw(); openCard(card.id); openPopover('fromTemplate'); } }))
-      : el('p', { class: 'note', text: t('noCardTemplates') }));
+      : el('p', { class: 'note', tabindex: '-1', text: t('noCardTemplates') }));
 }
 /** A card that takes a list past its card limit says so, besides the list's own mark (#1380). */
 export const warnPast = list => { if (limitOf(list) != null && list.cards.length > limitOf(list)) say(t('passedLimit', list.name)); };

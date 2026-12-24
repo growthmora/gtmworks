@@ -163,6 +163,68 @@ test('a list\'s foot makes a card from one of the board\'s templates, in that li
  } finally { await Promise.all([admin.context.close(),member.context.close()]); }
 });
 
+test('the Card templates menu at a list\'s foot closes with Escape, on its button, and on a press outside it, and a list\'s actions or a card\'s quick edit lets it go',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  // Doing is longer than the page is high: its foot moves when the menu under it goes.
+  const {board,lists}=await boardOf(page.request,'One menu',['Ideas','Doing'],24);
+  const [ideas,doing]=lists as [typeof lists[0],typeof lists[0]];
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await settled(inner);
+  const button=inner.getByRole('button',{name:fill(en.createFromTemplateIn,'Doing')});
+  const templates=inner.getByRole('menu',{name:en.cardTemplates});
+  const menus=inner.locator('#canvas').getByRole('menu');
+  const opened=async()=>{ await button.click(); await expect(templates).toBeVisible(); await expect(button).toHaveAttribute('aria-expanded','true'); };
+  const closed=async()=>{ await expect(templates).toHaveCount(0); await expect(button).toHaveAttribute('aria-expanded','false'); };
+  // Escape, on a board with no template and then with one: the keyboard goes back to the button.
+  await opened();
+  await expect(templates).toContainText(en.noCardTemplates);
+  await page.keyboard.press('Escape');
+  await closed();
+  await expect(button).toBeFocused();
+  expect((await call(page.request,'PATCH',`cards/${ideas.cards[0]}`,{template:true})).status).toBe(200);
+  await expect(inner.locator(`[data-card="${ideas.cards[0]}"] .badge.template`)).toBeVisible();
+  await button.press('Enter');
+  await expect(templates.getByRole('menuitem',{name:'Ideas 1',exact:true})).toBeFocused();
+  await page.keyboard.press('Escape');
+  await closed();
+  await expect(button).toBeFocused();
+  // List actions, from its button and by a right-click on the head, leaves one menu on the page.
+  const head=inner.locator(`[data-list="${ideas.id}"] .list-head`);
+  const actions=inner.getByRole('menu',{name:fill(en.listActions,'Ideas')});
+  for(const how of ['its button','a right-click'] as const) {
+   await opened();
+   if(how==='its button') await inner.getByRole('button',{name:fill(en.listActions,'Ideas')}).click();
+   else await head.click({button:'right',position:{x:120,y:4}});
+   await expect(actions,how).toBeVisible();
+   await expect(menus,how).toHaveCount(1);
+   await closed();
+   await page.keyboard.press('Escape');
+   await expect(menus).toHaveCount(0);
+  }
+  // A card's quick edit.
+  await opened();
+  const front=inner.locator(`[data-card="${ideas.cards[1]}"]`);
+  await front.hover();
+  await front.getByRole('button',{name:fill(en.quickEdit,'Ideas 2')}).click();
+  await expect(inner.getByRole('textbox',{name:en.cardTitle})).toBeFocused();
+  await closed();
+  await page.keyboard.press('Escape');
+  await expect(inner.getByRole('textbox',{name:en.cardTitle})).toHaveCount(0);
+  // A press outside: on the board's background, and on the same list's Add a card, which still does its own work.
+  await opened();
+  await inner.locator('#canvas').click({position:{x:900,y:500}});
+  await closed();
+  await opened();
+  await inner.locator(`[data-list="${doing.id}"]`).getByRole('button',{name:en.addCard}).click();
+  await expect(inner.getByRole('textbox',{name:en.cardName})).toBeFocused();
+  await expect(templates).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await closed();
+ } finally { await context.close(); }
+});
+
 test('a card dragged by the mouse to the board\'s edge scrolls the board',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  try {
