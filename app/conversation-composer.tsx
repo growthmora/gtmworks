@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
 import { askComposerFocus, onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
 import { commandList, insertToken, mentionedAgent, referenceAtCaret, tokenAtCaret } from '@/lib/composer-mentions.mjs';
-import { searchFold, startsWords } from '@/lib/arabic-search.mjs';
+import { holdsWords, searchFold, startsWords } from '@/lib/arabic-search.mjs';
 import { referenceText } from '@/lib/reference-text.mjs';
 import { isRedo, isUndo, undoHistory } from '@/lib/composer-undo.mjs';
 import { completedShortcode } from '@/lib/emoji-shortcodes.mjs';
@@ -157,9 +157,9 @@ const linkTyped=/^https?:\/\/\S+$/i;
 const referenceFolder=(q:string)=>linkTyped.test(q)?null:q.slice(0,Math.max(q.lastIndexOf('/'),0));
 function referenceSuggestions(q:string,known:{folder:string,list:ReferenceList}|null):Suggestion[] {
  if(linkTyped.test(q)) return [{kind:'links',insert:'',reference:{kind:'url',value:q}}];
- const folder=referenceFolder(q); const word=(q.includes('/')?q.slice(q.lastIndexOf('/')+1):q).toLowerCase();
+ const folder=referenceFolder(q); const word=q.slice(q.lastIndexOf('/')+1);
  if(!known||known.folder!==folder) return [];
- const matches=(name:string)=>!word||name.toLowerCase().startsWith(word)||name.toLowerCase().split(/[\s._-]+/).some(part=>part.startsWith(word));
+ const matches=(name:string)=>startsWords(name,word);
  const most=q?20:2;
  const [files,folders,images]=referenceKinds.map(({kind,of})=>known.list.entries.filter(entry=>entry.kind===of&&matches(entry.name)).slice(0,most)
   .map(entry=>({kind,insert:'',reference:{kind:entry.kind,value:entry.path}} as Suggestion)));
@@ -175,7 +175,7 @@ const referenceName=(reference:Reference)=>reference.kind==='url'?reference.valu
 // the message, so a later "/" offers Skills alone; each narrowed by the start of its code; the person's most used first
 // while nothing is typed after the "/".
 function mentionSuggestions(callable:CallableAgent[],commands:Command[],token:{type:string,q:string},engine?:{list:SlashList,atStart:boolean,uses:Record<string,number>}):Suggestion[] {
- const agents=token.type==='@'?callable.filter(agent=>searchFold(agent.name).includes(searchFold(token.q))):[];
+ const agents=token.type==='@'?callable.filter(agent=>holdsWords(agent.name,token.q)):[];
  const atStart=engine?engine.atStart:true;
  const matches=token.type==='/'&&atStart?commands.filter(item=>item.command.slice(1).toLowerCase().startsWith(token.q)):[];
  const starts=(entry:SlashEntry)=>entry.name.slice(1).toLowerCase().startsWith(token.q);
@@ -188,7 +188,7 @@ function mentionSuggestions(callable:CallableAgent[],commands:Command[],token:{t
  const used=token.type==='/'&&!token.q?[...engineCommands,...skills].filter(entry=>count(entry)>0).sort((one,other)=>count(other)-count(one)).slice(0,3):[];
  const entry=(kind:'used'|'commands'|'skills')=>(each:SlashEntry&{skill:boolean})=>({kind,insert:each.skill?'':`${each.name} `,entry:each,q:token.q});
  return [
-  ...agents.map(agent=>({kind:'agents' as const,insert:`@${agent.name} `,agent,named:!!token.q&&[agent.name,agent.name.split(/\s/)[0]].some(name=>name.toLowerCase()===token.q)})),
+  ...agents.map(agent=>({kind:'agents' as const,insert:`@${agent.name} `,agent,named:!!token.q&&[agent.name,agent.name.split(/\s/)[0]].some(name=>searchFold(name)===searchFold(token.q))})),
   ...used.map(entry('used')),
   ...matches.map(command=>({kind:'commands' as const,insert:`${command.command} `,command})),
   ...engineCommands.filter(each=>!used.includes(each)).map(entry('commands')),
