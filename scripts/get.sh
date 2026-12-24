@@ -3176,7 +3176,7 @@ ROW
   # install never repeats a backup-and-restore cycle every minute.
   rm -f "$due_file"
   [ "$status" -eq 0 ] || date +%s > "$failed_file"
-  [ "$status" -ne 0 ] || pages_waiting ''
+  if [ "$status" -eq 0 ] && switch_on; then pages_waiting ''; fi
   if [ "$status" -eq 0 ]; then
     if [ "$(cat .install-release 2> /dev/null || true)" = "$before" ]; then
       # Nothing newer behind the tag it read: that tag is not asked about again until it moves.
