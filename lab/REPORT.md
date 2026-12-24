@@ -1,8 +1,8 @@
 # Apps, accounts and keys: what broke, and what was done
 
-2026-12-24. This page is kept current while the work goes on.
+2026-12-24. Every fix below is on `main`. What is left is listed with its reasons, and four questions are for Omar.
 
-Everything about the Engine was measured on the pinned image, against a stand-in vendor that can behave as each kind of real one does (`docs/engine-probes/app-life.md`). The screens were driven in a real browser with demo data. No real vendor was signed in to, registered with or called: of theirs, only public documents were read. A fault is marked fixed only when a test fails without its fix.
+Everything about the Engine was measured on the pinned image, against a stand-in vendor that can behave as each kind of real one does (`docs/engine-probes/app-life.md`). The runs on pasted tokens, on the hanging App and on the long outage used throwaway scripts of the same kind, which are not kept in the repository. The screens were driven in a real browser with demo data. No real vendor was signed in to, registered with or called: of theirs, only public documents were read. A fault is marked fixed only when a test fails without its fix.
 
 ## Faults, the costliest first
 
@@ -21,7 +21,7 @@ Everything about the Engine was measured on the pinned image, against a stand-in
 | 4 | **Remove said "No agent stops answering" of a key that Agents were answering on**, when the key was switched off. No alert came when such a key ran out. A key's switch hides its models and stops nobody. | Fixed, #4747 |
 | 5 | **"The sign-in stopped working" was said of Apps with no sign-in, or whose server was only down.** People were sent to sign in again for nothing. | Fixed, #4738 |
 | 6 | **A token the vendor revoked read "It didn't answer".** Fix 5 brought this one: the vendor had answered, and refused the token. A token refused at Connect also left the App shown as off, though it was on. | Fixed, #4753 |
-| 7 | **One App whose server hangs kept every other App at "Checking…" for minutes.** A team's own n8n on a sleeping laptop is enough. With five Agents it was 250 seconds, and more with each Agent. It is now 50, however many there are. | Fixed, #4768, being merged |
+| 7 | **One App whose server hangs kept every other App at "Checking…" for minutes.** A team's own n8n on a sleeping laptop is enough. With five Agents it was 250 seconds, and more with each Agent. It is now 50, however many there are. | Fixed, #4768 |
 
 ### Connect leads nowhere
 
@@ -34,7 +34,7 @@ Everything about the Engine was measured on the pinned image, against a stand-in
 | 12 | **One lost check ended a sign-in that was still open.** The ChatGPT code vanished, and in a chat the vendor's window was closed. | Fixed, #4722 |
 | 13 | **The ninth sign-in window open at once was refused.** | Fixed, #4714 |
 | 14 | **A vendor that registers nobody said "Try again in a few minutes"**, for ever. It now says that gtmworks can't be registered there. | Fixed, #4714 |
-| 15 | **In a chat and on an Agent's page, every refusal still read "The sign-in didn't finish. Try again."**, and a chat's box for Asana did not name the address to register there. Both now say what Settings › Apps says. | Fixed, #4761, being merged |
+| 15 | **In a chat and on an Agent's page, every refusal still read "The sign-in didn't finish. Try again."**, and a chat's box for Asana did not name the address to register there. Both now say what Settings › Apps says. | Fixed, #4761 |
 
 ### A secret left behind
 
@@ -71,7 +71,7 @@ Links missing after a restored backup were found here too, and another session h
 - **A vendor that answers in the old form encoding** instead of JSON cannot be signed in to. The Engine's.
 - **A renewal whose answer is lost on the way**, where the renewal token works once: the sign-in is gone. Only the vendor could forgive it.
 - **An App that reads Connected while some of its tools always fail.** The vendor's first page asks for few rights, a tool needs more, and Reconnect asks for the same few. Seen with a stand-in. By their documents it could happen at Cloudflare, Comfy Cloud, Railway, Todoist and Typeform. It may be the "lost the right to use the tools it was approved for" case. Question 4.
-- **One wrong client secret breaks a shared App for all.** Where the Company's own client is used (Asana, Meta Ads), an Agent given a different ID or secret loses the App for the others after the next restart. Saving the right one again repairs it.
+- **One wrong client secret breaks a shared App for all.** Where the Company's own client is used (Asana), an Agent given a different ID or secret loses the App for the others after the next restart. Saving the right one again repairs it.
 - **The vendor sends the person back in a browser where they are signed out of gtmworks.** They sign in, and the answer is lost by then. Pressing Connect again works.
 - **An App with no sign-in is retried every five minutes and logged.** That noise is the Engine's. The screens say "Waits for a sign-in" on the App, in the list and in the Agent's Tools. The bell stays quiet, as nothing broke.
 
@@ -89,11 +89,16 @@ Read in the code, not tried: a ChatGPT sign-in that finishes after its window is
 **Staying connected**
 - Three renewals in a row for each kind of vendor that offers them, and two renewals at the same moment.
 - A vendor's token service, server or documents down for a while, and an access token revoked early: the App comes back by itself within about six minutes.
+- A vendor away for eight minutes, longer than the Engine's own five tries: the App was back within four minutes of the vendor, in chats that were already open too.
 - An Engine restart in the middle of use, a restored Engine, and an Agent deleted beside another that shares its App.
 - A token App with two Agents: a token replaced while the old one was revoked, both revoked for six minutes, a refused token followed by a right one. Each running Agent used the new token at once.
 
 **Connecting**
 - Twelve sign-ins open at once, one person pressing Connect in two tabs, Cancel and press again, a refusal at the vendor.
+
+**Tools' keys**
+- A tool's key given or removed reaches the Agents without a restart, a removal about a minute later (measured before this hunt, `docs/engine-probes/tool-keys.md`).
+- If the key of the service chosen for web search is removed, the Engine searches with a free one instead. Read in the Engine's code, not run.
 
 **Who may do what**
 - A Manager who sends the change directly is refused. Another person who opens the way back gets nothing. The Administrator is checked again on every change.
