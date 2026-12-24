@@ -15,6 +15,7 @@ promise: Run now on a run longer than any request (#1356) answered done as soon 
 promise: A Routine's run is found only under the job its address names, read by the Agent's own profile alone, with its prompt, its steps as a reply draws them and the text it ended with; a session that is no run, one of another Agent's job, a reader not shown the Agent and an Agent still on the shared profile are all refused, a history the Engine cannot answer is unreachable and never "no such run", a run still going has no final text yet, a failed run with no text is failed, and a run whose session does not hold the prompt says it is unavailable (#1825).
 promise: A Routine whose stored title now matches public.secret_like still pauses, resumes, renames and deletes, each database call told the title is stored and a rename's new name (or a create's title) told it is new; the fake Engine records those RPC arguments, and the Activity row keeping the title out is proved in supabase/tests/agent_routines.sql (#2020).
 promise; the toolsets a profile is offered are the managed list and gtmworks's plugin's own, which every install loads (#2939).
+promise: A Routine's earlier runs are read past the newest ten to the first the Engine holds, each once and told as it ended, and an earlier plugin that cannot read on says so.
 runtime: 2 s
 also guarded by: settings-routines.spec.ts
 also guarded by, supabase/tests/agent_routines.sql
