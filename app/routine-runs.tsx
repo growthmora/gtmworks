@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useRef, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -29,12 +30,13 @@ export async function readRuns(company:string,agent:string,routine:string,before
 export function RunHistory({first,next:start,company,agent,routine,timezone,now,shown}:{first:RoutineRunSummary[],next:number|null,company:string,agent:string,routine:string,timezone:string|null,now:string,shown?:string}) {
  const {t}=useI18n();
  const [runs,setRuns]=useState(first); const [next,setNext]=useState(start);
- const [busy,setBusy]=useState(false); const [unread,setUnread]=useState<{older?:boolean}|null>(null);
+ const [busy,setBusy]=useState(false); const [unread,setUnread]=useState<{older?:boolean}|null>(null); const [reads]=useState(readOrder);
  const end=useRef<HTMLParagraphElement>(null);
  const more=async()=>{
   if(busy||next===null) return;
   setBusy(true); setUnread(null);
-  const read=await readRuns(company,agent,routine,next);
+  const read=(await reads.take(()=>readRuns(company,agent,routine,next)))?.answer;
+  if(!read) return;
   setBusy(false);
   if(read.state!=='found') { setUnread(read); return; }
   setRuns([...runs,...read.runs]); setNext(read.next);

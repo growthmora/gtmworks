@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
@@ -219,28 +220,31 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const [lastResult,setLastResult]=useState<LastRead|null>(null);
  const [lastRuns,setLastRuns]=useState<RunsRead|null>(null);
  const title=routine.name||routine.prompt;
- const readLast=useCallback(async()=>{
+ // Its last result and its earlier runs are each read on a press, on a timer while a run goes on, and once the Agents were
+ // updated: each in its own order, so an older answer never says that an ended run is still going (lib/read-order.ts).
+ const [lastReads]=useState(readOrder); const [runReads]=useState(readOrder);
+ const readLast=useCallback((until?:AbortSignal)=>lastReads.take(async()=>{
   const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}`,{cache:'no-store'}).catch(()=>null);
   const body=await response?.json().catch(()=>null) as {error?:string,result?:Extract<LastRead,{state:'found'}>['result']}|null;
   return response?.ok&&body&&'result' in body?{state:'found' as const,result:body.result??null}:{state:'unread' as const,older:body?.error===agentsOlder};
- },[company,agent,routine.id]);
- const showLast=async()=>{
+ },until),[company,agent,routine.id,lastReads]);
+ const layLast=()=>void readLast().then(read=>{ if(read?.answer) setLastResult(read.answer); });
+ const layRuns=()=>void runReads.ask(()=>readRuns(company,agent,routine.id),setLastRuns);
+ const showLast=()=>{
   if(lastResult) { if(lastResult.state!=='loading') setLastResult(null); return; }
-  setLastResult({state:'loading'});
-  setLastResult(await readLast());
+  setLastResult({state:'loading'}); layLast();
  };
- const showRuns=async()=>{
+ const showRuns=()=>{
   if(lastRuns) { if(lastRuns.state!=='loading') setLastRuns(null); return; }
-  setLastRuns({state:'loading'});
-  setLastRuns(await readRuns(company,agent,routine.id));
+  setLastRuns({state:'loading'}); layRuns();
  };
  // A run still going is read again until it ends, so the result it promises shows without reopening.
  const stillRunning=lastResult?.state==='found'&&lastResult.result?.outcome==='running';
  useEffect(()=>{
   if(!stillRunning||following) return;
-  let live=true;
-  const timer=setTimeout(()=>{ void readLast().then(read=>{ if(live) setLastResult(current=>current?read:current); }); },5000);
-  return ()=>{ live=false; clearTimeout(timer); };
+  const left=new AbortController();
+  const timer=setTimeout(()=>{ void readLast(left.signal).then(read=>{ if(read?.answer) setLastResult(current=>current?read.answer:current); }); },5000);
+  return ()=>{ left.abort(); clearTimeout(timer); };
  },[stillRunning,following,lastResult,readLast]);
  // Run now (#1356): "Running" is drawn the moment it is pressed, outside the transition (whose updates draw only when it
  // ends). The press is answered once the Engine has started the run, which goes on: the row follows it from the Engine's
@@ -250,10 +254,13 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  useEffect(()=>{ changed.current=onChanged; });
  useEffect(()=>{
   if(!following) return;
-  let live=true; let timer:ReturnType<typeof setTimeout>|undefined; let missed=0;
+  const left=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined; let missed=0;
   const look=async()=>{
-   const read=await readLast();
-   if(!live) return;
+   const taken=await readLast(left.signal);
+   if(left.signal.aborted) return;
+   // A press read it again meanwhile: the run is followed from there.
+   if(!taken?.answer) { timer=setTimeout(()=>void look(),5000); return; }
+   const read=taken.answer;
    if(read.state==='unread'&&++missed<3) { timer=setTimeout(()=>void look(),5000); return; }
    setLastResult(current=>current?read:current);
    if(read.state==='found'&&read.result?.outcome==='running') { missed=0; timer=setTimeout(()=>void look(),5000); return; }
@@ -261,7 +268,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
    if(changed.current) changed.current(); else redraw.inPlace();
   };
   timer=setTimeout(()=>void look(),2000);
-  return ()=>{ live=false; clearTimeout(timer); };
+  return ()=>{ left.abort(); clearTimeout(timer); };
  },[following,readLast,redraw]);
  const id=`${idPrefix}-${routine.id}`;
  const at=new Date(now);
@@ -323,8 +330,8 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
      <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} {...whileSaving(pending)} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
      <span className="rt-chat__text"><span className="rt-chat__t" aria-hidden="true">{t('routineToTeamChat')}</span><span className="rt-chat__d" id={`${id}-chat-d`}><bdi>{t('routineToTeamChatCost',agentName)}</bdi></span></span></span>
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
-   {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={()=>void readLast().then(setLastResult)}/></span>:lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} read={lastResult} timezone={routine.timezone} now={now}/>}
-   {lastRuns?.state==='unread'&&lastRuns.older?<span className="rt-result rt-runs" id={`${id}-runs`}><AgentsOlder company={company} onUpdated={()=>void readRuns(company,agent,routine.id).then(setLastRuns)}/></span>:lastRuns&&<EarlierRuns t={t} id={`${id}-runs`} company={company} agent={agent} routine={routine.id} read={lastRuns} timezone={routine.timezone} now={now}/>}
+   {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={layLast}/></span>:lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} read={lastResult} timezone={routine.timezone} now={now}/>}
+   {lastRuns?.state==='unread'&&lastRuns.older?<span className="rt-result rt-runs" id={`${id}-runs`}><AgentsOlder company={company} onUpdated={layRuns}/></span>:lastRuns&&<EarlierRuns t={t} id={`${id}-runs`} company={company} agent={agent} routine={routine.id} read={lastRuns} timezone={routine.timezone} now={now}/>}
    {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={closeEditor}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
    {tuning&&<RoutineOptionsForm t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-o-${routine.id}`} onClose={closeTuning}
@@ -450,16 +457,14 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const [failed,setFailed]=useState<string[]>([]);
  // The text another person saved while this one was being written: nothing was written over it, and the next Save is over it.
  const [theirs,setTheirs]=useState<string|null>(null);
- const [choices,setChoices]=useState<Choices>({state:'loading'});
+ const [choices,setChoices]=useState<Choices>({state:'loading'}); const [reads]=useState(readOrder);
  useEffect(()=>{
-  let live=true;
-  void fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
+  const leave=reads.ask<Choices>(()=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
    .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.models)&&Array.isArray(body?.skills)?{state:'found' as const,...body}:{state:'unread' as const}; })
-   .catch(()=>({state:'unread' as const}))
-   .then(read=>{ if(live) setChoices(read); });
+   .catch(()=>({state:'unread' as const})),setChoices);
   document.getElementById(`${idPrefix}-name`)?.focus();
-  return ()=>{ live=false; };
- },[company,agent,idPrefix]);
+  return leave;
+ },[company,agent,idPrefix,reads]);
  const found=choices.state==='found'?choices:null;
  // What the Routine holds is always a choice, even one no longer offered, so the form never shows it as changed.
  const held=modelText(routine.model);

@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import './update-progress.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
@@ -51,42 +52,36 @@ export function useInstallUpdate(installOwner:boolean,initial?:InstallUpdateStat
  // Reads overlap (the beat, the page shown again, Update now): each is numbered when sent, and its answer counts only when
  // no later read was answered before it and it was sent after the last request, so an older answer, or one from before
  // the request, never replaces what the page already follows (#3168).
- const sent=useRef(0), answered=useRef(0), asked=useRef(0);
- const read=useCallback(async()=>{
-  const number=++sent.current;
-  const answer=await readState();
-  return ()=>{ if(number<=answered.current||number<=asked.current) return; answered.current=number; take(answer); };
- },[take]);
+ const [reads]=useState(readOrder);
+ const read=useCallback(async(until?:AbortSignal)=>{ const taken=await reads.take(()=>readState(),until); if(taken?.answer) take(taken.answer); },[take,reads]);
  useEffect(()=>{
   if(!installOwner||initial!==undefined) return;
-  let live=true;
-  void read().then(apply=>{ if(live) apply(); });
-  return ()=>{ live=false; };
- },[installOwner,initial,read]);
+  return reads.ask(()=>readState(),take);
+ },[installOwner,initial,reads,take]);
  // Update now was just asked for: the page follows the new attempt at once, then reads the host.
  useEffect(()=>{
   if(!installOwner) return;
   const onAsked=(event:Event)=>{
    const detail=(event as CustomEvent<AskedDetail>).detail;
-   asked.current=sent.current;
+   reads.fence();
    if(detail) setUpdate(previous=>followRead(previous,{button:true,version:null,...previous,state:detail.state,attempt:detail.attempt,generation:detail.generation??previous?.generation,changedAt:new Date().toISOString(),stage:null,recovery:null,reason:null}));
-   void read().then(apply=>apply());
+   void read();
   };
   window.addEventListener(askedEvent,onAsked);
   return ()=>window.removeEventListener(askedEvent,onAsked);
- },[installOwner,read]);
+ },[installOwner,read,reads]);
  const following=!!update&&running(update.state);
  const loaded=update!==undefined;
  // While an update runs it is read again on a steady beat, waiting longer after each read that failed; with none running,
  // once a minute; and at once when the page is shown again.
  useEffect(()=>{
   if(!installOwner||!loaded&&!lost) return;
-  let live=true, timer:ReturnType<typeof setTimeout>|undefined;
+  const left=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined;
   const wait=()=>following||!loaded?Math.min(longest,beat*(1+misses.current)):idleBeat;
-  const next=()=>{ timer=setTimeout(()=>void read().then(apply=>{ if(!live) return; apply(); next(); }),wait()); };
-  const shown=()=>{ if(document.visibilityState==='visible') void read().then(apply=>{ if(live) apply(); }); };
+  const next=()=>{ timer=setTimeout(()=>void read(left.signal).then(()=>{ if(!left.signal.aborted) next(); }),wait()); };
+  const shown=()=>{ if(document.visibilityState==='visible') void read(left.signal); };
   next(); document.addEventListener('visibilitychange',shown);
-  return ()=>{ live=false; clearTimeout(timer); document.removeEventListener('visibilitychange',shown); };
+  return ()=>{ left.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange',shown); };
  },[installOwner,following,loaded,lost,read]);
  return {update,lost};
 }
