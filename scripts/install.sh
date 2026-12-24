@@ -137,6 +137,7 @@ cleanup() {
   # that fails here can still send the update back, and that must remove nothing.
   if [ "$status" -eq 0 ] && { [ "${operation:-}" = update ] || [ "${operation:-}" = install ]; }; then record_install_images || true; fi
   if [ "$status" -eq 0 ] && [ "${operation:-}" = update ]; then prune_old_images || true; prune_pulled_images || true; fi
+  if [ "$status" -eq 0 ]; then case "${operation:-}" in update|install) prune_pinned_images || true;; esac; fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -356,6 +357,38 @@ record_install_images() {
   { echo "release $release_image"; echo "installed $ri_installed"; [ -z "$ri_previous" ] || echo "previous $ri_previous"; } \
     > .install-images.tmp && mv .install-images.tmp .install-images
 }
+# The images a release pins beside its own two: the Engine, the database and the services around it, the Plan board Add-on
+# and the installer's helpers, by the digest each is pinned by. A newer release that pins another left the one before on
+# the disk for good, and an Engine image alone is over 4 GB. .install-pins holds what this release pins and
+# .install-pins-before what the last one that pinned otherwise did: those two stay, so a go-back needs no pull, and an
+# image only an earlier one pinned goes. An image a container uses stays, and so does one a tag names, as gtmworks pulls
+# these by digest and a tag is the owner's own pull (Docker may remove both names with one). One that stays is asked about
+# again the next time. A Company whose Agents wait for the release (#4492) keeps the Engine image its own template names.
+pinned_images() {
+  { sed -n 's/^ *image: *\([^$ ][^ ]*@sha256:[a-f0-9]*\) *$/\1/p' docker-compose.install.yml "$engine_template" "$agents_releases"/*/scripts/engine-template*.yml 2> /dev/null
+    printf '%s\n' "$node_image" "$alpine_image"; } | while IFS= read -r pi_ref; do
+    [ "$pi_ref" != "$release_image" ] || continue
+    pi_base=${pi_ref%%@*}
+    case "${pi_base##*/}" in *:*) pi_base=${pi_base%:*};; esac
+    printf '%s@%s\n' "$pi_base" "${pi_ref##*@}"
+  done | sort -u
+}
+prune_pinned_images() {
+  [ -n "$release_image" ] || return 0
+  pinned_images > .install-pins.tmp && [ -s .install-pins.tmp ] || return 1
+  if [ -s .install-pins ] && ! cmp -s .install-pins.tmp .install-pins; then
+    { [ ! -s .install-pins-before ] || grep -Fvx -f .install-pins -f .install-pins.tmp .install-pins-before || true; } > .install-pins-gone
+    cp .install-pins .install-pins-before.tmp || return 1
+    while IFS= read -r pi_gone; do
+      pi_tags=$(docker image inspect --format '{{len .RepoTags}}' "$pi_gone" 2> /dev/null) || continue
+      if [ "$pi_tags" = 0 ] && docker image rm "$pi_gone" > /dev/null 2>&1; then echo "Removed an image no release this install keeps runs: $pi_gone"
+      else printf '%s\n' "$pi_gone" >> .install-pins-before.tmp; fi
+    done < .install-pins-gone
+    rm -f .install-pins-gone
+    mv .install-pins-before.tmp .install-pins-before || return 1
+  fi
+  mv .install-pins.tmp .install-pins
+}
 # The app images this install downloaded through a tag that moves (#3064): gtmworks.sh writes into .gtmworks-pulled the
 # exact ID each pull of main or stable brought, read right after the pull and only when Docker held no image of that ID
 # before it. Once the tag moves on, Docker can drop both the tag and the digest of such an image (the containerd image
@@ -380,10 +413,9 @@ prune_pulled_images() {
     --format '{{.Label "com.docker.compose.project.working_dir"}}') \
     || { echo 'The downloads a newer one replaced were not removed: Docker did not list its containers.' >&2; return 1; }
   pp_here=$(pwd -L) pp_physical=$(pwd -P)
-  for pp_owner in $pp_owners; do
-    [ "$pp_owner" = "$pp_here" ] || [ "$pp_owner" = "$pp_physical" ] \
-      || { echo "The downloads a newer one replaced were not removed: the install Docker runs is in $pp_owner." >&2; return 1; }
-  done
+  # A folder a line: its path may hold spaces.
+  pp_other=$(printf '%s\n' "$pp_owners" | grep -Fvx -e "$pp_here" -e "$pp_physical" -e '' | head -n 1 || true)
+  [ -z "$pp_other" ] || { echo "The downloads a newer one replaced were not removed: the install Docker runs is in $pp_other." >&2; return 1; }
   ( flock -w 30 8 || exit 0; prune_pulled_held ) 8>> .gtmworks-pulled.lock
 }
 prune_pulled_held() {
