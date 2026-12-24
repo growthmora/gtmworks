@@ -1,0 +1,5 @@
+{
+ "issue": 4660,
+ "date": "2026-12-24",
+ "en": { "title": "Settings › Providers says it is checking your agents, not that it is unsure", "body": "While an API key's usage is still being read the page says so, and every time on it is shown in your own time zone from the start." }
+}

@@ -52,10 +52,11 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  // One option, saved at once to every profile; the answer is the Engine's own read-back.
  const change=async(options:Partial<Pick<CompanyVoice,'language'|'model'|'prompt'|'trimSilence'|'live'>>)=>{
   const answer=await saved.save({...current,...options},()=>send('/api/voice-settings',{company,...options}),found=>voiceOf(found.data));
-  if(!answer.ok) return;
+  if(!answer.ok) return false;
   const failed=Array.isArray(answer.data?.failed)?(answer.data.failed as {name:string|null}[]).map(item=>item.name||t('settingsModelsAnAgent')):[];
   setMissed(failed.length?{names:failed,change:options}:null);
   if(!failed.length&&answer.newest) toast(t('settingsVoiceSaved'));
+  return true;
  };
  // A provider is chosen with the key the Company already holds (#862); the page then reads itself again, as the
  // language and the model it offers are the new provider's.
@@ -69,7 +70,9 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
   :(()=>{ try { return new Intl.DisplayNames(['en'],{type:'language'}).of(value)||value; } catch { return value; } })();
  const keys=order.filter(id=>current.keys?.includes(id));
  const words=vocabulary??current.prompt??'';
- const saveWords=()=>{ if(vocabulary===null) return; void change({prompt:vocabulary}); setVocabulary(null); };
+ // A save refused or not sent puts the typed words back in their box, unless more were typed meanwhile.
+ const saveWords=async()=>{ if(vocabulary===null) return; const typed=vocabulary; setVocabulary(null);
+  if(!await change({prompt:typed})) setVocabulary(now=>now??typed); };
  const row=(id:string,title:string,hint:string,control:ReactNode,tip?:string)=><li className="panel-row" id={`vc-${id}-row`}>
   <span className="panel-row__text"><span className="panel-row__t"><span id={`vc-${id}-t`}>{title}</span>{tip&&<InfoTip about={title} id={`vc-${id}-tip`}>{tip}</InfoTip>}</span>
    {(id==='live'||id==='engine')&&<span className="panel-row__d" id={`vc-${id}-d`}>{hint}</span>}</span>{control}</li>;
@@ -96,8 +99,8 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
    :shown(languageLabel(current.language)))}
   {current.provider&&row('vocabulary',t('settingsVoiceVocabulary'),t('settingsVoiceVocabularyD'),owner
    ?<span className="vc-words"><input className="set-input vc-input" id="vc-vocabulary" dir="auto" value={words} aria-labelledby="vc-vocabulary-t"
-      onChange={event=>setVocabulary(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') saveWords(); }}/>
-     {vocabulary!==null&&vocabulary!==current.prompt&&<button type="button" className="btn btn--primary btn--sm" id="vc-vocabulary-save" onClick={saveWords}>{t('settingsSave')}</button>}</span>
+      onChange={event=>setVocabulary(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') void saveWords(); }}/>
+     {vocabulary!==null&&vocabulary!==current.prompt&&<button type="button" className="btn btn--primary btn--sm" id="vc-vocabulary-save" onClick={()=>void saveWords()}>{t('settingsSave')}</button>}</span>
    :shown(current.prompt||'—'),t('settingsVoiceVocabularyTip'))}
   {current.provider&&row('trim',t('settingsVoiceTrim'),t('settingsVoiceTrimD'),owner
    ?<button type="button" className="switch" role="switch" id="vc-trim" aria-checked={current.trimSilence!==false} aria-labelledby="vc-trim-t" onClick={()=>change({trimSilence:current.trimSilence===false})}/>
