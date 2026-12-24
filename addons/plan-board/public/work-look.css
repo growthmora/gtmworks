@@ -190,6 +190,15 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
   .board-head .facepile .face { width: 44px; height: 44px; box-shadow: none; }
   .board-head .facepile > * + * { margin-inline-start: 0; }
   .board .list-head { padding-block-start: 0; }
+  /* A list's menu and its panels, a finger's height too: "Archive this list" stands beside "Archive all cards". */
+  .board .list-menu .pop-head { height: 52px; padding: 4px; grid-template-columns: 44px minmax(0, 1fr) 44px; }
+  .board .list-menu :is(.back, .close) { width: 44px; height: 44px; }
+  /* Its acts are then longer than the screen, and its end can fall between two of them: a light at the foot says there is
+     more, under a cover that scrolls with the acts and hides it at their end. */
+  .board .list-menu .pop-body { background: linear-gradient(transparent, var(--pb-card-bg) 60%) 0 100% / 100% 56px no-repeat local,
+    linear-gradient(transparent, var(--pb-btn-hover)) 0 100% / 100% 28px no-repeat scroll; }
+  .board .list-menu :is(.mi, .swatch), .board .list-menu .panel-body button { height: auto; min-height: 44px; }
+  .board .list-menu .section-head, .board .list-menu .panel-body :is(input:not([type="checkbox"], [type="radio"]), select) { min-height: 44px; }
   /* The Views menu is a sheet under the head, its rows a finger's height; a view's bar wraps its 44 px controls. */
   .views-menu { position: fixed; inset-block-start: 52px; inset-inline: 8px; width: auto; max-width: none; }
   .views-item { min-height: 44px; }
