@@ -813,6 +813,28 @@ LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_
           "output_tokens", "cache_read_tokens", "cache_write_tokens", "parent_session_id", "_branched_from")
 
 
+def _list_mark(profile: str) -> str:
+    """What names a profile's session store as it is now, for a read that asks whether it was written since."""
+    held = _store_mark(profile)
+    return "" if held is None else ".".join("-" if one is None else f"{one[0]}.{one[1]}" for one in held)
+
+
+# Which of many profiles' stores were not written since each was last read (#4510), each named as `<profile>~<mark>`: the
+# sidebar and the worker ask it of every Agent at once, and most Agents did nothing in between. A profile the Engine does not
+# have is not among them, so its own read says so.
+@router.get("/session-marks")
+def session_marks(seen: list[str] = Query(min_length=1, max_length=100)):
+    unchanged = []
+    for one in seen:
+        profile, _, mark = one.partition("~")
+        try:
+            if mark and _list_mark(profile) == mark:
+                unchanged.append(profile)
+        except HTTPException:
+            continue
+    return {"unchanged": unchanged}
+
+
 # The newest sessions of a profile as the Engine's own list answers them (web_routers/sessions.py get_sessions, archived ones
 # included), only the columns gtmworks reads, up to a thousand in one answer; or that nothing was written to the profile's
 # store since the caller's last read, named by the `mark` that read was given. The sidebar reads every Agent's list each 15 s
@@ -823,8 +845,7 @@ def session_list(profile: str = Query(min_length=1, max_length=64), limit: int =
                  mark: str = Query(default="", max_length=200)):
     from hermes_cli.web_routers import sessions as engine_sessions
     # Taken before the read, so a write during it is never missed.
-    held = _store_mark(profile)
-    now = "" if held is None else ".".join("-" if one is None else f"{one[0]}.{one[1]}" for one in held)
+    now = _list_mark(profile)
     if now and now == mark:
         return {"unchanged": True, "mark": now}
     read = engine_sessions.get_sessions(limit=limit, offset=0, order="recent", archived="include", profile=profile)

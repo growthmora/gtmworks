@@ -76,6 +76,9 @@ if(!(pluginRouteLimit>0)) throw new Error('profile_reads.py: LIMIT is no longer 
 const pluginGates=new WeakMap();
 // The id the fake Engine gives a stored row that has none of its own (#3301), the same on every read of it.
 const rowUids=new WeakMap(); let rowUidCount=0;
+/** All a profile's session list is made of, as one text. @param {any} settings @param {string} profile */
+const storeOf=(settings,profile)=>JSON.stringify([[...settings.sessions].filter(([,session])=>session.profile===profile),settings.runs.filter((/** @type {any} */ run)=>(run.profile||'default')===profile).map((/** @type {any} */ run)=>[run.session,run.created]),
+ [...settings.sessionTitles],[...settings.archivedSessions],[...settings.listSkips]]);
 const uidOf=(/** @type {object} */ message)=>{ if(!rowUids.has(message)) rowUids.set(message,`fake-row-${++rowUidCount}`); return rowUids.get(message); };
 /** @template T @param {object} settings @param {string} path @param {()=>Promise<T>} work @returns {Promise<T>} */
 const pluginTurn=async(settings,path,work)=>{
@@ -1146,6 +1149,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
   // What the plugin was asked of many profiles at once (#4510), in order.
   rosterReads:/** @type {{what:string,profiles:string[]}[]} */([]),rosterGone:false,
+  // Each profile's list as it was last told, by the mark it was given (#4510); `marksGone`: a plugin that cannot tell of many.
+  listMarks:/** @type {Map<string,{mark:string,store:string}>} */(new Map()),marksGone:false,
   // A plugin from before the read of many Tasks (#4510).
   cardsGone:false,
   // The profiles whose Bot Chat the plugin was asked for (#4510), in order.
@@ -3158,6 +3163,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // in one answer, or `unchanged` while it reads as it did when `mark` was given.
    const forLists=url.pathname==='/api/plugins/gtmworks/session-list';
    if(forLists&&(settings.pluginRouteGone||!pluginLoaded(settings,url.searchParams.get('profile')||'default'))) return send(response,404,{detail:'Plugin not found'});
+   // Which of many profiles' lists read as they did (session_marks, #4510): each is asked of this fake's own list route.
+   if(url.pathname==='/api/plugins/gtmworks/session-marks'&&request.method==='GET') {
+    if(settings.pluginRouteGone||settings.marksGone) return send(response,404,{detail:'Not Found'});
+    const asked=url.searchParams.getAll('seen').map(one=>one.split('~'));
+    if(!asked.length||asked.length>100) return send(response,422,{detail:[{msg:'seen'}]});
+    /** @type {string[]} */ const unchanged=[];
+    for(const [name,mark] of asked) { const told=settings.listMarks.get(name); if(mark&&told?.mark===mark&&told.store===storeOf(settings,name)) unchanged.push(name); }
+    return send(response,200,{unchanged});
+   }
    if((url.pathname==='/api/sessions'||forUsage||forLists)&&request.method==='GET') {
     if(settings.sessionListStatus) return send(response,settings.sessionListStatus,{detail:'Session store is busy (disk I/O or lock). Retry; the list was not cleared.'});
     const profile=url.searchParams.get('profile')||'default';
@@ -3199,6 +3213,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
     if(forLists) {
      const mark=createHash('sha256').update(JSON.stringify([...held].map(([id,session])=>[id,session.messages.length]).concat(/** @type {any} */(rows)))).digest('hex').slice(0,32);
+     settings.listMarks.set(profile,{mark,store:storeOf(settings,profile)});
      if(url.searchParams.get('mark')===mark) return send(response,200,{unchanged:true,mark});
      return send(response,200,{mark,total:rows.length,sessions:rows.slice(0,limit)});
     }
