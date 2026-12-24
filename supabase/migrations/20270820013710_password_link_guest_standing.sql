@@ -5,9 +5,9 @@ create or replace function public.password_link_allowed(maker uuid, person uuid)
  language sql stable security definer set search_path = '' as $$
  select exists(select 1 from public.members t where t.person_id=person and t.removed_at is null)
   and not exists(select 1 from (
-   select t.company_id,t.role='owner' as administrator from public.members t where t.person_id=person and t.removed_at is null
+   select t.company_id,t.role<>'owner' as for_a_manager from public.members t where t.person_id=person and t.removed_at is null
    union all
-   select g.company_id,false from public.company_guests g where g.person_id=person and g.removed_at is null) place
+   select g.company_id,true from public.company_guests g where g.person_id=person and g.removed_at is null) place
    where not exists(select 1 from public.members m where m.company_id=place.company_id and m.person_id=maker and m.removed_at is null
-    and (m.role='owner' or (m.role='manager' and not place.administrator))));
+    and (m.role='owner' or (m.role='manager' and place.for_a_manager))));
 $$;
