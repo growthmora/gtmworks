@@ -156,14 +156,18 @@ test('a reviewing Agent the Engine started is stopped first, so the pass or the 
 });
 
 // #4863: the Engine's own tick starts a reviewer between the pass's read of the Card and its completion, which then closes
-// that reviewer's Run with the person's summary.
+// that reviewer's Run with the person's summary. `meetsReviewer` plays the tick just before each pass until it is ended.
+const meetsReviewer=kanban=>{
+ const status=kanban.status;
+ kanban.status=function(card,to,fields) { if(to==='done') this.claimReview(card,companyProfile); return status.call(this,card,to,fields); };
+ return ()=>{ kanban.status=status; };
+};
 test('a pass the Engine\'s own tick met with a new reviewer is the person\'s, in the review, the Activity and the Run', async () => {
  const fake=await engineServing(company);
  try {
   const kanban=fake.settings.kanban;
   const id=handedIn(kanban);
-  const status=kanban.status;
-  kanban.status=function(card,to,fields) { if(to==='done') this.claimReview(card,companyProfile); return status.call(this,card,to,fields); };
+  const passes=meetsReviewer(kanban);
   assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'passed'});
   const read=async()=>(await readCompanyCard(reader({name:'Someone else'}),{company,card:id})).card;
   const card=await read();
@@ -174,7 +178,7 @@ test('a pass the Engine\'s own tick met with a new reviewer is the person\'s, in
   assert.deepEqual([passed.agent,passed.by],[null,'Omar Abdo']);
   assert.deepEqual(card.runs.map(run=>[run.state,run.agent,run.by??null,run.summary]),[['review',Ads,null,'Wrote the article, 1,850 words.'],['passed',null,{person:'Omar Abdo'},'Wrote the article, 1,850 words.']]);
   // Opened again, handed in again and passed by a reviewer that copies the line: that pass is the Agent's, the first one still the person's.
-  kanban.status=status;
+  passes();
   kanban.status(id,'ready');
   kanban.dispatch();
   kanban.requestReview(id,'Fixed the price.');
@@ -192,9 +196,44 @@ test('a pass a new reviewer met names its person whatever spaces their name hold
  try {
   const kanban=fake.settings.kanban;
   const id=handedIn(kanban);
-  const status=kanban.status;
-  kanban.status=function(card,to,fields) { if(to==='done') this.claimReview(card,companyProfile); return status.call(this,card,to,fields); };
+  meetsReviewer(kanban);
   assert.deepEqual(await passCard(reader({name:'Omar  Abdo'}),{company,person:omar,card:id}),{state:'passed'});
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(card.review.by,{person:'Omar Abdo'});
+ } finally { await fake.close(); }
+});
+
+// The Engine's times are whole seconds, so a pass and the comment that signs it share one.
+test('an Agent\'s earlier pass that copied the line stays the Agent\'s once the person passes the Card themselves', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=handedIn(kanban);
+  kanban.claimReview(id,companyProfile);
+  kanban.reviewerPasses(id,'Looks right.\n\nPassed by Omar Abdo');
+  kanban.status(id,'ready');
+  kanban.dispatch();
+  kanban.requestReview(id,'Fixed the price.');
+  meetsReviewer(kanban);
+  assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'passed'});
+  const done=kanban.events.filter(event=>event.task_id===id&&event.kind==='completed').at(-1);
+  kanban.comments.at(-1).created_at=done.created_at;
+  const {card}=await readCompanyCard(reader(),{company,card:id});
+  assert.deepEqual(card.review.by,{person:'Omar Abdo'});
+  assert.deepEqual(card.activity.filter(event=>event.kind==='passed').map(event=>[event.agent,event.by??null]),[[Lead,null],[null,'Omar Abdo']]);
+ } finally { await fake.close(); }
+});
+
+test('a pass whose Run cannot be read after it is signed all the same', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=handedIn(kanban);
+  meetsReviewer(kanban);
+  const detail=kanban.detail; let lost=false;
+  kanban.detail=function(card) { if(!lost&&this.tasks.find(task=>task.id===card)?.status==='done') { lost=true; return null; } return detail.call(this,card); };
+  assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'passed'});
+  assert.equal(lost,true);
   const {card}=await readCompanyCard(reader(),{company,card:id});
   assert.deepEqual(card.review.by,{person:'Omar Abdo'});
  } finally { await fake.close(); }
