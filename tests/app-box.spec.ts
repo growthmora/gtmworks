@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import type { Request } from '@playwright/test';
 
 // #4561 (ADR 0083): the box an Agent puts in a chat to connect an App, in a private Conversation and in an Agent's Team chat.
 // The fake Engine plays Hermes's own connection card with gtmworks's plugin beside it, as docs/engine-probes/app-box.md recorded
@@ -142,6 +143,9 @@ test('an App this install is not set up for says so, and an Administrator can go
 
 test('a box pressed after the reply went on without it tells the Agent once, in the person\'s own chat',async({page})=>{
  test.setTimeout(120000);
+ const acting=new Set<Request>(); let lastActed=0;
+ page.on('request',one=>{ if(one.headers()['next-action']) { acting.add(one); lastActed=Date.now(); } });
+ const over=(one:Request)=>{ if(acting.delete(one)) lastActed=Date.now(); }; page.on('requestfinished',over); page.on('requestfailed',over);
  await approving(page);
  await signIn(page,'omar@example.com',chats.private);
  await send(page,enable('canva'));
@@ -152,6 +156,8 @@ test('a box pressed after the reply went on without it tells the Agent once, in 
  await vendor.close().catch(()=>{});
  const words=page.locator('.msg[data-author=person]').getByText('Canva is connected. Carry on with what I asked.');
  await expect(words).toHaveCount(1,{timeout:20000});
+ // What the page tells the server as the chat is read ends first: a reload cuts an action short (#4621).
+ await expect.poll(()=>acting.size===0&&Date.now()-lastActed>1000,{timeout:20000}).toBe(true);
  await page.reload(); await expect(box(page,'canva')).toContainText('Connected',{timeout:20000}); await expect(words).toHaveCount(1);
 });
 
