@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { i18n } from '../lib/i18n.mjs';
 import { pageAlert, pageAlerts } from '../lib/page-alert.mjs';
-import { clientErrorResponse, senderLimiter } from '../lib/diagnostics.mjs';
+import { clientErrorResponse, senderLimiter, waitResponse } from '../lib/diagnostics.mjs';
 import { cappedBody, cappedForm } from '../lib/request-body.mjs';
 
 // #778 (spec #760): junk requests cannot silence the error log or fill memory, and the alert shows only the product's words.
@@ -40,12 +40,21 @@ test('a body over the limit is refused before it is read, whether it says its le
  assert.equal((await clientErrorResponse(new Request('http://localhost/api/client-errors', { method: 'POST', body: 'x'.repeat(9000) }), { sender: 'a', write: () => {} })).status, 413);
 });
 
-test('the routes that need no sign-in read their body only through the size check', () => {
- for (const file of ['app/first-run/submit/route.ts', 'app/first-owner/submit/route.ts']) {
+test('every route that needs no sign-in reads its body only through the size check, one added later included', async () => {
+ const { routePermissions } = await import('../lib/route-permissions.mjs');
+ // Reached with no person's session: anyone, a link's or a grant's secret, or an Engine's key (lib/route-permissions.mjs).
+ const open = new Set(['public', 'setupCode', 'ownerLink', 'inviteLink', 'passwordLink', 'runGrant', 'companyKey', 'outsideAssistant']);
+ const reads = /\b(?:request|req)\.(?:formData|text|json|arrayBuffer|blob|bytes)\(/;
+ const routes = Object.entries(routePermissions).filter(([, methods]) => Object.entries(methods).some(([method, level]) => open.has(level) && !['GET', 'HEAD', 'OPTIONS'].includes(method))).map(([file]) => file);
+ assert.ok(routes.includes('app/first-run/submit/route.ts') && routes.includes('app/api/client-errors/route.ts') && routes.includes('app/api/waits/route.ts'));
+ for (const file of routes) {
   const source = readFileSync(file, 'utf8');
-  assert.match(source, /cappedForm\(request,/, file);
-  assert.doesNotMatch(source, /request\.(formData|text|json|arrayBuffer)\(/, file);
+  // The route and each module of `lib/` it takes its answer from.
+  const modules = [...source.matchAll(/from '@\/(lib\/[^']+)'/g)].map(([, path]) => [path, `${path}.ts`, `${path}.tsx`].find(name => existsSync(name) && statSync(name).isFile()));
+  for (const name of [file, ...modules]) assert.doesNotMatch(readFileSync(name, 'utf8').replace(/^\s*(?:\/\/|\*).*$/gm, ''), reads, `${name}, for ${file}`);
  }
+ const flood = await waitResponse(new Request('http://localhost/api/waits', { method: 'POST', body: new ReadableStream({ pull(controller) { controller.enqueue(new Uint8Array(1024)); } }), duplex: 'half' }), { sender: 'a', write: () => {} });
+ assert.equal(flood.status, 413, 'a report of a wait that never ends is refused at its limit');
 });
 
 test('the alert shows only the product\'s own messages', () => {
