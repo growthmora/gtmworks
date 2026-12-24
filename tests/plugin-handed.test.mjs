@@ -62,3 +62,12 @@ function forms() {
  return [`MEDIA:${at('a.png')}`,`MEDIA: ${at('a b.png')}`,`**MEDIA:${at('a.png')}**`,`MEDIA:<${at('a b.png')}>`,`MEDIA:\`${at('a.png')}\``,`![Chart](${at('a.png')})`,`[r](${at('my report.pdf')})`,
   `[r](sandbox:${at('r.pdf')})`,`file://${at('r.pdf')}`,`/opt/data/work/${profile}/r.pdf`,`Saved: ${at('r.pdf')}, and ${at('s.pdf')}.`,`(${at('a.png')})`,`- ${at('التقرير.pdf')}`];
 }
+
+test('a file of the attachments folder is told in a Team chat, which never hands one over, and not in a private one', () => {
+ mkdirSync(join(work,profile,'attachments'),{recursive:true}); writeFileSync(join(work,profile,'attachments','prices.csv'),'x');
+ const reply=`Here it is:\nMEDIA:${at('attachments/prices.csv')}`;
+ const [team,own,short]=notes([said(reply),said(reply,'tui'),said('MEDIA:attachments/prices.csv')]);
+ assert.match(team,/prices\.csv: it lies in your attachments folder[^\n]*copy it out of that folder first/);
+ assert.equal(own,'');
+ assert.match(short,/copy it out of that folder first/);
+});
