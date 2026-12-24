@@ -1,0 +1,54 @@
+'use client';
+import { createContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ShellIcon } from '@/components/shell-icon';
+
+// What a box an Agent puts in its reply for an Administrator's press is made of (ADR 0083), whatever it asks for: an App
+// (app-box.tsx, #4561) or a Skill (skill-box.tsx, #4563). `RequestBox` draws what is asked for, who may press it, and its waiting,
+// done and refused states; who may press is read here, and a press is kept here while its box is drawn again.
+
+/** The chat's own send, for the message that tells the Agent to carry on; null where the reader writes nothing. */
+export const ChatSay=createContext<((text:string)=>void)|null>(null);
+
+// Who may press a box in this Company, read when the first box that waits is shown and kept for the page's life.
+export type Pressers={may:boolean,who:string[]};
+const pressers=new Map<string,Promise<Pressers|null>>();
+export function usePressers(company:string,person:string) {
+ const [read,setRead]=useState<Pressers|null>(null);
+ useEffect(()=>{
+  let gone=false,again:ReturnType<typeof setTimeout>|undefined; const key=`${company}:${person}`;
+  const ask=()=>{
+   const reading=pressers.get(key)??fetch(`/api/company-apps?${new URLSearchParams({company,who:'1'})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Pressers>:null).catch(()=>null);
+   pressers.set(key,reading);
+   // One that failed is asked again while the box is on the page: without it nobody could press.
+   void reading.then(answer=>{ if(!answer&&pressers.get(key)===reading) pressers.delete(key); if(gone) return; if(answer) setRead(answer); else again=setTimeout(ask,4000); });
+  };
+  ask();
+  return ()=>{ gone=true; clearTimeout(again); };
+ },[company,person]);
+ return read;
+}
+
+/** `words`: what the one kind of request says of itself, done and of who may press it. `facts`: what every reader is told of it
+ * before the press. `closed`: nothing is left to press, and why. */
+export function RequestBox({tile,title,use,done,closed,facts,words,pressers:read=null,children,left,error,named:kind}:{tile:ReactNode,title:ReactNode,use?:ReactNode,done:boolean,closed?:string,facts?:ReactNode,words:{done:string,who:(names:string)=>ReactNode},pressers?:Pressers|null,children?:ReactNode,left?:{label:string,run:()=>void,busy:boolean},error?:ReactNode,named:string}) {
+ const id=useId(); const sub=closed??use;
+ return <section className="reply-card app-box card-in" aria-labelledby={id} data-box={kind} data-state={done?'done':closed?'closed':'waiting'}>
+  <div className="app-box__head">{tile}<div className="card__titles"><h4 className="card__title" id={id}>{title}</h4>{!done&&sub&&<p className="card__sub">{sub}</p>}</div>
+   {done&&<span className="app-box__done" role="status"><ShellIcon name="check"/>{words.done}</span>}</div>
+  {!done&&!closed&&facts}
+  {!done&&!closed&&read&&<>
+   {read.may?children:<p className="app-box__line">{words.who(new Intl.ListFormat('en',{type:'disjunction'}).format(read.who))}</p>}
+   {error&&<p className="app-box__error" role="alert">{error}</p>}
+  </>}
+  {!done&&!closed&&left&&!read?.may&&<div className="card__actions"><button type="button" className="btn btn--secondary" aria-disabled={left.busy} onClick={left.run}>{left.label}</button></div>}
+ </section>;
+}
+
+// A sign-in belongs to the page, not to the box that started it: a Turn that ends while its person is in the vendor's window
+// draws its box again from the session, and that one goes on showing the same sign-in and its end.
+export type Press={at:'connecting'|'connected'|'failed',error?:string,why?:string,stop?:()=>void,told?:boolean,read?:boolean};
+export const presses=new Map<string,Press>(); const watching=new Set<()=>void>();
+export const setPress=(key:string,press:Press|null)=>{ if(press) presses.set(key,press); else presses.delete(key); for(const one of watching) one(); };
+// One that connected is let go once its Agent knows and the list of Apps says so itself: an App taken off later is asked for anew.
+export const letGo=(key:string,part:'told'|'read')=>{ const now=presses.get(key); if(now?.at!=='connected') return; const next={...now,[part]:true}; if(next.told&&next.read) setPress(key,null); else presses.set(key,next); };
+export const usePress=(key:string)=>useSyncExternalStore(changed=>{ watching.add(changed); return ()=>{ watching.delete(changed); }; },()=>presses.get(key),()=>undefined);

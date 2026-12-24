@@ -23,7 +23,13 @@ docs/engine-probes/shared-app-sign-in.md measures it on the pinned Engine.
 - **An Agent signed in on its own before this** keeps its files and works until the App is next connected or reconnected.
 - **A token astray** in the Engine's own home, where a renewal made outside its profile wrote it (#4551), goes back to the
   sign-in it renewed as the Engine starts, before an App connects: ``bring_back``.
+- **After a restore** the shared sign-ins are there and the links are not, as a backup holds none (ADR 0048): as the Engine
+  starts, each goes back to the Agents that have its App on: ``give_back``.
 - **Turned off, removed or deleted**, an Agent loses its links, and the others keep theirs. The files go with the last one.
+  The Engine still holds the App in memory then, for minutes or until the Agent's next turn, and with no file to read it
+  renewed what it held: the token came back as a file of the profile's own, and the others were left with a refresh token
+  already used. An empty sign-in is left in the links' place (``_empty``), which is loaded and has nothing to renew, until
+  the Engine starts again.
 
 Nothing here returns, logs or copies a token or a key: an answer names profiles only."""
 from __future__ import annotations
@@ -124,9 +130,9 @@ def _having(root: Path, sign_in: Path) -> list[Path]:
 
 
 def _own(home: Path, app: str) -> bool:
-    """Whether the profile holds a sign-in of its own: a token that is a file, not a link."""
+    """Whether the profile holds a sign-in of its own: a token that is a file, not a link, and not the empty one."""
     token = home / FOLDER / f"{app}{TOKEN}"
-    return token.is_file() and not token.is_symlink()
+    return token.is_file() and not token.is_symlink() and not _is_empty(token)
 
 
 @contextlib.contextmanager
@@ -187,6 +193,29 @@ def _token(path: Path) -> dict:
         return {}
 
 
+# What an Agent that lost an App has in place of its sign-in: no token, and a client that is none, so a process that still
+# holds the App registers no new one either.
+EMPTY = {TOKEN: {"access_token": "", "token_type": "Bearer", "expires_in": 0, "expires_at": 0},
+         ".client.json": {"client_id": "signed-out", "redirect_uris": ["http://127.0.0.1/"]}}
+
+
+def _is_empty(token: Path) -> bool:
+    return not _token(token).get("access_token")
+
+
+def _empty(home: Path, app: str) -> None:
+    """The profile's sign-in taken away: every file of it, with the empty one in the place of one there was."""
+    signed = (home / FOLDER / f"{app}{TOKEN}").exists()
+    for ending in (*FILES, *LEFT, LOCK):
+        file = home / FOLDER / f"{app}{ending}"
+        if signed and ending in EMPTY:
+            made = file.with_name(f".{file.name}.{secrets.token_hex(4)}")
+            made.write_text(json.dumps(EMPTY[ending]), encoding="utf-8")
+            os.replace(made, file)
+        else:
+            file.unlink(missing_ok=True)
+
+
 def _newer(mine: Path, theirs: Path) -> bool:
     """Whether a picked profile's own token is a sign-in made since the shared one, and not that one put back: the Engine
     writes when each access token ends, so of two different ones the later ending is the later made. A vendor that gives
@@ -227,7 +256,7 @@ def _clear_after(ending: list, root: Path, home: Path, app: str) -> None:
         time.sleep(0.1)
     # Picked again meanwhile, the profile has the sign-in as links, and the Engine puts nothing back over them.
     if _held(root, home, app) is None:
-        _clear(home, app)
+        _empty(home, app)
 
 
 def _clear(home: Path, app: str) -> None:
@@ -302,7 +331,7 @@ def leave(app: str, profiles: list[str], *, root: Path | None = None) -> dict:
         sign_in = _held(root, home, app)
         # A renewal under way ends first, so it writes to the file it read and never makes a new one here.
         with _fence(sign_in) if sign_in else contextlib.nullcontext():
-            _clear(home, app)
+            _empty(home, app)
         _tidy(root, sign_in)
     return {"profiles": list(profiles)}
 
@@ -331,6 +360,27 @@ def settle(home, *, root: Path | None = None) -> None:
                 _settle(root, home, app, sign_in)
 
 
+def give_back(*, root: Path | None = None) -> None:
+    """Every shared sign-in that no Agent has, given again to the Agents that have its App on and none of their own. A backup
+    holds no link (ADR 0048), so after a restore the sign-in is there and nothing says whose it is. Nothing else leaves one
+    so: an Agent has its links from the moment it is picked, and the last one to lose them takes the sign-in along."""
+    root = Path(root or _root())
+    for lock in list(_shared(root).glob(f"*{LOCK}")):
+        sign_in = lock.with_name(lock.name.removesuffix(LOCK))
+        app = sign_in.name.partition(".")[0]
+        try:
+            with _fence(sign_in):
+                if not _at(sign_in, TOKEN).is_file() or _having(root, sign_in):
+                    continue
+                given = [home for home in _homes(root) if not _own(home, app) and _wanted(root, home, app) == sign_in]
+                for home in given:
+                    _link(home, app, sign_in)
+            if given:
+                logger.info("gtmworks: the sign-in of App %s was given back to %d Agents after a restore", app, len(given))
+        except Exception:  # noqa: BLE001 - the other Apps' are still given back; this one is tried at the next start
+            logger.warning("gtmworks: the sign-in of App %s was not given back", app, exc_info=True)
+
+
 def _renewed_by(root: Path, app: str, astray: Path) -> Path | None:
     """The token file of the sign-in a token in the Engine's own home renewed, or None when it is not certain which. The one
     with its refresh token, where the vendor keeps it. Else the only one whose access token ended in the time before that
@@ -356,8 +406,13 @@ def _renewed_by(root: Path, app: str, astray: Path) -> Path | None:
 
 def bring_back(*, root: Path | None = None) -> None:
     """Every token of an App in the Engine's own home that renewed a profile's sign-in, moved to that sign-in, whose own
-    refresh token the vendor may take no more. Left alone when it is not certain whose it is, or the Engine has the App itself."""
+    refresh token the vendor may take no more. Left alone when it is not certain whose it is, or the Engine has the App itself.
+    The empty sign-ins (``_empty``) go too: as the Engine starts, no process holds an App that was turned off."""
     root = Path(root or _root())
+    for home in _homes(root):
+        for token in list((home / FOLDER).glob(f"*{TOKEN}")):
+            if APP.match(app := token.name.removesuffix(TOKEN)) and not token.is_symlink() and _token(token) == EMPTY[TOKEN]:
+                _clear(home, app)
     for astray in list((root / FOLDER).glob(f"*{TOKEN}")):
         app = astray.name.removesuffix(TOKEN)
         if not APP.match(app):

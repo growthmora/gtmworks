@@ -8,6 +8,7 @@ import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
+import { mustRead } from '@/lib/read-failed';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { agentFaceStates, faceStateWords } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
@@ -61,8 +62,8 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  const {user,company,role}=reader; if(reader.removed) redirect(removedHref(reader.removed)); if(!company) notFound();
  const {t}=i18n();
  const db=await supabase();
- const [{data:rows},faces]=await Promise.all([
-  db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name'),
+ const [rows,faces]=await Promise.all([
+  db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(read=>mustRead(read,'the Agents')),
   headers().then(given=>agentFaceStates(db,company.id,undefined,renderOf(given))),
  ]);
  const agents=agentsMainFirst((rows||[]) as Agent[]);
@@ -78,7 +79,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   // The head says how many Agents there are beside its title (design-reference-layout: agents.js head).
   const heading=<div className="heading m-0 min-w-0 flex items-center gap-1"><h1 className="page-title">{t('teamAgents')}</h1><span className="ag-head__count num">{agents.length}</span></div>;
   return <Page title={t('teamAgents')} heading={heading} actions={listActions}><main className="content ag-page"><div className="ag-in">
-   <AgentsList id="ag-list" empty={<Empty text={t('agentsPlaceNone')}/>} grid={t('teamAgents')}
+   <AgentsList id="ag-list" empty={<Empty text={t('conversationNoAgent')}/>} grid={t('teamAgents')}
     agents={agents.map(agent=>{const state=faces.of(agent.id).state; return {id:agent.id,name:agent.name,main:!!agent.is_default,state,stateWords:t(faceStateWords[state]),row:<li>
     <Link className="ag-tile" href={agentPageHref(slug,agent.id)}>
      <AgentFace agent={agent.id} size={40} state={state} dot/>
@@ -153,7 +154,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
  const {parts}=await agentDetailsParts(db,{company,companyName,agent:agent.id,name:agent.name,slug,me:userId,role,tests:tab==='tools',asked:readAt,memoryAsHelp:tab==='memory',appLinks:tab==='tools'});
  if(tab==='activity') return <>{parts.screen}{parts.needs}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{parts.activity??<Empty text={t('agentActivityEmpty')}/>}</section>{parts.conversations}{parts.usage}</>;
  if(tab==='tasks') return parts.tasks??<Empty text={t('agentTasksEmpty')}/>;
- if(tab==='files') return <>{parts.library}<p className="ag-note"><Link className="link-btn" href={`/c/${slug}/library`}>{t('agentsPlaceOpenLibrary')}</Link></p></>;
+ if(tab==='files') return <>{parts.library??<Empty text={t('agentsPlaceFilesNot',agent.name)}/>}<p className="ag-note"><Link className="link-btn" href={`/c/${slug}/library`}>{t('agentsPlaceOpenLibrary')}</Link></p></>;
  if(tab==='memory') return <>{parts.memory}<AgentMemoryWorks company={company} agent={agent.id} name={agent.name} owner={owner} toolKeysHref={owner?`${settingsHref(slug,'tools')}#tk-group-memory`:undefined}/></>;
  if(tab==='routines') return parts.routines;
  if(tab==='tools') return <div id={agentToolsAnchor} tabIndex={-1}>

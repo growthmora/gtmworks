@@ -76,6 +76,23 @@ if(!(pluginRouteLimit>0)) throw new Error('profile_reads.py: LIMIT is no longer 
 const pluginGates=new WeakMap();
 // The id the fake Engine gives a stored row that has none of its own (#3301), the same on every read of it.
 const rowUids=new WeakMap(); let rowUidCount=0;
+// The pinned Engine's display read of a row that holds its compaction summary (#4624, v0.23.0 hermes_cli/web_routers/sessions.py
+// _project_for_display, agent/context_compressor.py _strip_context_summary_handoff_message): a summary alone is hidden; one
+// folded into a message it carried keeps its stored words in `content`, and answers the message's own in `display_content`
+// with no `display_kind`. A row a person wrote is a summary only by the Engine's whole opening. gtmworks's plugin gives a
+// carried row its own kind back (gtmworks-plugin/session_reads.py shown).
+const summaryStart=/^\s*\[CONTEXT COMPACTION — REFERENCE ONLY\] Earlier turns were compacted/;
+const summaryEnd='--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---';
+const restated='[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]';
+const summaryBelow='[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]';
+const shownRow=(/** @type {any} */ message)=>{
+ const text=typeof message?.content==='string'?message.content:'';
+ const [before,after]=text.split(summaryBelow);
+ if(!summaryStart.test(after??text)) return message;
+ const live=after!==undefined?before.trim().replace('[PRIOR CONTEXT — for reference only; not a new message]','').trimStart():(text.split(summaryEnd)[1]??'').trimStart();
+ const {display_kind:kind,...rest}=message;
+ return live?{...rest,display_content:live,...(kind&&kind!=='hidden'?{display_kind:kind}:{})}:{...rest,display_kind:kind||'hidden'};
+};
 const uidOf=(/** @type {object} */ message)=>{ if(!rowUids.has(message)) rowUids.set(message,`fake-row-${++rowUidCount}`); return rowUids.get(message); };
 /** @template T @param {object} settings @param {string} path @param {()=>Promise<T>} work @returns {Promise<T>} */
 const pluginTurn=async(settings,path,work)=>{
@@ -799,7 +816,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // (tools/mcp_tool_handlers.py _ask_for_call). Always keeps the command's keys, or mcp:<server>/<tool>,
   // in the run's profile's command_allowlist (#166), and a later request whose kept key is there is not asked: it reads
   // as allowed (`standing`), as tools/approval.py _approval_scope does, at once after the list changes.
-  // The Apps a Team chat's Turn asks to be connected, by its input (#4561, tests/fake-hermes-socket/cards.mjs).
+  // The Apps a Team chat's Turn asks to be connected, by its input, or the one Skill it offers, by its id in the hub (#4561,
+  // #4563, tests/fake-hermes-socket/cards.mjs).
   boxes:/** @type {(input:string)=>string[]} */(()=>[]),
   approvals:/** @type {(input:string)=>{description?:string,command?:string,choices?:string[],keys?:string[],app?:{server:string,tool:string},said?:string}[]} */(()=>[]),
   // `permits` keeps every approval request's status and body; with `flatPermitErrors` the route answers a refusal's code
@@ -1144,6 +1162,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // POST /p/<profile>/api/sessions (api_server_bot_chat.py create_peer_bot_chat) and named canonical by profiles.list.
   // The marking the Desktop's Bots editor writes (profiles.configure): the Agent's name in the profile's ui_meta.
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
+  // What the plugin was asked of many profiles at once (#4510), in order.
+  rosterReads:/** @type {{what:string,profiles:string[]}[]} */([]),rosterGone:false,
   // The profiles whose Bot Chat the plugin was asked for (#4510), in order.
   botChatReads:/** @type {string[]} */([]),botChatGone:false,
   // The watches of a Team chat opened on the plugin's route (#2081), in the order they were opened.
@@ -1751,16 +1771,18 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
   }
-  // The box that connects an App (#4561), which the Turn waits on until its App is there or a viewer closes it.
+  // The box that connects an App (#4561) or offers a Skill (#4563), which the Turn waits on until it is there or a viewer
+  // closes the box.
   const boxed=run.stopped||!watched?[]:settings.boxes(inputText(run.input));
   if(boxed.length) {
-   const box=watched.box(boxed); const args={action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
-   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:'manage_connections',arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
+   const box=watched.box(boxed); const offers=boxed[0].includes('/'); const tool=offers?'gtmworks_offer_skill':'manage_connections';
+   const args=offers?{id:boxed[0]}:{action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
+   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:tool,arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
    let answer=null; void box.answer.then(said=>{ answer=said; });
    while(!answer&&!run.stopped) await wait(20);
    if(!answer) box.settle('interrupt');
    settings.chat.cards.delete(box.op);
-   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:'manage_connections',content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
+   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:tool,content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
   }
   // A Bot Chat turn's Steps are the session's own event stream, sent to its viewers, and never the Run's (#2079).
   for(const step of run.stopped?[]:settings.liveSteps(inputText(run.input))) {
@@ -3278,8 +3300,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const rows=settings.sessions.get(walkTip(settings,id,{subagents:false}))?.messages??[];
      const words=(/** @type {any} */ message)=>Array.isArray(message.content)?message.content.map((/** @type {any} */ part)=>part?.text??'').join(''):String(message.content??'');
      const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
-     const last=at<0||rows[at].display_kind==='failed_turn'?'':words(rows[at]);
-     const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&!words(row).startsWith('[CONTEXT COMPACTION'));
+     const live=at<0?undefined:shownRow(rows[at]).display_content;
+     const last=at<0||rows[at].display_kind==='failed_turn'||live?.startsWith(restated)?'':words({content:live??rows[at].content});
+     const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&row.display_metadata?.compaction_inflight_task_restatement!==true
+      &&(!words(row).startsWith('[CONTEXT COMPACTION')||(said=>!!said&&!said.startsWith(restated))(words(row).split(summaryEnd)[1]?.trim())));
      told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400)};
     }
     return send(response,200,{sessions:told});
@@ -3312,7 +3336,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.messagesFail(found.messages.length-end,end-from)) return send(response,500,{detail:'Internal Server Error'});
     return send(response,200,{session_id:id,profile:found.profile,messages:found.messages.slice(from,end).map(message=>({...message,
      ...(message.message_uid==null&&message.id==null?{message_uid:uidOf(message)}:{}),
-     ...(Array.isArray(message.content)?{content:message.content.map((/** @type {any} */ part)=>part?.type==='text'?part.text:'\n[image]').join('')}:{})})),more:from>0});
+     ...(Array.isArray(message.content)?{content:message.content.map((/** @type {any} */ part)=>part?.type==='text'?part.text:'\n[image]').join('')}:{})})).map(shownRow),more:from>0});
    }
    // One message by its number or its row, of the same rows (#4414, gtmworks-plugin/session_reads.py find). `pluginFindGone`: a
    // plugin from before it.
@@ -3326,12 +3350,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.botChatGone) return send(response,404,{detail:'Not Found'});
     if(profile!=='default'&&!settings.profiles.has(profile)) return send(response,404,{detail:`Profile '${profile}' does not exist.`});
     const session=settings.botChats.get(profile)?.id??null; const limit=Number(url.searchParams.get('limit')??0);
-    const page=session&&limit?await fetch(`http://${request.headers.host}/api/plugins/gtmworks/session-messages?${new URLSearchParams({profile,session,limit:String(limit),offset:'0',include_compacted:'true'})}`,{headers:{authorization:request.headers.authorization??''}})
-     .then(async answer=>({ok:answer.ok,status:answer.status,body:await answer.json()}))
-     // The fake closed by its test while this read is out (#4572): an answer nobody reads, not an error thrown into the next run.
-     .catch(()=>({ok:false,status:502,body:{detail:'The session could not be read.'}})):null;
+    // Closed with this read on its way, as a spec's end closes it, the fake has nobody left to answer: the read is let go (#4567).
+    const read=async()=>{
+     const answer=await fetch(`http://${request.headers.host}/api/plugins/gtmworks/session-messages?${new URLSearchParams({profile,session:session??'',limit:String(limit),offset:'0',include_compacted:'true'})}`,{headers:{authorization:request.headers.authorization??''}});
+     return {ok:answer.ok,status:answer.status,body:await answer.json()};
+    };
+    const page=session&&limit?await read().catch(error=>{ if(request.socket.destroyed) return null; throw error; }):null;
+    if(request.socket.destroyed) return;
     if(page&&!page.ok) return send(response,page.status,page.body);
-    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?.body??null});
+    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?page.body:null});
    }
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;
@@ -3359,6 +3386,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     // `inline_images=false` writes a message's parts as one text, each image an `[image]` line (#880,
     // tui_gateway/session_history.py _coerce_message_text with image_urls=False); the default inlines them.
     if(url.searchParams.get('inline_images')==='false') page=page.map(message=>Array.isArray(message.content)?{...message,content:message.content.map(part=>part?.type==='text'?part.text:['image_url','input_image','image'].includes(part?.type)?'\n[image]':`\n[${part?.type}]`).join('')}:message);
+    page=page.map(shownRow);
     // Each bridge call's labels, by its id (#1329; hermes_cli/web_routers/sessions.py _with_tool_call_labels): only
     // tool_call, tool_search and tool_describe are labelled in a read.
     // A row a test stored with its labels keeps them.
@@ -3477,6 +3505,17 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,...(found.cache_read_tokens!==undefined?{cache_read_tokens:found.cache_read_tokens}:{}),...(found.cache_write_tokens!==undefined?{cache_write_tokens:found.cache_write_tokens}:{}),parent_session_id:found.parent_session_id??null,...(found.branched_from?{_branched_from:found.branched_from}:{}),...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{})});
    }
    // A profile list that answers with this status instead (an Engine busy or going away).
+   // The Abouts and the projects of the profiles named, each in one answer (#4510, gtmworks-plugin/roster.py); a profile the
+   // Engine does not have is left out. `rosterGone`: a plugin from before it.
+   const roster=/^\/api\/plugins\/gtmworks\/(abouts|projects)$/.exec(url.pathname)?.[1];
+   if(roster&&request.method==='GET') {
+    const asked=url.searchParams.getAll('profile'); settings.rosterReads.push({what:roster,profiles:asked});
+    if(settings.rosterGone) return send(response,404,{detail:'Not Found'});
+    if(!asked.length||asked.length>100) return send(response,422,{detail:[{msg:'profile'}]});
+    const held=asked.filter(name=>name==='default'||settings.profiles.has(name));
+    return send(response,200,{[roster]:Object.fromEntries(held.map(name=>{ const store=settings.chat.projects.get(name);
+     return [name,roster==='abouts'?settings.profiles.get(name)?.description??'':{projects:(store?.list??[]).map((/** @type {any} */ one)=>({...one})),active_id:store?.active??null}]; }))});
+   }
    if(url.pathname==='/api/profiles'&&request.method==='GET'&&settings.profilesListStatus) return send(response,settings.profilesListStatus,{detail:'Service unavailable'});
    if(url.pathname==='/api/profiles'&&request.method==='GET') return send(response,200,{profiles:[{name:'default',path:'/opt/data',is_default:true,model:'default-model',provider:'auto',display_name:null,description:'',description_auto:true,bot_title:null},...[...settings.profiles].map(([name,profile])=>({name,path:`/opt/data/profiles/${name}`,is_default:false,model:profile.model,provider:profile.provider,display_name:profile.display_name??null,description:profile.description??'',description_auto:profile.description_auto!==false,bot_title:profile.bot_title??null}))]});
    if(url.pathname==='/api/profiles'&&request.method==='POST') {

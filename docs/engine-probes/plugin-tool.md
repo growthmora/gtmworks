@@ -294,3 +294,11 @@ removed again: {"ok":true,"space":"cs-6925368d2e004d6a82811716e6228ae8","slug":"
 
 No table of gtmworks and no worker loop is added: the line's Skills live in the Engine's shared space (ADR 0033, ADR
 0039). The route is part of the check at each Engine pin bump (section 10).
+
+## What a page's sidebar shows of its Agents (#4510)
+
+`GET /abouts` and `GET /projects` (each `?profile=…&profile=…`, up to 100) tell many Agents' descriptions and projects in one
+answer (`roster.py`). They lean on `hermes_cli.profiles` `read_profile_meta`, `get_profile_dir` and `profile_exists`, and on
+`hermes_cli.projects_db` `connect_closing`, `list_projects` and `get_active_id`, which `GET /api/profiles` and the chat
+socket's `projects.list` are made of. A profile the Engine does not have is left out. `./ci.sh plugin-before` runs both on the
+pinned Engine.

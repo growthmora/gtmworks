@@ -12,23 +12,25 @@ import { referencesIn } from './reference-text.mjs';
 import { earlierFiles, filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from './attachments.mjs';
 import { outsideAssistantOf } from './outside-assistant-mark.mjs';
+import { pressOf } from './page-press.mjs';
 import { importedSources } from './foreign-log.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { permissionAsked, questionTool, questionsAt } from './conversation-questions';
 import { agentWords, isCutRow, isFailedRow, isStopRow, limitOf, stoppedTurn } from './stopped-turn';
-import { rowReactions } from './message-reactions.mjs';
+import { voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
+import { agentReaction, rowReactions } from './message-reactions.mjs';
 import { linkedChatsOf, linkedSession, linkedTeamChats } from './conversation-links.mjs';
 import { skillInvocationText } from './skill-invocation.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 import { isKanbanNotice, kanbanNotice } from './kanban-notice.mjs';
 import { conversationWriters } from './conversation-writers.mjs';
 import { engineNote } from './engine-notes.mjs';
+import { agentRowSummary, carriedId, carriedSummary, liveRows, summaryAlone, summaryIn } from './compaction-carrier.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
 export type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
 type ConversationMessagesPage={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'older'};
-const summary=/^\s*\[CONTEXT COMPACTION/i;
 /** @param {unknown} content */
 export function textOf(content:unknown) {
  if(typeof content==='string') return content.toWellFormed();
@@ -46,10 +48,6 @@ export function idOf(message:SessionMessage) {
  const key=message?.message_uid??message?.id??`${message?.role}:${Number(message?.timestamp)||0}:${textOf(message?.content)}:${JSON.stringify(message?.tool_calls??message?.tool_call_id??message?.display_kind??'')}`;
  return Number.parseInt(createHash('sha1').update(String(key)).digest('hex').slice(0,10),16);
 }
-/** The Engine's summary without its own marker, which names the Engine's rule rather than anything a person wrote. */
-function summaryText(content:unknown) {
- return textOf(content).replace(/\[CONTEXT COMPACTION[^\]]*\]/gi,'').trim();
-}
 // The Engine's own notes start no turn (lib/engine-notes.mjs): what the Engine does after the one a turn its restart cut is run
 // again with (auto_continue, #1486) is the cut turn's, drawn under the person's message, which a Try again asks again; a model or
 // a personality switched in the middle of a Turn (#4477) leaves it the same Turn.
@@ -57,7 +55,7 @@ function summaryText(content:unknown) {
 // landed after (`display_kind: steer`, docs/engine-probes/conversation-socket.md line 2.3), and the Turn answers them. It
 // starts the turn its answer is drawn under, so the Steps before it stay above it, where they were made.
 const steerRow=(message?:SessionMessage)=>message?.role==='user'&&message.display_kind==='steer';
-const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&!engineNote(message)&&(message.display_kind!=='hidden'||summary.test(textOf(message.content)));
+const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&!engineNote(message)&&(message.display_kind!=='hidden'||summaryAlone(message));
 // An assistant message that made a call is no reply, even when it carries narrative words: the Engine marks it
 // finish_reason tool_calls, and the turn's reply comes after its results.
 const toolTurn=(message?:SessionMessage)=>message?.role==='assistant'&&(message.finish_reason==='tool_calls'||(Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop'));
@@ -92,11 +90,15 @@ type MessageRef={kind:'file'|'url'|'session',value:string,line:string,copy?:stri
 // Turn of this session staged (`images`), the only ones its rows may draw. `images` absent: every marker is read as it
 // always was. `held`: the files a reply names alone, beside a full path, that their folder holds (#4445, heldBeside).
 export type Reader={profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>};
-function socketParts(text:string,images?:ReadonlySet<string>):{body:string,images:string[],refs:MessageRef[],via?:string}|null {
+function socketParts(text:string,images?:ReadonlySet<string>):{body:string,images:string[],refs:MessageRef[],via?:string,pressed?:string}|null {
  // A Turn an Outside assistant sent starts with its marker line (#2135): the mark is drawn under the message, never read
  // as its words, and what it carried goes after it.
  const marked=outsideAssistantOf(text);
  if(marked) text=marked.text;
+ // A press on a button of an Agent's page (#4565) starts with its own marker line, said under the message the same way.
+ const press=marked?null:pressOf(text);
+ if(press) text=press.text;
+ const from={...(marked?{via:marked.assistant}:{}),...(press?{pressed:press.page}:{})};
  const taken=(path:string)=>engineImagePath(path)&&(!images||images.has(path));
  let lines=text.split('\n'); const shown:string[]=[]; const refs:MessageRef[]=[];
  for(let found=imageRefLine.exec(lines.at(-1)??'');found&&taken(unquoted(found[1]));found=imageRefLine.exec(lines.at(-1)??'')) { shown.unshift(unquoted(found[1])); lines.pop(); }
@@ -110,7 +112,7 @@ function socketParts(text:string,images?:ReadonlySet<string>):{body:string,image
   if(!found[1]&&!session) break;
   refs.push(session?{kind:'session',value:session.session,line:found[0]}:{kind:found[1] as 'file'|'url',value:unquoted(found[2]),line:found[0]}); head++; }
  if(head&&head<lines.length&&lines[head]!=='') { refs.length=0; head=0; }
- if(!shown.length&&!refs.length) return marked||own!==whole?{body:own,images:[],refs:[],...(marked?{via:marked.assistant}:{})}:null;
+ if(!shown.length&&!refs.length) return marked||press||own!==whole?{body:own,images:[],refs:[],...from}:null;
  // The block naming where the Agent's tools open the copies of the images (#3558) and the files (#4633,
  // lib/conversation-references.mjs) is the Agent's to read, never the person's words: cut in its exact shape, one path line for each.
  // The files' come first: each keeps its path, so the message sent again tells it again. One that names fewer names the images alone.
@@ -119,16 +121,16 @@ function socketParts(text:string,images?:ReadonlySet<string>):{body:string,image
  const copied=refs.filter(ref=>ref.kind==='file'&&!pastedContent.test(ref.value));
  const paths=said.slice(body.length).split('\n').flatMap(line=>line.startsWith('- /work/')?[line.slice(2)]:[]);
  if(paths.length===copied.length+shown.length) copied.forEach((ref,n)=>{ ref.copy=paths[n]; });
- return {body:body===engineQuestion&&shown.length?'':body,images:shown,refs,...(marked?{via:marked.assistant}:{})};
+ return {body:body===engineQuestion&&shown.length?'':body,images:shown,refs,...from};
 }
 /** @param {SessionMessage} [message] */
 // A person's row is read as a Turn on the Engine's socket keeps it (#1494), every private Conversation's since #1511; a
 // row a Run wrote before, with no such head, is read as the Run wrote it.
-export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>):{body:string,paths:string[],beside:string[],images:string[],refs:MessageRef[],via?:string} {
+export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>):{body:string,paths:string[],beside:string[],images:string[],refs:MessageRef[],via?:string,pressed?:string} {
  const text=textOf(message?.content);
  if(message?.role==='assistant') return {...replyFileTags(text.replace(oldToolBlock,''),[profile],held),images:[],refs:[]};
  const sent=socketParts(text,images);
- if(sent) return {body:sent.body,paths:[],beside:[],images:sent.images,refs:sent.refs,...(sent.via?{via:sent.via}:{})};
+ if(sent) return {body:sent.body,paths:[],beside:[],images:sent.images,refs:sent.refs,...(sent.via?{via:sent.via}:{}),...(sent.pressed?{pressed:sent.pressed}:{})};
  // A Conversation imported from another app (#2009) has no Run's row: the shapes a Run writes are the log's words.
  if(images) return {body:text,paths:[],beside:[],images:[],refs:[]};
  const lines=text.split('\n'); let markers=0; const found:string[]=[];
@@ -216,8 +218,8 @@ const uidOf=(message?:SessionMessage)=>{ const uid=(message as {message_uid?:unk
 // carries its row, which its person reacts to, and what is on it; a person's message carries only the Agent's own
 // reaction: a person does not react to their own words (design-reference-conversation/NOTES.md, "The row under a message").
 const reactionOn=(message:SessionMessage|undefined,whose:'reply'|'person'):{reaction?:ConversationMessage['reaction']}=>{
+ if(whose==='person') return agentReaction(message?.display_metadata);
  const held=rowReactions(message?.display_metadata);
- if(whose==='person') return held?.agent?{reaction:{mine:null,agent:held.agent}}:{};
  // An Agent reacts only to the person's message (design-reference-conversation/NOTES.md, "Reactions"): under a reply
  // only the person's own is drawn.
  const row=rowOf(message);
@@ -232,12 +234,13 @@ export const isReplyRow=(message:SessionMessage|undefined,row:number,profile:str
 // image, `f<message>-<n>` the n-th file the Agent's reply names. The address names no path; each read finds the message
 // again in the Engine's session and reads the file from there.
 // `c<tool row>-<n>` the n-th file one of a Turn's file tools changed (#1488), by the diff the Engine kept on that row.
-export const fileKey=/^([ifc])(\d{1,15})-(\d{1,2})$/;
+// `v<tool row>-<n>` a voice note the Turn left (#4567), by the row that recorded it (lib/reply-voice-notes.mjs).
+export const fileKey=/^([ifcv])(\d{1,15})-(\d{1,2})$/;
 type NamedChange=ChangedFile&{work?:true};
 /** The files a message carries: a person's images, files and links, or those an Agent's reply names (filesNamed).
  * @param {SessionMessage} message @param {number} id @param {Reader} reader */
-function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:NamedFile[],missed:string[],via?:string} {
- const {paths,beside,images:shown,refs,via}=messageParts(message,reader.profile,reader.images,reader.held);
+function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:NamedFile[],missed:string[],via?:string,pressed?:string} {
+ const {paths,beside,images:shown,refs,via,pressed}=messageParts(message,reader.profile,reader.images,reader.held);
  const files:NamedFile[]=shown.map((_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
  // A Turn's file and link (#1494) are named under the message, never read back: the file is the Engine's, in the
  // session's own attachments, and the link is the person's own address. A large paste is named as "Pasted content".
@@ -246,7 +249,7 @@ function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:Named
  refs.forEach((ref,n)=>files.push(ref.kind==='session'?{id:shown.length+n,name:'',linked:ref.value,ref:ref.line}:ref.kind==='url'?{id:shown.length+n,name:ref.value,link:ref.value,ref:ref.line}
   :{id:shown.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),ref:ref.line,...(ref.copy?{copy:ref.copy}:{}),...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
  const named=filesNamed(id,{paths,beside},reader);
- return {files:[...files,...named.files],missed:named.missed,...(via?{via}:{})};
+ return {files:[...files,...named.files],missed:named.missed,...(via?{via}:{}),...(pressed?{pressed}:{})};
 }
 // The cards a Turn leaves under its reply (#1488, lib/turn-cards.mjs), read from its rows `from` to `to`: the sub-agents
 // it handed work to, each as the session says it is now (working only on the session's newest page, whose read reaches
@@ -283,13 +286,15 @@ function turnCards(all:SessionMessage[],from:number,to:number,profile:string,new
 // `details` (#1475): each Step carries what it opens to, for the read of one Step; a page never asks for them.
 export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,reader:Reader,newest:boolean,thoughtMsOf:ThoughtMsOf=()=>null,details=false):PageMessage[] {
  const {profile,images}=reader;
- const all=[...prefix,...page,...suffix];
+ const all=liveRows([...prefix,...page,...suffix]);
  const shown:PageMessage[]=[];
  // A message the Engine archived with no words left (#1488): one line where it was, for each run of them in a row.
  const compacted=(message:SessionMessage,turn:number)=>{
   if(shown.at(-1)?.kind==='compacted') return;
   shown.push({id:idOf(message),author:'engine',author_name:'',body:'',created_at:atOf(message),kind:'compacted',turn:turnKey(turn)});
  };
+ // The Engine's compaction summary: one folded line, opened to its text (#2142).
+ const folded=(id:number,body:string,message:SessionMessage,turn:number)=>{ shown.push({id,author:'engine',author_name:'',body,created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); };
  // The turn a message belongs to, by its first message's own key, so a page read later names the same turn.
  const turnKey=(at:number)=>String(all[at]?.message_uid??all[at]?.id??idOf(all[at]));
  // The last message of each turn that has words is its reply: Hermes keeps the interim narration ("Let me check…")
@@ -305,7 +310,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
  for(let index=0;index<all.length;index++) {
   if(startsTurn(all[index])) turn=index;
   // A person's row the page does not draw (the Engine's hidden row) is no place to draw the turn at.
-  else if(all[index]?.role!=='user') lastOf.set(turn,index);
+  else if(all[index]?.role!=='user'&&agentRowSummary(all[index])===null) lastOf.set(turn,index);
   turnAt[index]=turn;
   if(isStopRow(all[index])) stopRow.set(turn,index);
   else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&!isFailedRow(all[index])&&hasReply(all[index],profile,images)) lastText.set(turn,index);
@@ -321,7 +326,10 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   if(startsTurn(message)) turn=index;
   const body=replyText(message,reader);
   if(message?.role==='user') {
-   if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
+   if(summaryAlone(message)) { folded(idOf(message),summaryIn(message.content)??'',message,turn); continue; }
+   // A summary folded into this row (#4624) is a line of its own, above the words it carried.
+   const carried=carriedSummary(message);
+   if(carried!==null) folded(carriedId(idOf(message)),carried,message,turn);
    // One of the Engine's notes (startsTurn) is not the person's words, and the Engine's row of a
    // sub-agent's result (#1488) is the Engine's, never the person's: its card says it.
    if(message.display_kind==='hidden'||engineNote(message)||delegationRow(message)) continue;
@@ -331,11 +339,13 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    const notice=kanbanNotice(body);
    if(notice) { shown.push({id:idOf(message),author:'engine',author_name:'',body:notice.title,created_at:atOf(message),kind:'notice',notice,turn:turnKey(turn)}); continue; }
    if(compactedMessage(message)) { compacted(message,turn); continue; }
-   const {files,via}=namedFiles(message,idOf(message),reader);
+   const {files,via,pressed}=namedFiles(message,idOf(message),reader);
    // A Skill run from "/" is drawn as the invocation the person typed, never the Skill's whole message (#1490).
-   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); const uid=row===null?undefined:uidOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...(uid?{uid}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
+   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); const uid=row===null?undefined:uidOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...(uid?{uid}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
    continue;
   }
+  const compaction=agentRowSummary(message);
+  if(compaction!==null) { folded(idOf(message),compaction,message,turn); continue; }
   if(compactedMessage(message)) { compacted(message,turn); continue; }
   // Only a Turn a person's message or the Engine's summary started is the person's: the Engine's Kanban notice wakes a Turn
   // of its own, and a sub-agent's result is the Engine's (#2882).
@@ -373,7 +383,9 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   if(endsHere&&steerRow(all.slice(index+1).find(startsTurn))) {
    const steps=stepsBetween(all,turn,index,{details});
    const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
-   if(list.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),steered:true,...replyParts(all.slice(turn,index+1),'',reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
+   // A voice note recorded before the steer is on no reply of its own either (#4567).
+   const notes=voiceNotes(all.slice(turn,index+1),profile,idOf);
+   if(list.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),steered:true,...(notes.length?{files:notes}:{}),...replyParts(all.slice(turn,index+1),'',reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
     steps:{list,seconds:steps?.seconds??null},...turnCards(all,turn,index,profile,newest)});
    if(limitNote) shown.push(limitNote);
    continue;
@@ -388,7 +400,8 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
    const said=words&&!besideAsk(words,all.indexOf(words))?words:null;
    const steps=stepsBetween(all,turn,index,{details});
-   const {files,missed}=said?namedFiles(said,idOf(said),reader):{files:[],missed:[]};
+   const {files:handed,missed}=said?namedFiles(said,idOf(said),reader):{files:[],missed:[]};
+   const files=withVoiceNotes(handed,voiceNotes(all.slice(turn,index),profile,idOf));
    // The card's id is the one the row that asked it draws it with, so a page that holds both copies tells them as one (#2373).
    const cards=questions.map(asked=>({kind:'reply' as const,card:{id:Number.parseInt(createHash('sha1').update(`question:${asked.key}`).digest('hex').slice(0,10),16),
     kind:'question' as const,title:asked.question,question:asked.question,choices:asked.choices,multiple:asked.multiple,state:'closed' as const}}));
@@ -406,7 +419,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    const {files:own,missed}=namedFiles(message,idOf(message),reader);
    // What the Turn handed over beside a call, whose words are not drawn; a row drawn on its own (besideAsk) keeps its own.
    const calls=all.slice(turn,index).filter((each,at)=>toolTurn(each)&&!besideAsk(each,turn+at));
-   const files=[...earlierFiles(calls.map(each=>({id:idOf(each),text:textOf(each.content)})),textOf(message.content),profile,({id})=>namedFiles(calls.find(each=>idOf(each)===id)!,id,reader).files),...own];
+   const files=withVoiceNotes([...earlierFiles(calls.map(each=>({id:idOf(each),text:textOf(each.content)})),textOf(message.content),profile,({id})=>namedFiles(calls.find(each=>idOf(each)===id)!,id,reader).files),...own],voiceNotes(all.slice(turn,index),profile,idOf));
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
     ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest),...reactionOn(message,'reply')});
   }

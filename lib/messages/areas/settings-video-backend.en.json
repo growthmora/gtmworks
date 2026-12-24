@@ -3,6 +3,7 @@
   "videoBackendUses": "Videos are made with",
   "videoBackendReading": "Reading what the agents make videos with…",
   "videoBackendUnreadNow": "The engine did not answer, so what the agents make videos with cannot be shown now.",
+  "videoBackendUnset": "Nothing yet",
   "videoBackendNone": "No video backend can run now. Give one of the video keys below.",
   "videoBackendApplied": "Video backend applied to every agent.",
   "videoBackendDifferOne": "Making videos another way than {2} on the one agent.",

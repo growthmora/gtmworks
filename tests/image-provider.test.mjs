@@ -2,10 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, withNoEngine } from './engine-records.mjs';
 import { applyCompanySetting } from '../lib/company-apply.mjs';
-import { readCompanyModels } from '../lib/engine-settings.mjs';
 import { provideAgent } from '../lib/engine/agents.mjs';
 import { readImageBackend, writeImageBackend } from '../lib/engine/media-backends.mjs';
-import { imageProviderSetting } from '../lib/image-provider.mjs';
+import { imageProviderSetting, readCompanyImages } from '../lib/image-provider.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 
@@ -153,7 +152,7 @@ test('a Company with a Gemini key is offered the plugin\'s fallback backend for 
  } finally { await fake.close(); }
 });
 
-test('the Company\'s models read carries what makes images and what each Agent uses, and says so when there is none',async()=>{
+test('the Company\'s image read carries what makes images and what each Agent uses, and says so when there is none or the Engine does not answer',async()=>{
  const fake=await engineServing(company); signedIn(fake);
  try {
   for(const name of [co,writer]) fake.settings.profiles.set(name,profile({image_gen:{provider:'openai-codex'}}));
@@ -162,17 +161,18 @@ test('the Company\'s models read carries what makes images and what each Agent u
    {agent:'a2',name:'Ads',profile:ads,own:true,choosable:true}];
   const db={rpc:async(name,args)=>{
    if(name==='company_engine_target') return {data:[{profile:co,profiles:rows.map(row=>row.profile)}],error:null};
-   if(name==='company_agent_models') return {data:rows,error:null};
+   if(name==='company_app_agents') return {data:rows,error:null};
    return {data:null,error:{message:`unexpected ${name} ${args?.c??''}`}};
   }};
-  const read=await readCompanyModels(db,{company,owner:false});
-  assert.deepEqual(read.models.images,{options:[{name:'OpenAI (Codex auth)',chatgpt:true}]});
-  assert.deepEqual(read.models.agents.map(agent=>agent.image),[{name:'OpenAI (Codex auth)'},{name:'OpenAI (Codex auth)'},{name:null}]);
+  assert.deepEqual(await readCompanyImages(db,{company}),{options:[{name:'OpenAI (Codex auth)',chatgpt:true}],
+   agents:{a0:{name:'OpenAI (Codex auth)'},a1:{name:'OpenAI (Codex auth)'},a2:{name:null}}});
   // A Company with no sign-in or key has no row to offer, and the screen has its own line for that.
   fake.settings.defaultCredentials={};
-  assert.deepEqual((await readCompanyModels(db,{company,owner:false})).models.images,{options:[]});
-  // A single Agent's page asks for no image choices; its own value is still read for the Company's screen only.
-  assert.equal('images' in (await readCompanyModels(db,{company,agent:'a0',owner:false})).models,false);
+  assert.deepEqual((await readCompanyImages(db,{company})).options,[]);
+  // An Engine that answers nothing leaves it unknown, never none.
+  await fake.close();
+  const unread=await readCompanyImages(db,{company});
+  assert.deepEqual([unread.options,unread.agents?.a0??null],[null,null]);
  } finally { await fake.close(); }
 });
 

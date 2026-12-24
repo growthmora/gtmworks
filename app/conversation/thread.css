@@ -63,6 +63,8 @@
 }
 .gw .bubble--agent { background: var(--gw-bubble-agent); color: var(--gw-text-1); border-end-start-radius: var(--gw-r-xs); }
 .gw .bubble--user { background: var(--gw-bubble-user); color: var(--gw-on-bubble-user); border-end-end-radius: var(--gw-r-xs); box-shadow: none; }
+/* A spot of an Agent's page the message is about (#4565), over what its person wrote. */
+.gw .bubble__quote { margin: 0 0 6px; padding-inline-start: 10px; border-inline-start: 2px solid var(--gw-border-1); color: var(--gw-text-2); font-size: var(--gw-fs-sm); line-height: 1.55; }
 .gw .bubble-row { display: flex; align-items: flex-end; gap: 8px; max-width: 100%; }
 .gw .bubble__time { flex: none; padding-bottom: 9px; font-size: var(--gw-fs-xs); white-space: nowrap; }
 /* The other side of a message between Agents in a team chat (#1031; design-reference: .sender__to). */

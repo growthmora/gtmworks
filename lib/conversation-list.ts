@@ -8,6 +8,7 @@ import { conversationTitle } from './conversation-title.mjs';
 import { conversationAt, settleSnooze } from './sidebar.mjs';
 import { referenceWords } from './reference-text.mjs';
 import { askList, youngFor } from './session-list-reads';
+import { refreshWords } from './session-words';
 import type { ConversationStatus } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -36,7 +37,7 @@ export type PersonConversation={id:string,owner:string,agent:string,agentName:st
 // The last good read of each Agent's sessions, by Company and profile, in the server's memory only: moving between pages
 // draws the lists from it and never waits on the Engine (ADR 0030). A read is fresh for 15 seconds; after that the next
 // list is drawn from it while it is read again, and an Engine that does not answer leaves it as it was. Only the
-// sessions some person's own rows name are kept, never the rest of the profile's list, and a person is given only the
+// sessions some person's own rows name are kept, never the rest of the profile's list (but for `early`), and a person is given only the
 // sessions their own rows name (the database reads them as that person). Kept on globalThis so the pages and the route
 // handlers, which Next bundles apart, share one memory.
 // `gone`: the Engine no longer knows the profile (its Agent deleted there). `noted`: what was written here since a read
@@ -49,9 +50,11 @@ export type PersonConversation={id:string,owner:string,agent:string,agentName:st
 // since a session that moved between pages while it was read is missing from it.
 // `chat`: the profile's team chat, its Bot Chat (#1028), as the pages read held it: the sidebar marks it from its last
 // activity. Null when the pages read did not hold it.
+// `early`: the first good read's whole list, held until a later read finds something written: the process makes that read
+// as it starts (readCompanyLists), before any person's rows have named a session.
 // `mark`: the Agent's store as the last read found it, which the next read names; `deep`: one asked for was older than the
 // newest 100.
-type Kept={mark:string,deep:boolean,chat:SessionListed|null,at:number,began:number,tried:number,count:number,beganOrder:number,triedOrder:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,confirmed:Set<string>,wanted:Map<string,number>,reading:Promise<void>|null,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
+type Kept={early:Map<string,SessionListed>|null,mark:string,deep:boolean,chat:SessionListed|null,at:number,began:number,tried:number,count:number,beganOrder:number,triedOrder:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,confirmed:Set<string>,wanted:Map<string,number>,reading:Promise<void>|null,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
 const memory=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.sessionLists')]??=new Map<string,Kept>()) as Map<string,Kept>;
 // A list waits for a first read of an Agent this long, and for a read that may hold a Conversation just started (one
 // its last read does not hold) this long, then draws what it has: the read goes on and the next list has it.
@@ -99,7 +102,8 @@ async function readList(kept:Kept,on:Profile,order:number) {
   for(const [id,answer] of answers) if(answer==='missing') missing.add(id); else if(answer==='found') confirmed.add(id);
  }
  for(const [id,{at,change}] of kept.noted) { if(at<began) kept.noted.delete(id); else { const held=sessions.get(id); if(held) Object.assign(held,change); } }
- Object.assign(kept,{at:Date.now(),began,beganOrder:order,sessions,complete,gone,missing,confirmed,chat,mark,deep});
+ const early=kept.at?null:new Map(listed.map(session=>[session.id,session]));
+ Object.assign(kept,{at:Date.now(),began,beganOrder:order,early,sessions,complete,gone,missing,confirmed,chat,mark,deep});
 }
 
 // The sessions of one Agent's profile that `wanted` names, from the last good read, read again when it is stale or does
@@ -108,8 +112,10 @@ async function readList(kept:Kept,on:Profile,order:number) {
 async function profileSessions(company:string,profile:string,on:Profile|null,wanted:string[],now:number,young:ReadonlySet<string>=new Set()):Promise<Kept|null> {
  const key=keyOf(company,profile);
  let kept=memory.get(key);
- if(!kept) { kept={chat:null,at:0,began:0,tried:0,count:0,beganOrder:0,triedOrder:0,sessions:new Map(),complete:false,gone:false,missing:new Set(),confirmed:new Set(),wanted:new Map(),reading:null,noted:new Map(),mark:'',deep:false}; memory.set(key,kept); }
+ if(!kept) { kept={early:null,chat:null,at:0,began:0,tried:0,count:0,beganOrder:0,triedOrder:0,sessions:new Map(),complete:false,gone:false,missing:new Set(),confirmed:new Set(),wanted:new Map(),reading:null,noted:new Map(),mark:'',deep:false}; memory.set(key,kept); }
  const good=kept.at>0;
+ // One the first read listed before anyone asked for it is held already, and is no reason to read again.
+ for(const id of kept.early?wanted:[]) if(!kept.wanted.has(id)&&kept.early!.has(id)) { kept.wanted.set(id,kept.beganOrder); kept.sessions.set(id,kept.early!.get(id)!); }
  // Read again when it is stale, asked for a session for the first time, or holds a session started lately without its
  // first words (lib/session-list-reads.ts, #2731).
  const {begin,wait}=askList(kept,wanted,young,now,!!on);
@@ -121,6 +127,33 @@ async function profileSessions(company:string,profile:string,on:Profile|null,wan
  return kept.at>0?kept:null;
 }
 
+// The lists' memory is this process's own, so the first page after an update or a restart was drawn only once every Agent's
+// sessions and the last words of its Conversations had been read, two calls an Agent (#4510). The process reads them itself
+// as it starts (lib/lists-at-start.ts), from what the Engine lists: whose Conversation a session is stays with the
+// person's own rows, which this never reads. A few Agents at a time, as nobody waits for it; a page asked meanwhile shares
+// the reads that are out.
+const startLanes=4;
+/** @returns false when the Engine or the database did not answer for some of it. */
+export async function readCompanyLists(db:Database,company:string):Promise<boolean> {
+ const [{data,error},engine]=await Promise.all([db.from('hermes_agents').select('profile').eq('company_id',company),companyEngine(company)]);
+ if(error||!engine) return false;
+ const profiles=(data as {profile:string|null}[]).flatMap(row=>row.profile??[]);
+ let whole=true;
+ await Promise.all(Array.from({length:startLanes},async()=>{
+  for(let profile=profiles.shift();profile;profile=profiles.shift()) {
+   // One a page has read by now is held already.
+   if(memory.get(keyOf(company,profile))?.at) continue;
+   await profileSessions(company,profile,engine.on(profile),[],Date.now());
+   const kept=memory.get(keyOf(company,profile))!;
+   await kept.reading;
+   if(!kept.at) { whole=false; continue; }
+   const listed=[...kept.early?.values()??[]].flatMap(({id,at,archived,messages})=>archived||!at?[]:[{id:'',session:id,profile:profile!,moved:`${new Date(at).toISOString()} ${messages}`}]);
+   await refreshWords(company,listed,listBegan);
+  }
+ }));
+ return whole;
+}
+
 /** When the last good read of an Agent's list began (ms), 0 before any: what a Turn wrote before then is in the store
  * (lib/session-words.ts). */
 export const listBegan=(company:string,profile:string)=>memory.get(keyOf(company,profile))?.began??0;
@@ -128,7 +161,7 @@ export const listBegan=(company:string,profile:string)=>memory.get(keyOf(company
 /** A session renamed or archived here is drawn so at once (#881), without waiting for the next read. */
 export function noteSession(company:string,profile:string,session:string,change:Partial<Pick<SessionListed,'title'|'archived'|'at'>>) {
  const kept=memory.get(keyOf(company,profile)); if(!kept) return;
- const held=kept.sessions.get(session);
+ const held=kept.sessions.get(session)??kept.early?.get(session);
  if(held) Object.assign(held,change);
  kept.noted.set(session,{at:Date.now(),change:{...kept.noted.get(session)?.change,...change}});
 }

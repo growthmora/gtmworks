@@ -3,27 +3,28 @@ import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from
 import { useI18n } from '@/lib/i18n-client';
 import { CompanyProviders, accountState } from './settings-providers';
 import { MixtureOfAgents } from './settings-moa';
+import { useZone } from './agent-made';
 import { SubagentRouting } from './settings-subagent-routing';
 import { AgentsStatus } from './settings-providers-status';
-import { SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort, fallbackKey, type GroupOf } from './settings-models';
+import { SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort, fallbackKey, type CompanyImages, type GroupOf } from './settings-models';
 import type { CompanyKeysOut, CompanySignIns } from '@/lib/company-sign-in.mjs';
 import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 import { agentsAnswering } from '@/lib/agents-answering.mjs';
 import type { ModelsData, SpeechData } from './settings-models';
 import type { ProviderKeysData, ProviderModelsData } from './settings-providers';
-import { answeringAccounts, entriesOf, knownProviders, providerName, usageOf, type ProvidersUsage } from './settings-accounts';
+import { answeringAccounts, entriesOf, knownProviders, providerName, textOf, usageOf, type KeysOut, type ProvidersUsage } from './settings-accounts';
 import { partUrl, useSettingsPart, type PartRead } from './settings-part-read';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { useSavedEach } from './settings-saved';
 import { useVisitState } from './visit-state';
 import { useSettingsRedraw } from './settings-redraw';
 
-type Part='signIns'|'keysOut'|'models'|'keys'|'providers'|'speech';
+type Part='signIns'|'keysOut'|'models'|'images'|'keys'|'providers'|'speech';
 type Read<T>=PartRead<T>;
 // What each part reads. Whether a read of it is good is asked of the one definition the web process asks too
 // (lib/settings-part-good.mjs, #2997): the shape a part comes back in when the Engine did not answer is a failed read,
 // never a value to keep.
-type Parts={signIns:CompanySignIns,keysOut:CompanyKeysOut,models:{models:ModelsData|null},keys:ProviderKeysData|null,providers:ProviderModelsData|null,speech:SpeechData};
+type Parts={signIns:CompanySignIns,keysOut:CompanyKeysOut,models:{models:ModelsData|null},images:CompanyImages,keys:ProviderKeysData|null,providers:ProviderModelsData|null,speech:SpeechData};
 const good=<P extends Part>(part:P)=>(data:Parts[P])=>goodInShape(part,data);
 // A good read that says the Engine is stopped or the choices are unread is asked again while the tab is open (#3109).
 const waiting=<P extends Part>(part:P)=>(data:Parts[P])=>waitingInShape(part,data);
@@ -41,7 +42,7 @@ const Line=({children}:{children:ReactNode})=><div className="panel-card"><p cla
 // read fails keeps its last good read and says it is being read again, or with none shows its own line, and the other
 // parts stay as they are.
 export function ModelsParts({company,companyName,owner,names,order,defaultEffort,asked}:{company:string,companyName:string,owner:boolean,names:Record<string,string>,order:ComponentProps<typeof CompanyProviders>['order'],defaultEffort:string,asked:number}) {
- const {t}=useI18n(); const redraw=useSettingsRedraw();
+ const {t}=useI18n(); const redraw=useSettingsRedraw(); const zone=useZone();
  // Asked in the order a person waits on them (#3216): the browser sends four reads at once, and each Provider's models
  // fill in an account's inline details when they arrive, so they are asked last and never hold a place the controls wait on.
  const signIns=usePart(company,'signIns',asked);
@@ -79,6 +80,8 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  };
  const speech=usePart(company,'speech',asked);
  const providers=usePart(company,'providers',asked);
+ // What the Agents make images with fills one row, so it is asked behind the screen's controls too (#4510).
+ const images=useSettingsPart<CompanyImages>(partUrl(company,'images'),asked,good('images'),waiting('images'),true);
  // The keys' quota is its own read, asked behind the screen's controls (#3884): the sign-ins and keys draw the accounts and
  // the status, while each Agent's pool and model list fill the quota in afterwards. A sign-in read that carries the quota
  // (the kept read of an older page) uses it as before; a sign-in read whose pool could not be read is still a whole read,
@@ -114,10 +117,13 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  // When the sign-ins carry no quota (#3884) its first read is only on its way: that is no failure, and no line to read again.
  const carried=subs!=null&&'keysOut' in subs;
  const quotaUnread=poolUnread&&(carried?(keysOut===null||quota.state==='failed'&&subs?.keysOut==null):quota.state==='failed'&&keysOut===null);
+ // Until that first read answers for this drawing, the keys are being checked, not unsure (#4660).
+ const quotaReading=poolUnread&&!carried&&keysOut===null&&quota.state!=='failed'&&quota.asked!==asked;
+ const quotaNow:KeysOut=quotaReading?'reading':keysOut;
  const again=(read:Read<unknown>)=>read.state==='failed'&&read.kept?<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>:null;
  // The list needs the sign-ins and the keys; each Provider's models fill in its details when they arrive.
  const listed=signIns.data!==undefined&&keys.data!==undefined||signIns.state==='failed'||keys.state==='failed';
- const subscriptions={available:subs?.profiles!=null,signIns:subs?.signIns??null,accounts:subs&&'accounts' in subs?subs.accounts??null:null,keysOut,noEngine:subs?.noEngine===true};
+ const subscriptions={available:subs?.profiles!=null,signIns:subs?.signIns??null,accounts:subs&&'accounts' in subs?subs.accounts??null:null,keysOut:quotaNow,noEngine:subs?.noEngine===true};
  const choices=models.kept?models.data?.models??null:null;
  const agents=choices?.agents??[];
  const limits=choices?.limits??null;
@@ -125,7 +131,7 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  const usage=refreshed?refreshed.usage:choices?.usage??null;
  const usageReadAt=refreshed?refreshed.readAt:models.readAt;
  const keyRows=keys.data?.keys??null;
- const entries=entriesOf(t,subscriptions.signIns,subscriptions.accounts,keyRows,names,order??{},keysOut);
+ const entries=entriesOf(t,subscriptions.signIns,subscriptions.accounts,keyRows,names,order??{},quotaNow);
  // Each Agent's model and Fallback as held now: the Engine's read, or a save made since (app/settings-saved.ts).
  const heldModels=useSavedEach(agents.map(agent=>({key:`model:${company}:${agent.id}`,server:{model:agent.model} as {model:string|null}})),models.readAt);
  const heldFallbacks=useSavedEach(agents.map(agent=>({key:fallbackKey(company,agent.id),server:agent.fallback??null as {model:string|null}|null})),models.readAt);
@@ -152,7 +158,7 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
   const found=entries.filter(entry=>entry.provider===provider);
   const shown=found.find(entry=>entry.on&&entry.out===false)??found[0];
   const state=shown?accountState(t,shown,limits,signIns.readAt,usageOf(shown,entries,usage)):null;
-  return {name:providerName(t,provider,entries,keyRows,name),state:state?.text??'',dot:state?.dot==='out'?'part':state?.dot??'',rank:!state?2:state.dot===''?0:state.dot==='part'?1:3};
+  return {name:providerName(t,provider,entries,keyRows,name),state:state?textOf(state,zone):'',dot:state?.dot==='out'?'part':state?.dot??'',rank:!state?2:state.dot===''?0:state.dot==='part'||shown?.reading?1:3};
  };
  const list=listed?<CompanyProviders company={company} companyName={companyName} owner={owner} keys={keys.data??null} models={providers.data??null} names={names} order={order}
   subscriptions={subscriptions} agents={held} agentsKnown={modelsKnown&&accountsKnown} limits={limits} usage={usage} usageReadAt={usageReadAt}
@@ -176,7 +182,7 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
     {choices?<>
      <SideJobs company={company} owner={owner} agents={agents} jobs={choices.sideJobs?.jobs??null} options={choices.default.options} readAt={models.readAt}/>
      <MixtureOfAgents company={company} owner={owner} options={choices.default.options} asked={asked}/>
-     <ImagesMadeWith company={company} owner={owner} agents={agents} options={choices.images?.options??null} readAt={models.readAt}/>
+     <ImagesMadeWith company={company} owner={owner} agents={agents} images={images.data??null} reading={images.data===undefined&&images.state!=='failed'} readAt={images.readAt}/>
      <EachAgent company={company} owner={owner} models={choices} readAt={models.readAt} asked={asked}/>
      <SubagentRouting company={company}/>
     </>:null}

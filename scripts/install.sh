@@ -936,7 +936,9 @@ set_engine_release() {
 drop_old_agents_releases() {
   for old_folder in "$agents_releases"/*/; do
     [ -d "$old_folder" ] || continue
-    grep -qsF "ENGINE_TEMPLATE=$old_folder" .engines/*/.env .engines/*/.env.before "$agents_release_file" || rm -rf "$old_folder"
+    # A folder that cannot go is said and tried again by the next run: it fails no install that is whole.
+    grep -qsF "ENGINE_TEMPLATE=$old_folder" .engines/*/.env .engines/*/.env.before "$agents_release_file" || rm -rf "$old_folder" \
+      || echo "The files of an earlier release in $old_folder could not be removed: nothing runs from them, and the next update tries again." >&2
   done
 }
 # One line of an Engine's own file replaced, or added: <Engine> <name> <value>.
@@ -2874,6 +2876,16 @@ backup_compress() {
     tar -czf - --no-recursion -T /staging/entries
   ' > .install-lock/backup.tgz || { echo 'The backup could not compress the archive (is the disk full?), so nothing was archived.' >&2; return 1; }
 }
+# An archive that failed its check, under a name no restore and no pruning of backups/ takes for a backup
+# (gtmworks-*.tgz). The newest alone is kept, for whoever looks at why: each is as large as a backup, and a nightly one
+# that fails for the same reason every night would fill the disk. Only a name gtmworks itself gave is ever removed.
+set_aside_failed() {
+  for failed_before in "${1%/*}"/gtmworks-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z-[0-9]*.tgz.failed-check; do
+    case "${failed_before##*Z-}" in *[!0-9]*.tgz.failed-check) continue;; esac
+    [ ! -f "$failed_before" ] || rm -f -- "$failed_before" || true
+  done
+  mv "$1" "$1.failed-check" || true
+}
 # The files written since the second $1, archived into $2 (#4451): in Storage, every Engine's volume and every work folder,
 # without what a backup leaves out. The updater runs it before it puts back a backup an earlier try took, whose restore
 # replaces them all. What writes them is stopped by then, so an Engine's SQLite file goes with its `-wal`: where one of a
@@ -2937,7 +2949,7 @@ backup_before_drop() {
   backup_archive "$PWD/backups" || { echo 'The backup could not be written, so nothing was migrated: the release you run keeps serving.' >&2; return 1; }
   # An archive that failed its check keeps a name no restore or pruning of backups/ takes for a backup (gtmworks-*.tgz).
   if ! check_backup "$archive"; then
-    mv "$archive" "$archive.failed-check" || true
+    set_aside_failed "$archive"
     echo "The backup $archive.failed-check did not pass its check (above), so this update stopped before any migration: nothing was dropped, and the release you run keeps serving. That archive cannot be restored; remove it, then run the update again." >&2
     return 1
   fi
@@ -3031,12 +3043,17 @@ check_backup() {
   # volumes it replaces, so `listing` holds each entry's mode too, and any link member is refused (#378, C15).
   # BusyBox (Alpine 3.21) lists a symbolic link as `l... name -> target` and a hard link as a regular `-...` member with
   # ` -> target`; GNU tar marks a hard link `h` or `link to`. Any of these is refused, and the first is named, so a
-  # refusal reads without opening the archive (#1803).
-  if refused=$(grep -Em1 '^(l|h)| -> | link to ' "$checked/listing"); then
-    echo "Unsafe backup path. The first refused entry: $refused" >&2; return 1
-  fi
+  # refusal reads without opening the archive (#1803). What follows a member's time in `listing` is its name in `entries`
+  # and nothing more, unless it is a link: a file is judged by that and never by the words of its own name, as an Agent's
+  # "How to link to your shop.md" and "Lead -> Sale.png" are files like any other.
+  refused=$(LC_ALL=C awk '
+    FILENAME == ARGV[1] { name[FNR] = $0; names = FNR; next }
+    { listed = FNR }
+    /^[lh]/ || !match($0, / [0-9]+-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9](:[0-9][0-9])? /) || substr($0, RSTART + RLENGTH) != name[FNR] { print; found = 1; exit }
+    END { if (!found && listed != names) print "its two lists of entries differ" }' "$checked/entries" "$checked/listing") || return 1
+  [ -z "$refused" ] || { echo "Unsafe backup path. The first refused entry: $refused" >&2; return 1; }
   while IFS= read -r entry; do
-    case "$entry" in /*|*../*|../*|*/..) echo "Unsafe backup path. The first refused entry: $entry" >&2; return 1;; esac
+    case "$entry" in /*|*/../*|../*|*/..) echo "Unsafe backup path. The first refused entry: $entry" >&2; return 1;; esac
     case "$entry" in .env.install|engines.list|var/lib/postgresql/data/*|etc/postgresql-custom/*|var/lib/storage/*|opt/data|opt/data/*|engines|engines/*|.engines|.engines/*|work|work/*) ;; *) echo 'Unrecognised backup.' >&2; return 1;; esac
   done < "$checked/entries"
   for entry in var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install; do
@@ -3199,7 +3216,7 @@ if [ "$operation" = backup ]; then
   # Checked as a restore checks it (#378, T4), so a backup an update or a person takes is one that restores. One that
   # fails keeps a name no restore or pruning of backups/ takes for a backup (gtmworks-*.tgz).
   if ! check_backup "$archive"; then
-    mv "$archive" "$archive.failed-check" || true
+    set_aside_failed "$archive"
     echo "The backup $archive.failed-check did not pass its check (above): it cannot be restored. Nothing was changed, and gtmworks keeps serving; remove that archive, then back up again." >&2
     exit 1
   fi
@@ -3688,8 +3705,10 @@ mv .install-lock/agents-release "$agents_release_file"
 drop_old_agents_releases
 # Each Company's previous work folder, moved onto its work disk by this run, goes now that the run is whole (#507).
 drop_moved_work_volumes
-# Whether first run is still open, asked through the app's service role; it answers open or closed and nothing else.
-setup=$(compose exec -T web node -e "const key=process.env.SUPABASE_SERVICE_ROLE_KEY; const response=await fetch('http://gateway:8080/rest/v1/rpc/setup_is_open',{method:'POST',headers:{apikey:key,authorization:'Bearer '+key}}); if(!response.ok) throw new Error('setup_is_open returned '+response.status); console.log(await response.json()===true?'open':'closed');" --input-type=module)
+# Whether first run is still open, asked through the app's service role; it answers open or closed and nothing else. An
+# update that is whole does not fail for want of the answer: only its last line needs it.
+setup=$(compose exec -T web node -e "const key=process.env.SUPABASE_SERVICE_ROLE_KEY; const response=await fetch('http://gateway:8080/rest/v1/rpc/setup_is_open',{method:'POST',headers:{apikey:key,authorization:'Bearer '+key}}); if(!response.ok) throw new Error('setup_is_open returned '+response.status); console.log(await response.json()===true?'open':'closed');" --input-type=module) \
+  || { [ "$operation" = update ] || exit 1; setup=closed; }
 echo 'Each agent gets its own agent engine profile, with its own memory, once it moves there; until then it shares the company profile with the other agents on it. The agent that was the main agent of a company when the moves began keeps what its agents remembered before, even if another agent is made main later, and an agent moved to its own profile starts with an empty memory.'
 # The last line: the one-time setup link while first run is open (issue #50), the sign-in address after.
 docker run --rm --env-file .env.install -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs ready "$setup"

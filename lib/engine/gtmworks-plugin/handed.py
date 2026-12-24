@@ -7,7 +7,7 @@ Agent's folders is told to the person under the reply. Nobody told the Agent, so
 So, as a turn starts, the reply before it is read once more: each file it named that the chat could not hand over is
 told to the Agent in one note beside the person's new message (Hermes's ``pre_llm_call`` hook adds it to that message for
 the model alone). Nothing is kept: the reply is in the turn's own history, and the files are looked for where they lie,
-in the work folder the Engine reads (read-only) and the profile's own generated images and videos. Only whether a file is
+in the work folder the Engine reads (read-only) and the profile's own generated images, videos and voice notes. Only whether a file is
 there and its size is read. A folder that cannot be read says nothing: it is never taken for a file that is gone.
 """
 from __future__ import annotations
@@ -73,7 +73,7 @@ def fault(path: str, home: str, spaces: list[str], work: str | None = None) -> s
     """Why the chat could not hand this file over, or nothing: it could, or it cannot be told now."""
     work = work or WORK_HERE
     profile = Path(home).name
-    made = [f"{home}/cache/generated/{kind}/" for kind in ("images", "videos")]
+    made = [f"{home}/cache/{kind}/" for kind in ("generated/images", "generated/videos", "audio")]
     if any(path.startswith(folder) for folder in made):
         here = Path(path)
     else:

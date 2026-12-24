@@ -106,3 +106,27 @@ test('a person who is not a Member of a Company still gets not found, with nothi
  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
  expect((await page.request.get('/c/rs-consultations/files/1')).status()).toBe(404);
 });
+
+// A Company's first pages took a read that failed for an empty answer: no Company, no Agent, nothing in the log yet, which
+// sends a person to ask for what they already have.
+test('the first pages of a Company never take a failed read for an empty Company', async ({ page, clientErrors }) => {
+ clientErrors.expect({ source: 'error-page' }); // every page the broken read sends to the error page
+ await signIn(page, 'omar@example.com', '/c/rs-learning/log');
+ await expect(page.locator('.lg-row').first()).toBeVisible();
+ // The policy that fails a read runs on each row, so the Company has an Agent to fail on.
+ await asAdmin(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('e0310000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e0310000-0000-0000-0000-000000000011','Unread',false,'unread-31');`);
+ const unread = page.getByRole('heading', { name: 'Could not load this page' });
+ try {
+  for (const [table, paths] of [['companies', ['/']], ['hermes_agents', ['/c/rs-learning/chats', '/c/rs-learning/chat', '/c/rs-learning/agents']], ['company_log', ['/c/rs-learning/log']]] as const) {
+   await failing(table).on();
+   for (const path of paths) {
+    await page.goto(path);
+    await expect(unread, path).toBeVisible();
+    for (const empty of ['No company yet', 'Nothing in the log yet.']) await expect(page.getByText(empty), path).toHaveCount(0);
+   }
+   await failing(table).off();
+  }
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.locator('.lg-row').first()).toBeVisible();
+ } finally { for (const table of ['companies', 'hermes_agents', 'company_log']) await failing(table).off(); }
+});

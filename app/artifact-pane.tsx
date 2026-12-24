@@ -6,17 +6,21 @@ import { directionOf } from '@/lib/bidi';
 import { writeClipboard } from '@/lib/clipboard';
 import type { MessageFile } from '@/lib/conversations';
 import { csvTable } from '@/lib/file-preview.mjs';
+import { spotQuote } from '@/lib/page-press.mjs';
 import { artifactKey, artifactVersions, madeFileName } from '@/lib/reply-embeds.mjs';
 import { parseReply } from '@/lib/reply-markdown.mjs';
 import type { Made } from '@/app/artifact-area';
 import { useDetailsPlace } from '@/app/details-panel';
-import { AgentPage, SvgPicture, useDrawing, useFileText } from '@/app/reply-cards';
+import { AgentPage, usePageTalk } from '@/app/agent-made-page';
+import { SvgPicture, useDrawing, useFileText } from '@/app/reply-cards';
 import { MarkdownBlocks, replyDirection } from '@/app/reply-markdown';
 
 // What an Agent made, large (#4562), as Hermes Desktop's artifact pane shows it: its name and version, a step to the version
 // before or after, what it is written in, Copy, Download and Close over the thing itself. Open on the newest version, it moves
 // to a newer one as the Agent writes it; open on an older one, it stays. A page runs in the same closed frame as everywhere
 // (AgentPage): nothing here opens it further.
+// On a page a person marks a spot (#4565), by pointing or with the keyboard: its words and where it is go into the message box
+// as a quote, and they write under it what to change, in the message they send.
 
 type Text=(key:string,...values:unknown[])=>string;
 // The chat and the pane side by side need this much room; with less, the pane is over the whole screen.
@@ -58,10 +62,11 @@ function Diagram({text,drawn,c}:{text:string,drawn:(svg:string|null)=>void,c:Tex
   :<div><p className="made__note">{c('diagramFailed')}</p><Source text={text}/></div>}</div>;
 }
 
+type Marking={on:boolean,over:(words:string)=>void,spot:(at:{where:string,words:string}|null)=>void,sent?:()=>void};
 type Shown={title:string,text:string,name:string,kind:'page'|'svg'|'code'|'diagram'|'markdown'|'text',href?:string};
-function Body({shown,cut,drawn,c}:{shown:Shown,cut:boolean,drawn:(svg:string|null)=>void,c:Text}) {
+function Body({shown,cut,drawn,mark,c}:{shown:Shown,cut:boolean,drawn:(svg:string|null)=>void,mark:Marking,c:Text}) {
  const parts=useMemo(()=>shown.kind==='markdown'?parseReply(shown.text):null,[shown.kind,shown.text]);
- if(shown.kind==='page') return <AgentPage html={shown.text} title={shown.title} c={c}/>;
+ if(shown.kind==='page') return <AgentPage html={shown.text} title={shown.title} name={shown.name} c={c} fills sent={mark.sent} marking={mark.on} over={mark.over} spot={mark.spot}/>;
  if(shown.kind==='diagram') return <Diagram text={shown.text} drawn={drawn} c={c}/>;
  if(shown.kind==='svg') return <div className="made__pic"><SvgPicture svg={shown.text} alt={shown.title}/></div>;
  const note=cut&&<p className="made__note">{c('artifactCut')}</p>;
@@ -105,6 +110,11 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
  const [copied,setCopied]=useState<boolean|null>(null);
  useEffect(()=>{ if(copied===null) return; const soon=setTimeout(()=>setCopied(null),1600); return ()=>clearTimeout(soon); },[copied]);
 
+ // A spot being marked, and the words it is over now. Another version, or what the page is written in, ends it.
+ const talk=usePageTalk(); const markButton=useRef<HTMLButtonElement>(null);
+ const [marking,setMarking]=useState<{of:string,words:string}|null>(null);
+ const drawnPage=shown?.kind==='page'&&!source?shown:null;
+ const markOn=!!marking&&marking.of===drawnPage?.text;
  const closeButton=useRef<HTMLButtonElement>(null); const dialog=useRef<HTMLDialogElement>(null);
  const over=room?.over; const takePlace=useDetailsPlace();
  useLayoutEffect(()=>{
@@ -116,6 +126,13 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
   return over?undefined:takePlace(close);
  },[over,close,from,takePlace]);
  if(!room) return null;
+ const mark:Marking={on:markOn,over:words=>setMarking(on=>on&&{...on,words}),...(over?{sent:close}:{}),spot:at=>{
+  setMarking(null);
+  if(!at) { markButton.current?.focus(); return; }
+  // The box is under a pane that covers the chat: it makes room for the words the person writes next.
+  if(over) close();
+  talk?.quote?.(spotQuote({page:drawnPage?.name??title,...(versions.length>1?{version:now}:{}),...at}));
+ }};
 
  const drawnKind=shown&&(shown.kind==='page'||shown.kind==='svg'||shown.kind==='diagram'||shown.kind==='markdown');
  const downloadable=shown&&(shown.kind!=='diagram'||drawing);
@@ -128,6 +145,7 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
      <button type="button" className="circle-btn" aria-label={c('artifactNewer')} title={c('artifactNewer')} disabled={now>=versions.length} onClick={()=>setAsked(now+1>=versions.length?null:now+1)}><ShellIcon name="back"/></button>
     </span>}</div>
    <div className="made__acts">
+    {drawnPage&&talk?.quote&&<button ref={markButton} type="button" className="circle-btn" aria-pressed={markOn} aria-label={c('pageMark')} title={c('pageMark')} onClick={()=>setMarking(markOn?null:{of:drawnPage.text,words:''})}><ShellIcon name="chat"/></button>}
     {drawnKind&&<button type="button" className="circle-btn" aria-pressed={source} aria-label={c('artifactSource')} title={c('artifactSource')} onClick={()=>setSource(!source)}><ShellIcon name="code"/></button>}
     {shown&&<button type="button" className="circle-btn" aria-label={c(copied?'messageCopied':copied===false?'messageNotCopied':'messageCopy')} title={c('messageCopy')} onClick={()=>void writeClipboard(shown.text).then(setCopied)}><ShellIcon name={copied?'check':'copy'}/></button>}
     {shown?.href?<a className="circle-btn" href={shown.href} download={shown.name} aria-label={c('artifactDownload')} title={c('artifactDownload')}><ShellIcon name="download"/></a>
@@ -136,8 +154,9 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
    </div>
   </header>
   <div className="made__body" data-kind={source?'source':shown?.kind}>
+   {markOn&&<p className="made__mark" role="status">{marking.words?<span dir="auto">{marking.words}</span>:<span>{c('pageMarkHow')}<span className="made__keys"> {c('pageMarkKeys')}</span></span>}</p>}
    {!shown?<p className="made__note" role="status">{c(read?'previewFailed':'previewReading')}</p>:source?<div className="made__doc"><Source text={shown.text}/></div>
-    :<Body shown={shown} cut={!!file&&!!read?.cut} drawn={setDrawing} c={c}/>}
+    :<Body shown={shown} cut={!!file&&!!read?.cut} drawn={setDrawing} mark={mark} c={c}/>}
   </div></>;
  return createPortal(over
   ?<dialog ref={dialog} className="made made--over" aria-label={title} onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}

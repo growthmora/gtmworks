@@ -75,6 +75,7 @@ prompts = _beside("prompts")
 names = _beside("names")
 profile_reads = _beside("profile_reads")
 teamchat = _beside("teamchat")
+roster = _beside("roster")
 team_watch = _beside("team_watch")
 stops = _beside("stops")
 session_reads = _beside("session_reads")
@@ -552,7 +553,7 @@ async def session_messages(profile: str = Query(min_length=1, max_length=64), se
 async def _page_shown(profile: str, read, limit: int, offset: int, inline_images: bool) -> dict:
     from hermes_cli.web_routers import sessions as engine_sessions
     landed, messages = read
-    shown = await asyncio.to_thread(engine_sessions._project_for_display, messages,
+    shown = await asyncio.to_thread(session_reads.shown, engine_sessions._project_for_display, messages,
                                     home=engine_sessions._history_profile_home(profile), inline_images=inline_images)
     return {"session_id": landed, "profile": engine_sessions._serving_profile(profile), "messages": shown,
             "pagination": {"limit": limit, "offset": offset, "order": "latest", "returned": len(shown)}}
@@ -590,10 +591,27 @@ async def session_message(profile: str = Query(min_length=1, max_length=64), ses
     if read is None:
         raise HTTPException(status_code=404, detail="Session not found")
     landed, found = read
-    shown = await asyncio.to_thread(engine_sessions._project_for_display, [each for _, each in found],
+    shown = await asyncio.to_thread(session_reads.shown, engine_sessions._project_for_display, [each for _, each in found],
                                     home=engine_sessions._history_profile_home(profile), inline_images=inline_images)
     return {"session_id": landed, "profile": engine_sessions._serving_profile(profile),
             "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
+
+
+def _named(profile: list[str]) -> list[str]:
+    if not all(session_reads.PROFILE.match(name) for name in profile):
+        raise HTTPException(status_code=422, detail="profiles are named")
+    return profile
+
+
+# The Abouts and the projects of the Agents a page's sidebar shows, each in one answer (#4510, roster.py).
+@router.get("/abouts")
+def agent_abouts(profile: list[str] = Query(min_length=1, max_length=roster.MOST)):
+    return {"abouts": roster.abouts(_named(profile))}
+
+
+@router.get("/projects")
+def agent_projects(profile: list[str] = Query(min_length=1, max_length=roster.MOST)):
+    return {"projects": roster.projects(_named(profile))}
 
 
 # The rows of a session its files are listed from, however long it is (#4482, session_reads.py files), as `session-messages`
@@ -606,7 +624,7 @@ async def session_files(profile: str = Query(min_length=1, max_length=64), sessi
     from hermes_cli.web_routers import sessions as engine_sessions
     home = engine_sessions._history_profile_home(profile)
     read = await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: session_reads.files(
-        db, session, skip=skip, show=lambda rows: engine_sessions._project_for_display(rows, home=home, inline_images=False)), read_only=True)
+        db, session, skip=skip, show=lambda rows: session_reads.shown(engine_sessions._project_for_display, rows, home=home, inline_images=False)), read_only=True)
     if read is None:
         raise HTTPException(status_code=404, detail="Session not found")
     landed, messages, more = read
@@ -647,7 +665,7 @@ async def session_words(asked: LastWords):
     from hermes_cli.web_routers import sessions as engine_sessions
     try:
         return {"sessions": await asyncio.to_thread(engine_sessions._with_db, asked.profile,
-                                                    lambda db: session_reads.last_words(db, asked.sessions), read_only=True)}
+                                                    lambda db: session_reads.last_words(db, asked.sessions, engine_sessions._project_for_display), read_only=True)}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
 

@@ -12,6 +12,9 @@ App already on that screen, only in an Administrator's Conversation, finished th
 Amended by #4586 (2026-12-24): the rule on an App's box, with the one on a file a person attached, is left out of a Routine's run,
 where nobody presses a box and no message brings a file, so its length does not take the room of the Company's Skills.
 
+Amended by #4563 (2026-12-24): the same box offers a Skill of the Skills hub (decision 9). The box's rule is left out of a
+Routine's run too.
+
 ## Context
 
 - An Agent that needed an App sent the person to another screen, and could not start on an App that was not there yet.
@@ -43,6 +46,19 @@ where nobody presses a box and no message brings a file, so its length does not 
    Member's name, the Company's name, an email address, a phone number, a key or the install's own address is refused and named,
    so the Agent writes it again. `ready-for-agent` is refused too: it starts a build, and a page an Agent read must not. A check
    that cannot be made is a refusal. No other repository is checked.
+
+9. **An Agent offers a Skill it is missing in the same box** (#4563, `gtmworks-plugin/skill_box.py`). Hermes's own request for
+   one answers its Desktop alone (`docs/engine-probes/skill-box.md`, K1), so the plugin's tool opens Hermes's card instead,
+   with a row of its kind `skill`.
+   - The Agent names the Skill's id in the hub and nothing else. The Engine resolves what it does, its source and its check,
+     and the card shows them to every reader before anything is installed. A web address is no id: Hermes would take it as a
+     source the Agent wrote.
+   - The press runs the Skills screen's own install (`/api/skill-hub`), which checks the person's session, installs for this
+     Agent or for the whole Company and writes the Activity log. The plugin sees the Skill in the hub's own record, and the
+     same turn carries on.
+   - "Not now" from anyone who may write there closes the card, and the Agent does not offer that Skill again in that chat. The
+     box stays, so an Administrator can still press it. Hermes's own record of the chat says what was passed over, so gtmworks
+     keeps no list.
 
 ## Consequences
 
