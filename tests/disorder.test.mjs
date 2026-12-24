@@ -19,9 +19,9 @@ test('the run takes every Conversation spec, every Settings › Apps spec, the P
   for (const file of ['card-actions', 'checklists', 'live', 'phones', 'timeline-dashboard']) assert.ok(taken.includes(`tests/plan-board-${file}.spec.ts`), file);
   assert.ok(!taken.includes('tests/plan-board-board.spec.ts'));
   // The screens whose own reads the disorderly page reorders (#4455, tests/page-disorder.ts).
-  for (const file of ['team-chat', 'team-chat-team', 'board-live', 'kanban-boards', 'kanban-archive', 'projects', 'all-conversations', 'numbers-board', 'settings-routines', 'agent-screen']) assert.ok(taken.includes(`tests/${file}.spec.ts`), file);
-  // Not the walks at every width, nor the ones that measure a time with the machine to themselves.
-  for (const file of ['kanban-look', 'layout-walk', 'chat-steps', 'message-drawn', 'settings-engine-fanout', 'settings-memory']) assert.ok(!taken.includes(`tests/${file}.spec.ts`), file);
+  for (const file of ['team-chat', 'team-chat-team', 'board', 'kanban-boards', 'kanban-archive', 'projects', 'all-conversations', 'numbers-board', 'settings-routines', 'agent-screen']) assert.ok(taken.includes(`tests/${file}.spec.ts`), file);
+  // Not the walks at every width, nor the ones whose promise is a time.
+  for (const file of ['kanban-look', 'layout-walk', 'chat-steps', 'message-drawn', 'board-live', 'settings-engine-fanout', 'settings-memory']) assert.ok(!taken.includes(`tests/${file}.spec.ts`), file);
   assert.ok(taken.length >= 30, `${taken.length} specs`);
 });
 

@@ -30,10 +30,11 @@ export const SEEDS = 5;
 // Since #4455 the pages' own reads are disordered too (tests/page-disorder.ts), whatever screen they are of, so the screens that read
 // their state more than once are taken with them: the Team chat, the Kanban board, the lists and projects, Numbers, the
 // Settings sections that read parts and rows, and an Agent's own reads. The walks of a screen at every width are not: they
-// open each screen once.
+// open each screen once. `board-live` is not either: what it proves is how soon a change shows ("within a second"), and a
+// read held back would only fail that promise.
 const TAKEN = [/^conversations?(-[a-z0-9-]+)?\.spec\.ts$/, /^settings-apps(-[a-z0-9-]+)?\.spec\.ts$/, /^(message-sending|chat-motion|empty-chat-picker)\.spec\.ts$/,
   /^plan-board-(card-actions|checklists|live|phones|timeline-dashboard)\.spec\.ts$/,
-  /^(team-chat(-[a-z]+)?|board(-live)?|kanban-(?!look)[a-z-]+|all-conversations|projects|numbers(-board)?|inbox)\.spec\.ts$/,
+  /^(team-chat(-[a-z]+)?|board|kanban-(?!look)[a-z-]+|all-conversations|projects|numbers(-board)?|inbox)\.spec\.ts$/,
   /^settings-(engine-wait|models-once|models-parts|providers-reads|routines|voice|addons)\.spec\.ts$/,
   /^agent-(details(-[a-z-]+)?|groups|memory|quick-commands|screen|tools-overview|webhooks)\.spec\.ts$/];
 
