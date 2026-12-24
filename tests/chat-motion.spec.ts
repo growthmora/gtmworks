@@ -6,8 +6,9 @@ import { signIn } from './sign-in';
 import { faceAnimations, faceParts, faceTransitions } from './navigation-measure';
 
 // #132: the chat moves as the approved reference does, on the lane's fake Hermes holding a Turn open (#1511). What
-// arrives during the visit (the person's own message once sent, the Agent's reply) rises once, and reading the
-// Conversation's Engine session again never replays it (#883); the live working line's words breathe (#646); what the chat held when it was
+// arrives during the visit (the person's own message once sent, an Agent's reply no live words stood for) rises once, a
+// reply read word by word is drawn as it stands when it lands (#4775), and reading the Conversation's Engine session again
+// never replays either (#883); the live working line's words breathe (#646); what the chat held when it was
 // opened moves nothing (the general channel's case left with Channels, #922).
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -65,6 +66,8 @@ const running=(page:Page)=>page.evaluate(({names,parts,life})=>document.getAnima
   return !(animation instanceof CSSAnimation?names.includes(animation.animationName):animation instanceof CSSTransition?!!target?.matches(parts):!!target?.matches(life)); })
  .map(animation=>animation instanceof CSSAnimation?animation.animationName:animation instanceof CSSTransition?`transition ${animation.transitionProperty}`:'script'),{names:faceAnimations,parts:faceTransitions,life:faceParts});
 
+// The two ways a reply lands are each held in place (#4815): a Turn let go at once ends before or after the page reads a
+// word of it, as the machine's load has it, and only a reply with no live words rises.
 test('in a Conversation the sent message and the reply rise once, the working line breathes, and a reload moves nothing',async({page})=>{
  test.setTimeout(120000);
  // The Conversation is Lead's Engine session (#883): its Turn is held open until it is let go.
@@ -73,7 +76,7 @@ test('in a Conversation the sent message and the reply rise once, the working li
   await watchStarts(page);
   const text=`Plan the Meta ads ${Date.now()}`;
   // No REPLY line, so the reply is the fake's own "Reply to: <message>", words the person's message does not hold.
-  await page.getByLabel('Message',{exact:true}).fill(`${text}\nDELAY 60`);
+  await page.getByLabel('Message',{exact:true}).fill(`${text}\nDELAY 60\nPARTIAL Here is the plan\nHOLD`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   // The arrow's copy leaves the button on send.
   await expect.poll(()=>page.evaluate(()=>(window as unknown as {flew:string[]}).flew.length)).toBe(1);
@@ -87,18 +90,29 @@ test('in a Conversation the sent message and the reply rise once, the working li
   expect(await motion(page,'.activity .shimmer')).toEqual(breathes);
   await expect.poll(()=>!!heldWith(text)).toBe(true);
   fake.settings.chat.release(heldWith(text)!.live);
+  // The first words of the reply are read live, and the Turn is held there.
+  const live=page.locator('.turn--agent[data-live]');
+  await expect(live).toContainText('Here is the plan',{timeout:20000});
+  // From here on a new live read waits, so the next Turn ends before the page reads a word of it. This Turn's own is open.
+  let letRead=()=>{}; const held=new Promise<void>(resolve=>{ letRead=resolve; });
+  await page.route('**/api/conversation-live?**',async route=>{ await held; await route.continue(); });
+  fake.settings.chat.release(heldWith(text)!.live);
   const reply=page.locator('.turn--agent').filter({hasText:`Reply to: ${text}`});
   await expect(reply).toBeVisible({timeout:20000});
-  // The reply rises once as its Turn writes it, and the session's copy that lands in its place does not rise again.
-  await expect.poll(()=>starts(page,'gw-rise',`Reply to: ${text}`)).toBe(1);
-  // Another message and its Turn: the session is read again and drawn again, and nothing that arrived before rises a
-  // second time.
+  // The session's copy lands in the live words' place and does not rise.
+  await expect(live).toHaveCount(0,{timeout:20000});
+  await expect(reply).toBeVisible();
+  expect(await reply.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
+  // Another message and its Turn: the session is read again and drawn again, and nothing that arrived before rises
+  // now. No word of this reply is read live, so it rises once as it lands.
   await page.getByLabel('Message',{exact:true}).fill('Thanks');
   await page.getByRole('button',{name:'Send',exact:true}).click();
+  await expect.poll(()=>liveChats().some(chat=>!chat.running&&String(chat.prompt??'').includes('Thanks')),{timeout:20000}).toBe(true);
+  letRead();
   await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Thanks'})).toBeVisible({timeout:20000});
   await expect.poll(()=>starts(page,'gw-rise','Reply to: Thanks')).toBe(1);
   expect(await starts(page,'gw-rise',text)).toBeGreaterThanOrEqual(1);
-  expect(await starts(page,'gw-rise',`Reply to: ${text}`)).toBe(1);
+  expect(await starts(page,'gw-rise',`Reply to: ${text}`)).toBe(0);
   expect(await page.evaluate(([text])=>(window as unknown as {starts:{name:string,text:string,cls:string}[]}).starts.filter(start=>start.name==='gw-rise'&&start.cls.includes('turn--user')&&start.text.includes(text)).length,[text])).toBe(1);
   // Opened again, the Conversation holds the same turns and moves nothing.
   await page.reload();
