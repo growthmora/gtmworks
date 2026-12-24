@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { Frame, PageFrame } from '@/app/frame';
 import NewChatKey from '@/app/new-chat-key';
 import { MessageBox } from '@/app/conversation-composer';
@@ -103,5 +103,72 @@ for (const [layer, element] of [
 ] as const) test(`"N" does nothing while ${layer} is open`, async () => {
  await render(<><NewChatKey href={chat}/>{element}</>);
  pressN();
+ expect(push).not.toHaveBeenCalled();
+});
+
+// #4983: the message box can lose the focus while its page draws it again, so the next letters of the message land on the
+// page. An "n" among them is part of the message, never the shortcut.
+test('in Lead\'s dock, "N" pressed on the page does nothing', async () => {
+ const name = window.name;
+ window.name = 'gw-dock';
+ try {
+  const screen = await render(<><NewChatKey href={chat}/>{composer()}</>);
+  pressN();
+  expect(push).not.toHaveBeenCalled();
+  // At the new chat's own address too, where the key would give its box the focus.
+  history.replaceState(history.state, '', chat);
+  address.pathname = chat;
+  pressN();
+  expect(push).not.toHaveBeenCalled();
+  await expect.element(screen.getByRole('textbox', { name: 'Message' })).not.toHaveFocus();
+ } finally { window.name = name; }
+});
+
+test('on a Conversation\'s page whose message box holds words, "N" pressed on the page opens nothing', async () => {
+ const screen = await render(<><NewChatKey href={chat}/>{composer()}</>);
+ await screen.getByRole('textbox', { name: 'Message' }).fill('Dinner for te');
+ (document.activeElement as HTMLElement).blur();
+ // Long after the box had the focus, its words alone hold the key.
+ const now = performance.now();
+ const clock = vi.spyOn(performance, 'now').mockReturnValue(now + 60_000);
+ try {
+  pressN();
+  expect(push).not.toHaveBeenCalled();
+  await screen.getByRole('textbox', { name: 'Message' }).fill('');
+  (document.activeElement as HTMLElement).blur();
+  clock.mockReturnValue(now + 120_000);
+  pressN();
+  expect(push.mock.calls).toEqual([[chat]]);
+ } finally { clock.mockRestore(); }
+});
+
+test('a message box drawn again empty as the person types in it: the "n" that follows opens nothing, and a later "N" opens the new chat', async () => {
+ const box = (key: string) => <><NewChatKey href={chat}/><MessageBox key={key} placeholder="Write" send={async () => null}/></>;
+ const screen = await render(box('first'));
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Di');
+ const now = performance.now();
+ await screen.rerender(box('again'));
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+ expect(document.activeElement).toBe(document.body);
+ const clock = vi.spyOn(performance, 'now').mockReturnValue(now + 200);
+ try {
+  pressN();
+  expect(push).not.toHaveBeenCalled();
+  clock.mockReturnValue(now + 60_000);
+  pressN();
+  expect(push.mock.calls).toEqual([[chat]]);
+ } finally { clock.mockRestore(); }
+});
+
+test('already on the new chat with words in its box, "N" focuses the box and opens nothing', async () => {
+ history.replaceState(history.state, '', chat);
+ address.pathname = chat;
+ const screen = await render(<><NewChatKey href={chat}/>{composer()}</>);
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ await message.fill('Dinner for te');
+ (document.activeElement as HTMLElement).blur();
+ pressN();
+ await expect.element(message).toHaveFocus();
+ await expect.element(message).toHaveValue('Dinner for te');
  expect(push).not.toHaveBeenCalled();
 });
