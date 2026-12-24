@@ -44,7 +44,9 @@ test('the Tasks a board cannot say enough of are one read, the same as each read
  fake.settings.cardsGone=true;
  const before=await askedBy(()=>readCompanyBoard(reader({role:'owner'}),{company,me,week:true}));
  assert.ok(before.apart>=2&&of(parked)&&of(then),'a plugin from before it: each is asked by itself');
- assert.deepEqual(/** @type {any} */(before.answer).cards.map((/** @type {any} */ card)=>({...card,age:null})),/** @type {any} */(read.answer).cards.map((/** @type {any} */ card)=>({...card,age:null})));
+ // How long a Card has stood, and when its border next changes, are the clock's at each read, not the read's.
+ const told=(/** @type {any} */ answer)=>answer.cards.map((/** @type {any} */ card)=>({...card,age:null,staleIn:null}));
+ assert.deepEqual(told(before.answer),told(read.answer));
 });
 
 test('a Task with no Agent that was once a hidden Agent\'s stays hidden, read with the others',async()=>{
