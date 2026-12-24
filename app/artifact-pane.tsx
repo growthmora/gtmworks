@@ -8,7 +8,8 @@ import type { MessageFile } from '@/lib/conversations';
 import { csvTable } from '@/lib/file-preview.mjs';
 import { artifactKey, artifactVersions, madeFileName } from '@/lib/reply-embeds.mjs';
 import { parseReply } from '@/lib/reply-markdown.mjs';
-import { setMadeBeside, type Made } from '@/app/artifact-area';
+import type { Made } from '@/app/artifact-area';
+import { useDetailsPlace } from '@/app/details-panel';
 import { AgentPage, SvgPicture, useDrawing, useFileText } from '@/app/reply-cards';
 import { MarkdownBlocks, replyDirection } from '@/app/reply-markdown';
 
@@ -105,16 +106,15 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
  useEffect(()=>{ if(copied===null) return; const soon=setTimeout(()=>setCopied(null),1600); return ()=>clearTimeout(soon); },[copied]);
 
  const closeButton=useRef<HTMLButtonElement>(null); const dialog=useRef<HTMLDialogElement>(null);
- const over=room?.over;
+ const over=room?.over; const takePlace=useDetailsPlace();
  useLayoutEffect(()=>{
   if(over===undefined) return;
   if(over) { if(dialog.current&&!dialog.current.open) dialog.current.showModal(); }
-  else setMadeBeside(close);
   closeButton.current?.focus({preventScroll:true});
   // The chat is narrower beside the pane: the card that was pressed stays in sight.
   if(!over) from.current?.scrollIntoView({block:'nearest'});
-  return ()=>{ if(!over) setMadeBeside(null); };
- },[over,close,from]);
+  return over?undefined:takePlace(close);
+ },[over,close,from,takePlace]);
  if(!room) return null;
 
  const drawnKind=shown&&(shown.kind==='page'||shown.kind==='svg'||shown.kind==='diagram'||shown.kind==='markdown');

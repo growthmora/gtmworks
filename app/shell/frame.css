@@ -167,6 +167,14 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .top-btn .gw-icon { width: 16px; height: 16px; }
 .gw .top-btn[aria-pressed="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
 @media (hover: hover) { .gw .top-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+/* Lit and unlit stay apart under the pointer, which rests on the button after the press that turned it (#4548). */
+@media (hover: hover) { .gw .top-btn[aria-pressed="true"]:hover { background: var(--gw-bg-selected); } }
+/* The button that shows and hides the Agent's details (#4548), at the bar's end, its icon mirrored to the panel's side. The
+   server draws the bar before it knows the page under it, so these two rules keep the first paint right until the page's code
+   runs: it shows with a chat's head that has details, and is lit where the panel covers the chat only while it does. */
+.gw .top-details .gw-icon { transform: scaleX(-1); }
+.gw:not(:has(.dp-toggle)) .top-details { display: none; }
+@media (max-width: 1023px) { .gw:not(:has(.details.is-open)) .top-details[aria-pressed="true"]:not(:hover) { background: none; color: var(--gw-text-2); } }
 .gw .top-mid { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; padding: 0 12px; }
 .gw .top-search {
   display: flex; align-items: center; gap: 8px; width: 100%; max-width: 440px; height: 28px; min-height: 0; padding: 0 4px 0 8px;

@@ -17,11 +17,11 @@ afterEach(() => { vi.unstubAllGlobals(); document.cookie = 'gw-details=; max-age
 const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: true };
 const tabs = { activity: <p>Nothing yet</p>, tasks: <p>No cards</p>, files: <p>No files</p>, memory: <p>No notes</p>, log: <p>No log</p> };
 const panel = (screen: Awaited<ReturnType<typeof render>>) => screen.getByRole('complementary', { includeHidden: true, name: 'Details: Mona' });
-const chat = (width: number, detailsOpen = true) => page.viewport(width, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={{ 'ag-1': 'Marketing' }}>
- <AgentChat slug="rs-learning" company="co-1" agent={mona} details={{ status: 'idle', tab: 'activity', tabs }} writer detailsOpen={detailsOpen}/>
+const chat = (width: number) => page.viewport(width, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={{ 'ag-1': 'Marketing' }}>
+ <AgentChat slug="rs-learning" company="co-1" agent={mona} details={{ status: 'idle', tab: 'activity', tabs }} writer/>
 </AgentAboutsValue></></div>));
 
-test('beside the chat the details start open, named for the Agent; the title pill hides and shows them, and Close gives the focus back to it', async () => {
+test('beside the chat the details start open, named for the Agent; the title pill hides and shows them, and the panel has no Close', async () => {
  const screen = await chat(1440);
  const pill = screen.getByRole('button', { name: 'New chat · Details: Mona' });
  const details = panel(screen);
@@ -36,50 +36,25 @@ test('beside the chat the details start open, named for the Agent; the title pil
  await expect.element(pill).toHaveAttribute('aria-expanded', 'false');
  await pill.click();
  await expect.element(details).toBeVisible();
- await details.getByRole('button', { name: 'Close details' }).click();
- await expect.element(details).not.toBeVisible();
- await expect.element(pill).toHaveFocus();
+ // What shows it hides it (#4548): no X beside the chat, and the head has no second button for it.
+ expect(screen.getByRole('button', { name: 'Close details' }).elements()).toHaveLength(0);
+ expect(screen.getByRole('button', { name: 'Hide details', exact: true }).elements()).toHaveLength(0);
+ await expect.element(details.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/c/rs-learning/agents/ag-1');
 });
 
-test('the chat head has a visible details button that shows and hides the panel, says what it does, and keeps the wide choice in a cookie', async () => {
- document.cookie = 'gw-details=; max-age=0; path=/';
+test('a chat opened with the kept choice closed starts closed, and opening it keeps the choice', async () => {
+ document.cookie = 'gw-details=0; path=/';
  const screen = await chat(1440);
  const details = panel(screen);
- const toggle = screen.getByRole('button', { name: 'Hide details', exact: true });
- expect(toggle.element().id).toBe('btn-details');
- await expect.element(toggle).toHaveAttribute('aria-controls', 'details');
- await expect.element(toggle).toHaveAttribute('aria-expanded', 'true');
- await expect.element(toggle).toHaveAttribute('title', 'Hide details');
- expect(toggle.element().querySelector('[data-icon="panel"]')).not.toBeNull();
- await toggle.click();
  await expect.element(details).not.toBeVisible();
- expect(document.cookie).toContain('gw-details=0');
- const show = screen.getByRole('button', { name: 'Show details', exact: true });
- await expect.element(show).toHaveAttribute('aria-expanded', 'false');
- await show.click();
- await expect.element(details).toBeVisible();
- expect(document.cookie).toContain('gw-details=1');
- // Closing from the panel returns the focus to the control that opened it, not the chat's title.
- await details.getByRole('button', { name: 'Close details' }).click();
- await expect.element(details).not.toBeVisible();
- await expect.element(show).toHaveFocus();
-});
-
-test('a chat the server drew with the kept choice closed starts closed, and opening it keeps the choice', async () => {
- document.cookie = 'gw-details=0; path=/';
- const screen = await chat(1440, false);
- const details = panel(screen);
- await expect.element(details).not.toBeVisible();
- const show = screen.getByRole('button', { name: 'Show details', exact: true });
- await expect.element(show).toHaveAttribute('aria-expanded', 'false');
- await show.click();
+ await screen.getByRole('button', { name: 'New chat · Details: Mona' }).click();
  await expect.element(details).toBeVisible();
  expect(document.cookie).toContain('gw-details=1');
 });
 
-test('below 1024px opening the panel over the chat leaves the kept wide choice alone', async () => {
+test('on a phone the head\'s button opens the panel over the chat, which leaves the kept wide choice alone', async () => {
  document.cookie = 'gw-details=1; path=/';
- const screen = await chat(900);
+ const screen = await chat(390);
  const details = panel(screen);
  await expect.element(details).not.toBeVisible();
  const show = screen.getByRole('button', { name: 'Show details', exact: true });

@@ -1,5 +1,5 @@
 'use client';
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Card } from '@/lib/reply-embeds.mjs';
 import type { MessageFile } from '@/lib/conversations';
 import type { PreviewKind } from '@/app/reply-cards';
@@ -34,11 +34,3 @@ export function MadeArea({chat,texts,files,c,children}:{chat:string,texts:string
   {open?.chat===chat&&<Suspense fallback={null}><MadePane key={open.at} what={open.what} from={opener} texts={texts} files={files} close={close} c={c}/></Suspense>}
  </Place>;
 }
-
-// The pane beside a chat takes the place of the Agent's details (app/agent-details.tsx), which come back when it is closed or
-// when their own button is pressed. It is kept here, since the two are drawn in different parts of the page.
-let beside:(()=>void)|null=null; const watchers=new Set<()=>void>();
-export function setMadeBeside(close:(()=>void)|null) { beside=close; watchers.forEach(watcher=>watcher()); }
-const watch=(watcher:()=>void)=>{ watchers.add(watcher); return ()=>{ watchers.delete(watcher); }; };
-/** Closes what is open beside the chat; null when nothing is. */
-export const useMadeBeside=()=>useSyncExternalStore(watch,()=>beside,()=>null);
