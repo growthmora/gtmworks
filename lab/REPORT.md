@@ -125,9 +125,10 @@ Milliseconds unless said otherwise. "Processor" is work done, not time waited: o
 
 #4689 only repairs a test that stood in the way.
 
-## Two faults on the way
+## Three faults on the way
 
 - **#4718 brought a regression, which is mine.** On a cold visit to Models the row "Images are made with" could say "Reading…" for over a second after the rest was drawn, because it was asked last. The suite that runs after the merge caught it (#4749), and another session's #4764, merged, fixes it by asking for it beside the others. The models still do not wait for it.
+- **#4773 brought one too, also mine.** An Agent asked of twice in the same moment, by two lists read at different times, was told one answer for both, so the older list could miss what was written until its next read a few seconds later. The suite after the merge caught it (#4803); #4806 fixes it, with a test. The same change moved a read that a browser test counts (#4802), which another session has.
 - **Presses slowed down during this work, and I found it only in the last reading.** Two style rules made each press restyle the whole page. One came with #4578; the other is in the Kanban board's stylesheet. #4770 removes both, and a test now refuses such a rule.
 
 ## What Hermes asked about
