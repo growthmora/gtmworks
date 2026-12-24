@@ -398,6 +398,33 @@ test('a connected app reads Checking… until its own test answers, and the rest
  } finally { fetch.mockRestore(); }
 });
 
+// #4835: a chat's details ask no App's test (#3892), so an App no test answered shows its name and description with no
+// state line; a state the list already knows is still drawn, and Manage works on both.
+for (const [width] of [[280], [340], [390]] as const) test(`at ${width}px a part that asks no test draws no Checking…, keeps the states it knows and the rows' layout`, async () => {
+ const listed: AgentToolItem[] = [{ ...tools[0], state: 'checking' }, { key: 'custom-one', name: 'Custom one', mark: 'Cu', state: 'checking', use: 'A server a person added.' },
+  { ...tools[0], key: 'known', name: 'Known', state: 'connected' }, tools[1], tools[2], { ...tools[0], key: 'waits', name: 'Waits', state: 'waiting' }, { ...tools[0], key: 'unchecked', name: 'Unchecked', state: 'unchecked' }, tools[3]];
+ const fetch = vi.spyOn(window, 'fetch').mockImplementation(async () => Response.json({ tools: listed }));
+ try {
+  const screen = await render(<div className="gw"><div className="details is-open" style={{ width }}><div className="dp-sections">
+   <ConnectedTools company="co-1" agent={`ag-no-test-${width}`} owner tests={false}/></div></div></div>);
+  const states = [undefined, undefined, 'Connected', 'Turned off for it', 'Needs attention', 'Waits for a sign-in', 'Couldn’t check', 'Connect'];
+  await expect.poll(() => rows(screen).map(row => row[2])).toEqual(states);
+  expect(screen.container.textContent).not.toContain('Checking…');
+  expect(rows(screen).slice(0, 2).map(row => row.slice(0, 2)), 'the name and description stay').toEqual([['Canva', tools[0].use], ['Custom one', 'A server a person added.']]);
+  // A row with no state line keeps its tile and its text column where the other rows have theirs.
+  const drawnRows = [...screen.container.querySelectorAll('.panel-card > .panel-row')];
+  const place = (row: Element, part: string) => { const box = row.querySelector(part)!.getBoundingClientRect(); return [box.left, box.width]; };
+  for (const part of ['.tool-tile', '.panel-row__text']) expect(place(drawnRows[0], part), part).toEqual(place(drawnRows[2], part));
+  expect(drawnRows[0].getBoundingClientRect().height, 'no empty line is left').toBeLessThan(drawnRows[2].getBoundingClientRect().height);
+  expect(drawnRows[1].getBoundingClientRect().height, 'the row keeps its least height').toBeGreaterThanOrEqual(48);
+  await screen.getByRole('button', { name: 'Manage' }).click();
+  expect(rows(screen).map(row => row[2])).toEqual([...Array(7).fill('Disconnect'), 'Connect']);
+  await screen.getByRole('button', { name: 'Done' }).click();
+  expect(rows(screen).map(row => row[2])).toEqual(states);
+  expect(fetch.mock.calls.map(call => String(call[0])).filter(url => url.includes('test=')), 'no test is asked').toEqual([]);
+ } finally { fetch.mockRestore(); }
+});
+
 test('after one good read, a read that fails keeps the last good list and is tried again without a reload', async () => {
  let failing = false;
  const fetch = vi.spyOn(window, 'fetch').mockImplementation(async () => failing ? new Response('{}', { status: 503 }) : Response.json({ tools }));

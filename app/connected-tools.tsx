@@ -33,7 +33,8 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
  // A sign-in still followed when the panel goes is cancelled, and the person told of a window left open (app/app-sign-in.ts).
  const following=useRef(new Set<AbortController>());
  useEffect(()=>{ const open=following.current; return ()=>open.forEach(controller=>controller.abort()); },[]);
- // The list, each App's own test and a way to read again (app/agent-tools-read.ts, #770); a Conversation's details ask no test (#3892).
+ // The list, each App's own test and a way to read again (app/agent-tools-read.ts, #770); a Conversation's details ask no
+ // test (#3892), so an App whose state is not known there has no state line (#4835).
  const {tools,tested,reload}=useAgentToolsRead({company,agent,given,tests});
  // The apps sheet's store changes after a connect there (#458: a tool that needs a token is connected on its page), so
  // the Agent's tools are read again, and a row left Not connected by that handoff shows what the read says.
@@ -96,8 +97,8 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
   manage.current?.focus();
  };
 
- // A row has a state line, drawn under its description inside the text column, and at most one button at its end (#2482):
- // a long state line beside the description left it a column a few letters wide.
+ // A row has at most one state line, drawn under its description inside the text column, and one button at its end
+ // (#2482): a long state line beside the description left it a column a few letters wide.
  const stateParts=(tool:AgentToolItem):{line:ReactNode,button:ReactNode}=>{
   const state=stateOf(tool);
   const line=(text:string,wait=false,icon?:ReactNode)=><span className={wait?'panel-row__meta panel-row__meta--wait':'panel-row__meta'}>{icon}{text}</span>;
@@ -105,8 +106,9 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
   if(state==='missing') return owner?{line:null,button:<button type="button" className="btn btn--primary btn--sm" onClick={()=>void connect(tool)}>{t('connectDo')}</button>}
    :{line:line(t('agentToolMissing')),button:null};
   if(managing&&owner) return {line:null,button:<button type="button" className="link-btn" onClick={()=>void disconnect(tool)}>{t('agentToolDisconnect')}</button>};
-  // Its own test has not answered yet (#770), in the row's waiting style.
-  if(state==='checking') return {line:line(t('agentToolChecking'),true),button:null};
+  // Its own test has not answered yet (#770), in the row's waiting style. A part that asks no test (#3892) knows nothing
+  // of this App's state and has no answer to wait for, so its row is the name and the description alone (#4835).
+  if(state==='checking') return {line:tests?line(t('agentToolChecking'),true):null,button:null};
   if(state==='turnedOff') return {line:line(t('agentToolOff')),button:null};
   // A sign-in that stopped working, as Settings, Apps shows it (the reference has no such state).
   if(state==='attention') return {line:line(t('agentToolAttention'),true),button:null};
