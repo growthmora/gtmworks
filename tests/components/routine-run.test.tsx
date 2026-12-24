@@ -119,7 +119,7 @@ test('a run page lists the earlier runs without repeating the run shown', async 
  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
  const earlier = [{ at: '2026-12-07T09:00:00Z', duration: 40, outcome: 'failed' as const, result: 'The model did not answer.', session: 'cron_aa000000a1_1765098000000' },
   { at: '2026-11-30T09:00:00Z', duration: null, outcome: 'finished' as const, result: null, session: 'cron_aa000000a1_1764493200000' }];
- const screen = await render(<><div className="gw"><main className="plan-run"><RoutineRun initial={ended} earlier={earlier} now="2026-12-14T12:00:00Z" company="co-1" agent={agent} routine={routine.id} session="cron_aa000000a1_1765184400000"/></main></div></>);
+ const screen = await render(<><div className="gw"><main className="plan-run"><RoutineRun initial={ended} earlier={{runs:earlier,next:null}} now="2026-12-14T12:00:00Z" company="co-1" agent={agent} routine={routine.id} session="cron_aa000000a1_1765184400000"/></main></div></>);
  await expect.element(screen.getByRole('heading', { name: 'Earlier runs', exact: true })).toBeVisible();
  await expect.element(screen.getByText('The model did not answer.', { exact: true })).toBeVisible();
  expect([...document.querySelectorAll('.rt-runs__outcome')].map(node => node.textContent)).toEqual(['Failed', 'Finished']);
@@ -127,6 +127,30 @@ test('a run page lists the earlier runs without repeating the run shown', async 
  await expect.element(screen.getByText('No result', { exact: true })).toBeVisible();
  const links = screen.getByRole('link', { name: 'Open the run' }).elements();
  expect(links.map(link => link.getAttribute('href'))).toEqual(earlier.map(run => `/c/rs-learning/routines/${agent}/runs/${run.session}?routine=${routine.id}`));
+});
+
+// A Routine of every hour is past its newest ten runs before the day is out: the list reads on to its first, and says so there.
+test('the earlier runs go on past the first ten, to the first run there is', async () => {
+ const run=(n:number,outcome:'finished'|'failed'='finished')=>({at:new Date(Date.UTC(2026,11,14-n)).toISOString(),duration:40,outcome,result:`Report ${n}`,session:`cron_aa000000a1_${n}`});
+ let down=false;
+ const fetchMock=vi.fn(async (url:string)=>down?new Response('{}',{status:503}):new Response(JSON.stringify(String(url).includes('before=500')?{runs:[run(3),run(4,'failed')],next:null}:{runs:[run(1),run(2)],next:500}),{status:200}));
+ vi.stubGlobal('fetch', fetchMock);
+ const screen = await render(<div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now="2026-12-14T12:00:00Z"/></div>);
+ await openRows();
+ await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
+ const more=screen.getByRole('button', { name: 'Show older runs' });
+ await expect.element(more).toBeVisible();
+ // A read that fails keeps what is listed and the way to try again.
+ down=true; await more.click();
+ await expect.element(screen.getByText('The earlier runs could not be read. Try again in a moment.')).toBeVisible();
+ expect(document.querySelectorAll('.rt-runs__run').length).toBe(2);
+ down=false; await more.click();
+ await expect.element(screen.getByText('Report 4')).toBeVisible();
+ expect([...document.querySelectorAll('.rt-runs__run .rt-result__text')].map(node=>node.textContent)).toEqual(['Report 1','Report 2','Report 3','Report 4']);
+ const end=screen.getByText('No older runs. These are all the runs that are kept.');
+ await expect.element(end).toBeVisible();
+ await expect.element(end).toHaveFocus();
+ expect(more.query()).toBeNull();
 });
 
 // Omar, 2026-12-23: a Routine's result is read as a chat's reply is: Markdown drawn, and its files under it.

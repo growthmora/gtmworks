@@ -1044,6 +1044,10 @@ test('an app with a declared field asks the browser for the app page instead of 
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
   assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:lead,app:'asana',action:'connect'}),{status:200,body:{needs:'details'}});
   assert.equal(serversOf(fake,companyProfile(company)).asana,undefined,'nothing was installed without its field');
+  // Its client is one the Company makes at the vendor, which sends people back only to an address named there.
+  const read=await readCompanyApps(omar.db,{company,test:false});
+  assert.equal(read.find(app=>app.key==='asana').wayBack,callbackOf('asana'));
+  assert.ok(read.filter(app=>app.key!=='asana').every(app=>app.wayBack===undefined));
  } finally { await fake.close(); }
 });
 

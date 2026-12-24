@@ -38,8 +38,8 @@ test('the install\'s plugin is offered on the main Agent\'s profile with its own
   await provided(fake,own);
   fake.settings.bundledPluginDescription=await descriptionOf();
   assert.ok((await offered(fake,main)).includes('gtmworks'),'the main Agent is offered the plugin\'s toolset');
-  // Another Agent is offered the plugin's toolset with the Plan board tools and the ZIP reader alone (#1384, #1385, #3421,
-  // #3534), none of the main Agent's: the ones the plugin's manifest names (#3539).
+  // Another Agent is offered the plugin's toolset with the tools every Agent gets alone (#1384, #1385, #3421, #3534,
+  // #4728), none of the main Agent's: the ones the plugin's manifest names (#3539).
   assert.deepEqual(await toolsOf(fake,own),[...everyAgentTools],'another Agent is offered the every-Agent tools alone');
   assert.ok((await toolsOf(fake,main)).includes('gtmworks_make_agent'),'the main Agent is offered its own tools beside them');
   const connection={...install(fake),profile:main};
