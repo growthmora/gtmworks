@@ -13,7 +13,7 @@ On the live install, Hermes read most pages two to seven times faster than on 23
 | A press shows content within 100 ms, complete within 1 s | Nearly. First content 26 to 165 ms for most pages, 200 to 360 for Apps and a chat opened for the first time. Complete within 1 s, except a chat the first time (1.3 s, with the details panel that was added meanwhile) |
 | No screen that was open before shows a placeholder again | Yes for the pages and Settings parts measured |
 | A fresh page settled within 1.5 s | 8 of 11 here. Not Team chat (1.2 and 1.7 s in two readings), the long chat (1.4 and 2.0) or Models (2.2 and 2.5) |
-| Half the requests, none twice | To the API, half or fewer on 9 of 11 pages; Team chat and Models a third fewer. All requests together fell less, as most are pictures and scripts. A press to the Inbox or to Models still asks for one read twice |
+| Half the requests, none twice | To the API, half or fewer on 9 of 11 pages; Team chat and Models a third fewer. All requests together fell less, as most are pictures and scripts. Not quite none twice: a press to the Inbox asks the Plan board for unread mentions three times, and a press to Models asks for the Mixture of Agents twice. Each is short and holds nothing back |
 | A message reaches the Engine in under 300 ms (p50), 1 s (p95) | Yes here: 69 to 235 ms median by case with everything slowed, 315 at worst. It needs reading on the live install |
 | No Settings section blocks the browser over 200 ms | Yes: 54 ms or less here; up to 0.7 s on a phone slowed four times |
 
