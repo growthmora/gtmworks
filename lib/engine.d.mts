@@ -12,8 +12,8 @@ export type RunState={state:'running'|'completed'|'failed'|'stopped'|'lost'|'pau
 // An Agent's team chat is its Engine Bot Chat (#1027): the profile marked a Bot with the Agent's name, and the one chat
 // found or made on its Run API.
 export type BotChatMark='marked'|'missing'|'refused'|'unreachable'|'failed';
-export type BotChatFound={state:'found',session:string,created:boolean,page?:any}|{state:'missing'|'refused'|'unreachable',session:null};
-export type BotChatOpened={state:'found',session:string,created:boolean,page?:any}|{state:'missing'|'refused'|'unreachable'|'failed',session:null,created:false};
+export type BotChatFound={state:'found',session:string,created:boolean,page?:unknown}|{state:'missing'|'refused'|'unreachable',session:null};
+export type BotChatOpened={state:'found',session:string,created:boolean,page?:unknown}|{state:'missing'|'refused'|'unreachable'|'failed',session:null,created:false};
 // `routine`: the Routine a create through the Engine's scheduling tool made (#205), its name and schedule as the Engine shows them.
 // A Routine gtmworks's routine tool put on another Agent (#1885) also names the profile it was put on, which stays on the server.
 // `card`: the Card a create through the Engine's Kanban tool made (#844), its task id, its title and the profile it was

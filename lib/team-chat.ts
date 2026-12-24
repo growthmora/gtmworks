@@ -8,6 +8,8 @@ import { pastedContent, referenceValue } from './attachments.mjs';
 import { namedFileTags } from './media-tags.mjs';
 import { readReplyFile, servedFile } from './reply-files.mjs';
 import { withSandboxState } from './reply-message-files';
+import type { PageMessage } from './conversation-steps';
+import { namedMade } from './team-chat-made';
 import { attachedFiles, clean, handedOver, heldBesideIn, says, teamFiles, textOf, withEarlierFiles, type HeldByProfile, type TeamFiles } from './team-chat-files';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
@@ -164,13 +166,13 @@ type Agents=Map<string,{id:string,name:string}>;
 /** How many lines past its first a message's files are looked for on: the plugin's own bound (session_reads.py MOST_BELOW). */
 const mostLines=49;
 /** One stored message of an exchange between Agents as the thread draws it (#1031), or null when it is none. */
-function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agentName,files}:{agents:Agents,agentName:string,files:TeamFiles}):ConversationMessage[]|null {
+function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agentName,files}:{agents:Agents,agentName:string,files:TeamFiles}):PageMessage[]|null {
  const turn=agentTurn(message,context);
  if(!turn) return null;
  const at=atOf(message); const id=idOf(message);
  // This Agent's own message goes under its name with the one it went to; another Agent's message or reply under that
  // Agent's face and name, to this one.
- const line=(side:'to'|'from'|'reply',profile:string,body:string,offset=0):ConversationMessage=>{
+ const line=(side:'to'|'from'|'reply',profile:string,body:string,offset=0):PageMessage=>{
   const other=agents.get(profile);
   const own=()=>handedOver(body,id+offset,files.profile,files);
   // A profile the reader is not shown hands no file on: its line keeps a file's name where its path was. This Agent's own
@@ -194,8 +196,8 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
 // `files`: whose folders the files an Agent names are read in, and what the page learns of them (TeamFiles).
 // `waits` is filled with the wait of each card, by its message id, which who answered is joined to.
 /** @param {{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}} read */
-export function drawn({messages,context,from,newest,names,agentName,agents,waits,files:handed}:{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}):ConversationMessage[] {
- return messages.flatMap((message,at):ConversationMessage[]=>{
+export function drawn({messages,context,from,newest,names,agentName,agents,waits,files:handed}:{messages:SessionMessage[],context:SessionMessage[],from:number,newest:boolean,names:Map<string,string>,agentName:string,agents:Agents,waits:Map<number,CardWait>,files:TeamFiles}):PageMessage[] {
+ return messages.flatMap((message,at):PageMessage[]=>{
   const exchanged=agentLines(message,context,{agents,agentName,files:handed});
   if(exchanged) return exchanged;
   if(message?.role==='user') {
@@ -366,7 +368,7 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const has=await heldBesideIn(drawnOnce.files,company,async profile=>{ const one=profile===engine.profile?target:await targetOfProfile(db,company,shown,profile); return one.state==='found'?one.engine:null; });
  // shortcut: each read of the chat asks the work sandbox while the page names a work folder's file; upgrade if an open Team
  // chat's polls are seen to load it.
- const thread=await withSandboxState((has?draw(has):drawnOnce).thread,engine.files);
+ const thread=await namedMade(db,{company,messages:await withSandboxState((has?draw(has):drawnOnce).thread,engine.files),seen:shown,writer:writable.data===true});
  const session=opened.session;
  const messages=await answeredNames(db,{company,agent,session,messages:await stoppedNames(db,{company,agent,session,messages:thread,older:read.more,newer:offset>0}),waits,older:read.more,newer:offset>0});
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
