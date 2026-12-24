@@ -9,7 +9,7 @@ import { logActionFailure } from './diagnostics.mjs';
 import { fileTagName, replyFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { withoutWorkCopies } from './team-chat-words.mjs';
-import { filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
+import { earlierFiles, filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from './attachments.mjs';
 import { outsideAssistantOf } from './outside-assistant-mark.mjs';
 import { importedSources } from './foreign-log.mjs';
@@ -393,7 +393,10 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile,images)&&!stoppedLater) {
    const steps=stepsBetween(all,turn,index,{details});
-   const {files,missed}=namedFiles(message,idOf(message),reader);
+   const {files:own,missed}=namedFiles(message,idOf(message),reader);
+   // What the Turn handed over beside a call, whose words are not drawn; a row drawn on its own (besideAsk) keeps its own.
+   const calls=all.slice(turn,index).filter((each,at)=>toolTurn(each)&&!besideAsk(each,turn+at));
+   const files=[...earlierFiles(calls.map(each=>({id:idOf(each),text:textOf(each.content)})),textOf(message.content),profile,({id})=>namedFiles(calls.find(each=>idOf(each)===id)!,id,reader).files),...own];
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
     ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest),...reactionOn(message,'reply')});
   }

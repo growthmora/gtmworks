@@ -21,10 +21,12 @@ export type RoutineRun = {
  agent: string, agentName: string, routine: string, routineName: string, routineTimezone?: string | null,
  outcome: 'text' | 'silent' | 'empty' | 'failed' | 'running', prompt: string | null,
  steps: { list: { tool: string, preview: string | null, state: 'started' | 'done' | 'failed', label?: string, error?: string }[], seconds: number | null } | null,
- text: string | null,
+ // Its words without the files they hand over, those files, and the names of the ones it could not hand over.
+ text: string | null, files?: import('./conversations').MessageFile[], missed?: string[],
 };
 export type RoutineRunRead = { state: 'found', run: RoutineRun } | { state: 'invalid' | 'missing' | 'failed' | 'noEngine' | 'refused' | 'unreachable' | 'older' };
 export function readRoutineRun(db: unknown, request: { company: string, agent: unknown, session: unknown, routine: unknown }): Promise<RoutineRunRead>;
+export function readRoutineRunFile(db: unknown, request: { company: string, agent: unknown, session: unknown, routine: unknown, file: string, look?: boolean }): ReturnType<typeof import('./reply-files.mjs').readReplyFile>;
 // What a Routine may be given (#1258): the models the Company's Providers offer the Agent's profile, the Agent's own
 // model, and the Agent's Skills; and how it may run (#3707): the toolsets the Agent has on, the channels connected to the
 // Engine, and the Agent's Routines another may follow, each null when it could not be read.

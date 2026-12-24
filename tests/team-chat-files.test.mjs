@@ -88,6 +88,18 @@ test('a reply of files alone is a reply: it is drawn, closes the Turn and answer
  assert.deepEqual([unansweredMessageId([asked],waiting,'a'.repeat(32)),unansweredMessageId([asked,answer],thread,'a'.repeat(32))],[waiting[0].id,null]);
 });
 
+test('a file handed over beside a call is drawn under the reply that ends the Turn, once, and a path the Agent only works on is not',()=>{
+ const call=text=>({role:'assistant',content:text,finish_reason:'tool_calls',tool_calls:[{id:`c${row}`,type:'function',function:{name:'terminal',arguments:'{}'}}],...at()});
+ const result=()=>({role:'tool',tool_call_id:`c${row-10}`,content:'ok',...at()});
+ const chart=call(`Here is the chart.\nMEDIA:${work(lead,'chart.png')}\nNow the report in ${work(lead,'report.pdf')}.`);
+ const session=[person('a chart and a report'),call(`MEDIA:${work(lead,'old.pdf')}`),reply('First one.'),chart,result(),call(`MEDIA:${work(lead,'attachments/private.png')}`),result(),reply(`Done.\nMEDIA:${work(lead,'chart.png')}\nMEDIA:${work(lead,'end.pdf')}`)];
+ assert.deepEqual(draw(session).thread.slice(1).map(told),[['First one.',['old.pdf'],[]],['Done.',['chart.png','end.pdf'],[]]]);
+ const alone=[person('a chart'),chart,result(),reply('Done.')];
+ const {thread,files}=draw(alone);
+ assert.deepEqual(told(thread[1]),['Done.',['chart.png'],[]]);
+ assert.equal(files.named.get(thread[1].files[0].key).path,work(lead,'chart.png'));
+});
+
 test('a file of an attachments/ folder is named as one that could not be attached, and has no key',()=>{
  const {thread:[message],files}=draw([reply(`Seen:\n${work(lead,'attachments/private.png')}\nMEDIA:attachments/two/private.pdf\nMEDIA:/work/${space}/attachments/logo.png`)]);
  assert.deepEqual(told(message),['Seen:',['logo.png'],['private.png','private.pdf']]);
@@ -165,6 +177,18 @@ test('an outsider, a Member who is not shown the Agent, a key no message holds a
  assert.equal(refused[0].status,404);
  assert.deepEqual(downloads,[]);
  assert.equal((await get(people.member,keyOf(answer,0))).status,200,'the file itself is there');
+});
+
+test('a file handed over beside a call opens by its key, however many calls came before the reply',async()=>{
+ const call=text=>({role:'assistant',content:text,finish_reason:'tool_calls',tool_calls:[{id:'c1',type:'function',function:{name:'terminal',arguments:'{}'}}],...at()});
+ const chart=call(`${work(lead,'notes.txt')} then MEDIA:${work(lead,'chart.png')}\nMEDIA:${work(lead,'attachments/private.png')}`);
+ const session=[person('a chart'),chart,...Array.from({length:60},()=>call('')),reply('Done.')];
+ const [,answer]=draw(session).thread;
+ assert.deepEqual(answer.files.map(each=>each.name),['chart.png']);
+ const {get}=world(session,{held:{[`${lead.profile}/chart.png`]:bytes('png'),[`${lead.profile}/attachments/private.png`]:bytes('x')}});
+ assert.equal((await get(people.viewer,answer.files[0].key)).body,'png');
+ for(const n of [0,1,2,3]) if(`f${chart.id}-${n}`!==answer.files[0].key) assert.notEqual((await get(people.member,`f${chart.id}-${n}`)).body,'x');
+ assert.equal((await get(people.outsider,answer.files[0].key)).status,404);
 });
 
 test('a stopped work sandbox answers 503, never a file that is gone, and a file its folder lost 404',async()=>{

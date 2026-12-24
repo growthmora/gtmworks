@@ -149,6 +149,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/dashboard/plugin_api.py',
   'lib/engine/gtmworks-plugin/edits.py',
   'lib/engine/gtmworks-plugin/generated.py',
+  'lib/engine/gtmworks-plugin/handed.py',
   'lib/engine/gtmworks-plugin/hub.py',
   'lib/engine/gtmworks-plugin/image_fallback.py',
   'lib/engine/gtmworks-plugin/library.py',
