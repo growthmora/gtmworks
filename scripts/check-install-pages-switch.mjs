@@ -98,7 +98,7 @@ if(mode==='model') {
   // What is typed before the page's own code has the box is no draft yet (lib/early-enter.ts).
   await page.locator('[data-early-enter-taken]').first().waitFor({state:'attached',timeout:30000});
   await page.evaluate(()=>{ window.sameDocument=true; });
-  return {id,page,loads:()=>loads,build:await buildOf(page),text:()=>page.locator('.transcript').innerText()};
+  return {id,page,loads:()=>loads,build:await buildOf(page),text:async()=>(await page.locator('.transcript').allInnerTexts()).join('\n')};
  };
  // The reply is longer than a switch: the check waits for its last word.
  const count=Number(process.env.SWITCH_WORDS||600);
