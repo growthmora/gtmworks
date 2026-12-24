@@ -141,6 +141,8 @@ test('an Engine publishes no host port, joins its install network and its work n
   // #1492: every Agent hears of a person's reaction at the start of its next Turn (docs/engine-probes/message-reactions.md).
   display:{message_reactions:true,prompt_suggestions:false},
   // What Hermes v1 would do unasked: propose Routines, download plugins, move a plugin on.
+  // ADR 0046: the management process runs the private Conversations.
+  dashboard:{sessions:'legacy'},
   cron:{proactive:false},security:{allow_lazy_installs:false},
   // ADR 0082: no chat is told it is a terminal; the words are the plugin's (tests/plugin-surface.test.mjs).
   platform_hints:managed.platform_hints,

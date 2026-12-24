@@ -101,6 +101,10 @@ display:
   # What a person might type next, guessed by one more request to the model after each of their Turns (Hermes v1.1). No page of
   # gtmworks shows it.
   prompt_suggestions: false
+# A private Conversation runs in the management process, whose socket gtmworks holds (ADR 0046). Since v1 Hermes hands that
+# socket on to its gateway unless this says otherwise (hermes_cli/web_server_session_relay.py).
+dashboard:
+  sessions: legacy
 # Hermes does not propose scheduled work of its own (v1.1): its card for that is one no chat of gtmworks draws, and an Agent
 # makes a Routine when a person asks.
 cron:
