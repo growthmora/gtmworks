@@ -18,12 +18,13 @@ def _plain(name) -> str:
 
 
 def _agents(profiles) -> list[tuple[str, str]]:
-    """Every Agent as (the name people call it by, its profile); the main Agent is Lead until it is given another."""
+    """Every Agent as (the name people call it by, its profile); the main Agent is Lead until it is given another. One gtmworks
+    made and has not named yet has no name here: it is an Agent all the same, reached by its profile (#4947)."""
     found = []
     for one in profiles.list_profiles():
         profile, shown = str(getattr(one, "name", "")), " ".join(str(getattr(one, "display_name", "") or "").split())
-        if profile.startswith("co-") or (profile.startswith("ag-") and shown):
-            found.append((shown or "Lead", profile))
+        if profile.startswith(("co-", "ag-")):
+            found.append((shown or ("Lead" if profile.startswith("co-") else ""), profile))
     return found
 
 
@@ -40,6 +41,6 @@ def assigned(args, profiles) -> dict | None:
     if len(called) == 1:
         return {"assignee": called[0]}
     names = "; ".join(f"{shown} ({profile})" if called else shown for shown, profile in sorted(agents)
-                      if not called or profile in called) or "there is none yet"
+                      if shown and (not called or profile in called)) or "there is none yet"
     why = f"more than one Agent is called {asked.strip()[:80]}, so use the name in brackets." if called else f"no Agent here is called {asked.strip()[:80]}."
     return {"refused": UNKNOWN.format(why=why, names=names)}
