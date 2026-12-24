@@ -432,7 +432,9 @@ and every file in the install folder stays owned by you. Its last line is the
 exact command that goes back to the release you ran before:
 `gtmworks update --version <previous>` when the update applied no migration, or,
 when it did, `gtmworks restore <archive> --version <previous>`, with the time the backup
-was taken: what people wrote after it is lost. Before it changes
+was taken: what people wrote after it is lost. An update whose new version does not
+come up names it as well, and so do `gtmworks install` and `gtmworks status` until the install is whole; the
+database is then copied first in the place of a full backup. Before it changes
 anything, that command checks the archive as restore does (only a backup's own
 entries, each of them present) and refuses an archive whose database applied a
 migration `<previous>` does not carry, or whose `.env.install` that release's own
@@ -518,8 +520,9 @@ one user only: a run by another user (or with another `XDG_STATE_HOME`) is held
 back only while install.sh itself runs, by its lock on `.install.lock`, so run
 updates of one install as one user. An install
 on the `main` channel updates to the newest main build; the update keeps the two
-files of the build it ran (`.gtmworks-main/`), so its go-back command names that
-exact build, `--version main@sha256:<digest>`. The `gtmworks` command itself is
+files of the build it ran (`.gtmworks-main/`, each for two weeks), so its go-back command names that
+exact build, `--version main@sha256:<digest>`. The images the last two releases run stay on
+the disk; an older one goes, unless a container uses it or you tagged it. The `gtmworks` command itself is
 the `get.sh` of the build the folder runs, which each image carries: an install,
 an update or a `restore --version` leaves the command of the release or channel it
 installed, checked to be the gtmworks installer before anything changes. A release's
@@ -597,7 +600,7 @@ before then, by hand or by an update, ends the notice.
 | --- | --- | --- |
 | Taken | every night, by `gtmworks backup`, and before every update but the ones beside | before an automatic update on the main channel that moves the pages alone, and before a copy is restored |
 | Holds | the database, the stored files, every Company's Agents with their memory, skills, history and work folders, the keys and settings | the database alone: people, Companies, each Conversation's record, boards, Settings |
-| Does not hold | the tool caches and links named above | the stored files, anything of the Agents, the keys and settings |
+| Does not hold | the tool caches and links named above, and the Screen's browser with its sign-ins | the stored files, anything of the Agents, the keys and settings |
 | What a restore loses | everything written since it was taken, by people and Agents | what went into the database since it was taken; files and the Agents' own work stay as they are |
 | Restore it with | `gtmworks restore <archive>`, or with `--version` on a running install | `gtmworks restore <copy>` |
 
@@ -611,7 +614,7 @@ another machine to survive the loss of the disk.
 gtmworks restore backups/gtmworks-<date>-<number>.tgz
 ```
 
-Restore only accepts an empty install: install the same release as the backup
+Restore only accepts an empty install, and refuses any other before it stops anything: install the same release as the backup
 first, then restore the trusted archive (or, on a running install, use
 `gtmworks restore <archive> --version vX.Y.Z` as Update describes). It replaces that
 empty install's volumes, each Engine's key (`.engines/`) and `.env.install`, including its keys and origin settings,

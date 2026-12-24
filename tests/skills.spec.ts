@@ -99,6 +99,7 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  const changed=written.replace('three lines','two lines');
  await page.locator('input[type=file]').setInputFiles({name:'SKILL.md',mimeType:'text/markdown',buffer:Buffer.from(changed)});
  await page.getByRole('button',{name:'Install skill',exact:true}).click();
+ await page.getByRole('button',{name:'Replace the skill'}).click();
  await expect(page.locator('section[role=alert]')).toHaveCount(0);
  await expect.poll(()=>fake.settings.skills.get(profile)?.get('weekly-recap')).toBe(changed);
  // The shared skill is the team's: it is not rewritten from here, even before the shared folder holds it.
@@ -180,6 +181,46 @@ test('a Skill refused, then corrected, is written into the Agent chosen, not the
  expect(fake.settings.skills.get(other)?.has('year-recap')).toBe(false);
  // Put back, so the tests after this one read the profiles as they were.
  for(const name of ['month-recap','year-recap']) fake.settings.skills.get(chosen.profile)?.delete(name);
+});
+
+// #4709: a file made from another Skill's copy keeps that Skill's name, and took its place in the Agent without a word.
+test('a Skill under a name the Agent already has asks before it replaces the old one, for the Agent chosen',async({page})=>{
+ const old=written.replace('weekly-recap','quarter-recap'), fresh=old.replace('three lines','four lines');
+ for(const at of [profile,adsProfile]) fake.settings.skills.get(at)!.set('quarter-recap',old);
+ await signIn(page,'omar@example.com','/c/rs-learning/skills');
+ await page.goto('/c/rs-learning/skills?add=1');
+ const upload=page.locator('form',{has:page.locator('input[type=file]')}); const question=page.locator('section[role=alert]');
+ const pick=(content:string)=>upload.locator('input[type=file]').setInputFiles({name:'SKILL.md',mimeType:'text/markdown',buffer:Buffer.from(content)});
+ await upload.getByRole('combobox',{name:'Agent'}).selectOption(ads);
+ await pick(fresh);
+ await upload.getByRole('button',{name:'Install skill'}).click();
+ await expect(question).toContainText('Ads already has a skill named quarter-recap, so nothing was saved.');
+ expect(fake.settings.skills.get(adsProfile)?.get('quarter-recap')).toBe(old);
+ // Another Agent chosen leaves the question: it was asked of the first one.
+ await upload.getByRole('combobox',{name:'Agent'}).selectOption(lead);
+ await expect(question).toHaveCount(0);
+ await upload.getByRole('combobox',{name:'Agent'}).selectOption(ads);
+ await pick(fresh);
+ await upload.getByRole('button',{name:'Install skill'}).click();
+ await expect(question).toContainText('Ads already has a skill named quarter-recap');
+ await page.screenshot({path:'test-results/screenshots/skills-name-taken.png',fullPage:true});
+ await question.getByRole('button',{name:'Replace the skill'}).click();
+ await expect(page.getByRole('status').filter({hasText:'quarter-recap is saved for Ads.'})).toBeVisible();
+ await expect(question).toHaveCount(0);
+ expect(fake.settings.skills.get(adsProfile)?.get('quarter-recap')).toBe(fresh);
+ expect(fake.settings.skills.get(profile)?.get('quarter-recap')).toBe(old);
+ // The text box asks the same way and keeps what was typed until it is saved.
+ const box=page.getByLabel(/^Skill text \(SKILL\.md\)/); const form=page.locator('form',{has:box});
+ await form.getByRole('combobox',{name:'Agent'}).selectOption(lead);
+ await box.fill(fresh);
+ await form.getByRole('button',{name:'Save skill'}).click();
+ await expect(question).toContainText('Lead already has a skill named quarter-recap');
+ await expect(box).toHaveValue(fresh);
+ await question.getByRole('button',{name:'Replace the skill'}).click();
+ await expect(page.getByRole('status').filter({hasText:'quarter-recap is saved for Lead.'})).toBeVisible();
+ expect(fake.settings.skills.get(profile)?.get('quarter-recap')).toBe(fresh);
+ // Put back, so the tests after this one read the profiles as they were.
+ for(const at of [profile,adsProfile]) fake.settings.skills.get(at)?.delete('quarter-recap');
 });
 
 // Karim's case (#2039): at 390, Write like a person (humanizer) switched off for Lead from this page in at most 3 presses;

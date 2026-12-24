@@ -547,7 +547,7 @@ test('a failed update shows the version still running: put back by the update, o
  // The update's own backup is the data from before; the half-started install is not backed up again (it cannot be).
  assert.equal(m.installer().filter(line=>/ backup /.test(line)).length,1,m.installer().join('\n'));
  assert.match(restored.stdout,/gtmworks v1\.2\.3 is back, with the data from before the update\./);
- assert.deepEqual(m.updates(),['read ','updating ','read ','generation ','failed v1.2.3'],'the restore is a new generation before the result is written');
+ assert.deepEqual(m.updates(),['read ','updating ','restored ','read ','generation ','failed v1.2.3'],'the restore is a new generation before the result is written');
  assert.deepEqual(m.outcomes(),['install restored '],'the backup put back restored it (#3098)');
  assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
  assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
@@ -569,6 +569,21 @@ test('a failed update shows the version still running: put back by the update, o
  assert.deepEqual(m.updates(),['read ','failed v1.2.3']);
  // #3098: it stopped in the stage it last reported, and nothing tells whether the previous version serves again.
  assert.deepEqual(m.outcomes(),['start unconfirmed interrupted']);
+ // One stopped before anything was switched kept the version it ran.
+ m.setRow('button=t auto=f state=updating used=');
+ m.clearUpdates();
+ writeFileSync(join(m.dir,'.gtmworks-update-progress'),'backup   \n');
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.outcomes(),['backup kept interrupted']);
+ // One stopped with the new version's files in place waits to be finished: the window says so and has Update now.
+ const whole=m.file('.install-release');
+ rmSync(join(m.dir,'.install-release'));
+ m.setRow('button=t auto=f state=updating used=');
+ m.clearUpdates();
+ writeFileSync(join(m.dir,'.gtmworks-update-progress'),'start 1 2 engines\n');
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.outcomes(),['start unconfirmed unfinished']);
+ writeFileSync(join(m.dir,'.install-release'),whole);
  assert.deepEqual(m.installer(),[]);
  // That failure holds the automatic update for an hour, as any failed update does (#2923).
  assert.match(m.file('.gtmworks-auto-failed'),/^[0-9]+\n$/);
@@ -717,6 +732,16 @@ test('Update now writes its stages on the row while it runs, and a failure says 
  assert.equal(failing.gtmworks(['updater'],{extra:{PULL_FAILS:'1'}}).status,1);
  assert.deepEqual(failing.stages(),['download   ']);
  assert.deepEqual(failing.outcomes(),['download kept ']);
+ // The disk had no room for the download: Docker's own words are the reason, and never the machine's internet access.
+ const full={PULL_FAILS:'failed to copy: write /var/lib/docker/ingest/data: no space left on device',NOT_HELD:'1'};
+ failing.setRow('button=t auto=f state=requested used=');
+ failing.clear(); failing.clearUpdates();
+ assert.equal(failing.gtmworks(['updater'],{extra:full}).status,1);
+ assert.deepEqual(failing.outcomes(),['download kept space']);
+ const told=failing.gtmworks(['update','--version','v1.3.0'],{extra:full});
+ assert.equal(told.status,1);
+ assert.match(told.stderr,/no space left on device\nDocker could not download gtmworks v1\.3\.0 \(.*\): the reason is above\. Nothing was changed\./);
+ assert.doesNotMatch(told.stderr,/internet access/);
  // Too little space for the backup: kept, and the reason says so.
  mkdirSync(join(failing.dir,'backups'),{recursive:true});
  writeFileSync(join(failing.dir,'backups/gtmworks-20261212T090000Z-1.tgz'),Buffer.alloc(1048576));

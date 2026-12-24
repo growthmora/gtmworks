@@ -165,12 +165,14 @@ export function ArchivedCallout({restore}:{restore?:()=>void}) {
 
 type Archived={id:string,title:string,agent:{id:string,name:string}|null,line:CardLine|null,createdAt:number|null};
 type Page={cards:Archived[],total:number,next:number|null};
+const firstArchived=50;
 
 /**
  * The archived Cards in place of the columns: fifty at a time, "Show more" for the next fifty, the search asking the
  * server for every archived title. Each row opens the Card over the board; a Member who may write restores it. `version`
- * reads the list again from its start; `total` tells the board how many there are.
- * Each read, from the start or the next fifty, takes its number when it is asked for (the store ADR's point 5,
+ * reads the list again, as far as it was read; `total` tells the board how many there are.
+ * Every read is of the list from its start, so a Task archived or restored meanwhile makes "Show more" skip none and draw
+ * none twice, and a restore far down the list leaves the reader there. Each read takes its number when it is asked for (the store ADR's point 5,
  * lib/read-order.ts): an answer older than one drawn is dropped, so a "Show more" asked before the list is read again
  * never puts the older list back over the newer one (#2984). A failed read draws nothing.
  */
@@ -180,18 +182,20 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
  const [page,setPage]=useState<(Page&{query:string})|null>(null); const [state,setState]=useState<'reading'|'read'|'failed'>('reading');
  const said=useRef(total); useEffect(()=>{ said.current=total; });
  const [order]=useState(readOrder);
- async function read(from:number,keep:Archived[]) {
+ // How many are drawn or asked for, and of which search: another search begins again at fifty.
+ const reach=useRef({list:'',count:firstArchived});
+ async function read(count:number) {
   setState('reading');
-  const answer=await fetch(`/api/board/archive?company=${encodeURIComponent(company)}&from=${from}&q=${encodeURIComponent(query)}&${boardQuery(company)}`,{cache:'no-store'})
+  return await fetch(`/api/board/archive?company=${encodeURIComponent(company)}&count=${count}&q=${encodeURIComponent(query)}&${boardQuery(company)}`,{cache:'no-store'})
    .then(async response=>response.ok?await response.json() as Page:null,()=>null);
-  return answer?{...answer,cards:[...keep,...answer.cards]}:null;
  }
  useEffect(()=>{
   let live=true;
   // A read again fences every read asked before it: a "Show more" still out would answer onto the list before, and the
   // list waits for the read again (its `reading`), so no "Show more" is asked from that list either (#2984).
   order.fence();
-  const timer=setTimeout(()=>{ const asked=order.next(); void read(0,[]).then(found=>{
+  const list=`${company}|${board}|${query}`; if(reach.current.list!==list) reach.current={list,count:firstArchived};
+  const timer=setTimeout(()=>{ const asked=order.next(); void read(reach.current.count).then(found=>{
    if(!live||order.older(asked)) return;
    if(found&&order.draw(asked)) { setPage({...found,query}); said.current(found.total); setState('read'); } else setState('failed'); }); },query?250:0);
   return ()=>{ live=false; clearTimeout(timer); };
@@ -199,9 +203,9 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
  },[company,board,query,version]);
  const more=async()=>{
   if(!page?.next) return;
-  const asked=order.next(); const found=await read(page.next,page.cards);
+  const asked=order.next(); const found=await read(page.next);
   if(order.older(asked)) return;
-  if(found&&order.draw(asked)) { setPage({...found,query}); setState('read'); } else setState('failed');
+  if(found&&order.draw(asked)) { reach.current.count=page.next; setPage({...found,query}); setState('read'); } else setState('failed');
  };
  const made=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{day:'numeric',month:'short'});
  const face=(card:Archived):ReactNode=>card.agent?<span aria-hidden="true"><AgentFace agent={card.agent.id} size={24}/></span>

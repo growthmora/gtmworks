@@ -4,7 +4,7 @@ import { archiveCompanyCards, readArchivedCards, restoreCompanyCards } from '@/l
 import { serviceDb } from '@/lib/company-engine.mjs';
 import { reading, reply, withBoard, writing } from '../guard';
 
-// The board's archive (spec #831, #842): GET is a page of the archived Cards (`from`, `q`), POST archives Cards and PATCH
+// The board's archive (spec #831, #842): GET is the first `count` archived Cards (`q` searches them), POST archives Cards and PATCH
 // restores them, each on the Company's Engine with its own archived status, never its delete. Any Member reads the list;
 // an Owner, a Manager or a Contributor archives and restores, and a Viewer is refused here, before anything reaches the
 // Engine. A person who is no Member finds no such board. An archive of a Card an Agent works on, or one waiting on a
@@ -17,7 +17,7 @@ export async function GET(request:NextRequest) {
  try {
   const who=await reading(request,({db,company,person})=>routePermission(db,file,'GET',company,person)); if('answer' in who) return who.answer;
   const params=request.nextUrl.searchParams;
-  const read=await readArchivedCards(who.db,{company:who.company,me:who.person,query:params.get('q')??'',from:params.get('from')??0,board:who.board});
+  const read=await readArchivedCards(who.db,{company:who.company,me:who.person,query:params.get('q')??'',count:params.get('count')??undefined,board:who.board});
   if(read.state==='found') return reply({cards:read.cards,total:read.total,next:read.next});
   const [error,status]=failures[read.state]; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }

@@ -1,5 +1,5 @@
 import { approvalDenied, approvalWithdrawn, approvalTimedOut, failedTurnText, rateLimited, hex, pythonJson, safeRoot } from './words.mjs';
-import { appsNamed, offerSkill, openBox } from './cards.mjs';
+import { appsNamed, offerPlugin, offerSkill, openBox } from './cards.mjs';
 import { inlineDiff, previewOf, labelsOf, planOf } from './model.mjs';
 
 // How long until a usage limit resets, in seconds, as the Engine's words name it: "(in 120h 58m)", else "resets in ~121h".
@@ -145,11 +145,12 @@ export function turnsOf(ctx) {
   const tool=state.tools.get(name);
   // gtmworks's plugin's own tools, gated by the Owner mark on the session's stored id as on a Run (#1485).
   // The box that connects an App (#4561), opened by the Engine's own connections tool unless a test plays the tool itself.
-  // The one that offers a Skill of the hub (#4563) is opened by gtmworks's plugin's own tool.
+  // The one that offers a Skill of the hub (#4563), and the one that offers a plugin (#4564), are opened by gtmworks's plugin's own tools.
   const offers=!tool&&name==='gtmworks_offer_skill'&&typeof args?.id==='string';
-  if(offers||!tool&&name==='manage_connections'&&args?.action==='enable') {
+  const plugin=!tool&&name==='gtmworks_offer_plugin'&&typeof args?.name==='string';
+  if(offers||plugin||!tool&&name==='manage_connections'&&args?.action==='enable') {
    const given={settings,profile:chat.profile,timeout:state.cardTimeout,publish:(/** @type {string} */ type,/** @type {any} */ payload)=>emit(chat,type,payload)};
-   const box=offers?offerSkill({...given,id:args.id,chat:chat.stored}):openBox({...given,apps:appsNamed(args)});
+   const box=plugin?offerPlugin({...given,name:args.name,chat:chat.stored}):offers?offerSkill({...given,id:args.id,chat:chat.stored}):openBox({...given,apps:appsNamed(args)});
    state.cards.set(box.op,{chat,settle:(/** @type {any} */ answer)=>box.settle(answer.settled_by??'continue')});
    const answer=await box.answer; state.cards.delete(box.op);
    return chat.interrupted?{stopped:true}:{answer};

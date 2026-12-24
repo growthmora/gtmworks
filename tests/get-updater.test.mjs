@@ -92,7 +92,7 @@ test('a machine with neither systemd user units nor cron installs gtmworks and s
  const installed=m.line(['--version','v1.2.3']);
  ok(installed);
  assert.match(installed.stdout,/no systemd user timers and no cron, so the gtmworks updater is not installed/);
- assert.match(m.gtmworks(['status']).stdout,/^Updater: not installed \(run gtmworks install\)$/m);
+ assert.match(m.gtmworks(['status']).stdout,/^Updater: not installed, so there is no nightly backup either \(run gtmworks install\)$/m);
 });
 
 test('gtmworks updater: an Owner\'s request runs gtmworks update to the newest of the channel and records it', t => {
@@ -158,7 +158,7 @@ test('every updater run asks the installer to mount the work disks first, with n
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.disks(),[`${hex('a')} disks`]);
  assert.deepEqual(m.installer(),[]);
- assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n(  #.*\n)+  addon_requests\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0; drop_gone_addons \) 9>> "\$update_lock"\n(  #.*\n)+  if \[ -f "\$dir\/\.gtmworks-pulled-new" \]; then\n    \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0\n      run_installer images > "\$dir\/\.gtmworks-images\.log" 2>&1 \|\| true \) 9>> "\$update_lock"\n  fi\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; publish_generation_pending \) 9>> "\$update_lock"\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; warm_recover_route \) 9>> "\$update_lock"\n  # No database/);
+ assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n  if restore_again; then return 0; fi\n(  #.*\n)+  addon_requests\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0; drop_gone_addons \) 9>> "\$update_lock"\n(  #.*\n)+  if \[ -f "\$dir\/\.gtmworks-pulled-new" \]; then\n    \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0\n      run_installer images > "\$dir\/\.gtmworks-images\.log" 2>&1 \|\| true \) 9>> "\$update_lock"\n  fi\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; publish_generation_pending \) 9>> "\$update_lock"\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; warm_recover_route \) 9>> "\$update_lock"\n  # No database/);
 });
 
 test('the updater carries out an Add-on an Administrator asked for, and writes how it ended (#1367)', t => {
@@ -337,6 +337,38 @@ test('gtmworks\'s own update that meets a held install lock changes nothing and 
 
 // The update itself meets the lock (gtmworks update --no-backup, no backup before it). What the step that held the lock
 // did is judged under that lock, once it lets go: nothing can move the schema between the check and the files going back.
+test('an update a person starts as Update now begins is no failed update, and Update now runs after it', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=f state=requested used=');
+ m.clearUpdates();
+ // The lock is free when the updater looks, and a person's own run holds it by the time the updater's update starts.
+ const lock=join(m.home,'.local/state/gtmworks/update.lock'), held=join(m.root,'held');
+ const run=m.gtmworks(['updater'],{extra:{AT_UPDATING:`flock '${lock}' sh -c "touch '${held}'; sleep 3" > /dev/null 2>&1 & while [ ! -f '${held}' ]; do sleep 0.05; done`}});
+ ok(run);
+ assert.deepEqual(m.outcomes(),[],'nothing failed');
+ assert.equal(m.row(),'button=t auto=f state=requested used=');
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-failed')),false,'and nothing is held back for an hour');
+});
+
+// The window kept "The update failed", and the version from before it, for good: only another Update now wrote the row.
+test('an update that failed is no longer told once a person has updated or repaired the install by hand', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ for(const args of [['update','--version','v1.3.0'],['install']]) {
+  m.setRow('button=t auto=f state=failed used=');
+  ok(m.gtmworks(args),args[0]);
+  assert.equal(m.row(),'button=t auto=f state=idle used=',args[0]);
+ }
+ // A request someone made meanwhile stays, and a run that fails changes nothing the row says.
+ m.setRow('button=t auto=f state=requested used=');
+ ok(m.gtmworks(['install']));
+ assert.equal(m.row(),'button=t auto=f state=requested used=');
+ m.setRow('button=t auto=f state=failed used=');
+ assert.notEqual(m.gtmworks(['update','--version','v1.10.0'],{extra:{FAIL_REF:ref('v1.10.0')}}).status,0);
+ assert.equal(m.row(),'button=t auto=f state=failed used=');
+});
+
 test('an update whose installer meets the install lock waits for it, then judges the schema under it (#1596)', async t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));

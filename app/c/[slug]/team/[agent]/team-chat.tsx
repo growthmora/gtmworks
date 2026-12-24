@@ -9,6 +9,7 @@ import { useDetailsPanel } from '@/app/details-panel';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import { useTeamLive } from './team-live';
+import { useTeamPlace } from './team-place';
 import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
@@ -98,7 +99,6 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // Every one of them, whatever was sent since: while one is the chat's newest, the session's aged guess is not used for it.
  // Another Member's newer message is open.
  const unansweredIds=useRef(new Set<number>());
- const transcript=useRef<HTMLDivElement>(null);
  // The replies the page held when the open Turn's first line was read: one the session holds beyond them is this Turn's own.
  const heldReplies=useRef(new Set<number>());
  // Every reply of the Agent's the page has read, noted as each read answers (not when React draws it), so the Turn that
@@ -260,6 +260,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    const response=await fetch(`/api/team-chat?company=${company}&agent=${agent.id}&offset=${cursor.current}`,{cache:'no-store'});
    if(!response.ok) { setMoreFailed(true); return; }
    const body=await response.json() as {messages:ConversationMessage[],more:boolean,nextOffset:number};
+   hold();
    setRecord(current=>{
     const known=new Set(current.messages.map(message=>message.id));
     return {...current,messages:[...body.messages.filter(message=>!known.has(message.id)),...current.messages]};
@@ -269,17 +270,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   finally { setOlder(false); }
  };
 
- // The transcript follows the newest message, as an open Conversation does, and the line that says one was not answered.
+ // The reader's place, as an open Conversation keeps it: at the end until they leave it, then where they read.
  const unstored=sent.filter(one=>one.end).length;
- useEffect(()=>{ transcript.current?.scrollTo({top:transcript.current.scrollHeight}); },[record.messages.length,sent.length,unstored,failedTurn]);
- // A reply's image comes in once the reply landed (#4445): a reader at the chat's end stays there as it grows.
- useEffect(()=>{
-  const view=transcript.current; if(!view?.firstElementChild) return;
-  let height=view.scrollHeight;
-  const watch=new ResizeObserver(()=>{ if(view.scrollTop+view.clientHeight>=height-40) view.scrollTo({top:view.scrollHeight}); height=view.scrollHeight; });
-  watch.observe(view.firstElementChild);
-  return ()=>watch.disconnect();
- },[lost]);
+ const {box:transcript,scrolled,hold}=useTeamPlace({oldest:record.messages[0]?.id,rows:`${record.messages.length}:${sent.length}:${unstored}:${failedTurn}`,sent:sent.length,gone:lost});
 
  // A copy this tab kept through a reload is not drawn beside the stored message the page came with, before any read lets it go.
  // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a
@@ -368,7 +361,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   <div className="chat">
    <HeadPill panel={details?panel:undefined} agent={agentName} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>} title={t('teamChatWith',agentName)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agentName} shown={t('teamChatPrivate')}/>}/>
    <div className="team-body">
-    <div className="transcript" ref={transcript}>
+    <div className="transcript" ref={transcript} onScroll={scrolled}>
      <div className="transcript__col">
       <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
       {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}

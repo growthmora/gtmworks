@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, realpathSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, realpathSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
@@ -172,13 +172,13 @@ test('--channel main installs the main image by its digest, with the two files w
 test('the main image holds what --channel main runs, and release-assets.mjs writes the two files from it', t => {
  const dockerfile=readFileSync('Dockerfile','utf8');
  assert.match(dockerfile,/^COPY --from=build --chown=node:node \/app\/docker-compose\.install\.yml \.\/release-source\/$/m);
- assert.match(dockerfile,/^COPY --from=build --chown=node:node \/app\/scripts\/install\.sh \/app\/scripts\/get\.sh \/app\/scripts\/release-assets\.mjs \/app\/scripts\/engine-template\.yml \/app\/scripts\/engine-managed\.yml \/app\/scripts\/engine-managed\.env \/app\/scripts\/engine-listener-address\.py \/app\/scripts\/engine-listener-address\.sh \/app\/scripts\/engine-ssh-sync-files\.sh \/app\/scripts\/engine-codex-accounts\.sh \/app\/scripts\/engine-pool-order\.sh \/app\/scripts\/engine-dashboard-theme\.yaml \/app\/scripts\/engine-dashboard-theme\.sh \.\/release-source\/scripts\/$/m);
+ assert.match(dockerfile,/^COPY --from=build --chown=node:node \/app\/scripts\/install\.sh \/app\/scripts\/get\.sh \/app\/scripts\/release-assets\.mjs \/app\/scripts\/engine-template\.yml \/app\/scripts\/engine-managed\.yml \/app\/scripts\/engine-managed\.env \/app\/scripts\/engine-listener-address\.py \/app\/scripts\/engine-listener-address\.sh \/app\/scripts\/engine-after-stop\.sh \/app\/scripts\/engine-ssh-sync-files\.sh \/app\/scripts\/engine-codex-accounts\.sh \/app\/scripts\/engine-pool-order\.sh \/app\/scripts\/engine-dashboard-theme\.yaml \/app\/scripts\/engine-dashboard-theme\.sh \/app\/scripts\/engine-ssh\.sh \.\/release-source\/scripts\/$/m);
  // /app/release-source laid out as the image holds it, run as get.sh runs it there.
  const source=mkdtempSync(join(tmpdir(),'gtmworks-release-source-'));
  t.after(()=>rmSync(source,{recursive:true,force:true}));
  mkdirSync(join(source,'scripts'));
  cpSync('docker-compose.install.yml',join(source,'docker-compose.install.yml'));
- for(const file of ['install.sh','release-assets.mjs','engine-template.yml','engine-managed.yml','engine-managed.env','engine-listener-address.py','engine-listener-address.sh','engine-ssh-sync-files.sh','engine-codex-accounts.sh','engine-pool-order.sh','engine-dashboard-theme.yaml','engine-dashboard-theme.sh']) cpSync(join('scripts',file),join(source,'scripts',file));
+ for(const file of ['install.sh','release-assets.mjs','engine-template.yml','engine-managed.yml','engine-managed.env','engine-listener-address.py','engine-listener-address.sh','engine-after-stop.sh','engine-ssh-sync-files.sh','engine-codex-accounts.sh','engine-pool-order.sh','engine-dashboard-theme.yaml','engine-dashboard-theme.sh','engine-ssh.sh']) cpSync(join('scripts',file),join(source,'scripts',file));
  // The release workflow builds the sandbox image first and the main image records it (Dockerfile, sandbox-image), so the
  // two arguments get.sh passes, also the command of an install from before the work sandbox, pin that sandbox (#392).
  assert.match(dockerfile,/^RUN if \[ -n "\$GTMWORKS_SANDBOX_IMAGE" \]; then printf '%s\\n' "\$GTMWORKS_SANDBOX_IMAGE" > \.\/release-source\/sandbox-image; fi$/m);
@@ -392,6 +392,21 @@ test('the number of archives kept is the install setting GTMWORKS_BACKUP_KEEP, a
  ok(backup);
  assert.match(backup.stderr,/The setting GTMWORKS_BACKUP_KEEP in .*\.env\.install keeps no archive, so gtmworks keeps 1\./);
  assert.deepEqual(archivesIn(backups),[next]);
+});
+
+test('a backup clears what runs that were cut off left, and the files of main builds older than two weeks', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const days=(/** @type {number} */ count)=>new Date(Date.now()-count*86400000);
+ const made=(/** @type {string} */ path,/** @type {number} */ age)=>{ const at=join(m.dir,path); if(path.endsWith('/')) { mkdirSync(at,{recursive:true}); writeFileSync(join(at,'install.sh'),''); } else { mkdirSync(join(at,'..'),{recursive:true}); writeFileSync(at,''); } utimesSync(at,days(age),days(age)); };
+ const gone=['.gtmworks-download.aB3dE9/','.gtmworks-eligibility.xYz012/','backups/database-20260101T000000Z-7.dump.part',`.gtmworks-main/${hex('1')}/`];
+ const stays=['.gtmworks-download.mine/','backups/database-20260101T000000Z-7.dump','backups/mine.dump.part'];
+ const young=['.gtmworks-download.now123/',`.gtmworks-main/${hex('2')}/`];
+ for(const path of [...gone,...stays]) made(path,20);
+ for(const path of young) made(path,0.5);
+ ok(m.gtmworks(['update']));
+ for(const path of gone) assert.equal(existsSync(join(m.dir,path)),false,`${path} goes`);
+ for(const path of [...stays,...young]) assert.equal(existsSync(join(m.dir,path)),true,`${path} stays`);
 });
 
 test('a failed backup removes no archive', t => {

@@ -399,6 +399,7 @@ test('an App that did not answer is said to have lost its sign-in only when that
   expect(await said('header', 'Invalid key')).toBe(text.attentionNote);
   expect(await said('oauth', "MCP server 'notion': both Streamable HTTP and SSE transports failed (Streamable HTTP: Server returned an error response")).toBe(text.attentionSilent);
   expect(await said('oauth', "Connecting to MCP server 'notion' timed out after 30s")).toBe(text.attentionSilent);
+  expect(await said('header', "MCP server 'notion': both Streamable HTTP and SSE transports failed (Streamable HTTP: Server returned an error response (HTTP 401 from POST https://mcp.example.com/mcp")).toBe(text.attentionNote);
   expect(await said('none')).toBe(text.attentionSilent);
   expect(await said('command', 'Connection closed')).toBe(text.attentionSilent);
 });
@@ -998,6 +999,8 @@ test('a catalogue app turned on but not answered shows the Engine’s own reason
   await expect.poll(() => alert.element().querySelector('[dir="auto"]')?.textContent).toBe(reason);
   expect(alert.element().textContent).toContain(text.connectAttention);
   expect(sent).toEqual([{ company: 'c-1', app: 'deepwiki', action: 'connect', agent: lead }]);
+  // The App is on for the Agent now, so the page reads it again and stops offering Connect.
+  await expect.poll(redrawn).toBe(1);
 });
 
 // #458: a server the Owner added is an app like any other: its own page has the per-Agent switches and Reconnect, and

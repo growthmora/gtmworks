@@ -26,7 +26,8 @@ const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ lis
 export const chatLinkStore={
  read:()=>shared,
  set:(next:Partial<Shared>)=>{ shared={...shared,...next}; for(const listener of listeners) listener(); },
- asks:new Set<(chat:LinkedChat)=>void>(),
+ // `own`: the box's own picker read it as the person's, so it is taken though the list does not hold it.
+ asks:new Set<(chat:LinkedChat,own?:boolean)=>void>(),
 };
 // What the list and the box share, read on every draw. A hook by its name, so the React Compiler calls it each draw
 // and never keeps its first answer as a value of its own (#2827).

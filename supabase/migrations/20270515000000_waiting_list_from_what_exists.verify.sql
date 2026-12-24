@@ -29,7 +29,7 @@ select json_build_object(
   and not exists(select 1 from pg_policies where schemaname='public' and policyname='card_agent_visible_write'
    and tablename in ('waiting_items','company_log')),
  'channel_log_rule_gone',not exists(select 1 from pg_policies where schemaname='public' and tablename='company_log' and policyname='channel_archive_rows'),
- 'log_rule_reads_what_exists',position('can_see_agent' in (select qual from pg_policies where schemaname='public'
+ 'log_rule_reads_what_exists',position('agents_hidden_from_me' in (select qual from pg_policies where schemaname='public'
    and tablename='company_log' and policyname='company_log_read'))>0
   and position('private' in (select qual from pg_policies where schemaname='public'
    and tablename='company_log' and policyname='company_log_read'))>0

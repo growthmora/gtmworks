@@ -7,7 +7,8 @@ import { readConfig, readSavedConfig, writeConfig } from '../lib/engine/config.m
 import { readVoices, speakText } from '../lib/engine/speech.mjs';
 import { readAgentVoice, changeAgentVoice, speakAgentSample, voiceSpeeds, voiceSample } from '../lib/agent-voice.mjs';
 import { settingMark } from '../lib/agent-setting-log.mjs';
-import { companyProfile } from '../lib/agent-toolsets.mjs';
+import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
+import { provideProfile } from '../lib/engine/agents.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'config':'config.read','saved':'config.readSaved','schema':'config.schema','defaults':'config.defaults','write':'config.write','profileModels':'models.ofProfiles','options':'models.read','writeModel':'models.write','voices':'speech.voices','speak':'speech.speak','read':'skills.read','learned':'skills.learned'};
 
@@ -224,4 +225,31 @@ test('a sample a person outside the allowed Roles asks for is refused, and no te
 test('the sample is the server\'s own sentence, with the reader\'s first name', () => {
  assert.equal(voiceSample('Omar Hassan'),'Hi Omar, I finished the December campaign analysis and I have three new angles.');
  assert.equal(voiceSample('  Sara  '),'Hi Sara, I finished the December campaign analysis and I have three new angles.');
+});
+
+// #4758: the Engine's own default voice is English only and makes no sound for words that are only Arabic (the fake answers
+// as the real one does), so an Agent made with no voice of its own is given one that reads both; its own is never touched.
+test('an Agent that saved no voice speaks Arabic, and one that saved a voice or another provider keeps it', async () => {
+ const fake=await engine();
+ try {
+  const {db}=sessions(fake);
+  const profile=companyProfile(company);
+  const make=()=>provideProfile({...fake,key:fake.settings.key,profile:'default'},{name:profile,soul:'',config:profileConfig(profile)});
+  const say=text=>withDriver(DRIVER,driverAt(fake),()=>speakAgentSample(db,{company,agent:lead,text}));
+  const arabic='صباح الخير، خلصت تحليل الحملة وعندي تلات أفكار جديدة.';
+  // An Agent on the Engine's default alone: the fault, as the real voice answers it.
+  profileOn(fake,profile,{});
+  assert.equal((await say(arabic)).state,'failed');
+  assert.equal((await say('Good morning.')).state,'spoken');
+  fake.settings.profiles.delete(profile);
+  assert.deepEqual(await make(),{state:'configured'});
+  assert.equal((await say(arabic)).state,'spoken');
+  assert.equal((await say('Good morning.')).state,'spoken');
+  // A make that stopped part way is finished by the next; the voice saved meanwhile is the one it speaks with.
+  for(const tts of [{edge:{voice:'ar-EG-SalmaNeural'}},{provider:'Edge',edge:{voice:'en-US-GuyNeural'},speed:1.25},{provider:'openai',openai:{voice:'alloy'}}]) {
+   profileOn(fake,profile,{tts:structuredClone(tts)});
+   assert.deepEqual(await make(),{state:'configured'});
+   assert.deepEqual(saved(fake).tts,tts);
+  }
+ } finally { await fake.close(); }
 });

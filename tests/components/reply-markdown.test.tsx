@@ -361,3 +361,23 @@ test('the same direction rule covers Team chat, a reply being written, a person\
   document.body.replaceChildren();
  }
 });
+
+// #4758: a quote, a checklist and struck-out words are drawn, never shown as their marks.
+test('an Arabic quote is drawn with its line on the right, a checklist with boxes that say their state, and struck-out words struck', async () => {
+ const body = ['ابعت الرسالة دي للعملاء الجدد:', '', '> أهلًا بيك في **الكورس** الجديد', '> أول محاضرة يوم الأحد الساعة سبعة', '', '- [x] كتابة الرسالة', '- [ ] إرسالها للعملاء', '', 'السعر ~~قديم~~ جديد.'].join('\n');
+ for (const team of [false, true]) {
+  const screen = await render(transcript(talk([sent, reply(body)]), { team }));
+  const bubble = screen.container.querySelector<HTMLElement>('.turn--agent .bubble--agent')!;
+  const quote = bubble.querySelector<HTMLElement>('blockquote')!;
+  const line = getComputedStyle(quote);
+  expect([line.direction, line.borderRightWidth, line.borderLeftWidth]).toEqual(['rtl', '2px', '0px']);
+  expect(quote.querySelector('strong')?.textContent).toBe('الكورس');
+  await expect.element(screen.getByRole('listitem').filter({ hasText: 'كتابة الرسالة' }).getByRole('img', { name: 'Done', exact: true })).toBeVisible();
+  await expect.element(screen.getByRole('listitem').filter({ hasText: 'إرسالها للعملاء' }).getByRole('img', { name: 'Not done', exact: true })).toBeVisible();
+  // A box is a picture: nothing in the list is pressed.
+  expect(bubble.querySelector('li :is(button, input, [role="checkbox"])')).toBeNull();
+  expect(bubble.querySelector('del')?.textContent).toBe('قديم');
+  expect(bubble.textContent).not.toMatch(/[>~[\]]/);
+  document.body.replaceChildren();
+ }
+});

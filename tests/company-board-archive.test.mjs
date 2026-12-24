@@ -379,8 +379,9 @@ test('the archived list is fifty at a time, newest made first, searched by title
   assert.equal(first.cards.length,50);
   assert.equal(first.cards[0].title,'Archived plan 60');
   assert.equal(first.cards.at(-1).title,'Archived plan 11');
-  assert.equal(first.next,50);
-  const rest=await readArchivedCards(reader(),{company,me,from:50});
+  assert.equal(first.next,100);
+  const rest=await readArchivedCards(reader(),{company,me,count:first.next});
+  assert.equal(rest.cards.length,60,'the list is read from its start again, so nothing that moved meanwhile is skipped or read twice');
   assert.equal(rest.cards.at(-1).title,'مُــهمّة إعلانات ديسمبر');
   assert.deepEqual(rest.cards.at(-1).agent,{id:ads,name:'Ads'});
   assert.equal(rest.next,null);
@@ -388,7 +389,7 @@ test('the archived list is fifty at a time, newest made first, searched by title
   assert.equal((await readArchivedCards(reader(),{company,me,query:'PLAN 0'})).cards.length,8);
   assert.deepEqual((await readArchivedCards(reader(),{company,me,query:'nothing like it'})).cards,[]);
   assert.ok(!JSON.stringify(first).includes(profileOf(ads)));
-  assert.deepEqual(await readArchivedCards(reader(),{company,me,from:-1}),{state:'invalid'});
+  assert.deepEqual(await readArchivedCards(reader(),{company,me,count:0}),{state:'invalid'});
  } finally { await fake.close(); }
 });
 
