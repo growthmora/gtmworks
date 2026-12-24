@@ -124,12 +124,43 @@ test('a password shorter than 10 characters is refused with a clear message, and
  await page.goto(`/first-run#code=${code}`);
  await fillFirstRun(page,{...input,password:'short-pw1',confirm:'short-pw1'});
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(new RegExp(`/first-run\\?invalid=passwordTooShort#code=${code}$`));
+ await expect(page).toHaveURL(new RegExp(`/first-run\\?invalid=passwordTooShort#code=${code}&`));
  await expect(page.getByRole('alert').filter({hasText:message})).toHaveText(message);
+ // Everything else typed is still there, and the password is in no field and not in the address.
+ for(const [label,value] of [['Your name',input.name],['Email',input.email],['Company name',input.company],['Password',''],['Confirm password','']]) await expect(page.getByLabel(label,{exact:true})).toHaveValue(value);
+ expect(page.url()).not.toContain('short-pw1');
  await fillFirstRun(page,{...input,confirm:'another-password'});
  await page.getByRole('button',{name:'Create and sign in'}).click();
  await expect(page.getByRole('alert').filter({hasText:'The passwords don’t match.'})).toBeVisible();
  expect(counts(baseURL!)).toEqual({accounts:0,people:0,companies:0,owners:0});
+});
+
+test('a press with no connection keeps what was typed, and once setup is done elsewhere the page says so and leads in',async({page,context,baseURL})=>{
+ await page.goto(`/first-run#code=${code}`);
+ await fillFirstRun(page,input);
+ await context.setOffline(true);
+ await page.getByRole('button',{name:'Create and sign in'}).click();
+ await page.waitForURL(url=>url.protocol==='chrome-error:');
+ await context.setOffline(false);
+ await page.goBack();
+ for(const [label,value] of [['Your name',input.name],['Email',input.email],['Company name',input.company]]) await expect(page.getByLabel(label,{exact:true})).toHaveValue(value);
+ expect(counts(baseURL!)).toEqual({accounts:0,people:0,companies:0,owners:0});
+ // Another tab finishes setup first; this one's press is answered in words, not with a blank page.
+ const other=await context.newPage();
+ await other.goto(`/first-run#code=${code}`);
+ await fillFirstRun(other,input);
+ await other.getByRole('button',{name:'Create and sign in'}).click();
+ await expect(other).toHaveURL(/\/c\/first-company-/);
+ await fillFirstRun(page,{...input,email:'second-tab@example.test'});
+ await page.getByRole('button',{name:'Create and sign in'}).click();
+ const done=page.getByText('gtmworks is already set up on this server.');
+ await expect(done).toBeVisible();
+ expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});
+ // The setup link opened again says the same, and its way in is the Company of the person signed in here.
+ await page.goto(`/first-run#code=${code}`);
+ await expect(done).toBeVisible();
+ await page.getByRole('link',{name:'Sign in'}).click();
+ await expect(page).toHaveURL(/\/c\/first-company-/);
 });
 
 test('no password appears in the web or worker log or in any public table after sign-up and sign-in',async({page,context,baseURL})=>{

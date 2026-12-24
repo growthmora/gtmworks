@@ -92,7 +92,7 @@ test('an email that already has an account is refused, points to naming the Owne
  await fillOwner(page,{...input,email:existing});
  await page.getByRole('button',{name:'Create and sign in'}).click();
  // Back on the form, keeping the link's secret in the fragment, with a message that names the command to use instead.
- await expect(page).toHaveURL(new RegExp(`/first-owner\\?invalid=emailTaken#code=${secret}$`));
+ await expect(page).toHaveURL(new RegExp(`/first-owner\\?invalid=emailTaken#code=${secret}&`));
  await expect(page.getByRole('main').getByRole('alert')).toHaveText('This email already has an account. The install owner can make it the Administrator: gtmworks company add --owner <email>');
  await expect(page.getByLabel('Your name')).toBeVisible();
  // Nothing was made and the link is still open: the same link works once, for someone else.
