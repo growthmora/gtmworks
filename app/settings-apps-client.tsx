@@ -591,7 +591,8 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
       <div><button type="button" className="btn btn--secondary btn--sm" id="app-token-replace" aria-describedby="app-token-replace-hint" aria-disabled={busy} onClick={()=>{ if(!busy) replaceToken(); }}>{say(replacing?'replacing':'tokenReplace')}</button></div></>}</div></section>}
    {owner&&Boolean(item.fields?.length)&&<section className="apps-sec" aria-labelledby="app-env-h"><h4 className="apps-sec__h" id="app-env-h">{say('env')}</h4>
     <div className="panel-card own-form">{item.fields!.map(field=><label key={field.name} className="set-field"><span>{field.prompt||field.name}{field.required&&<span aria-hidden="true"> *</span>}</span>
-     <input id={`app-env-${field.name}`} type={/(SECRET|KEY|TOKEN)$/.test(field.name)?'password':'text'} autoComplete="off" value={values[field.name]??''} onChange={event=>setValues({...values,[field.name]:event.target.value})}/></label>)}</div></section>}
+     <input id={`app-env-${field.name}`} type={/(SECRET|KEY|TOKEN)$/.test(field.name)?'password':'text'} autoComplete="off" value={values[field.name]??''} onChange={event=>setValues({...values,[field.name]:event.target.value})}/></label>)}
+     {item.wayBack&&<p className="set-hint" id="app-way-back">{named(say('wayBackHint'),item.name)} <code dir="ltr">{item.wayBack}</code></p>}</div></section>}
    {on?<section className="apps-sec" aria-labelledby="app-who-h"><h4 className="apps-sec__h" id="app-who-h">{say('whoUses')}</h4>
      {apart.length>0&&<ul className="panel-card">{apart.map(agent=>row(agent))}</ul>}
      {together.map((each,at)=><Fragment key={each.list[0].id}><p className="set-hint" id={`app-who-${at}`}>{each.title}</p>

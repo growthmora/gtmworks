@@ -1,3 +1,5 @@
+import type { SessionListRead, SessionListed } from './engine.mjs';
+
 // When an Agent's list of sessions in the Engine is read again (lib/conversation-list.ts keeps the last good read, in the
 // server's memory only, ADR 0030): once the read is `freshFor` old, at once for a session asked for the first time, and
 // at most every `settleEvery` for a session whose Conversation is `young` (its row made in the last `youngFor`, never
@@ -51,4 +53,50 @@ export function askList(kept:ListKept,asked:string[],young:ReadonlySet<string>,n
  if(!read||!canRead) return {begin:null,wait};
  kept.tried=now;
  return {begin:kept.triedOrder=++kept.count,wait};
+}
+
+// What is kept of one Agent's sessions (lib/conversation-list.ts says each field) and how it is read.
+export type SessionsKept={early:Map<string,SessionListed>|null,mark:string,chat:SessionListed|null,at:number,began:number,tried:number,count:number,beganOrder:number,triedOrder:number,sessions:Map<string,SessionListed>,complete:boolean,gone:boolean,missing:Set<string>,wanted:Map<string,number>,noted:Map<string,{at:number,change:Partial<SessionListed>}>};
+type Newest=(SessionListRead&{mark:string,chat?:SessionListed|null})|{state:'unchanged'};
+type Sessions={newest:(ask:{limit:number,mark?:string})=>Promise<Newest>,
+ named:(sessions:string[])=>Promise<{state:'found',sessions:SessionListed[]}|{state:'missing'|'older'|'refused'|'unreachable'}>};
+// An Agent's list is read its newest sessions, which hold what changed lately, and each one asked for that those do not
+// show is asked for by its id, so how many sessions an Agent has never decides whether a Conversation has its title and its
+// archived mark. An Agent with an hourly Routine makes 8,760 sessions a year.
+// An Engine whose plugin cannot be asked by id (an update runs the web beside it for a moment) is read its thousand newest,
+// and one older than those is drawn from its row until the plugin can.
+const newestSessions=100, olderPluginSessions=1000;
+
+/** One read of an Agent's sessions into `kept`, the read's place in the count (`askList`) being `order`. A read that fails
+ * leaves what is kept as it was. `chatOf` finds the Bot Chat in a list, for a plugin that does not name it. */
+export async function readList(kept:SessionsKept,on:Sessions,order:number,{chatOf,newest=newestSessions}:{chatOf:(sessions:SessionListed[])=>SessionListed|null,newest?:number}) {
+ const began=Date.now();
+ // Nothing written to the Agent's store since the last read, and nothing asked for that it did not settle: it stands as it
+ // is. A change noted here is read again whatever the store says.
+ const settled=!kept.noted.size&&[...kept.wanted].every(([id,asked])=>asked<=kept.beganOrder&&(kept.sessions.has(id)||kept.missing.has(id)||!kept.complete));
+ let read=await on.newest({limit:newest,...(settled&&kept.mark?{mark:kept.mark}:{})});
+ if(read.state==='unchanged') { Object.assign(kept,{at:Date.now(),began,beganOrder:order}); return; }
+ // A profile the Engine does not know holds no session: its Agent was deleted there.
+ const gone=read.state==='missing';
+ if(!gone&&read.state!=='found') return;
+ const sessions=new Map<string,SessionListed>(); const missing=new Set<string>(); let complete=true;
+ const take=(listed:SessionListed[])=>{ for(const session of listed) if(kept.wanted.has(session.id)) sessions.set(session.id,session); };
+ if(read.state==='found') {
+  take(read.sessions);
+  const unseen=[...kept.wanted.keys()].filter(id=>!sessions.has(id));
+  if(unseen.length) {
+   const named=await on.named(unseen);
+   if(named.state==='found') { take(named.sessions); for(const id of unseen) if(!sessions.has(id)) missing.add(id); }
+   else if(named.state==='older') {
+    complete=false;
+    if(read.sessions.length<read.total) { const more=await on.newest({limit:olderPluginSessions}); if(more.state!=='found') return; read=more; take(more.sessions); }
+   }
+   else return;
+  }
+ }
+ const chat=read.state!=='found'?null:read.chat===undefined?chatOf(read.sessions):read.chat;
+ for(const [id,{at,change}] of kept.noted) { if(at<began) kept.noted.delete(id); else { const held=sessions.get(id); if(held) Object.assign(held,change); } }
+ // Before anyone's rows have named a session, the first read's list is held whole (lib/lists-at-start.ts).
+ const early=kept.at||read.state!=='found'?null:new Map(read.sessions.map(session=>[session.id,session]));
+ Object.assign(kept,{at:Date.now(),began,beganOrder:order,early,sessions,complete,gone,missing,chat,mark:read.state==='found'?read.mark:''});
 }

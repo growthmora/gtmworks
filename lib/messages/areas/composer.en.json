@@ -80,7 +80,7 @@
   "chatLinkDrop": "Drop to link this conversation",
   "chatLinkReads": "{0} reads it when you send",
   "chatLinkMeta": "Conversation · linked",
-  "chatLinkSafe": "{0} reads it when you send. It stays as it is, and private to you.",
+  "chatLinkSafe": "{0} reads it when you send. The chat itself stays as it is.",
   "chatLinked": "Linked conversation",
   "chatLinkAdded": "“{0}” is linked in your message.",
   "chatLinkAlready": "“{0}” is already linked in your message.",

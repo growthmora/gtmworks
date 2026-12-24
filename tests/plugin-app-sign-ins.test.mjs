@@ -278,7 +278,7 @@ stub('hermes_cli.web_server_mcp', _run_dashboard_mcp_oauth=worker)
 stub('tools'); stub('tools.mcp_dashboard_oauth', DashboardOAuthFlow=Flow)
 stub('tools.mcp_oauth_manager', get_manager=lambda: types.SimpleNamespace(evict=lambda app, hermes_home=None: None))
 stub('tools.mcp_tool_common', _core=types.SimpleNamespace(_lock=threading.Lock(), _server_connecting=connecting))
-CFG = {'url': URL, 'oauth': {'redirect_uri': 'https://gtm.example/api/apps/callback/miro'}}
+CFG = {'url': URL, 'oauth': {'redirect_uri': 'https://gtm.example/api/apps/callback/miro', 'client_id': 'own', 'redirect_host': 'localhost', 'redirect_port': 27890}}
 def until(check):
     end = time.time() + 10
     while not check():
@@ -305,7 +305,7 @@ ended(); kept = [holds(A), holds(B), files() == before, len(connecting)]
 done = begin(B); done.deliver_callback(code='c', state='s', error=None); ended()
 said(during=during, replaced=replaced, refused=refused, kept=kept, done=[holds(A), holds(B), own(B), files() == before],
      client=json.loads((tokens(A) / 'miro.client.json').read_text())['client_id'], share=s.share('miro', B)['profiles'],
-     asked=[seen[0]['cfg']['oauth']['timeout'] > 600, seen[0]['cfg']['auth'], seen[0]['connecting'], seen[0]['mode']], given=CFG['oauth'])
+     asked=[seen[0]['cfg']['oauth']['timeout'] > 600, seen[0]['cfg']['auth'], seen[0]['connecting'], seen[0]['mode']], ports=[seen[0]['cfg']['oauth'].get('redirect_port'), seen[0]['cfg']['oauth']['client_id']], given=CFG['oauth'])
 `);
  assert.deepEqual(out.during,['first','first',false],'the Agents go on with the sign-in there is');
  assert.deepEqual(out.replaced,['error',true,'authorization_required',1]);
@@ -315,7 +315,8 @@ said(during=during, replaced=replaced, refused=refused, kept=kept, done=[holds(A
  assert.equal(out.client,'new','the client comes with the token made for it');
  assert.equal(out.share.length,2);
  assert.deepEqual(out.asked,[true,'oauth',1,'0o700'],'longer than the Engine\'s five minutes, and told to it as a connection being made');
- assert.deepEqual(Object.keys(out.given),['redirect_uri'],'written nowhere');
+ assert.deepEqual(Object.keys(out.given),['redirect_uri','client_id','redirect_host','redirect_port'],'written nowhere');
+ assert.deepEqual(out.ports,[null,'own'],'a port of the Engine\'s own machine, which it would listen on for the person\'s answer, is left out');
 });
 
 test('an App turned off while its vendor window is open is given nothing, and a sign-in the Engine lost takes nothing with it', () => {
