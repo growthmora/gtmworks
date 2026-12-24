@@ -81,11 +81,21 @@ test('ready-for-agent is refused on every write here, however it is written, and
  const {said,asked}=await hook([
   ['mcp__github__issue_write',{...create,labels:['bug','ready-for-agent']}],['mcp__github__issue_write',{...create,labels:[' Ready-For-Agent ']}],
   ['mcp__github__issue_write',{...here,method:'update',issue_number:7,labels:'bug, ready-for-agent'}],['mcp__github__update_issue_labels',{...here,issue_number:7,labels:[{name:'ready-for-agent'}]}],
+  // A list written as its JSON text, which Hermes reads into the list after this check; and the repository in one word or a link.
+  ['mcp__github__issue_write',{...create,labels:'["bug","ready-for-agent"]'}],['mcp__github__issue_write',{...create,labels:'[{"name":"Ready-for-agent"}]'}],
+  ['mcp__other__create_issue',{repo:`${owner}/gtmworks`,labels:['ready-for-agent']}],['mcp__other__create_issue',{url:`https://github.com/${owner}/gtmworks.git`,labels:['ready-for-agent']}],
   ['mcp__github__issue_write',{...create,body:'It broke.'}],['mcp__github__create_issue',{...here,title:'x'}],
  ],clean);
- for(const one of said.slice(0,4)) { assert.equal(one.action,'block'); assert.match(one.message,/"ready-for-agent" starts a build/); }
- for(const one of said.slice(4)) { assert.equal(one.action,'block'); assert.match(one.message,/### What happened .*### Steps to reproduce/s); }
+ for(const one of said.slice(0,8)) { assert.equal(one.action,'block'); assert.match(one.message,/"ready-for-agent" starts a build/); }
+ for(const one of said.slice(8)) { assert.equal(one.action,'block'); assert.match(one.message,/### What happened .*### Steps to reproduce/s); }
  assert.deepEqual(asked,[]);
+});
+
+test('a write of many files is checked whole, each text of it',async()=>{
+ const files=Array.from({length:30},(_,at)=>({path:`docs/${at}.md`,content:`words ${at}`}));
+ const {said,asked}=await hook([['mcp__github__push_files',{...here,branch:'x',message:'m',files}]],clean);
+ assert.deepEqual(said,[null]);
+ for(const file of files) assert.ok(asked[0].texts.includes(file.content));
 });
 
 test('a report gtmworks could not check is not sent', async () => {

@@ -39,7 +39,7 @@ export function AskingCard({company,conversation,agent,asking,writer,chips,settl
    if(!ok) return typeof body.error==='string'?body.error:'conversationFailed';
    settle({kind:'apps',id,connected:[]}); return null;
   };
-  return <>{asking.card.apps.map((app,at,all)=><AppBox key={app} company={company} agent={agent} app={app} live waits={!settled} connected={connected.includes(app)} writer={writer} leave={settled||at<all.length-1?undefined:leave}/>)}</>;
+  return <>{asking.card.apps.map(app=><AppBox key={`${id}:${app}`} company={company} agent={agent} app={app} live waits={!settled} connected={connected.includes(app)} writer={writer} leave={settled?undefined:leave}/>)}</>;
  }
  const card=askingCard({...asking,card:asking.card});
  // A question of several parts on a Turn on the Engine's socket (#1484) is answered part by part and confirmed once.

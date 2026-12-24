@@ -9,6 +9,8 @@ Amended by [ADR 0062](0062-every-agent-learns-by-itself.md) (#1483): the learnin
 
 Amended by [ADR 0083](0083-an-app-is-connected-in-the-chat-and-an-agent-reports-a-fault-itself.md) (#4561): an App is connected by its box in any chat, so an Administrator's mark is for the team tools alone.
 
+Amended by #4581 (2026-12-23): item 5's section is left out of a Routine's run, where every team tool refuses, so its length does not take the room of the Company's Skills.
+
 Omar's decision of 2026-12-01 (vault decision 0098, spec #1124). It carries [ADR 0039](0039-a-new-feature-lives-in-one-of-three-homes.md) to the main Agent's power over the team, and it is the second exception to item 4 of [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md), as the Team chat was the first.
 
 ## Context

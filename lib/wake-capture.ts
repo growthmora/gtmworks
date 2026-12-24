@@ -27,8 +27,9 @@ function pcmOf(frame:Float32Array):ArrayBuffer {
  return out;
 }
 
-/** The microphone, sending its frames to `frame` while `sending()`; null when it cannot be opened. */
-export async function startWakeCapture({frame,sending}:{frame:(pcm:ArrayBuffer)=>void,sending:()=>boolean}):Promise<WakeCapture|null> {
+/** The microphone, sending its frames to `frame` while `sending()`; null when it cannot be opened. `gone`: it was unplugged,
+ * or the browser took it back, so nothing more is heard. */
+export async function startWakeCapture({frame,sending,gone}:{frame:(pcm:ArrayBuffer)=>void,sending:()=>boolean,gone:()=>void}):Promise<WakeCapture|null> {
  let stream:MediaStream;
  try {
   if(!navigator.mediaDevices?.getUserMedia||!window.AudioContext) return null;
@@ -69,5 +70,6 @@ export async function startWakeCapture({frame,sending}:{frame:(pcm:ArrayBuffer)=
   source.connect(processor); processor.connect(mute); mute.connect(audio.destination);
   if(audio.state==='suspended') await audio.resume();
  } catch { stop(); return null; }
+ for(const track of stream.getAudioTracks()) track.addEventListener('ended',()=>{ if(!stopped) gone(); });
  return {stop};
 }

@@ -18,7 +18,10 @@ test('each private thing is found, whichever text holds it and however it is wri
   ['https://team.example.test:8443/c/x','address',undefined],['open /c/blue-lotus/board','address',undefined],
   ['write to a.b+c@mail.example.org','email','a.b+c@mail.example.org'],
   [`call ${abroad.join(' ')}`,'phone',abroad.join(' ')],[`call ${local.join('')} now`,'phone',local.join('')],[`اتصل ${inArabic}`,'phone',local.join('')],[`https://${link}`,'phone',link],
-  ['password: hunter22!','secret',undefined],[`token github_pat_${'a'.repeat(24)}`,'secret',undefined],
+  ['password: hunter22!','secret','password: hu…'],[`token github_pat_${'a'.repeat(24)}`,'secret','github_pat_a…'],
+  // Inside a link to this very repository, as a link spells it.
+  [`${repositoryUrl}/issues?q=Nour+Hassan`,'member','Nour Hassan'],[`${repositoryUrl}/issues/new?title=Blue%20Lotus`,'company','Blue Lotus'],[`${repositoryUrl}/issues?q=n@mail.example.org`,'email','n@mail.example.org'],
+  [`${repositoryUrl}/issues?q=${encodeURIComponent('سارة')}`,'member','ساره'],
  ]) {
   const found=privateIn(['A plain title',text],known);
   assert.deepEqual(found.map(one=>one.kind),[kind],text);
@@ -29,6 +32,7 @@ test('each private thing is found, whichever text holds it and however it is wri
 
 test('an ordinary report is private in nothing: dates, versions, ids, ordinary words and this repository\'s own links', () => {
  for(const text of ['The Send button does nothing on 2026-12-23 at 10:42:07','v1.24.0, Chrome 131.0.6778.86, 1440x900','it will do nothing, and grant nothing','a bold word','error 500 (request 7f3a90b2c1d44e)','Card #4561, 12345678 rows','session 20261223_104207_ab12cd',
+  'next@15.1.0 and @types/node@22.0.1','git@github.com:someone/shop.git',`request id ${local.join('')}`,`{"id": "${local.join('')}"}`,
   `same as ${repositoryUrl}/issues/4561`,'localhost:3000 answered 502','@Nova answered twice','الزر لا يعمل في المحادثة']) assert.deepEqual(kinds(text),[],text);
 });
 
@@ -60,7 +64,7 @@ test('no key, another Company\'s key, a profile of nobody, text that is not a li
  assert.equal(await status(`co-${other.replaceAll('-','')}`,'key-one',{texts:['x']}),403,'a profile of another Company');
  assert.equal(await status(`ag-${'b'.repeat(32)}`,'key-one',{texts:['x']}),403);
  assert.equal(await status('../x','key-one',{texts:['x']}),403);
- for(const texts of ['x',[1],Array(21).fill('x'),['x'.repeat(200001)],undefined]) assert.equal(await status(main,'key-one',{texts}),400);
+ for(const texts of ['x',[1],Array(1001).fill('x'),['x'.repeat(1000001)],undefined]) assert.equal(await status(main,'key-one',{texts}),400);
  assert.equal(await status(main,'key-one',{texts:['x']},{db:null}),503);
  assert.equal(await status(agent,'key-one',{texts:['x']},{db:{from:()=>{ throw new Error('down'); }}}),503);
 });

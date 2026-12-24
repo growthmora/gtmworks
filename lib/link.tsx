@@ -4,14 +4,37 @@ import { useI18n } from '@/lib/i18n-client';
 import NextLink, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
-import { useEffect, useLayoutEffect, useState, type ComponentProps } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import { toast } from '@/app/toast';
 import { pageBeingOpened, setPageBeingOpened } from './page-opening';
 import { opensHere } from './opens-here';
 
 const requests = new Set<{ path: string }>();
 const started = new EventTarget();
 
-function trackPageRequests() {
+// How long a page that could not be asked for waits before it is asked again, unless the browser finds its network first.
+const againAfter = 2000;
+const networkOrAWhile = () => new Promise<void>(resolve => {
+  const done = () => { clearTimeout(timer); window.removeEventListener('online', done); resolve(); };
+  const timer = setTimeout(done, againAfter);
+  window.addEventListener('online', done);
+});
+
+// A page asked for while the server cannot be reached waits for it and is asked again: the router takes a failed request
+// as a page it cannot open and loads the address itself, which with no network is the browser's own error page in place
+// of the app and of everything written in it. A page only being prepared fails as before, and so does one given up.
+// `unsent` is told once, for a page a person asked for: the browser has no network.
+async function reached(ask: () => Promise<Response>, given: { up: () => boolean, preparing: boolean }, unsent: () => void) {
+  for (let first = true; ; first = false) {
+    try { return await ask(); } catch (error) {
+      if (given.preparing || given.up() || error instanceof DOMException) throw error;
+      if (first && navigator.onLine === false) unsent();
+      await networkOrAWhile();
+    }
+  }
+}
+
+function trackPageRequests(noNetwork: () => void) {
   const fetch = window.fetch;
   window.fetch = async (input, init) => {
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
@@ -20,7 +43,8 @@ function trackPageRequests() {
     requests.add(request);
     started.dispatchEvent(new Event('start'));
     try {
-      const response = await fetch.call(window, input, init);
+      const preparing = headers.has('Next-Router-Prefetch') || headers.has('Next-Router-Segment-Prefetch');
+      const response = await reached(() => fetch.call(window, input, init), { up: () => init?.signal?.aborted === true, preparing }, () => { if (request.path !== location.pathname) noNetwork(); });
       // Observe the whole page arriving without consuming or delaying the router's response.
       const done = () => { requests.delete(request); };
       void response.clone().text().then(done, done);
@@ -31,7 +55,10 @@ function trackPageRequests() {
 }
 
 export function NavigationFeedback() {
-  useLayoutEffect(trackPageRequests, []);
+  const { t } = useI18n();
+  const say = useRef(t);
+  useLayoutEffect(() => { say.current = t; });
+  useLayoutEffect(() => trackPageRequests(() => toast(say.current('somethingWentWrongCheckYourConnectionAndTryAgain'), { icon: 'alert' })), []);
   // A page that landed is no longer being opened.
   const pathname = usePathname();
   useEffect(() => { setPageBeingOpened(null); }, [pathname]);
@@ -82,7 +109,7 @@ export default function Link({ children, ...props }: ComponentProps<typeof NextL
   const router = useRouter();
   const target = props.as || props.href;
   const href = typeof target === 'string' ? target : target.pathname || '';
-  const intent = () => { try { if (!isShown(href)) router.prefetch(href, { kind: 'full' } as Parameters<typeof router.prefetch>[1]); } catch { /* A prefetch never stands in the way of a press. */ } };
+  const intent = () => { try { if (!isShown(href) && navigator.onLine !== false) router.prefetch(href, { kind: 'full' } as Parameters<typeof router.prefetch>[1]); } catch { /* A prefetch never stands in the way of a press. */ } };
   // A plain click or Enter (which the browser turns into a click) opens the page here; a modified click opens it
   // elsewhere and is not this page being opened.
   const onClick: ComponentProps<typeof NextLink>['onClick'] = event => {

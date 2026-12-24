@@ -10,4 +10,6 @@ decision: new (#4561)
 | `app-box.spec.ts` "in a team chat an Administrator signs in from the box, and the same reply carries on" | stays | The Team chat's own socket, viewer and page draw the same box. |
 | `app-box.spec.ts` "in a team chat a key is typed in the box, and it is in no message, no record and no other answer" | stays | The key's promise in a chat many people read. |
 | `app-box.spec.ts` "in a team chat a Member who is no Administrator is told who can press it, is refused by the server, and may go on without it" | stays | A Team chat holds people of every Role. |
+| `app-box.spec.ts` "a box for two Apps keeps Not now when the last is connected first, and an App taken off later is asked for with its button again" | stays | A Turn held by a box with no way on, and a finished press kept for the page, are only seen in the page. |
+| `app-box.spec.ts` "an App this install is not set up for says so, and an Administrator can go on without it" | stays | The one state with no form, where Not now has a place of its own. |
 | `app-box.spec.ts` "a box pressed after the reply went on without it tells the Agent once, in the person's own chat" | stays | The late press is the one case where a message is sent for the person. |
