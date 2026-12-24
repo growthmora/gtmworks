@@ -125,6 +125,25 @@ def an_arabic_invoice() -> None:
     told("an Arabic PDF reads as it is written", "الإجمالي 1,250.75 جنيه بتاريخ 24/12/2026" in ran.stdout, ran.stdout[-300:].strip() or ran.stderr[-300:])
 
 
+def a_screen_that_is_taken() -> None:
+    """The first Agent there is asks for the Screen while another Agent's is up (gtmworks-plugin/screen_turns.py), through
+    Hermes's own dispatch of a tool call. The other's is a stand-in: its folder, a socket and a launcher that runs."""
+    import subprocess
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("a Screen that is taken is told as that", False, "this Engine has no Agent")
+    env, up = terminal("screen"), "/tmp/hermes-bot-desktop/ag-check"
+    env.execute(f"mkdir -p {up} && (setsid sleep 60 > /dev/null 2>&1 < /dev/null & echo $! > {up}/launcher.pid) && "
+                f"python3 -c \"import socket; socket.socket(socket.AF_UNIX).bind('{up}/rfb.sock')\"")
+    call = ("from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools; "
+            "print(model_tools.handle_function_call('computer_use', {'action': 'capture'}, task_id='check'))")
+    began = time.monotonic()
+    ran = subprocess.run([sys.executable, "-c", call], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    env.execute(f"kill $(cat {up}/launcher.pid); rm -r {up}")
+    told("a Screen that is taken is told as that", "another Agent has it now" in ran.stdout, f"{ran.stdout[-300:].strip() or ran.stderr[-300:]} ({time.monotonic() - began:.0f} s)")
+
+
 # A profile with no settings of its own: the managed ones are what every Agent has.
 set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
@@ -132,4 +151,5 @@ a_command_out_of_time()
 code_in_the_chats_folder()
 a_skills_script()
 an_arabic_invoice()
+a_screen_that_is_taken()
 sys.exit(1 if failed else 0)
