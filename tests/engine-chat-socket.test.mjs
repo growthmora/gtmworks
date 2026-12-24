@@ -473,7 +473,9 @@ test('17. Hermes\'s own commands answer as the pinned Engine did', async()=>{
  const after=await socket.must('commands.catalog',{session_id:live});
  const skillNames=async()=>{ const got=await manage(`/api/skills?profile=${PROFILE}`); return (Array.isArray(got)?got:got.skills??[]).map(skill=>skill.name); };
  const skills=await skillNames();
- line('17.29','the approved Skill afterwards',`commands.catalog lists /probe-held-skill: ${Object.hasOwn(after.skills??{},'/probe-held-skill')?'yes':'no'}; GET /api/skills lists it: ${skills.includes('probe-held-skill')?'yes':'no'}`);
+ // The Engine's own list is one read behind a Skill just approved (5.4 above); the fake's has it at once.
+ assert.ok(Object.hasOwn(after.skills??{},'/probe-held-skill'));
+ assert.ok(recorded('17.29','the approved Skill afterwards').endsWith(`GET /api/skills lists it: ${skills.includes('probe-held-skill')?'yes':'no'}`));
  await exec('17.30','/skills reject 4e5f6a7b');
  const later=await skillNames();
  line('17.31','the rejected Skill afterwards',`GET /api/skills lists it: ${later.includes('probe-rejected-skill')?'yes':'no'}`);

@@ -7,8 +7,12 @@
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
+# As an install starts its Engines: without the managed settings Hermes also fetches plugins of its own as a profile is made.
+MANAGED="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
+$REPO/scripts/engine-managed.env:/etc/hermes/.env:ro"
 echo 'Without the hook:'
-HOOK=without sh "$HERE/../engine-stack/stack.sh" run after-stop node "$HERE/probe.mjs"
+HOOK=without STACK_MOUNTS="$MANAGED" sh "$HERE/../engine-stack/stack.sh" run after-stop node "$HERE/probe.mjs"
 echo 'With the hook:'
-HOOK=with STACK_MOUNTS="$REPO/scripts/engine-after-stop.sh:/etc/cont-init.d/016-engine-after-stop:ro" \
+HOOK=with STACK_MOUNTS="$MANAGED
+$REPO/scripts/engine-after-stop.sh:/etc/cont-init.d/016-engine-after-stop:ro" \
   sh "$HERE/../engine-stack/stack.sh" run after-stop node "$HERE/probe.mjs"
