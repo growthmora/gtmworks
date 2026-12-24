@@ -2098,11 +2098,12 @@ auto_due() {
   last_use || return 1
   since=$(number_in "$due_file")
   if [ -z "$since" ]; then since=$now; printf '%s\n' "$now" > "$due_file"; fi
-  # The pages first, whoever works (#4495). What holds them leaves the update to the quiet hour below, but for two: a build
-  # that failed its checks, which nothing installs until the channel has a newer one or a day has passed, and pages of the
-  # version kept beside that are still open, as that version goes only once nobody is connected to it.
+  # The pages first, whoever works (#4495). What holds them leaves the update to the quiet hour below, but for three: a build
+  # that failed its checks, which nothing installs until the channel has a newer one or a day has passed, one that is not
+  # proved to be the published one, and pages of the version kept beside that are still open, as that version goes only once
+  # nobody is connected to it.
   if switch_due; then pages_switch=yes pages_alone=yes; return 0; fi
-  case "$switch_code" in failed|open) wait_line "The automatic update waits: $(pages_why "$switch_code")."; return 1;; esac
+  case "$switch_code" in failed|open|unproven) wait_line "The automatic update waits: $(pages_why "$switch_code")."; return 1;; esac
   busy_at=$(number_in "$busy_file")
   person_quiet=yes agents_quiet=yes
   # The app writes the time of use at most once a minute, so a person may have acted up to a minute after it: each wait
@@ -2859,7 +2860,9 @@ switch_failed() {
   say "gtmworks ${previous:-(the previous release)} keeps serving, on its own files again." >&2
   case "$1" in
     75) rm -f -- "$copy"; exit 75;;
-    76) switch_held_for busy $(( $(date +%s) + 300 )); waiting=$(pages_why busy); automatic_waits;;
+    86) switch_held_for busy $(( $(date +%s) + 300 )); waiting=$(pages_why busy); automatic_waits;;
+    # The installer's last asking about the Agents found another answer than the first (install.sh agents_still_left).
+    76) switch_held_for unread $(( $(date +%s) + 300 )); waiting='something of the Agents changed while the switch was prepared'; automatic_waits;;
     85) switch_held_for slow "$switch_never"; waiting=$(pages_why slow); automatic_waits;;
   esac
   switch_failed_build
@@ -2935,7 +2938,7 @@ op_pages_switch() {
   lock_update
   [ "$(switch_now phase)" = kept ] || fail 'No version before is kept beside the one that runs. To go back with a full update, see docs/install.md. Nothing was changed.'
   release_ref=$(switch_now new_release)
-  switch_run undo || fail 'Going back did not finish: the updater does it on its next run.'
+  switch_run back || fail 'It did not go back.'
   switch_leaves_ahead
   switch_failed_build
   say "gtmworks $(running_version) serves again, with everything written since. The version you went back from is not installed again."

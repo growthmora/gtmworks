@@ -17,7 +17,7 @@ import pg from 'pg';
 const lock="hashtextextended('plan_board timers',0)";
 
 /** What the file says: whether to stand by. @param {string|undefined} file */
-const standsBy=file=>{ try { return Boolean(file)&&/^timers=standby$/m.test(readFileSync(/** @type {string} */(file),'utf8')); } catch { return false; } };
+export const standsBy=file=>{ try { return Boolean(file)&&/^timers=standby$/m.test(readFileSync(/** @type {string} */(file),'utf8')); } catch { return false; } };
 
 /**
  * @typedef {{every:number,failed:string,run:()=>Promise<unknown>,passed?:()=>void}} Timer `failed` begins the line a pass that fails logs

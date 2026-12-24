@@ -29,7 +29,7 @@ function install(t,{board='two',world={}}={}) {
  writeFileSync(file,JSON.stringify({log:[],broken:[],routes:[],route:base,containers:[
   {name:old[0],service:'web',image:'app@one',state:'running',phase:'holder',open:3},{name:old[1],service:'plan-board',image:'board@one',state:'running',timers:'held'},{name:old[2],service:'worker',image:'app@one',state:'running'}],...world}));
  const read=()=>JSON.parse(readFileSync(file,'utf8')); const change=(/** @type {(world:any)=>void} */ by)=>{ const now=read(); by(now); writeFileSync(file,JSON.stringify(now)); };
- const env={...process.env,PATH:`${bin}:${process.env.PATH}`,WORLD:file,ROOT:resolve('.'),CUT_PID:join(root,'pid'),GTMWORKS_SWITCH_PROBE_TRIES:'1',GTMWORKS_SWITCH_TIMERS_WAIT:'2',GTMWORKS_SWITCH_KEEP:'0'};
+ const env={...process.env,PATH:`${bin}:${process.env.PATH}`,WORLD:file,ROOT:resolve('.'),CUT_PID:join(root,'pid'),GTMWORKS_SWITCH_PROBE_TRIES:'1',GTMWORKS_SWITCH_TIMERS_WAIT:'2',GTMWORKS_SWITCH_KEEP:'0',GTMWORKS_SWITCH_EMPTY:'0'};
  const sh=(/** @type {string[]} */ args,extra={})=>spawnSync('/bin/sh',args,{cwd:dir,env:{...env,...extra},encoding:'utf8'});
  const step=(/** @type {string} */ name,extra={},...rest)=>{ const done=sh([...(process.env.TRACE?['-x']:[]),at('.gtmworks-switch/pages-switch.sh'),name,...rest],extra); if(process.env.TRACE&&done.status) console.error(done.stderr.split('\n').slice(-25).join('\n')); return done; };
  /** What the installer runs once the release's files are placed: the switch beside the pages that serve. */
@@ -81,7 +81,7 @@ test('a version that fails before it serves is gone, and nothing has changed for
   assert.ok(!m.read().log.some((/** @type {string} */ line)=>line.includes('the old worker ended')),`${why}: the worker never stopped`);
  }
  // A long write that never lets go is a wait, not a failure.
- const m=install(t,{world:{busy:true}}); m.begin(); assert.equal(m.beside().status,76); m.step('undo'); settled(m,'busy');
+ const m=install(t,{world:{busy:true}}); m.begin(); assert.equal(m.beside().status,86); m.step('undo'); settled(m,'busy');
 });
 
 test('a run cut off at any command is undone by the next one, with one worker, one holder and one owner of the timers all along',t=>{
@@ -119,9 +119,27 @@ test('a fault after the switch moves the visitors back at once and keeps the ver
  }
 });
 
+test('a fault is judged as the switch\'s only in its first minutes, and never as the server itself starts again',t=>{
+ const hang=(/** @type {ReturnType<typeof install>} */ m)=>m.change(world=>{ world.containers.find((/** @type {any} */ found)=>found.name===next[0]).hung=true; });
+ const late=install(t); late.begin(); late.beside(); late.step('commit'); hang(late);
+ assert.equal(late.step('tick',{GTMWORKS_SWITCH_KEEP:'0'}).status,0); assert.equal(late.phase(),'kept','days later it is no reason to go back');
+ const started=install(t); started.begin(); started.beside(); started.step('commit'); hang(started);
+ started.change(world=>{ world.started=new Date().toISOString(); });
+ assert.equal(started.step('tick',{GTMWORKS_SWITCH_KEEP:'600'}).status,0); assert.equal(started.phase(),'kept','the server started again a moment ago');
+ started.change(world=>{ delete world.started; });
+ assert.equal(started.step('tick',{GTMWORKS_SWITCH_KEEP:'600'}).status,3); settled(started,'the same fault, with the server long up');
+});
+
+test('a Plan board that is not well keeps nobody on a version at fault',t=>{
+ const m=install(t); m.begin(); m.beside(); m.step('commit');
+ m.change(world=>{ world.containers.find((/** @type {any} */ found)=>found.name===next[0]).hung=true; });
+ assert.equal(m.step('watch',{FAIL:`kill -s USR2 ${old[1]}`},'0').status,3);
+ assert.equal(m.one(old[0]).phase,'holder'); assert.equal(m.read().route,base); assert.deepEqual(m.read().broken,[]);
+});
+
 test('the version before goes only once nobody is connected to it, and is kept for a while whoever is; then the new one is the install\'s as Compose made it',t=>{
  const m=install(t); m.begin(); m.beside(); m.step('commit');
- for(const [why,by,extra] of /** @type {[string,(one:any)=>void,object][]} */([['three tabs are open',()=>{},{}],['how many cannot be read',one=>{ one.unread=true; },{}],['nobody, but it is the way back for ten minutes',one=>{ one.unread=false; one.open=0; },{GTMWORKS_SWITCH_KEEP:'600'}]])) {
+ for(const [why,by,extra] of /** @type {[string,(one:any)=>void,object][]} */([['three tabs are open',()=>{},{}],['how many cannot be read',one=>{ one.unread=true; },{}],['nobody, but it is the way back for ten minutes',one=>{ one.unread=false; one.open=0; },{GTMWORKS_SWITCH_KEEP:'600'}],['nobody, but only since a moment ago',()=>{},{GTMWORKS_SWITCH_EMPTY:'120'}]])) {
   m.change(world=>by(world.containers.find((/** @type {any} */ found)=>found.name===old[0])));
   assert.equal(m.step('tick',extra).status,0); assert.equal(m.phase(),'kept',why); assert.ok(m.one(old[0])&&m.one(old[1]),why);
  }
@@ -137,7 +155,8 @@ test('once a Company\'s Agents took the new version nothing goes back by itself,
  assert.deepEqual(m.read().containers.filter((/** @type {any} */ one)=>one.service==='plan-board').map((/** @type {any} */ one)=>[one.name,one.timers]),[[old[1],'held']]);
  writeFileSync(m.at('.engines/first/.env'),'ENGINE_PLUGIN_REVISION=bbbbbbbbbbbb\n');
  m.change(world=>{ world.containers.find((/** @type {any} */ found)=>found.name===next[0]).hung=true; });
- const kept=m.step('watch',{},'0'); assert.equal(kept.status,0); assert.match(kept.stderr,/cannot take back any more/); assert.equal(m.phase(),'kept');
+ const kept=m.step('watch',{},'0'); assert.equal(kept.status,0); assert.match(kept.stderr,/does not take back by itself any more/); assert.equal(m.phase(),'kept');
+ const word=m.step('back'); assert.equal(word.status,1); assert.match(word.stderr,/not proven with them/); assert.equal(m.phase(),'kept');
  // Started again by Docker, it holds nothing while the version before stands in: it takes over once more.
  m.change(world=>{ for(const one of world.containers) { one.hung=false; one.open=0; if(one.name===next[0]) one.phase='page'; if(one.name===old[0]) one.phase='holder'; } });
  assert.equal(m.step('watch',{},'0').status,0); assert.deepEqual([m.one(next[0]).phase,m.one(old[0]).phase,m.phase()],['holder','follower','kept']);

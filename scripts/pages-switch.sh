@@ -8,6 +8,7 @@
 # GTMWORKS_PAGES_SWITCH) and calls sw_side_by_side in place of recreating the three services.
 #   sh .gtmworks-switch/pages-switch.sh begin <new release> <seen>   before the new release's files are placed
 #                                       undo      back to the version before, from wherever the switch is
+#                                       back      the same by a person's word, while the pages before are proven with the Agents
 #                                       commit    the installer finished: the version before is kept beside the new one
 #                                       watch <seconds>   goes back when the new version stops answering meanwhile
 #                                       tick      the updater's look each minute: an interrupted switch is undone, a fault goes
@@ -29,7 +30,7 @@
 #   timers       the old Plan board lets go of its timers, then the new one takes them
 #   switched     everything is the new version's; the installer makes its last checks
 #   kept         the switch is done; the version before is kept beside it
-#   retiring     nobody is connected to the version before: it is being removed
+#   retiring     nobody was connected to the version before for two minutes: it is being removed
 #   undoing      going back; the database keeps what was written since, as its changes are staged (ADR 0023)
 #   undone       the version before serves again; pages opened on the new one still use it
 # A run that finds any phase before `kept` undoes the switch; `retiring` and `undoing` are done again from their start.
@@ -115,6 +116,8 @@ sw_files_back() {
 # before was proven with, so nothing goes back by itself from then on.
 sw_agents() { cat .engines/*/.env 2> /dev/null | grep '^ENGINE_PLUGIN_REVISION=' | sort | cksum; }
 sw_can_go_back() { sw_runs "$(sw_get old_web)" && [ "$(sw_agents)" = "$(sw_get agents)" ]; }
+# How long the version before is kept whoever is connected, and may take back by itself.
+sw_is_new() { [ $(( $(date +%s) - $(sw_get live) )) -lt "${GTMWORKS_SWITCH_KEEP:-600}" ]; }
 
 sw_begin() {
   [ ! -f "$sw_state" ] || { sw_say 'A switch of the pages is not finished yet.' >&2; return 1; }
@@ -197,13 +200,13 @@ sw_board_recorded() {
     | compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -v "version=$sv_version" -v "pinned=$(docker inspect -f '{{.Config.Image}}' "$1")" > /dev/null 2>&1 || true
 }
 # The worker of the files on disk in place of another: Compose stops the one that runs, waits for its passes to end, and
-# only then starts its own.
+# only then starts its own. A pass is given ten minutes, where any other update gives it ten seconds: jobs wait meanwhile.
 sw_worker() {
-  compose up -d --no-deps --timeout "${GTMWORKS_SWITCH_WORKER_WAIT:-90}" worker > "$sw_dir/worker.log" 2>&1 < /dev/null || { cat "$sw_dir/worker.log" >&2; return 1; }
+  compose up -d --no-deps --timeout 600 worker > "$sw_dir/worker.log" 2>&1 < /dev/null || { cat "$sw_dir/worker.log" >&2; return 1; }
   [ "$(sw_containers worker | grep -c .)" -eq 1 ] || { sw_say 'There is not one worker.' >&2; return 1; }
 }
 
-# The switch itself, for the installer (scripts/install.sh), after it applied the release's staged migrations. 76 is a wait:
+# The switch itself, for the installer (scripts/install.sh), after it applied the release's staged migrations. 86 is a wait:
 # the old app never stood still long enough to give what it holds. Anything else but 0 is a failure; scripts/get.sh undoes both.
 sw_side_by_side() {
   sw_phase preparing
@@ -237,7 +240,7 @@ ${sn_board:+plan-board=http://$sn_board:8080
   st_outcome=$(sw_take "$sn_web" "$so_web")
   case "$st_outcome" in
     took|holds) ;;
-    busy) sw_say 'The automatic update waits: a long write kept the running app from handing over. Nothing was switched.'; return 76;;
+    busy) sw_say 'The automatic update waits: a long write kept the running app from handing over. Nothing was switched.'; return 86;;
     *) sw_say "The new app did not take over (${st_outcome:-no answer})." >&2; return 1;;
   esac
   # From here on a visitor may have a page of the new version.
@@ -284,15 +287,18 @@ sw_undo() {
       [ "$su_other" = "$su_known" ] || case "$su_service" in web) su_new=$su_other; sw_set new_web "$su_other";; *) su_new_board=$su_other; sw_set new_board "$su_other";; esac
     done
   done
-  if [ -n "$su_new_board" ]; then
-    ! sw_runs "$su_new_board" || sw_timers "$su_new_board" standby || docker kill "$su_new_board" > /dev/null 2>&1 || true
-    sw_runs "$su_old_board" || { docker start "$su_old_board" > /dev/null && sw_healthy "$su_old_board" 120; } || return 1
-    sw_timers "$su_old_board" owner || return 1
-    sw_board_recorded "$su_old_board"
-  fi
+  # The people first: a Plan board that is not well does not keep them on a version at fault.
+  [ -z "$su_new_board" ] || sw_runs "$su_old_board" || docker start "$su_old_board" > /dev/null 2>&1 || true
   sw_hold_again "$su_old" "$su_new" || { sw_say "The version before does not hold what the pages need: run gtmworks install." >&2; return 1; }
   if [ "$(sw_get routed)" = yes ] && sw_runs "$su_new"; then sw_route_two "$su_old" "$su_new" "$(sw_get new_build)" || return 1
   else sw_route_one "$su_old" || return 1; fi
+  if [ -n "$su_new_board" ]; then
+    # One that does not let go of the timers is stopped, and the database takes them back from it. The old one asks for them
+    # from then on by itself, however long it takes to be well.
+    ! sw_runs "$su_new_board" || sw_timers "$su_new_board" standby || docker kill "$su_new_board" > /dev/null 2>&1 || true
+    sw_timers "$su_old_board" owner || true
+    sw_board_recorded "$su_old_board"
+  fi
   sw_files_back || { sw_say "The files of the version before could not be put back: run gtmworks install." >&2; return 1; }
   sw_worker || return 1
   sw_phase undone
@@ -306,12 +312,14 @@ sw_gone() {
   # The Plan board is one container for both versions while the release did not change it.
   [ -n "$(sw_get new_board)" ] || sg_board=
   if [ "$(sw_get phase)" != retiring ] && [ "${1:-}" != now ] && sw_runs "$sg_web"; then
-    # A page that connects at that very moment is seen by the second look.
-    for sg_look in 1 2; do
-      sg_open=$(sw_open "$sg_web")
-      [ "$sg_open" = 0 ] || { sw_set open "$sg_open"; return 1; }
-      [ "$sg_look" = 2 ] || sleep 2
-    done
+    # Nobody for two minutes: a page whose connection dropped opens its socket again within half a minute (app/page-open.tsx).
+    sg_open=$(sw_open "$sg_web")
+    sw_set open "$sg_open"
+    [ "$sg_open" = 0 ] || { sw_set empty ''; return 1; }
+    if [ "$(sw_get routed)" = yes ]; then
+      [ -n "$(sw_get empty)" ] || sw_set empty "$(date +%s)"
+      [ $(( $(date +%s) - $(sw_get empty) )) -ge "${GTMWORKS_SWITCH_EMPTY:-120}" ] || return 1
+    fi
   fi
   # What the app holds is the serving one's, or taking the other away would end it.
   [ "$(sw_holding "$sg_serving")" = holder ] || return 1
@@ -340,12 +348,16 @@ sw_fault() {
 }
 # 3: the new version was at fault, and the version before serves again.
 sw_back_on_fault() {
+  # Just after the server itself started again nothing answers yet, and that is no version's fault: the one before has not
+  # run for two minutes either.
+  sb_started=$(docker inspect -f '{{.State.StartedAt}}' "$(sw_get old_web)" 2> /dev/null) && sb_started=$(date -d "$sb_started" +%s 2> /dev/null) || sb_started=0
+  [ $(( $(date +%s) - sb_started )) -ge 120 ] || return 0
   sw_fault || return 0
-  if ! sw_can_go_back; then
-    # A Company's Agents have moved on, so the version before may only stand in: it held again when the new app stopped, and
-    # the new one takes over once more now that Docker started it.
+  if [ -z "${1:-}" ] || ! sw_can_go_back; then
+    # The switch is long done, or a Company's Agents have moved on, so the version before only stands in: it held again when
+    # the new app stopped, and the new one takes over once more now that Docker started it.
     case "$(sw_take "$(sw_get new_web)" "$(sw_get old_web)")" in took|holds) return 0;; esac
-    sw_say 'The new version does not answer as it should, and the version before cannot take back any more: see gtmworks status.' >&2
+    sw_say 'The new version does not answer as it should, and the version before does not take back by itself any more: see gtmworks status.' >&2
     return 0
   fi
   sw_say 'The new version stopped answering: the visitors go back to the version before.' >&2
@@ -355,18 +367,22 @@ sw_back_on_fault() {
 sw_watch() {
   sw_until=$(( $(date +%s) + $1 ))
   while :; do
-    sw_back_on_fault || return $?
+    sw_back_on_fault back || return $?
     [ "$(date +%s)" -lt "$sw_until" ] || return 0
     sleep 2
   done
+}
+# A person's own word, while the version before is kept beside and its pages are still proven with the Agents that run.
+sw_back() {
+  sw_can_go_back || { sw_say "A Company's Agents took the new version since, and the version before is not proven with them: going back takes a full update. Nothing was changed." >&2; return 1; }
+  sw_undo
 }
 sw_tick() {
   [ -f "$sw_state" ] || return 0
   case "$(sw_get phase)" in
     kept)
-      sw_back_on_fault || return $?
-      # Kept ready for a while whoever is connected, as the way back.
-      [ $(( $(date +%s) - $(sw_get live) )) -ge "${GTMWORKS_SWITCH_KEEP:-600}" ] || return 0
+      if sw_is_new; then sw_back_on_fault back || return $?; return 0; fi
+      sw_back_on_fault
       ! sw_gone || sw_say 'Nobody is connected to the version before: it is removed.';;
     retiring) sw_gone;;
     undone) ! sw_gone || sw_say 'Nobody is connected to the version that was taken back: it is removed.';;
@@ -375,7 +391,7 @@ sw_tick() {
 }
 
 # Run by scripts/get.sh from the install's folder; read by the installer, which has its own compose and lock.
-case "${1:-}" in begin|undo|commit|watch|tick|settle)
+case "${1:-}" in begin|undo|back|commit|watch|tick|settle)
   set -eu
   sw_file=$(cd "$(dirname "$0")" && pwd)
   cd "$sw_file/.."

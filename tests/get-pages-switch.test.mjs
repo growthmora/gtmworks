@@ -20,7 +20,7 @@ case "$1" in
   printf 'new_release=%s\\nseen=%s\\nphase=placed\\n' "$2" "$3" > "$state";;
  commit) printf 'phase=kept\\nlive=%s\\nold_web=web-1\\nnew_web=web-2\\nopen=2\\n' "$(date +%s)" >> "$state"
   echo "$(now new_release) built=$2 seen=$(now seen) began=1 live=$(date +%s)" >> .gtmworks-switches;;
- undo) [ -z "\${UNDO_FAILS:-}" ] || exit 1; [ -f "$state" ] || exit 0
+ undo|back) [ -z "\${UNDO_FAILS:-}" ] || exit 1; [ -f "$state" ] || exit 0
   for one in install.sh docker-compose.install.yml gtmworks.sh .install-release .gtmworks-version; do cp ".gtmworks-switch/previous/$one" "$one"; done; rm -f .gtmworks-pending; rm -rf .gtmworks-pending.d; rm -f "$state";;
  watch) [ -z "\${WATCH_ENDS:-}" ] || { echo 'The new version stopped answering: the visitors go back to the version before.' >&2; sh "$0" undo; exit "$WATCH_ENDS"; };;
  tick) [ -z "\${TICK_ENDS:-}" ] || { sh "$0" undo; exit "$TICK_ENDS"; }; [ -z "\${TICK_REMOVES:-}" ] || rm -f "$state";;
@@ -124,6 +124,8 @@ test('a build that cannot be proved to be the published one is not switched to, 
  const sent=JSON.parse(readFileSync(given,'utf8')); assert.equal(sent.digest,`sha256:${newer}`); assert.match(sent.pin,/@sha256:/);
  assert.match(m.file('.gtmworks-updater.log'),/could not be proved to be the one the checks passed \(no successful main CI run published it\)\. Nothing was switched/);
  busy(); m.tick(60); ok(run()); assert.deepEqual(asked(),[]); assert.match(reason(),/could not be proved/);
+ // Nor in a quiet hour: what is not proved is not installed.
+ m.setRow('button=t auto=t state=idle used=7200'); m.idle(); m.clear(); ok(run({BUSY_ENGINES:''})); assert.deepEqual(m.steps(),[]);
  busy(); m.tick(600); ok(run()); assert.deepEqual(asked(),['begin','commit','watch']);
 });
 
@@ -159,7 +161,7 @@ test('a version that stops answering just after the switch, or before the update
 });
 
 test('waits that are nobody\'s fault undo the switch and are no failure: a long write, a slow migration, another install step',t=>{
- for(const [status,code] of [['76','busy'],['85','slow']]) {
+ for(const [status,code] of [['86','busy'],['76','unread'],['85','slow']]) {
   const {m,run,asked,why}=working(t);
   ok(run({SWITCH_END:status}));
   assert.deepEqual(asked(),['begin','undo']); assert.equal(why().at(-1),`pages-waiting ${code}`);
@@ -187,7 +189,7 @@ test('no Company\'s Agents move while the version before may still take back, an
  const {m,run,asked}=working(t);
  ok(run());
  writeFileSync(join(m.dir,'.gtmworks-switch/state'),`${m.file('.gtmworks-switch/state')}`);
- ok(run({},['pages-switch','back'])); assert.equal(asked().at(-1),'undo');
+ ok(run({},['pages-switch','back'])); assert.equal(asked().at(-1),'back');
  assert.equal(m.file('.install-release'),`${mainRef}\n`);
  m.setRow('button=t auto=t state=idle used=60'); const count=asked().length;
  ok(run()); assert.equal(asked().length,count,'the version gone back from is not installed again');

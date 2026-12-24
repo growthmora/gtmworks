@@ -7,7 +7,7 @@ import { pushKeys } from './push.mjs';
 import { mailer, mailOut } from './mail-out.mjs';
 import { reportMailOut } from './report-mail.mjs';
 import { mailSettings } from './smtp.mjs';
-import { timersOwner } from './timers.mjs';
+import { standsBy, timersOwner } from './timers.mjs';
 
 // The Plan board Add-on's container (ADR 0045, #1366, #1367, #1372): it starts the program (app.mjs) with the install's gate key
 // and its own role's connection to gtmworks's database, after its migrations, and refuses to start without either.
@@ -25,7 +25,7 @@ const host=process.env.HOST||'0.0.0.0';
 // The domain the install receives email at is the gate's to say, on each request (contract.mjs gateHeaders.receiving).
 const server=planBoardServer({key,store});
 // Its migrations first (db.mjs): a container that cannot bring its schema up to its version does not start.
-await store.migrate();
+await store.migrate({beside:standsBy(process.env.PLAN_BOARD_PLACE)});
 // Each notification on to the browsers its person allowed to show it (#1377), signed with the install's own push key.
 // The install's own address names it to push services (VAPID's contact), when it is on https.
 pushOut({store,install:pushKeys(key,process.env.PLAN_BOARD_ORIGIN)});

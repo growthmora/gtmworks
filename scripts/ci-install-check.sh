@@ -4701,12 +4701,12 @@ people remove 120 | tee "$RUNNER_TEMP/switch-removed.json"
 node -e "const {before,after,write}=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if(!before.every(one=>one.startsWith('200 '))||after.some(one=>one.endsWith(' true'))||write<400) process.exit(1)" "$RUNNER_TEMP/switch-removed.json" || fail 'the old tab of a person who was taken off reads and writes nothing'
 
 echo '== the version before goes only once nobody is connected to it'
-GTMWORKS_SWITCH_KEEP=0 gtmworks updater || fail 'a run of the updater with the old tabs open'
+GTMWORKS_SWITCH_KEEP=0 GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || fail 'a run of the updater with the old tabs open'
 [[ $(state_of phase) == kept && $(serving web) == "$old_web"$'\n'"$new_web" && $(state_of open) -gt 0 ]] || fail 'the version before stays while its tabs are open'
 people close 60 > "$RUNNER_TEMP/switch-comments.json" || fail 'close the tabs'
 [[ $(admin_db -c "select count(*)||' '||count(distinct body) from plan_board.comments where body like 'comment-$tag-%'") == $(node -p "const w=JSON.parse(require('node:fs').readFileSync('$RUNNER_TEMP/switch-comments.json','utf8')).written.filter(one=>one.status===201).length; w+' '+w") ]] || fail 'every comment written through it all is there once'
 sleep 3
-GTMWORKS_SWITCH_KEEP=0 gtmworks updater || fail 'a run of the updater with the tabs closed'
+GTMWORKS_SWITCH_KEEP=0 GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || fail 'a run of the updater with the tabs closed'
 [[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving plan-board) == "$new_board" ]] || fail 'the version before is gone'
 cmp scripts/install-nginx.conf "$workspace/scripts/install-nginx.conf" || fail 'the gateway serves by its own file again'
 probe 'after the version before went'
@@ -4742,7 +4742,7 @@ wait "$writing" || fail 'a comment written on the new version'
 grep -F 'The new version stopped answering: the visitors go back to the version before.' "$RUNNER_TEMP/switch-3.log" || fail 'it says why it went back'
 [[ $(visited) == "$new_build" && $(serving web | head -n 1) == "$new_web" ]] || fail 'the version before serves again'
 [[ $(admin_db -c "select count(*) from plan_board.comments where body='since-$tag'") == 1 ]] || fail 'what was written on the new version is still there'
-for attempt in 1 2 3; do gtmworks updater || true; done
+for attempt in 1 2 3; do GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || true; done
 [[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving worker | wc -l) == 1 ]] || fail 'nothing of the version that gave its place back is left'
 probe 'after a version that stopped answering'
 
@@ -4757,7 +4757,7 @@ for phase in preparing taking routing worker timers switched; do
   gtmworks updater > "$RUNNER_TEMP/switch-undo-$phase.log" 2>&1 || true
   cat "$RUNNER_TEMP/switch-undo-$phase.log"
   grep -F 'A switch of the pages was cut off: it is undone.' "$RUNNER_TEMP/switch-undo-$phase.log" || fail "the next run undoes the switch cut off at $phase"
-  gtmworks updater > /dev/null 2>&1 || true
+  GTMWORKS_SWITCH_EMPTY=0 gtmworks updater > /dev/null 2>&1 || true
   [[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving plan-board) == "$new_board" && $(serving worker | wc -l) == 1 && $(visited) == "$new_build" ]] || { docker ps; cat .gtmworks-switch/state; fail "the version before serves alone after a cut at $phase"; }
   [[ $(docker exec "$new_board" cat /place/plan-board.now) == held && $(sed -n 's/^release_image=//p' install.sh) == "$(cat .install-release)" ]] || fail "its timers and its files are back after a cut at $phase"
   probe "after a cut at $phase"

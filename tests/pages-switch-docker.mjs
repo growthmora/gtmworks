@@ -62,6 +62,7 @@ if(args[0]==='ps') { const service=/compose\.service=(\S+)/.exec(line)?.[1]; end
 if(args[0]==='inspect') {
  const one=named(last); if(!one) end(1);
  const format=args[2];
+ if(format.includes('StartedAt')) end(0,world.started??'2026-01-01T00:00:00Z');
  if(format.includes('config-hash')) end(0,`hash-${one.image}`);
  if(format.includes('Health')) end(0,`${one.state} ${runs(one)&&!one.sick?'healthy':'starting'}`);
  if(format.includes('State.Status')) end(0,one.state);

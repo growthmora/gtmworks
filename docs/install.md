@@ -425,7 +425,7 @@ background work, and only then do people reach it. A page that was already open 
 by itself. Each Company's Agents follow as above, once they have finished.
 
 The version before stays beside the new one, ready to take back, for ten minutes and then until every page opened on it
-is closed or loaded again. Only one is kept, so a tab left open for a day holds the next version for a day; the Updates window
+has been closed or loaded again for two minutes. Only one is kept, so a tab left open for a day holds the next version for a day; the Updates window
 says so. Going back moves the people and leaves the data: whatever was written since stays.
 
 - **The pages wait for a quiet hour, as described above, when** the release changes the database in a way the version
