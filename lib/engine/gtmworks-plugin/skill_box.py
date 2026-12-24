@@ -24,7 +24,10 @@ import json
 import logging
 import re
 import shutil
+import time
 from pathlib import Path
+
+from .app_box import BEGUN_WITHIN
 
 logger = logging.getLogger(__name__)
 
@@ -69,9 +72,12 @@ PASSED = ("{name} was offered in this chat and passed over, so it is not offered
           "Administrator can press it there. Do what was asked without it.")
 USE = ("{name} is installed and ready. Read it now with skill_view, name \"{name}\", and follow it. Then finish what the person "
        "asked for, in this same reply, without asking them again.")
-STILL_OPEN = ("{name} is not installed, and its box stays in your reply: an Administrator can press it later, and a message "
+STILL_OPEN = ("Nobody pressed it: {name} is not installed, and its box stays in your reply: an Administrator can press it later, and a message "
               "here will say so. Do not offer it again in this chat. Do the part that does not need it now, and say in one "
               "sentence what waits for it.")
+# "Not now" is a person's answer, not a box nobody saw (#4665).
+NOT_NOW = ("The person chose Not now for {name}. That is their answer: carry on without it, and say in a few words what is left "
+           "out. Do not say that it waits for anyone, do not ask anyone to press it, and do not offer it again in this chat.")
 WHY = {
     BLOCKED: "The install check blocks {name}, so it cannot be installed. Say so in one sentence, and do it another way.",
     SHARED: "A Skill shared with the whole Company has the name {name}, so this one cannot be installed. Say so in one sentence, "
@@ -228,6 +234,9 @@ def offer(identifier: str, home: Path, agent, session: str) -> str:
 
     def prepare(operation) -> None:
         target = operation.targets[0]
+        # The Engine's own wait ends the card at this time (#4665): its ten minutes hold a Team chat's next messages too, and
+        # an install is one press, taken later as well as now.
+        operation.deadline_at = min(operation.deadline_at, time.time() + BEGUN_WITHIN)
         if there is not None:
             installed(operation, target, there, already_installed=True)
         elif why:
@@ -242,10 +251,11 @@ def offer(identifier: str, home: Path, agent, session: str) -> str:
     def result(operation) -> dict:
         answer = operation.result(with_urls=False)
         target = answer["targets"][0]
-        if answer["settled_by"] == "continue" and target["state"] != TargetState.connected:
+        passed = answer["settled_by"] == "continue" and target["state"] != TargetState.connected
+        if passed:
             _passed.add((str(home), session, identifier))
         note = (USE.format(name=target["skill"]) if target["state"] == TargetState.connected
-                else WHY[why].format(name=name) if why else STILL_OPEN.format(name=name))
+                else WHY[why].format(name=name) if why else (NOT_NOW if passed else STILL_OPEN).format(name=name))
         return {**answer, "status": "settled", "note": note}
 
     return run_operation([Target(name=identifier, kind="skill", action="install", extra=facts)],
