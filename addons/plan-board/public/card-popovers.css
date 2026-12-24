@@ -12,7 +12,7 @@
   padding: 0; gap: 0; overflow: hidden; border-radius: var(--pb-r-8); background: var(--pb-pop-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-overlay);
   font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
 .card-back .popover-head { display: grid; grid-template-columns: var(--pb-pop-btn) minmax(0, 1fr) var(--pb-pop-btn); align-items: center; flex: none; box-sizing: border-box; height: var(--pb-pop-h); padding: 8px; color: var(--pb-pop-title); }
-.card-back .popover-head h3 { margin: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font: var(--pb-fw-600) var(--pb-fs-14)/var(--pb-lh-16) var(--pb-font); color: var(--pb-pop-title); }
+.card-back .popover-head h3 { margin: 0; overflow: clip visible; min-width: 0; text-align: center; text-overflow: ellipsis; white-space: nowrap; font: var(--pb-fw-600) var(--pb-fs-14)/var(--pb-lh-16) var(--pb-font); color: var(--pb-pop-title); }
 /* One column no wider than the popover: a long name in it is cut there, never the fields and buttons beside it. */
 .card-back .popover-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pb-pop-gap); align-content: start; overflow-y: auto; padding: 0 var(--pb-pop-pad) 8px; overscroll-behavior: contain; }
 .card-back .popover h4 { margin: 0; font: var(--pb-fw-600) var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-pop-title); }

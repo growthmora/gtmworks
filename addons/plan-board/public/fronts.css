@@ -13,7 +13,7 @@
 :is(.wt, .my-cards) .front-labels.named { min-width: 120px; }
 :is(.wt, .my-cards) .front-labels.named .chip { min-width: 40px; }
 :is(.wt, .my-cards, .board) .front-labels.named > li { display: grid; grid-template-columns: minmax(0, max-content); min-width: 0; max-width: 100%; }
-:is(.wt, .my-cards, .board) .front-labels.named .chip, .labels-cell .chip.label { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(.wt, .my-cards, .board) .front-labels.named .chip, .labels-cell .chip.label { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
 .card.cover-full .front-labels { position: relative; padding: 8px var(--pb-space-md) 0; margin: 0; }
 
 /* The name, after its complete box: the box shows under the pointer or with the front's focus, and always once checked. */

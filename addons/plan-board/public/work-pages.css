@@ -14,7 +14,7 @@
   display: inline-grid; place-items: center; background: none; color: var(--pb-text-3); cursor: pointer; }
 .au-pagehead .au-x:hover, .au-pagehead #power-ups-close:hover { background: var(--pb-hover); color: var(--pb-text-1); }
 .au-pagehead .auto-icon { flex: none; color: var(--pb-text-2); }
-.au-pagetitle { min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--pb-fs-sm); line-height: var(--pb-row); }
+.au-pagetitle { min-width: 0; margin: 0; white-space: nowrap; overflow: clip visible; text-overflow: ellipsis; font-size: var(--pb-fs-sm); line-height: var(--pb-row); }
 .au-pagetitle strong { color: var(--pb-text-1); font-weight: var(--pb-fw-semibold); }
 .au-pageboard { color: var(--pb-text-3); }
 .au-viewonly { flex: none; height: 20px; padding: 0 6px; border-radius: var(--pb-r-4); background: var(--pb-btn2); color: var(--pb-text-2); font: var(--pb-fw-medium) var(--pb-fs-2xs)/20px var(--pb-font); }

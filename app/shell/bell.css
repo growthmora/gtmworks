@@ -28,7 +28,7 @@
 .gw .bell-pop__empty { margin: 0; padding: 24px 12px; text-align: center; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .bell-groups, .gw .bell-notes { list-style: none; margin: 0; padding: 0; }
 .gw .bell-group__head { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 8px 2px; }
-.gw .bell-group__t { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); text-decoration: none; }
+.gw .bell-group__t { flex: 1 1 0; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); text-decoration: none; }
 @media (hover: hover) { .gw .bell-group__t:hover { color: var(--gw-text-1); text-decoration: underline; } }
 .gw .bell-group__b { font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
 .gw .bell-note { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: var(--gw-r-sm); }

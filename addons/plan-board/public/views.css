@@ -19,7 +19,7 @@
 .views-item:hover { background: var(--pb-hover); }
 .views-item[aria-current="page"] { font-weight: var(--pb-fw-500); }
 .views-item[aria-current="page"] .views-icon { color: var(--pb-selected-fg); }
-.views-item .fill { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.views-item .fill { flex: 1; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ───────── the panel and its 49 px bar ───────── */
 /* A view is drawn in a panel inset 12 px over the board on every side: its bar stays at the panel's top while its body
@@ -140,7 +140,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
   font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: var(--pb-card-fg); }
 .cal-open:hover { text-decoration: underline; }
 .cal-card .cal-open { overflow-wrap: anywhere; display: block; }
-.cal-of { display: block; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-style: italic; color: var(--pb-list-fg-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-of { display: block; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-style: italic; color: var(--pb-list-fg-subtle); overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .cal-card.done .cal-open, .cal-item.done .cal-item-name { text-decoration: line-through; color: var(--pb-list-fg-subtle); }
 .cal-item { margin: 0 4px; padding: 4px 8px; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; border-radius: var(--pb-r-4); }
 .cal-item:hover { background: var(--pb-hover); }
@@ -218,7 +218,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .timeline-bar:hover { box-shadow: var(--pb-shadow-raised), inset 0 0 0 2px var(--pb-card-hover-ring); }
 .timeline-bar .tl-stripe { position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: var(--stripe); }
 .timeline-bar-name { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: inherit;
-  text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: inherit; }
+  text-align: start; white-space: nowrap; overflow: clip visible; text-overflow: ellipsis; cursor: inherit; }
 .timeline-bar-name:hover { background: none; text-decoration: underline; }
 .timeline-bar.complete .timeline-bar-name { color: var(--pb-list-fg-subtle); }
 .timeline-complete { flex: none; width: 16px; height: 16px; padding: 0; border: 0; background: none; color: var(--pb-list-fg-subtle); }
@@ -246,7 +246,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
 .tile { position: relative; min-width: 0; display: flex; flex-direction: column; padding: 16px 24px; border-radius: var(--pb-r-8); background: var(--pb-view-panel); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-raised); }
 .tile-head { display: flex; align-items: center; gap: 8px; height: 32px; margin-block-end: 16px; }
-.tile-head h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-600); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tile-head h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-600); overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; }
 .tile-menu-button { flex: none; width: 32px; height: 32px; padding: 8px; border: 0; border-radius: var(--pb-r-4); background: none; color: var(--pb-list-fg-subtle); }
 .tile-menu-button:hover { background: var(--pb-hover); color: var(--pb-list-fg); }
 .tile-menu { position: absolute; z-index: 8; inset-inline-end: 24px; inset-block-start: 52px; display: grid; padding: 4px; border-radius: var(--pb-r-8); background: var(--pb-view-panel); box-shadow: var(--pb-shadow-overlay); }

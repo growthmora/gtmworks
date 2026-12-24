@@ -46,7 +46,7 @@
 .gw.nc-dlg .nc-pick > .gw-icon { width: 14px; height: 14px; color: var(--gw-text-3); flex: none; }
 .gw.nc-dlg .nc-pick > .gw-icon:last-child { margin-inline-start: auto; }
 .gw.nc-dlg .nc-pick[aria-expanded="true"] { background: var(--gw-bg-active); }
-.gw.nc-dlg .od-truncate { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw.nc-dlg .od-truncate { min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; }
 .gw.nc-dlg .od-fill { flex: 1 1 0; min-width: 0; }
 .gw.nc-dlg .sym { display: inline-flex; align-items: center; flex: none; line-height: 1; }
 .gw.nc-dlg .sym--ok { color: var(--gw-accent); }

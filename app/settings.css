@@ -224,7 +224,7 @@
 .gw :is(.sov, .ag-page) .ta-agents > li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-width: 0; min-height: 32px; }
 .gw :is(.sov, .ag-page) .ta-table tbody .ta-link > .ta-who { flex: 1 1 0; }
 .gw :is(.sov, .ag-page) .ta-table tbody .ta-who, .gw :is(.sov, .ag-page) .ta-table tbody .ta-who > .od-field { min-width: 0; }
-.gw :is(.sov, .ag-page) .ta-table tbody .ta-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gw-fw-medium); }
+.gw :is(.sov, .ag-page) .ta-table tbody .ta-name { display: block; overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gw-fw-medium); }
 .gw :is(.sov, .ag-page) .ta-sub { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .ta-table .ta-ag { min-width: 0; font-size: var(--gw-fs-sm); }
 .gw :is(.sov, .ag-page) .ta-table .ta-ag bdi { min-width: 0; overflow-wrap: anywhere; }
@@ -594,7 +594,7 @@
 .gw :is(.sov, .ag-page) .pvs-dot--stopped { border: 2px solid var(--gw-text-1); background: none; }
 .gw :is(.sov, .ag-page) .pvs-dot--fallback { background: var(--gw-wait); }
 .gw :is(.sov, .ag-page) .pvs-dot--unsure { background: var(--gw-text-4); }
-.gw :is(.sov, .ag-page) .pvs-agent__name { font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw :is(.sov, .ag-page) .pvs-agent__name { font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-1); overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 560px) { .gw :is(.sov, .ag-page) .pvs-actions .btn { flex: 1 1 100%; } }
 
 /* The connected accounts (#617, #2705, #4040): each account inline with its state, its usage meters, the Agents on it
@@ -658,7 +658,7 @@
 .gw :is(.sov, .ag-page) .md-rows > * + * { border-top: 0.5px solid var(--gw-border-2); }
 .gw :is(.sov, .ag-page) .md-rows > .panel-empty { margin: 0; }
 .gw :is(.sov, .ag-page) .md-row__head { width: 100%; text-align: start; }
-.gw :is(.sov, .ag-page) .md-row__value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw :is(.sov, .ag-page) .md-row__value { overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .gw :is(.sov, .ag-page) .md-row__body { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s1) var(--s2) var(--s3); }
 .gw :is(.sov, .ag-page) .md-row__body[hidden] { display: none; }
 .gw :is(.sov, .ag-page) .md-row__body > p, .gw :is(.sov, .ag-page) .md-row__sec > p { margin: 0; }
