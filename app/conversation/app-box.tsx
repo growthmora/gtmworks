@@ -4,11 +4,11 @@ import { useI18n } from '@/lib/i18n-client';
 import { AppTile } from '@/components/app-tile';
 import { appByKey } from '@/lib/app-catalogue.mjs';
 import { named } from '@/lib/bidi';
-import type { RunStep, RunStepApp } from '@/lib/conversations';
+import type { RunStep } from '@/lib/conversations';
 import { signInToApp, type SignInOutcome } from '@/app/app-sign-in';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { appsChanged, onForAnother, retestApp, useCompanyApps } from '@/app/company-apps-read';
-import { ChatSay, letGo, presses, RequestBox, setPress, usePress, usePressers } from '@/app/conversation/request-box';
+import { boxOfEach, ChatSay, letGo, presses, RequestBox, setPress, usePress, usePressers } from '@/app/conversation/request-box';
 import en from '@/lib/messages/app-box.en.json';
 
 // The box an Agent puts in its reply when what was asked needs an App it does not have (#4561, ADR 0083): Hermes's own
@@ -100,7 +100,5 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
 
 /** The boxes a reply left (its steps' `apps`): one for each App, connected if any of its calls ended so. */
 export function AppBoxes({steps,company,agent,writer}:{steps:RunStep[]|undefined,company:string,agent:{id:string,name:string},writer:boolean}) {
- const asked=new Map<string,RunStepApp>();
- for(const step of steps??[]) for(const one of step.apps??[]) if(!asked.get(one.app)?.connected) asked.set(one.app,one);
- return [...asked.values()].map(one=><AppBox key={one.app} company={company} agent={agent} card={one.card} app={one.app} connected={one.connected} writer={writer}/>);
+ return boxOfEach((steps??[]).flatMap(step=>step.apps??[]),one=>one.app,one=>one.connected).map(one=><AppBox key={one.app} company={company} agent={agent} card={one.card} app={one.app} connected={one.connected} writer={writer}/>);
 }

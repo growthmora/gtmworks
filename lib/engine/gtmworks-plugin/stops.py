@@ -19,7 +19,7 @@ send (#4477): the message is then found on the row that holds it now, by its own
 agent/context_compressor.py `_reappend_inflight_user_task`). A message on no row any more has no Turn left to mark. A note the
 Engine writes for the Agent as a `user` row (a model or a personality switched, a cut Turn run again) is no person's message,
 nor is what a compaction writes with no one's words in it: a bare summary, the task list it kept, the line that stands in for a
-person's message. A summary in front of or behind a person's words, one that restates
+person's message, all of it written before the Turn's last word. A summary in front of or behind a person's words, one that restates
 another message, and a `hidden` prompt, which begins a Turn of its own, all end the Turn. A reply, a failure that names its error, a boundary already
 marked, or a later Turn's boundary are left as they are, so a late or repeated ask changes nothing. The write is the Engine's own store's (`SessionDB._execute_write`, the transaction its
 reactions are written in, hermes_state_messages.py `set_message_reaction`); what it leans on is listed in
@@ -36,7 +36,7 @@ import re
 AGENT = re.compile(r"^(co|ag)-[0-9a-f]{32}$")
 SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
 MARK = json.dumps({"interrupted": True})
-AFTER = ("SELECT id, role, display_kind, display_metadata, _compressed_summary, content FROM messages "
+AFTER = ("SELECT id, role, display_kind, display_metadata, _compressed_summary, content, tool_calls FROM messages "
          "WHERE session_id = ? AND active = 1 AND id > ? ORDER BY id")
 UID = "SELECT message_uid FROM messages WHERE id = ?"
 # The row that holds the message of this uid now, its own or one that absorbed it.
@@ -108,13 +108,15 @@ def _closing(conn, session_id, after):
         if now is None:
             return None
         after = now[0]
-    last = None
+    last, closed = None, False
     for row in conn.execute(AFTER, (session_id, after)):
         if row[1] == "user":
-            if row[2] in NOTES or _wordless(row[5], row[4]):
+            # A compaction in the middle of the Turn wrote its rows before the Turn's last word: after one, the same words are
+            # a person's own, pasted.
+            if row[2] in NOTES or not closed and _wordless(row[5], row[4]):
                 continue
             break
-        last = row
+        last, closed = row, row[1] == "assistant" and not row[6]
     return last
 
 

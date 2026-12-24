@@ -24,7 +24,7 @@ path = home / 'state.db'
 conn = sqlite3.connect(str(path))
 conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT, "
              "active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, display_metadata TEXT, message_uid TEXT, absorbed_message_uids TEXT, "
-             "_compressed_summary INTEGER NOT NULL DEFAULT 0)")
+             "_compressed_summary INTEGER NOT NULL DEFAULT 0, tool_calls TEXT)")
 def add(session, role, content, kind=None, meta=None):
     row = conn.execute("INSERT INTO messages (session_id, role, content, display_kind, display_metadata) VALUES (?, ?, ?, ?, ?)", (session, role, content, kind, meta)).lastrowid
     conn.commit()
@@ -76,9 +76,12 @@ squeezed = {
     'alone': compacted('c-alone', kept, carrying('', display_kind='hidden'), bare),
     'restated': compacted('c-restated', carrying(f'{again_head}\nMake it', absorbed_message_uids=json.dumps(['m-1'])), bare),
     'parts': compacted('c-parts', kept, ('user', '\x00json:' + json.dumps([{'type': 'text', 'text': f'{summary}\n\n{end}\n\n'}]), {'_compressed_summary': 1}), bare),
-    'tasks': compacted('c-tasks', kept, carrying('', display_kind='hidden'), ('user', tasks, {}), bare),
+    'tasks': compacted('c-tasks', kept, carrying('', display_kind='hidden'), ('assistant', '', {'tool_calls': '[{"id": "1"}]'}), ('tool', 'Read', {}), ('user', tasks, {}), bare),
     'standin': compacted('c-standin', kept, ('user', standin, {}), bare),
     'folded': compacted('c-folded', kept, ('user', f'And the budget?\n\n{tasks}', {}), bare),
+    # After the Turn's last word the same words are a person's own, pasted: the later Turn's boundary is not the stopped one's.
+    'pasted': compacted('c-pasted', kept, ('assistant', 'Half a rep', {}), ('user', tasks, {}), bare),
+    'pasted-in': compacted('c-pasted-in', kept, ('assistant', 'Half a rep', {}), ('user', standin, {}), bare),
     # A person's next message ends the stopped Turn, its words after the summary, before it, or behind another's restated request.
     'next': compacted('c-next', kept, carrying('And the budget?'), bare),
     'before': compacted('c-before', kept, ('user', f'[PRIOR CONTEXT — for reference only; not a new message]\nAnd the budget?\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n{summary}\n\n{end}', {'_compressed_summary': 1}), bare),
@@ -138,7 +141,7 @@ test('the plugin marks a bare boundary on the session\'s tail as its person\'s s
   // Bound to the stopped Turn by the row it answered: its own boundary is marked, never the later Turn's (#3194 review).
   assert.deepEqual(out.first,[true,false]);
   assert.deepEqual(out.again,[true,false],'found on the row that holds the message now');
-  assert.deepEqual(out.compacted,{alone:true,restated:true,parts:true,tasks:true,standin:true,folded:false,next:false,before:false,other:false,prompt:false,gone:false});
+  assert.deepEqual(out.compacted,{alone:true,restated:true,parts:true,tasks:true,standin:true,folded:false,pasted:false,'pasted-in':false,next:false,before:false,other:false,prompt:false,gone:false});
   assert.deepEqual(out.marked,['c-alone','c-restated','c-parts','c-tasks','c-standin'],'and nothing else of a compacted session is touched');
   assert.equal(out.open,false,'a Turn that wrote nothing after its message has no boundary to mark');
   // #3225: an ask that names no row marks nothing, though the session's newest row is a bare boundary: a delayed ask could

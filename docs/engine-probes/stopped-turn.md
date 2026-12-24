@@ -62,7 +62,8 @@ written the session's rows again since the send, each message on a new row with 
 (#4477). A session compacted in the middle of the Turn has the message on its own new row, or restated behind the summary on a
 row that names the message's uid in `absorbed_message_uids`; the plugin finds either, and passes over what the
 compaction wrote with no one's words: a bare summary (`_compressed_summary`), the kept task list (`TODO_INJECTION_HEADER`) and the
-stand-in line (`COMPRESSION_CONTINUATION_USER_CONTENT`), both read by their words, to check at each Engine pin bump. Both shapes were written with the pinned Engine's own
+stand-in line (`COMPRESSION_CONTINUATION_USER_CONTENT`), both read by their words, to check at each Engine pin bump,
+and only before the Turn's last word (an `assistant` row with no `tool_calls`): after it the same words are a person's own. Both shapes were written with the pinned Engine's own
 `_reappend_inflight_user_task` and `SessionDB.archive_and_compact` and marked (#4650). `lib/stopped-turn.ts`
 then reads a marked boundary as a stop, and a bare one as a Turn that did not finish, with Try again. A read of the
 Conversation's session waits, at most 3 s, for a mark still on its way (`lib/engine/turns/read.mjs` `stopMarked`), so the
@@ -71,7 +72,7 @@ not finish: the honest reading when gtmworks cannot prove the stop, never a gues
 
 What it leans on, checked again at each Engine pin bump: `hermes_cli.profiles.list_profiles`,
 `hermes_state_registry.acquire`/`release`, `SessionDB._execute_write`, the `messages` columns `session_id`, `role`,
-`active`, `display_kind`, `display_metadata`, `content`, `message_uid`, `absorbed_message_uids` and `_compressed_summary`, and the order `_close_durable_failed_turn` then `message.complete`.
+`active`, `display_kind`, `display_metadata`, `content`, `tool_calls`, `message_uid`, `absorbed_message_uids` and `_compressed_summary`, and the order `_close_durable_failed_turn` then `message.complete`.
 A Stop whose Turn ends while gtmworks is not following it (its socket dropped and the end never read) leaves the bare
 row, drawn as did not finish.
 

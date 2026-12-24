@@ -36,9 +36,11 @@ const database=(/** @type {{id:string,session:string}[]} */ conversations,/** @t
   };
   return query;
  };
- return {asked,from:chain,rpc:async(/** @type {string} */ name,/** @type {{c:string,sessions:string[]}} */ named)=>{
+ return {asked,from:chain,rpc:(/** @type {string} */ name,/** @type {{c:string,sessions:string[]}} */ named)=>{
   assert.equal(name,'conversations_of_sessions'); asked.push(named);
-  return refusal?{data:null,error:refusal}:{data:conversations.filter(row=>named.sessions.includes(row.session)).map(row=>({conversation:row.id,agent,session:row.session,profile})),error:null};
+  // A page at a time, 1,000 rows at most, as the REST layer answers (lib/read-whole.mjs).
+  const rows=conversations.filter(row=>named.sessions.includes(row.session)).map(row=>({conversation:row.id,agent,session:row.session,profile}));
+  return {order:()=>({range:async(/** @type {number} */ from,/** @type {number} */ to)=>refusal?{data:null,error:refusal}:{data:rows.slice(from,Math.min(to+1,from+1000)),error:null}})};
  }};
 };
 
@@ -98,4 +100,23 @@ test('a Company whose Engine is not known yet is counted unread, so the sweep as
 test('every Company is swept, past the first page of them',async()=>{
  const many=Array.from({length:1203},()=>randomUUID());
  assert.deepEqual(await resumeConversationTurns(database([],many)),{resumed:0,unread:1203});
+});
+
+test('the Conversations of a Company are read to the end, past the 1,000 rows one answer holds',async()=>{
+ const fake=await engineServing(rs);
+ try {
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  const connection={address:fake.address,managementAddress:fake.managementAddress,key:fake.settings.key,profile};
+  const working=randomUUID();
+  const {session}=await openTurns(connection,{conversation:working,session:null});
+  await sendTurn({conversation:working,text:'DELAY 1\nREPLY after the start'});
+  const live=()=>[...fake.settings.chat.live.values()].find(chat=>chat.stored===session);
+  await until(()=>live()?.running,'the Turn to run');
+  forgetTurns();
+  // A thousand rows of the same Conversation stand before the last one, which only a second page holds.
+  const db=database([...Array.from({length:1000},()=>({id:working,session:/** @type {string} */(session)})),{id:working,session:/** @type {string} */(session)}]);
+  assert.equal((await resumeConversationTurns(db)).unread,0);
+  assert.equal(db.asked.length,2);
+  fake.settings.chat.release(/** @type {any} */(live()).live);
+ } finally { forgetTurns(); await fake.close(); }
 });
