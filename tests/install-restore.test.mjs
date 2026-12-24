@@ -93,6 +93,43 @@ esac
  assert.equal(existsSync(join(directory,'.install-paused')),false);
 });
 
+// Docker starts again after a power cut what ran, and never what it was told to stop: an update cut off while its Engines
+// started left the worker stopped for good.
+test('what a run stopped by name before it was cut off runs again at the next run, and the note goes once it does', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-stopped-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder));
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ writeFileSync(join(directory,'.env.install'),'KEYS=kept\n');
+ writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMANDS"
+case "$*" in
+ *'{{.State.Running}}'*' runs-id') echo true;;
+ *'{{.State.Running}}'*' stopped-id') [ -f "$COMMANDS.started" ] && echo true || echo false;;
+ *'{{.State.Running}}'*) exit 1;;
+ 'start stopped-id') [ -f "$COMMANDS.starts" ] || exit 1; : > "$COMMANDS.started";;
+ *'psql -X -q -U supabase_admin -d template1') cat >> "$COMMANDS";;
+esac
+`,{mode:0o755});
+ const commands=join(directory,'commands'),file=join(directory,'.install-stopped');
+ const run=(extra={})=>{ writeFileSync(commands,''); return spawnSync('sh',['scripts/install.sh','disks'],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,...extra}}); };
+ writeFileSync(file,'connections\nruns-id\nstopped-id restarting\ngone-id\n');
+ // The run that puts a copy of the database in place starts them itself, at its end.
+ const later=run({GTMWORKS_LEAVE_STOPPED:'yes'});
+ assert.doesNotMatch(later.stderr,/A run that stopped in the middle/);
+ const failed=run();
+ assert.match(failed.stderr,/^A run that stopped in the middle left containers stopped, and they do not all run yet: the next run tries again\.$/m);
+ assert.equal(existsSync(file),true,'Docker did not start one: the note stays');
+ writeFileSync(commands+'.starts','');
+ const started=run();
+ assert.equal(started.status,0,started.stderr);
+ assert.match(started.stderr,/^A run that stopped in the middle left containers stopped: they run again\.$/m);
+ assert.equal(existsSync(file),false);
+ const ran=readFileSync(commands,'utf8');
+ assert.match(ran,/alter database postgres allow_connections true;/); assert.match(ran,/^start stopped-id$/m); assert.doesNotMatch(ran,/^start (runs|gone)-id$/m);
+ assert.doesNotMatch(run().stderr,/stopped in the middle/);
+});
+
 // #3079: .install-paused goes only once every container it names runs again or is gone. A container whose state Docker
 // cannot tell (its daemon not answering) keeps the file, so the next run of the installer tries again.
 test('a held container whose state Docker cannot tell keeps .install-paused for the next run; a gone one does not', t => {
