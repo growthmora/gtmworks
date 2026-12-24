@@ -50,11 +50,11 @@ async function place(chats) {
  const asked=/** @type {string[]} */([]);
  const db=/** @type {any} */({rpc:async(/** @type {string} */ name)=>{ asked.push(name); return name==='company_app_agents'?{data:agents,error:null}
    :name==='company_engine_target'?{data:[{profile:main,profiles:agents.map(one=>one.profile)}],error:null}:{data:null,error:{message:name}}; },
-  from:(/** @type {string} */ table)=>{ asked.push(table); let from=0; const query=/** @type {any} */({});
+  from:(/** @type {string} */ table)=>{ asked.push(table); let page=[0,Infinity]; const query=/** @type {any} */({});
    for(const step of ['select','eq','not','is','in','order']) query[step]=()=>query;
-   query.range=(/** @type {number} */ at)=>{ from=at; return query; };
+   query.range=(/** @type {number} */ from,/** @type {number} */ to)=>{ page=[from,to+1]; return query; };
    query.maybeSingle=async()=>({data:answers[table]?.[0]??null,error:null});
-   query.then=(/** @type {(value:unknown)=>unknown} */ done)=>done(answers[table]?{data:answers[table].slice(from),error:null}:{data:null,error:{message:table}});
+   query.then=(/** @type {(value:unknown)=>unknown} */ done)=>done(answers[table]?{data:answers[table].slice(...page),error:null}:{data:null,error:{message:table}});
    return query; }});
  const read=async()=>{
   asked.length=0; const before=fake.settings.managementRequests.length;
