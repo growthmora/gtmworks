@@ -82,7 +82,7 @@ case "$op" in
   # BACKUP_NAME names the archive as the real installer does (gtmworks-<UTC time>Z-<pid>.tgz), for the tests that prune.
   name=\${BACKUP_NAME:-gtmworks-test.tgz}; mkdir -p "$2"; : > "$2/$name"; echo 'Copying...'; echo "Backup: $2/$name"; exit 0;;
  restore) [ -z "\${RESTORE_FAILS:-}" ] || exit 1; exit 0;;
- # The files written since a kept backup, saved before it is put back (#4451): the real one is proved in install.test.mjs.
+ # The files written since a kept backup, saved before it is put back (#4451): the real one is proved in install-backup.test.mjs.
  save-since) [ -z "\${SAVE_FAILS:-}" ] || { echo 'tar: write error: No space left on device' >&2; exit 1; }
   echo "files written since $2" > "$3"; exit 0;;
  # Whether every Company's Agents can take the release after the pages (#4492): the real one is proved in leaves-agents.test.mjs.
