@@ -9,6 +9,7 @@ import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
 import { cappedForm } from '@/lib/request-body.mjs';
 import { linkRefusal } from '@/app/join/link-refusal';
+import { authTrouble, typedFragment } from '@/lib/first-run-answer.mjs';
 
 // Sending an Invite link's form (#950, ADR 0019) makes the new Person's account, makes them a Member of the link's
 // Company with its Role and Agents, and signs them in. A Person who already has an account signs in first, on the same
@@ -34,8 +35,13 @@ export async function POST(request:NextRequest) {
  }
  const admin=setupAdmin(), hash=linkSecretHash(secret);
  const {data:open,error}=await admin.rpc('invite_link_open',{link_hash:hash});
+ // Back to the form with the secret in the fragment, as the link carries it, so the next request does not. The name and
+ // email the person typed go back in the fragment too, so the form shows them again after a refusal (#3466); no request
+ // or log carries a fragment. The password never goes back.
+ const again=(problem:string)=>appUrl(`/join?invalid=${problem}${form.get('mode')==='signin'?'&mode=signin':''}#${typedFragment(secret,form)}`);
  if(error) {
   logActionFailure('invite_link_read',error);
+  if(form.get('check')!=='1') return NextResponse.redirect(again('failed'),303);
   throw new Error('The Invite link could not be read');
  }
  const link=(open as {company:string,role:string,inviter:string|null,agents:string[]|null,label:string|null}[]|null)?.[0];
@@ -58,18 +64,13 @@ export async function POST(request:NextRequest) {
   return NextResponse.json({company:link.company,role:link.role,inviter:link.inviter??null,agents:Array.isArray(link.agents)?link.agents:[],label:link.role==='guest'?null:link.label??null,member});
  }
  const landing=(slug:string)=>link.role==='guest'?`/c/${slug}/plan`:`/c/${slug}/chats`;
- // Back to the form with the secret in the fragment, as the link carries it, so the next request does not. The name and
- // email the person typed go back in the fragment too, so the form shows them again after a refusal (#3466); no request
- // or log carries a fragment. The password never goes back.
- const typed=new URLSearchParams({code:secret,name:String(form.get('name')??'').slice(0,120),email:String(form.get('email')??'').slice(0,254)});
- const again=(problem:string)=>appUrl(`/join?invalid=${problem}#${typed}`);
  // A Person with an account signed in on the page, so the browser sent the form with their session and no password.
  if(form.get('mode')==='signin') {
   const db=await supabase();
   const {data:{user},error:who}=await db.auth.getUser();
   if(who || !user) {
    logActionFailure('invite_link_signin',who?redacted(who):new Error('The signed-in session was not read'));
-   return NextResponse.redirect(appUrl(`/join?invalid=signIn&mode=signin#code=${secret}`),303);
+   return NextResponse.redirect(again('signIn'),303);
   }
   const {data:slug,error:failure}=await admin.rpc('claim_invite_link',{link_hash:hash,person:user.id,person_name:null,language:'en'});
   if(failure || !slug) {
@@ -78,7 +79,7 @@ export async function POST(request:NextRequest) {
    // (#775, #952).
    if(failure?.code==='23505' || /alreadyMember/.test(failure?.message ?? '')) return NextResponse.redirect(appUrl(`/join#code=${secret}`),303);
    if(failure?.code==='55000') return refused();
-   return NextResponse.redirect(appUrl(`/join?invalid=1&mode=signin#code=${secret}`),303);
+   return NextResponse.redirect(again('failed'),303);
   }
   return NextResponse.redirect(appUrl(landing(slug)),303);
  }
@@ -93,7 +94,7 @@ export async function POST(request:NextRequest) {
  if(createError || !person) {
   logActionFailure('invite_link_createUser',createError?redacted(createError):new Error('Auth returned no user'));
   const exists=createError && (createError.code==='email_exists' || /already (been )?registered|already exists/i.test(createError.message));
-  if(!exists) return NextResponse.redirect(again('1'),303);
+  if(!exists) return NextResponse.redirect(again(!createError||authTrouble(createError)?'failed':'1'),303);
   // An ended email invitation leaves its Auth account behind, never used (#966). The server alone asks whether the
   // email's account is such an unused shell; when it is, the account is taken over with the typed password and its
   // email confirmed, as the create above would have made it. Any other account keeps its refusal and its sign-in path.
@@ -103,7 +104,7 @@ export async function POST(request:NextRequest) {
    const {error:takeover}=await admin.auth.admin.updateUserById(unused,{password:input.password,email_confirm:true});
    if(takeover) {
     logActionFailure('invite_link_takeover',redacted(takeover));
-    return NextResponse.redirect(again('1'),303);
+    return NextResponse.redirect(again('failed'),303);
    }
    person=unused;
    takenOver=true;
@@ -118,7 +119,7 @@ export async function POST(request:NextRequest) {
    if(claimFailure || !recoverSlug) {
     logActionFailure(claimFailure?'claim_invite_link':'invite_link_empty_slug',claimFailure ?? new Error('The claim returned no company slug'));
     if(claimFailure?.code==='55000') return refused();
-    return NextResponse.redirect(again('1'),303);
+    return NextResponse.redirect(again('failed'),303);
    }
    const {error:resetError}=await admin.auth.admin.updateUserById(recover,{password:input.password,email_confirm:true});
    if(resetError) {
@@ -148,7 +149,7 @@ export async function POST(request:NextRequest) {
   }
   // A link spent by another send at the same moment is refused in plain words; anything else goes back to the form.
   if(failure?.code==='55000') return refused();
-  return NextResponse.redirect(again('1'),303);
+  return NextResponse.redirect(again('failed'),303);
  }
  // The new Member is signed in with the password just chosen. Should that fail, they are a Member and the sign-in page
  // opens on the Company's home.

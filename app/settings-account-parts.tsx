@@ -2,20 +2,15 @@
 import { useEffect, useId, useState, useSyncExternalStore, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { whileSaving } from './while-saving';
+import { useSettingsRedraw } from './settings-redraw';
 import { applyReduceMotion } from './reduce-motion-mark';
-import { noChange } from '@/lib/hydrated';
-import { pushDevice, pushState, setPush } from '@/addons/plan-board/public/page/push-client.js';
+import { BrowserPush, EmailChoiceRows, type EmailChoices } from './plan-note-choices';
 
 // Settings › Your account's own parts (#3418): the person's density (#3701), their Plan board choices, and leaving their
 // account (every device signed out, or the account deleted). Each acts on the signed-in person alone.
 
 type BoardChoices={colourBlind:boolean,shortcuts:boolean,aiActs:boolean,aiAgent:string|null};
-type EmailChoices={sending:boolean,frequency:string,events:string[]};
 type PickedAgent={id:string,name:string};
-const frequencies=['never','periodically','instantly'] as const;
-const emailEvents=['mentions','comments','dueDates','removedFromCard','attachments','cardsCreated','cardsMoved','cardsArchived'] as const;
-const eventWords:Record<string,string>={mentions:'accountEmailMentions',comments:'accountEmailComments',dueDates:'accountEmailDueDates',removedFromCard:'accountEmailRemovedFromCard',
- attachments:'accountEmailAttachments',cardsCreated:'accountEmailCardsCreated',cardsMoved:'accountEmailCardsMoved',cardsArchived:'accountEmailCardsArchived'};
 
 // The density on this browser (#3701; design-reference-layout NOTES §4, Settings › Appearance): compact keeps a computer's
 // rows at 28px and their text at 13px, comfortable at 32px and 14px; a phone is always comfortable. It is kept in the
@@ -50,7 +45,7 @@ export function DensityChoice() {
 // with the reason, if it could not be saved.
 export type OwnChoices={reduceMotion:boolean,showSuggestions:boolean};
 export function BehaviourChoices({person,initial}:{person:string,initial:OwnChoices|null}) {
- const {t}=useI18n(); const id=useId();
+ const {t}=useI18n(); const id=useId(); const redraw=useSettingsRedraw();
  const [choices,setChoices]=useState(initial);
  const [error,setError]=useState('');
  const [pending,startTransition]=useTransition();
@@ -65,6 +60,8 @@ export function BehaviourChoices({person,initial}:{person:string,initial:OwnChoi
    if(!answer.ok||typeof body.reduceMotion!=='boolean'||typeof body.showSuggestions!=='boolean') throw new Error(body.error??'accountChoicesNotSaved');
    setChoices({reduceMotion:body.reduceMotion,showSuggestions:body.showSuggestions});
    window.dispatchEvent(new CustomEvent('planboard:settings',{detail:{reduceMotion:body.reduceMotion,suggestions:body.showSuggestions}}));
+   // The page the browser keeps shows the choice as it was before.
+   redraw.inPlace();
   } catch(failure) {
    setChoices(before); applyReduceMotion(before.reduceMotion);
    setError(failure instanceof Error&&failure.message==='profileOtherPerson'?'accountPlanBoardOtherPerson':'accountChoicesNotSaved');
@@ -85,49 +82,6 @@ async function addon<T>(slug:string,method:'GET'|'PUT',path:string,body?:object)
  const answer=await fetch(`/c/${slug}/plan/addon/api/${path}`,{method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
  if(!answer.ok) throw new Error(answer.status===409?'otherPerson':String(answer.status));
  return await answer.json() as T;
-}
-
-
-const deviceKey=()=>{ const one=pushDevice(); return `${one.phone?'p':'d'}${one.installed?'i':'b'}${one.apple?'a':'o'}`; };
-
-type PushStatus='reading'|'on'|'off'|'blocked'|'unavailable';
-/** This browser's notifications (#4131, #4439): on, off, blocked or unavailable here, saved in this browser's own push
- * subscription and gtmworks's push route (lib/push-devices.mjs), the same ones the Plan board's old bell used. */
-function BrowserPush({slug}:{slug:string}) {
- const {t}=useI18n(); const id=useId();
- const root=`/c/${slug}/plan/addon/`;
- const [state,setState]=useState<PushStatus>('reading');
- const key=useSyncExternalStore(noChange,deviceKey,()=>'dio');
- const device={phone:key[0]==='p',installed:key[1]==='i',apple:key[2]==='a'};
- const [saying,setSaying]=useState('');
- const [error,setError]=useState('');
- const [pending,startTransition]=useTransition();
- useEffect(()=>{
-  let live=true;
-  void pushState(root).then(state=>{ if(live) setState(state); },()=>{ if(live) setState('unavailable'); });
-  return ()=>{ live=false; };
- },[root]);
- const flip=()=>{ if(pending||state==='reading'||state==='blocked'||state==='unavailable') return; startTransition(async()=>{
-  const before=state; const on=state!=='on';
-  setError(''); setSaying('');
-  try {
-   const next=await setPush(root,on);
-   setState(next);
-   setSaying(t(next==='on'?(device.phone?'accountPushPhoneOn':'accountPushDesktopOn'):next==='blocked'?'accountPushDesktopBlocked':device.phone?'accountPushPhoneOff':'accountPushDesktopOff'));
-  } catch { setState(before); setError(t(device.phone?'accountPushPhoneFailed':'accountPushDesktopFailed')); }
- }); };
- const title=t(device.phone?'accountPushPhone':'accountPushDesktop');
- const deviceSaid=state==='blocked'?t('accountPushDesktopBlocked')
-  :state==='unavailable'?(device.phone&&!device.installed&&device.apple?t('accountPushPhoneInstallFirst'):t(device.phone?'accountPushPhoneUnavailable':'accountPushDesktopUnavailable'))
-  :state==='reading'?t('accountPushReading')
-  :state==='on'?t(device.phone?'accountPushPhoneOn':'accountPushDesktopOn')
-  :saying||t(device.phone?'accountPushPhoneOff':'accountPushDesktopOff');
- const cannot=state==='reading'||state==='blocked'||state==='unavailable';
- return <div className="panel-row">
-  <span className="panel-row__text"><span className="panel-row__t" id={`${id}-push`}>{title}</span><span className="panel-row__d" id={`${id}-push-d`} role="status">{deviceSaid}</span></span>
-  <button type="button" role="switch" className="switch" aria-checked={state==='on'} aria-labelledby={`${id}-push`} aria-describedby={`${id}-push-d`} disabled={cannot} {...whileSaving(pending)} onClick={flip}/>
-  {error&&<span className="set-err" role="alert">{error}</span>}
- </div>;
 }
 
 // The one switch of this browser's notifications: the Plan board's, where this Company has it on, and, for an Administrator,
@@ -189,16 +143,7 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
    :state==='unread'||!board||!email?<div className="panel-card"><p className="panel-empty" role="alert">{t('accountPlanBoardUnread')}</p></div>
    :<>
     <div className="panel-card">
-     {email.sending?<>
-      <div className="panel-row"><span className="panel-row__text"><label className="panel-row__t" htmlFor={`${id}-frequency`}>{t('accountEmailFrequency')}</label></span>
-       <select className="set-input pb-select" id={`${id}-frequency`} value={email.frequency} {...whileSaving(pending)} onChange={event=>changeEmail({frequency:event.target.value})}>
-        {frequencies.map(frequency=><option key={frequency} value={frequency}>{t(`accountEmail.${frequency}`)}</option>)}
-       </select></div>
-      <fieldset className="panel-row pb-events" disabled={email.frequency==='never'}>
-       <legend className="panel-row__t">{t('accountEmailEvents')}</legend>
-       {emailEvents.map(event=><label key={event} className="pb-event"><input type="checkbox" checked={email.events.includes(event)} {...whileSaving(pending)} onChange={changed=>changeEmail({events:changed.target.checked?[...email.events,event]:email.events.filter(kept=>kept!==event)})}/>{t(eventWords[event])}</label>)}
-      </fieldset></>
-      :<div className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountEmailFrequency')}</span><span className="panel-row__d">{t('accountEmailNotSending')}</span></span></div>}
+     <EmailChoiceRows email={email} pending={pending} change={changeEmail}/>
     </div>
     <div className="panel-card">
      {toggle('colourBlind','accountColourBlind')}

@@ -1,10 +1,16 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { locale } from '@/lib/i18n.mjs';
+import { dateFormatter } from '@/lib/activity-log.mjs';
+import { ReaderLine } from './agent-made';
 import { revokeCompanyOutsideAssistant, revokeOutsideAssistant } from './outside-assistant-actions';
 import { useSettingsRedraw } from './settings-redraw';
 import { SettingsReadAgain } from './settings-read-again';
 import { whileSaving } from './while-saving';
+
+// The day of a grant or a last use, in the reader's own zone (#4660).
+const day = (at: string | number, zone: string | undefined) => dateFormatter(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: zone }).format(new Date(at));
 
 // The account page's Outside assistants (#2134, ADR 0051): each grant's name, when it was granted and when it last acted,
 // with Revoke. The server read the grants from Supabase Auth and the last use from gtmworks's own row; a successful revoke
@@ -13,13 +19,12 @@ import { whileSaving } from './while-saving';
 export type OutsideAssistant = { id: string; name: string; granted_at: string; last_used_at: string | null };
 
 export function AssistantsWithAccess({ assistants, usesUnread = false, canSetUp = true }: { assistants: OutsideAssistant[]; usesUnread?: boolean; canSetUp?: boolean }) {
- const { t, locale } = useI18n();
+ const { t } = useI18n();
  const redraw = useSettingsRedraw();
  const [pending, startTransition] = useTransition();
  const [error, setError] = useState('');
- const day = (value: string) => new Date(value).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
  const used = (assistant: OutsideAssistant) => assistant.last_used_at
-  ? t('settingsAssistantLastUsed', day(assistant.last_used_at))
+  ? <ReaderLine at={assistant.last_used_at} words={date => t('settingsAssistantLastUsed', date)} format={day}/>
   : usesUnread ? t('settingsAssistantLastUsedUnknown') : t('settingsAssistantNeverUsed');
  if (!canSetUp && assistants.length === 0) return null;
  return <section className="dp-sec" aria-labelledby="sov-assistants">
@@ -30,7 +35,7 @@ export function AssistantsWithAccess({ assistants, usesUnread = false, canSetUp 
     : assistants.map(assistant => <div className="panel-row" key={assistant.id}>
      <span className="panel-row__text">
       <span className="panel-row__t"><bdi>{assistant.name}</bdi></span>
-      <span className="panel-row__d">{t('settingsAssistantGranted', day(assistant.granted_at))} · {used(assistant)}</span>
+      <span className="panel-row__d"><ReaderLine at={assistant.granted_at} words={date => t('settingsAssistantGranted', date)} format={day}/> · {used(assistant)}</span>
      </span>
      <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} aria-label={t('settingsAssistantRevokeNamed', assistant.name)}
       onClick={() => { if (!pending) startTransition(async () => { setError(''); const failure = await revokeOutsideAssistant(assistant.id).catch(() => 'settingsAssistantFailed'); if (failure) setError(failure); else redraw.inPlace(); }); }}>
@@ -49,13 +54,12 @@ export function AssistantsWithAccess({ assistants, usesUnread = false, canSetUp 
 export type CompanyAssistant = { person_id: string; person_name: string; client_id: string; assistant_name: string; granted_at: string; last_used_at: string | null };
 
 export function CompanyAssistants({ company, assistants }: { company: string; assistants: CompanyAssistant[] | null }) {
- const { t, locale } = useI18n();
+ const { t } = useI18n();
  const redraw = useSettingsRedraw();
  const [pending, startTransition] = useTransition();
  const [error, setError] = useState('');
- const day = (value: string) => new Date(value).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
  const used = (assistant: CompanyAssistant) => assistant.last_used_at
-  ? t('settingsAssistantLastUsed', day(assistant.last_used_at))
+  ? <ReaderLine at={assistant.last_used_at} words={date => t('settingsAssistantLastUsed', date)} format={day}/>
   : t('settingsAssistantNeverUsed');
  return <section className="dp-sec" aria-labelledby="sov-company-assistants">
   <h4 className="dp-label" id="sov-company-assistants">{t('settingsCompanyAssistants')}</h4>
@@ -67,7 +71,7 @@ export function CompanyAssistants({ company, assistants }: { company: string; as
     : assistants.map(assistant => <div className="panel-row" key={`${assistant.person_id}:${assistant.client_id}`}>
      <span className="panel-row__text">
       <span className="panel-row__t"><bdi>{assistant.assistant_name}</bdi></span>
-      <span className="panel-row__d">{t('settingsCompanyAssistantFor', assistant.person_name)} · {t('settingsAssistantGranted', day(assistant.granted_at))} · {used(assistant)}</span>
+      <span className="panel-row__d">{t('settingsCompanyAssistantFor', assistant.person_name)} · <ReaderLine at={assistant.granted_at} words={date => t('settingsAssistantGranted', date)} format={day}/> · {used(assistant)}</span>
      </span>
      <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} aria-label={t('settingsCompanyAssistantRevokeNamed', assistant.assistant_name, assistant.person_name)}
       onClick={() => { if (!pending) startTransition(async () => { setError(''); const failure = await revokeCompanyOutsideAssistant(company, assistant.person_id, assistant.client_id, assistant.granted_at).catch(() => 'settingsAssistantFailed'); if (failure) setError(failure); else redraw.inPlace(); }); }}>

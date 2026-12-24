@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { closedIssues, issuesToRead, repeatCounts, REPEATS, testOf, testsToRepeat } from '../scripts/flaky-repeat.mjs';
+import { judge, report, waitFor } from '../scripts/pr-edit-code-result.mjs';
+import { closedIssues, issuesToRead, markOf, repeatCounts, REPEATS, resultOnHead, splitOnHead, testOf, testsToRepeat } from '../scripts/flaky-repeat.mjs';
 
 // A pull request that closes a `flaky` issue repeats that issue's tests 50 times with no retry before it can merge (#2545).
 // This is the pure part: a pull request body and the issues it closes become the tests to repeat, each as the file and the
@@ -125,9 +126,9 @@ test("a pull request that closes a pull request's number, not an issue, repeats 
   assert.deepEqual(testsToRepeat('Closes #5', [{ ...flaky(5, title), pull_request: { url: 'x' } }]), { tests: [], unread: [] });
 });
 
-// The body edited after a run (#2545): an edit repeats what the body closes, as a push does. A later edit cancels an earlier
+// The body edited after a run (#2545): an edit reads what the body closes, as a push does. A later edit cancels an earlier
 // edit's run, so a rule that read only a gained closing line would let one pass whose run was cancelled.
-test('every event of a pull request repeats what its body closes, an edit too, and nothing else reads an issue', () => {
+test('every event of a pull request reads what its body closes, an edit too, and nothing else reads an issue', () => {
   const body = 'Closes #5';
   assert.deepEqual(issuesToRead({ event: 'pull_request', body }), [5]);
   assert.deepEqual(issuesToRead({ event: 'pull_request', body: 'A summary' }), []);
@@ -161,6 +162,105 @@ test('Playwright\'s report becomes how many repeats ran and how many failed', ()
   assert.deepEqual(repeatCounts(null), { ran: 0, failed: 0 });
 });
 
+// #4674: an edit repeats only the flaky tests no run on the same head answers for, and rests on that run's answer for the
+// others. A head here is its check runs: a code run (run 1) with green suites, and the `flaky-repeat` jobs a case gives it.
+const tested = name => ({ issue: 5, ...testOf(`Flaky browser test: board.spec.ts › ${name}`) });
+const [first, second] = [tested('a card is archived'), tested('a card is moved')];
+const checkRun = (run, id, name, status = 'completed', conclusion = status === 'completed' ? 'success' : null) => ({ id, name, status, conclusion, details_url: `https://github.com/o/r/actions/runs/${run}/job/${id}` });
+const repeatOf = (run, id, tests, status, conclusion) => checkRun(run, id, `flaky-repeat (${tests.map(markOf).join(' ')})`, status, conclusion);
+const suites = [checkRun(1, 1, 'changes'), checkRun(1, 2, 'fast'), checkRun(1, 90, 'check')];
+const EDIT = '99';
+const clock = () => { let time = 0; return { now: () => time, sleep: async ms => { time += ms; } }; };
+// One edit of a body that closes `tests`, on a head that shows `checks`: what it repeats, and how its code result judges.
+const edit = async (tests, checks, runs = [{ id: 1, status: 'completed' }]) => {
+  const { repeat, onHead } = await splitOnHead(tests, { runId: EDIT, fetchChecks: () => checks, fetchRuns: () => runs, ...clock() });
+  return { repeat, verdict: judge(checks, EDIT, [], onHead.map(markOf)) };
+};
+
+test('an edit on a head whose flaky-repeat passed starts no repeat, and is green with the rest of the code result', async () => {
+  const head = [...suites, repeatOf(1, 10, [first, second])];
+  const { repeat, verdict } = await edit([first, second], head);
+  assert.deepEqual(repeat, []);
+  assert.equal(verdict.state, 'green');
+  assert.match(report(verdict)[0][1], /flaky-repeat \(/);
+  // A suite that failed beside it still holds the edit, and so does a later edit's own passed repeat of another run.
+  assert.equal((await edit([first], [...head, checkRun(1, 11, 'database', 'completed', 'failure')])).verdict.state, 'red');
+  assert.deepEqual((await edit([first], [...suites, repeatOf(2, 95, [first])])).repeat, [], 'an earlier edit run proved it');
+});
+
+test('an edit while the head still repeats the tests starts no second repeat, and takes that run\'s result', async () => {
+  const running = [...suites.slice(0, 2), repeatOf(1, 10, [first], 'in_progress')];
+  const { repeat, verdict } = await edit([first], running, [{ id: 1, status: 'in_progress' }]);
+  assert.deepEqual(repeat, []);
+  assert.equal(verdict.state, 'open');
+  for (const [conclusion, state] of [['success', 'green'], ['failure', 'red']]) {
+    const polls = [running, [...suites, repeatOf(1, 10, [first], 'completed', conclusion)]];
+    const ended = await waitFor(() => (polls.length > 1 ? polls.shift() : polls[0]), { runId: EDIT, flakyMarks: [markOf(first)], waitSeconds: 300, ...clock() });
+    assert.equal(ended.state, state, conclusion);
+  }
+  // A run cancelled after the edit left the tests to it proves nothing: the wait ends red and says what to rerun.
+  const lost = await waitFor(() => [...suites, repeatOf(1, 10, [first], 'completed', 'cancelled')], { runId: EDIT, flakyMarks: [markOf(first)], waitSeconds: 300, ...clock() });
+  assert.equal(lost.state, 'red');
+  assert.match(report(lost, 300).map(([, line]) => line).join('\n'), new RegExp(`${markOf(first)} on this commit was cancelled: rerun`));
+});
+
+test('an edit that lands before the code run said what it repeats waits for it, and repeats the tests itself at the bound', async () => {
+  const runs = [{ id: 1, status: 'in_progress' }, { id: 99, status: 'in_progress' }];
+  const quiet = [checkRun(1, 1, 'changes', 'in_progress')];
+  const after = async (...polls) => splitOnHead([first], { runId: EDIT, fetchRuns: () => runs, fetchChecks: () => (polls.length > 1 ? polls.shift() : polls[0]), ...clock() });
+  assert.deepEqual((await after(quiet, quiet, [...quiet, repeatOf(1, 10, [first], 'queued')])).repeat, []);
+  // The code run's body closed no flaky issue, so its job is skipped, named by the expression GitHub never filled in.
+  const skipped = checkRun(1, 10, 'flaky-repeat${{ needs.changes.outputs.flaky-marks }}', 'completed', 'skipped');
+  assert.deepEqual((await after(quiet, [...quiet, skipped])).repeat, [first]);
+  assert.deepEqual((await after(quiet)).repeat, [first]);
+  // A pull request reopened after a failed repeat repeats the tests again: the edit takes that run's answer, not the old one.
+  const failed = repeatOf(3, 5, [first], 'completed', 'failure');
+  let polled = 0;
+  const reopened = await splitOnHead([first], { runId: EDIT, fetchRuns: () => runs, fetchChecks: () => (++polled < 3 ? [failed, ...quiet] : [failed, ...quiet, repeatOf(1, 10, [first], 'queued')]), ...clock() });
+  assert.deepEqual([reopened.repeat, polled], [[], 3]);
+});
+
+test('an edit repeats the tests no run on the head has passed: a closing line added later, and a repeat a newer edit cancelled', async () => {
+  const added = await edit([first, second], [...suites, repeatOf(1, 10, [first])]);
+  assert.deepEqual(added.repeat, [second], 'the added line alone is repeated');
+  assert.equal(added.verdict.state, 'green');
+  assert.deepEqual((await edit([first], suites)).repeat, [first]);
+  assert.deepEqual((await edit([first], [...suites, repeatOf(2, 95, [first], 'completed', 'cancelled')])).repeat, [first]);
+  // A pass is not lost to a later cancelled repeat, and this run's own earlier attempt answers nothing.
+  assert.deepEqual((await edit([first], [...suites, repeatOf(1, 10, [first]), repeatOf(2, 95, [first], 'completed', 'cancelled')])).repeat, []);
+  assert.deepEqual((await edit([first], [...suites, repeatOf(EDIT, 95, [first])])).repeat, [first]);
+});
+
+test('a failed flaky-repeat on the head keeps every later edit red, and no edit repeats the test in its place', async () => {
+  const head = [...suites, repeatOf(1, 10, [first], 'completed', 'failure')];
+  // Each edit's own run leaves its skipped jobs on the head for the next one to read.
+  for (const run of [2, 3, 4]) {
+    const { repeat, verdict } = await edit([first], head);
+    assert.deepEqual(repeat, [], `edit ${run}`);
+    assert.equal(verdict.state, 'red', `edit ${run}`);
+    assert.match(report(verdict)[0][1], /newest flaky-repeat \([0-9a-f]{8}\) result is failure/);
+    head.push(checkRun(run, run * 100, 'changes'), checkRun(run, run * 100 + 1, 'fast', 'completed', 'skipped'),
+      checkRun(run, run * 100 + 2, 'flaky-repeat', 'completed', 'skipped'), checkRun(run, run * 100 + 3, 'check', 'completed', 'failure'));
+  }
+  // Another closing line beside it turns nothing green, and a re-run of the failed job that passed does.
+  const beside = await edit([first, second], head);
+  assert.deepEqual([beside.repeat, beside.verdict.state], [[second], 'red']);
+  assert.equal((await edit([first], [...head, repeatOf(1, 900, [first])])).verdict.state, 'green');
+  // The failure is named even when the head's code run was cancelled.
+  const cancelled = judge([checkRun(1, 2, 'fast', 'completed', 'cancelled'), repeatOf(1, 10, [first], 'completed', 'failure')], EDIT, [], [markOf(first)]);
+  assert.match(report(cancelled)[0][1], /flaky-repeat .* is failure/);
+});
+
+test('a test keeps its mark whichever issue names it, and a mark is read whole', () => {
+  assert.equal(markOf(first), markOf({ ...first, issue: 8 }));
+  assert.notEqual(markOf(first), markOf({ ...first, cut: true }));
+  const head = [repeatOf(1, 10, [first, second])];
+  assert.equal(resultOnHead(head, markOf(second), EDIT).id, 10);
+  assert.equal(resultOnHead([{ ...head[0], name: head[0].name.slice(0, -4) }], markOf(second), EDIT), null, 'a name cut short proves nothing');
+  const cut = { ...head[0], conclusion: 'failure', name: `${head[0].name.slice(0, -4)}...` };
+  assert.equal(resultOnHead([cut], markOf(second), EDIT)?.conclusion, 'failure', 'and hides no failure');
+});
+
 // The command lines, with a stand-in `gh` and `npx` first on the PATH: the plan reads each closed issue once and writes
 // its two answers; the run repeats each test 50 times with no retry and says how many repeats ran and failed.
 const stubbed = (name, script) => {
@@ -177,7 +277,10 @@ const issues = {
 test('plan reads each closed issue once and answers flaky-repeat and the tests, or false for a pull request that closes none', () => {
   const dir = stubbed('gh', `
     const fs = require('node:fs');
-    fs.appendFileSync(process.env.READS, process.argv.slice(2)[1] + '\\n');
+    const path = process.argv[3];
+    fs.appendFileSync(process.env.READS, path + '\\n');
+    if (path.includes('/check-runs')) { console.log(process.env.CHECKS ?? ''); process.exit(process.env.CHECKS === undefined ? 1 : 0); }
+    if (path.includes('/runs?')) { console.log('{"id":1,"status":"completed"}'); process.exit(0); }
     const issue = ${JSON.stringify(issues)}[process.argv[3].split('/').pop()];
     if (!issue) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
     console.log(JSON.stringify(issue));`);
@@ -186,25 +289,38 @@ test('plan reads each closed issue once and answers flaky-repeat and the tests, 
   const plan = (env) => {
     writeFileSync(out, '');
     writeFileSync(reads, '');
-    const result = spawnSync(process.execPath, [script, 'plan'], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_OUTPUT: out, READS: reads, REPO: 'example/app', EVENT_NAME: 'pull_request', EVENT_ACTION: 'opened', ...env } });
+    const result = spawnSync(process.execPath, [script, 'plan'], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_OUTPUT: out, READS: reads, REPO: 'example/app', EVENT_NAME: 'pull_request', EVENT_ACTION: 'opened', HEAD_SHA: 'abc', RUN_ID: EDIT, ...env } });
     return { status: result.status, log: result.stdout + result.stderr, output: readFileSync(out, 'utf8'), reads: readFileSync(reads, 'utf8').split('\n').filter(Boolean) };
   };
   const closing = plan({ PR_BODY: 'Closes #5, closes #6 and closes #404' });
   assert.equal(closing.status, 0, closing.log);
   assert.deepEqual(closing.reads, [5, 6, 404].map(number => `repos/example/app/issues/${number}`), 'one read per closed issue');
-  const [flag, tests] = closing.output.trim().split('\n');
+  const [flag, tests, name, onHead] = closing.output.trim().split('\n');
+  const marks = JSON.parse(tests.replace('flaky-tests=', '')).map(markOf);
+  assert.equal(name, `flaky-marks= (${marks.join(' ')})`, 'the job\'s name carries each test\'s mark');
+  assert.equal(onHead, 'flaky-on-head=');
   assert.equal(flag, 'flaky-repeat=true');
   assert.deepEqual(JSON.parse(tests.replace('flaky-tests=', '')).map(item => item.title), ['board.spec.ts › archive › a card is archived', 'board.spec.ts › archive › a card is archived in Arabic']);
   assert.match(closing.log, /#5 is labelled flaky: 2 test\(s\) to repeat 50 times/);
   const none = plan({ PR_BODY: 'Closes #6' });
-  assert.equal(none.output, 'flaky-repeat=false\nflaky-tests=[]\n');
+  const nothing = 'flaky-repeat=false\nflaky-tests=[]\nflaky-marks=\nflaky-on-head=\n';
+  assert.equal(none.output, nothing);
   assert.deepEqual(none.reads, [`repos/example/app/issues/${6}`]);
   // A pull request with no closing line, the queue and main read nothing at all.
   assert.deepEqual(plan({ PR_BODY: 'A summary' }).reads, []);
   const queue = plan({ EVENT_NAME: 'merge_group', EVENT_ACTION: '', PR_BODY: '' });
-  assert.deepEqual([queue.output, queue.reads], ['flaky-repeat=false\nflaky-tests=[]\n', []]);
-  // An edit repeats what the body closes, as every other event of the pull request does.
-  assert.equal(plan({ EVENT_ACTION: 'edited', PR_BODY: 'Closes #5\nSummary' }).output.startsWith('flaky-repeat=true'), true);
+  assert.deepEqual([queue.output, queue.reads], [nothing, []]);
+  // An edit alone reads the head's check runs (#4674) and repeats only what they do not answer for.
+  const edited = env => plan({ EVENT_ACTION: 'edited', PR_BODY: 'Closes #5\nSummary', ...env });
+  assert.equal(edited({ CHECKS: '' }).output, closing.output, 'an empty head answers for nothing');
+  const passed = JSON.stringify(checkRun(1, 10, `flaky-repeat (${marks[0]})`));
+  const rest = edited({ CHECKS: passed });
+  assert.match(rest.output, new RegExp(`^flaky-repeat=true\n.*in Arabic.*\nflaky-marks= \\(${marks[1]}\\)\nflaky-on-head=${marks[0]}\n$`));
+  assert.ok(rest.reads.includes('repos/example/app/commits/abc/check-runs?per_page=100&filter=all'), rest.reads.join('\n'));
+  assert.equal(edited({ CHECKS: JSON.stringify(checkRun(1, 10, `flaky-repeat (${marks.join(' ')})`)) }).output, `flaky-repeat=false\nflaky-tests=[]\nflaky-marks=\nflaky-on-head=${marks.join(' ')}\n`);
+  // Check runs that cannot be read fail the plan; a push, and an edit that retargets the pull request, never read them.
+  assert.notEqual(edited({}).status, 0);
+  for (const env of [{}, { EVENT_ACTION: 'edited', BASE_FROM: 'main' }]) assert.equal(plan({ PR_BODY: 'Closes #5', CHECKS: passed, ...env }).output, closing.output);
 });
 
 test('plan fails when an issue cannot be read, so a flaky issue is never passed over unread', () => {

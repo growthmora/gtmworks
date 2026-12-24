@@ -1,0 +1,8 @@
+{
+ "issue": 4624,
+ "date": "2026-12-24",
+ "en": {
+  "title": "Long chats stay readable after an Agent sums them up",
+  "body": "When an Agent sums up the older part of a long chat, a Team chat now shows the summary as one folded line you can open, and in a Team chat and a private Conversation alike the message sent at that moment shows on its own, once, instead of being lost inside the summary."
+ }
+}

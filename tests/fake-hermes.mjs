@@ -76,6 +76,23 @@ if(!(pluginRouteLimit>0)) throw new Error('profile_reads.py: LIMIT is no longer 
 const pluginGates=new WeakMap();
 // The id the fake Engine gives a stored row that has none of its own (#3301), the same on every read of it.
 const rowUids=new WeakMap(); let rowUidCount=0;
+// The pinned Engine's display read of a row that holds its compaction summary (#4624, v0.23.0 hermes_cli/web_routers/sessions.py
+// _project_for_display, agent/context_compressor.py _strip_context_summary_handoff_message): a summary alone is hidden; one
+// folded into a message it carried keeps its stored words in `content`, and answers the message's own in `display_content`
+// with no `display_kind`. A row a person wrote is a summary only by the Engine's whole opening. gtmworks's plugin gives a
+// carried row its own kind back (gtmworks-plugin/session_reads.py shown).
+const summaryStart=/^\s*\[CONTEXT COMPACTION — REFERENCE ONLY\] Earlier turns were compacted/;
+const summaryEnd='--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---';
+const restated='[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]';
+const summaryBelow='[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]';
+const shownRow=(/** @type {any} */ message)=>{
+ const text=typeof message?.content==='string'?message.content:'';
+ const [before,after]=text.split(summaryBelow);
+ if(!summaryStart.test(after??text)) return message;
+ const live=after!==undefined?before.trim().replace('[PRIOR CONTEXT — for reference only; not a new message]','').trimStart():(text.split(summaryEnd)[1]??'').trimStart();
+ const {display_kind:kind,...rest}=message;
+ return live?{...rest,display_content:live,...(kind&&kind!=='hidden'?{display_kind:kind}:{})}:{...rest,display_kind:kind||'hidden'};
+};
 const uidOf=(/** @type {object} */ message)=>{ if(!rowUids.has(message)) rowUids.set(message,`fake-row-${++rowUidCount}`); return rowUids.get(message); };
 /** @template T @param {object} settings @param {string} path @param {()=>Promise<T>} work @returns {Promise<T>} */
 const pluginTurn=async(settings,path,work)=>{
@@ -799,7 +816,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // (tools/mcp_tool_handlers.py _ask_for_call). Always keeps the command's keys, or mcp:<server>/<tool>,
   // in the run's profile's command_allowlist (#166), and a later request whose kept key is there is not asked: it reads
   // as allowed (`standing`), as tools/approval.py _approval_scope does, at once after the list changes.
-  // The Apps a Team chat's Turn asks to be connected, by its input (#4561, tests/fake-hermes-socket/cards.mjs).
+  // The Apps a Team chat's Turn asks to be connected, by its input, or the one Skill it offers, by its id in the hub (#4561,
+  // #4563, tests/fake-hermes-socket/cards.mjs).
   boxes:/** @type {(input:string)=>string[]} */(()=>[]),
   approvals:/** @type {(input:string)=>{description?:string,command?:string,choices?:string[],keys?:string[],app?:{server:string,tool:string},said?:string}[]} */(()=>[]),
   // `permits` keeps every approval request's status and body; with `flatPermitErrors` the route answers a refusal's code
@@ -1755,16 +1773,18 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
   }
-  // The box that connects an App (#4561), which the Turn waits on until its App is there or a viewer closes it.
+  // The box that connects an App (#4561) or offers a Skill (#4563), which the Turn waits on until it is there or a viewer
+  // closes the box.
   const boxed=run.stopped||!watched?[]:settings.boxes(inputText(run.input));
   if(boxed.length) {
-   const box=watched.box(boxed); const args={action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
-   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:'manage_connections',arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
+   const box=watched.box(boxed); const offers=boxed[0].includes('/'); const tool=offers?'gtmworks_offer_skill':'manage_connections';
+   const args=offers?{id:boxed[0]}:{action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
+   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:tool,arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
    let answer=null; void box.answer.then(said=>{ answer=said; });
    while(!answer&&!run.stopped) await wait(20);
    if(!answer) box.settle('interrupt');
    settings.chat.cards.delete(box.op);
-   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:'manage_connections',content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
+   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:tool,content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
   }
   // A Bot Chat turn's Steps are the session's own event stream, sent to its viewers, and never the Run's (#2079).
   for(const step of run.stopped?[]:settings.liveSteps(inputText(run.input))) {
@@ -3282,8 +3302,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const rows=settings.sessions.get(walkTip(settings,id,{subagents:false}))?.messages??[];
      const words=(/** @type {any} */ message)=>Array.isArray(message.content)?message.content.map((/** @type {any} */ part)=>part?.text??'').join(''):String(message.content??'');
      const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
-     const last=at<0||rows[at].display_kind==='failed_turn'?'':words(rows[at]);
-     const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&!words(row).startsWith('[CONTEXT COMPACTION'));
+     const live=at<0?undefined:shownRow(rows[at]).display_content;
+     const last=at<0||rows[at].display_kind==='failed_turn'||live?.startsWith(restated)?'':words({content:live??rows[at].content});
+     const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&row.display_metadata?.compaction_inflight_task_restatement!==true
+      &&(!words(row).startsWith('[CONTEXT COMPACTION')||(said=>!!said&&!said.startsWith(restated))(words(row).split(summaryEnd)[1]?.trim())));
      told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400)};
     }
     return send(response,200,{sessions:told});
@@ -3316,7 +3338,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.messagesFail(found.messages.length-end,end-from)) return send(response,500,{detail:'Internal Server Error'});
     return send(response,200,{session_id:id,profile:found.profile,messages:found.messages.slice(from,end).map(message=>({...message,
      ...(message.message_uid==null&&message.id==null?{message_uid:uidOf(message)}:{}),
-     ...(Array.isArray(message.content)?{content:message.content.map((/** @type {any} */ part)=>part?.type==='text'?part.text:'\n[image]').join('')}:{})})),more:from>0});
+     ...(Array.isArray(message.content)?{content:message.content.map((/** @type {any} */ part)=>part?.type==='text'?part.text:'\n[image]').join('')}:{})})).map(shownRow),more:from>0});
    }
    // One message by its number or its row, of the same rows (#4414, gtmworks-plugin/session_reads.py find). `pluginFindGone`: a
    // plugin from before it.
@@ -3360,6 +3382,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     // `inline_images=false` writes a message's parts as one text, each image an `[image]` line (#880,
     // tui_gateway/session_history.py _coerce_message_text with image_urls=False); the default inlines them.
     if(url.searchParams.get('inline_images')==='false') page=page.map(message=>Array.isArray(message.content)?{...message,content:message.content.map(part=>part?.type==='text'?part.text:['image_url','input_image','image'].includes(part?.type)?'\n[image]':`\n[${part?.type}]`).join('')}:message);
+    page=page.map(shownRow);
     // Each bridge call's labels, by its id (#1329; hermes_cli/web_routers/sessions.py _with_tool_call_labels): only
     // tool_call, tool_search and tool_describe are labelled in a read.
     // A row a test stored with its labels keeps them.

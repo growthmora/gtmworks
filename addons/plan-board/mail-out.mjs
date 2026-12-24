@@ -13,12 +13,13 @@ import { Refusal, composeMail, sendMail } from './smtp.mjs';
 /**
  * One person's email of their notifications: its subject (the notification's own sentence when it is one, else how many)
  * and its text, a block for each board with a line and a link for each notification, and how to change them.
- * @param {{slug:string,notes:Note[]}} due @param {string} origin the install's address, or '' for none
+ * @param {{slug:string,guest?:boolean,notes:Note[]}} due @param {string} origin the install's address, or '' for none
  */
-export function notesMail({slug,notes},origin) {
+export function notesMail({slug,guest=false,notes},origin) {
  const t=wordsOf();
  const at=(/** @type {string} */ path)=>origin?`${origin}/c/${slug}/plan/${path}`:'';
- const settings=origin?`${origin}/c/${slug}/settings?section=account`:'';
+ // A Guest has no Settings: theirs are in the bell over their board (app/shell-bell.tsx).
+ const settings=!origin?'':guest?at(''):`${origin}/c/${slug}/settings?section=account`;
  /** @type {Map<string,string[]>} */
  const boards=new Map();
  for(const note of notes) {
@@ -29,7 +30,7 @@ export function notesMail({slug,notes},origin) {
   lines.push(`- ${text}`,...quoted,...at(path)?[`  ${at(path)}`]:[]);
   boards.set(note.board.id,lines);
  }
- const text=[...[...boards.values()].flatMap(lines=>[...lines,'']),t('emailFooter'),...settings?[settings]:[]].join('\n');
+ const text=[...[...boards.values()].flatMap(lines=>[...lines,'']),t(guest?'emailFooterGuest':'emailFooter'),...settings?[settings]:[]].join('\n');
  const subject=notes.length===1?noteSaid(notes[0],t).text:t('emailSubjectMany',String(notes.length));
  return {subject,text};
 }

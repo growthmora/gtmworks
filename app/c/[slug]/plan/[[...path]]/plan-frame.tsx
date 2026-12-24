@@ -143,7 +143,7 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
   try { if(inside.current?.contentDocument?.readyState==='complete'&&inside.current.contentWindow?.location.href!=='about:blank') loaded(); } catch { /* not readable */ }
  },[loaded]);
  return <main className={`plan-board-frame h-full min-h-0${soloBell?' has-solo-bell':''}`} data-on={!alone&&board?'board':undefined} data-card={card?'open':undefined}>
-  {soloBell&&<header className="gw m-top solo-bell"><span className="m-title">{title}</span><div className="m-top-end"><div className="top-bell"><ShellBell slug={soloBell.slug} plan={soloBell.plan} preferences={false}/></div></div></header>}
+  {soloBell&&<header className="gw m-top solo-bell"><span className="m-title">{title}</span><div className="m-top-end"><div className="top-bell"><ShellBell slug={soloBell.slug} plan={soloBell.plan} preferences="here"/></div></div></header>}
   <iframe ref={inside} name={alone?undefined:planFrameName} title={title} src={`${addon}${page}`} onLoad={loaded} className="block h-full w-full border-0"/>
  </main>;
 }

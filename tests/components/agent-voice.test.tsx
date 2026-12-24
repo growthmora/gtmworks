@@ -78,6 +78,31 @@ test('Listen plays the Engine\'s sound, the button reads Stop and stays pressed 
  await expect.element(screen.getByRole('button', { name: 'Listen' })).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('a sample that arrives after its page was left is not played', async () => {
+ vi.stubGlobal('Audio', FakeAudio);
+ let arrive = () => {};
+ const arriving: string[] = [];
+ const body = async () => { arriving.push('read'); return { dataUrl: 'data:audio/mpeg;base64,SUQz' }; };
+ vi.stubGlobal('fetch', vi.fn(() => new Promise(done => { arrive = () => done({ ok: true, status: 200, json: body }); })));
+ const screen = await voicePage();
+ await screen.getByRole('button', { name: 'Listen' }).click();
+ await screen.unmount();
+ arrive();
+ await expect.poll(() => arriving.length).toBe(1);
+ await new Promise(done => { const drawn = new MessageChannel(); drawn.port1.onmessage = done; drawn.port2.postMessage(null); });
+ expect(FakeAudio.made).toHaveLength(0);
+});
+
+test('a sample the browser refuses to play leaves no Stop over silence', async () => {
+ vi.stubGlobal('Audio', class extends FakeAudio { play() { return Promise.reject(new DOMException('refused', 'NotAllowedError')); } });
+ vi.stubGlobal('fetch', speakAnswer());
+ const screen = await voicePage();
+ await screen.getByRole('button', { name: 'Listen' }).click();
+ await expect.poll(() => FakeAudio.made.length).toBe(1);
+ await expect.element(screen.getByRole('button', { name: 'Listen' })).toHaveAttribute('aria-pressed', 'false');
+ await expect.element(screen.getByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+});
+
 test('the sound ends on its own and the button reads Listen again', async () => {
  vi.stubGlobal('Audio', FakeAudio);
  vi.stubGlobal('fetch', speakAnswer());

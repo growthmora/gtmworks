@@ -64,3 +64,13 @@
 .gw .bell-pop__only .switch[role="switch"] { min-height: 0; height: 20px; }
 .gw .bell-pop__prefs { margin-inline-start: auto; }
 .gw .bell-pop__foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--gw-line-1); }
+/* How a person hears of these (app/plan-note-choices.tsx): in Settings › Your account, and in the panel for a Guest, who has
+   no Settings. */
+.gw :is(.sov, .ag-page, .note-choices) .pb-select { width: auto; max-width: 50%; }
+.gw :is(.sov, .ag-page, .note-choices) fieldset.pb-events { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); border: 0; margin: 0; }
+.gw :is(.sov, .ag-page, .note-choices) fieldset.pb-events > legend { float: left; width: 100%; padding: 0; }
+.gw :is(.sov, .ag-page, .note-choices) fieldset.pb-events:disabled { opacity: .6; }
+.gw :is(.sov, .ag-page, .note-choices) .pb-event { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-sm); color: var(--gw-text-1); }
+.gw .note-choices { --s2: 8px; --s4: 16px; display: flex; flex-direction: column; gap: 8px; padding: 8px 4px 4px; }
+.gw .note-choices .panel-empty { margin: 0; padding: 10px var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
+.gw .note-choices .set-err { margin: 0; padding-inline: 8px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }

@@ -26,13 +26,6 @@ async function answered(db:Awaited<ReturnType<typeof supabase>>,company:string,e
  return rows?{rows,done:true}:{outcome:'addonDoneUnread',done:true};
 }
 
-export const readAddons=withActionLog('readAddons',async function readAddons(company:string):Promise<Answer> {
- const db=await supabase();
- if(!await actionAllowed(db,'readAddons',company)) return {outcome:'addonNotAllowed'};
- const rows=await rowsOf(db,company);
- return rows?{rows}:{outcome:'addonActionFailed'};
-});
-
 export const installAddon=withActionLog('installAddon',async function installAddon(company:string,addon:string):Promise<Answer> {
  const db=await supabase();
  if(!await actionAllowed(db,'installAddon',company)) return {outcome:'addonNotAllowed'};

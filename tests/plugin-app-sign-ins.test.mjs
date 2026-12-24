@@ -45,12 +45,15 @@ def signed(name, token, ends=100):
     (folder / 'miro.meta.json').write_text('{}')
 def holds(name):
     path = tokens(name) / 'miro.json'
-    return json.loads(path.read_text())['access_token'] if path.exists() else None
+    return json.loads(path.read_text())['access_token'] or None if path.exists() else None
 def own(name):
     path = tokens(name) / 'miro.json'
     return path.is_file() and not path.is_symlink()
+def empty(path):
+    """The empty sign-in an Agent that lost the App has, until the Engine starts again: no token, and a client that is none."""
+    return path.is_file() and not path.is_symlink() and path.read_text() in [json.dumps(held) for held in s.EMPTY.values()]
 def files():
-    return sorted(str(path.relative_to(base)) for path in base.rglob('*') if 'mcp-tokens' in path.parts and not path.is_dir())
+    return sorted(str(path.relative_to(base)) for path in base.rglob('*') if 'mcp-tokens' in path.parts and not path.is_dir() and not empty(path))
 def said(**values):
     print(json.dumps(values))
 `;
@@ -158,6 +161,36 @@ said(off=off, gone=gone, deleted=deleted, left=left, pruned=files())
  assert.deepEqual(out.pruned,[]);
 });
 
+// The Engine holds an App in memory for minutes after it was turned off. With no file to read, it renewed what it held: a
+// live token came back after Remove, and the Agents that kept the App were left with a refresh token already used
+// (docs/engine-probes/app-life.md, L).
+test('an Agent that lost an App has an empty sign-in in its place, which is nobody\'s and goes as the Engine starts', () => {
+ const out=run(String.raw`
+s.join('miro', [A, B]); signed(A, 'first'); s.share('miro', A)
+s.leave('miro', [A, D])
+empties = [sorted(path.name for path in tokens(A).iterdir()), json.loads((tokens(A) / 'miro.json').read_text()), json.loads((tokens(A) / 'miro.client.json').read_text())['client_id'], tokens(D).exists()]
+s.leave('miro', [B])
+# Nobody has a sign-in now: the empty ones are not given to an Agent picked next, nor by one that is asked to share.
+picked = [s.join('miro', [C])['shared'], s.share('miro', A)['shared'], holds(C)]
+signed(C, 'second'); s.share('miro', C)
+again = [s.join('miro', [A])['shared'], holds(A), own(A)]
+signed(D, 'alone')
+spec = importlib.util.spec_from_file_location('apps', pathlib.Path(sys.argv[1]) / 'apps.py')
+apps = importlib.util.module_from_spec(spec); spec.loader.exec_module(apps)
+waits = [apps.waiting(base / 'profiles' / name) for name in (B, D)]
+s.bring_back()
+said(waits=waits, empties=empties, picked=picked, again=again, started=[(tokens(B) / 'miro.json').exists(), (tokens(B) / 'miro.client.json').exists(), holds(A), holds(D)])
+`);
+ assert.deepEqual(out.empties[0],['miro.client.json','miro.json'],'and no link, lock or address');
+ assert.equal(out.empties[1].access_token,''); assert.ok(!('refresh_token' in out.empties[1]),'nothing to renew');
+ assert.equal(out.empties[2],'signed-out','a client, so none is registered');
+ assert.equal(out.empties[3],false,'an Agent that had none is given none');
+ assert.deepEqual(out.waits,[['miro'],[]],'given the App again by the main Agent, it waits for a sign-in');
+ assert.deepEqual(out.picked,[false,false,null]);
+ assert.deepEqual(out.again,[true,'second',false]);
+ assert.deepEqual(out.started,[false,false,'second','alone']);
+});
+
 test('two servers under one name are two sign-ins, and an Agent with the App off is given none', () => {
  const out=run(String.raw`
 on(B, 'https://other.example/mcp')
@@ -199,10 +232,10 @@ class Flow:
 flow = Flow(A)
 stub('hermes_cli.web_server_mcp', _mcp_oauth_flows={'one': flow})
 s.leave('miro', [A])
-at_once = sorted(path.name for path in tokens(A).iterdir())
+at_once = [path for path in files() if A in path]
 time.sleep(0.55); back = [flow.worker_done]
 for _ in range(100):
-    left = sorted(path.name for path in tokens(A).iterdir())
+    left = [path for path in files() if A in path]
     if not left and flow.worker_done: break
     time.sleep(0.05)
 # Turned on again while an ended sign-in's worker still runs, it keeps its links.
