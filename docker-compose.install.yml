@@ -1,8 +1,18 @@
 name: gtmworks-install
+# What a container writes to its log is kept to 100 MB: the newest five files of 20 MB, the oldest dropped. Docker keeps it
+# whole otherwise, and the gateway alone writes some 90 MB a day with nobody signed in (the worker asks the database's API
+# through it every two seconds), which fills the disk the database is on. The driver is named, as the two options are its
+# own; `docker compose logs` reads it (docs/production-logs.md).
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
 services:
   db:
     image: supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00
     restart: unless-stopped
+    logging: *logs
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/install.sh}
       PGSODIUM_ROOT_KEY: ${PGSODIUM_ROOT_KEY:?Run scripts/install.sh}
@@ -28,6 +38,7 @@ services:
   auth:
     image: supabase/gotrue:v2.197.0@sha256:1736a63078f5922b198c4cbe50f80ab9a2d3b54fe8b7b6cfb2e9dc5dbbc12c6b
     restart: unless-stopped
+    logging: *logs
     depends_on:
       db: {condition: service_healthy}
     environment:
@@ -87,6 +98,7 @@ services:
   rest:
     image: postgrest/postgrest:v14.18@sha256:c7cd7e265a85b05248abf53f4473fcec7e327c282d0bd0cf60f1551996d09fcf
     restart: unless-stopped
+    logging: *logs
     depends_on:
       db: {condition: service_healthy}
     environment:
@@ -100,6 +112,7 @@ services:
   storage:
     image: supabase/storage-api:v1.89.12@sha256:8526956cb462e9f7d392e9848ec77133b2769982ed614e9753cc687e8e4339a6
     restart: unless-stopped
+    logging: *logs
     depends_on:
       db: {condition: service_healthy}
     environment:
@@ -131,6 +144,7 @@ services:
   gateway:
     image: nginx:1.28.0-alpine@sha256:30f1c0d78e0ad60901648be663a710bdadf19e4c10ac6782c235200619158284
     restart: unless-stopped
+    logging: *logs
     ports: [127.0.0.1:3000:8080]
     # Before nginx starts, write whom it believes when a request names its visitor: only the install network's bridge
     # gateway, read from this container's routes each start, so it follows the network with no setting to keep.
@@ -143,6 +157,7 @@ services:
     build: .
     image: gtmworks-local:237
     restart: unless-stopped
+    logging: *logs
     # Only the values the app reads, each by name (#446, lib/install-env.mjs CONTAINER_ENV): never the whole .env.install,
     # so the database password, pgsodium's root key and the JWT secret are not in this container. No Engine address or key
     # either (#385, ADR 0018): the app asks its Company's Engine record, and each Engine's key is in that Engine's own file.
@@ -194,6 +209,7 @@ services:
   worker:
     image: gtmworks-local:237
     restart: unless-stopped
+    logging: *logs
     # The worker's own list (#446): what the app gets, less the setup code and the public address it never reads.
     environment:
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?Run scripts/install.sh}
@@ -216,6 +232,7 @@ services:
     build: addons/plan-board
     image: gtmworks-plan-board-local:1
     restart: unless-stopped
+    logging: *logs
     # Started only once an Administrator installs it from the Add-ons page (#1367): the updater runs `install.sh addon
     # plan-board`, and every install, update and restore starts it again while the install has it.
     profiles: [addons]
