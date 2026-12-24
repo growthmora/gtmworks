@@ -19,7 +19,7 @@ test that fails without it, and wait for a place, since three pull requests are 
 | 4 | An install with one Settings › Members page left open never updated itself, and that page said "Something went wrong" every five seconds while the network was away or after an update. | #4001 (asks who joined every five seconds, as a person's press) on #2889 (an update waits for an hour with no press) | Fixed: #4680 |
 | 5 | A Guest of a board could no longer stop its notification emails: the choice moved to a Settings page a Guest has not. | #4151 | Fixed: #4693 |
 | 6 | A Routine that a person stopped was told to the team as failed, after its next quiet look. | #4204 (looks) on the alerts | Fixed: #4694 |
-| 7 | A copied Agent brought the other Company's choice of when to archive idle Conversations. | #4537 on the copy | Fixed: #4697 |
+| 7 | A copied Agent brought the other Company's choice of when to archive idle Conversations. | #4038 (the choice) on the Agent file that carries it | Fixed: #4697 |
 | 8 | An install on Docker 24 or older, which updated on 19 December, now stops at its first container with Docker Compose's own words. | #4071 (a health check setting Docker has from 25) | Ready |
 | 9 | Another board chosen with a Task open kept the Task, and said it is not on the board. | #3821 (a Task opens beside the board) on the board switcher | #4703 |
 | 10 | Settings › Routines showed the earlier choice of "only when something is new". | #4279 (written through the Engine's other door) on the kept Settings reads | Ready |
