@@ -193,6 +193,6 @@ test('an open page of a signed-in person holds one socket to its own build',asyn
  const own=await page.evaluate(()=>{ const file=document.querySelector<HTMLScriptElement>('script[src*="dpl="]'); return file?new URL(file.src).searchParams.get('dpl'):null; });
  expect(own).toMatch(/^g[0-9a-f]+$/); expect(opened.at(-1)?.build).toBe(own);
  // Going to another page inside the app is the same page to it.
- const before=opened.length; await page.locator('a[href="/c/rs-learning/numbers"]').first().click(); await expect(page).toHaveURL(/\/numbers$/); await page.waitForTimeout(500);
+ const before=opened.length; await page.locator('a[href="/c/rs-learning/numbers"]').first().click(); await expect(page).toHaveURL(/\/numbers$/); await expect(page.getByRole('heading',{name:'Numbers'}).first()).toBeVisible();
  expect(opened.length).toBe(before); expect(opened.at(-1)?.closed).toBe(false);
 });
