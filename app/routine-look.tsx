@@ -4,6 +4,7 @@
 // Anyone who reads the Routines sees on the row what it looks at, when it last looked and the wake-ups it saved (`LookFact`);
 // those who may change it choose it in "How it runs" (`LookFields`): an App, a kind of record and a filter, each read from
 // the App when the choice is opened (/api/agent-routines/looks) and kept by the Engine. No script and no command is taken.
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useState } from 'react';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { lookSources as sources } from '@/lib/look-sources.mjs';
@@ -39,16 +40,15 @@ export function LookFact({t,look,when}:{t:T,look:RoutineLook|null,when:(iso:stri
 type Read<Found>={state:'loading'}|{state:'no'|'unread'|'older'}|({state:'found'}&Found);
 function useLookRead<Found>(address:string|null,again:number):Read<Found> {
  const [read,setRead]=useState<{for:string,read:Read<Found>}|null>(null);
+ const [reads]=useState(readOrder);
  const key=`${address}#${again}`;
  useEffect(()=>{
   if(!address) return;
-  const stop=new AbortController();
-  void fetch(address,{cache:'no-store',signal:stop.signal}).then(async response=>{
+  return reads.ask(signal=>fetch(address,{cache:'no-store',signal}).then(async response=>{
    const body=await response.json().catch(()=>null);
    return response.ok&&body?{state:'found' as const,...body}:{state:body?.error===agentsOlder?'older' as const:body?.error==='routineLookNoApp'?'no' as const:'unread' as const};
-  }).catch(()=>({state:'unread' as const})).then(found=>{ if(!stop.signal.aborted) setRead({for:key,read:found}); });
-  return ()=>stop.abort();
- },[address,key]);
+  }).catch(()=>({state:'unread' as const})),found=>setRead({for:key,read:found}));
+ },[address,key,reads]);
  return read?.for===key?read.read:{state:'loading'};
 }
 

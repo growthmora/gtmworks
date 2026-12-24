@@ -15,6 +15,7 @@ import { readyRoleMarks } from '@/lib/ready-role-marks';
 import { emptyChatFacts, type EmptyChatFacts } from '@/lib/empty-chat.mjs';
 import { agentDetails } from '@/app/agent-details-server';
 import { companyHasModel } from '@/lib/provider-keys.mjs';
+import { pickTab } from '@/lib/agent-details.mjs';
 import { openOnVisit, openingMayApply } from '@/lib/lead-opening.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
@@ -114,7 +115,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
  // no Conversation id kept from a send that failed in the one before.
  return <Page title={t('chats')} agent={agent?.id}>
-  <main className="convo-page h-full"><NewChat key={inProject??''} owner={owner} readAt={pageReadAt()} project={inProject} slug={slug} lead={visible.find(row=>row.is_default)?.id??null} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={detailsRead} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} roles={!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():undefined} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} importable={!inProject}/></main>
+  <main className="convo-page h-full"><NewChat key={inProject??''} owner={owner} readAt={pageReadAt()} project={inProject} slug={slug} lead={visible.find(row=>row.is_default)?.id??null} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={detailsRead} tab={pickTab(tab)} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} roles={!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():undefined} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} importable={!inProject}/></main>
  </Page>;
 }
 

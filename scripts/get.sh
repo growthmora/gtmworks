@@ -2913,7 +2913,7 @@ warm_switch_to() {
     { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
   fi
   gateway_image=$(sed -n '/^  gateway:$/,/^  [^ ]/s/^    image: //p' "$dir/docker-compose.install.yml" 2> /dev/null | head -n 1 || true)
-  [ -n "$gateway_image" ] || gateway_image="${GTMWORKS_WARM_GATEWAY_IMAGE:-nginx:1.28.0-alpine}"
+  [ -n "$gateway_image" ] || gateway_image="${GTMWORKS_WARM_GATEWAY_IMAGE:-nginx:1.30.9-alpine}"
   gateway_cid=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=gateway 2> /dev/null | head -n 1) || gateway_cid=
   : > "$dir/$warm_dir_name/real-ip.conf"
   if [ -n "$gateway_cid" ]; then docker cp "$gateway_cid:/etc/nginx/gtmworks-real-ip.conf" "$dir/$warm_dir_name/real-ip.conf" > /dev/null 2>&1 || : > "$dir/$warm_dir_name/real-ip.conf"; fi

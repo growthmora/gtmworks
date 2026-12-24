@@ -14,6 +14,7 @@
 // upload of one or several files (PUT /api/agent-files, one request a file, each checked against the upload limit before
 // a byte is sent) and a new folder (POST /api/agent-files), in the folder open (#1263), as the reference's `add-file`
 // link offers.
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useRef, useState } from 'react';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { ShellIcon } from '@/components/shell-icon';
@@ -80,12 +81,12 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  const moving=useRef<'in'|'out'|null>(null); const backTo=useRef<string|null>(null);
  const generatedLabel:Record<GeneratedRoot,string>={images:t('agentLibraryGeneratedImages'),videos:t('agentLibraryGeneratedVideos')};
 
+ const [reads]=useState(readOrder);
  const root=place.root; const folder=place.path.join('/');
  // The place a read belongs to: each root is keyed apart, so the images folder and a workspace folder of the same name
  // are never one read. The Library's own root is the work root with no folder open.
  const key=`${root}:${folder}`; const atRoot=root==='work'&&!folder; const inside=!atRoot;
  useEffect(()=>{
-  let live=true;
   const ask=(at:Root,within:string)=>{
    const query=`&root=${at}${within?`&folder=${encodeURIComponent(within)}`:''}`;
    return fetch(`/api/agent-files?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}${query}`,{cache:'no-store'})
@@ -95,12 +96,10 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   };
   // The Library's own root reads every root at once: each generated folder is a row of the same list, with the count
   // and the newest day its own listing gives it.
-  void Promise.all([ask(root,folder),atRoot?Promise.all(generatedRoots.map(at=>ask(at,''))):Promise.resolve(null)])
-   .then(([entries,lists])=>{ if(!live) return;
+  return reads.ask(()=>Promise.all([ask(root,folder),atRoot?Promise.all(generatedRoots.map(at=>ask(at,''))):Promise.resolve(null)]),([entries,lists])=>{
     const generated=lists?Object.fromEntries(generatedRoots.map((at,n)=>[at,lists[n]])) as GeneratedRead:null;
     setRead(entries?{key,state:'found',entries,generated}:{key,state:'failed'}); });
-  return ()=>{ live=false; };
- },[company,agent,root,folder,key,atRoot,version]);
+ },[company,agent,root,folder,key,atRoot,version,reads]);
  const shown:Read=read.key===key?read:{key,state:'loading'};
  useEffect(()=>{ placeNow.current=key; },[key]);
 

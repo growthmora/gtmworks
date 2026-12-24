@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -40,7 +41,7 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
  const id=`${company}|${conversation}`;
  const [read,setShown]=useState<Read>(()=>last.get(id)??{state:'reading',options:null,usage:{},models:[]});
  const [open,setOpen]=useState(false); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
- const place=useRef<HTMLDivElement>(null); const [onScreen,setOnScreen]=useState(false);
+ const place=useRef<HTMLDivElement>(null); const [onScreen,setOnScreen]=useState(false); const [reads]=useState(readOrder); const [modelReads]=useState(readOrder);
  const setRead=useCallback((next:(was:Read)=>Read)=>setShown(was=>{ const now=next(was); if(now.state==='found') { last.delete(id); last.set(id,now); if(last.size>mostKept) last.delete(last.keys().next().value!); } return now; }),[id]);
  useEffect(()=>{
   if(onScreen||!place.current) return;
@@ -50,20 +51,17 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
  },[onScreen]);
  useEffect(()=>{
   if(!refresh||!onScreen) return;
-  const stop=new AbortController();
   // A read that failed, or found the session gone, never takes away what is shown; the models an open panel read stay.
-  void optionReads(()=>fetchOptions(company,conversation,false,stop.signal),stop.signal).then(found=>{
-   if(!stop.signal.aborted) setRead(was=>found.state==='found'?{...found,models:was.models}:was.state==='found'?was:found);
-  },()=>{ /* The row left the screen before its turn. */ });
-  return ()=>stop.abort();
- },[company,conversation,refresh,onScreen,setRead]);
+  return reads.ask(signal=>optionReads(()=>fetchOptions(company,conversation,false,signal),signal),
+   found=>setRead(was=>found.state==='found'?{...found,models:was.models}:was.state==='found'?was:found));
+ },[company,conversation,refresh,onScreen,setRead,reads]);
  // The person is waiting on these: asked at once, in no queue.
  useEffect(()=>{
   if(!open) return;
-  const stop=new AbortController();
-  void fetchOptions(company,conversation,true,stop.signal).then(found=>{ if(!stop.signal.aborted&&found.state==='found') setRead(()=>found); },()=>{ /* Closed before it answered. */ });
-  return ()=>stop.abort();
- },[company,conversation,open,setRead]);
+  // Its models are this read's alone; the options it carries are drawn only while no newer read or change of them is.
+  const order=reads.next();
+  return modelReads.ask(signal=>fetchOptions(company,conversation,true,signal),found=>{ if(found.state==='found') { const newest=reads.draw(order); setRead(was=>newest||was.state!=='found'?found:{...was,models:found.models}); } });
+ },[company,conversation,open,setRead,reads,modelReads]);
  const change=async(key:'model'|'fast'|'reasoning',value:unknown)=>{
   if(!writer||busy) return;
   setBusy(true); setError('');
@@ -71,7 +69,8 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
    const response=await fetch('/api/conversation-options',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation,key,value})});
    const body=await response.json().catch(()=>({})) as {state?:string,options?:Options,error?:string};
    if(!response.ok||body.state!=='saved'||!body.options) { setError(body.error??'chatOptionFailed'); return; }
-   setRead(now=>({...now,state:'found',options:body.options!}));
+   // What the change answers is the newest: a read asked before it does not put the model back.
+   reads.fence(); setRead(now=>({...now,state:'found',options:body.options!}));
   } catch { setError('chatOptionFailed'); }
   finally { setBusy(false); }
  };

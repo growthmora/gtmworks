@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
@@ -127,7 +128,7 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
   if(url===null) return;
   // The reader this read is made for, fixed when it is asked (PartsReader names the reader before any part draws).
   const reader=readerOf;
-  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let leave=()=>{};
+  const reads=readOrder(); let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let leave=()=>{};
   // Whether the web process's last read of this part is shown now (#2477): the read asked then goes behind it, as one the
   // page was drawn with does, so it never holds a place a part with nothing to show waits for (#3216).
   let probed=false;
@@ -141,9 +142,10 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
   };
   // Only the first read of a drawing names it (`since`): one asked again after a failed or waiting read asks the Engine itself.
   const ask=(round:string)=>{
-   const shared=share(url,round,latest.current.kept||probed||after,round===String(asked)?asked:0); leave=shared.leave; setOut(true);
-   void shared.answer.then(body=>{
-    if(stopped) return;
+   setOut(true);
+   void reads.take(()=>{ const shared=share(url,round,latest.current.kept||probed||after,round===String(asked)?asked:0); leave=shared.leave; return shared.answer; }).then(taken=>{
+    if(!taken) return;
+    const body=taken.answer;
     setOut(false); setAnsweredFor(`${id}|${asked}`);
     // Kept under the reader who asked: a read that lands after another person signed in is never theirs.
     // A read some Engine call of did not answer never replaces the last good read this part shows or this browser kept: it
@@ -170,14 +172,18 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
   let release=()=>{};
   if(read.data===undefined&&!noneKept&&url.startsWith(settingsPartsPath)) {
    release=settingsReads.hold();
-   const lastRead=shareKept(url); leaveKept=lastRead.leave;
-   void lastRead.answer.then(body=>{
-    if(stopped||readerOf!==reader||!body?.kept||!good(body.data as T)) return;
-    probed=true;
-    setRead(was=>was.state==='reading'&&!was.kept?{data:body.data as T,readAt:body.readAt,asked:0,state:'reading',kept:true}:was);
-   }).finally(()=>{ if(!stopped) ask(String(asked)); release(); });
+   void reads.take(()=>{ const lastRead=shareKept(url); leaveKept=lastRead.leave; return lastRead.answer; }).then(taken=>{
+    const body=taken?.answer;
+    if(taken&&readerOf===reader&&body?.kept&&good(body.data as T)) {
+     probed=true;
+     setRead(was=>was.state==='reading'&&!was.kept?{data:body.data as T,readAt:body.readAt,asked:0,state:'reading',kept:true}:was);
+    }
+    // The read itself goes out once the last one kept is drawn, or was none.
+    if(taken) ask(String(asked));
+    release();
+   });
   } else ask(String(asked));
-  return ()=>{ stopped=true; leaveKept(); release(); clearTimeout(timer); leave(); };
+  return ()=>{ reads.fence(); leaveKept(); release(); clearTimeout(timer); leave(); };
  },[id,asked]); // eslint-disable-line react-hooks/exhaustive-deps
  // The region this part is in is busy while its read is open (#2752): a first read, or a newer drawing's read asked behind the one shown.
  useReadOpen(url!==null&&(out||answeredFor!==`${id}|${asked}`||read.state==='reading'||read.state==='read'&&read.asked!==asked));

@@ -73,3 +73,15 @@ test('a mention of a Plan card or a board reads as its id, is kept with no title
  assert.equal(picked.handle({kind:'card',id:card,name:'Launch'}),'Launch');
  assert.equal(picked.kept('@Launch now'),`[@Launch](card:${card}) now`);
 });
+
+test('a list and a quote stand on the side of their own first letter, so an Arabic one has its marks beside its words',()=>{
+ const { direction }=globalThis.planBoardMarkdown;
+ const side=markdown=>direction(read(markdown)[0]);
+ assert.equal(side('- كابشن قصير\n- صورة 1080x1350'),'rtl');
+ assert.equal(side('1. 5:30 **مساءً**'),'rtl');
+ assert.equal(side('- 1\n\n  - نقطة جوه نقطة'),'rtl');
+ assert.equal(side('> ملاحظة: السعر 450 EGP'),'rtl');
+ assert.equal(side('- Reel بالعامية\n- صورة'),'ltr');
+ assert.equal(side('- 1080x1350'),'ltr');
+ assert.equal(side('- 🎉'),'ltr');
+});

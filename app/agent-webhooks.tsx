@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
@@ -32,8 +33,9 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
  const [confirm,setConfirm]=useState<string|null>(null);
  const [copied,setCopied]=useState(''); const timer=useRef<ReturnType<typeof setTimeout>>(undefined);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
- const load=async()=>{ setRead(await fetchHooks(company,agent)); };
- useEffect(()=>{ let live=true; void (async()=>{ const found=await fetchHooks(company,agent); if(live) setRead(found); })(); return ()=>{ live=false; }; },[company,agent]);
+ const [reads]=useState(readOrder);
+ const load=async()=>{ const taken=await reads.take(()=>fetchHooks(company,agent)); if(taken?.answer) setRead(taken.answer); };
+ useEffect(()=>reads.ask(()=>fetchHooks(company,agent),setRead),[company,agent,reads]);
  // One act at a time (#4222): a second press on Make the webhook would make another in its place, its secret with it.
  const acting=useRef(false); const [busy,setBusy]=useState(false);
  const act=async(body:Record<string,unknown>)=>{

@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { useAppsReader } from '@/app/apps-sheet-open';
@@ -25,7 +26,15 @@ type Box={company:string,agent:{id:string,name:string},card:string,plugin:Plugin
 export function PluginBox({installed=false,...box}:Box&{installed?:boolean}) {
  const {plugin}=box;
  if(installed&&!plugin.already) return <Frame plugin={plugin} done/>;
- return installed||plugin.why?<Frame plugin={plugin} done={false} closed={say(plugin.why??'already')}/>:<PluginPress {...box}/>;
+ return installed||plugin.why?<Frame plugin={plugin} done={false} closed={plugin.why==='broken'?<Broken pressed={pressKey(box.card,plugin.id)}/>:say(plugin.why??'already')}/>:<PluginPress {...box}/>;
+}
+// A press is its own box's: another box of the same plugin neither shows it nor tells the Agent of it.
+const pressKey=(card:string,plugin:string)=>`${card}:${plugin}`;
+/** That it did not run and is switched off, with why in the Engine's words. The closed card does not carry them: they are in the
+ * press's own answer, which can come after the reply went on (#4951). */
+function Broken({pressed}:{pressed:string}) {
+ const press=usePress(pressed); const why=press?.error==='broken'?press.why:'';
+ return <>{say('broken')}{why&&<> <bdi dir="auto">{why}</bdi></>}</>;
 }
 /** What it adds, the first few by name. */
 function added({tools,skills,servers}:PluginOffer) {
@@ -47,20 +56,17 @@ function Frame({plugin,typing=false,...box}:{plugin:PluginOffer,typing?:boolean}
 }
 function PluginPress({company,agent,card,plugin,live=false,waits=false,writer,leave}:Box) {
  const {t}=useI18n(); const chatSay=useContext(ChatSay); const {person}=useAppsReader(company); const field=useId();
- // A press is its own box's: another box of the same plugin neither shows it nor tells the Agent of it.
- const key=`${card}:${plugin.id}`; const press=usePress(key);
+ const key=pressKey(card,plugin.id); const press=usePress(key);
  const [now,setNow]=useState<{on:boolean,why:string,trying:boolean}|null>(null);
  const [keys,setKeys]=useState<Record<string,string>>({}); const [warned,setWarned]=useState(false);
  const [leaving,setLeaving]=useState(false); const [refused,setRefused]=useState('');
  // A box its reply left may have been pressed since, by anyone: what the Agent has is asked before a button is drawn.
- const [read,setRead]=useState(waits);
+ const [read,setRead]=useState(waits); const [reads]=useState(readOrder);
  useEffect(()=>{
   if(waits) return;
-  let gone=false;
-  void fetch(`/api/agent-plugins?${new URLSearchParams({company,agent:agent.id})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<{plugins:{name:string,on:boolean,why:string,trying:boolean}[]}>:null).catch(()=>null)
-   .then(answer=>{ if(gone) return; setNow(answer?.plugins.find(one=>one.name===plugin.id&&!one.trying)??null); setRead(true); });
-  return ()=>{ gone=true; };
- },[waits,company,agent.id,plugin.id]);
+  return reads.ask(()=>fetch(`/api/agent-plugins?${new URLSearchParams({company,agent:agent.id})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<{plugins:{name:string,on:boolean,why:string,trying:boolean}[]}>:null),
+   answer=>{ setNow(answer.plugins.find(one=>one.name===plugin.id&&!one.trying)??null); setRead(true); },{failed:()=>{ setNow(null); setRead(true); }});
+ },[waits,company,agent.id,plugin.id,reads]);
  const done=press?.at==='connected'||!press&&!!now?.on&&!now.why;
  const pressable=usePressers(company,person); const pressers=read?pressable:null;
  // A press that installed it after its Turn went on tells the Agent once, from whichever box shows it then.
@@ -90,7 +96,7 @@ function PluginPress({company,agent,card,plugin,live=false,waits=false,writer,le
  };
  const later=leave&&writer?async()=>{ if(leaving) return; setLeaving(true); setRefused(''); const failed=await leave(); if(failed) { setLeaving(false); setRefused(failed); } }:undefined;
  // Installed and switched off again: nothing is left to press here, and the box says what happened.
- const stopped=press?.at==='failed'&&press.error==='broken'?<>{say('broken')}{press.why&&<> <bdi dir="auto">{press.why}</bdi></>}</>:now&&!press&&!done?say('off'):undefined;
+ const stopped=press?.at==='failed'&&press.error==='broken'?<Broken pressed={key}/>:now&&!press&&!done?say('off'):undefined;
  const word=press?.at==='failed'?press.error??'failed':'';
  const why:ReactNode=refused?t(refused):word==='agentsOlder'?t('agentsOlder'):word?<>{say(refusals[word]??(word in en?word:'failed'),agent.name)}{word==='kept'&&press?.why&&<> <bdi dir="auto">{press.why}</bdi></>}</>:warned?say('without'):undefined;
  return <Frame plugin={plugin} done={done} closed={stopped} typing={!!pressers?.may} pressers={pressers} left={later?{label:say('later'),run:()=>void later(),busy:leaving}:undefined} error={why}>
