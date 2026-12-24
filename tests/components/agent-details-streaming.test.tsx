@@ -3,7 +3,8 @@ import { useEffect, type ComponentProps } from 'react';
 import { page } from 'vitest/browser';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
-import { AgentDetails, useDetailsPanel } from '@/app/agent-details';
+import { AgentDetails } from '@/app/agent-details';
+import { useDetailsPanel } from '@/app/details-panel';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { useHydrated } from '@/lib/hydrated';
 import { boundaryOf } from './streaming-boundary';
@@ -20,7 +21,7 @@ const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: true };
 const tabs = { activity: <p data-activity>Nothing yet</p>, tasks: null, files: null, memory: null, log: null };
 let draws = 0;
 function Chat({ details }: { details: Promise<AgentDetailsView> }) {
- const panel = useDetailsPanel();
+ const panel = useDetailsPanel(mona.id);
  useHydrated();
  useEffect(() => { draws++; });
  return <AgentDetails panel={panel} agent={mona} details={details} slug="rs" suggest={() => {}}/>;

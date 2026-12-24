@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -11,7 +10,6 @@ import { xlsx } from '../docs/engine-probes/conversation-socket/attach-files.mjs
 // a press on the backdrop each close it and give the keyboard back to the row, the download is the row's same file with
 // the toast drawn inside the dialog, and a Contributor and a Viewer get no content from the read route. Nothing of an
 // SVG or a page is ever drawn.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
 const agent=randomUUID();
@@ -47,7 +45,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.fileBytes.set(`${work}/plan.xlsx`,{body:plan,type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  fake.settings.fileBytes.set(`${work}/shot.png`,{body:png,type:'image/png'});
  fake.settings.fileBytes.set(`${work}/logo.svg`,{body:svg,type:'image/svg+xml'});
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${company}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${agent}','${company}','Librarian',false,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${companyProfile}',true from public.companies where id='${company}'
@@ -105,7 +103,7 @@ test('the Owner opens a file\'s preview with the keyboard on Download, and close
 test('at 390 wide Escape on a preview closes only the preview, and the next Escape closes the details',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
- const pill=page.locator('#btn-details');
+ const pill=page.locator('.chat__top .dp-toggle');
  await pill.click();
  const details=page.getByRole('complementary',{name:'Details: Librarian',exact:true});
  await expect(details).toHaveClass(/is-open/);

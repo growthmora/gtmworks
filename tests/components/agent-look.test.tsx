@@ -6,7 +6,8 @@ import { AgentFace } from '@/components/agent-face';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { ToastHost } from '@/app/toast';
 import { MadeCard } from '@/app/agent-card';
-import { AgentDetails, useDetailsPanel } from '@/app/agent-details';
+import { AgentDetails } from '@/app/agent-details';
+import { useDetailsPanel } from '@/app/details-panel';
 import { LookRow } from '@/app/agent-look-window';
 import type { CompanyLooks } from '@/lib/agent-looks';
 import type { KeptLook } from '@/lib/agent-look-saves';
@@ -112,7 +113,7 @@ test('answers out of order: an older failed save never undoes a newer pick, and 
 });
 
 test('any other Role sees no way to change a look, and the details\' face only hops', async () => {
- function Details() { const panel = useDetailsPanel(); return <AgentDetails panel={panel} agent={{ id: 'ag-viewer', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="rs-learning"/>; }
+ function Details() { const panel = useDetailsPanel('ag-viewer'); return <AgentDetails panel={panel} agent={{ id: 'ag-viewer', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="rs-learning"/>; }
  await render(<Page agent="ag-viewer" owner={false}><MadeCard slug="rs-learning" agent={made('ag-viewer')}/><Details/><ul><LookRow agent={{ id: 'ag-viewer', name: 'Reach' }}/></ul></Page>);
  await expect.element(page.getByText('Open Reach')).toBeVisible();
  expect(page.getByRole('button', { name: 'Change Reach’s look' }).elements()).toHaveLength(0);
@@ -127,7 +128,7 @@ test('any other Role sees no way to change a look, and the details\' face only h
 });
 
 test('the Owner opens it from the pencil on the details\' face and from the Look row in Settings, whose words follow each press', async () => {
- function Details() { const panel = useDetailsPanel(); return <AgentDetails panel={panel} agent={{ id: 'ag-owner', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="rs-learning"/>; }
+ function Details() { const panel = useDetailsPanel('ag-owner'); return <AgentDetails panel={panel} agent={{ id: 'ag-owner', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="rs-learning"/>; }
  await render(<Page agent="ag-owner"><Details/><ul className="panel-card"><LookRow agent={{ id: 'ag-owner', name: 'Reach' }}/></ul></Page>);
  const pencil = page.getByRole('button', { name: 'Change Reach’s look' }).first();
  await expect.element(pencil).toHaveAttribute('aria-haspopup', 'dialog');

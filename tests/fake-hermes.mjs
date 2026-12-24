@@ -3506,7 +3506,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const stored=settings.boardArchives.get(archivePath)??settings.fileBytes.get(archivePath)?.body;
    if(!stored) return send(response,404,{detail:`Archive not found: ${archivePath}`});
    let parsed,root;
-   try { parsed=parseTarGz(stored,{maxTotal:64*1024*1024,maxFile:10*1024*1024,maxEntries:1000}); root=archiveRoot(parsed); }
+   try { parsed=parseTarGz(stored,{maxTotal:512*1024*1024,maxFile:512*1024*1024,maxEntries:20000}); root=archiveRoot(parsed); }
    catch(error) { return send(response,400,{detail:`Bad profile archive: ${/** @type {Error} */(error).message}`}); }
    if(!root) return send(response,400,{detail:'Profile archive must contain exactly one top-level directory.'});
    const requested=typeof body?.name==='string'&&body.name.trim()?body.name.trim():root;
