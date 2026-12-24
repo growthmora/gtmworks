@@ -5,7 +5,7 @@ date: 2026-12-23
 
 # The right to act for a running Turn passes between two web processes that both follow it
 
-Issue #4494 (spec #4489). The pages of an install are to be replaced while Agents work, so a new web process has to take over what the old one holds: the Turns on the Engines' sockets, the requests they wait on, and people's live connections. This record says how. The Updater uses it since #4495 ([ADR 0085](0085-the-pages-move-to-a-new-release-beside-the-ones-that-serve.md)).
+Issue #4494 (spec #4489). The pages of an install are to be replaced while Agents work, so a new web process has to take over what the old one holds: the Turns on the Engines' sockets, the requests they wait on, and people's live connections. This record says how. The Updater uses it since #4495 ([ADR 0088](0088-the-pages-move-to-a-new-release-beside-the-ones-that-serve.md)).
 
 ## Context
 

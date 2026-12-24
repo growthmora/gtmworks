@@ -8,5 +8,6 @@
   "heldReactions": "Every Agent hears of a reaction at its next Turn.",
   "heldWebhooks": "Every Agent’s webhooks are answered at one address, set for the whole install.",
   "heldPlugin": "gtmworks’s own plugin is on for every Agent.",
+  "heldPluginProcess": "A plugin runs in a process of its own, so one that breaks stops no Agent.",
   "heldPlaces": "gtmworks tells every Agent what its chats can show."
 }

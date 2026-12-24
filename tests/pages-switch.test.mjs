@@ -5,7 +5,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-// The pages' switch step by step (#4495, ADR 0085): the real scripts/pages-switch.sh on containers played by
+// The pages' switch step by step (#4495, ADR 0088): the real scripts/pages-switch.sh on containers played by
 // tests/pages-switch-docker.mjs, which writes down any moment with two workers, two owners of the Plan board's timers or two
 // holders of what the app holds. Real containers, people and Agents are the isolated proof's (./ci.sh install pages-switch).
 const base=readFileSync('scripts/install-nginx.conf','utf8');

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { join } from 'node:path';
 import { hex, mainHex, mainRef, machine, ok } from './get-machine.mjs';
 
-// When the pages move while people and Agents work (#4495, ADR 0085), what holds them, and what each end leaves, on the
+// When the pages move while people and Agents work (#4495, ADR 0088), what holds them, and what each end leaves, on the
 // machine of tests/get-machine.mjs. The switch itself (scripts/pages-switch.sh) is played here by a script that writes down
 // what it was asked and keeps the state file as the real one does; the real one is proved in pages-switch.test.mjs.
 const newer=hex('9');
@@ -165,6 +165,13 @@ test('a version that stops answering just after the switch, or before the update
  later.m.tick(60); ok(later.run({TICK_ENDS:'3'}));
  assert.equal(later.m.file('.install-release'),`${mainRef}\n`); assert.deepEqual(later.m.outcomes(),['install restored interrupted']);
  later.busy(); later.m.tick(3700); ok(later.run()); assert.deepEqual(later.asked(),[],'the build that failed is not tried again');
+});
+
+test('a switch the machine stopped in the middle is said to have been put back, as the version before serves by then',t=>{
+ const {m,run}=working(t); ok(run()); m.clearUpdates();
+ m.setRow('button=t auto=t state=updating used=60'); writeFileSync(join(m.dir,'.gtmworks-update-progress'),'install 1 2 engines\n');
+ m.tick(60); ok(run({TICK_ENDS:'3'}));
+ assert.deepEqual(m.outcomes(),['install restored interrupted']); assert.equal(m.file('.install-release'),`${mainRef}\n`);
 });
 
 test('a build held while the server\'s clock was ahead waits a day at most from now, never for that day',t=>{

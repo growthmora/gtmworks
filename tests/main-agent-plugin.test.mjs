@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { engineServing } from './engine-records.mjs';
-import { companyProfile, publishingRule, doingWorkRule, reviewRule, connectingRule, offeringRule, attachedRule, profileConfig } from '../lib/agent-toolsets.mjs';
+import { companyProfile, publishingRule, doingWorkRule, reviewRule, connectingRule, offeringRule, pluginRule, attachedRule, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { releasePlugin, pluginRevision, readOfferedPlugin, readProfilePluginState } from '../lib/engine/plugin.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
@@ -67,7 +67,7 @@ test('the plugin\'s rule is the one the install checks hold, so a wording change
  const source=readFileSync('lib/engine/gtmworks-plugin/__init__.py','utf8');
  const block=/RULE = \(([\s\S]*?)\)\n/.exec(source)?.[1]??'';
  const text=[...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(found=>JSON.parse(`"${found[1]}"`)).join('');
- assert.equal(text,`## Publishing and spending\n${publishingRule}\n\n## Doing the work\n${doingWorkRule}\n\n## Handing work in for review\n${reviewRule}\n\n## Connecting an app\n${connectingRule}\n\n## Offering a skill\n${offeringRule}\n\n## A file a person attached\n${attachedRule}`,'the plugin\'s RULE and lib/agent-toolsets.mjs say the same');
+ assert.equal(text,`## Publishing and spending\n${publishingRule}\n\n## Doing the work\n${doingWorkRule}\n\n## Handing work in for review\n${reviewRule}\n\n## Connecting an app\n${connectingRule}\n\n## Offering a skill\n${offeringRule}\n\n## Offering a plugin\n${pluginRule}\n\n## A file a person attached\n${attachedRule}`,'the plugin\'s RULE and lib/agent-toolsets.mjs say the same');
  // #1128: a board worker working a Card may still make the further Cards it needs; any other Card waits for a person.
  assert.match(doingWorkRule,/Make a Card on the board only when a person asks for one/);
  assert.match(doingWorkRule,/or when you are working a Card that needs more Cards/);

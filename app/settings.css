@@ -98,6 +98,9 @@
 .gw :is(.sov, .ag-page) .panel-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px var(--s2); border-radius: var(--gw-r-sm); width: 100%; text-align: start; position: relative; color: var(--gw-text-1); }
 .gw :is(.sov, .ag-page) .panel-row + .panel-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--s2); height: 0.5px; background: var(--gw-border-2); }
 .gw :is(.sov, .ag-page) :is(a, button).panel-row { cursor: pointer; }
+/* An Agent's plugins (#4564, app/agent-plugins.tsx): Remove and the switch at the row's end, and why one does not run. */
+.gw .agent-plugin__acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; flex: none; max-width: 50%; }
+.gw .ag-page .panel-row .agent-plugin__why { color: var(--gw-danger-text); overflow-wrap: anywhere; }
 /* A row with its form open, or with what went wrong: they stand under its words, as wide as the row (#4139). Beside them
    they left a phone's words one letter wide. */
 .gw :is(.sov, .ag-page) li.panel-row:has(> :is(.sub-step, .set-hint, .set-err)) { flex-wrap: wrap; }

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import pg from 'pg';
 
-// The Add-on's timers (reminders, rules, emails, reports, what it deletes) and the one owner they have (#4495, ADR 0085).
+// The Add-on's timers (reminders, rules, emails, reports, what it deletes) and the one owner they have (#4495, ADR 0088).
 // While an install's pages switch to a new version, the Add-on's old and new containers run side by side, and a timer's own
 // guard against a second pass (`running` below) is inside one process only, so a reminder or an email would go twice.
 //

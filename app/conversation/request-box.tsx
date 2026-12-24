@@ -3,7 +3,7 @@ import { createContext, useEffect, useId, useState, useSyncExternalStore, type R
 import { ShellIcon } from '@/components/shell-icon';
 
 // What a box an Agent puts in its reply for an Administrator's press is made of (ADR 0083), whatever it asks for: an App
-// (app-box.tsx, #4561) or a Skill (skill-box.tsx, #4563). `RequestBox` draws what is asked for, who may press it, and its waiting,
+// (app-box.tsx, #4561), a Skill (skill-box.tsx, #4563) or a plugin (plugin-box.tsx, #4564). `RequestBox` draws what is asked for, who may press it, and its waiting,
 // done and refused states; who may press is read here, and a press is kept here while its box is drawn again.
 
 /** The chat's own send, for the message that tells the Agent to carry on; null where the reader writes nothing. */
@@ -30,7 +30,7 @@ export function usePressers(company:string,person:string) {
 
 /** `words`: what the one kind of request says of itself, done and of who may press it. `facts`: what every reader is told of it
  * before the press. `closed`: nothing is left to press, and why. */
-export function RequestBox({tile,title,use,done,closed,facts,words,pressers:read=null,children,left,error,named:kind}:{tile:ReactNode,title:ReactNode,use?:ReactNode,done:boolean,closed?:string,facts?:ReactNode,words:{done:string,who:(names:string)=>ReactNode},pressers?:Pressers|null,children?:ReactNode,left?:{label:string,run:()=>void,busy:boolean},error?:ReactNode,named:string}) {
+export function RequestBox({tile,title,use,done,closed,facts,words,pressers:read=null,children,left,error,named:kind}:{tile:ReactNode,title:ReactNode,use?:ReactNode,done:boolean,closed?:ReactNode,facts?:ReactNode,words:{done:string,who:(names:string)=>ReactNode},pressers?:Pressers|null,children?:ReactNode,left?:{label:string,run:()=>void,busy:boolean},error?:ReactNode,named:string}) {
  const id=useId(); const sub=closed??use;
  return <section className="reply-card app-box card-in" aria-labelledby={id} data-box={kind} data-state={done?'done':closed?'closed':'waiting'}>
   <div className="app-box__head">{tile}<div className="card__titles"><h4 className="card__title" id={id}>{title}</h4>{!done&&sub&&<p className="card__sub">{sub}</p>}</div>
