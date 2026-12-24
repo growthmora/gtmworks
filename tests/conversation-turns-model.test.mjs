@@ -242,7 +242,7 @@ test('a send while no switched-on provider serves the Agent\'s different model i
 const company='10000000-0000-0000-0000-000000004988';
 const paid={provider:'openrouter',model:'openai/gpt-5.5'}, other={provider:'anthropic',model:'claude-opus-4-6'};
 const asked={...retryOffer};
-async function limitedOnPaid(answer,moved=other) {
+async function limitedOnPaid(answer,moved=other,start=paid) {
  // As the server asks it, of a database that answers company_model_access (tests/engine-records.mjs).
  Object.assign(retryOffer,asked);
  const engine=await engineServing(company); const space=`cs-${company.replaceAll('-','')}`, main=companyProfile(company);
@@ -252,6 +252,7 @@ async function limitedOnPaid(answer,moved=other) {
  engine.settings.defaultPool.anthropic=[{id:'c1aude',label:'',auth_type:'oauth',source:'manual:hermes_pkce',priority:0,access_token:'test-only-claude'}];
  engine.settings.subscriptionModels.anthropic=[moved.model];
  modelAccess.set(company,{profile:main,profiles:[main],space,order:[]});
+ Object.assign(engine.settings.profiles.get(main),start);
  const conversation=randomUUID();
  const {session}=await openTurns({address:engine.address,managementAddress:engine.managementAddress,key:KEY,profile:main},{conversation,session:null,of:{company,agent:randomUUID()}});
  // What this send's sign-in reads of the Providers, with every one switched on.
@@ -356,6 +357,34 @@ test('a session that names its Provider and no model is retried while that Provi
  };
  assert.deepEqual(await unnamed('it names no model',false),['done',undefined,true]);
  assert.deepEqual(await unnamed('never, it is off',true),['failed','rateLimit',false]);
+});
+
+test('a Provider with one account switched off is not taken to serve a model its others do not list, though the Agent is on it too',async()=>{
+ const at=await limitedOnPaid('never, only the key served it',other,{provider:'anthropic',model:'claude-key-only'});
+ try {
+  modelAccess.get(company).order=[{provider:'anthropic',account:'key',place:null,enabled:false}];
+  const end=await endOf(at.conversation,at.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,at.answered()],['failed','model',false]);
+ } finally { await at.engine.close(); }
+ const served=await limitedOnPaid('its subscription lists it',other,other);
+ try {
+  modelAccess.get(company).order=[{provider:'anthropic',account:'key',place:null,enabled:false}];
+  assert.equal((await endOf(served.conversation,served.retry.turn)).outcome,'done');
+  assert.equal(served.answered(),true);
+ } finally { await served.engine.close(); }
+});
+
+test('while the Engine lists no models, a retry goes on a Provider with nothing switched off, and not on one with a switch off',async()=>{
+ const unlisted=async(answer,off)=>{
+  const at=await limitedOnPaid(answer);
+  try {
+   at.change({off}); at.engine.settings.modelOptionsFail=true;
+   const end=await endOf(at.conversation,at.retry.turn);
+   return [end.outcome,end.cause,at.answered()];
+  } finally { await at.engine.close(); }
+ };
+ assert.deepEqual(await unlisted('no list, nothing off',false),['done',undefined,true]);
+ assert.deepEqual(await unlisted('never, no list and off',true),['failed','rateLimit',false]);
 });
 
 test('a move the Engine did not take sends nothing on the Provider that is off: the limit keeps Try again',async()=>{
