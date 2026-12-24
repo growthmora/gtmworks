@@ -23,6 +23,8 @@ docs/engine-probes/shared-app-sign-in.md measures it on the pinned Engine.
 - **An Agent signed in on its own before this** keeps its files and works until the App is next connected or reconnected.
 - **A token astray** in the Engine's own home, where a renewal made outside its profile wrote it (#4551), goes back to the
   sign-in it renewed as the Engine starts, before an App connects: ``bring_back``.
+- **After a restore** the shared sign-ins are there and the links are not, as a backup holds none (ADR 0048): as the Engine
+  starts, each goes back to the Agents that have its App on: ``give_back``.
 - **Turned off, removed or deleted**, an Agent loses its links, and the others keep theirs. The files go with the last one.
   The Engine still holds the App in memory then, for minutes or until the Agent's next turn, and with no file to read it
   renewed what it held: the token came back as a file of the profile's own, and the others were left with a refresh token
@@ -356,6 +358,27 @@ def settle(home, *, root: Path | None = None) -> None:
         with _fence(sign_in):
             if _own(home, app):
                 _settle(root, home, app, sign_in)
+
+
+def give_back(*, root: Path | None = None) -> None:
+    """Every shared sign-in that no Agent has, given again to the Agents that have its App on and none of their own. A backup
+    holds no link (ADR 0048), so after a restore the sign-in is there and nothing says whose it is. Nothing else leaves one
+    so: an Agent has its links from the moment it is picked, and the last one to lose them takes the sign-in along."""
+    root = Path(root or _root())
+    for lock in list(_shared(root).glob(f"*{LOCK}")):
+        sign_in = lock.with_name(lock.name.removesuffix(LOCK))
+        app = sign_in.name.partition(".")[0]
+        try:
+            with _fence(sign_in):
+                if not _at(sign_in, TOKEN).is_file() or _having(root, sign_in):
+                    continue
+                given = [home for home in _homes(root) if not _own(home, app) and _wanted(root, home, app) == sign_in]
+                for home in given:
+                    _link(home, app, sign_in)
+            if given:
+                logger.info("gtmworks: the sign-in of App %s was given back to %d Agents after a restore", app, len(given))
+        except Exception:  # noqa: BLE001 - the other Apps' are still given back; this one is tried at the next start
+            logger.warning("gtmworks: the sign-in of App %s was not given back", app, exc_info=True)
 
 
 def _renewed_by(root: Path, app: str, astray: Path) -> Path | None:
