@@ -936,7 +936,9 @@ set_engine_release() {
 drop_old_agents_releases() {
   for old_folder in "$agents_releases"/*/; do
     [ -d "$old_folder" ] || continue
-    grep -qsF "ENGINE_TEMPLATE=$old_folder" .engines/*/.env .engines/*/.env.before "$agents_release_file" || rm -rf "$old_folder"
+    # A folder that cannot go is said and tried again by the next run: it fails no install that is whole.
+    grep -qsF "ENGINE_TEMPLATE=$old_folder" .engines/*/.env .engines/*/.env.before "$agents_release_file" || rm -rf "$old_folder" \
+      || echo "The files of an earlier release in $old_folder could not be removed: nothing runs from them, and the next update tries again." >&2
   done
 }
 # One line of an Engine's own file replaced, or added: <Engine> <name> <value>.
@@ -3688,8 +3690,10 @@ mv .install-lock/agents-release "$agents_release_file"
 drop_old_agents_releases
 # Each Company's previous work folder, moved onto its work disk by this run, goes now that the run is whole (#507).
 drop_moved_work_volumes
-# Whether first run is still open, asked through the app's service role; it answers open or closed and nothing else.
-setup=$(compose exec -T web node -e "const key=process.env.SUPABASE_SERVICE_ROLE_KEY; const response=await fetch('http://gateway:8080/rest/v1/rpc/setup_is_open',{method:'POST',headers:{apikey:key,authorization:'Bearer '+key}}); if(!response.ok) throw new Error('setup_is_open returned '+response.status); console.log(await response.json()===true?'open':'closed');" --input-type=module)
+# Whether first run is still open, asked through the app's service role; it answers open or closed and nothing else. An
+# update that is whole does not fail for want of the answer: only its last line needs it.
+setup=$(compose exec -T web node -e "const key=process.env.SUPABASE_SERVICE_ROLE_KEY; const response=await fetch('http://gateway:8080/rest/v1/rpc/setup_is_open',{method:'POST',headers:{apikey:key,authorization:'Bearer '+key}}); if(!response.ok) throw new Error('setup_is_open returned '+response.status); console.log(await response.json()===true?'open':'closed');" --input-type=module) \
+  || { [ "$operation" = update ] || exit 1; setup=closed; }
 echo 'Each agent gets its own agent engine profile, with its own memory, once it moves there; until then it shares the company profile with the other agents on it. The agent that was the main agent of a company when the moves began keeps what its agents remembered before, even if another agent is made main later, and an agent moved to its own profile starts with an empty memory.'
 # The last line: the one-time setup link while first run is open (issue #50), the sign-in address after.
 docker run --rm --env-file .env.install -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs ready "$setup"
