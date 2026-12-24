@@ -13,7 +13,8 @@ import { isAdmin, me, role, visiting } from './who.js';
 import { drawActivity, readActivity } from './activity.js';
 import { held } from './state.js';
 import { labelText, settingWords, visibilityWord } from './activity-words.js';
-import { closeSwitcher, starButton, switcher, switcherButton, toggleStar } from './board-switcher.js';
+import { closeSwitcher, starButton, switcher, toggleStar } from './board-switcher.js';
+import { boardTitle, drawBoardTitle, renameBoard } from './board-name.js';
 import { svgIcon } from './board-menu-icons.js';
 
 /** When this area starts: once every panel of the board menu is in it, the menu is first drawn (../../areas.mjs pageAreas). */
@@ -59,42 +60,6 @@ export let labelSearch = '', labelEditing = null;
 Object.assign(held, { activityTab: 'all', activity: null, activityMore: false, activityTurn: 0 });
 let archive = null, archiveTab = 'cards', archiveQuery = '', archiveTurn = 0, archiveSearch = 0, confirmDelete = null;
 const chosen = { cards: new Set(), lists: new Set() };
-// The board's name, renamed in place by its Members and Admins.
-const title = document.getElementById('board-name');
-let renamingBoard = false;
-function drawBoardTitle() {
-  if (renamingBoard) return;
-  const name = held.board?.name ?? title.textContent;
-  if (!canChange) { title.replaceChildren(el('bdi', { text: name })); return; }
-  title.replaceChildren(el('button', { type: 'button', class: 'board-name-button', 'aria-label': t('renameBoard', name), onclick: () => {
-    renamingBoard = true;
-    const input = el('input', { type: 'text', class: 'board-name-input', dir: 'auto', maxlength: '200', value: name, 'aria-label': t('boardName') });
-    let done = false;
-    const finish = keep => {
-      if (done) return;
-      done = true;
-      renamingBoard = false;
-      const named = input.value.replace(/\s+/g, ' ').trim();
-      if (keep && named && named !== held.board.name) {
-        const before = held.board.name;
-        held.board.name = named;
-        document.title = named;
-        write('PATCH', `boards/${boardId}`, { name: named }).then(made => { if (!made) { held.board.name = before; document.title = before; drawBoardTitle(); } });
-      }
-      drawBoardTitle();
-      title.querySelector('button')?.focus();
-    };
-    input.addEventListener('keydown', event => {
-      if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); finish(true); }
-      else if (event.key === 'Escape') { event.preventDefault(); finish(false); }
-    });
-    input.addEventListener('blur', () => finish(true));
-    title.replaceChildren(input);
-    input.focus();
-    input.select();
-  } }, el('bdi', { text: name })));
-}
-
 // A board whose Company editing is on is joined unasked by a Member of the Company who reads it.
 const joinButton = el('button', { type: 'button', class: 'join-button primary', id: 'join-button', text: t('joinBoard'), onclick: async () => {
   joinButton.disabled = true;
@@ -228,7 +193,7 @@ export function drawBoardMenu() {
   if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
 }
 
-// The menu's items in Trello's order (#2354): Share; about, visibility, print and export, star; settings, background,
+// The menu's items in Trello's order (#2354): Share; Rename board, for whoever changes the board (#4547), about, visibility, print and export, star; settings, background,
 // custom fields; automation, power-ups, labels and a template; activity and archived items; watch, copy,
 // email-to-board and close. A panel another area adds (`morePanels`) is dressed as a row here, so each keeps its own
 // behaviour and only the look is the menu's. Stickers (#2448) follows Labels, and Report abuse (#2450) ends the menu.
@@ -272,7 +237,8 @@ function drawMenuItems(body) {
   if (starred) star.classList.add('is-starred');
   const groups = [
     [share],
-    [menuRow('menu-about', svgIcon('info'), t('aboutBoard'), { hint: description || null, onclick: () => showPanel('about') }),
+    [canChange ? menuRow('menu-rename', svgIcon('rename'), t('renameBoard'), { onclick: () => { closeBoardMenu(); renameBoard(); } }) : null,
+      menuRow('menu-about', svgIcon('info'), t('aboutBoard'), { hint: description || null, onclick: () => showPanel('about') }),
       menuRow('menu-visibility', svgIcon(visibilityIcon()), t('visibility'), { hint: visibilityWord(held.visibility), onclick: () => showPanel('visibility') }),
       ...items('export'), star],
     [menuRow('menu-settings', svgIcon('gear'), t('boardSettings'), { onclick: () => showPanel('settings') }),
@@ -542,9 +508,8 @@ export function gone() { closeCard(false); held.board = null; canvas.replaceChil
 /** What this area sets going once every area of the page is read: its listeners and its first drawing. */
 export function start() {
   if (!visiting) {
-    // The board's name, then the switcher of boards (B) as its chevron, the watching eye and the star (#3702,
-    // design-reference-layout: the board name opens the switcher).
-    title.after(switcherButton, watchEye, starButton);
+    // The board's name, which opens the switcher of boards (board-name.js), then the watching eye and the star (#3702).
+    boardTitle.after(watchEye, starButton);
     tools.prepend(facepile);
     tools.append(menuButton);
     boardPage.append(drawer);

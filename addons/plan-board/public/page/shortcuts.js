@@ -1,10 +1,11 @@
-import { api, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, notice, placedAmong, putBack, say, shortcutsOn, t, visitor } from './shared.js';
+import { api, canChange, canvas, colourOf, el, failedWith, moveOf, notice, placedAmong, putBack, say, shortcutsOn, t, visitor } from './shared.js';
 import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
 import { mentionFromKey, watchCard } from './comments.js';
 import { openComposer } from './list-menu.js';
 import { closeBoardMenu, showPanel } from './board-menu.js';
+import { toggleSwitcher } from './board-switcher.js';
 import { visiting } from './who.js';
 import { undoable } from './undo-kinds.js';
 import { held } from './state.js';
@@ -24,8 +25,8 @@ export const starts = { when: 'board', after: ['card-keys'] };
 // members, 1 to 9 and 0 put on or take off a label of that colour, S watches it or stops, T edits its title, V votes, N
 // adds a card after it, `,` and `.` move it to the end of the list on its left or right and `<` and `>` to its top, R does
 // the person's last change again on it, and on the open card `-` adds a checklist and J and K go to the next and previous
-// card. On the board: J and K go down and up a list, N adds a card to the empty list under the pointer, B finds a board
-// by its name, `]` opens or closes the board menu, Z undoes the person's last change and Shift+Z makes it again.
+// card. On the board: J and K go down and up a list, N adds a card to the empty list under the pointer, B opens the
+// switcher of boards, `]` opens or closes the board menu, Z undoes the person's last change and Shift+Z makes it again.
 // Ctrl (or Cmd) with C or X copies or cuts the card under the pointer, and with V pastes it into the list under the
 // pointer, on this board or another; text or a link pasted there makes a card, and a link pasted on the open card is
 // attached to it. F opens the board's filter with its keyword box focused, `/` puts the focus in the search box in the
@@ -157,40 +158,6 @@ export function cardShortcut(event, card, list, { open = false } = {}) {
   }
 }
 
-// ---------- B: a board found by its name ----------
-// The search box keeps the focus, and names the board Enter opens to a screen reader (aria-activedescendant).
-const search = el('input', { type: 'search', dir: 'auto', role: 'combobox', 'aria-expanded': 'true', 'aria-autocomplete': 'list', 'aria-controls': 'board-finder-list',
-  'aria-label': t('findBoard'), placeholder: t('findBoard') });
-const found = el('ul', { class: 'picks', id: 'board-finder-list', role: 'listbox', 'aria-label': t('planBoards') });
-const finder = el('div', { class: 'board-finder', role: 'dialog', 'aria-label': t('findBoard'), hidden: true }, search, found);
-let boards = [], active = 0, kept = null;
-const shownBoards = () => boards.filter(board => board.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()));
-function drawFinder() {
-  const shown = shownBoards();
-  active = Math.min(active, Math.max(shown.length - 1, 0));
-  found.replaceChildren(...(shown.length ? shown.map((board, index) => el('li', { id: `board-option-${board.id}`, role: 'option', 'aria-selected': String(index === active), class: index === active ? 'active' : undefined },
-    el('a', { href: `b/${board.id}`, tabindex: '-1' }, el('bdi', { text: board.name })))) : [el('li', { class: 'empty', text: t('noMatches') })]));
-  if (shown[active]) search.setAttribute('aria-activedescendant', `board-option-${shown[active].id}`); else search.removeAttribute('aria-activedescendant');
-}
-function openFinder() {
-  kept = document.activeElement;
-  finder.hidden = false;
-  search.value = ''; active = 0; boards = [];
-  drawFinder();
-  search.focus();
-  api('GET', 'boards').then(read => { boards = read.filter(board => !board.template); drawFinder(); }, () => {});
-}
-function closeFinder() { finder.hidden = true; (kept?.isConnected ? kept : null)?.focus(); }
-search.addEventListener('input', () => { active = 0; drawFinder(); });
-search.addEventListener('keydown', event => {
-  const shown = shownBoards();
-  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeFinder(); }
-  else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && shown.length) {
-    event.preventDefault(); active = (active + (event.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; drawFinder();
-  } else if (event.key === 'Enter' && !event.isComposing && shown[active]) { event.preventDefault(); location.assign(new URL(`b/${shown[active].id}`, document.baseURI)); }
-});
-finder.addEventListener('focusout', event => { if (!finder.contains(event.relatedTarget)) finder.hidden = true; });
-
 // ---------- Ctrl or Cmd with C, X and V ----------
 // The card copied or cut is kept in this browser, so it is pasted on another board's page too, and its link is what the
 // clipboard holds: pasted anywhere else, it is the card's address.
@@ -258,7 +225,6 @@ function pasted(event) {
 
 /** The keys of the whole board, and the card keys for the card front with focus or under the pointer. */
 export function start() {
-  boardPage.append(finder);
   // Outside the board, which an open card makes inert, and over the card: Undo works with a card open too.
   document.body.append(flag);
   canvas.addEventListener('pointerover', event => { hoveredList = event.target.closest?.('[data-list]')?.dataset.list ?? null; });
@@ -274,7 +240,7 @@ export function start() {
     if (key === 'z' && canChange) { event.preventDefault(); undoAct(event.shiftKey ? 'redo' : 'undo'); return; }
     // `]` closes the board menu from inside it too.
     if (key === ']' && !event.shiftKey && !held.opened) { event.preventDefault(); if (held.menuOpen) closeBoardMenu(); else showPanel('menu'); return; }
-    if (held.opened || event.target instanceof HTMLElement && event.target.closest('button, .popover, #board-menu')) return;
+    if (held.opened || event.target instanceof HTMLElement && event.target.closest('button, .popover, #board-menu, .switcher')) return;
     const front = event.target.closest?.('[data-card]');
     const here = cardOf(front?.dataset.card ?? hovered);
     if (here && cardShortcut(event, here.card, here.list)) { event.preventDefault(); return; }
@@ -282,7 +248,7 @@ export function start() {
     // A visitor's page has no search box (pages.mjs).
     if (key === '/' && !visitor) { event.preventDefault(); focusSearch(); return; }
     if (event.shiftKey) return;
-    if (key === 'b' && !visitor) { event.preventDefault(); openFinder(); return; }
+    if (key === 'b' && !visitor) { event.preventDefault(); toggleSwitcher(document.activeElement === document.body ? undefined : document.activeElement); return; }
     if (key === 'f') { event.preventDefault(); openFilter(); return; }
     if (key === 'q' && !visitor) { event.preventDefault(); filterMine(); return; }
     if (key === 'x') { event.preventDefault(); clearFilter(); return; }

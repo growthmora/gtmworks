@@ -1,11 +1,9 @@
-import { api, cutShort, el, madeOf, notice, say, t } from './shared.js';
-import { photoLibrary } from './photo-library.js';
+import { api, el, notice, say, t } from './shared.js';
 import { reading, region } from './settled.js';
 
 // The boards home's and the workspace's own states on the page (#2458; the server draws them, ../../workspace-pages.mjs):
 // Most popular templates' category and its Close, undone at once or from the gallery; the dates in the person's own
-// time; the workspace's Export, saved as a file and added to its list; Create Workspace's popover, for the install owner;
-// and a photo of the install's library as a new board's background in Create new board, while the library is set.
+// time; the workspace's Export, saved as a file and added to its list; and Create Workspace's popover, for the install owner.
 
 // Most popular templates: a category chosen shows its templates alone; all of them with none chosen.
 const categoryFilter = /** @type {HTMLSelectElement|null} */ (document.getElementById('template-category-filter'));
@@ -103,61 +101,3 @@ function showCreateWs(open) {
 createWs?.addEventListener('click', () => showCreateWs(createWsPop?.hidden ?? false));
 document.getElementById('create-workspace-close')?.addEventListener('click', () => showCreateWs(false));
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && createWsPop && !createWsPop.hidden) { event.preventDefault(); showCreateWs(false); } });
-
-// Create new board's photos (#2458): offered only while the install's photo library is set (the gate says so). A photo
-// chosen makes the board through the API, then sets the photo as its background, which the gate reads from the library
-// first; a colour or a gradient is the form's own, answered by the server.
-const createForm = /** @type {HTMLFormElement|null} */ (document.querySelector('#create-board form.make'));
-const photosOn = document.getElementById('hm-main')?.dataset.photos === 'true';
-if (createForm && photosOn) {
-  /** @type {any} */
-  let chosen = null;
-  const section = el('div', { class: 'field create-photos', id: 'create-photos' });
-  const preview = document.getElementById('create-preview');
-  const library = photoLibrary({
-    id: 'create-photo',
-    redraw: () => drawPhotos(),
-    chosen: () => chosen?.id ?? null,
-    choose: photo => {
-      chosen = photo;
-      for (const ground of createForm.querySelectorAll('input[name="background"]')) /** @type {HTMLInputElement} */ (ground).checked = false;
-      preview?.style.setProperty('--sw', `center / cover url("${photo.thumb}")`);
-      say(t('createPhotoChosen', photo.by));
-      drawPhotos();
-    },
-  });
-  const drawPhotos = () => section.replaceChildren(...library.draw());
-  for (const ground of createForm.querySelectorAll('input[name="background"]')) ground.addEventListener('change', () => { chosen = null; drawPhotos(); });
-  createForm.querySelector('.bg-swatches')?.closest('.field')?.after(section);
-  drawPhotos();
-  document.getElementById('create-board-button')?.addEventListener('click', () => library.open());
-  // One board per Create: a press while the board and its photo are being saved makes no second one.
-  let making = false;
-  const submit = /** @type {HTMLButtonElement|null} */ (createForm.querySelector('button[type="submit"]'));
-  createForm.addEventListener('submit', async event => {
-    if (!chosen) return;
-    event.preventDefault();
-    if (making) return;
-    const data = new FormData(createForm);
-    const name = String(data.get('name') ?? '').replace(/\s+/g, ' ').trim();
-    if (!name) return;
-    const template = String(data.get('template') ?? '');
-    making = true;
-    if (submit) submit.disabled = true;
-    try {
-      let made = template
-        ? await api('POST', `boards/${template}/from-template`, { name, visibility: data.get('visibility'), cards: data.get('cards') === '1' })
-        : await api('POST', 'boards', { name, visibility: data.get('visibility') });
-      // Saved with its answer cut (#3618): the board is the one its 201 named in its header. Unnamed, it is said made
-      // and the form stays shut, so a second press makes no second board.
-      if (cutShort(made)) made = { id: madeOf(made) };
-      if (!made.id) { say(t('boardMadeUnseen', name)); return; }
-      await api('PUT', `boards/${made.id}/background`, undefined, false, { 'X-Plan-Board-Photo': chosen.id }).catch(() => notice(t('saveFailed')));
-      location.href = new URL(`b/${made.id}`, document.baseURI).href;
-    } catch {
-      notice(t('saveFailed'));
-      making = false;
-      if (submit) submit.disabled = false;
-    }
-  });
-}

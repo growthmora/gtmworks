@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import NextLink, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useRef, useState, useTransition, type ComponentProps } from 'react';
 import { toast } from '@/app/toast';
 import { pageBeingOpened, setPageBeingOpened } from './page-opening';
 import { opensHere } from './opens-here';
@@ -105,17 +105,41 @@ function isShown(href: string) {
 // intent opens the page it prepared, and a link to the page shown prepares nothing; a press with none, or before it is
 // ready, paints the page's loading frame at once (app/frame.tsx, from lib/page-opening) and the page takes its place when
 // it arrives.
-export default function Link({ children, ...props }: ComponentProps<typeof NextLink>) {
+//
+// `open` is for a link whose page is only known at the press (Work, the person's last board, #4547: lib/plan-board-open): a
+// plain press asks it where to go, with a way to tell whether the person still wants it, and goes there, or nowhere when it
+// answers null. Such a link prepares nothing, for its own address could lead elsewhere by then; its `href` is for a new tab.
+// `opening` is the page it is drawn as opening meanwhile.
+type Asked = { open?: (wanted: () => boolean) => Promise<string | null>, opening?: string };
+export default function Link({ children, open, opening, ...props }: ComponentProps<typeof NextLink> & Asked) {
   const router = useRouter();
+  const [asking, ask] = useTransition();
   const target = props.as || props.href;
   const href = typeof target === 'string' ? target : target.pathname || '';
-  const intent = () => { try { if (!isShown(href) && navigator.onLine !== false) router.prefetch(href, { kind: 'full' } as Parameters<typeof router.prefetch>[1]); } catch { /* A prefetch never stands in the way of a press. */ } };
+  const intent = () => { if (open) return; try { if (!isShown(href) && navigator.onLine !== false) router.prefetch(href, { kind: 'full' } as Parameters<typeof router.prefetch>[1]); } catch { /* A prefetch never stands in the way of a press. */ } };
   // A plain click or Enter (which the browser turns into a click) opens the page here; a modified click opens it
   // elsewhere and is not this page being opened.
   const onClick: ComponentProps<typeof NextLink>['onClick'] = event => {
     props.onClick?.(event);
-    if (!event.defaultPrevented && opensHere(event, event.currentTarget)) setPageBeingOpened(new URL(href, location.href).pathname);
+    if (event.defaultPrevented || !opensHere(event, event.currentTarget)) return;
+    const path = new URL(opening ?? href, location.href).pathname;
+    if (!open) return setPageBeingOpened(path);
+    event.preventDefault();
+    if (asking) return;
+    setPageBeingOpened(path);
+    const wanted = () => pageBeingOpened() === path;
+    ask(async () => {
+      const address = await open(wanted);
+      if (address && wanted()) startTransition(() => router.push(address));
+      else if (wanted()) setPageBeingOpened(null);
+    });
   };
+  // The page asked for has landed, the one already shown included, which changes no address (NavigationFeedback).
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current && !asking && pageBeingOpened() === new URL(opening ?? href, location.href).pathname) setPageBeingOpened(null);
+    asked.current = asking;
+  }, [asking, opening, href]);
   return <NextLink {...props} onClick={onClick} prefetch={false}
     onMouseEnter={event => { props.onMouseEnter?.(event); intent(); }} onFocus={event => { props.onFocus?.(event); intent(); }}
     onTouchStart={event => { props.onTouchStart?.(event); intent(); }}>{children}<Pending href={href} /></NextLink>;

@@ -285,7 +285,7 @@ test('a copy whose Visibility was not chosen keeps the board private when its Ad
   expect((await call(admin.request,'PATCH',`boards/${board}`,{visibility:'private'})).status).toBe(200);
   await inner.locator('#copy-board-name').fill('Changed audience copy');
   await inner.locator('#copy-board-button').click();
-  await expect(inner.getByRole('button',{name:fill(en.renameBoard,'Changed audience copy')})).toBeVisible();
+  await expect(inner.getByRole('button',{name:fill(en.boardNameSwitches,'Changed audience copy')})).toBeVisible();
   // The copy is private, as the store reads the source when the copy is made, not the company the form still showed.
   expect((await laneRowsAsync("select visibility from plan_board.boards where name='Changed audience copy'"))).toEqual([{visibility:'private'}]);
  } finally { await Promise.all([admin.context.close(),member.context.close()]); }
@@ -465,15 +465,16 @@ test(`an Admin uses the board menu and sees each change as it was recorded`,asyn
   // The complete status shows on a front, as the board's setting says by default: its box checked (#1378).
   await expect(card('Finished').getByRole('checkbox',{name:fill(t.markComplete,'Finished')})).toHaveAttribute('aria-checked','true');
 
-  // Renamed in place.
-  await inner.getByRole('button',{name:fill(t.renameBoard,name)}).click();
+  // Renamed in place, from the board menu (#4547: the name itself opens the switcher).
+  await inner.locator('#board-menu-button').click();
+  await inner.getByRole('button',{name:t.renameBoard,exact:true}).click();
   await inner.getByRole('textbox',{name:t.boardName}).fill(`${name} renamed`);
   await inner.getByRole('textbox',{name:t.boardName}).press('Enter');
-  await expect(inner.getByRole('button',{name:fill(t.renameBoard,`${name} renamed`)})).toBeVisible();
+  await expect(inner.getByRole('button',{name:fill(t.boardNameSwitches,`${name} renamed`)})).toBeVisible();
   // Starred: first in the Boards switcher, marked.
   await inner.getByRole('button',{name:t.starBoard,exact:true}).first().click();
   await expect(inner.locator('#star-button')).toHaveAttribute('aria-pressed','true');
-  await inner.getByRole('button',{name:t.boardsSwitcher,exact:true}).click();
+  await inner.getByRole('button',{name:fill(t.boardNameSwitches,`${name} renamed`)}).click();
   await expect(inner.locator('#switcher a').first()).toHaveAttribute('aria-label',fill(t.openStarredBoard,`${name} renamed`));
   await page.keyboard.press('Escape');
 
@@ -602,7 +603,7 @@ test(`an Admin uses the board menu and sees each change as it was recorded`,asyn
   await inner.locator('#copy-board-name').fill(`${name} copy`);
   await inner.locator('#copy-board-cards').uncheck();
   await inner.locator('#copy-board-button').click();
-  await expect(inner.getByRole('button',{name:fill(t.renameBoard,`${name} copy`)})).toBeVisible();
+  await expect(inner.getByRole('button',{name:fill(t.boardNameSwitches,`${name} copy`)})).toBeVisible();
   await expect.poll(()=>listNames(inner)).toEqual(['Ideas','Done']);
   await expect(inner.locator('.card')).toHaveCount(0);
 
