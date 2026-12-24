@@ -3,6 +3,7 @@ import { boardInert, cardWindow, drawCard } from './card.js';
 import { drawPopover } from './card-popovers.js';
 import { placePopover } from './popover-place.js';
 import { held } from './state.js';
+import { drawIn } from './draw-in.js';
 
 // The Table's cells that change their card (#2453, spec #2350): a row's List, Labels, Members and Due date each open a
 // popover under the cell. They are the open card's own popovers (card-popovers.js: its labels, its members, its Dates),
@@ -57,15 +58,16 @@ export function drawCell(card, list) {
     if (event.shiftKey ? event.target === first : event.target === last) { event.preventDefault(); (event.shiftKey ? last : first).focus(); }
   } }, shown);
   cardWindow.classList.add('is-cell');
-  cardWindow.replaceChildren(host);
+  // A search being typed in stays, with the popover around it.
+  const drawn = drawIn(cardWindow, host), popover = drawn.firstElementChild;
   cardWindow.hidden = false;
   boardInert(true);
-  placePopover(shown, anchor, matchMedia('(max-width: 749px)').matches);
-  const searchInput = host.querySelector('.popover input[type="search"]');
+  placePopover(popover, anchor, matchMedia('(max-width: 749px)').matches);
+  const searchInput = drawn.querySelector('.popover input[type="search"]');
   if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
-  else if (focused) host.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
+  else if (focused) drawn.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
   // A control with no key of its own (the popover's Close) is drawn again: the keyboard stays in the popover.
-  else if (focusedIn) host.querySelector('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]')?.focus();
+  else if (focusedIn) drawn.querySelector('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]')?.focus();
 }
 
 /** The List cell's popover: the board's lists, the card's own marked, each putting the card at its end. */

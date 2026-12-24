@@ -69,6 +69,7 @@ tools = []
 class Context:
     def register_system_prompt_section(self, *a, **k): pass
     def register_hook(self, *a, **k): pass
+    def register_middleware(self, *a, **k): pass
     def register_platform_handler(self, *a, **k): pass
     def register_tool(self, name, toolset, **k): tools.append([name, toolset])
 module.register(Context())

@@ -63,6 +63,8 @@ the work sandbox, at the same path, just before a tool call that names it runs (
 An Arabic PDF an Agent reads with ``read_file`` is read again in the work sandbox, as Hermes's own reader turns its numbers or
 its letters round (arabic_pdfs.py).
 
+A patch of several files names each in full before it runs, as Hermes does for a chat on its own machine (patch_paths.py).
+
 An Agent that needs the Screen while another Agent of its Company has the one there is, is told that and not the X server's
 error (screen_turns.py).
 
@@ -112,7 +114,8 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, marks, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips, zips
+from . import recall
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -146,8 +149,8 @@ RULE = ("## Publishing and spending\n"
         "\n\n## Connecting an app\n"
         "When a request needs an App you do not have, never send the person to another screen: put its box in the "
         "chat yourself with manage_connections, action \"enable\" and connectors [{\"name\": \"<app>\", \"mcp\": "
-        "true}]. An Administrator presses it and signs in there; never ask for a key or a password in a message. Your "
-        "turn waits for the press, then carry on with what was asked. When it says no App of that name exists, say so "
+        "true}]. An Administrator presses it and signs in there; never ask for a key or a password in a message. Do "
+        "first what needs no App: your turn waits for the press, then carry on with the rest. When it says no App of that name exists, say so "
         "and do it another way."
         "\n\n## Offering a skill\n"
         "When a request needs know-how you do not have, look for a ready-made Skill with gtmworks_offer_skill (find it with "
@@ -1299,9 +1302,10 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     refused with what to do instead (surface.nobody), and one to an Agent names no file for the Engine to read
     (surface.words). What an App's tool writes on gtmworks's own public repository is
     checked for private details first (reports.checked). A tool a catalogue plugin added is refused in the Run an outside
-    system's event started (#4564, agent_plugins.outside). A Skill's folder or a saved answer of the Engine's that the call
-    names is brought into the sandbox first, where the call looks for it (told_files.brought). A Screen that cannot start, as
-    another Agent of the Company has the one there is, says so (screen_turns.taken)."""
+    system's event started (#4564, agent_plugins.outside). A Skill's folder or a saved answer of the Engine's that the
+    call names is brought into the sandbox first, where the call looks for it (told_files.brought). The files a patch
+    names are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
+    there is, says so (screen_turns.taken)."""
     try:
         told_files.brought(args, _home(), _profile())
     except Exception:  # noqa: BLE001 - the call goes on as it would have, and says itself what it did not find
@@ -1312,6 +1316,13 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
         outside = None
     if outside:
         return {"action": "block", "message": outside}
+    if tool_name == patch_paths.PATCH:
+        try:
+            named = patch_paths.whole(str(tool_name), args, str(kwargs.get("task_id") or "default"))
+        except Exception:  # noqa: BLE001 - the patch goes on as it was written, and Hermes says what it could not change
+            named = None
+        return {"action": "modify", "args": named} if named else None
+
     if tool_name == screen_turns.TOOL:
         try:
             taken = screen_turns.taken(str(tool_name), _profile(), Path(_home()))
@@ -1450,6 +1461,8 @@ def register(ctx) -> None:
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
     ctx.register_hook("transform_tool_result", _transform_tool_result)
+    # What an Agent recalls of past sessions is what the person it is talking to may read (ADR 0072, recall.py).
+    ctx.register_middleware("tool_execution", recall.wrapped(_profile))
     # Any Agent may be mentioned on a Plan card (#1384): its Run's three tools, on every profile (plan.py).
     plan.register(ctx)
     # Any Agent may be added to a Plan board as a member (#3421): a board Member's acts as its tools, as itself (board.py).

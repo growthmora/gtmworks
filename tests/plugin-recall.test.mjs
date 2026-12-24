@@ -1,0 +1,127 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+
+// ADR 0072: what an Agent recalls of past sessions is what the person in that chat may read. The plugin's own Python over a
+// stand-in for the Engine's store and tool, and one for gtmworks's server; the pinned Engine's own are asked by
+// docs/engine-probes/session-recall.
+const profile=`ag-${'a'.repeat(32)}`, other=`ag-${'b'.repeat(32)}`;
+const script=String.raw`
+import importlib.util, json, pathlib, sys, types
+plugin = pathlib.Path(sys.argv[1]); home = pathlib.Path('/x/' + sys.argv[3])
+def stub(name, **values):
+    module = types.ModuleType(name)
+    for key, value in values.items():
+        setattr(module, key, value)
+    sys.modules[name] = module
+    return module
+ROWS = {
+  'mine': ('tui', 'Mine', None), 'now': ('tui', 'Now', None), 'theirs': ('tui', 'Theirs', None), 'team': ('cli', 'Bot Chat', None),
+  'shell': ('cli', 'Shell', None), 'routine': ('cron', None, None), 'run': ('api_server', None, None), 'child': ('subagent', None, 'now'),
+  'branch': ('tui', 'Theirs, from mine', 'mine'), 'unknown': ('tui', 'Unknown', None), 'part': ('tui', None, None), 'tip': ('tui', 'Long', 'part'),
+}
+class SessionDB:
+    _lock = _conn = None
+    def __init__(self, db_path, read_only):
+        assert read_only; self.path = str(db_path)
+    def close(self): pass
+    def fts_rebuild_status(self): return None
+    def get_compression_tip(self, one): return 'tip' if one == 'part' else one
+    def get_session(self, one):
+        row = ROWS.get(one)
+        return row and {'id': one, 'source': row[0], 'title': row[1], 'parent_session_id': row[2]}
+    def get_messages(self, one): return [{'content': one}]
+    def get_messages_around(self, one, at): return {'window': [one]}
+    def get_anchored_view(self, one, at): return {'window': [one]}
+    def resolve_session_by_title(self, title): return next((one for one, row in ROWS.items() if row[1] == title), None)
+    def search_messages(self, query, limit, offset):
+        return ([{'session_id': 'theirs'}] * 2500 + [{'session_id': one} for one in ROWS])[offset:offset + limit]
+    def list_recent_sessions_bounded(self, limit): return [{'id': one} for one in ROWS][:limit]
+def session_search(db, current_session_id=None, **asked):
+    view = {'at': db.store_path if hasattr(db, 'store_path') else db._store.path, 'current': current_session_id, 'asked': asked}
+    if asked.get('session_id'):
+        one = asked['session_id']
+        return json.dumps({**view, 'success': db.get_session(one) is not None, 'link': '@session:x/' + one, 'messages': db.get_messages(one), 'around': [db.get_messages_around(one, 1), db.get_anchored_view(one, 1)]})
+    if asked.get('query'):
+        return json.dumps({**view, 'success': True, 'found': [row['session_id'] for row in db.search_messages(query='q', limit=50, offset=0)], 'titled': db.resolve_session_by_title(asked['query'])})
+    return json.dumps({**view, 'success': True, 'listed': [row['id'] for row in db.list_recent_sessions_bounded(limit=20)]})
+stub('hermes_cli', profiles=stub('hermes_cli.profiles', normalize_profile_name=lambda one: one.lower(), validate_profile_name=lambda one: None,
+  profile_exists=lambda one: one.startswith('ag-'), get_profile_dir=lambda one: pathlib.Path('/x/' + one)))
+stub('hermes_cli.config'); stub('utils')
+stub('hermes_constants', get_hermes_home=lambda: home)
+stub('hermes_state', SessionDB=SessionDB)
+stub('tools', session_search_tool=stub('tools.session_search_tool', session_search=session_search))
+spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
+module = importlib.util.module_from_spec(spec); sys.modules['gtmworks'] = module; spec.loader.exec_module(module)
+ran = []
+def native(args):
+    ran.append(args)
+    return json.dumps({'error': 'blocked'} if args.get('query') == 'refuse me' else {'success': True, 'results': []})
+wrap = module.recall.wrapped(module._profile)
+answers = [json.loads(wrap(tool_name=tool, args=args, next_call=native, session_id=chat)) for tool, chat, args in json.loads(sys.argv[2])]
+print(json.dumps({'answers': answers, 'ran': ran}))
+`;
+/** @param {[string,string,any][]} calls @param {(asked:{sessions:string[],target:string})=>[number,any]} says */
+async function recall(calls,says) {
+ const asked=[];
+ const server=createServer(async(request,response)=>{
+  let body=''; for await(const piece of request) body+=piece;
+  asked.push({path:request.url,key:request.headers.authorization,profile:request.headers['x-gtmworks-profile'],...JSON.parse(body)});
+  const [status,answer]=says(JSON.parse(body));
+  response.writeHead(status,{'content-type':'application/json'}).end(JSON.stringify(answer));
+ }).listen(0,'127.0.0.1');
+ await once(server,'listening');
+ try {
+  const child=spawn('python3',['-c',script,'lib/engine/gtmworks-plugin',JSON.stringify(calls),profile],{env:{...process.env,no_proxy:'*',API_SERVER_KEY:'the-key',GTMWORKS_APP_ADDRESS:`http://127.0.0.1:${/** @type {any} */(server.address()).port}`}});
+  let out='',err=''; child.stdout.on('data',piece=>{ out+=piece; }); child.stderr.on('data',piece=>{ err+=piece; });
+  const [code]=await once(child,'close');
+  assert.equal(code,0,err);
+  return {...JSON.parse(out),asked};
+ } finally { server.close(); }
+}
+const person=()=>/** @type {[number,any]} */([200,{recall:{own:['mine','now','tip'],others:['theirs','branch']}}]);
+const nobody=()=>/** @type {[number,any]} */([200,{recall:{own:[],others:['mine','now','tip','theirs','branch']}}]);
+const tool='session_search';
+
+test('a chat recalls what its person may read, what the Agent\'s people read together, and its own parts', async () => {
+ const {answers,ran,asked}=await recall([[tool,'now',{}],[tool,'now',{query:'word',limit:3}],[tool,'now',{query:'Theirs'}],[tool,'now',{query:'Mine'}],
+  ...['mine','now','team','routine','child','part','theirs','branch','shell','run','unknown'].map(one=>/** @type {[string,string,any]} */([tool,'now',{session_id:one}]))],person);
+ const may=['mine','now','team','routine','child','part','tip'];
+ assert.deepEqual([...answers[0].listed].sort(),[...may].sort());
+ assert.deepEqual([...answers[1].found].sort(),[...may].sort(),'hits past thousands of another\'s are found');
+ assert.deepEqual([answers[2].titled,answers[3].titled],[null,'mine']);
+ assert.deepEqual(answers.slice(4).map(one=>one.success),[true,true,true,true,true,true,false,false,false,false,false]);
+ for(const one of answers.slice(10)) assert.deepEqual([one.messages,one.around],[[],[{},{}]]);
+ assert.deepEqual([asked[0].path,asked[0].key,asked[0].profile,asked[0].sessions,asked[0].target],['/api/agent-recall','Bearer the-key',profile,['now'],profile]);
+ assert.deepEqual([answers[1].current,answers[1].asked],['now',{query:'word',limit:3}],'the tool is given what was asked');
+ assert.deepEqual(ran[1],{query:'word',after:'9999-12-31'},'and run itself for a time that has not come');
+});
+
+test('a chat several people read recalls no private Conversation, whoever writes in it', async () => {
+ const {answers}=await recall([[tool,'team',{}],[tool,'team',{session_id:'mine'}],[tool,'team',{session_id:'routine'}]],nobody);
+ assert.deepEqual([...answers[0].listed].sort(),['routine','team']);
+ assert.deepEqual([answers[1].success,answers[2].success],[false,true]);
+});
+
+test('another Agent\'s sessions are read by its link or its name when gtmworks says so, and named as its own', async () => {
+ const link=`@session:${other}/mine`;
+ const {answers,asked}=await recall([[tool,'now',{session_id:link}],[tool,'now',{session_id:'theirs',profile:other}],[tool,'child',{profile:'no-such'}]],person);
+ assert.deepEqual([answers[0].success,answers[0].link,answers[0].at,answers[0].current],[true,link,`/x/${other}/state.db`,null]);
+ assert.equal(answers[1].success,false);
+ assert.equal(answers[2].success,false);
+ assert.deepEqual(asked.map(one=>one.target),[other,other],'a profile that is not there is asked of nobody');
+ const refused=await recall([[tool,'now',{session_id:link}]],()=>[200,{recall:null}]);
+ assert.deepEqual(refused.answers[0],{success:false,error:'session_id not found: mine'});
+});
+
+test('an ask with no answer reads nothing, a call another check refused stays refused, and every other tool goes on as it was', async () => {
+ for(const says of /** @type {(()=>[number,any])[]} */([()=>[503,{error:'unavailable'}],()=>[200,{}],()=>[200,{recall:{own:'x'}}]])) {
+  const {answers}=await recall([[tool,'now',{}],[tool,'now',{session_id:'mine'}]],says);
+  for(const one of answers) assert.deepEqual([one.success,Object.keys(one).sort()],[false,['error','success']]);
+ }
+ const {answers,ran,asked}=await recall([[tool,'now',{query:'refuse me'}],['web_search','now',{query:'x'}]],person);
+ assert.deepEqual(answers,[{error:'blocked'},{success:true,results:[]}]);
+ assert.deepEqual([ran[1],asked.length],[{query:'x'},0]);
+});
