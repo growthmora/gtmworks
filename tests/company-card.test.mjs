@@ -615,3 +615,91 @@ test('a Task whose window fields cannot be read opens with those fields unread, 
   assert.equal(reads,2);
  } finally { await fake.close(); }
 });
+
+// #4908: a failed Run says why in gtmworks's own word for the cause, worked out here from the Engine's error, which itself
+// never leaves the server: it names a process, a path on the server and the provider's account.
+test('each failed Run says its cause, and no process id, path or account of its error is sent', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban; const ad=profileOf(ads);
+  const raw=' at /opt/data/profiles/x/run.py for org_9f8e7d (owner@example.com) https://console.example/org_9f8e7d';
+  const id=kanban.task({title:'December ads',status:'blocked',assignee:ad,consecutive_failures:2}).id;
+  const fail=(outcome,error)=>kanban.run(id,{profile:ad,status:outcome,outcome,error,ended_at:1000});
+  const known=[
+   ['crashed',`pid 26214 exited with code 1 Worker's last output: 'HTTP 429: usage limit reached'${raw}`,'limit'],
+   ['crashed',`pid 26215 exited with code 1 Worker's last output: 'HTTP 401: invalid API key'${raw}`,'signIn'],
+   ['spawn_failed',`authentication failed${raw}`,'signIn'],
+   ['timed_out','elapsed 3601s > limit 3600s','time'],
+   ['crashed',`pid 26216 not alive${raw}`,'worker'],
+   ['crashed','pid 26217 killed by signal 9','worker'],
+   ['crashed',`worker exited cleanly (rc=0) without kanban_complete, kanban_block or kanban_request_review — protocol violation.${raw}`,'gaveUp'],
+   ['gave_up',`something nobody has seen before${raw}`,'unknown'],
+   ['spawn_failed',null,'unknown'],
+  ];
+  for(const [outcome,error] of known) fail(outcome,error);
+  kanban.run(id,{profile:ad,status:'done',outcome:'completed',summary:'Three ads.',ended_at:1001});
+  const read=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.deepEqual(read.card.runs.map(run=>run.cause),[...known.map(([,,cause])=>cause),null]);
+  const sent=JSON.stringify(read);
+  for(const secret of ['26214','26215','26216','26217','/opt/data','org_9f8e7d','owner@example.com','console.example','elapsed','protocol','exited']) assert.ok(!sent.includes(secret),secret);
+ } finally { await fake.close(); }
+});
+
+test('a warning is sent as what it is, with its count and acts, and never the Engine\'s own words (#4908)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban; const ad=profileOf(ads);
+  const id=kanban.task({title:'December ads',status:'blocked',assignee:ad}).id;
+  const flag=(kind,fields)=>({kind,severity:'error',title:`Agent crashed: pid 4242 at /opt/data/x`,detail:'pid 4242 org_9f8e7d',actions:[],first_seen_at:1,last_seen_at:2,count:1,data:{},...fields});
+  kanban.diagnostics.set(id,[
+   flag('repeated_failures',{count:3,data:{last_error:'pid 4242 HTTP 401: invalid API key org_9f8e7d',most_recent_outcome:'crashed'},actions:[
+    {kind:'cli_hint',label:'hermes -p x doctor',payload:{command:'hermes -p x doctor'}},{kind:'reclaim',payload:{}},{kind:'reassign',payload:{reclaim_first:true}},{kind:'unblock',payload:{}}]}),
+   flag('stuck_in_blocked',{severity:'warning',data:{age_hours:30.4},actions:[{kind:'comment',payload:{}},{kind:'open_docs',payload:{url:'https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban'}}]}),
+   flag('review_dependency_deadlock',{data:{waiting_child_ids:['t_00000001','t_00000002']}}),
+   flag('a_kind_of_a_later_release',{severity:'critical',actions:[{kind:'open_docs',payload:{url:'https://elsewhere.example/x'}}]}),
+  ]);
+  const read=await readCompanyCard(reader(),{company,me:omar,card:id});
+  const none={reclaim:false,reassign:false,reclaimFirst:false,unblock:false,comment:false,docs:null};
+  assert.deepEqual(read.card.diagnostics,[
+   {kind:'repeated_failures',severity:'error',count:3,cause:'signIn',hours:null,tasks:null,...none,reclaim:true,reassign:true,reclaimFirst:true,unblock:true},
+   {kind:'stuck_in_blocked',severity:'warning',count:1,cause:null,hours:30,tasks:null,...none,comment:true,docs:'https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban'},
+   {kind:'review_dependency_deadlock',severity:'error',count:1,cause:null,hours:null,tasks:2,...none},
+   {kind:'other',severity:'critical',count:1,cause:null,hours:null,tasks:null,...none},
+  ]);
+  const sent=JSON.stringify(read);
+  for(const secret of ['4242','/opt/data','org_9f8e7d','doctor','elsewhere','a_kind_of']) assert.ok(!sent.includes(secret),secret);
+ } finally { await fake.close(); }
+});
+
+test('a Task not done yet carries what its Agent last said, its counts and its thinking level; a question is not said twice (#4908)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban; const ad=profileOf(ads);
+  const read=async id=>(await readCompanyCard(reader(),{company,me:omar,card:id})).card;
+  const going=kanban.task({title:'December ads',status:'ready',assignee:ad,reasoning_effort:'high',block_recurrences:2,consecutive_failures:1}).id;
+  kanban.run(going,{profile:ad,status:'done',outcome:'reclaimed',summary:'Two ads of three.',ended_at:1000});
+  const card=await read(going);
+  assert.deepEqual([card.latest,card.summary,card.effort,card.blocks,card.failures],['Two ads of three.',null,'high',2,1]);
+  const asks=kanban.task({title:'Which photo',status:'blocked',assignee:ad}).id;
+  kanban.run(asks,{profile:ad,status:'blocked',outcome:'blocked',summary:'Which photo?',ended_at:1000});
+  assert.deepEqual([(await read(asks)).question,(await read(asks)).latest],['Which photo?',null]);
+  // The Engine's own line for a move from its dashboard is no word of an Agent's.
+  const moved=kanban.task({title:'Moved by hand',status:'todo',assignee:ad}).id;
+  kanban.run(moved,{profile:ad,status:'reclaimed',outcome:'reclaimed',summary:'status changed to todo (dashboard/direct)',ended_at:1000});
+  assert.equal((await read(moved)).latest,null);
+ } finally { await fake.close(); }
+});
+
+test('the dispatcher\'s own steps come apart from the Activity, in kinds alone, a repeated one once (#4908)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'December ads',status:'ready',assignee:profileOf(ads)}).id;
+  kanban.event(id,'spawned',{pid:4242,started_at:'boot:1'}); kanban.event(id,'stale',{pid:4242,heartbeat_age_seconds:900});
+  kanban.event(id,'claim_rejected',{reason:'parents_not_done'}); kanban.event(id,'claim_rejected',{reason:'parents_not_done'}); kanban.event(id,'a_later_kind',{path:'/opt/data'});
+  const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
+  assert.deepEqual(card.steps.map(step=>step.kind),['spawned','stale','claim_rejected']);
+  assert.ok(!card.activity.some(event=>['spawned','stale','claim_rejected'].includes(event.kind)));
+  assert.ok(!JSON.stringify(card).includes('4242'));
+ } finally { await fake.close(); }
+});

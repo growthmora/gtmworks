@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { engineServingWithTaskWindow as engineServing } from './engine-records.mjs';
-import { cardChannels, estimateCard, reassignCard, reclaimCard, setCardChannel, terminateCardRun, triageCard } from '../lib/company-card-recovery.mjs';
+import { cardChannels, estimateCard, reassignCard, reclaimCard, restartCard, setCardChannel, terminateCardRun, triageCard } from '../lib/company-card-recovery.mjs';
 import { isEngineRead } from './fake-hermes.mjs';
 
 // Spec #2118 (#2159): a Member who may write specifies or decomposes a Task in Triage, reclaims or reassigns one, ends a
@@ -293,5 +293,34 @@ test('an estimate is the Engine\'s guess for a title or for a Task, and one that
   assert.deepEqual(await estimateCard(db,{...who,title:'  '}),{state:'invalid'});
   const hidden=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
   assert.deepEqual(await estimateCard(db,{...who,card:hidden}),{state:'missing'});
+ } finally { await fake.close(); }
+});
+
+test('a running Task takes a note and starts again with it in one act, and a step that fails says where it stopped (#4908)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const running=title=>{ const id=kanban.task({title,status:'running',assignee:profileOf(ads),claim_lock:`host:${title}`}).id; kanban.run(id,{profile:profileOf(ads)}); return id; };
+  const act=(db,card,note='Use the new logo')=>restartCard(db,{company,person:omar,card,note},{store:db});
+  const db=reader(); const id=running('December ads');
+  assert.deepEqual(await act(db,id),{state:'restarted',logged:true});
+  const task=kanban.tasks.find(row=>row.id===id);
+  assert.equal(task.status,'running','the tick asked for started it again');
+  assert.deepEqual(kanban.runs.filter(run=>run.task_id===id).map(run=>run.outcome),['reclaimed',null]);
+  assert.ok(kanban.prompts.at(-1).prompt.includes('Use the new logo'));
+  assert.deepEqual(db.logs.map(row=>row.act),['task_reclaimed']);
+  // The note is not posted: nothing else is asked, and the person still has it.
+  const first=running('Weekly report');
+  fake.settings.managedFail=(method,path)=>method==='POST'&&path.includes('/comments')?500:null;
+  assert.deepEqual(await act(reader(),first),{state:'halfway',at:'note'});
+  assert.equal(kanban.tasks.find(row=>row.id===first).status,'running');
+  // The note is posted and the Run could not be stopped: it stays on the Task.
+  fake.settings.managedFail=(method,path)=>method==='POST'&&path.includes('/reclaim')?500:null;
+  assert.deepEqual(await act(reader(),first),{state:'halfway',at:'stop'});
+  assert.equal(kanban.comments.filter(comment=>comment.task_id===first).length,1);
+  fake.settings.managedFail=null;
+  const idle=kanban.task({title:'Not started',status:'todo'}).id;
+  assert.deepEqual(await act(reader(),idle),{state:'idle'});
+  assert.deepEqual(await act(reader(),first,'  '),{state:'invalid'});
  } finally { await fake.close(); }
 });
