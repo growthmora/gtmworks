@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
@@ -127,14 +128,12 @@ type LinkCard={title:string,description:string,site:string,image:string|null};
 // A link's card once its person agreed: its title, one line and its site, read by the server from the page's own head
 // (app/api/link-card). A page that cannot be read keeps its address.
 function LinkCardBody({url,host}:{url:string,host:string}) {
+ const [reads]=useState(readOrder);
  const [card,setCard]=useState<{url:string,card:LinkCard|null}|null>(null);
  useEffect(()=>{
-  let live=true;
-  fetch(`/api/link-card?url=${encodeURIComponent(url)}`,{credentials:'same-origin'})
-   .then(response=>response.ok?response.json() as Promise<LinkCard>:null).catch(()=>null)
-   .then(read=>{ if(live) setCard({url,card:read}); });
-  return ()=>{ live=false; };
- },[url]);
+  return reads.ask(()=>fetch(`/api/link-card?url=${encodeURIComponent(url)}`,{credentials:'same-origin'}).then(response=>response.ok?response.json() as Promise<LinkCard>:null),
+   card=>setCard({url,card}),{failed:()=>setCard({url,card:null})});
+ },[url,reads]);
  const read=card?.url===url?card:null;
  if(!read) return <div className="lcard is-loading" aria-hidden="true"><span className="lcard__img"/><span className="lcard__txt"><i className="sk"/><i className="sk"/></span></div>;
  const said=read.card;
@@ -209,13 +208,12 @@ export function ReplyCards({cards,before,writing,c}:{cards:Card[],before?:Map<st
 // it follows. `again`: read once more when it changes, what was read before staying until then.
 const previewBytes=512*1024;
 export function useFileText(url:string,most=previewBytes,again=0) {
+ const [reads]=useState(readOrder);
  const [read,setRead]=useState<{url:string,text:string|null,cut:boolean}|null>(null);
  useEffect(()=>{
   if(!url) return;
-  let live=true;
-  const controller=new AbortController();
-  (async()=>{
-   const response=await fetch(url,{credentials:'same-origin',signal:controller.signal,...(again?{cache:'no-store' as const}:{})});
+  return reads.ask(async signal=>{
+   const response=await fetch(url,{credentials:'same-origin',signal,...(again?{cache:'no-store' as const}:{})});
    if(!response.ok||!response.body) return null;
    const reader=response.body.getReader();
    const chunks:Uint8Array[]=[]; let size=0;
@@ -228,9 +226,8 @@ export function useFileText(url:string,most=previewBytes,again=0) {
    const all=new Uint8Array(Math.min(size,most)); let at=0;
    for(const chunk of chunks) { const part=chunk.subarray(0,all.length-at); all.set(part,at); at+=part.length; if(at>=all.length) break; }
    return {text:new TextDecoder().decode(all),cut:size>most};
-  })().catch(()=>null).then(found=>{ if(live) setRead({url,text:found?.text??null,cut:found?.cut??false}); });
-  return ()=>{ live=false; controller.abort(); };
- },[url,most,again]);
+  },found=>setRead({url,text:found.text,cut:found.cut}),{failed:()=>setRead({url,text:null,cut:false})});
+ },[url,most,again,reads]);
  return read?.url===url?read:null;
 }
 

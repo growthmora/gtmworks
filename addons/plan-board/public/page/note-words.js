@@ -2,6 +2,8 @@
 // title and text. Read by gtmworks's bell (app/plan-notes) and by the Add-on itself, which writes each desktop notification in
 // the language its person allowed it in (../../push-out.mjs). `t` is the catalogue's words, filled in.
 
+import { notePath } from './note-path.js';
+
 /** The sentence of each kind: {0} who did it, {1} the Plan card (the board, for a board's), {2} and {3} what else it says. */
 export const noteSentences = Object.freeze({
   mentioned: 'noteMentioned', addedToCard: 'noteAddedToCard', removedFromCard: 'noteRemovedFromCard', itemAssigned: 'noteItemAssigned',
@@ -52,7 +54,7 @@ export function noteSaid(note, t) {
   // A rename says the name it was given then, not the card's name now.
   return {
     text: t(sentence, who, isolated(note.kind === 'cardRenamed' && about.into ? about.into : card), ...more.map(isolated)),
-    path: note.card ? `c/${note.card.id}` : `b/${note.board.id}`,
+    path: notePath(note),
   };
 }
 

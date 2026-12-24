@@ -22,6 +22,7 @@ import { NoModelHint } from '@/app/no-model-hint';
 import { continuePage } from '@/lib/page-fade';
 import type { ReadyRole } from '@/lib/ready-roles';
 import type { RoleMarks } from '@/lib/ready-role-marks';
+import type { DetailsTab } from '@/lib/agent-details.mjs';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { sentIntoNewChat } from '@/lib/arrivals';
 import { firstSentTo } from '@/lib/unsent-draft';
@@ -67,7 +68,8 @@ export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:Details|null}
 // `roles` (#3238): the ready-made roles the Owner may add, as the gallery names them, so a new chat's "@" that names no
 // Agent can point at the one the word answers to; a mention of another Agent names it in the private line and the box
 // before Send, since the first message goes to it.
-export default function AgentChat({project:projectId=null,lead:mainId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false,providerLimit=null}:{lead?:string|null,project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:Details|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,roles:ReadyRole[],marks:RoleMarks|Promise<RoleMarks>,picked?:string|null,back?:boolean,query?:string|null,category?:string|null}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean,providerLimit?:{limits:ProviderLimits,owner:boolean}|null}) {
+// `tab` is the details' first tab for this page's own Agent (?tab=): the details may still be a promise, which names none.
+export default function AgentChat({project:projectId=null,lead:mainId=null,slug,company,agent,details,tab,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false,providerLimit=null}:{lead?:string|null,project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:Details|null,tab?:DetailsTab,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,roles:ReadyRole[],marks:RoleMarks|Promise<RoleMarks>,picked?:string|null,back?:boolean,query?:string|null,category?:string|null}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean,providerLimit?:{limits:ProviderLimits,owner:boolean}|null}) {
  const {t}=useI18n(); const router=useRouter();
  // One Conversation per Agent, made the first time it is needed: coming back to an Agent whose send failed keeps the
  // Conversation and its send key, so a retry is the same send and the Engine starts nothing twice (#355 review).
@@ -191,7 +193,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     {/* The place of the usage line the Conversation draws under its box (app/conversation/composer.tsx), so the box stays where it is as a first message turns this page into one. */}
     {current&&<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>}</div>
   </div>
-  {current&&shownDetails&&<AgentDetails key={current.id} panel={panel} agent={current} details={shownDetails} slug={slug} suggest={writer?text=>box.current?.fill(text):undefined} pen={writer&&(!!projectId||newAgent)}/>}
+  {current&&shownDetails&&<AgentDetails key={current.id} panel={panel} agent={current} details={shownDetails} tab={current.id===agent?.id?tab:undefined} slug={slug} suggest={writer?text=>box.current?.fill(text):undefined} pen={writer&&(!!projectId||newAgent)}/>}
   {agent&&isNew&&<OpenedMark company={company} agent={agent.id}/>}
   {/* The Agent picked from the chips is this page's Agent for the Shell too: the search box's Ask names it (#1476). */}
   {picked&&<PageMarks agent={picked}/>}

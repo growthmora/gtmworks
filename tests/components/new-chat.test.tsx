@@ -19,12 +19,13 @@ let answer: Record<string, (data: object) => void> = {};
 let kept: Record<string, object> = {};
 beforeEach(() => {
  asked = []; answer = {}; kept = {}; toast.mockReset();
- vi.stubGlobal('fetch', (url: unknown) => {
+ vi.stubGlobal('fetch', (url: unknown, init?: RequestInit) => {
   const query = new URL(String(url), 'http://app.test').searchParams; const part = query.get('part');
   if (!parts.some(name => name === part)) return Promise.resolve(Response.json({}));
   if (query.get('kept') === '1') return Promise.resolve(Response.json(kept[part!] ? { kept: true, data: kept[part!], readAt: 1 } : { kept: false }));
   asked.push(part!);
-  return new Promise<Response>(resolve => { answer[part!] = data => resolve(Response.json({ data, readAt: Date.now() })); });
+  // Given up as a browser's own request is, so a chat that left holds no place in the queue the next one reads through.
+  return new Promise<Response>((resolve, reject) => { answer[part!] = data => resolve(Response.json({ data, readAt: Date.now() })); init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))); });
  });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -90,4 +91,33 @@ test('first run is told all is set only once the Engine says there is a model', 
  answer.hasModel({ state: 'found', has: false });
  await expect.poll(noModel).not.toBeNull();
  expect(toast).not.toHaveBeenCalled();
+});
+
+test('first run is not told all is set by a read that could not tell', async () => {
+ await chat('co-first-failed', { first: 'alone' });
+ await expect.poll(() => asked).toContain('hasModel');
+ answer.hasModel({ state: 'failed' });
+ // The read is asked again after its pause, and only its answer lets first run say it.
+ await expect.poll(() => asked.filter(part => part === 'hasModel').length, { timeout: 8000 }).toBe(2);
+ expect(toast).not.toHaveBeenCalled();
+ answer.hasModel({ state: 'found', has: true });
+ await expect.poll(() => toast.mock.calls.length).toBe(1);
+});
+
+// #4971: a Company whose Engine cannot say (none runs yet, or its key space is not made) still has a workspace that is ready.
+test('first run says it once when the read asked again could not tell either, and its flag leaves the address', async () => {
+ const address = location.href;
+ history.replaceState(history.state, '', '?first=alone');
+ try {
+  await chat('co-first-unread', { first: 'alone' });
+  await expect.poll(() => asked).toContain('hasModel');
+  answer.hasModel({ state: 'failed' });
+  await expect.poll(() => asked.filter(part => part === 'hasModel').length, { timeout: 8000 }).toBe(2);
+  expect(toast).not.toHaveBeenCalled();
+  expect(location.search).toBe('?first=alone');
+  answer.hasModel({ state: 'failed' });
+  await expect.poll(() => toast.mock.calls.length).toBe(1);
+  expect(location.search).toBe('');
+  expect(noModel()).toBeNull();
+ } finally { history.replaceState(history.state, '', address); }
 });

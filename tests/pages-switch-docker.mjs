@@ -26,7 +26,7 @@ const imageOf=(/** @type {string} */ service)=>new RegExp(`^  ${service}:\\n    
 const hashOf=(/** @type {string} */ service)=>`hash-${imageOf(service)}`;
 const make=(/** @type {string} */ service)=>{
  const number=1+Math.max(0,...all.filter(one=>one.service===service).map(one=>Number(one.name.split('-').at(-1))));
- const made={name:`gtmworks-install-${service}-${number}`,service,image:imageOf(service),state:'created',open:0}; all.push(made); return made;
+ const made={name:`gtmworks-install-${service}-${number}`,service,image:imageOf(service),state:'created',open:0,...(service==='web'&&world.newBuild!==undefined?{build:world.newBuild}:{})}; all.push(made); return made;
 };
 /** A container that starts takes up its place: the file put in it, or its settings'. */
 const start=(/** @type {any} */ one)=>{
@@ -78,7 +78,7 @@ if(args[0]==='run') { const made=spawnSync(process.execPath,[`${process.env.ROOT
 if(args[0]==='exec') {
  const web=all.find(one=>args.includes(one.name)); if(!runs(web)) end(1);
  if(last.endsWith('.now')) end(0,web.timers);
- if(last==='build') end(0,`g${web.image.replace(/\W/g,'')}`);
+ if(last==='build') end(0,web.build??`g${web.image.replace(/\W/g,'')}`);
  if(last==='open') end(web.unread?1:0,String(web.open));
  if(line.includes(' check ')) end(0);
  if(line.includes('PLAN_BOARD_BUILD')) end(0,'0.4.0');

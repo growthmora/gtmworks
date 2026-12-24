@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useContext, useEffect, useId, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { useAppsReader } from '@/app/apps-sheet-open';
@@ -43,14 +44,12 @@ function SkillPress({company,agent,card,skill,live=false,waits=false,writer,leav
  const [leaving,setLeaving]=useState(false); const [refused,setRefused]=useState('');
  // A box its reply left may have been pressed since, by anyone, here or on the Skills screen: it is asked for before a button is
  // drawn. While the Turn waits, the Skill is not there: the Engine looks for it each second.
- const [read,setRead]=useState(waits);
+ const [read,setRead]=useState(waits); const [reads]=useState(readOrder);
  useEffect(()=>{
   if(waits) return;
-  let gone=false;
-  void fetch(`/api/skill-box?${new URLSearchParams({company,agent:agent.id,skill:skill.id})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<{installed:boolean|null}>:null).catch(()=>null)
-   .then(answer=>{ if(gone) return; if(answer?.installed) setHere(true); setRead(true); });
-  return ()=>{ gone=true; };
- },[waits,company,agent.id,skill.id]);
+  return reads.ask(()=>fetch(`/api/skill-box?${new URLSearchParams({company,agent:agent.id,skill:skill.id})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<{installed:boolean|null}>:null),
+   answer=>{ if(answer.installed) setHere(true); setRead(true); },{failed:()=>setRead(true)});
+ },[waits,company,agent.id,skill.id,reads]);
  const done=here||press?.at==='connected';
  const pressable=usePressers(company,person); const pressers=read?pressable:null;
  // A press that installed it after its Turn went on tells the Agent once, from whichever box shows it then.

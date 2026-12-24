@@ -1,0 +1,5 @@
+{
+ "issue": 4951,
+ "date": "2026-12-24",
+ "en": { "title": "A plugin that didn’t run says why", "body": "When a plugin you install from a chat doesn’t run and is switched off, its box keeps the reason after the Agent’s reply carries on." }
+}
