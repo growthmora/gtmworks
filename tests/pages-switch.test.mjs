@@ -26,7 +26,7 @@ function install(t,{board='two',world={}}={}) {
  put('one'); writeFileSync(at('.install-release'),'app@one\n'); writeFileSync(at('.gtmworks-version'),'main\n'); writeFileSync(at('.engines/.release'),'one\n'); writeFileSync(at('.engines/first/.env'),'ENGINE_PLUGIN_REVISION=aaaaaaaaaaaa\n');
  copyFileSync('scripts/pages-switch.sh',at('.gtmworks-switch/pages-switch.sh')); cpSync('scripts/pages-switch.sh',at('scripts/pages-switch.sh'));
  const file=join(root,'world.json');
- writeFileSync(file,JSON.stringify({log:[],broken:[],routes:[],route:base,company:'c1',containers:[
+ writeFileSync(file,JSON.stringify({log:[],broken:[],routes:[],route:base,containers:[
   {name:old[0],service:'web',image:'app@one',state:'running',phase:'holder',open:3},{name:old[1],service:'plan-board',image:'board@one',state:'running',timers:'held'},{name:old[2],service:'worker',image:'app@one',state:'running'}],...world}));
  const read=()=>JSON.parse(readFileSync(file,'utf8')); const change=(/** @type {(world:any)=>void} */ by)=>{ const now=read(); by(now); writeFileSync(file,JSON.stringify(now)); };
  const env={...process.env,PATH:`${bin}:${process.env.PATH}`,WORLD:file,ROOT:resolve('.'),CUT_PID:join(root,'pid'),GTMWORKS_SWITCH_PROBE_TRIES:'1',GTMWORKS_SWITCH_TIMERS_WAIT:'2',GTMWORKS_SWITCH_KEEP:'0'};
@@ -55,7 +55,7 @@ const settled=(/** @type {ReturnType<typeof install>} */ m,why='')=>{
 test('the new version starts with no visitor, takes over, and only then gets the visitors, the worker and the timers, one owner at a time',t=>{
  const m=install(t); m.begin();
  const done=m.beside(); assert.equal(done.status,0,done.stderr+done.stdout+m.read().log.slice(-4).join('\n'));
- assert.equal(m.phase(),'switched'); assert.deepEqual(m.read().broken,[]);
+ assert.equal(m.phase(),'switched'); assert.deepEqual(m.read().broken,[]); assert.equal(m.read().sessions,0,'the session each check opened is gone');
  assert.deepEqual([m.one(old[0]).phase,m.one(next[0]).phase,m.one(old[1]).timers,m.one(next[1]).timers],['follower','holder','standby','held']);
  // Each app reaches the Plan board of its own version, and the new one knows who holds before it does.
  assert.equal(m.one(old[0]).board,`http://${old[1]}:8080`);
@@ -65,13 +65,13 @@ test('the new version starts with no visitor, takes over, and only then gets the
  assert.equal(routes.length,2); assert.ok(!routes[0].includes(next[0])&&routes[0].includes(`${old[0]}:3000`));
  assert.match(routes[1],new RegExp(`upstream pages_serving [^\\n]*${next[0]}:3000 resolve max_fails[^\\n]*${old[0]}:3000 resolve backup`));
  const reloads=log.flatMap((/** @type {string} */ line,/** @type {number} */ at)=>line.includes('-s reload')?[at]:[]);
- const order=[reloads[0],when('up --no-start'),when('update-warmup-probe.mjs http://127.0.0.1:3000'),when('"ask":"take"'),reloads[1],when('update-warmup-probe.mjs http://gateway:8080'),when('the old worker ended'),when(`kill -s USR2 ${old[1]}`),when(`kill -s USR2 ${next[1]}`)];
+ const order=[reloads[0],when('up --no-start'),when('check {"origin":"http://127.0.0.1:3000'),when('"ask":"take"'),reloads[1],when('check {"origin":"http://gateway:8080'),when('the old worker ended'),when(`kill -s USR2 ${old[1]}`),when(`kill -s USR2 ${next[1]}`)];
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
 });
 
 test('a version that fails before it serves is gone, and nothing has changed for anyone, whatever failed',t=>{
  for(const [why,world,extra] of /** @type {[string,object,object][]} */([
-  ['the page of a signed-in person',{},{FAIL:'update-warmup-probe.mjs http://127.0.0.1'}],['the app does not start',{},{FAIL:`start ${next[0]}`}],['the Plan board does not start',{},{FAIL:`start ${next[1]}`}],
+  ['the page of a signed-in person',{},{FAIL:'check {"origin":"http://127.0.0.1'}],['the app does not start',{},{FAIL:`start ${next[0]}`}],['the Plan board does not start',{},{FAIL:`start ${next[1]}`}],
   ['the app cannot be made',{},{FAIL:'--scale web=2'}],['the gateway refuses the route',{},{FAIL:'nginx -t'}]])) {
   const m=install(t,{world}); m.begin();
   assert.notEqual(m.beside(extra).status,0,why);
@@ -86,7 +86,7 @@ test('a version that fails before it serves is gone, and nothing has changed for
 
 test('a run cut off at any command is undone by the next one, with one worker, one holder and one owner of the timers all along',t=>{
  // Killed just before each command that changes who does what.
- for(const cut of ['-s reload','--scale plan-board=2',`start ${next[1]}`,'--scale web=2',`start ${next[0]}`,'"ask":"take"','probe.mjs http://gateway','up -d',`USR2 ${old[1]}`,`USR2 ${next[1]}`]) {
+ for(const cut of ['-s reload','--scale plan-board=2',`start ${next[1]}`,'--scale web=2',`start ${next[0]}`,'"ask":"take"','check {"origin":"http://gateway','up -d',`USR2 ${old[1]}`,`USR2 ${next[1]}`]) {
   const m=install(t); m.begin();
   assert.notEqual(m.beside({CUT:cut}).status,0,cut);
   assert.notEqual(m.phase(),'switched',cut);

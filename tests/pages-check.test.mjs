@@ -1,0 +1,48 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { checkCookie, checkPages } from '../lib/pages-check.mjs';
+import { sessionOf } from '../lib/cookie-session.mjs';
+
+// The private check of a new version (#4495): what it takes for one that is whole, and that each broken one is caught. That
+// Auth and the database take the session is the isolated proof's (./ci.sh install pages-switch).
+const build='gnew';
+/** A version that answers as it should, but for what `broken` says of a path. @param {Record<string,()=>Response|Promise<Response>>} [broken] */
+const version=(broken={})=>{
+ /** @type {{path:string,cookie:string|null}[]} */
+ const asked=[]; const page=(/** @type {string} */ of)=>new Response(`<html data-dpl-id="${of}"></html>`);
+ const whole=/** @type {Record<string,()=>Response>} */({'/api/health':()=>Response.json({ok:true,db:true}),'/sign-in':()=>page(build),'/c/acme/home':()=>page(build),
+  '/c/acme/plan/addon/api/me':()=>Response.json({role:'owner'}),'/c/acme/plan/addon/api/boards':()=>Response.json([])});
+ const fetcher=/** @type {any} */(async(/** @type {string} */ url,/** @type {any} */ init)=>{ const path=new URL(url).pathname; asked.push({path,cookie:init.headers.cookie??null}); return (broken[path]??whole[path])(); });
+ return {asked,page,check:(more={})=>checkPages({origin:'http://web:3000',build,cookie:'c=1',slug:'acme',board:true,fetcher,...more})};
+};
+
+test('a version that is whole passes, asked as a signed-in person only where one is; an install with no Company or no Plan board is asked what it has',async()=>{
+ const whole=version(); assert.deepEqual(await whole.check(),{ok:true});
+ assert.deepEqual(whole.asked,[{path:'/api/health',cookie:null},{path:'/sign-in',cookie:null},{path:'/c/acme/home',cookie:'c=1'},{path:'/c/acme/plan/addon/api/me',cookie:'c=1'},{path:'/c/acme/plan/addon/api/boards',cookie:'c=1'}]);
+ const bare=version(); assert.deepEqual(await bare.check({slug:'',cookie:'',board:false}),{ok:true}); assert.deepEqual(bare.asked.map(one=>one.path),['/api/health','/sign-in']);
+});
+
+test('each broken version is caught and named: a page that fails, one of another build or none, a board that does not answer, a database it cannot reach',async()=>{
+ const {page}=version();
+ for(const [path,answer,code] of /** @type {[string,()=>Response|Promise<Response>,string][]} */([
+  ['/api/health',()=>Response.json({ok:true,db:false}),'app'],['/api/health',()=>Response.json({},{status:503}),'app'],['/sign-in',()=>page('gold'),'sign-in'],
+  ['/c/acme/home',()=>new Response('',{status:500}),'company-page'],['/c/acme/home',()=>new Response('',{status:307}),'company-page'],['/c/acme/home',()=>new Response('<html></html>'),'company-page'],
+  ['/c/acme/home',()=>new Response(`<html data-dpl-id="${build}"><i data-dpl-id="gold"></i>`),'company-page'],
+  ['/c/acme/plan/addon/api/me',()=>Response.json({error:'planBoardUpdating'},{status:503}),'plan-board'],['/c/acme/plan/addon/api/boards',()=>Response.json({}),'plan-boards'],
+  ['/sign-in',()=>{ throw new TypeError('fetch failed'); },'sign-in']])) {
+  const found=await version({[path]:answer}).check();
+  assert.equal(found.ok,false,path); assert.equal(found.ok===false&&found.code,code);
+ }
+});
+
+test('the session is the app\'s own cookie, signed with the install\'s secret, for one person and two minutes',async()=>{
+ const cookie=checkCookie({secret:'s',session:'00000000-0000-4000-8000-000000000002',person:'00000000-0000-4000-8000-000000000001'});
+ const before=process.env.GTMWORKS_SELF_HOSTED; process.env.GTMWORKS_SELF_HOSTED='true';
+ const found=await sessionOf(cookie); if(before===undefined) delete process.env.GTMWORKS_SELF_HOSTED; else process.env.GTMWORKS_SELF_HOSTED=before;
+ assert.ok(found&&found.expiresAt-Date.now()<=120000&&found.expiresAt-Date.now()>110000);
+ const [head,claims,signature]=found.token.split('.');
+ assert.equal(createHmac('sha256','s').update(`${head}.${claims}`).digest('base64url'),signature);
+ const said=JSON.parse(Buffer.from(claims,'base64url').toString());
+ assert.deepEqual([said.sub,said.session_id,said.role,said.aud,said.exp-said.iat],['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','authenticated','authenticated',120]);
+});

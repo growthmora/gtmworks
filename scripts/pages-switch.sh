@@ -140,18 +140,41 @@ sw_healthy() {
     sleep 1
   done
 }
-# A signed-in person's page and the Plan board behind its gate, asked of one address, each drawn by the build named
-# (lib/update-warmup-probe.mjs). The Company is one that has the Plan board on, when any has.
+# The database's own hand, for the check's session alone: its row is Auth's, which no other role of ours writes.
+sw_sql() { compose exec -T db psql -X -q -U supabase_admin -d postgres -At -v ON_ERROR_STOP=1; }
+# One address checked as a signed-in person finds it: their Company's page, drawn by the build named, and the Plan board
+# behind its gate (lib/pages-check.mjs). The person is one Administrator of the install's, of a Company that has the Plan
+# board on when any has; their session is made for this check, ends after two minutes whatever happens, and is deleted here.
 sw_probe() {
-  sp_tries=${GTMWORKS_SWITCH_PROBE_TRIES:-20}
-  while :; do
-    if docker exec -e GTMWORKS_WEB_ROLE=page -e "GTMWORKS_PROBE_BOARD_COMPANY=$sw_company" "$(sw_get new_web)" \
-      node /app/scripts/update-warmup-probe.mjs "$1" "$2" > "$sw_dir/probe.json" 2> /dev/null; then return 0; fi
+  sp_session=$(cat /proc/sys/kernel/random/uuid)
+  sp_who=$(sw_sql <<SQL
+insert into auth.sessions(id,user_id,created_at,updated_at,aal,not_after)
+ select '$sp_session',m.person_id,now(),now(),'aal2',now()+interval '2 minutes' from public.members m join auth.users u on u.id=m.person_id
+ where m.role='owner' and m.removed_at is null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=now())
+ order by exists(select 1 from public.company_addons a where a.company_id=m.company_id and a.addon='plan-board' and a.turned_on) desc,m.person_id limit 1;
+select s.user_id||' '||c.slug||' '||coalesce((select a.turned_on from public.company_addons a where a.company_id=c.id and a.addon='plan-board'),false)
+ from auth.sessions s join public.members m on m.person_id=s.user_id and m.role='owner' and m.removed_at is null join public.companies c on c.id=m.company_id
+ where s.id='$sp_session' order by exists(select 1 from public.company_addons a where a.company_id=c.id and a.addon='plan-board' and a.turned_on) desc limit 1;
+SQL
+  ) || { sw_say 'The new version could not be checked: the database opened no session for it.' >&2; return 1; }
+  read -r sp_person sp_slug sp_board <<WHO
+$sp_who
+WHO
+  # The board's own container is checked with its app where this install runs one.
+  if [ "$sp_board" = true ] && [ -z "$(sw_containers plan-board running)" ]; then sw_say 'A Company has the Plan board on, and it does not run.' >&2; sw_unsign; return 1; fi
+  sp_cookie=
+  [ -z "$sp_person" ] || sp_cookie=$(docker run --rm --env-file .env.install --entrypoint node "$(sw_get new_release)" "$sw_helper" session "{\"session\":\"$sp_session\",\"person\":\"$sp_person\"}") || { sw_unsign; return 1; }
+  sp_tries=${GTMWORKS_SWITCH_PROBE_TRIES:-20} sp_passed=1
+  while [ "$sp_tries" -gt 0 ]; do
+    if sp_found=$(printf '%s' "$sp_cookie" | docker exec -i "$(sw_get new_web)" node "$sw_helper" check "{\"origin\":\"$1\",\"build\":\"$2\",\"slug\":\"$sp_slug\",\"board\":${sp_board:-false}}" 2> /dev/null); then sp_passed=0; break; fi
     sp_tries=$((sp_tries - 1))
-    [ "$sp_tries" -gt 0 ] || { sw_say "The new version did not pass its check: $(sed -n 's/.*"code":"\([^"]*\)","reason":"\([^"]*\)".*/\1 (\2)/p' "$sw_dir/probe.json" | head -n 1)" >&2; return 1; }
-    sleep 1
+    [ "$sp_tries" -eq 0 ] || sleep 1
   done
+  sw_unsign
+  [ "$sp_passed" -eq 0 ] || sw_say "The new version did not pass its check: ${sp_found:-it did not answer}." >&2
+  return "$sp_passed"
 }
+sw_unsign() { printf "delete from auth.sessions where id='%s';\n" "$sp_session" | sw_sql > /dev/null 2>&1 || true; }
 # The Plan board container $1 told to own its timers or to stand by with them ($2), and waited for: an owner lets go once the
 # passes under way have ended.
 sw_timers() {
@@ -185,8 +208,6 @@ sw_side_by_side() {
   so_web=$(sw_get old_web)
   so_board=$(sw_containers plan-board running | head -n 1)
   sw_set old_board "$so_board"
-  sw_company=$(printf '%s\n' "select a.company_id from public.company_addons a where a.addon='plan-board' and a.turned_on limit 1;" \
-    | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1) || return 1
   sn_board=$so_board
   so_hash=$(compose --profile addons config --hash plan-board 2> /dev/null) || return 1
   if [ -n "$so_board" ] && [ "${so_hash##* }" != "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$so_board")" ]; then
@@ -208,7 +229,6 @@ ${sn_board:+plan-board=http://$sn_board:8080
 }" && docker start "$sn_web" > /dev/null && sw_healthy "$sn_web" 120 || return 1
   sn_build=$(docker exec "$sn_web" node "$sw_helper" build) && [ -n "$sn_build" ] && [ "$sn_build" != "$(sw_get old_build)" ] || { sw_say 'The new build could not be told from the one that runs.' >&2; return 1; }
   sw_set new_build "$sn_build"
-  [ -z "$sw_company" ] || [ -n "$sn_board" ] || { sw_say 'A Company has the Plan board on, and it does not run.' >&2; return 1; }
   sw_probe http://127.0.0.1:3000 "$sn_build" || return 1
   sw_say 'The new version answered its private checks.'
   sw_phase taking

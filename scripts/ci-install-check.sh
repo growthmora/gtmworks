@@ -4720,7 +4720,7 @@ before=$(docker ps --no-trunc --format '{{.ID}} {{.Names}}' | sort)
 if probe_tries=3 switch_to v0.0.2 > "$RUNNER_TEMP/switch-2.log" 2>&1; then fail 'a version that fails its check must not go in'; fi
 : > "$RUNNER_TEMP/switch-visits-done"; wait "$visiting" || true
 cat "$RUNNER_TEMP/switch-2.log"
-grep -F 'The new version did not pass its check: authenticated-app' "$RUNNER_TEMP/switch-2.log" || fail 'it says which check failed'
+grep -F 'The new version did not pass its check: company-page answered 500.' "$RUNNER_TEMP/switch-2.log" || fail 'it says which check failed'
 [[ $(sort -u "$RUNNER_TEMP/switch-visits") == "$new_build" ]] || { sort "$RUNNER_TEMP/switch-visits" | uniq -c; fail "every visit got the build that serves, never $bad_build"; }
 [[ $(docker ps --no-trunc --format '{{.ID}} {{.Names}}' | sort) == "$before" && -z $(state_of phase) ]] || fail 'the same containers run as before'
 [[ $(sed -n 's/^release_image=//p' install.sh) == "$(cat .install-release)" ]] || fail "the files are the running release's again"
