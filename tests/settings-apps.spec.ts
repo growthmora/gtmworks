@@ -63,7 +63,7 @@ async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogu
  await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(sidebar); await page.keyboard.press('Escape');
  await openApps(page);
  await expect(sheetOf(page).locator('#apps-q')).toBeFocused();
- await expect(sheetOf(page).locator('.app-card')).toHaveCount(38);
+ await expect(sheetOf(page).locator('.app-card')).toHaveCount(apps.length);
  // The list shows at once and each app that is on reads "Checking…" until its own test answers (#898).
  await expect(sheetOf(page).locator('.app__state',{hasText:'Checking…'})).toHaveCount(0);
  expect(await catalogueOf(sheetOf(page))).toEqual(section);
@@ -77,8 +77,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.appTokens.add(`${profile}:airtable`);
  fake.settings.appErrors.airtable='HTTP 401 Unauthorized: invalid_token';
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- // The Engine's catalogue changes only with its image, so the web process keeps it (#4354): one an earlier file's Engine
- // gave is dropped by a save, as everything kept is.
+ // What the web process kept of an earlier file's Engine is dropped by a save.
  await dropKept(page,company,lead);
  // The apps' requests of this page, each with when it was asked and answered, so a card that stays "Checking…" says which
  // test the Engine never answered (#2498).
@@ -107,15 +106,15 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(card(page,'Notion').getByText('Sign in')).toHaveCount(0);
  await expect(card(page,'Airtable').locator('.app__state')).toHaveText('Needs attention');
  await expect(card(page,'Airtable').getByRole('link',{name:'Reconnect Airtable'})).toBeVisible();
- await expect(page.locator('#apps-h-off')).toHaveText('Available to connect 35');
+ await expect(page.locator('#apps-h-off')).toHaveText(`Available to connect ${apps.length-3}`);
  await expect(card(page,'Canva').locator('.app__state')).toHaveCount(0);
- await expect(page.locator('.app__name'),'every app the Engine offers, the ready-made ones and the form').toHaveCount(38);
+ await expect(page.locator('.app__name'),'every app of gtmworks\'s own list, the form for another server included').toHaveCount(apps.length);
  const section=await catalogueOf(page.locator('.sov'));
  await page.locator('#apps-q').fill('كانفا');
  await expect(page.locator('.app__name')).toHaveText(['Canva']);
  await page.locator('#apps-q').fill('');
  await page.locator('#apps-cat-analytics').click();
- await expect(page.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
+ await expect(page.locator('.app__name')).toHaveText(['Amplitude','Better Stack','Datadog','Grafana','Mixpanel','Plaid','Sentry','Twelve Data','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
  await noEngineText(page);
  await page.locator('#apps-cat-all').click();
  await card(page,'Notion').getByRole('link',{name:'Manage Notion'}).click();
@@ -138,7 +137,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(sheet.locator('.app__name')).toHaveText(['Canva']);
  await sheet.locator('#apps-q').fill('');
  await sheet.locator('#apps-cat-analytics').click();
- await expect(sheet.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
+ await expect(sheet.locator('.app__name')).toHaveText(['Amplitude','Better Stack','Datadog','Grafana','Mixpanel','Plaid','Sentry','Twelve Data','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
  await sheet.locator('#apps-cat-all').click();
  await sheet.getByRole('button',{name:'Manage Notion'}).click();
  await expect(sheet.locator('.ro-note')).toHaveText('Agents can’t use it until someone signs in.');
@@ -163,7 +162,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.appTokens.delete(`${profile}:airtable`);
  delete fake.settings.appErrors.airtable;
  await page.goto('/c/rs-learning/settings?section=apps');
- await expect(page.locator('#apps-h-off')).toHaveText('Available to connect 38');
+ await expect(page.locator('#apps-h-off')).toHaveText(`Available to connect ${apps.length}`);
  await expect(page.locator('.sov .apps-sec'),'every app is off, and no card repeats it').toHaveCount(1);
  await expect(page.locator('.app__state')).toHaveCount(0);
  await sheetMatches(page,await catalogueOf(page.locator('.sov')),'0 connected');

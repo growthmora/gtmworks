@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 
 // The fake Engine's webhooks (#3707, #4203), as the pinned Engine has them: the management routes that make, switch and
 // delete one in a profile's own file (hermes_cli/web_routers/ops.py), gtmworks's plugin that copies a profile's to the
@@ -62,6 +62,10 @@ function signed(headers,body,secret) {
  if(headers['x-webhook-signature-v2']) return fresh(headers['x-webhook-timestamp'])&&headers['x-webhook-signature-v2']===hmac(`${headers['x-webhook-timestamp']}.`,'hex');
  return !!headers['x-webhook-signature']&&headers['x-webhook-signature']===hmac('','hex');
 }
+// What makes an event the same event again, which is what its signature covers (webhook.py _SIGNED_DELIVERY_IDS): the id
+// Svix and Standard Webhooks sign, the time and the body of a V2 signature, and the body alone of GitHub's.
+export const eventIdentity=(/** @type {Record<string,string>} */ headers,/** @type {Buffer|string} */ body)=>headers['svix-id']??headers['webhook-id']
+ ??`sha256:${createHash('sha256').update(headers['x-hub-signature-256']?'':`${headers['x-webhook-timestamp']}.`).update(body).digest('hex')}`;
 /** The webhook listener. @param {any} settings @returns {import('node:http').RequestListener} */
 export const webhookListener=settings=>async(request,response)=>{
  const parts=[]; for await(const part of request) parts.push(part);
@@ -75,7 +79,7 @@ export const webhookListener=settings=>async(request,response)=>{
  if(route?.profile!==profile) return send(404,{error:`Unknown route: ${name}`});
  if(!route.enabled) return send(403,{error:`Route disabled: ${name}`});
  if(!signed(headers,body,route.secret)) return send(401,{error:'Invalid signature'});
- const id=headers['x-github-delivery']??headers['svix-id']??headers['webhook-id']??headers['x-request-id'];
+ const id=eventIdentity(headers,body);
  let said; try { said=JSON.parse(body.toString()); } catch { return send(400,{error:'Cannot parse body'}); }
  const event=headers['x-github-event']||headers['x-gitlab-event']||said.event_type||said.type||'unknown';
  if(route.events.length&&!route.events.includes(event)) return send(200,{status:'ignored',event});

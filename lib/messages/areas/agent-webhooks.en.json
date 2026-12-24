@@ -17,7 +17,7 @@
   "webhooksUrl": "Address",
   "webhooksSecret": "Secret",
   "webhooksSecretOnce": "Shown once. Put it in the sender’s settings.",
-  "webhooksSign": "Any other sender adds three headers. X-Webhook-Timestamp: the Unix time. X-Webhook-Signature-V2: the hex HMAC-SHA256 of that time, a dot and the body, made with the secret. X-Request-ID: the event’s own id.",
+  "webhooksSign": "Any other sender adds three headers. X-Webhook-Timestamp: the Unix time. X-Webhook-Signature-V2: the hex HMAC-SHA256 of that time, a dot and the body, made with the secret. X-Request-ID: the event’s own id. To send an event again, send the same request, its time unchanged.",
   "webhooksSignKnown": "GitHub, Svix and Standard Webhooks sign by themselves.",
   "webhooksDone": "Done",
   "webhooksCopy": "Copy address",

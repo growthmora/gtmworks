@@ -14,11 +14,15 @@ const connection={address:engine.run,key:engine.key,managementAddress:engine.man
 const answer=(id,label,value)=>console.log(`${id} ${label}: ${value}`);
 const store=(script,...args)=>JSON.parse(docker('exec','-u','10000',engine.container,'/opt/hermes/.venv/bin/python','-c',`
 import json, sys
+import sqlite3
 from pathlib import Path
 from hermes_state import SessionDB
-db = SessionDB(Path('/opt/data/profiles/${PROFILE}/state.db'))
+STORE = '/opt/data/profiles/${PROFILE}/state.db'
+db = SessionDB(Path(STORE))
 def at(session):
-    db._execute_write(lambda conn: conn.execute('UPDATE sessions SET started_at = (SELECT MAX(started_at) + 1 FROM sessions) WHERE id = ?', (session,)))
+    # SessionDB is v1's stand-in, with no way to a row of its own.
+    with sqlite3.connect(STORE, timeout=30) as conn:
+        conn.execute('UPDATE sessions SET started_at = (SELECT MAX(started_at) + 1 FROM sessions) WHERE id = ?', (session,))
 def session(sid, source='tui', parent=None, mark=False, rows=0, label=None):
     db.create_session(sid, source, parent_session_id=parent, model_config={'_delegate_from': parent} if mark else None)
     at(sid)

@@ -8,7 +8,7 @@
 //   prove <marker> <secret>: on the main Agent and on the Company's second one, each given an App, a webhook is made
 //     through the driver as the Agent's page makes one, and an event signed as an outside system signs it starts one Run,
 //     read back from the Engine's own session. That Run is offered four tools and neither the App nor the plugin, while an
-//     ordinary Run of the same Agent finds the App. The same event again starts nothing. A wrong signature, an old
+//     ordinary Run of the same Agent finds the App. The same signed request again starts nothing. A wrong signature, an old
 //     timestamp, an unknown webhook, one switched off and the other Company's Agent are one refusal, and no other path of
 //     the Engine answers. An event for the job's own webhook reaches the Routine, with the Routine's tools.
 import assert from 'node:assert/strict';
@@ -102,9 +102,9 @@ try {
 
   const made=await (await hooks(profile)).create({name:'install-check',events:[],prompt:'Look at this event.'});
   assert.equal(made.state,'saved',`${who}: the webhook is made`);
-  const words=`${marker}-${who}`, id=randomUUID(), sent=Date.now();
-  assert.equal(await post(agent,'install-check',made.secret,{id,words}),accepted);
-  assert.equal(await post(agent,'install-check',made.secret,{id,words}),'200 {"status":"duplicate"}');
+  const words=`${marker}-${who}`, id=randomUUID(), sent=Date.now(), at=Math.floor(sent/1000);
+  assert.equal(await post(agent,'install-check',made.secret,{id,at,words}),accepted);
+  assert.equal(await post(agent,'install-check',made.secret,{id,at,words}),'200 {"status":"duplicate"}');
   const tools=await toolsOf(words), seconds=Math.round((Date.now()-sent)/1000);
   assert.deepEqual(tools,['clarify','vision_analyze','web_extract','web_search'],`${who}: a Run an event started is offered these four tools`);
   assert.ok(seconds<60,'the Run starts within a minute');

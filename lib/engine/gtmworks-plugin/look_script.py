@@ -1,7 +1,9 @@
 """What a Routine's ``script`` runs before its Agent is woken (#4204): gtmworks's own fixed code, the same for every
 Routine. It asks gtmworks's plugin in the gateway, which holds the Apps' connections, whether anything is new
 (routine_looks.py), and hands the answer to Hermes's own gate: a last line of ``{"wakeAgent": false}`` leaves the Agent
-asleep, any other text is put before the Run's task, and a non-zero exit wakes the Agent with the fault's words.
+asleep, and any other text is put before the Run's task. A look that failed says so in the same way: since v1 Hermes keeps
+what a script that exits with a fault wrote for its own log (cron/scheduler_prompt.py), and the Agent was told of a log no
+person here can open.
 
 It takes no argument and reads nothing a person or an Agent wrote: the Routine is the one its file is named by
 (look_store.py script_name), the profile the folder that file is in, the key that profile's own, and the address the one the
@@ -19,7 +21,7 @@ WAIT = 260
 
 
 def main(script: str) -> int:
-    """`script` is the Routine's own file, which calls this (routine_looks.py STUB); the exit code to end with."""
+    """`script` is the Routine's own file, which calls this (routine_looks.py STUB); the exit code to end with, 0 always."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     path = Path(script).resolve()
@@ -38,8 +40,8 @@ def main(script: str) -> int:
     except (OSError, ValueError, AttributeError) as error:
         said = {"failed": True, "say": f"The check for something new could not be made ({type(error).__name__})."}
     if said.get("failed"):
-        print(said["say"], "This is not the same as nothing new: something may be waiting.", file=sys.stderr)
-        return 1
+        print(said["say"], "This is not the same as nothing new: something may be waiting. Report this to the person.")
+        return 0
     print(said["say"])
     return 0
 
