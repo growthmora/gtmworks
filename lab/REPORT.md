@@ -42,7 +42,7 @@
 | **A file or folder an Agent named with a colon was not listed**, so it could not be seen, downloaded or deleted. | Fixed, #4620 |
 | **Downloading a file over 25 MB said it had started**, and nothing came. | Fixed, #4635 |
 | **Business lines that could not be read were drawn as "none"**, and open chats kept the old Company knowledge after a save whose log was refused. | Fixed, #4643 |
-| **A label deleted on a person's phone stayed on their laptop** and answered "Try again" for ever; a new one never appeared. | #4662, being merged |
+| **A label deleted on a person's phone stayed on their laptop** and answered "Try again" for ever; a new one never appeared. | Fixed, #4662 |
 | **A Skill switched off showed as on again** when the person came back to the Skills page within five minutes, and one just installed from the hub was missing from the list. | Fixed, #4642 |
 | **The Plan board was "Page not found"** when the database was slow for a moment. | #4659, being merged |
 
@@ -54,7 +54,7 @@
 | **A long Project or label name pushed the row's buttons off the screen.** | Fixed, #4612 |
 | **A long Screen note could not be sent back as "Still not fixed".** | Fixed, #4654 |
 | An Agent's voice sample played after its page was left, with nothing to stop it. | Written |
-| A Screen note said "Speech-to-text is off for this Company" when only its check had been lost, and its microphone stayed off. | Written |
+| A Screen note said "Speech-to-text is off for this Company" when only its check had been lost, and its microphone stayed off. | #4670, being merged |
 | Settings › Members took a failed read of which Agents each Member sees as none; its lists of Members and Agents did the same (read, not driven). | #4661, being merged |
 | Parts of Settings said "Try again" with nothing to press (Add-ons, Outside assistants, the Company's details). | #4661, being merged |
 
