@@ -64,6 +64,9 @@ for(const kind of ['private','team'] as const) {
   await offered(page,kind,id,'Here is what you asked for.');
   const card=box(page,id);
   await expect(card.getByRole('button',{name:`Install ${name}`})).toBeVisible({timeout:20000});
+  // The line under the chat says whom the Agent waits for, never the tool's name and a clock (#4665).
+  const line=page.locator('main .activity');
+  await expect(line).toHaveText(/Waiting for your answer$/); await expect(line).not.toContainText(/gtmworks_|\d:\d\d/);
   if(kind==='private') {
    await expect(card).toContainText('ad-copy'); await expect(card).toContainText('with a clear offer.');
    await expect(card).toContainText(`Trusted source · ${copy}`);

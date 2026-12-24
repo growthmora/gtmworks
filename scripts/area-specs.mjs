@@ -296,6 +296,7 @@ export const NO_BROWSER_SPECS = [
   'lib/side-jobs.mjs',
   'lib/socket-person.mjs',
   'lib/step-detail.mjs',
+  'lib/step-words.mjs',
   'lib/stopped-turn.ts',
   'lib/subscription-providers.mjs',
   'lib/supabase-config.ts',
