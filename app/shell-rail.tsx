@@ -2,6 +2,7 @@
 import { useId, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
+import { openWork } from '@/lib/plan-board-open';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { railMore, railPlaces, switchedSection, tabMorePlaces, tabPlaces } from '@/lib/navigation';
 import { useMoreMenu } from './more-menu';
@@ -25,7 +26,8 @@ import { useShellPlace } from './shell-place';
 type RailPerson={id:string,name:string,role:string};
 type Rail={slug:string,company:string,companies:{slug:string,name:string}[],lead?:string,role:string,count?:number,person:RailPerson,installOwner:boolean,update?:ReactNode,work:string};
 // `work`: where Work opens, the Plan board while the Company has it, else the Kanban board (app/c/[slug]/[[...section]]
-// sends /work on the same way), so a press goes straight to the page.
+// sends /work on the same way), so a press goes straight to the page: with the Plan board, to the board the person viewed
+// last (#4547, lib/plan-board-open).
 // `update`: the updates item (app/update-ready), at the rail's foot while it is always there to read an update by itself.
 
 // Where each place opens: Chats the main Agent's Team chat (or a new chat while there is none), the others their page.
@@ -43,10 +45,12 @@ export function InboxBadge({company,count}:{company:string,count?:number}) {
  return <span className={`rail-badge${pop?' is-pop':''}`} aria-hidden="true" hidden={!waiting}>{waiting??''}</span>;
 }
 
+const kanban='work/kanban';
 function Place({slug,company,keyName,path,label,icon,lead,count,work,tab=false}:{slug:string,company:string,keyName:string,path:string,label:string,icon:ShellIconName,lead?:string,count?:number,work:string,tab?:boolean}) {
  const {t}=useI18n(); const waiting=useWaitingCount(company,count);
  const named=keyName==='inbox'&&waiting?t('railInboxWaiting',waiting):t(label);
- return <SidebarEntry className={tab?'tab-item':'rail-item'} href={placeHref(slug,keyName==='work'?work:path,lead)} entry={placeEntry(keyName,path,lead)} aria-label={named} data-place={keyName}>
+ const plan=keyName==='work'&&work!==kanban;
+ return <SidebarEntry className={tab?'tab-item':'rail-item'} href={placeHref(slug,keyName==='work'&&!plan?work:path,lead)} {...plan?{open:openWork(slug),opening:placeHref(slug,work)}:{}} entry={placeEntry(keyName,path,lead)} aria-label={named} data-place={keyName}>
   <span className="rail-well"><ShellIcon name={icon}/>{keyName==='inbox'&&<InboxBadge company={company} count={count}/>}</span><span className="rail-name">{t(label)}</span>
  </SidebarEntry>;
 }

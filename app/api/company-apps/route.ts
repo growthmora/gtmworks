@@ -13,6 +13,7 @@ import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { ownerNames } from '@/lib/company-owners.mjs';
 import { readAppHistory } from '@/lib/app-history.mjs';
+import { memberRole } from '@/lib/shared-reads.mjs';
 
 // The Company's apps (#30): any Member reads them, each with every Agent's state, in the reader's words (null when the
 // Engine cannot be read), for the Connect apps sheet and the sidebar's count (#201); with `agent`, that Agent's connected
@@ -20,6 +21,8 @@ import { readAppHistory } from '@/lib/app-history.mjs';
 // follows or cancels that sign-in, or disconnects one for an Agent or for every Agent. The Agent is named by its id only; the database says which profile is its. lib/company-apps.mjs
 // checks the Owner on the server for every step. Nothing from the request is logged; a sign-in the Engine could not
 // start is logged once with the app and the Engine's words (#914, app_sign_in_failed), and the answer names only its reason.
+// An address a person pastes to finish a sign-in (`finish`, #4621) holds a one-time code: it comes in the body, never in an
+// address, and is neither logged nor kept.
 //
 // The list is kept in the web process's memory as the Settings parts are (#2498, #2477, lib/settings-part-kept.mjs): the
 // last good read of it, per Company, Engine, reader, Role, and the Agents the reader sees, until a
@@ -55,7 +58,7 @@ export async function GET(request:NextRequest) {
   if(history!==null) { const read=await readAppHistory(db,{company,app:history}); return read?reply({history:read}):reply({error:'appsFailed'},503); }
     if(agent) return reply(await inReadScope(async()=>({tools:await agentToolItems(company,agent)})));
   // The last good read is the reader's own, for the Agents they see now: no kept read is given or made without both known.
-  const [{data:member},seen,record]=await Promise.all([db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle(),seenAgents(db,company),engineOf(company)]);
+  const [{data:member},seen,record]=await Promise.all([memberRole(db,company,user.id),seenAgents(db,company),engineOf(company)]);
   const key=seen&&record?keptKey({company,engine:record.address,person:user.id,role:String(member?.role??''),seen,part:'apps'}):null;
   // An Engine read names its calls and its slowest route as a Settings part's does (#3266), so a slow list says what it waited on.
   const written=(source:'engine'|'kept',profiles:number,engine?:ScopeStats,authMs?:number)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:'apps',ms,profiles,source,engine,authMs})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
@@ -91,7 +94,7 @@ export async function POST(request:NextRequest) {
   if(!isUuid(body?.company)) return reply({error:'appsInvalid'},400);
   if(body.agent!==undefined&&!isUuid(body.agent)) return reply({error:'appsInvalid'},400);
   if(!await routeAllowed(db,'app/api/company-apps/route.ts','POST',body.company,user.id)) return reply({error:'appsNotAllowed'},403);
-  const result=await changeCompanyApp(db,{company:body.company,agent:body.agent,agents:body.agents,person:user.id,app:body.app,action:body.action,fields:body.fields,token:body.token,keys:body.keys});
+  const result=await changeCompanyApp(db,{company:body.company,agent:body.agent,agents:body.agents,person:user.id,app:body.app,action:body.action,fields:body.fields,token:body.token,keys:body.keys,address:body.address});
   return reply(result.body,result.status);
  } catch { return reply({error:'appsFailed'},500); }
 }

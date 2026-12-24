@@ -14,7 +14,9 @@ import { useShellPlace } from '@/app/shell-place';
 // (design-reference: state.detailsOpen, overlayDetails, @media (max-width: 1023px) .details).
 export type DetailsPanel={overlay:boolean,expanded:boolean,toggle:(opener?:HTMLElement|null)=>void,open:(opener?:HTMLElement|null)=>void,close:()=>void,returnFocus:()=>void};
 // `of`: the Agent whose details the open chat has, null when it has none, undefined until a chat has said so.
-type Held={of:string|null|undefined,beside:boolean,over:boolean};
+// `instead`: closes what stands beside the chat in the panel's place, what an Agent made (app/artifact-pane.tsx, #4562); the panel
+// is hidden until it closes, and asking for the panel closes it.
+type Held={of:string|null|undefined,beside:boolean,over:boolean,instead:(()=>void)|null};
 
 const overlayQuery='(max-width: 1023px)';
 const subscribe=(notify:()=>void)=>{const media=window.matchMedia(overlayQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
@@ -22,18 +24,21 @@ const covers=()=>window.matchMedia(overlayQuery).matches;
 const seen=(element:HTMLElement|null|undefined)=>element?.isConnected&&element.getClientRects().length?element:null;
 
 function panelStore(first:boolean) {
- const {get,set,subscribe:listen}=readStore<Held>({of:undefined,beside:first,over:false});
+ const {get,set,subscribe:listen}=readStore<Held>({of:undefined,beside:first,over:false,instead:null});
  let opener:HTMLElement|null=null;
  const show=(next:boolean,from?:HTMLElement|null)=>{
   if(next) opener=from??null;
   if(covers()) { set({...get(),over:next}); return; }
+  if(next) get().instead?.();
   set({...get(),beside:next});
   document.cookie=`${panelCookies.details}=${next?1:0}; path=/; max-age=31536000; samesite=lax`;
  };
  return {get,listen,first,
-  toggle:(from?:HTMLElement|null)=>show(!(covers()?get().over:get().beside),from),
+  toggle:(from?:HTMLElement|null)=>show(!(covers()?get().over:get().beside&&!get().instead),from),
   open:(from?:HTMLElement|null)=>show(true,from),
   close:()=>show(false),
+  /** Stands in the panel's place until the answer is called. */
+  instead:(close:()=>void)=>{ set({...get(),instead:close}); return ()=>{ if(get().instead===close) set({...get(),instead:null}); }; },
   // To what opened the panel, else to the button that shows it at this width.
   returnFocus:()=>(seen(opener)??seen(document.getElementById('btn-details'))??seen(document.querySelector<HTMLElement>('.dp-toggle')))?.focus(),
   // A chat opens with the choice as the browser keeps it now: another tab may have made it since this one was loaded.
@@ -55,10 +60,13 @@ export function DetailsHold({open,children}:{open:boolean,children:ReactNode}) {
 function useStore() { const shell=useContext(DetailsContext); const [own]=useState(()=>panelStore(true)); return shell??own; }
 function usePanel({get,listen,first,toggle,open,close,returnFocus}:PanelStore):DetailsPanel {
  const overlay=useSyncExternalStore(subscribe,covers,()=>false);
- const beside=useSyncExternalStore(listen,()=>get().beside,()=>first);
+ const beside=useSyncExternalStore(listen,()=>get().beside&&!get().instead,()=>first);
  const over=useSyncExternalStore(listen,()=>get().over,()=>false);
  return {overlay,expanded:overlay?over:beside,toggle,open,close,returnFocus};
 }
+
+/** Takes the panel's place beside the chat. */
+export const useDetailsPlace=()=>useStore().instead;
 
 /** The panel for the chat that draws it. `agent`: whose details the chat has, null for a chat that has none. */
 export function useDetailsPanel(agent:string|null):DetailsPanel {

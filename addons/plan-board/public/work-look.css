@@ -21,12 +21,13 @@ html:not([data-in-work]) .work-tabs { display: none; }
 .board-head { min-height: var(--pb-head-h); height: auto; padding: 0 12px; flex-wrap: nowrap; gap: 8px;
   background: transparent; color: var(--pb-text-1); border-block-end: 1px solid var(--pb-line-1); }
 .board-head #board-name { max-width: 260px; font-size: var(--pb-fs-sm); line-height: var(--pb-row); font-weight: var(--pb-fw-semibold); }
-.board-name-button { height: var(--pb-row); padding: 0 6px; border-radius: var(--pb-r-6); }
+/* The name and its arrow are one control, which opens the switcher (#4547): the arrow stays, the name gives way. */
+.board-name-button { max-width: 100%; height: var(--pb-row); padding: 0 4px 0 6px; border-radius: var(--pb-r-6); display: inline-flex; align-items: center; gap: 4px; }
+.board-name-button > svg { flex: none; color: var(--pb-text-3); }
+.board-name-button:is(:hover, [aria-expanded="true"]) > svg { color: var(--pb-text-1); }
 /* A name longer than its room ends in "…" on its own words, the full name in the button's label (#3849). */
 #board-name > bdi, .board-name-button > bdi { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-name-input { height: var(--pb-row); font-size: var(--pb-fs-sm); line-height: var(--pb-row); }
-.board-head #switcher-button { width: 24px; height: var(--pb-row); margin-inline-start: -4px; padding: 0; display: inline-grid; place-items: center; color: var(--pb-text-3); }
-.board-head #switcher-button:hover { color: var(--pb-text-1); }
 .watch-eye { display: inline-grid; place-items: center; width: 24px; height: var(--pb-row); color: var(--pb-text-3); flex: none; }
 .watch-eye[hidden] { display: none; }
 #star-button { width: var(--pb-row); height: var(--pb-row); margin-inline: 2px; border: 1px solid var(--pb-line-2); font-size: 15px; color: var(--pb-text-2); flex: none; }
@@ -166,7 +167,7 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
   .board-head #board-name > bdi, .board-head .board-name-button > bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
   .board-head .views-button { width: 44px; padding: 0; justify-content: center; }
   .board-head .views-button > :not(:first-child) { display: none; }
-  .board-head #star-button, .board-head .watch-eye, .board-head .live, .board-head .views-word { display: none; }
+  .board-head #star-button, .board-head .watch-eye, .board-head .views-word { display: none; }
   .board-head #board-tools { display: contents; }
   /* The board's own buttons, and Join or Ask to join where it finds no room, take a line under the head, so the
      board's name is not cut to two letters (#4460). */
@@ -174,14 +175,18 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
   .board-head .board-buttons { order: 98; flex: 1 0 100%; max-inline-size: none; padding: 0 0 6px; }
   .board-head #board-tools > :is(#visibility-button, #visibility-text, #share-button, #power-ups-button, #automation-button) { display: none; }
   .board-head > .tb-create, .board-head > .tb-icon { display: none; }
-  /* The next step takes its own line under the head, under Join board (CRITIQUE Fix 7). */
-  .next-step { order: 99; flex: 1 0 100%; max-width: none; padding: 0 4px 6px; line-height: 16px; white-space: normal; }
+  /* The next step takes its own line under the head, under Join board (CRITIQUE Fix 7), and so does a live connection that is
+     lost (#4577); while it is live the word stays a screen reader's alone, as on a computer. */
+  .next-step, .board-head .live { order: 99; flex: 1 0 100%; height: auto; max-width: none; padding: 0 4px 6px; line-height: 16px; white-space: normal; }
   .filter-banner { display: none; }
   /* Every control a finger reaches on the board's head, its pager and its lists' heads and feet is 44 × 44 px. */
-  .board-head :is(.board-name-button, #switcher-button, .views-button, .facepile .face, .face-more, .filter-button, .filter-clear, #join-button, #ask-button, .board-menu-button),
+  .board-head :is(.board-name-button, .views-button, .facepile .face, .face-more, .filter-button, .filter-clear, #join-button, #ask-button, .board-menu-button),
   .board .list-name, .board .list-menu-button, .board .list-foot .add-card, .board .add-template, .board .template-pick, .list-chip, .board .add-list-button {
     min-width: 44px; min-height: 44px; }
   .board-head #board-tools > .board-menu-button { width: 44px; height: 44px; }
+  .switcher :is(.switch-link, #switch-q) { min-height: 44px; }
+  .switcher .switch-head { grid-template-columns: 44px minmax(0, 1fr) 44px; padding-block: 2px; }
+  .switcher :is(.switch-close, .switch-star) { min-width: 44px; min-height: 44px; }
   .board-head .facepile .face { width: 44px; height: 44px; box-shadow: none; }
   .board-head .facepile > * + * { margin-inline-start: 0; }
   .board .list-head { padding-block-start: 0; }

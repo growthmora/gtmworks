@@ -3,6 +3,7 @@
 // mirrored with the direction. gtmworks's own, never Trello's artwork.
 const menuIcons = {
   share: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.5 3-5.5 7-5.5s7 2 7 5.5M19 6v6M16 9h6',
+  rename: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5h.01',
   private: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3',
   people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-3 3-4.5 7-4.5s7 1.5 7 4.5M17 11a3 3 0 1 0 0-6M18 20c0-2-.4-3.5-1.5-4.5',

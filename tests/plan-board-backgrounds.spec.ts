@@ -509,7 +509,7 @@ test(`a Member makes a board in Create new board with a library photo as its bac
   await expect(pop.locator('#create-photos')).toBeVisible();
   await pop.getByRole('radio',{name:fill(en.usePhotoBy,'Laila Fawzy')}).click();
   await expect(pop.getByRole('radio',{name:fill(en.usePhotoBy,'Laila Fawzy')})).toHaveAttribute('aria-checked','true');
-  await pop.locator('#board-name').fill(`Photo board en`);
+  await pop.locator('#create-board-name').fill(`Photo board en`);
   await pop.screenshot({path:test.info().outputPath(`create-board-photo-en.png`)});
   await pop.getByRole('button',{name:en.create,exact:true}).click();
   await expect(home.locator('#board-name')).toHaveText(`Photo board en`);

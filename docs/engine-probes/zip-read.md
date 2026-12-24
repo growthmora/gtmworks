@@ -10,7 +10,11 @@ every profile behind the Engine's own `tool_call` bridge as the plugin's other t
 where the Engine staged it and answers its list, then one entry's text under a note that it is data (line 2); only a file
 an `@file:` line of the session's newest person message names, in the profile's own `attachments/`: not an earlier Turn's
 (2-turn), not another Conversation's of the same name (3), not another Agent's, even with its whole path in the message
-(4). Nothing is copied to the work folder (5). The hostile archives (a path that climbs out, a link, a special file, a
+(4). The tool copies nothing to the work folder (5). Since #4633 every file a person
+sends in a private Conversation is also copied into the Agent's own `attachments/` folder there, as a Team chat's is, so its
+terminal changes a sheet and unpacks a ZIP at the path the message gives (6); the tool stays for the ZIP whose copy could
+not be made. As the Turn begins the Engine writes what it read of each file after the words, in the row itself: the thread
+cuts it (6). The hostile archives (a path that climbs out, a link, a special file, a
 repeated name, an encrypted or nested entry, a bomb, a binary, an executable, damaged bytes) are refused by the same
 module in `tests/plugin-zips.test.mjs`.
 
@@ -47,6 +51,10 @@ YES 3-isolated: a ZIP of the same name in another Conversation is kept apart; th
 4: another Agent's calls answered {"ok": false, "error": "That reference names no file this Agent was given."} | {"ok": false, "error": "That is not a file the person attached to their message in this Turn; only those can be read."}
 YES 4-agent: another Agent never reads it, even with its path in its own message
 5: ZIPs or entries in the work folder: none
-YES 5-no-copy: no copy of the ZIP or its entries is in the work folder
+YES 5-no-copy: the tool writes no copy of the ZIP or its entries in the work folder
+6: the words give /work/ag-dddddddddddddddddddddddddddddddd/attachments/أسعار الشتاء.csv and /work/ag-dddddddddddddddddddddddddddddddd/attachments/brief.zip; the Agent's terminal answered {"output": "item,price\nlatte,55", "exit_code": 0, "error": null, "cwd": "/home/pn"} | {"output": "The launch code is <marker>.", "exit_code": 0, "error": null}
+YES 6-changed: a sheet and a ZIP a person sent are changed and unpacked by the Agent's own tools, at the paths the message gives
+6: drawn: "change both\nCALL terminal {\"command\":\"se"…, files /work/ag-dddddddddddddddddddddddddddddddd/attachments/أسعار الشتاء.csv and /work/ag-dddddddddddddddddddddddddddddddd/attachments/brief.zip
+YES 6-drawn: the thread draws the person's words alone, and each file keeps its path for the message sent again
 VERDICT: a ZIP a person attached is read for that Turn's Agent alone, from the pinned Engine and its ssh sandbox
 ```

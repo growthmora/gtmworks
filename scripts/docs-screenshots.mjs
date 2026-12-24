@@ -231,10 +231,11 @@ async function captureAnimation(browser, demo, storage, listId) {
     try {
       await sleep(4500);
       await page.locator('.shell-rail a[data-place="work"]').click();
-      await page.waitForURL(url => url.pathname.endsWith('/plan'), { timeout: 30000 });
+      // Work opens the board viewed last, or the boards' Home before one was (#4547).
+      await page.waitForURL(url => /\/plan(\/b\/[^/]+)?$/.test(url.pathname), { timeout: 30000 });
       const frame = page.frameLocator('iframe[name="gw-plan"]');
       await frame.locator('html[data-wired="true"]').waitFor({ timeout: 60000 });
-      await frame.locator(`a.btile-link[href="b/${demo.planBoard.id}"]`).first().click();
+      if (!new URL(page.url()).pathname.endsWith(`/plan/b/${demo.planBoard.id}`)) await frame.locator(`a.btile-link[href="b/${demo.planBoard.id}"]`).first().click();
       await page.waitForURL(url => url.pathname.endsWith(`/plan/b/${demo.planBoard.id}`), { timeout: 30000 });
       await frame.locator('#canvas .list .card').first().waitFor({ timeout: 60000 });
       await sleep(1200);

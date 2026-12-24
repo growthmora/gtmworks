@@ -115,3 +115,11 @@ components:
 The Plan board's views and labels (#2358, #2359): the view switcher and the five views, the Switch boards popover, and the ten label hues, as `pb-view-*`, `pb-switch-*` and `pb-acc-*` tokens and their components. A ticket on a view or on labels edits this file, `scripts/plan-board-tokens.mjs` and the view's stylesheet. The rules and where a new token goes are in `../DESIGN.md`.
 
 Switch boards' Recent boards and Your Workspaces (#2598) take its 48 px rows; the Workspace's heading is a 24 px tile with the Company's first letter on `pb-acc-purple-3`.
+
+## The board's name is its switcher (#4547)
+
+The name at the head of a board and the arrow after it are one button (`#switcher-button`, `public/page/board-name.js`): pressing it, or B, opens Switch boards under it, with the search focused. Its accessible name is the board's name with "switch boards". It draws with the head's own tokens and no new one: the name's type, the head's hover, and 44 px high on a phone. A long name is cut with an ellipsis, its whole words in the button's title, so what follows it keeps its place. A public board's visitor has no other board to go to, so theirs is the name as plain text.
+
+Renaming is not on the name: "Rename board" is the board menu's first row for whoever may change the board, and puts the name in edit in place (Enter saves, Escape cancels).
+
+Switch boards ends with two rows, "All Plan boards" (Home) and, for whoever may make a board, "Create board", which opens the one Create board form over the board (`home.md`).

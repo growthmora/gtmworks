@@ -8,7 +8,7 @@
   "settingsAssistantRevokeNamed": "Revoke {0}",
   "settingsCompanyAssistants": "Members’ assistants",
   "settingsCompanyAssistantsNone": "No member has an assistant with access.",
-  "settingsCompanyAssistantsUnread": "The members’ assistants could not be read. Try again.",
+  "settingsCompanyAssistantsUnread": "The members’ assistants could not be read.",
   "settingsCompanyAssistantFor": "For {0}",
   "settingsCompanyAssistantRevokeNamed": "Revoke {0} for {1}"
 }

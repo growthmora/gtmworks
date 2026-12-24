@@ -637,7 +637,7 @@ test('the image build skips the lint and type check the fast job ran, and only i
   }
   assert.equal(configFor('true').eslint, undefined);
   assert.equal(JSON.parse(readFileSync('package.json', 'utf8')).scripts.build, 'bash scripts/build.sh');
-  assert.ok(readFileSync('scripts/build.sh', 'utf8').includes('if [[ ${NEXT_SKIP_CHECKS:-} != true ]]; then npx --no-install eslint app components lib proxy.ts; fi\nexec npx --no-install next build\n'));
+  assert.ok(readFileSync('scripts/build.sh', 'utf8').includes('if [[ ${NEXT_SKIP_CHECKS:-} != true ]]; then npx --no-install eslint app components lib proxy.ts; fi\nnpx --no-install next build\n'));
   assert.deepEqual(configFor('true').typescript, { ignoreBuildErrors: true });
   // The build stage declares the argument before it builds, so the value reaches `next build`, and its default keeps
   // the checks wherever the argument is not passed.

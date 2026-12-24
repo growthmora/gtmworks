@@ -195,6 +195,50 @@ test('the team chat offers no archive, rename or delete',async({page})=>{
  await expect(page.locator('main').getByText('Bot Chat')).toHaveCount(0);
 });
 
+// #4651: what the Agent made in the shared chat is under its reply with the way to it, as in a private Conversation, and each
+// person who reads the chat sees only what they may.
+test('what the Agent made in the chat is under its reply for each reader as they may see it: Administrator, Manager and Viewer',async({page,browser})=>{
+ test.setTimeout(150000);
+ const at=Date.now()/1000; const call=(id:string,name:string,args:object,answer:object,n:number)=>[
+  {role:'assistant',content:'',tool_calls:[{id,type:'function',function:{name,arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at+n},
+  {role:'tool',tool_call_id:id,tool_name:name,content:JSON.stringify(answer),timestamp:at+n+1}];
+ const made=profileOf(hidden);
+ fake.settings.sessions.get(chatOf().id)!.messages.push(
+  {role:'user',content:'Message from Omar: Send me the numbers every Monday, and have Sami draft the ad',timestamp:at},
+  ...call('m1','cronjob_manage',{action:'create',name:'Monday numbers',schedule:'0 9 * * 1',prompt:'Send the numbers'},{success:true,job_id:'cc00000000c1',name:'Monday numbers',schedule:'0 9 * * 1'},1),
+  ...call('m2','gtmworks_make_agent',{name:'Sami',speciality:'Ads'},{success:true,profile:made,name:'Sami',apps:[]},3),
+  ...call('m3','kanban_create',{title:'Draft the ad',assignee:made},{ok:true,task_id:'t_4651'},5),
+  {role:'assistant',content:'Both are set up.',finish_reason:'stop',timestamp:at+8});
+ const read=async(each:Page,email:string)=>{
+  const answers:string[]=[]; each.on('response',async answer=>{ if(answer.url().includes('/team/')||answer.url().includes('/api/team-chat')) answers.push(await answer.text().catch(()=>'')); });
+  await signIn(each,email,`/c/rs-learning/team/${lead}`);
+  await expect(each.locator('.msg[data-author=agent] .bubble').filter({hasText:'Both are set up.'})).toBeVisible({timeout:20000});
+  // The Routine is this Agent's own, so everyone who reads the chat sees it.
+  await expect(each.locator('.turns .note[data-kind=routine]')).toContainText('Routine created: Monday numbers');
+  return answers;
+ };
+ await read(page,'omar@example.com');
+ // Its way to the Routine opens the Agent's details beside the chat, which list this Agent's Routines.
+ await page.locator('#btn-details').click();
+ await expect(page.locator('#details')).toBeHidden();
+ await page.locator('.turns .note[data-kind=routine]').getByRole('button',{name:'See it in details'}).click();
+ await expect(page.locator('#details')).toBeVisible();
+ const card=page.locator('.turns .ac-card').filter({hasText:'Sami'});
+ await expect(card.getByRole('link',{name:'Open Sami'})).toHaveAttribute('href',`/c/rs-learning/chat/${hidden}`);
+ const task=page.locator('.turns .note[data-kind=card]');
+ await expect(task).toContainText('Draft the ad');
+ await expect(task.getByRole('link')).toHaveAttribute('href','/c/rs-learning/work/kanban?card=t_4651');
+ for(const email of ['manager@example.com','viewer@example.com']) {
+  const reader=await browser.newPage(); const answers=await read(reader,email);
+  await expect(reader.locator('.turns .ac-card')).toHaveCount(0);
+  await expect(reader.locator('.turns .note[data-kind=card]')).toHaveCount(0);
+  // Nothing they were not shown is in what the server sent, either: not the Task given to Sami, nor whose profile it is.
+  const sent=[await reader.content(),...answers].join('\n');
+  expect(sent).not.toContain('t_4651'); expect(sent).not.toContain(made);
+  await reader.close();
+ }
+});
+
 test('a Member removed from the Company still has their name over their earlier messages',async({page})=>{
  test.setTimeout(120000);
  await query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${manager}'`);

@@ -403,6 +403,48 @@ for(const [role,email] of roles) for(const size of sizes){
  });
 }
 
+// #4547: the board's name is the control that opens the switcher, so its head is walked with a name far longer than it
+// has room for, in Arabic and in English, on a phone, a narrow window and a computer; and so are the switcher and the
+// Create board form it opens over the board.
+const longNames={Arabic:'خطة محتوى الموسم الجديد بكل حملاته ومنشوراته ومقاطعه القصيرة وما يتبعها من رسائل بريدية وإعلانات',
+ English:'The content plan of the new season with every campaign, reel, carousel and newsletter that follows it'};
+for(const size of [{width:390,height:844},{width:900,height:900},{width:1440,height:900}]) {
+ test(`the board's head with a long name, its switcher and Create board, at ${size.width} (#4547)`,async({browser})=>{
+  const {page,errors,close}=await opened(browser,'omar@example.com',size);
+  const phone=size.width<768, found:Fault[]=[];
+  const [{name:was}]=await laneRowsAsync(`select name from plan_board.boards where id='${planBoard}'`) as Array<{name:string}>;
+  const inner=page.frameLocator('iframe[name="gw-plan"]');
+  const walk=async(state:string)=>{
+   await motionEnded(inner.locator('html'),'the Plan board',{subtree:true,timeout:5000});
+   const at=(await (await page.locator('iframe[name="gw-plan"]').elementHandle())!.contentFrame())!;
+   const layout=await at.evaluate(measureLayout,{phone,parts:'.board-head, #switcher, #create-board',beyond:':not(*)'});
+   for(const fault of faultsIn(layout)) found.push({state,fault});
+  };
+  try {
+   for(const [script,name] of Object.entries(longNames)) {
+    await query(`update plan_board.boards set name='${name}' where id='${planBoard}'`);
+    await page.goto(`/c/${slug}/plan/b/${planBoard}`);
+    await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false');
+    await expect(inner.locator('#switcher-button')).toHaveAttribute('title',name);
+    await walk(`the head, ${script}`);
+    // What follows the name stays on the screen, past the name's end.
+    const head=(await inner.locator('.board-head').boundingBox())!, menu=(await inner.locator('#board-menu-button').boundingBox())!;
+    expect(menu.x+menu.width,`the menu button, ${script}`).toBeLessThanOrEqual(head.x+head.width);
+    await inner.locator('#switcher-button').click();
+    await expect(inner.locator('#switcher .switch-board').first()).toBeVisible();
+    await walk(`the switcher, ${script}`);
+    await inner.locator('#switch-create-board').click();
+    await expect(inner.locator('#create-board')).toBeVisible();
+    await walk(`Create board, ${script}`);
+    await page.keyboard.press('Escape');
+   }
+  } finally { await query(`update plan_board.boards set name='${was}' where id='${planBoard}'`); }
+  expectNoFaults(found,`the board's head at ${size.width}`);
+  expect(errors,`the console at ${size.width}`).toEqual([]);
+  await close();
+ });
+}
+
 // #3703: the card in the new look, walked inside the Plan tab's frame: the card (a side peek on a computer, then open
 // full; a phone's whole screen), and each popover, menu and picker its buttons open, for each role at both sizes. Every
 // popover opens inside the window: neither the frame's page nor the shell's scrolls.

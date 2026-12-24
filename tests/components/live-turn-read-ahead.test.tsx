@@ -7,6 +7,7 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
+import { readsApart } from './reads-apart';
 
 // #3028: the session's read can hold a Turn's reply before the live read tells that Turn's steps, words or end (the Engine
 // stores the reply as it ends, while its events to the page are still on their way). The reply is then drawn once, from
@@ -86,14 +87,14 @@ test('an open reads its newest page and its usage once, though the sidebar names
  const reads: string[] = [];
  let usage = 0;
  const messages = [asked, reply];
- vi.stubGlobal('fetch', (url: string) => {
+ vi.stubGlobal('fetch', readsApart((url: string) => {
   if (url.startsWith('/api/sidebar?')) return Promise.resolve(Response.json({ agents: {}, chats: [{ id, at: '2026-12-11T10:00:02Z', title: 'Count' }] }));
   if (url.includes('&intent=read')) { reads.push(url); return Promise.resolve(Response.json({ state: 'found', messages, nextOffset: messages.length, hasMore: false })); }
   if (url.includes('&intent=usage')) { usage += 1; return Promise.resolve(Response.json({})); }
   if (url.includes('&intent=branches')) return Promise.resolve(Response.json({}));
   if (url.startsWith('/api/conversation-live?')) return Promise.resolve(new Response(`${JSON.stringify({ end: 'none' })}\n`));
   return new Promise<Response>(() => {});
- });
+ }));
  const frame = { ...record, conversation: { ...record.conversation, id } };
  await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
   <EngineLoaded initial={frame} team={false}/></ConversationView></></SidebarLive>);

@@ -271,6 +271,7 @@ export const NO_BROWSER_SPECS = [
   'lib/served-models.mjs',
   'lib/setup-code.mjs',
   'lib/setup-link.mjs',
+  'lib/shared-reads.mjs',
   'lib/shared-skills.mjs',
   'lib/side-job-names.mjs',
   'lib/side-jobs.mjs',
@@ -379,6 +380,7 @@ const SPEC_NAMES = {
   // The browsers a person's notifications go to (#4439).
   'lib/push-devices.mjs': 'plan-board-notifications',
   'lib/session-words.ts': 'sidebar',
+  'lib/together.mjs': 'connected-tools',
   'lib/session-word-reads.ts': 'sidebar',
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.
   'lib/engine/turns': 'conversation',

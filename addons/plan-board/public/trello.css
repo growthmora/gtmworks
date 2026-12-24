@@ -60,9 +60,9 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 #star-button:hover { background: var(--pb-boardbar-hover); }
 #star-button[aria-pressed="true"] { color: var(--pb-star-on); }
 .board-head #board-tools { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; min-width: 0; }
-.board-head #board-tools > button, .board-head #switcher-button, .board-head .view-button {
+.board-head #board-tools > button, .board-head .view-button {
   height: 32px; padding: 6px 8px; border: 0; border-radius: var(--pb-r-6); background: none; color: inherit; font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); white-space: nowrap; cursor: pointer; }
-.board-head #board-tools > button:hover, .board-head #switcher-button:hover, .board-head .view-button:hover { background: var(--pb-boardbar-hover); }
+.board-head #board-tools > button:hover, .board-head .view-button:hover { background: var(--pb-boardbar-hover); }
 .board-head .view-switch { display: inline-flex; gap: 2px; padding: 0; border-radius: var(--pb-r-6); background: none; }
 .board-head .view-button[aria-pressed="true"] { background: var(--pb-boardbar-active-bg); color: var(--pb-boardbar-active-fg); box-shadow: none; font-weight: 500; }
 .board-head #board-menu-button { width: 32px; padding: 0; font-size: 22px; line-height: 1; }
@@ -242,7 +242,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
   .top-bar { gap: 4px; }
   .board-head { padding-inline: 8px; }
   .board-head #board-tools { flex-wrap: wrap; }
-  .board-head .facepile, .board-head .live { display: none; }
+  .board-head .facepile { display: none; }
   .board-head .role { max-width: 18ch; }
   .board .list { max-width: 85vw; }
 }

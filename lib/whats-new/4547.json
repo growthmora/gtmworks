@@ -1,0 +1,5 @@
+{
+ "issue": 4547,
+ "date": "2026-12-24",
+ "en": { "title": "Work opens on your last board", "body": "Work now opens the Plan board you viewed last, and pressing a board’s name there switches to another board or makes a new one without leaving it." }
+}

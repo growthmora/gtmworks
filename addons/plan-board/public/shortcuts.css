@@ -1,7 +1,7 @@
 /* The keyboard shortcuts dialog (#1391, #2362), drawn as design-reference-plan-board draws Trello's: a blanket over the
    page, a 674 px dialog with the title, the "Shortcuts enabled" switch and a close button at its head, and one row per
    shortcut with its keys and what it does. Logical properties throughout; the keys stay left to right.
-   The board finder (B) and the flag that offers to undo a person's own act (#1391) are drawn here too. */
+   The flag that offers to undo a person's own act (#1391) is drawn here too. */
 .shortcut-blanket { position: fixed; inset: 0; z-index: 29; background: var(--pb-blanket); }
 .shortcut-blanket[hidden] { display: none; }
 .shortcuts { position: fixed; z-index: 30; inset-block-start: var(--pb-topbar-h); left: 50%; transform: translateX(-50%); width: min(var(--pb-shortcuts-w), calc(100vw - 32px));
@@ -31,13 +31,8 @@
 .sc-toggle-input:checked::after, .st-toggle:checked::after { background: var(--pb-on-primary); }
 .sc-toggle-input:checked::after, .st-toggle:checked::after { inset-inline-start: 14px; }
 
-/* The board finder (B) and the flag that offers to undo a person's own act (#1391). */
-.board-finder { position: fixed; z-index: 8; inset-block-start: 15vh; inset-inline-start: 50%; translate: -50% 0; width: min(420px, calc(100vw - 2 * var(--pb-space-lg))); padding: var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
-.board-finder[hidden], .undo-flag[hidden] { display: none; }
-.board-finder ul { list-style: none; margin: var(--pb-space-sm) 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
-.board-finder li a { display: block; padding: 4px var(--pb-space-sm); border-radius: var(--pb-radius-md); text-decoration: none; overflow-wrap: anywhere; }
-.board-finder li.active a { background: var(--pb-hover); }
-.board-finder li.empty { padding: 4px var(--pb-space-sm); }
+/* The flag that offers to undo a person's own act (#1391). */
+.undo-flag[hidden] { display: none; }
 .undo-flag { position: fixed; z-index: 25; inset-block-end: var(--pb-space-lg); inset-inline-start: var(--pb-space-lg); display: flex; align-items: center; gap: var(--pb-space-sm); padding: var(--pb-space-sm) var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); font-size: var(--pb-fs-sm); }
 
 /* Under 750 px the dialog takes the width it is given and its keys wrap under the title. */

@@ -96,3 +96,30 @@ test('a new name that did not save stays in its field, and Enter saves it', asyn
  await userEvent.keyboard('{Enter}');
  await expect.element(dialog.getByRole('checkbox', { name: 'Customer' })).toBeVisible();
 });
+
+test('a label deleted on the person\'s other device leaves this list when it is pressed, and deleting it here is done', async () => {
+ const both: Labels = { labels: [client, { id: 'l2', name: 'Urgent', color: 'rose' }], marks: {} }; let state = both;
+ answering(() => json(state), () => json({ error: 'conversationLabelRefused' }, 404));
+ const dialog = await opened(await show());
+ await expect.element(dialog.getByRole('checkbox', { name: 'Client' })).toBeVisible();
+ state = { labels: [both.labels[1]], marks: {} };
+ await userEvent.click(dialog.getByRole('checkbox', { name: 'Client' }));
+ await expect.element(dialog.getByRole('alert')).toHaveTextContent('The label didn’t save. Try again.');
+ await expect.element(dialog.getByRole('checkbox', { name: 'Client' })).not.toBeInTheDocument();
+ state = { labels: [], marks: {} };
+ await userEvent.click(dialog.getByRole('button', { name: 'Delete Urgent' }));
+ await userEvent.click(dialog.getByRole('button', { name: 'Delete label' }));
+ await expect.element(dialog.getByText(/No labels yet/)).toBeVisible();
+ await expect.element(dialog.getByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a person back at a window left open sees the labels they made meanwhile on another device', async () => {
+ let state: Labels = { labels: [], marks: {} };
+ answering(() => json(state));
+ const dialog = await opened(await show());
+ await expect.element(dialog.getByText(/No labels yet/)).toBeVisible();
+ state = { labels: [client], marks: { one: ['l1'] } };
+ const later = Date.now() + 60_000; const clock = vi.spyOn(Date, 'now').mockImplementation(() => later);
+ try { window.dispatchEvent(new Event('focus')); } finally { clock.mockRestore(); }
+ await expect.element(dialog.getByRole('checkbox', { name: 'Client' })).toBeChecked();
+});

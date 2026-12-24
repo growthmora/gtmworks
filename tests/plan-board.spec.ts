@@ -242,7 +242,7 @@ test('the frame and the Add-on\'s page read left to right in English, on the dar
   await expect(inside(page).getByText('Your role on this board: Observer')).toBeVisible();
   await expect(inside(page).locator('#live')).toHaveText('Live');
   // The page starts from the left: inside the Work page the board's head is the page's one row and starts with the Work
-  // page's tabs (#3702), whose Plan tab leads back to every board; as wide as its words, it stands at the left of its
+  // page's tabs (#3702); as wide as its words, it stands at the left of its
   // page, and its right edge is short of the middle.
   const back=inside(page).getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Plan'});
   const [link,body]=await Promise.all([back.boundingBox(),inside(page).locator('body').boundingBox()]);
@@ -257,7 +257,9 @@ test('the frame and the Add-on\'s page read left to right in English, on the dar
   // The dialog is modal now, with a blanket over the page (#2362): Escape closes it, and the page is reachable again.
   await page.keyboard.press('Escape');
   await expect(inside(page).getByRole('dialog',{name:'Keyboard shortcuts'})).toBeHidden();
-  await back.click();
+  // The board's name leads back to every board (#4547): the Plan tab opens the board viewed last, this one.
+  await inside(page).getByRole('button',{name:'Content plan, switch boards'}).click();
+  await inside(page).getByRole('link',{name:'All Plan boards'}).click();
   await expect(page).toHaveURL(frame);
   await expect(inside(page).getByRole('heading',{name:'Plan boards'})).toBeVisible();
  } finally { await context.close(); }

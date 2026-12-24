@@ -1,9 +1,11 @@
 'use client';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
 import { knowledgeParts } from '@/lib/company-knowledge.mjs';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
+import { MadeArea } from '@/app/artifact-area';
 import { useConversationText } from '@/app/conversation/text';
 import { partUrl } from '@/app/settings-part-read';
 import { readAloudable, isAsked, type ConversationMessage, type MessageReaction, type Thought } from '@/lib/conversations';
@@ -90,7 +92,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  useEffect(()=>{
   if(!writer) return;
   let gone=false;
-  fetch(partUrl(company,'knowledgePages'),{cache:'no-store'})
+  readRoute(partUrl(company,'knowledgePages'))
    .then(response=>response.ok?response.json() as Promise<{data?:{pages?:unknown}}>:null)
    .then(body=>{ if(!gone&&Array.isArray(body?.data?.pages)) setKnowledgePages(body.data.pages.filter((page): page is string=>typeof page==='string')); })
    .catch(()=>{});
@@ -112,6 +114,9 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
  // The last entry counts every message drawn, for the reply still being written after them.
  const artifacts=useMemo(()=>artifactsBefore([...messages.map(message=>message.author==='agent'?message.body:''),'']),[messages]);
  const beforeKeys=useMemo(()=>artifacts.slice(0,-1).map(map=>map.size?JSON.stringify([...map].sort(([a],[b])=>a<b?-1:a>b?1:0)):undefined),[artifacts]);
+ // What the Agent made opens large beside the chat (#4562): the replies its versions are in, and the files it handed over or changed.
+ const madeTexts=useMemo(()=>messages.map(message=>message.author==='agent'?message.body:''),[messages]);
+ const madeFiles=useMemo(()=>messages.flatMap(message=>message.author==='agent'?[...message.files??[],...message.changed??[]]:[]),[messages]);
  const {rises}=useArrivals([...drawn,...madeArrivals(messages)],{fresh:useSentIntoNewChat(conversation.id)});
  // While the Agent works, the line under the transcript and the turn's steps follow its Run live (#646). The reply that
  // lands after live steps were drawn takes their place without rising in again, its list open if the live one was.
@@ -221,7 +226,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
   if(message.author==='person') return drawn[index].element;
   return `${message.kind||'m'}${message.id}`;
  };
- return <>
+ return <MadeArea chat={conversation.id} texts={madeTexts} files={madeFiles} c={c}>
   <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(withLines(messages.map((message,index)=>{
    const isLast=index===messages.length-1;
    const lastAsked=messages[lastSaid];
@@ -270,7 +275,7 @@ export function ConversationTurns({slug,company,record,writer,details=false,live
    :engineLive?.ending?<p className="note convo-status" role="alert" data-outcome="unfinished">{c(engineLive.restarted?'conversationNotFinishedRestart':'conversationNotFinished')}
     {writer&&engineLive.again&&<> <button type="button" className="link-btn" onClick={engineLive.again}>{c('conversationTryAgain')}</button></>}</p>
    :<p className="note convo-status" role="alert">{t('conversationReplyFailed')}</p>)}
- </>;
+ </MadeArea>;
 }
 
 // StepsList (app/run-steps.tsx).
