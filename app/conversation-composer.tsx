@@ -30,6 +30,7 @@ import { DropLayer, FilePreview, FileTile, LinkField, LinkPreview, LinkTile, pas
 import { PreviewDialog } from './preview-dialog';
 import { useComposerDictation, type DictationTarget } from './composer-mic';
 import type { Accepted } from '@/lib/sending';
+import { useFitBox } from '@/lib/fit-box';
 import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-enter';
 import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, keepSending, readDraft, readDraftFiles, type KeptDraft } from '@/lib/unsent-draft';
 import { commandUses, countCommandUse } from '@/lib/command-notes';
@@ -776,6 +777,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // startMic calls closePlus and closePop).
  // Dictating stops a reply read aloud (#1482), so the microphone never hears the Agent's voice.
  const dictation=useComposerDictation({target:voice,insert:spoken=>{ if(busy) insertLater.current=[...insertLater.current,spoken]; else insertAtCaret(spoken,false,document.activeElement===field.current); },closed:spokenAfterLeaving,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); },send:sendWords});
+ const hint=dictation.writing?t('chatDictationWriting'):placeholder; useFitBox(field,text,hint);
  // Send with the words still to come (#3558, #3587): pressed while recording it finishes the recording, and pressed while
  // the words are being written it waits for them (app/composer-mic.tsx); either way the box goes once they are in it,
  // words and files together. A dictation that fails leaves the box unsent with its line. Send keeps the look of a send in
@@ -1089,7 +1091,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
     {attach&&<button type="button" onClick={()=>picker.current?.click()}><ShellIcon name="clip"/>{t('composerAttach')}</button>}
     {commands.length>0&&<button type="button" disabled={busy} onClick={()=>insertAtCaret('/',true)}><ShellIcon name="slash"/>{t('plusCommands')}</button>}
    </div>}
-   <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&list.items.length&&!dictation.recording?`${listId}-${list.index}`:undefined}
+   <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={hint} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&list.items.length&&!dictation.recording?`${listId}-${list.index}`:undefined}
     onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys} onFocus={()=>void loadEmojiTable()} onPaste={pasted}/>
    {dictation.recording&&dictation.wave}
    {dictation.recording&&dictation.clock}
