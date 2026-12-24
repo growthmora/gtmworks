@@ -60,6 +60,9 @@ session, and refused in any other (plan.py).
 What Hermes tells an Agent to open on the Engine's own disk, a Skill's scripts or the whole of a long answer, is copied into
 the work sandbox, at the same path, just before a tool call that names it runs (told_files.py).
 
+An Arabic PDF an Agent reads with ``read_file`` is read again in the work sandbox, as Hermes's own reader turns its numbers or
+its letters round (arabic_pdfs.py).
+
 A patch of several files names each in full before it runs, as Hermes does for a chat on its own machine (patch_paths.py).
 
 Any Agent may send a voice note in its own saved voice and react to a person's message (#4567): ``gtmworks_voice_note``
@@ -108,7 +111,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1369,7 +1372,13 @@ def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwarg
 def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
     """The scheduling tool's answer, with where the Routine's results really go (#4658, results.told). The connections tool's answer, with what the Agent does next (#4561, app_box.told). An image or video the Agent
     generated, copied into its own work folder and given that path as `agent_visible_image` (#2396, generated.py); Hermes's `post_tool_call` is
-    observer-only, so this is the hook that may replace the result. Any other answer is left as it is."""
+    observer-only, so this is the hook that may replace the result. A right-to-left PDF read again, as it is written (arabic_pdfs.py). Any
+    other answer is left as it is."""
+    if tool_name == arabic_pdfs.TOOL:
+        try:
+            return arabic_pdfs.reread(kwargs.get("args"), result, str(kwargs.get("task_id") or ""))
+        except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
+            return None
     if tool_name in generated.TOOLS:
         try:
             return generated.filled(tool_name, result, _profile(), _home())
