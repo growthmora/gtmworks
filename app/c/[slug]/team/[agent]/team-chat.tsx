@@ -13,7 +13,7 @@ import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
 import { ChatSay } from '@/app/conversation/app-box';
-import { referenceText, sameSentWords } from '@/lib/reference-text.mjs';
+import { referenceText } from '@/lib/reference-text.mjs';
 import { MessageBox, type MessageBoxHandle } from '@/app/conversation-composer';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { WorkingLine } from '@/app/run-activity';
