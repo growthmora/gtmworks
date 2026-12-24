@@ -3,6 +3,7 @@ import { guest } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { boardFor, guestLock, idOf, notFound, roleOf } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { nameOrder } from '../public/folded.mjs';
 
 // Guests from outside the Company (#1371, #1701): invited by email, settled on their boards when they arrive, listed for
 // a Company Administrator and removed.
@@ -107,7 +108,7 @@ export const guestsStore=({inCompany})=>({
    */
   guests:by=>inCompany(by,async db=>{
    if(by.role!=='owner') throw new Refused(403,'adminOnly');
-   const guests=await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and p.role='guest' order by p.name,p.person_id`,[by.company]);
+   const guests=await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and p.role='guest' order by ${nameOrder('p.name')},p.person_id`,[by.company]);
    const boards=await db.query(`select m.person_id as person,b.id,b.name,m.role from plan_board.members m join plan_board.boards b on b.id=m.board_id
     where m.company_id=$1 and m.person_id=any($2::uuid[]) order by b.made_at,b.id`,[by.company,guests.map(one=>one.id)]);
    return guests.map(one=>({...one,boards:boards.filter(board=>board.person===one.id).map(({id,name,role})=>({id,name,role}))}));

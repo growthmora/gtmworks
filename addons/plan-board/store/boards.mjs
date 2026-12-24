@@ -8,6 +8,7 @@ import { fieldsOf } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
 import { viewOf } from './views.mjs';
 import { cardColumns, cardOf, iso, labelColumns, listColumns, linked, mirrored } from './rows.mjs';
+import { nameOrder } from '../public/folded.mjs';
 
 // The Company's boards (#1367, #1369, #1372, #1381, #1701): listing, opening and making one, a person's own settings, a
 // board's whole contents as the page reads it, and watching its changes as they happen.
@@ -55,7 +56,7 @@ const namedOn=async(db,by,board,voters)=>(await db.query(`select p.person_id as 
    or exists(select 1 from plan_board.checklist_items x where x.board_id=$2 and x.person_id=p.person_id)
    or exists(select 1 from plan_board.cards x where x.board_id=$2 and strpos(lower(x.description),'](mention:'||p.person_id||')')>0)
    or exists(select 1 from plan_board.rules x where x.board_id=$2 and strpos(x.trigger::text||x.actions::text,p.person_id::text)>0))
-  order by p.name,p.person_id`,[by.company,board,voters])).map(({photo,...one})=>photo?{...one,photo:true}:one);
+  order by ${nameOrder('p.name')},p.person_id`,[by.company,board,voters])).map(({photo,...one})=>photo?{...one,photo:true}:one);
 
 /** @param {StoreFrame} frame */
 export const boardsStore=({inCompany,watchers})=>({
@@ -211,7 +212,7 @@ export const boardsStore=({inCompany,watchers})=>({
    const labels=await db.query(`select ${labelColumns} from plan_board.labels where board_id=$1 order by created_at,id`,[board.id]);
    const people=by.role==='visitor'
     ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
-      join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id and ${memberReads('c')}) order by p.name,p.person_id`,[by.company,board.id])
+      join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id and ${memberReads('c')}) order by ${nameOrder('p.name')},p.person_id`,[by.company,board.id])
     :await db.query(`select p.person_id as id,p.name,p.photo is not null as photo,null as agent,null as colour,${by.role===guest?'null':sharedUsername} as username from plan_board.people p where p.company_id=$1 and ${readsBoard}
       ${by.role===guest?'and exists(select 1 from plan_board.members o where o.board_id=$2 and o.person_id=p.person_id)':''}
       union all select g.agent_id,g.name,false,true,g.colour,null from plan_board.members m join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$1 where m.board_id=$2

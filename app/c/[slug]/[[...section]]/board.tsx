@@ -31,6 +31,7 @@ import { toast } from '@/app/toast';
 import '@/app/board.css';
 import '@/app/kanban-look.css';
 import type { MadeBoard } from './new-card';
+import { compareNames } from '@/lib/arabic-search.mjs';
 
 // New card (#836), loaded only when it is opened, so the board's first load stays small.
 const NewCard=lazy(()=>import('./new-card'));
@@ -79,6 +80,8 @@ export type { BoardCard } from '@/app/board-read';
 const kanbanDocs='https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban';
 type Agent={id:string,name:string};
 
+// The columns a new Task lands in (the Engine: Triage from its form, ready else); any other column's "+" promises nothing.
+const madeIn=new Set(['triage','ready']);
 export default function Board({company,name,slug,writer,manager=false,admin=false,me='',creating=false,plan=null}:{company:string,name:string,slug:string,writer:boolean,manager?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
  const {t}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
  const read=useBoard(company); const board=useBoardChoice(company);
@@ -95,7 +98,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // Its button is held until then too, as the board's filters are (#62): a press before the script has it does nothing.
  // The column whose "+" opened New task (null when the top button did), and the element the keyboard goes back to.
  const [making,setMaking]=useState<{column?:string}|null>(creating&&writer?{}:null); const formFrom=useRef<HTMLElement|null>(null);
- const hydrated=useHydrated(); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null);
+ const hydrated=useHydrated(); const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null); const shownNext=useRef<string|null>(null);
  const cards=read.board?.cards??null; const main=read.board?.main??null; const lines=read.board?.lines??[];
  // The Engine's workflow, as its own read carries it: the columns, their order, their labels and the manual moves.
  const workflow=read.board?.columns?{columns:read.board.columns,manual:read.board.manual??{},archived:'archived'}:null;
@@ -231,7 +234,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const laneViews=(list:BoardCard[])=>{
   const byAgent=new Map<string,{key:string,agent:BoardCard['agent'],cards:BoardCard[]}>();
   for(const card of list) { const key=card.agent?.id??''; const lane=byAgent.get(key)??{key:key||'none',agent:card.agent,cards:[]}; lane.cards.push(card); byAgent.set(key,lane); }
-  return [...byAgent.values()].sort((a,b)=>!a.agent?1:!b.agent?-1:a.agent.name.localeCompare(b.agent.name));
+  return [...byAgent.values()].sort((a,b)=>!a.agent?1:!b.agent?-1:compareNames(a.agent.name,b.agent.name));
  };
  // A tile on the board (app/board-card.tsx) inside the board's own drag and keyboard moves (#837).
  const cardView=(card:BoardCard,isOverlay=false,inLane=false)=>{ const carriedAll=isOverlay&&selected.size>1&&selected.has(card.id); return <KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer} blocked={to=>!canDrop(workflow,card.column,to)} role={isOverlay?undefined:'article'}
@@ -243,9 +246,12 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // takes back finds the form as it was left: its fields, and its create's request key, which a retry must carry (#3423).
  // Its key holds it as the same part in both, though it stands at another place among the board's parts.
  // An open page follows a changed Role (#4402): a form or a question the reader's Role no longer offers goes with it (#4468).
- const newTask=writer&&making&&hydrated&&<Suspense key="new-task" fallback={null}><NewCard company={company} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
-   tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}
-   onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); (formFrom.current??opener.current)?.focus(); formFrom.current=null; }}/></Suspense>;
+ // The Task just made is brought into view as its form closes: the Engine chose its column, which on a phone, one column
+ // wide, is seldom the one in sight.
+ const showMade=()=>{ const id=shownNext.current; shownNext.current=null; if(id) requestAnimationFrame(()=>document.querySelector(`.board-cols [data-card="${CSS.escape(id)}"]`)?.scrollIntoView({block:'nearest',inline:'center'})); };
+ const newTask=writer&&making&&hydrated&&<Suspense key="new-task" fallback={null}><NewCard company={company} column={making.column} columnName={making.column&&madeIn.has(making.column)?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
+   tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); shownNext.current=answer.made; }} onOpen={showCard}
+   onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); (formFrom.current??opener.current)?.focus({preventScroll:!!shownNext.current}); formFrom.current=null; showMade(); }}/></Suspense>;
  // A person removed from the Company while the board is open (#3403): the read says they are no Member, and the board
  // says so, with the way to the Companies they still have, in place of the board it last read and its tools.
  if(read.state==='gone') return <div className="work-root"><div className="board-view">

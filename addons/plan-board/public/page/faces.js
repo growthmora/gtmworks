@@ -2,7 +2,8 @@ import { el, t } from './shared.js';
 
 // The faces the board draws for the people and Agents on it: a person's initials, and an Agent's in its own colour, as
 // gtmworks draws it (#1384, #3421).
-export const initials = name => [...name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? '')].join('').toUpperCase() || '?';
+// Two Arabic initials are kept from joining (U+200C, which shows as nothing): joined, they read as a word («لح»).
+export const initials = name => { const letters = name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? ''); return letters.join(letters.every(letter => /[\u0621-\u064a]/.test(letter)) ? '\u200c' : '').toUpperCase() || '?'; };
 /** A person as a list to choose from calls them: two of one name each with their username, which the store gives those alone (sharedUsername). */
 export const calledApart = person => person.username ? `${person.name} \u2066@${person.username}\u2069` : person.name;
 /** The classes an Agent's face takes beside `face` (#3421): its own colour; none for a person. */

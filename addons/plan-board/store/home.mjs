@@ -1,5 +1,5 @@
 import { adminsAlone, uuid, visitor } from '../contract.mjs';
-import { foldedSql, likes } from '../public/folded.mjs';
+import { compareNames, foldedSql, likes } from '../public/folded.mjs';
 import { Refused } from '../refused.mjs';
 import { askerReads, notFound } from './access.mjs';
 import { entryColumns, entryNames } from './activity.mjs';
@@ -111,7 +111,7 @@ export const homeStore=({inCompany})=>({
    const mine=`from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
     where c.company_id=$1 and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.mirror_of is null
     and exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2) and ${askerReads('c.board_id')}`;
-   const boards=await db.query(`select distinct b.id,b.name ${mine} order by b.name,b.id`,values);
+   const boards=(await db.query(`select distinct b.id,b.name ${mine} order by b.id`,values)).sort((one,other)=>compareNames(one.name,other.name));
    const where=[filters.q?`and ${foldedSql('c.name')} like all($${values.push(likes(filters.q))}::text[])`:'',filters.board?`and b.id=$${values.push(filters.board)}`:'',
     filters.due?`and ${dueSql[filters.due]}`:'',filters.complete?`and c.complete=${filters.complete==='complete'}`:'',
     filters.active?`and ${touched}>=now()-interval '1 ${filters.active}'`:''].join(' ');

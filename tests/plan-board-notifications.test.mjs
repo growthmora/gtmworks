@@ -42,9 +42,15 @@ test('every kind of notification is the database\'s list, has its sentence in th
  assert.deepEqual([...filtered].sort(),[...noteKinds].sort());
  // Who did it, the card, and what else it says, as each sentence reads; a card's opens the card, a board's the board.
  assert.deepEqual(noteSaid(noteOf('mentioned'),fill(en)),{text:'Sara mentioned you on Brief',path:`c/${card.id}`});
+ // One about a comment opens its card at that comment; one that names none, at the card.
+ const comment='a0000000-0000-4000-8000-00000000000c';
+ assert.equal(noteSaid(noteOf('commented',{comment,text:'تمام'}),fill(en)).path,`c/${card.id}#comment-${comment}`);
  assert.deepEqual(noteSaid(noteOf('cardMoved',{from:'Doing',to:'Done'}),fill(en)),{text:'Sara moved Brief to Done',path:`c/${card.id}`});
  assert.deepEqual(noteSaid(noteOf('addedToBoard',{role:'observer'}),fill(en)),{text:'Sara added you to the board Content plan as Observer',path:`b/${board.id}`});
  assert.equal(noteSaid(noteOf('itemDueSoon',{item:'Draft'}),fill(en)).text,'The item Draft on Brief is due soon');
+ // An Arabic name is held apart in the sentence, so what shows it (a phone, a mail app) never lays it out from the right.
+ const arabic={...noteOf('cardMoved',{from:'أفكار',to:'جاهز'}),actor:{id:'x',name:'منى'}};
+ assert.equal(noteSaid({...arabic,card:{...card,name:'تقرير Q3'}},fill(en)).text,'\u2068منى\u2069 moved \u2068تقرير Q3\u2069 to \u2068جاهز\u2069');
  // Someone who left the Company is "Someone".
  assert.equal(noteSaid({...noteOf('commented'),actor:{id:'x',name:null}},fill(en)).text,'Someone commented on Brief');
 });
@@ -231,6 +237,10 @@ test('the service worker shows a pushed notification to the person it is for, si
  assert.deepEqual(worker.asked[0],['GET','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',undefined,true]);
  assert.deepEqual(worker.shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'en',dir:'auto',data:{url:`https://gtm.example/c/rs-learning/plan/c/${card.id}`}}});
  assert.equal(worker.shown[1].options.data.url,'https://gtm.example/c/rs-learning/plan/');
+ // A comment's own address keeps its place in the card.
+ const at=`c/${card.id}#comment-a0000000-0000-4000-8000-00000000000c`;
+ await worker.push({...pushed,path:at});
+ assert.equal(worker.shown[2].options.data.url,`https://gtm.example/c/rs-learning/plan/${at}`);
  assert.deepEqual(worker.dropped,[]);
  let closed=false;
  const waits=[];

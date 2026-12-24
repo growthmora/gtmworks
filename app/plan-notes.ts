@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { yearSaid } from '@/lib/work-date.mjs';
+import { notePath } from '@/addons/plan-board/public/page/note-path.js';
 
 // The person's own Plan board notifications (#3706), read and marked through the Plan board Add-on's routes behind this
 // Company's gate (addons/plan-board/routes/notifications.mjs), which answer only the signed-in person's. The top bar's bell
@@ -90,8 +91,8 @@ export function noteWhen(at:string,t:(name:string,...values:string[])=>string):s
  return then.toLocaleDateString('en',{month:'short',day:'numeric',...yearSaid(then)});
 }
 
-// Where a note opens on the Plan board: its card, or its board when it is about the board (#3706).
-export const noteHref=(slug:string,plan:string,note:Note)=>`/c/${slug}/${plan}/${note.card?`c/${note.card.id}`:`b/${note.board.id}`}`;
+// Where a note opens on the Plan board: its card, at the comment it is about, or its board when it is about the board (#3706).
+export const noteHref=(slug:string,plan:string,note:Note)=>`/c/${slug}/${plan}/${notePath(note)}`;
 // The first letter of who did it, for the note's face.
 export const noteFace=(note:Note)=>(note.actor?.name||'·').slice(0,1).toUpperCase();
 // Said on the window when notes were marked read, so Inbox's panel, title and list read them again.

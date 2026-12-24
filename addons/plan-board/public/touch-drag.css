@@ -11,3 +11,5 @@
 /* A checklist or its item carried by a finger follows it over the open card, on the card's own ground, so the words under
    it do not show through; like every ghost, it is never what the finger is over. */
 .card-back > .ghost { z-index: 30; background: var(--pb-card-peek-bg); }
+/* Nor are files dragged or pasted by a finger: the button above says what it does. */
+@media (hover: none) and (pointer: coarse) { .drop-hint { display: none; } }

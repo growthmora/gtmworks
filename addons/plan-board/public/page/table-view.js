@@ -13,6 +13,7 @@ import { roleOf } from '../card-role.mjs';
 import { focusNext, viewClose, viewFab, viewIcon } from './views.js';
 import { day, labelText, valueWords, when } from './activity-words.js';
 import { held } from './state.js';
+import { compareNames } from '../folded.mjs';
 
 // The Table view (#1387, spec #1365 story 69; Trello's look from spec #2350): a row per open Plan card of the board the
 // filter shows (#1390), in the board's order (its lists in theirs, each list's cards in theirs), with its card, list,
@@ -38,7 +39,6 @@ const dueOf = card => mirrorOf(card) ? mirrorOf(card).due ?? null : card.due;
 const labelsOf = card => { const shown = mirrorOf(card); return shown ? shown.labels ?? [] : held.board.labels.filter(label => card.labels?.includes(label.id)); };
 /** The members a row shows and sorts by: a mirror's card's, or its own. */
 const membersOf = card => mirrorOf(card) ? mirrorOf(card).members ?? [] : card.members ?? [];
-const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
 /** The rows of the board's open cards the filter shows (#1390), in the board's order. */
 const rowsOf = () => held.board.lists.flatMap((list, at) => list.cards.flatMap((card, index) => shown(card) ? [{ card, list, at, index }] : []));
 /** The first label of a row by its name, and its first member's: null when it has none, so those rows go last. */
@@ -60,7 +60,7 @@ function sorted(rows) {
   const held_rows = rows.map((row, index) => ({ row, index, value: value(row) }));
   const present = held_rows.filter(one => one.value !== null && one.value !== undefined);
   const missing = held_rows.filter(one => one.value === null || one.value === undefined);
-  const compare = typeof present[0]?.value === 'number' ? (one, other) => one.value - other.value : (one, other) => collator.compare(one.value, other.value);
+  const compare = typeof present[0]?.value === 'number' ? (one, other) => one.value - other.value : (one, other) => compareNames(one.value, other.value);
   return [...present.sort((one, other) => sign * compare(one, other) || one.index - other.index).map(one => one.row), ...missing.map(one => one.row)];
 }
 /** Sorted by a column: up, then down, each press. */
