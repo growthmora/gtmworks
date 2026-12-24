@@ -182,45 +182,50 @@ test('the first paint shows the button as the panel is, with a chat\'s head and 
 });
 
 for(const [width,height] of [[900,900],[390,844]] as const) test(`at ${width} px the panel starts closed, opens over the chat, and Escape, a press outside and Close give the focus back to the button`,async({page})=>{
- test.setTimeout(120000);
+ test.setTimeout(180000);
  await page.setViewportSize({width,height});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',chats()[0].path);
  const panel=details(page);
- await expect(panel).not.toBeVisible();
- // A phone has no top bar, so its button is in the chat's head.
- const toggle=width<768?headButton(page):page.locator('#btn-details');
- await expect(toggle).toBeVisible();
- await expect(page.locator('#btn-details')).toBeVisible({visible:width>=768});
- if(width<768) {
+ for(const [index,chat] of chats().entries()) {
+  if(index>0) await page.goto(chat.path);
+  // A phone has no top bar, so its button is in the chat's head.
+  const toggle=width<768?headButton(page):page.locator('#btn-details');
+  await expect(toggle,chat.name).toBeVisible();
+  await expect(panel,`${chat.name}: starts closed`).not.toBeVisible();
+  await expect(page.locator('#btn-details')).toBeVisible({visible:width>=768});
+  await expect(toggle).toBeWired();
   const box=(await toggle.boundingBox())!;
-  expect(Math.round(box.width)).toBeGreaterThanOrEqual(44);
-  expect(Math.round(box.height)).toBeGreaterThanOrEqual(44);
- }
- await toggle.click();
- await expect(panel).toBeVisible();
- await expect(panel).toHaveClass(/\bis-open\b/);
- await page.keyboard.press('Escape');
- await expect(panel).not.toBeVisible();
- await expect(toggle).toBeFocused();
- await toggle.click();
- await expect(panel).toBeVisible();
- await page.mouse.click(20,height/2);
- await expect(panel).not.toBeVisible();
- await expect(toggle).toBeFocused();
- await toggle.click();
- await expect(panel).toBeVisible();
- const close=panel.getByRole('button',{name:'Close details',exact:true});
- if(width<768) { const box=(await close.boundingBox())!; expect(Math.min(box.width,box.height)).toBeGreaterThanOrEqual(44); }
- await close.click();
- await expect(panel).not.toBeVisible();
- await expect(toggle).toBeFocused();
- // The Agent's face is the other opener, and gets the focus back too.
- if(width>=768) {
-  await face(page,'Mona').click();
-  await expect(panel).toBeVisible();
+  if(width<768) expect(Math.round(Math.min(box.width,box.height))).toBeGreaterThanOrEqual(44);
+  // Each time by a press on the same point: hidden, the panel comes back from where it was opened.
+  const open=async()=>{
+   await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+   await expect(panel,`${chat.name}: opened`).toBeVisible();
+   await expect(panel).toHaveClass(/\bis-open\b/);
+  };
+  const closed=async(by:string)=>{
+   await expect(panel,`${chat.name}: ${by}`).not.toBeVisible();
+   await expect(toggle,`${chat.name}: ${by}`).toBeFocused();
+   expect(await toggle.boundingBox(),`${chat.name}: the button's place`).toEqual(box);
+  };
+  await open();
   await page.keyboard.press('Escape');
-  await expect(panel).not.toBeVisible();
-  await expect(face(page,'Mona')).toBeFocused();
+  await closed('Escape');
+  await open();
+  await page.mouse.click(20,height/2);
+  await closed('a press outside');
+  await open();
+  const close=panel.getByRole('button',{name:'Close details',exact:true});
+  if(width<768) { const {width:wide,height:high}=(await close.boundingBox())!; expect(Math.min(wide,high)).toBeGreaterThanOrEqual(44); }
+  await close.click();
+  await closed('Close');
+  // The Agent's face is the other opener, and gets the focus back too.
+  if(width>=768) {
+   await face(page,'Mona').click();
+   await expect(panel).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(panel).not.toBeVisible();
+   await expect(face(page,'Mona')).toBeFocused();
+  }
  }
  // Opening it over the chat left the kept wide choice alone.
  expect(await page.evaluate(()=>document.cookie)).not.toContain('gw-details=0');

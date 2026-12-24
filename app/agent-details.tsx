@@ -87,7 +87,8 @@ type Details=AgentDetailsView|Promise<AgentDetailsView>;
 // `suggest` puts a sentence in this Agent's chat message field (the Routines section's "Try writing", #205); it is
 // missing for a reader who may not write. `chat` is the chat's own first read of its messages, which goes before the panel's
 // reads (app/details-after.ts, #4510). `pen`: a new private chat with the Agent, for a writer whose chat has no other way to one.
-// With the gear and the Agent's page beside it, it is all that the Agent's card offers for the other Agents (#4548).
+// The strip opens this panel in place of the Agent's card while its chat is open, so what the card offers is here too: the
+// Agent's page, its screen (in Activity) and that new chat (#4548).
 export function AgentDetails({panel,agent,details,tab:first,slug,chat:chatRead,suggest,pen=false}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,chat?:ChatRead,pen?:boolean,suggest?:(sentence:string)=>void}) {
  const {t}=useI18n(); const about=useAgentAbout(agent.id);
  const [tab,setTab]=useState<Tab>(()=>pickTab(first??(details as AgentDetailsView).tab) as Tab);

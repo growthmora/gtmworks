@@ -19,7 +19,7 @@ import { ScreenNotesButton } from './screen-notes';
 // open or not. Drawn on every chat's page; the stylesheet shows it once the page holds a chat with details (app/shell/frame.css).
 export function ShellTop({slug,lead,viewer,face,bell,alertsOf}:{slug:string,lead?:string,viewer:boolean,face?:ReactNode,bell?:string,alertsOf?:string}) {
  const {t}=useI18n(); const router=useRouter(); const mac=useMac(); const narrow=useNarrow();
- const {panel,foldable,togglePanel,dock,setDock}=useShellFrame(); const {panel:details,chat}=useShellDetails();
+ const {panel,foldable,togglePanel,dock,setDock}=useShellFrame(); const {panel:details,onChat}=useShellDetails();
  return <header className="shell-top">
   <span className="shell-word">{t('shellWordmark')}</span>
   {foldable&&<button type="button" className="top-btn" aria-pressed={panel} aria-label={t(panel?'panelHide':'panelShow')} title={t(panel?'panelHide':'panelShow')} onClick={togglePanel}><ShellIcon name="panel"/></button>}
@@ -30,7 +30,7 @@ export function ShellTop({slug,lead,viewer,face,bell,alertsOf}:{slug:string,lead
    {lead&&<button type="button" className="top-lead" aria-pressed={dock} aria-keyshortcuts="Control+J Meta+J" aria-label={t(viewer?'dockOpenRead':'dockOpen',lead)} onClick={()=>setDock(!dock)}>{face}<span>{viewer?lead:t('askLead',lead)}</span><kbd className="kbd" aria-hidden="true">{t(mac?'askLeadKeyMac':'askLeadKey')}</kbd></button>}
    <div className="top-notes"><ScreenNotesButton/></div>
    {(bell||alertsOf)&&!narrow&&<div className="top-bell"><ShellBell slug={slug} plan={bell} alertsOf={alertsOf}/></div>}
-   {chat&&<button type="button" className="top-btn top-details" id="btn-details" aria-pressed={details.expanded} aria-controls="details" aria-label={t(details.expanded?'chatDetailsHide':'chatDetailsShow')} title={t(details.expanded?'chatDetailsHide':'chatDetailsShow')} onClick={event=>details.toggle(event.currentTarget)}><ShellIcon name="panel"/></button>}
+   {onChat&&<button type="button" className="top-btn top-details" id="btn-details" aria-pressed={details.expanded} aria-controls="details" aria-label={t(details.expanded?'chatDetailsHide':'chatDetailsShow')} title={t(details.expanded?'chatDetailsHide':'chatDetailsShow')} onClick={event=>details.toggle(event.currentTarget)}><ShellIcon name="panel"/></button>}
   </div>
  </header>;
 }

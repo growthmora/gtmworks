@@ -89,10 +89,10 @@ export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agent
  const abouts=useAgentAbouts();
  const marks=useSidebarTeam()??team;
  const openTeam=place.section==='team'?place.agent:undefined;
- const {agent:chatWith,panel:details}=useShellDetails();
+ const {chatAgent,detailsOf,panel:details}=useShellDetails();
  const [open,setOpen]=useState<string|null>(null);
  // Its card gives way when its chat is opened, from the card's own Talk too.
- if(open&&open===chatWith) setOpen(null);
+ if(open&&open===detailsOf) setOpen(null);
  const [tip,setTip]=useState<{key:string,name:string,state?:string,y:number}|null>(null);
  const id=useId();
  const card=useRef<HTMLDivElement>(null);
@@ -123,10 +123,10 @@ export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agent
    const stateWord=t(faceStateWords[state]);
    const label=name+' · '+stateWord;
    const news=!!marks[agent.id]&&agent.id!==openTeam;
-   const here=agent.id===chatWith;
+   const here=agent.id===detailsOf;
    return <button key={agent.id} type="button" className="aface" ref={node=>{ if(node) faces.current.set(agent.id,node); else faces.current.delete(agent.id); }}
     aria-haspopup={here?undefined:'dialog'} aria-expanded={here?details.expanded:open===agent.id} aria-controls={here?'details':open===agent.id?id:undefined} aria-label={label}
-    aria-current={here?'page':undefined}
+    aria-current={agent.id===chatAgent?'page':undefined}
     onPointerEnter={event=>{ if(event.pointerType!=='touch') showTip(event.currentTarget,{key:agent.id,name,state:stateWord}); }}
     onPointerLeave={()=>hideTip(agent.id)} onFocus={event=>showTip(event.currentTarget,{key:agent.id,name,state:stateWord})} onBlur={()=>hideTip(agent.id)}
     onClick={event=>{ if(here) details.toggle(event.currentTarget); else setOpen(open===agent.id?null:agent.id); }}>

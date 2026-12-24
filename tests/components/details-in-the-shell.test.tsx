@@ -101,6 +101,14 @@ test('the face of the Agent whose chat is open shows and hides its panel, is the
  await screen.rerender(shell('/c/acme/chat/lead', lead));
  await expect.element(screen.getByRole('dialog', { name: 'Lead' })).not.toBeInTheDocument();
  await expect.element(other).toHaveAttribute('aria-controls', 'details');
+ // A chat whose details are not there yet, such as a Team chat that could not be read, is still its Agent's: its face is the
+ // current one, and opens the card, for there is no panel.
+ await screen.rerender(shell('/c/acme/team/nadia', null));
+ const nadias = screen.getByRole('button', { name: 'Nadia · Idle' });
+ await expect.element(nadias).toHaveAttribute('aria-current', 'page');
+ await expect.element(button()).not.toBeVisible();
+ await nadias.click();
+ await expect.element(screen.getByRole('dialog', { name: 'Nadia' })).toBeVisible();
  // With no chat open every face opens its card.
  await screen.rerender(shell('/c/acme/home', undefined));
  await expect.element(other).not.toHaveAttribute('aria-current');

@@ -3,7 +3,7 @@ promise: The last button of the top bar hides the Agent's details and the same p
 promise: The face of the Agent whose chat is open shows and hides its panel in the three chats, marked as the current one, with the address unchanged; any other face, and every face where no chat is open, opens its card (#4548).
 promise: What the server draws is already right with no code running: the button with each chat's head, lit only where the panel is shown, in the head on a phone alone (#4548).
 promise: The wide choice is kept in a cookie across reloads and another Agent's chat with the server's first paint right, and in a chat the browser still holds from before the choice (#4171).
-promise: Below 1024px the panel starts closed, opens over the chat from the button or the face, and Escape, a press outside and Close give the focus back to what opened it; the Team chat's panel shows a Member and a Viewer no other person's private Conversations or files and a Viewer no control their Role lacks (#4171, #4548).
+promise: Below 1024px, in each of the three chats, the panel starts closed, opens over the chat from the button, by a press on the same point each time, or the face, and Escape, a press outside and Close give the focus back to what opened it; the Team chat's panel shows a Member and a Viewer no other person's private Conversations or files and a Viewer no control their Role lacks (#4171, #4548).
 promise: The chat's head with a long title and the top bar pass the layout walk, and the bar does not overflow from 768 to 1920px beside Lead's dock, the notes and the bell, which still work (#4548).
 runtime: —
 also guarded by: components/details-in-the-shell.test.tsx (the button, the face and the focus in the component)

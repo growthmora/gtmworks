@@ -36,6 +36,9 @@ import type { ProviderLimits } from '@/lib/provider-limit';
 
 const ReadyMade=lazy(()=>import('@/app/ready-made'));
 
+// An Agent's details while they are read.
+const reading:AgentDetailsView={status:'idle',tab:'activity',tabs:{activity:null,tasks:null,files:null,memory:null,log:null}};
+
 // An Agent the picker can open, with everything its empty chat and its details draw: read on the server for every Agent
 // this reader sees while the opened chat shows the picker (#171).
 export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:AgentDetailsView|null};
@@ -83,18 +86,21 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // with no navigation, and the focus follows it.
  const [picked,setPicked]=useState<string|null>(null);
  const shown=agents.find(choice=>choice.agent.id===picked)??{agent,empty,details};
- // A picked Agent's details are read when it is picked (#769), once per Agent, and drawn as they arrive.
+ // A picked Agent's details are read when it is picked (#769), once per Agent: the panel is drawn at once with the Agent, as
+ // the page's first one is, and what the read gives takes its place when it arrives. One that could not be read (`unread`)
+ // leaves the chat without details, and so without the buttons that show them (#4548), until the Agent is picked again.
  const [pickedDetails,setPickedDetails]=useState<Record<string,AgentDetailsView>>({});
+ const [unread,setUnread]=useState<string|null>(null);
  const wanted=picked&&!agents.find(choice=>choice.agent.id===picked)?.details&&!pickedDetails[picked]?picked:null;
  useEffect(()=>{
   if(!wanted) return;
   let gone=false;
   // The server action is loaded only when an Agent is picked, so the chat's own bundle and its tests never load it.
-  void import('@/app/agent-details-actions').then(({pickedAgentDetails})=>pickedAgentDetails(company,wanted,slug)).then(view=>{ if(view&&!gone) setPickedDetails(current=>({...current,[wanted]:view})); }).catch(()=>{});
+  void import('@/app/agent-details-actions').then(({pickedAgentDetails})=>pickedAgentDetails(company,wanted,slug)).then(view=>{ if(gone) return; if(view) setPickedDetails(current=>({...current,[wanted]:view})); else setUnread(wanted); }).catch(()=>{ if(!gone) setUnread(wanted); });
   return ()=>{ gone=true; };
  },[wanted,company,slug]);
- const shownDetails=shown.details??(shown.agent?pickedDetails[shown.agent.id]??null:null);
  const current=shown.agent;
+ const shownDetails=shown.details??(current?pickedDetails[current.id]??(current.id===wanted&&wanted!==unread?reading:null):null);
  // The Agent the box's words call (#3238), as the send reads them: the first message goes to it, so the private line and
  // the box name it before Send. A project's message stays with its Agent, so it names no other there. Once a send is on
  // its way the words leave the box, and the line keeps naming its Agent: a send whose answer was lost may have opened the
@@ -106,7 +112,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  const chip=useRef<HTMLButtonElement|null>(null); const pickingAgent=useRef(false);
  // A chat opened for a project (?project=) is that Agent's own: no other Agent is picked, even before the project is read.
  // Another Agent picked is another Conversation, whose first message may call any Agent again.
- const pick=(id:string)=>{ if(id===current?.id||sending||projectId) return; pickingAgent.current=true; setPicked(id); setConversation(conversationOf(id)); };
+ const pick=(id:string)=>{ if(id===current?.id||sending||projectId) return; pickingAgent.current=true; setUnread(null); setPicked(id); setConversation(conversationOf(id)); };
  // The pressed chip keeps the focus where the state the pick shows still draws it. Where it does not (the main Agent's
  // chat, a new Agent's), the focus moves into the empty chat that took its place, never back to the page.
  useEffect(()=>{ if(!pickingAgent.current) return; pickingAgent.current=false;
@@ -121,7 +127,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // The head's face shows the Agent's state as the sidebar's tile does, with what this chat knows (lib/live-runs).
  const headState=useAgentState(current?.id??'');
  const lost=useAgentLost(current?.id);
- const panel=useDetailsPanel(!lost&&current?current.id:null);
+ const panel=useDetailsPanel(!lost&&current&&shownDetails?current.id:null);
  const projects=useProjects();
  const project=projectId&&current&&current.id===agent?.id?projects?.find(current.id,projectId)??null:null;
  // The id the address names goes with the first message whether or not the read has arrived: the server checks it, and
@@ -144,7 +150,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  if(lost) return <div className="convo"><AgentNoAccess name={current?.name??''}/></div>;
  return <div className="convo">{first&&agent&&<FirstRunToast mode={first} agent={agent.name} invites={invites}/>}
   <div className="chat">
-   <HeadPill panel={panel} agent={current?.name} back={lead&&<HeadBack href={`/c/${slug}/team/${lead}`} label={t('newChatBack')}/>} face={current&&<span aria-hidden="true" data-greet><AgentFace agent={current.id} size={24} state={headState} live/></span>} title={project?t('projectNewIn',project.name):t('newChat')} before={project&&<ProjectTitleOf project={project}/>} corner={(project||canImport)&&<>{project&&<ProjectHead project={project}/>}{canImport&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}</>}/>
+   <HeadPill panel={shownDetails?panel:undefined} agent={current?.name} back={lead&&<HeadBack href={`/c/${slug}/team/${lead}`} label={t('newChatBack')}/>} face={current&&<span aria-hidden="true" data-greet><AgentFace agent={current.id} size={24} state={headState} live/></span>} title={project?t('projectNewIn',project.name):t('newChat')} before={project&&<ProjectTitleOf project={project}/>} corner={(project||canImport)&&<>{project&&<ProjectHead project={project}/>}{canImport&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}</>}/>
    <Greeting agent={current?.id}/>
    <div className="transcript" ref={transcript}><div className="transcript__col">
     {current&&team&&<PrivateLine agent={(named??current).name}/>}

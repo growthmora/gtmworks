@@ -13,8 +13,8 @@ import { useShellPlace } from '@/app/shell-place';
 // is theirs; below that it slides over the chat, starts closed, and opening it leaves the kept choice alone
 // (design-reference: state.detailsOpen, overlayDetails, @media (max-width: 1023px) .details).
 export type DetailsPanel={overlay:boolean,expanded:boolean,toggle:(opener?:HTMLElement|null)=>void,open:(opener?:HTMLElement|null)=>void,close:()=>void,returnFocus:()=>void};
-// `chat`: the Agent whose details the open chat has, null when it has none, undefined until a chat has said so.
-type Held={chat:string|null|undefined,beside:boolean,over:boolean};
+// `of`: the Agent whose details the open chat has, null when it has none, undefined until a chat has said so.
+type Held={of:string|null|undefined,beside:boolean,over:boolean};
 
 const overlayQuery='(max-width: 1023px)';
 const subscribe=(notify:()=>void)=>{const media=window.matchMedia(overlayQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
@@ -22,7 +22,7 @@ const covers=()=>window.matchMedia(overlayQuery).matches;
 const seen=(element:HTMLElement|null|undefined)=>element?.isConnected&&element.getClientRects().length?element:null;
 
 function panelStore(first:boolean) {
- const {get,set,subscribe:listen}=readStore<Held>({chat:undefined,beside:first,over:false});
+ const {get,set,subscribe:listen}=readStore<Held>({of:undefined,beside:first,over:false});
  let opener:HTMLElement|null=null;
  const show=(next:boolean,from?:HTMLElement|null)=>{
   if(next) opener=from??null;
@@ -37,10 +37,10 @@ function panelStore(first:boolean) {
   // To what opened the panel, else to the button that shows it at this width.
   returnFocus:()=>(seen(opener)??seen(document.getElementById('btn-details'))??seen(document.querySelector<HTMLElement>('.dp-toggle')))?.focus(),
   // A chat opens with the choice as the browser keeps it now: another tab may have made it since this one was loaded.
-  enter:(chat:string|null)=>{
+  enter:(of:string|null)=>{
    const kept=document.cookie.split('; ').find(item=>item.startsWith(`${panelCookies.details}=`));
-   set({...get(),chat,beside:kept?!kept.endsWith('=0'):get().beside});
-   return ()=>set({...get(),chat:undefined,over:false});
+   set({...get(),of,beside:kept?!kept.endsWith('=0'):get().beside});
+   return ()=>set({...get(),of:undefined,over:false});
   }};
 }
 type PanelStore=ReturnType<typeof panelStore>;
@@ -68,10 +68,12 @@ export function useDetailsPanel(agent:string|null):DetailsPanel {
  return usePanel(store);
 }
 
-/** The panel for what stands in the Shell. `agent`: the one the open chat is with, whose panel this is; until the chat has said
- * so (the server's draw, and while the page hydrates) the one the page's place names. */
-export function useShellDetails():{panel:DetailsPanel,agent:string|null,chat:boolean} {
- const store=useStore(); const place=useShellPlace(); const chat=place.chat||place.section==='team';
- const said=useSyncExternalStore(store.listen,()=>store.get().chat,()=>undefined);
- return {panel:usePanel(store),agent:said===undefined?chat&&place.agent||null:said,chat};
+/** The panel for what stands in the Shell. `onChat`: a chat's page is open. `chatAgent`: the Agent that chat is with, details or
+ * none. `detailsOf`: the Agent whose panel this is, null when the chat has none; until the chat has said so (the server's draw,
+ * and while the page hydrates) it is taken to be the chat's Agent. */
+export function useShellDetails():{panel:DetailsPanel,onChat:boolean,chatAgent:string|null,detailsOf:string|null} {
+ const store=useStore(); const place=useShellPlace(); const onChat=place.chat||place.section==='team';
+ const said=useSyncExternalStore(store.listen,()=>store.get().of,()=>undefined);
+ const chatAgent=said||(onChat&&place.agent||null);
+ return {panel:usePanel(store),onChat,chatAgent,detailsOf:said===undefined?chatAgent:said};
 }
