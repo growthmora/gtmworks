@@ -8,7 +8,7 @@ import '@/app/shell.css';
 
 // #4072: a menu opened from its button inside a part that scrolls (the Chats side panel) was cut by it, its words without
 // their first letters and its last choices under the window's edge.
-const items = ['Pin', 'Mark as unread', 'Snooze…', 'Labels…', 'Rename the conversation', 'Copy link', 'Done'].map(label => ({ key: label, icon: 'pin' as const, label, run: () => {} }));
+const items = ['Pin', 'Mark as unread', 'Snooze…', 'Labels…', 'Rename', 'Copy link', 'Done'].map(label => ({ key: label, icon: 'pin' as const, label, run: () => {} }));
 const seen = (element: Element) => {
  const box = element.getBoundingClientRect();
  const top = document.elementFromPoint(box.left + 4, box.top + box.height / 2);

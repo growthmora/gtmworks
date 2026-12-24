@@ -53,7 +53,6 @@
 .gw.pal .pal__ask svg { width: 14px; height: 14px; flex: none; }
 .gw.pal .pal__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 10px 16px; border-top: 0.5px solid var(--gw-border-3); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw.pal .pal__foot > span { display: inline-flex; align-items: center; gap: 6px; }
-.gw.pal .pal__foot > .od-fill { flex: 1 1 0; }
 /* A match: the typed letters in semibold and underlined, so it never depends on colour. */
 .gw.pal .hl { background: none; color: inherit; font-weight: var(--gw-fw-semibold); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .gw.pal .kbd {

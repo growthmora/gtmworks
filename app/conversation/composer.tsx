@@ -286,11 +286,13 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500).
    // One with files or links, and a command, goes to the Engine as before. It waits under the box's send key (#3696): the
    // same message sent again after its answer was lost keeps its first key, so its hand-off replays the Turn it started.
-   if(queueing&&(queueing.busy||queue.entries.length>0)&&typed&&!files.length&&!links.length&&!chats.length&&!isCommand(typed)) {
+   const canWait=!!queueing&&!!typed&&!files.length&&!links.length&&!chats.length&&!isCommand(typed);
+   const wait=()=>{
     const id=crypto.randomUUID();
     change(queue=>queueActs.add(queue,typed,id,sendKey));
     return {queued:new Promise<Accepted|null>(resolve=>handedOver.current.set(id,resolve))};
-   }
+   };
+   if(canWait&&(queueing.busy||queue.entries.length>0)) return wait();
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
    if(!files.length&&!links.length&&!chats.length&&isCommand(typed)) {
     const after=record?.messages.at(-1)?.id??null;
@@ -345,7 +347,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
      return null;
     }
    }
-   return await sendNow(message,sendKey,files,links,chats);
+   const answered=await sendNow(message,sendKey,files,links,chats);
+   // Another person's reply runs that this page has not heard of yet (#3903): the message waits as one sent once it had.
+   return answered==='conversationOthersTurn'&&canWait?wait():answered;
   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
   {usage&&(record?.usage?<p className="chat-usage" data-usage title={record.usage.cached?t('conversationUsageCached',count(record.usage.cached)):undefined}>{t(...counted('conversationUsage',record.usage.input+record.usage.output,count(record.usage.input+record.usage.output),count(record.usage.input),count(record.usage.output)))}</p>
    :<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>)}

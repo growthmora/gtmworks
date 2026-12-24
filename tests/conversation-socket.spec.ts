@@ -314,7 +314,7 @@ test('Stop pressed before the Agent has started stops the Turn at once, nothing 
  let start=()=>{}; fake.settings.chat.startLater=()=>new Promise<void>(resolve=>{ start=resolve; });
  await send(page,'CALL skills_list {}\nREPLY never wanted');
  await page.getByRole('button',{name:'Stop Ads'}).click();
- await expect(page.getByText('Ads stopped before replying')).toBeVisible({timeout:20000});
+ await expect(page.getByText('Ads was stopped before replying')).toBeVisible({timeout:20000});
  await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0);
  start();
  await page.reload();
@@ -351,7 +351,7 @@ test('a Turn a rate limit ends shows the retry at its reset counting down, also 
  // the note has to survive the first read, its countdown and a reload on a shard that is busy with other lanes.
  await send(page,'LIMIT 20\nREPLY after the reset');
  const retry=page.locator('[data-outcome="retry-at"]');
- await expect(retry).toContainText('Ads hit the rate limit of its model’s provider. Retrying at',{timeout:20000});
+ await expect(retry).toContainText('Ads hit its provider’s rate limit. Retrying at',{timeout:20000});
  await expect(retry.getByRole('button',{name:'Cancel'})).toBeVisible();
  const left=async()=>Number(await retry.locator('[data-left]').getAttribute('data-left'));
  const first=await left();
@@ -379,7 +379,7 @@ test('Cancel lets the retry at a rate limit\'s reset go: nothing is sent, and th
  const stored=(await storedOf(conversation));
  await retry.getByRole('button',{name:'Cancel'}).click();
  const limited=page.locator('[data-outcome="rate-limit"]');
- await expect(limited).toContainText('Ads hit the rate limit of its model’s provider. The limit resets at',{timeout:20000});
+ await expect(limited).toContainText('Ads hit its provider’s rate limit. The limit resets at',{timeout:20000});
  await expect(limited.getByRole('button',{name:'Try again'})).toBeVisible();
  await expect(retry).toHaveCount(0);
  expect(liveOf(stored).running).toBe(false);
@@ -409,7 +409,7 @@ test('the Engine restarts mid-Turn: the Conversation says the reply was cut off 
   const stored=(await storedOf(conversation));
   await expect.poll(()=>liveOf(stored)?.pending.size,{timeout:20000}).toBe(1);
   fake.settings.chat.restart();
-  await expect(page.locator('[data-outcome="cut"]')).toHaveText(/Cut off\. Ads was cut off when the Engine restarted/,{timeout:30000});
+  await expect(page.locator('[data-outcome="cut"]')).toHaveText(/Ads was cut off when the Engine restarted/,{timeout:30000});
   await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0);
   await expect(live).toHaveCount(0);
   await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY never'})).toHaveCount(1);
@@ -455,7 +455,7 @@ test('archiving a Conversation while its Turn runs names that work in the one co
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
  const stored=(await storedOf(conversation));
  await page.getByRole('button',{name:'More: this conversation'}).click();
- await page.getByRole('menuitem',{name:'Archive the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Archive'}).click();
  const dialog=page.getByRole('dialog',{name:'Archive the conversation?'});
  await expect(dialog.locator('.cf-row')).toHaveText([/^Ads stops working on /]);
  await dialog.getByRole('button',{name:'Archive and stop'}).click();
@@ -475,7 +475,7 @@ test('with no socket to hold, the Conversation still opens on its last messages'
  await expect(page.locator('.msg[data-author=person]')).toHaveText(/Hello/);
  // A message has no socket to go on: it is not sent and stays in the box.
  await send(page,'REPLY later');
- await expect(page.getByText('The agent engine could not be reached.')).toBeVisible({timeout:20000});
+ await expect(page.getByText(/^Not sent: the agent engine didn’t answer/)).toBeVisible({timeout:20000});
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('REPLY later');
 });
 
@@ -629,8 +629,8 @@ test('a Permission request offers three choices; for the rest of this Conversati
  await send(page,'CALL publish {}\nHOLD\nREPLY Published once.');
  const card=permissionCard(page);
  // A Contributor is not offered Always allow.
- await expect(card.getByRole('button')).toHaveText(['Deny','For the rest of this conversation','Allow once'],{timeout:20000});
- await card.getByRole('button',{name:'For the rest of this conversation'}).click();
+ await expect(card.getByRole('button')).toHaveText(['Deny','For this conversation','Allow once'],{timeout:20000});
+ await card.getByRole('button',{name:'For this conversation'}).click();
  await expect(card).toContainText('Allowed for this conversation');
  fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Published once\./,{timeout:20000});
@@ -655,7 +655,7 @@ test('a Manager is offered Always allow, and it lands on the Agent\'s own profil
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'CALL publish {}\nHOLD\nREPLY Published for good.');
  const card=permissionCard(page);
- await expect(card.getByRole('button')).toHaveText(['Deny','Always allow','For the rest of this conversation','Allow once'],{timeout:20000});
+ await expect(card.getByRole('button')).toHaveText(['Deny','Always allow','For this conversation','Allow once'],{timeout:20000});
  await card.getByRole('button',{name:'Always allow'}).click();
  await expect(card).toContainText('Always allowed');
  fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
@@ -829,7 +829,7 @@ test('the usage the Engine counted shows under the Conversation once its Turn en
  await expect(page.locator('[data-usage]')).toHaveCount(0);
  fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/counted/,{timeout:20000});
- await expect(page.locator('[data-usage]')).toHaveText('1,212 tokens used (1,200 in, 12 out)',{timeout:20000});
+ await expect(page.locator('[data-usage]')).toHaveText('1,212 tokens (1,200 in, 12 out)',{timeout:20000});
 });
 
 test('a Conversation whose session the Engine already holds takes its next Turn on the socket and shows its whole history, migrated nowhere',async({page})=>{
@@ -971,18 +971,18 @@ test('a socket Conversation exports the Engine\'s own file, and deletes only onc
  };
  const deleting=()=>page.getByRole('dialog',{name:'Delete this conversation?'});
  // Its Turn holds the session: the Engine refuses, and nothing is deleted.
- await menu('Delete the conversation');
+ await menu('Delete');
  await deleting().getByRole('button',{name:'Delete for good'}).click();
- await expect(page.locator('.toast').filter({hasText:'The Agent is still working in this conversation, so nothing was deleted. Stop it first, then delete.'})).toBeVisible({timeout:20000});
+ await expect(page.locator('.toast').filter({hasText:'Nothing was deleted: the Agent is still working here. Stop it first.'})).toBeVisible({timeout:20000});
  expect(fake.settings.sessions.has(stored)).toBe(true);
  fake.settings.chat.release(liveOf(stored).live);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/kept/,{timeout:20000});
  const downloading=page.waitForEvent('download');
- await menu('Export the conversation');
+ await menu('Export');
  const file=JSON.parse(readFileSync((await (await downloading).path())!,'utf8'));
  expect(file.id).toBe(stored);
  expect(file.messages.map((message:{role:string})=>message.role)).toEqual(['user','assistant']);
- await menu('Delete the conversation');
+ await menu('Delete');
  await deleting().getByRole('button',{name:'Delete for good'}).click();
  // Deleted: the page moves to the list (the refusal's toast above also holds the word).
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/,{timeout:20000});

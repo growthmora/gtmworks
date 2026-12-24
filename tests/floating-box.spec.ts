@@ -62,7 +62,7 @@ test('pressed, the box floats over the thread; its grip moves it by hand and by 
  await composer(page).hover();
  await page.getByRole('button',{name:'Float the box'}).click();
  await expect(area(page)).toHaveAttribute('data-box','floating');
- await expect(page.getByText('Floating over the thread')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Dock'})).toBeVisible();
  await settled(page);
  const grip=page.getByRole('button',{name:'Move the box'});
  await expect(grip).toBeFocused();
@@ -70,7 +70,7 @@ test('pressed, the box floats over the thread; its grip moves it by hand and by 
  const room=(await page.locator('.chat').boundingBox())!;
  await expect.poll(async()=>(await inChat(page)).x).toBe(Math.round(room.width-480-32));
  await expect(box(page)).toHaveValue('Kept while it floats');
- await expect(page.getByRole('status').filter({hasText:'The box floats over the thread.'})).toBeAttached();
+ await expect(page.getByRole('status').filter({hasText:'The box floats.'})).toBeAttached();
  // Its grip drags it, by 100 to the start and 150 up.
  const from=await inChat(page);
  await dragBy(page,'Move the box',-100,-150);
@@ -270,7 +270,7 @@ test('"Copy session ID" copies the Conversation\'s Engine session id, and says w
  await expect(box(page)).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'More: this conversation'}).click();
  await page.getByRole('menuitem',{name:'Copy session ID'}).click();
- await expect(page.getByText('This conversation has no session yet: it starts with your first message.')).toBeVisible();
+ await expect(page.getByText('No session yet: it starts with your first message.')).toBeVisible();
  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(session);
  // Once a Turn has made it, the same page copies it, read again at the press.
  const made=`20261206_101600_${randomUUID().slice(0,6)}`;

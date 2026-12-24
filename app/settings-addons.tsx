@@ -4,8 +4,9 @@ import { useI18n } from '@/lib/i18n-client';
 import { addonCatalogue, addonNext, addonStanding } from '@/lib/addons.mjs';
 import { SettingsIcon } from './settings-icons';
 import { useSettingsRedraw } from './settings-redraw';
+import { SettingsReadAgain } from './settings-read-again';
 import { addonsShown } from './sidebar-addons';
-import { deleteAddonData, installAddon, readAddons, removeAddon, updateAddon } from './addons-actions';
+import { deleteAddonData, installAddon, removeAddon, updateAddon } from './addons-actions';
 import type { AddonRow } from '@/lib/addons.mjs';
 import type { CarriedAddon } from '@/lib/updates.mjs';
 import { openUpdates } from './update-ready';
@@ -31,7 +32,9 @@ const recent=10*60*1000;
 export function AddonsSection({company,companyName,initial,available,installOwner=false,bySource=false}:{company:string,companyName:string,initial:AddonRow[]|null,available:boolean,installOwner?:boolean,bySource?:boolean}) {
  const {t}=useI18n();
  const redraw=useSettingsRedraw();
- const [rows,setRows]=useState<AddonRow[]|null>(initial);
+ const [kept,setRows]=useState<AddonRow[]|null>(initial);
+ // A page whose first read failed takes the rows of the next one.
+ const rows=kept??initial;
  // When the rows were last read: how recently the updater ended a request is judged against it.
  const [readAt,setReadAt]=useState(()=>Date.now());
  const take=(next:AddonRow[])=>{ setRows(next); setReadAt(Date.now()); };
@@ -54,14 +57,14 @@ export function AddonsSection({company,companyName,initial,available,installOwne
  useEffect(()=>{
   if(!working) return;
   let live=true;
-  const timer=setInterval(()=>void readAddons(company).then(answer=>{
-   if(!live||!answer.rows) return;
+  const timer=setInterval(()=>void fetch(`/api/addons?company=${company}`,{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{rows:AddonRow[]}>:null).then(answer=>{
+   if(!live||!answer) return;
    take(answer.rows);
    if(!busy(answer.rows)) redraw.inPlace();
   }).catch(()=>{}),poll);
   return ()=>{ live=false; clearInterval(timer); };
  },[working,company,redraw]);
- if(!rows) return <div className="panel-card"><p className="panel-empty" id="addons-unread">{t('addonActionFailed')}</p></div>;
+ if(!rows) return <div className="panel-card"><p className="panel-empty" id="addons-unread" role="alert">{t('addonsUnread')} <SettingsReadAgain/></p></div>;
  return <section className="dp-sec" aria-label={t('settingsAddons')}>
   {!available&&<p className="ro-note" id="addons-unavailable"><SettingsIcon name="shield"/><span>{t('addonNotAvailable')}</span></p>}
   <ul className="panel-card addons" id="addons-list">

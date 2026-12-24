@@ -99,7 +99,7 @@ test('a personality given another way is drawn as its own choice; a Manager and 
   await expect(group.getByRole('combobox',{name:'Time zone'})).toBeDisabled();
   await expect(group.getByRole('combobox',{name:'Reuse the start of its prompt'})).toHaveValue('auto');
   await expect(group.getByRole('switch',{name:'Compress long chats'})).toBeDisabled();
-  await expect(group.getByText('Only an Administrator changes its personality, time zone and context settings.')).toBeVisible();
+  await expect(group.getByText('Only an Administrator changes these settings.')).toBeVisible();
   const asked=await page.request.post('/api/agent-settings',{data:{company,agent:id,setting:'display.personality',value:'concise'}});
   expect(asked.status(),who).toBe(403);
   await page.context().clearCookies();

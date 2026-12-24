@@ -123,13 +123,13 @@ export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,mes
  const id=`edit-${message.id}`;
  return <div className="editbox" role="group" aria-labelledby={`${id}-l`}>
   <label className="sr-only" id={`${id}-l`} htmlFor={id}>{c('messageEditLabel',time)}</label>
-  <textarea ref={field} id={id} className="editbox__in" rows={2} dir="auto" value={words} aria-describedby={`${id}-m`} onChange={event=>setWords(event.target.value)}
+  <textarea ref={field} id={id} className="editbox__in" rows={2} dir="auto" value={words} aria-describedby={later?`${id}-m`:undefined} onChange={event=>setWords(event.target.value)}
    onKeyDown={event=>{
     if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); if(!sending) done(); }
     else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void send(true); }
    }}/>
   {tooLong&&<p role="alert" className="composer-error">{t('conversationTooLong')}</p>}
-  <p className="editbox__line" id={`${id}-m`}><ShellIcon name="regen"/><span>{c(later?'messageEditLineLater':'messageEditLine',agent)}</span></p>
+  {later&&<p className="editbox__line" id={`${id}-m`}><ShellIcon name="regen"/><span>{c('messageEditLineLater',agent)}</span></p>}
   <div className="editbox__acts">
    <button type="button" className="sbtn sbtn--quiet" disabled={sending} onClick={done}>{c('messageEditCancel')}</button>
    <button type="button" className="sbtn sbtn--primary" disabled={!changed||sending} aria-busy={sending||undefined} onClick={()=>void send(false)}>{c('messageRerun')}</button>

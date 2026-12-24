@@ -61,15 +61,15 @@ test('an Administrator reads a chat\'s context gauge and changes its options on 
  await expect(chat).toBeVisible({ timeout: 20000 });
  const gauge = chat.getByRole('group', { name: 'Context used in this chat' });
  await expect(gauge).toBeVisible({ timeout: 20000 });
- await expect(gauge.getByText('1% of its memory of the chat used · 1.2k of 200k tokens in context')).toBeVisible();
+ await expect(gauge.getByText('1.2k of 200k tokens · 1%')).toBeVisible();
  await expect(chat.getByRole('progressbar', { name: 'Context used in this chat' })).toHaveAttribute('aria-valuenow', '1');
- await expect(gauge.getByText('Nearly full: it will compress by itself soon')).toHaveCount(0);
+ await expect(gauge.getByText('Nearly full: it compresses itself soon')).toHaveCount(0);
  const toggle = chat.getByRole('button', { name: 'This chat’s options' });
  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
  await toggle.click();
  const options = chat.getByRole('region', { name: 'This chat’s options' });
  await expect(options).toBeVisible();
- const model = options.getByRole('combobox', { name: 'Model for this chat only' });
+ const model = options.getByRole('combobox', { name: 'Model for this chat' });
  await expect(model.getByRole('option')).toHaveText(['gpt-5.5 · openai-codex', 'gpt-5.5-codex-max · openai-codex']);
  const profileBefore = structuredClone(fake.settings.profiles.get(profile));
  await model.selectOption('openai-codex/gpt-5.5-codex-max');
@@ -95,7 +95,7 @@ test('an Administrator reads a chat\'s context gauge and changes its options on 
  await expect(againChat.getByRole('button', { name: 'This chat’s options' })).toBeVisible({ timeout: 20000 });
  await againChat.getByRole('button', { name: 'This chat’s options' }).click();
  const again = againChat.getByRole('region', { name: 'This chat’s options' });
- await expect(again.getByRole('combobox', { name: 'Model for this chat only' })).toHaveValue('openai-codex/gpt-5.5-codex-max');
+ await expect(again.getByRole('combobox', { name: 'Model for this chat' })).toHaveValue('openai-codex/gpt-5.5-codex-max');
  await expect(again.getByRole('switch', { name: 'Fast mode' })).toHaveAttribute('aria-checked', 'true');
  await expect(again.getByRole('switch', { name: 'Show its reasoning' })).toHaveAttribute('aria-checked', 'true');
 

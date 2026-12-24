@@ -76,6 +76,23 @@ if(!(pluginRouteLimit>0)) throw new Error('profile_reads.py: LIMIT is no longer 
 const pluginGates=new WeakMap();
 // The id the fake Engine gives a stored row that has none of its own (#3301), the same on every read of it.
 const rowUids=new WeakMap(); let rowUidCount=0;
+// The pinned Engine's display read of a row that holds its compaction summary (#4624, v0.23.0 hermes_cli/web_routers/sessions.py
+// _project_for_display, agent/context_compressor.py _strip_context_summary_handoff_message): a summary alone is hidden; one
+// folded into a message it carried keeps its stored words in `content`, and answers the message's own in `display_content`
+// with no `display_kind`. A row a person wrote is a summary only by the Engine's whole opening. gtmworks's plugin gives a
+// carried row its own kind back (gtmworks-plugin/session_reads.py shown).
+const summaryStart=/^\s*\[CONTEXT COMPACTION — REFERENCE ONLY\] Earlier turns were compacted/;
+const summaryEnd='--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---';
+const restated='[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]';
+const summaryBelow='[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]';
+const shownRow=(/** @type {any} */ message)=>{
+ const text=typeof message?.content==='string'?message.content:'';
+ const [before,after]=text.split(summaryBelow);
+ if(!summaryStart.test(after??text)) return message;
+ const live=after!==undefined?before.trim().replace('[PRIOR CONTEXT — for reference only; not a new message]','').trimStart():(text.split(summaryEnd)[1]??'').trimStart();
+ const {display_kind:kind,...rest}=message;
+ return live?{...rest,display_content:live,...(kind&&kind!=='hidden'?{display_kind:kind}:{})}:{...rest,display_kind:kind||'hidden'};
+};
 const uidOf=(/** @type {object} */ message)=>{ if(!rowUids.has(message)) rowUids.set(message,`fake-row-${++rowUidCount}`); return rowUids.get(message); };
 /** @template T @param {object} settings @param {string} path @param {()=>Promise<T>} work @returns {Promise<T>} */
 const pluginTurn=async(settings,path,work)=>{
@@ -1144,6 +1161,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // POST /p/<profile>/api/sessions (api_server_bot_chat.py create_peer_bot_chat) and named canonical by profiles.list.
   // The marking the Desktop's Bots editor writes (profiles.configure): the Agent's name in the profile's ui_meta.
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
+  // The profiles whose Bot Chat the plugin was asked for (#4510), in order.
+  botChatReads:/** @type {string[]} */([]),botChatGone:false,
   // The watches of a Team chat opened on the plugin's route (#2081), in the order they were opened.
   teamWatches:/** @type {{profile:string,chat:string,at:number,socket:import('ws').WebSocket}[]} */([]),
   // Each call a caller sent that route (#2082), the method and params as sent, in order.
@@ -3276,8 +3295,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const rows=settings.sessions.get(walkTip(settings,id,{subagents:false}))?.messages??[];
      const words=(/** @type {any} */ message)=>Array.isArray(message.content)?message.content.map((/** @type {any} */ part)=>part?.text??'').join(''):String(message.content??'');
      const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
-     const last=at<0||rows[at].display_kind==='failed_turn'?'':words(rows[at]);
-     const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&!words(row).startsWith('[CONTEXT COMPACTION'));
+     const live=at<0?undefined:shownRow(rows[at]).display_content;
+     const last=at<0||rows[at].display_kind==='failed_turn'||live?.startsWith(restated)?'':words({content:live??rows[at].content});
+     const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&row.display_metadata?.compaction_inflight_task_restatement!==true
+      &&(!words(row).startsWith('[CONTEXT COMPACTION')||(said=>!!said&&!said.startsWith(restated))(words(row).split(summaryEnd)[1]?.trim())));
      told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400)};
     }
     return send(response,200,{sessions:told});
@@ -3310,13 +3331,24 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.messagesFail(found.messages.length-end,end-from)) return send(response,500,{detail:'Internal Server Error'});
     return send(response,200,{session_id:id,profile:found.profile,messages:found.messages.slice(from,end).map(message=>({...message,
      ...(message.message_uid==null&&message.id==null?{message_uid:uidOf(message)}:{}),
-     ...(Array.isArray(message.content)?{content:message.content.map((/** @type {any} */ part)=>part?.type==='text'?part.text:'\n[image]').join('')}:{})})),more:from>0});
+     ...(Array.isArray(message.content)?{content:message.content.map((/** @type {any} */ part)=>part?.type==='text'?part.text:'\n[image]').join('')}:{})})).map(shownRow),more:from>0});
    }
    // One message by its number or its row, of the same rows (#4414, gtmworks-plugin/session_reads.py find). `pluginFindGone`: a
    // plugin from before it.
    const pluginFind=url.pathname==='/api/plugins/gtmworks/session-message';
    if(pluginFind&&settings.pluginFindGone) return send(response,404,{detail:'Not Found'});
    const pluginMessages=pluginFind||url.pathname==='/api/plugins/gtmworks/session-messages';
+   // A profile's Bot Chat with its name and newest page (#4510, gtmworks-plugin/teamchat.py): the page is the messages route's
+   // own answer. `botChatGone`: a plugin from before it.
+   if(url.pathname==='/api/plugins/gtmworks/bot-chat'&&request.method==='GET') {
+    const profile=url.searchParams.get('profile')??''; settings.botChatReads.push(profile);
+    if(settings.botChatGone) return send(response,404,{detail:'Not Found'});
+    if(profile!=='default'&&!settings.profiles.has(profile)) return send(response,404,{detail:`Profile '${profile}' does not exist.`});
+    const session=settings.botChats.get(profile)?.id??null; const limit=Number(url.searchParams.get('limit')??0);
+    const page=session&&limit?await fetch(`http://${request.headers.host}/api/plugins/gtmworks/session-messages?${new URLSearchParams({profile,session,limit:String(limit),offset:'0',include_compacted:'true'})}`,{headers:{authorization:request.headers.authorization??''}}):null;
+    if(page&&!page.ok) return send(response,page.status,await page.json());
+    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?await page.json():null});
+   }
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;
     // A dashboard whose profile has no gtmworks plugin loaded (or an earlier one) serves no such route (#3534 review).
@@ -3343,6 +3375,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     // `inline_images=false` writes a message's parts as one text, each image an `[image]` line (#880,
     // tui_gateway/session_history.py _coerce_message_text with image_urls=False); the default inlines them.
     if(url.searchParams.get('inline_images')==='false') page=page.map(message=>Array.isArray(message.content)?{...message,content:message.content.map(part=>part?.type==='text'?part.text:['image_url','input_image','image'].includes(part?.type)?'\n[image]':`\n[${part?.type}]`).join('')}:message);
+    page=page.map(shownRow);
     // Each bridge call's labels, by its id (#1329; hermes_cli/web_routers/sessions.py _with_tool_call_labels): only
     // tool_call, tool_search and tool_describe are labelled in a read.
     // A row a test stored with its labels keeps them.
