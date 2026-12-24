@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { apps } from '../lib/app-catalogue.mjs';
 import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 
 // The work sandbox image's own acceptance check (#392). Given a built image, it proves in a container of that image what
@@ -11,6 +12,7 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 //   - ffmpeg, Chromium, Node and Python run as the ordinary user and report a version;
 //   - a virtual environment, as uvx makes for a Python command server, imports the image's sitecustomize, which is what
 //     puts that server's own http.client HTTPS connections through the Company's exit (#2252);
+//   - the program every ready App card starts is at the path the card names, on a home where nobody put anything (#4833);
 //   - a page with a line of Arabic, drawn by the image's Chromium, uses an installed Arabic font, joins its letters, has
 //     no empty box, and its width is the expected one; the page is captured as a PNG;
 //   - ffmpeg writes a short video with Arabic burned in, and its duration reads back as the expected one;
@@ -133,6 +135,15 @@ try {
     throw new Failed(`a uv virtual environment imports ${customize.at(-2) ?? 'no sitecustomize'}, not the image's ${customize.at(-1)}/sitecustomize.py: a Python command server's HTTPS connection would still fail at the exit`);
   }
   say('python proxy', `sitecustomize imported in a uv virtual environment (${customize.at(-2)})`);
+
+  // Criterion: the program each ready App card starts, run by the very path the card names (#4833). `env` starts the first of
+  // its arguments that sets no variable.
+  const started = apps.filter(app => app.preset).map(({ name: card, preset }) => ({ card, program: preset.command === 'env' ? preset.args.find(argument => !argument.includes('=')) : preset.command }));
+  for (const { card, program } of started) {
+    const ran = inside(`'${program}' --version`, { allowFailure: true });
+    if (ran.status !== 0) throw new Failed(`the ${card} card starts ${program}, which this image does not run: ${(ran.stderr || ran.stdout).trim()}`);
+  }
+  say('app cards', started.map(({ card, program }) => `${card} (${program})`).join(', '));
 
   // Criterion: an Arabic line, drawn by this Chromium in an installed Arabic font, joined, with the expected width and
   // captured as an image.
