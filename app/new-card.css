@@ -73,7 +73,7 @@
   .gw.nc-dlg .modal__foot--end .btn::before { content: ""; position: absolute; inset: -4px 0; }
 }
 /* Every field and button of the form is a 44px target on a phone (the layout walk, #3705). */
-@media (max-width: 767px) { .gw.nc-dlg :is(.nc-pick, .set-input, .modal__foot .btn) { min-height: 44px; } }
+@media (max-width: 767px) { .gw.nc-dlg :is(.nc-pick, .set-input, .nc-check, .modal__foot .btn) { min-height: 44px; } }
 /* A Task's Business line, chosen when it is made (#1161): the Engine's tenant. Its menu starts at its own button's end (the start on a phone); --nc-menu-side tells new-card.tsx which. */
 .gw.nc-dlg .nc-line { max-width: 200px; flex: none; }
 .gw.nc-dlg .menu.nc-line-menu { inset-inline-start: auto; inset-inline-end: 0; min-width: 200px; --nc-menu-side: end; }
