@@ -386,6 +386,10 @@ try {
  const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
   return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
  const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,zipRule];
+ // An App's box and an attached ZIP are a chat's: a Routine's run, where neither can be used, holds the other rules alone, so
+ // the room goes to the Company's Skills (#4586).
+ const routineRules=[publishingRule,doingWorkRule,reviewRule];
+ const heldRules=text=>rules.filter(rule=>text.includes(rule));
  const ruleIn=sent=>sent.some(raw=>{ const one=promptOf(raw); return one?.body?.tools?.length&&rules.every(rule=>one.text.includes(rule)); });
  const memory=[], runAsks=[];
  for(const entry of pair) for(const [agent,profile] of [[entry.agent,entry.profile],[entry.second,entry.secondProfile]])
@@ -400,8 +404,8 @@ try {
  assert.deepEqual(after,[true,false]);
 
  // #1056, #1128, #1823: gtmworks's plugin arrives with the install and puts every rule in every session's system prompt, so a
- // Run, a Team chat turn, a Routine's run and a board worker's run carry them on the main Agent and on another Agent, and
- // no profile's own instructions or settings remove them.
+ // Run, a Team chat turn, a Routine's run and a board worker's run carry them on the main Agent and on another Agent (a
+ // Routine's run its own, #4586), and no profile's own instructions or settings remove them.
  assert.ok(runAsks.every(one=>ruleIn(one.sent)),'every rule is in every Run\'s prompt, on the main Agent and on another Agent');
  // A Routine's run, by Run now: its prompt as the model is asked it. Each Routine is made with the Engine's own create
  // route and nothing of gtmworks's, as every Routine made before #1884 was, and is kept to run again below.
@@ -422,7 +426,7 @@ try {
   const kept={...job,marker:routineMarker};
   routines.set(profile,kept);
   const sent=await runRoutine(profile,kept);
-  assert.ok(rules.every(rule=>sent.text.includes(rule)),`every rule is in the Routine's prompt on ${profile}`);
+  assert.deepEqual(heldRules(sent.text),routineRules,`a Routine's own rules are in its prompt on ${profile}`);
   // #1355: a Routine's run is offered the board as the same Agent's Conversation is, from the managed `cron` list.
   const routineTools=sent.body.tools.map(tool=>tool?.function?.name);
   for(const name of ['kanban_list','kanban_show']) assert.ok(routineTools.includes(name),`the Routine on ${profile} is offered ${name}: ${routineTools.join(',')}`);
@@ -499,8 +503,7 @@ try {
   const sent=await runRoutine(profile,job);
   for(const skill of sharedSkillNames) assert.equal(times(sent.text,autoLoaded(skill)),1,`the Routine's prompt on ${profile} holds ${skill} once`);
   assert.ok(sent.text.includes(lesson),`the Routine's prompt on ${profile} holds the Company knowledge`);
-  // An App's box and an attached ZIP are a chat's: their rules are left out of a Routine's run, where their tools refuse (#4586).
-  assert.deepEqual(rules.filter(rule=>sent.text.includes(rule)),[publishingRule,doingWorkRule,reviewRule],`a Routine's own rules stay beside the Skills in its prompt on ${profile}`);
+  assert.deepEqual(heldRules(sent.text),routineRules,`a Routine's own rules stay beside the Skills in its prompt on ${profile}`);
   await manage(firstEngine,`/api/cron/jobs/${encodeURIComponent(job.id)}?profile=${encodeURIComponent(profile)}`,{method:'DELETE'});
  }
 
