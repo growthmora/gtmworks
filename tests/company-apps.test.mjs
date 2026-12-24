@@ -1775,6 +1775,25 @@ test('a sign-in the database could not read is never said to be over: every step
   assert.deepEqual(await states(),{Lead:'connected',Writer:'off',Analyst:'off'});
  } finally { await fake.close(); }
 });
+test('the vendor\'s way back asks again for a sign-in the database could not read, and hands the answer on once', async () => {
+ const {fake,omar,change,back,states}=await threeAgents();
+ try {
+  let reads=0; const failing=count=>{ reads=0; omar.control.signInRead=()=>++reads>count; };
+  const started=await change('connect',{agent:lead});
+  // No read answers: the vendor's answer is handed to nobody and the sign-in stays open.
+  failing(Infinity);
+  assert.deepEqual(await back(started),{slug:null,outcome:'failed',unread:true});
+  assert.deepEqual([reads,fake.settings.appCallbacks.length],[3,0]);
+  failing(1);
+  assert.deepEqual(await back(started),{slug:'rs-consultations',outcome:'connected'});
+  assert.deepEqual([reads,fake.settings.appCallbacks.length],[2,1]);
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'off',Analyst:'off'});
+  // A person with no open sign-in is sent on at the first read.
+  failing(0);
+  assert.deepEqual(await back(started),{slug:null,outcome:'failed'});
+  assert.deepEqual([reads,fake.settings.appCallbacks.length],[1,1]);
+ } finally { await fake.close(); }
+});
 test('a sign-in that could not start says who did not answer: the vendor, or the Engine', async () => {
  const {fake,change,states}=await threeAgents();
  const lines=[]; const error=console.error; console.error=line=>{ lines.push(JSON.parse(line)); };

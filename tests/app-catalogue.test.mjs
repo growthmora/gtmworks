@@ -139,14 +139,14 @@ test('Odoo, Google Analytics and Meta Page are presets of the command card, link
       name: 'Odoo', category: 'sales', docs: odooGuide,
       preset: {
         command: 'env',
-        args: ['ODOO_URL=https://your-company.odoo.com', 'ODOO_YOLO=read', 'ODOO_RPC_TRANSPORT=json2', '/home/pn/.local/bin/uvx', 'mcp-server-odoo==0.9.0'],
+        args: ['ODOO_URL=https://your-company.odoo.com', 'ODOO_YOLO=read', 'ODOO_RPC_TRANSPORT=json2', '/usr/local/bin/uvx', 'mcp-server-odoo==0.9.0'],
         keys: [{ name: 'ODOO_API_KEY' }]
       }
     },
     'google-analytics': {
       name: 'Google Analytics', category: 'analytics', docs: googleAnalyticsGuide,
       preset: {
-        command: '/home/pn/.local/bin/uvx',
+        command: '/usr/local/bin/uvx',
         args: ['analytics-mcp==1.1.0'],
         keys: [{ name: 'GOOGLE_APPLICATION_CREDENTIALS', file: true }]
       }
