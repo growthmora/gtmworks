@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, boardPage, el, moveOf, notice, putBack, qrCode, say, t } from './shared.js';
 import { drawLocationPopover } from './map.js';
 import { current, currentList, listOf, write } from './board.js';
@@ -254,12 +255,13 @@ function deleteCard(card) {
 // What Share shows (#1379): the card's number, when it was added (#2940) and, once the install receives email, its own
 // address, read from its export when Share opens; its link, and a QR code of it drawn by the Add-on (qr.mjs).
 let shared = null;
+const shareReads = readOrder();
 const frameAt = boardPage.dataset.frame;
 function drawCardShare(card, shell) {
   const link = new URL(`${frameAt}/c/${card.id}`, location.origin).href;
   if (shared?.id !== card.id) {
     shared = { id: card.id, read: null, qr: false };
-    api('GET', `cards/${card.id}`).then(read => { if (shared?.id === card.id) { shared.read = read; if (held.popover === 'share' && held.opened === card.id) drawCard(); } }, () => {});
+    shareReads.ask(() => api('GET', `cards/${card.id}`), read => { if (shared?.id === card.id) { shared.read = read; if (held.popover === 'share' && held.opened === card.id) drawCard(); } }, undefined, { anew: true });
   }
   const number = card.number ?? shared.read?.number;
   const copy = (value, done) => navigator.clipboard?.writeText(value).then(() => say(t(done)), () => {});

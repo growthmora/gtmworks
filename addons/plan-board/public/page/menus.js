@@ -1,4 +1,5 @@
 import { createAiPanel, mayAskBoard } from './create-ai.js';
+import { readOrder } from './read-order.js';
 import { makesBoards, openCreateBoard, toggleCreateBoard } from './create-board.js';
 import { el, inWork, notice, t, toggleShortcuts } from './shared.js';
 
@@ -150,14 +151,16 @@ const infoPanel = () => ({
 });
 /** What's new: gtmworks's own entries (lib/whats-new.mjs, through its route), newest first. */
 let news = null;
+const newsReads = readOrder();
 const newsPanel = () => ({
   kind: 'news', title: t('whatsNew'), label: t('whatsNew'),
   open: () => {
     // Read once it succeeded; a failed read is tried again the next time the menu opens.
     if (news && news !== 'failed') return;
     news = null;
-    fetch('/api/whats-new', { credentials: 'same-origin' }).then(answer => answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status))))
-      .then(read => { news = read.entries ?? []; }).catch(() => { news = 'failed'; }).finally(() => { if (here?.stack.at(-1).kind === 'news') draw(); });
+    const land = read => { news = read; if (here?.stack.at(-1).kind === 'news') draw(); };
+    newsReads.ask(() => fetch('/api/whats-new', { credentials: 'same-origin' }).then(answer => answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status)))),
+      read => land(read.entries ?? []), () => land('failed'));
   },
   render: () => {
     if (news === null) return el('p', { class: 'menu-sub menu-pad', role: 'status', text: t('aiLoading') });
