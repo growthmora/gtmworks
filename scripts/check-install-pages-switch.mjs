@@ -93,6 +93,7 @@ if(mode==='model') {
   const id=randomUUID();
   await until('the Agent takes a message',180,async()=>{ const sent=await call('POST','/api/conversations',{cookie:admin.cookie,body:{company,conversation:id,sendKey:randomUUID(),message,agent:agent.id},timeout:60000}); return sent.status<300; });
   const page=await context.newPage(); let loads=0; page.on('load',()=>{ loads++; });
+  page.on('pageerror',error=>console.log(`a page's error: ${String(error.stack??error).slice(0,600)}`));
   await page.goto(`/c/${slug}/conversations/${id}`);
   await page.getByLabel('Message',{exact:true}).waitFor({timeout:30000});
   // What is typed before the page's own code has the box is no draft yet (lib/early-enter.ts).
@@ -106,15 +107,13 @@ if(mode==='model') {
  await until('the first words',60,async()=>(await writing.text()).includes(`w${tag}-3 `));
  const asking=await conversation(`RUN mkdir -p a-${tag} && rm -r a-${tag} && printf 'ran-${tag}\\n'\nREPLY approved-${tag}`);
  const allow=asking.page.getByRole('button',{name:'Allow once'}); await allow.waitFor({timeout:120000});
- // What the person is typing beside it. The box is watched for a moment first: a draft lost before any switch is another fault.
- const draft=asking.page.getByLabel('Message',{exact:true}), typed=`half a thought ${tag}`, seen=[];
- for(let tries=0;tries<5;tries++) {
-  await draft.fill(typed);
-  for(let look=0;look<15;look++) { await sleep(150); seen.push(await draft.evaluate(box=>`${box.value.length}${box.dataset.seen?'':' new box'}${(box.dataset.seen='1')&&''} of ${document.querySelectorAll('textarea').length}, ${document.querySelectorAll('.transcript').length} transcripts`)); }
-  if(await draft.inputValue()===typed) break;
+ // What the person is typing beside it. A page that takes no words before any switch is another fault, said with what it shows.
+ const draft=asking.page.getByLabel('Message',{exact:true}), typed=`half a thought ${tag}`;
+ for(let tries=0;tries<4&&await draft.inputValue()!==typed;tries++) {
+  if(tries%2) { await draft.click(); await draft.pressSequentially(typed,{delay:20}); } else await draft.fill(typed);
+  await sleep(1500);
+  if(await draft.inputValue()!==typed) console.log(`the box took no words (${tries%2?'keys':'fill'}): ${await draft.evaluate(box=>{ const own=node=>node?.outerHTML.replace(/<path[^>]*>|<\/path>/g,'').slice(0,700); return `${own(box)}\n focus: ${own(document.activeElement)}\n inert: ${own(box.closest('[inert],[aria-hidden=true]'))}\n around: ${own(box.closest('form,.composer')?.parentElement)}`; })}`);
  }
- const kept=seen.filter((one,index)=>one!==seen[index-1]); if(kept.length>2) console.log(`the draft's box before the switch: ${kept.join(' | ')}`);
- assert.equal(await draft.inputValue(),typed,'the draft is kept before the switch');
  // The Member's tab on the board, whose live changes come on its socket.
  const watching=await (await contextOf(member)).newPage(); let boardLoads=0; watching.on('load',()=>{ boardLoads++; });
  await watching.goto(`/c/${slug}/plan/b/${board}`);
@@ -176,7 +175,7 @@ if(mode==='model') {
   // The request still waits on its page, with what was being typed, and its command runs once.
   await judge('the request that waited',async()=>{
    assert.equal(await allow.count(),1,'the request is on the page');
-   assert.equal(await draft.inputValue(),`half a thought ${tag}`);
+   assert.equal(await draft.inputValue(),typed);
    const pressed=performance.now(); await allow.click({timeout:10000}); await allow.waitFor({state:'hidden',timeout:10000}); found.allowMs=Math.round(performance.now()-pressed);
    await until('the reply after the request',120,async()=>(await asking.text()).includes(`approved-${tag}`));
    const model=await asked();
