@@ -138,3 +138,30 @@
   .gw .copy::before { content: ""; position: absolute; inset: -10px 0; }
   .gw .bubble--md { width: auto; padding: 12px 14px; }
 }
+/* What the Agent made, large (app/made-pane.tsx, #4562): beside the chat in the details' place, or over the screen. */
+.gw .convo:has(> .made) { grid-template-columns: minmax(360px, 2fr) minmax(0, 3fr); }
+.gw .made { display: grid; outline: none; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--gw-bg-chrome); border-inline-start: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); font-size: var(--gw-fs-sm); }
+.gw .made--over:not([open]) { display: none; }
+.gw .made--over { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
+.gw .made__head { display: flex; align-items: center; gap: 8px; min-height: var(--gw-head-h); padding: 8px 12px 8px 16px; border-bottom: 0.5px solid var(--gw-border-3); }
+.gw .made__titles { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.gw .made__t { min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); }
+.gw .made__steps { display: inline-flex; align-items: center; color: var(--gw-text-2); font-size: var(--gw-fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gw .made .circle-btn { background: none; box-shadow: none; }
+@media (hover: hover) { .gw .made .circle-btn:not(:disabled):hover { background: var(--gw-bg-hover); } }
+.gw .convo:has(> .made) .composer-area { padding-inline: 12px; }
+.gw .made__steps .circle-btn:disabled { opacity: .4; }
+.gw .made__acts { flex: none; display: inline-flex; align-items: center; }
+.gw .made .circle-btn[aria-pressed="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
+.gw .made__body { min-width: 0; min-height: 0; overflow: auto; }
+.gw .made__body > .apage { height: 100%; border-radius: 0; box-shadow: none; }
+.gw .made__pic { display: grid; place-items: center; min-height: 100%; padding: 16px; }
+.gw .made__pic .tcard__pic { max-height: none; }
+.gw .made__doc { padding: 16px 20px 32px; line-height: 1.6; }
+.gw .made__words { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.gw .made__note { margin: 12px 0 0; color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
+.gw .made__body > .made__note { padding: 4px 20px; }
+@media (max-width: 599px) {
+  .gw .made__head { padding-inline: 12px 4px; }
+  .gw :is(.made__acts, .made__steps) .circle-btn { width: 44px; height: 44px; }
+}

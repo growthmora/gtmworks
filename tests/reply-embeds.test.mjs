@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseReply } from '../lib/reply-markdown.mjs';
-import { artifactsBefore, embedOf, pageDocument, previewKind, splitReply, videoDocument } from '../lib/reply-embeds.mjs';
+import { artifactsBefore, artifactVersions, embedOf, madeFileName, pageDocument, previewKind, splitReply, videoDocument } from '../lib/reply-embeds.mjs';
 
 // #1489: a reply's cards are read from its Markdown: an artifact (a page, an SVG, or code named as a file), a Mermaid
 // diagram, and a video or a link alone on its line. Every other part stays in the words.
@@ -83,6 +83,21 @@ test('an artifact is counted across the Conversation by its name, for its versio
  const plan = '```html plan.html\n<p>v</p>\n```';
  const before = artifactsBefore([plan, 'words', `${plan}\n\n${plan}`, '```html plan.html\n<p>still']);
  assert.deepEqual(before.map(seen => seen.get('plan.html') ?? 0), [0, 1, 1, 3]);
+});
+
+test('every finished version of an artifact is found by its name, in order, and nothing else is one (#4562)', () => {
+ const plan = day => `Words.\n\n\`\`\`html plan.html\n<p>${day}</p>\n\`\`\``;
+ const texts = [plan('Mon'), '', 'words', '```html other.html\n<p>x\n```', `${plan('Tue')}\n\n${plan('Wed')}`, '```html plan.html\n<p>still'];
+ assert.deepEqual(artifactVersions(texts, 'plan.html').map(card => card.text), ['<p>Mon</p>', '<p>Tue</p>', '<p>Wed</p>']);
+ assert.deepEqual(artifactVersions(texts, ''), []);
+});
+
+test('a made thing is saved under its own name, or its title with the ending of what it is, Arabic included (#4562)', () => {
+ const of = text => madeFileName(splitReply(parseReply(text)).cards[0]);
+ assert.equal(of('```html plan.html\n<p>x\n```'), 'plan.html');
+ assert.equal(of('```html\n<title>خطة: الأسبوع / ٢</title>\n```'), 'خطة-الأسبوع-٢.html');
+ assert.equal(of('```svg\n<svg xmlns="http://www.w3.org/2000/svg"></svg>\n```'), 'drawing.svg');
+ assert.equal(of('```mermaid\ngraph TD; A-->B\n```'), 'diagram.svg');
 });
 
 test("an Agent's page is given a policy before a word of it, that takes away every request, in a frame that holds it there", () => {

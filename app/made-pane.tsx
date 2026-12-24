@@ -1,0 +1,146 @@
+'use client';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { ShellIcon } from '@/components/shell-icon';
+import { directionOf } from '@/lib/bidi';
+import { writeClipboard } from '@/lib/clipboard';
+import type { MessageFile } from '@/lib/conversations';
+import { csvTable } from '@/lib/file-preview.mjs';
+import { artifactKey, artifactVersions, madeFileName } from '@/lib/reply-embeds.mjs';
+import { parseReply } from '@/lib/reply-markdown.mjs';
+import { setMadeBeside, type Made } from '@/app/made-area';
+import { AgentPage, SvgPicture, useDrawing, useFileText } from '@/app/reply-cards';
+import { MarkdownBlocks, replyDirection } from '@/app/reply-markdown';
+
+// What an Agent made, large (#4562), as Hermes Desktop's artifact pane shows it: its name and version, a step to the version
+// before or after, what it is written in, Copy, Download and Close over the thing itself. Open on the newest version, it moves
+// to a newer one as the Agent writes it; open on an older one, it stays. A page runs in the same closed frame as everywhere
+// (AgentPage): nothing here opens it further.
+
+type Text=(key:string,...values:unknown[])=>string;
+// The chat and the pane side by side need this much room; with less, the pane is over the whole screen.
+const roomForBoth=860;
+// A page or a drawing is read whole, as large as a file handed over may be; words and rows as far as a person reads them here.
+const whole=25*1024*1024; const readable=1024*1024; const rowsShown=500;
+
+/** The chat the pane opens beside, and whether there is room for both. A chat in another place has none: it is covered. */
+function useRoom(from:RefObject<HTMLElement|null>) {
+ const [room,setRoom]=useState<{at:HTMLElement,over:boolean}|null>(null);
+ useLayoutEffect(()=>{
+  const opener=from.current; const chat=opener?.closest<HTMLElement>('.convo')??null;
+  const measure=()=>{ const over=!chat||chat.clientWidth<roomForBoth; setRoom({at:over?opener?.closest<HTMLElement>('.gw')??document.body:chat!,over}); };
+  measure();
+  if(!chat) return;
+  const watch=new ResizeObserver(measure); watch.observe(chat);
+  return ()=>watch.disconnect();
+ },[from]);
+ return room;
+}
+
+function Table({text,c}:{text:string,c:Text}) {
+ const table=useMemo(()=>csvTable(text,rowsShown),[text]);
+ return <><div className="table-wrap" dir={directionOf((table.head??table.rows[0]??[]).join(' '),'ltr')}><table className="table">
+  {table.head&&<thead><tr>{table.head.map((cell,at)=><th key={at} scope="col">{cell}</th>)}</tr></thead>}
+  <tbody>{table.rows.map((row,at)=><tr key={at}>{row.map((cell,column)=><td key={column}>{cell}</td>)}</tr>)}</tbody></table></div>
+  {table.total>table.rows.length&&<p className="made__note">{c('artifactCut')}</p>}</>;
+}
+const Source=({text}:{text:string})=><pre className="mdcode" dir="ltr"><code>{text}</code></pre>;
+
+function Diagram({text,drawn,c}:{text:string,drawn:(svg:string|null)=>void,c:Text}) {
+ const ref=useRef<HTMLDivElement>(null);
+ const done=useDrawing(text,true,ref);
+ const svg=done?.svg??null;
+ // Mermaid writes how wide its drawing is; without a bound a picture of three boxes would fill the pane.
+ const wide=Number(/max-width:\s*([\d.]+)px/.exec(svg??'')?.[1])||0;
+ useEffect(()=>{ drawn(svg); },[svg,drawn]);
+ return <div className="made__pic" ref={ref}>{!done?<span className="gen">{c('diagramDrawing')}</span>:svg?<div style={wide?{width:`min(100%, ${Math.round(wide*1.4)}px)`}:undefined}><SvgPicture svg={svg} alt={c('diagramAlt')}/></div>
+  :<div><p className="made__note">{c('diagramFailed')}</p><Source text={text}/></div>}</div>;
+}
+
+type Shown={title:string,text:string,name:string,kind:'page'|'svg'|'code'|'diagram'|'markdown'|'text',href?:string};
+function Body({shown,cut,drawn,c}:{shown:Shown,cut:boolean,drawn:(svg:string|null)=>void,c:Text}) {
+ const parts=useMemo(()=>shown.kind==='markdown'?parseReply(shown.text):null,[shown.kind,shown.text]);
+ if(shown.kind==='page') return <AgentPage html={shown.text} title={shown.title} c={c}/>;
+ if(shown.kind==='diagram') return <Diagram text={shown.text} drawn={drawn} c={c}/>;
+ if(shown.kind==='svg') return <div className="made__pic"><SvgPicture svg={shown.text} alt={shown.title}/></div>;
+ const note=cut&&<p className="made__note">{c('artifactCut')}</p>;
+ if(parts) return <div className="made__doc md" dir={replyDirection(parts)}><MarkdownBlocks blocks={parts} c={c}/>{note}</div>;
+ if(/\.csv$/i.test(shown.name)) return <div className="made__doc"><Table text={shown.text} c={c}/>{note}</div>;
+ return <div className="made__doc">{shown.kind==='text'&&/\.(?:txt|log)$/i.test(shown.name)?<pre className="made__words" dir="auto">{shown.text}</pre>:<Source text={shown.text}/>}{note}</div>;
+}
+
+const types:Record<Shown['kind'],string>={page:'text/html',svg:'image/svg+xml',diagram:'image/svg+xml',code:'text/plain',markdown:'text/markdown',text:'text/plain'};
+/** Saves words the page holds as a file. The address is the browser's own and is let go at once: nothing is ever opened at it. */
+function save(text:string,name:string,type:string) {
+ const url=URL.createObjectURL(new Blob([text],{type:`${type};charset=utf-8`}));
+ const link=document.createElement('a'); link.href=url; link.download=name; link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+export default function MadePane({what,from,texts,files,close,c}:{what:Made,from:RefObject<HTMLElement|null>,texts:string[],files:MessageFile[],close:()=>void,c:Text}) {
+ const room=useRoom(from);
+ const card='card' in what?what.card:null; const file='file' in what?what:null;
+ // The versions the chat holds, and the card itself when the reply it is in is still being written.
+ const versions=useMemo(()=>{
+  if(!card||card.kind!=='artifact') return [];
+  const kept=artifactVersions(texts,artifactKey(card));
+  return 'version' in what&&what.version>kept.length||!kept.length?[...kept,card]:kept;
+ },[card,texts,what]);
+ // Which version is asked for; none follows the newest.
+ const [asked,setAsked]=useState<number|null>(()=>card&&'version' in what&&what.version&&what.version<versions.length?what.version:null);
+ const now=asked??versions.length;
+ const [source,setSource]=useState(false);
+ // A file is read again each time the Agent hands it over or changes it.
+ const handed=file?files.filter(one=>one.name===file.file.name).length:0;
+ const read=useFileText(file?.href??'',file&&(file.kind==='page'||file.kind==='svg')?whole:readable,file?handed+1:-1);
+ const [drawing,setDrawing]=useState<string|null>(null);
+ const shown:Shown|null=(()=>{
+  if(file) return read?.text==null?null:{title:file.file.name,name:file.file.name,text:read.text,kind:file.kind,href:file.href};
+  if(card?.kind==='diagram') return {title:c('diagramTitle'),name:madeFileName(card),text:card.text,kind:'diagram'};
+  const one=versions[now-1]; if(!one) return null;
+  return {title:one.title||one.name||c(one.type==='page'?'artifactPage':one.type==='svg'?'artifactSvg':'replyBlockCode'),name:madeFileName(one),text:one.text,kind:one.type};
+ })();
+ const title=shown?.title??file?.file.name??'';
+ const [copied,setCopied]=useState<boolean|null>(null);
+ useEffect(()=>{ if(copied===null) return; const soon=setTimeout(()=>setCopied(null),1600); return ()=>clearTimeout(soon); },[copied]);
+
+ const closeButton=useRef<HTMLButtonElement>(null); const dialog=useRef<HTMLDialogElement>(null);
+ const over=room?.over;
+ useLayoutEffect(()=>{
+  if(over===undefined) return;
+  if(over) { if(dialog.current&&!dialog.current.open) dialog.current.showModal(); }
+  else setMadeBeside(close);
+  closeButton.current?.focus({preventScroll:true});
+  // The chat is narrower beside the pane: the card that was pressed stays in sight.
+  if(!over) from.current?.scrollIntoView({block:'nearest'});
+  return ()=>{ if(!over) setMadeBeside(null); };
+ },[over,close,from]);
+ if(!room) return null;
+
+ const drawnKind=shown&&(shown.kind==='page'||shown.kind==='svg'||shown.kind==='diagram'||shown.kind==='markdown');
+ const downloadable=shown&&(shown.kind!=='diagram'||drawing);
+ const inside:ReactNode=<>
+  <header className="made__head">
+   <div className="made__titles"><h2 className="made__t" dir="auto">{title}</h2>
+    {versions.length>1&&<span className="made__steps" role="group" aria-label={c('artifactVersionOf',now,versions.length)}>
+     <button type="button" className="circle-btn" aria-label={c('artifactOlder')} title={c('artifactOlder')} disabled={now<=1} onClick={()=>setAsked(now-1)}><ShellIcon name="forward"/></button>
+     <span className="num" role="status">{c('artifactVersionOf',now,versions.length)}</span>
+     <button type="button" className="circle-btn" aria-label={c('artifactNewer')} title={c('artifactNewer')} disabled={now>=versions.length} onClick={()=>setAsked(now+1>=versions.length?null:now+1)}><ShellIcon name="back"/></button>
+    </span>}</div>
+   <div className="made__acts">
+    {drawnKind&&<button type="button" className="circle-btn" aria-pressed={source} aria-label={c('artifactSource')} title={c('artifactSource')} onClick={()=>setSource(!source)}><ShellIcon name="code"/></button>}
+    {shown&&<button type="button" className="circle-btn" aria-label={c(copied?'messageCopied':copied===false?'messageNotCopied':'messageCopy')} title={c('messageCopy')} onClick={()=>void writeClipboard(shown.text).then(setCopied)}><ShellIcon name={copied?'check':'copy'}/></button>}
+    {shown?.href?<a className="circle-btn" href={shown.href} download={shown.name} aria-label={c('artifactDownload')} title={c('artifactDownload')}><ShellIcon name="download"/></a>
+     :downloadable&&<button type="button" className="circle-btn" aria-label={c('artifactDownload')} title={c('artifactDownload')} onClick={()=>save(shown.kind==='diagram'?drawing!:shown.text,shown.name,types[shown.kind])}><ShellIcon name="download"/></button>}
+    <button ref={closeButton} type="button" className="circle-btn" aria-label={c('artifactClose')} title={c('artifactClose')} onClick={close}><ShellIcon name="x"/></button>
+   </div>
+  </header>
+  <div className="made__body" data-kind={source?'source':shown?.kind}>
+   {!shown?<p className="made__note" role="status">{c(read?'previewFailed':'previewReading')}</p>:source?<div className="made__doc"><Source text={shown.text}/></div>
+    :<Body shown={shown} cut={!!file&&!!read?.cut} drawn={setDrawing} c={c}/>}
+  </div></>;
+ return createPortal(over
+  ?<dialog ref={dialog} className="made made--over" aria-label={title} onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}
+    onCancel={event=>{ event.preventDefault(); close(); }}>{inside}</dialog>
+  :<aside className="made" aria-label={title} tabIndex={-1} onKeyDown={event=>{ if(event.key==='Escape') { event.stopPropagation(); close(); } }}>{inside}</aside>,room.at);
+}

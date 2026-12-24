@@ -1,11 +1,12 @@
 'use client';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { useSiteConsent } from '@/lib/embed-consent';
 import { artifactKey, pageDocument, svgAddress, videoDocument, type Card } from '@/lib/reply-embeds.mjs';
 import { MdBlock, MarkdownBlocks } from '@/app/reply-markdown';
 import { parseReply } from '@/lib/reply-markdown.mjs';
+import { useOpenMade } from '@/app/made-area';
 import type { MessageFile } from '@/lib/conversations';
 
 // The cards a reply leaves under its words (#1489, spec #1460 B15, B17 and G19; design-reference-conversation/
@@ -34,15 +35,15 @@ function Frame({icon,title,meta,end,label,kind,className='',children}:{icon:Shel
 }
 // An SVG drawn as a picture, where no script runs; code as code with Copy; the count of lines written so far.
 // eslint-disable-next-line @next/next/no-img-element -- an SVG drawn as a picture, never an optimised image
-const SvgPicture=({svg,alt}:{svg:string,alt:string})=><img className="tcard__pic" src={svgAddress(svg)} alt={alt}/>;
-const CodeView=({text,c}:{text:string,c:Text})=><MdBlock what="code" copy={text} c={c}><pre className="mdcode"><code>{text}</code></pre></MdBlock>;
+export const SvgPicture=({svg,alt}:{svg:string,alt:string})=><img className="tcard__pic" src={svgAddress(svg)} alt={alt}/>;
+export const CodeView=({text,c}:{text:string,c:Text})=><MdBlock what="code" copy={text} c={c}><pre className="mdcode"><code>{text}</code></pre></MdBlock>;
 const Generating=({lines,c}:{lines:number,c:Text})=><span className="gen">{c(...counted('artifactGenerating',lines))}</span>;
 const Placeholder=()=><div className="tcard__body"><span className="art__sk" aria-hidden="true"><i className="sk"/><i className="sk"/><i className="sk"/></span></div>;
 
 // A page an Agent made, running in frames of its own (lib/reply-embeds.mjs pageDocument): sandboxed with scripts alone, it
 // cannot read gtmworks's cookies, session or storage, nor touch the page around it, request any address, or move its own
 // frame elsewhere. It draws and runs what it holds, and nothing else.
-function AgentPage({html,title,c,small=false}:{html:string,title:string,c:Text,small?:boolean}) {
+export function AgentPage({html,title,c,small=false}:{html:string,title:string,c:Text,small?:boolean}) {
  const document=useMemo(()=>pageDocument(html,title),[html,title]);
  return <iframe className={`apage${small?' apage--small':''}`} sandbox="allow-scripts" srcDoc={document} title={c('artifactPageFrame',title)} referrerPolicy="no-referrer" allow=""/>;
 }
@@ -50,11 +51,10 @@ function AgentPage({html,title,c,small=false}:{html:string,title:string,c:Text,s
 const artifactIcons={page:'page',svg:'image',code:'code'} as const;
 const artifactKinds={page:'artifactPage',svg:'artifactSvg',code:'replyBlockCode'} as const;
 // An artifact: "Generating… N lines" while its block is written, never a guessed share; "Not finished" when its run
-// stopped first; finished, its name and lines,
-// its version in the Conversation, and Open, which draws it inside the card (NOTES: The cards a Turn leaves).
+// stopped first; finished, its name and lines, its version in the Conversation, and Open, which draws it large beside the
+// chat, or over it on a phone (app/made-pane.tsx, #4562).
 function ArtifactCard({card,version,writing,c}:{card:Extract<Card,{kind:'artifact'}>,version:number,writing:boolean,c:Text}) {
- const [open,setOpen]=useState(false);
- const id=useId();
+ const openMade=useOpenMade();
  const generating=card.open&&writing;
  // A run stopped or cut off before the block closed left part of an artifact: it says so, and is never opened as finished.
  const unfinished=card.open&&!writing;
@@ -64,13 +64,9 @@ function ArtifactCard({card,version,writing,c}:{card:Extract<Card,{kind:'artifac
   :card.name?<bdi>{c('artifactMeta',card.name,lines)}</bdi>:lines;
  const end=card.open?null:<>
   {version>0&&<span className="tcard__badge" aria-label={c('artifactVersion',version)}>{c('artifactVersionShort',version)}</span>}
-  <button type="button" className="tcard__btn" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(!open)}>{c(open?'artifactClose':'artifactOpen')}</button></>;
+  <button type="button" className="tcard__btn" onClick={event=>openMade({card,version},event.currentTarget)}>{c('artifactOpen')}</button></>;
  return <Frame icon={artifactIcons[card.type]} title={title} meta={meta} end={end} label={c('artifactLabel',title)} kind={`artifact-${card.type}`}>
-  {generating?<Placeholder/>:open&&!unfinished&&<div className="tcard__body" id={id}>
-   {card.type==='page'?<AgentPage html={card.text} title={title} c={c}/>
-    :card.type==='svg'?<SvgPicture svg={card.text} alt={title}/>
-    :<CodeView text={card.text} c={c}/>}
-  </div>}
+  {generating&&<Placeholder/>}
  </Frame>;
 }
 
@@ -95,28 +91,35 @@ function drawDiagram(text:string,dark:boolean):Promise<string> {
  queue=draw.catch(()=>{});
  return draw;
 }
+/** A diagram's drawing once it is asked for: null while it is drawn, its `svg` null when it could not be. `ref`: where it is
+ * shown, whose words' colour says whether it is drawn for the dark. */
+export function useDrawing(text:string,asked:boolean,ref:RefObject<HTMLElement|null>) {
+ const [svg,setSvg]=useState<{text:string,svg:string|null}|null>(null);
+ useEffect(()=>{
+  if(!asked) return;
+  let live=true;
+  const dark=darkText(getComputedStyle(ref.current??document.body).color);
+  drawDiagram(text,dark).then(drawing=>{ if(live) setSvg({text,svg:drawing}); },()=>{ if(live) setSvg({text,svg:null}); });
+  return ()=>{ live=false; };
+ },[text,asked,ref]);
+ return svg?.text===text?svg:null;
+}
 // A Mermaid block drawn as its diagram: the reply's own words, drawn in the page, shown as a picture. One it cannot draw
 // shows its words, with a line that says so.
 // It is drawn when its person asks (design-reference-layout, #3706: "The preview draws when you ask."), as a video or a
 // link loads; Mermaid is a format, not a site, so the line says the preview is drawn, not that something loads.
 function DiagramCard({card,writing,c}:{card:Extract<Card,{kind:'diagram'}>,writing:boolean,c:Text}) {
  const ref=useRef<HTMLElement>(null);
- const [svg,setSvg]=useState<{text:string,svg:string|null}|null>(null);
  const [asked,setAsked]=useState(false);
+ const openMade=useOpenMade();
  const generating=card.open&&writing;
- useEffect(()=>{
-  if(generating||!asked) return;
-  let live=true;
-  const dark=darkText(getComputedStyle(ref.current??document.body).color);
-  drawDiagram(card.text,dark).then(drawing=>{ if(live) setSvg({text:card.text,svg:drawing}); },()=>{ if(live) setSvg({text:card.text,svg:null}); });
-  return ()=>{ live=false; };
- },[card.text,generating,asked]);
- const done=svg?.text===card.text?svg:null;
+ const done=useDrawing(card.text,asked&&!generating,ref);
  const meta=generating?<Generating lines={card.text.split('\n').length} c={c}/>
   :!asked?c('diagramMeta'):!done?<span className="gen">{c('diagramDrawing')}</span>:done.svg?c('diagramMeta'):c('diagramFailed');
  return <section ref={ref} className="tcard" aria-label={c('diagramTitle')} data-card="diagram">
   <div className="tcard__head"><span className="tcard__ic"><ShellIcon name="diagram"/></span>
-   <span className="tcard__titles"><span className="tcard__t">{c('diagramTitle')}</span><span className="tcard__m" role="status">{meta}</span></span></div>
+   <span className="tcard__titles"><span className="tcard__t">{c('diagramTitle')}</span><span className="tcard__m" role="status">{meta}</span></span>
+   {!card.open&&<span className="tcard__end"><button type="button" className="tcard__btn" onClick={event=>openMade({card,version:0},event.currentTarget)}>{c('artifactOpen')}</button></span>}</div>
   {!asked&&!generating?<div className="gate gate--diagram">
    <span className="gate__ic"><ShellIcon name="diagram"/></span>
    <p className="gate__t">{c('diagramGate')}</p>
@@ -209,30 +212,32 @@ export function ReplyCards({cards,before,writing,c}:{cards:Card[],before?:Map<st
  })}</div>;
 }
 
-// A file's words, read from its own route when its preview is drawn: the first part only, as a preview shows.
+// A file's words, read from its own route when its preview is drawn: the first part only, as a preview shows. `cut`: more of
+// it follows. `again`: read once more when it changes, what was read before staying until then.
 const previewBytes=512*1024;
-function useFileText(url:string) {
- const [read,setRead]=useState<{url:string,text:string|null}|null>(null);
+export function useFileText(url:string,most=previewBytes,again=0) {
+ const [read,setRead]=useState<{url:string,text:string|null,cut:boolean}|null>(null);
  useEffect(()=>{
+  if(!url) return;
   let live=true;
   const controller=new AbortController();
   (async()=>{
-   const response=await fetch(url,{credentials:'same-origin',signal:controller.signal});
+   const response=await fetch(url,{credentials:'same-origin',signal:controller.signal,...(again?{cache:'no-store' as const}:{})});
    if(!response.ok||!response.body) return null;
    const reader=response.body.getReader();
    const chunks:Uint8Array[]=[]; let size=0;
-   while(size<previewBytes) {
+   while(size<=most) {
     const {done,value}=await reader.read();
     if(done) break;
     chunks.push(value); size+=value.length;
    }
    void reader.cancel().catch(()=>{});
-   const all=new Uint8Array(Math.min(size,previewBytes)); let at=0;
+   const all=new Uint8Array(Math.min(size,most)); let at=0;
    for(const chunk of chunks) { const part=chunk.subarray(0,all.length-at); all.set(part,at); at+=part.length; if(at>=all.length) break; }
-   return new TextDecoder().decode(all);
-  })().catch(()=>null).then(text=>{ if(live) setRead({url,text}); });
+   return {text:new TextDecoder().decode(all),cut:size>most};
+  })().catch(()=>null).then(found=>{ if(live) setRead({url,text:found?.text??null,cut:found?.cut??false}); });
   return ()=>{ live=false; controller.abort(); };
- },[url]);
+ },[url,most,again]);
  return read?.url===url?read:null;
 }
 
@@ -250,7 +255,9 @@ export function FilePreview({file,kind,href,agent,c,onClose}:{file:MessageFile,k
  const meta=!read?<span className="gen">{c('previewReading')}</span>:read.text===null?c('previewFailed')
   :kind==='page'?(agent?c('previewPageBy',agent):c('previewPage')):c('previewMeta',c(...counted('artifactLines',lines)));
  const folds=kind==='markdown'||kind==='text';
- const end=<>{folds&&read?.text&&<button type="button" className="link-btn" aria-expanded={all} aria-controls={id} onClick={()=>setAll(!all)}>{c(all?'previewShowLess':'previewShowAll')}</button>}
+ const openMade=useOpenMade();
+ const end=<>{!!read?.text&&<button type="button" className="tcard__btn" onClick={event=>openMade({file,kind,href},event.currentTarget)}>{c('artifactOpen')}</button>}
+  {folds&&read?.text&&<button type="button" className="link-btn" aria-expanded={all} aria-controls={id} onClick={()=>setAll(!all)}>{c(all?'previewShowLess':'previewShowAll')}</button>}
   {onClose&&<button type="button" className="tcard__x" aria-label={c('previewClose')} title={c('previewClose')} onClick={onClose}><ShellIcon name="x"/></button>}</>;
  return <Frame icon={previewIcons[kind]} title={<bdi>{file.name}</bdi>} meta={meta} end={end} label={c('previewLabel',file.name)} kind={`preview-${kind}`} className={folds?`pvc${all?' is-open':''}`:''}>
   {!read?<Placeholder/>:read.text===null?null

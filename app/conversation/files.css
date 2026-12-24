@@ -29,6 +29,10 @@
 .gw .file-chip.is-off { color: var(--gw-text-3); cursor: default; }
 /* An Agent's file with its size after its name, and why under it when it cannot be opened (app/reply-file-chip.tsx). */
 .gw .file-chip__at { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: 100%; }
+.gw .file-chip__row { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
+.gw .file-chip__view { background: none; box-shadow: none; color: var(--gw-text-2); }
+.gw .file-chip__view .gw-icon { width: 16px; height: 16px; }
+@media (hover: hover) { .gw .file-chip__view:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .file-chip__size { flex: none; color: var(--gw-text-3); }
 .gw .file-chip__at .note { align-self: flex-start; text-align: start; }
 /* The images, videos and sounds an Agent made, drawn in the thread itself (#2481, app/reply-media.tsx): each at the reply's

@@ -18,6 +18,7 @@ import type { AgentDetailsView } from '@/app/agent-details-server';
 import { panelCookies } from '@/lib/panel-cookies';
 import { DetailsChat, onShowRoutines } from '@/app/details-routines';
 import { DetailsFace } from '@/app/agent-look-window';
+import { useMadeBeside } from '@/app/made-area';
 import { AfterChat, useGateAfterChat, type ChatRead, type Gate } from '@/app/details-after';
 
 export type DetailsAgent={id:string,connection_id:string,name:string,main:boolean,made?:Made|null};
@@ -40,16 +41,20 @@ const keptHere=(fromServer:boolean)=>{
 export function useDetailsPanel(keptOpen=true):DetailsPanel {
  const overlay=useSyncExternalStore(subscribe,()=>window.matchMedia(overlayQuery).matches,()=>false);
  const [beside,setBeside]=useState(()=>keptHere(keptOpen)); const [over,setOver]=useState(false);
+ // What an Agent made, open beside the chat, takes the details' place (#4562): they are hidden until it closes, and asking
+ // for them closes it.
+ const closeMade=useMadeBeside();
  const opener=useRef<HTMLElement|null>(null);
  const set=useCallback((next:boolean,from?:HTMLElement|null)=>{
   if(next) opener.current=from??null;
   if(overlay) setOver(next);
   else {
+   if(next) closeMade?.();
    setBeside(next);
    document.cookie=`${panelCookies.details}=${next?1:0}; path=/; max-age=31536000; samesite=lax`;
   }
- },[overlay]);
- const expanded=overlay?over:beside;
+ },[overlay,closeMade]);
+ const expanded=overlay?over:beside&&!closeMade;
  const toggle=useCallback((from?:HTMLElement|null)=>set(!expanded,from),[set,expanded]);
  const open=useCallback((from?:HTMLElement|null)=>set(true,from),[set]);
  const close=useCallback(()=>set(false),[set]);
