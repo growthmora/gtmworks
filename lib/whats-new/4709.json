@@ -1,0 +1,8 @@
+{
+ "issue": 4709,
+ "date": "2026-12-24",
+ "en": {
+  "title": "Type on your agent’s screen from a phone, and no skill is replaced without asking",
+  "body": "When you take control of an agent’s screen on a phone, press Keyboard to type on it, and if your connection drops the view says it is reconnecting. Saving a skill under a name the agent already has now asks before it replaces the old one. After removing an agent, your main agent no longer says members still have access to it."
+ }
+}

@@ -147,7 +147,7 @@ test('a failure keeps its dot until the window was opened, and says where it sto
  const failed = (fields: Partial<InstallUpdateState>): InstallUpdateState => ({ ...idle, state: 'failed', version: 'v1.3.1', changedAt: '2026-12-13T10:04:00Z', ...fields });
  const cases: [InstallUpdateState, string[]][] = [
   [failed({ stage: { name: 'backup', done: null, total: null, unit: null, at }, recovery: 'kept', reason: 'space' }),
-   ['It stopped at: Backing up.', 'The server did not have enough free space for the backup.', 'Nothing was switched: gtmworks v1.3.1 keeps running.', 'Try again in an hour.']],
+   ['It stopped at: Backing up.', 'The server did not have enough free disk space.', 'Nothing was switched: gtmworks v1.3.1 keeps running.', 'Try again in an hour.']],
   [failed({ stage: { name: 'start', done: null, total: null, unit: null, at }, recovery: 'restored' }),
    ['It stopped at: Starting services.', 'The new version\'s services did not start.', 'gtmworks v1.3.1 was put back and is running.']],
   [failed({ stage: { name: 'check', done: null, total: null, unit: null, at }, recovery: 'unconfirmed', reason: 'interrupted' }),

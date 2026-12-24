@@ -61,7 +61,7 @@ test('a profile made reading the shared folder lists each locked shared Skill as
   for(const name of [lead,made]) assert.equal((await provideProfile(install(fake),{name,soul:'',config:profileConfig(name),shared:{folder:space1.folder,skills:sharedSkillNames}})).state,'configured');
   const makes=fake.settings.managementRequests.slice(asked);
   for(const name of [lead,made]) {
-   assert.deepEqual(fake.settings.profiles.get(name).config,{...profileConfig(name),skills:{external_dirs:[folder(rs)]}},name);
+   assert.deepEqual(fake.settings.profiles.get(name).config,{...profileConfig(name),tts:{edge:{voice:'en-US-AvaMultilingualNeural'}},skills:{external_dirs:[folder(rs)]}},name);
    const listed=await (await fetch(`${fake.managementAddress}/api/skills?profile=${name}`,{headers:{Authorization:'Bearer test-only-key'}})).json();
    for(const skill of sharedSkillNames) {
     assert.ok(fake.settings.skillLocks.has(`${name}:${skill}`),`${name} holds ${skill} locked`);

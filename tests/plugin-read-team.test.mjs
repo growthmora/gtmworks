@@ -145,6 +145,14 @@ before = snapshot()
 out['team'] = json.loads(module.read_team({}, session_id='s'))
 out['unchanged'] = snapshot() == before
 out['repaired'] = repaired
+# The mark of a turn that then removed the Researcher and made the Analyst: it names the one and not the other.
+module.marks.read = lambda session: {'person': 'owner-1', 'until': 9e9, 'tools': ['make', 'connections'], 'members': [
+    {'name': 'Omar', 'role': 'Administrator', 'agents': ['Lead', 'Researcher', 'Writer']},
+    {'name': 'Mona', 'role': 'Contributor', 'agents': ['Lead', 'Researcher']}]}
+out['team_changed'] = json.loads(module.read_team({}, session_id='s'))
+module.marks.read = lambda session: {'person': 'owner-1', 'until': 9e9, 'tools': ['make', 'connections'], 'members': [
+    {'name': 'Omar', 'role': 'Administrator', 'agents': ['Lead', 'Analyst', 'Writer']}]}
+out['team_same'] = json.loads(module.read_team({}, session_id='s'))
 out['team_rule'] = module.TEAM_RULE
 out['description'] = module.READ_SCHEMA['description']
 registered = []
@@ -232,6 +240,18 @@ test('a Contributor who cannot see an Agent is not among its readers, and every 
  assert.deepEqual(readers('Writer'),['Omar'],'the Agent is chosen for no Contributor, so Mona does not read its team chat');
  assert.ok(!readers('Writer').includes('Mona'));
  assert.deepEqual(readers('Lead'),['Omar','Mona'],'the main Agent is every Member\'s');
+});
+
+// #4709: the Agents are read at the call and the Members come from the mark the turn began with, so right after a removal the
+// main Agent told the Administrator that Members still had access to the Agent it had just removed.
+test('an Agent removed in the turn is named under no Member, and one made in it is said to have readers not known yet',()=>{
+ const {team_changed,team_same}=run();
+ assert.deepEqual(team_changed.members,[{name:'Omar',role:'Administrator',agents:['Lead','Writer']},{name:'Mona',role:'Contributor',agents:['Lead']}]);
+ assert.ok(team_changed.agents.some(agent=>agent.name==='Analyst'),'the Agent the turn made is on the team');
+ assert.match(team_changed.members_note,/as of the start of this turn/);
+ assert.match(team_changed.members_note,/Analyst/);
+ assert.doesNotMatch(team_changed.members_note,/Writer|Researcher|Lead/,'only the Agent the Members were read without');
+ assert.equal('members_note' in team_same,false,'a team the turn did not change needs no word');
 });
 
 test('a mark that carries no Members says they could not be read, never that the Company has none', () => {

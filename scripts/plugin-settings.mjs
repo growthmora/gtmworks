@@ -2,8 +2,9 @@
 // What the plugin reads of the app's own lists, shipped to it: its Python cannot read the app's modules, so each is written
 // beside it as JSON at build, and the plugin reads it when it loads. The settings the main Agent's plugin may write (#1134,
 // spec #1124, lib/agent-settings.mjs), the Apps a box in a chat may connect, by their names (#4561, lib/app-catalogue.mjs),
-// and who owns the repository an Agent reports a fault on (#4561, lib/repository.json). tests/plugin-settings.test.mjs holds
-// each shipped file to its list; `check` is the same comparison for a build of its own.
+// who owns the repository an Agent reports a fault on (#4561, lib/repository.json), and the voice of an Agent that saved
+// none (#4758, lib/engine/speech.mjs). tests/plugin-settings.test.mjs holds each shipped file to its list; `check` is the
+// same comparison for a build of its own.
 //
 // Usage: node scripts/plugin-settings.mjs write|check
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -12,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { agentSettings } from '../lib/agent-settings.mjs';
 import { apps } from '../lib/app-catalogue.mjs';
 import { owner } from '../lib/repository.mjs';
+import { agentVoice } from '../lib/engine/speech.mjs';
 
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'../lib/engine/gtmworks-plugin');
 /** What the plugin ships of the settings: the list, and nothing of the screens' own. */
@@ -21,6 +23,7 @@ export const shipped=()=>({
  'settings.json':pluginSettings(),
  'apps.json':Object.fromEntries(apps.filter(app=>app.key!=='own').map(app=>[app.key,app.name]).sort(([a],[b])=>a<b?-1:1)),
  'repository.json':{owner},
+ 'voice.json':{edge:agentVoice},
 });
 /** @param {string} name */
 export const shippedPath=name=>join(plugin,name);

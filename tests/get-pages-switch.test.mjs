@@ -138,6 +138,7 @@ test('a version that fails before it serves leaves the one before on its own fil
  assert.deepEqual(['install.sh','docker-compose.install.yml','.install-release','.gtmworks-version'].map(m.file),before);
  assert.deepEqual(m.outcomes(),['install restored ']); assert.equal(why().at(-1),'pages-waiting failed');
  assert.doesNotMatch(m.installer().join('\n'),/ restore /,'nothing is put back over what people wrote');
+ assert.equal(existsSync(join(m.dir,'.gtmworks-way-back')),false,'nor is anyone told to, later on');
  assert.equal(readFileSync(m.env.DB_FILE,'utf8').includes('005.sql'),true,'the staged migration stays');
  // The database is ahead of the release that serves, by changes it runs on: a repair of it is not refused.
  ok(run({},['install']));
