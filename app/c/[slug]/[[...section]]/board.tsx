@@ -10,7 +10,7 @@ import { BoardNotMember } from '@/app/board-not-member';
 import { BoardIcon } from '@/components/board-icon';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
-import { BoardPager, columnsInSight, KanbanBoard, KanbanCard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
+import { BoardPager, columnsInSight, columnsOf, KanbanBoard, KanbanCard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
 import { isTaskId } from '@/lib/task-id.mjs';
 import { opensHere } from '@/lib/opens-here';
 import { canDrop, columnText, handMoves, moveTarget, refusalKey } from '@/lib/board-columns.mjs';
@@ -128,15 +128,15 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // The person changed the search words or a filter (#4979): where no column in sight has a match, the first that has one comes
  // into view, so "No tasks match" never stands alone while the match is columns away, as on a phone, one column wide. The
  // focus stays where it is, and a collapsed column counts only when every match is in one.
- const looking=useRef(false);
+ const searchChanged=useRef(false);
  useEffect(()=>{
-  if(!looking.current||!cards) return; looking.current=false; if(!filtered) return;
+  if(!searchChanged.current||!cards) return; searchChanged.current=false; if(!filtered) return;
   const matched=new Set((inView.length?inView:drawn).map(card=>card.column)); const scroller=document.getElementById('board-cols'); if(!scroller) return;
   if(columnsInSight(scroller).some(column=>matched.has(column.dataset.column??''))) return;
-  const first=[...scroller.querySelectorAll<HTMLElement>(':scope > .col')].find(column=>matched.has(column.dataset.column??''));
+  const first=columnsOf(scroller).find(column=>matched.has(column.dataset.column??''));
   intoView(first?.querySelector('.kcard')??first);
  });
- const pickFilter=(next:BoardFilter)=>{ looking.current=true; setFilter(next); };
+ const pickFilter=(next:BoardFilter)=>{ searchChanged.current=true; setFilter(next); };
  const flipColumn=(column:string)=>collapsedColumns.write(company,collapsed.includes(column)?collapsed.filter(one=>one!==column):[...collapsed,column]);
  const accept=(answer:{orchestrator?:unknown,cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown})=>{ if(Array.isArray(answer.cards)) read.accept({cards:answer.cards as BoardCard[],main:answer.main??null,
   ...answer.orchestrator!==undefined?{orchestrator:answer.orchestrator as {auto:boolean}|null}:{},
@@ -239,23 +239,23 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const chosenMoves=handMoves(workflow,inView.filter(card=>selected.has(card.id)).map(card=>card.column));
  // A move the board makes (#837): one the Engine's workflow does not allow says why at once; any other is the Engine's
  // to take, and the keyboard stays on the Task where it is drawn after.
- // `moving` holds each Task whose move is not answered yet, with the last move asked of it meanwhile (#4979): the board's live
- // read draws a Task in its new column before the answer is in, so a person moves it on from there, and that move is made once
- // the answer is in. Another Task's move waits for none of them. `carried` is the Task last moved: a redraw in another column
- // takes the focus off it, and gives it back at once, for the next press.
- const moving=useRef(new Map<string,Move|null>()); const carried=useRef<string|null>(null);
+ // `moving` holds each Task whose move is not answered yet, with where it goes and the last move asked of it meanwhile
+ // (#4979): that one is made once the answer is in, or let go when the first was refused, which the board has said. Another
+ // Task's move waits for none of them. `carried` is the Task last moved: a redraw in another column, which the live read
+ // makes before the answer is in, takes the focus off it, and it is given back at once, for the next press.
+ const moving=useRef(new Map<string,{to:string,next:Move|null}>()); const carried=useRef<string|null>(null);
  // Never taken from another Task the keyboard has gone on to.
  const focusTask=(id:string)=>{ const on=document.activeElement?.closest<HTMLElement>('#board-cols .kcard'); if(!on||on.dataset.card===id) taskLink(id)?.focus({preventScroll:true}); };
  useLayoutEffect(()=>{ if(carried.current&&document.activeElement===document.body) focusTask(carried.current); },[cards]);
- const answered=async(ids:string[],id:string,asked:()=>Promise<boolean>):Promise<boolean>=>{
-  for(const one of ids) moving.current.set(one,null);
-  carried.current=id;
+ const whileUnanswered=async({ids,id,to}:Move,ask:()=>Promise<boolean>):Promise<boolean>=>{
+  for(const one of ids) moving.current.set(one,{to,next:null});
+  carried.current=id; let moved=false;
+  try { moved=await ask(); return moved; }
   // Once the answer's board is drawn: the kept move starts from where the Task is now.
-  try { return await asked(); }
   finally { setTimeout(()=>{
-   const kept=ids.flatMap(one=>moving.current.get(one)??[]); for(const one of ids) moving.current.delete(one);
-   if(carried.current===id) carried.current=null;
-   focusTask(id); for(const next of kept) void makeNow.current(next);
+   const kept=ids.flatMap(one=>moving.current.get(one)?.next??[]); for(const one of ids) moving.current.delete(one);
+   if(carried.current===id) carried.current=[...moving.current.keys()].at(-1)??null;
+   focusTask(id); if(moved) for(const next of kept) void makeMoveNow.current(next);
   }); }
  };
  // One chosen Task carried or moved takes every chosen Task with it (#2160), each by the rule a single Task gets: the ones the
@@ -265,26 +265,27 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   const going=chosen.filter(one=>canDrop(workflow,one.column,to)); const refused=chosen.filter(one=>!canDrop(workflow,one.column,to)).map(one=>one.id);
   if(!going.length) { const first=cards?.find(found=>found.id===id); if(first&&first.column!==to) toast(t(refusalKey(workflow,first.column,to),columnName(to)),{icon:'x'}); return false; }
   const taken=going.map(one=>one.id);
-  return answered(taken,id,async()=>{ const done=await bulk.move(taken,to,{refused}); if(done) letGo(done.changed); return !!done&&done.changed.length>0; });
+  return whileUnanswered({ids:taken,id,to},async()=>{ const done=await bulk.move(taken,to,{refused}); if(done) letGo(done.changed); return !!done&&done.changed.length>0; });
  };
  // After an act the Tasks it changed are let go; the ones it left stay chosen, and a Task chosen meanwhile stays too.
  const letGo=(changed:string[])=>setSelected(now=>{ const next=new Set(now); for(const id of changed) next.delete(id); return next; });
- const make=async(asked:Move):Promise<boolean>=>{
+ const makeMove=async(asked:Move):Promise<boolean>=>{
   const {ids,id,to}=asked; const card=cards?.find(found=>found.id===id); if(!card||!writer) return false;
-  const unanswered=ids.find(one=>moving.current.has(one)); if(unanswered) { moving.current.set(unanswered,asked); return false; }
+  const unanswered=ids.map(one=>moving.current.get(one)).find(Boolean); if(unanswered) { unanswered.next=asked; return false; }
   if(ids.length>1) return together(asked);
   if(card.column===to) return false;
   if(!canDrop(workflow,card.column,to)) { toast(t(refusalKey(workflow,card.column,to),columnName(to)),{icon:'x'}); return false; }
-  return answered([id],id,()=>moveCard({company,card:id,from:card.column,to,t,columnName,workflow:read.board,onBoard:accept}));
+  return whileUnanswered(asked,()=>moveCard({company,card:id,from:card.column,to,t,columnName,workflow:read.board,onBoard:accept}));
  };
- const makeNow=useRef(make); useLayoutEffect(()=>{ makeNow.current=make; });
- const move=(id:string,to:string)=>make({ids:selected.size>1&&selected.has(id)?[...selected]:[id],id,to});
+ const makeMoveNow=useRef(makeMove); useLayoutEffect(()=>{ makeMoveNow.current=makeMove; });
+ const move=(id:string,to:string)=>makeMove({ids:selected.size>1&&selected.has(id)?[...selected]:[id],id,to});
  const keys=(card:BoardCard)=>(event:KeyboardEvent<HTMLAnchorElement>)=>{
   if(!event.shiftKey||!writer||(event.key!=='ArrowLeft'&&event.key!=='ArrowRight'&&event.key!=='ArrowUp'&&event.key!=='ArrowDown')) return;
   event.preventDefault();
   // A key held down asks for nothing while its Task's move is unanswered: only a press of its own is kept.
-  if(event.repeat&&moving.current.has(card.id)) return;
-  const to=moveTarget(workflow,card.column,event.key); if(to) void move(card.id,to);
+  const unanswered=moving.current.get(card.id); if(event.repeat&&unanswered) return;
+  // A press steps on from where the Task is going, drawn there yet or not.
+  const to=moveTarget(workflow,unanswered?.next?.to??unanswered?.to??card.column,event.key); if(to) void move(card.id,to);
  };
  // "Running by Agent" (the Engine's own page: lanes): the Running column's Tasks grouped by their Agent, the Agents in name order
  // and the Tasks with no Agent last; each Task keeps the Engine's order inside its lane.
@@ -339,7 +340,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
    <span className="bt-desk bt-filters">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={pickFilter} onClear={clearAll} cleared={cleared}/>}
     {showArchived&&!cleared&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={clearAll}><ShellIcon name="x"/></button>}</span>
    {searching||query?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="bf-q">{t(showArchived?'boardSearchArchived':'boardSearch')}</label>
-    <input ref={searchField} type="search" id="bf-q" autoComplete="off" dir="auto" placeholder={t(showArchived?'boardSearchArchived':'boardSearch')} value={query} maxLength={200} onChange={event=>{ looking.current=true; setQuery(event.target.value); }}
+    <input ref={searchField} type="search" id="bf-q" autoComplete="off" dir="auto" placeholder={t(showArchived?'boardSearchArchived':'boardSearch')} value={query} maxLength={200} onChange={event=>{ searchChanged.current=true; setQuery(event.target.value); }}
      onBlur={()=>{ if(!query) setSearching(false); }} onKeyDown={event=>{ if(event.key==='Escape'&&!query) { event.preventDefault(); setSearching(false); } }}/></div>
     :<button type="button" className="ib" aria-label={t(showArchived?'boardSearchArchived':'boardSearch')} title={t(showArchived?'boardSearchArchived':'boardSearch')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>}
    <span className="vsep bt-desk" aria-hidden="true"/>

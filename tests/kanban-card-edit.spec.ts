@@ -267,6 +267,36 @@ test('a second Shift and arrow pressed before the first move is answered is made
  expect(asked).toEqual(['first todo','other todo','first ready']);
 });
 
+test('a press of Shift and an arrow before the Task is drawn in its new column steps on from where it is going, and one after a refused move is let go',async({page})=>{
+ const id=put({title:'Two quick presses',status:'triage'});
+ await signIn(page,'omar@example.com',board);
+ await expect(inColumn(page,'triage',id)).toBeVisible();
+ let answer=()=>{}; let refuse=false; const asked:string[]=[];
+ // The first move of each pair waits before it reaches the Engine, so the Task is still drawn where it was.
+ await page.route('**/api/board/card/edit*',async route=>{
+  asked.push((route.request().postDataJSON() as {change:{column:string}}).change.column);
+  if(asked.length%2===0) return route.continue();
+  await new Promise<void>(release=>{ answer=release; });
+  await (refuse?route.fulfill({status:409,json:{error:'cardMoveRefused'}}):route.continue());
+ });
+ const press=async(...keys:string[])=>{ const before=asked.length; await cardOn(page,id).locator('a').focus(); for(const key of keys) await page.keyboard.press(key); await expect.poll(()=>asked.length).toBe(before+1); answer(); };
+ // Right and Right: two columns on.
+ await press('Shift+ArrowRight','Shift+ArrowRight');
+ await expect(inColumn(page,'ready',id)).toBeVisible();
+ await expect.poll(()=>asked).toEqual(['todo','ready']);
+ await expect(inColumn(page,'ready',id).locator('a')).toBeFocused();
+ // Left and Right: back where it was, not a column past it.
+ await press('Shift+ArrowLeft','Shift+ArrowRight');
+ await expect.poll(()=>asked).toEqual(['todo','ready','todo','ready']);
+ await expect(inColumn(page,'ready',id)).toBeVisible();
+ await expect.poll(()=>task(id).status).toBe('ready');
+ // The first is refused: the board says so, and the press after it moves nothing.
+ refuse=true; await press('Shift+ArrowLeft','Shift+ArrowLeft');
+ await expect(toast(page)).toHaveText('The Engine refused that move, so the task stayed where it is.');
+ await expect(inColumn(page,'ready',id).locator('a')).toBeFocused();
+ expect([asked.length,task(id).status]).toEqual([5,'ready']);
+});
+
 test('a drop the Engine does not take leaves the Task where it was and says why in one line',async({page})=>{
  const first=put({title:'Course page',status:'todo'});
  const then=put({title:'Email after the course page',status:'todo'});

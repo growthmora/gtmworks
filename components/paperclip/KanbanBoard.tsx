@@ -235,10 +235,12 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
  </DndContext>;
 }
 
+/** The board's columns, in their order. */
+export const columnsOf=(scroller:HTMLElement)=>[...scroller.querySelectorAll<HTMLElement>(':scope > .col')];
 /** The columns the board shows whole now, in their order. */
 export function columnsInSight(scroller:HTMLElement):HTMLElement[] {
  const box=scroller.getBoundingClientRect();
- return [...scroller.querySelectorAll<HTMLElement>(':scope > .col')].filter(column=>{ const r=column.getBoundingClientRect(); return Math.min(r.right,box.right)-Math.max(r.left,box.left)>=r.width-2; });
+ return columnsOf(scroller).filter(column=>{ const r=column.getBoundingClientRect(); return Math.min(r.right,box.right)-Math.max(r.left,box.left)>=r.width-2; });
 }
 
 // Which columns are in view: the position text, the two arrows, and an edge fade where more columns wait
@@ -249,7 +251,7 @@ export function BoardPager() {
  useEffect(()=>{
   const scroller=document.getElementById('board-cols'); if(!scroller) return;
   const sync=()=>{
-   const columns=[...scroller.querySelectorAll<HTMLElement>(':scope > .col')];
+   const columns=columnsOf(scroller);
    const full=columnsInSight(scroller).map(column=>columns.indexOf(column));
    const max=scroller.scrollWidth-scroller.clientWidth,position=Math.abs(scroller.scrollLeft);
    const atStart=position<=2,atEnd=position>=max-2;
@@ -263,7 +265,7 @@ export function BoardPager() {
  },[]);
  const scroll=(direction:'prev'|'next')=>{
   const scroller=document.getElementById('board-cols'); if(!scroller) return;
-  const columns=[...scroller.querySelectorAll<HTMLElement>(':scope > .col')]; const target=columns[direction==='next'?view.last:view.first-2]; if(!target) return;
+  const columns=columnsOf(scroller); const target=columns[direction==='next'?view.last:view.first-2]; if(!target) return;
   const box=scroller.getBoundingClientRect(),r=target.getBoundingClientRect(),pad=parseFloat(getComputedStyle(scroller).paddingInlineStart)||0;
   const delta=direction==='next'?r.right-(box.right-pad):r.left-(box.left+pad);
   scroller.scrollBy({left:delta,behavior:prefersReducedMotion()?'auto':'smooth'});
