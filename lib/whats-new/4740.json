@@ -1,5 +1,5 @@
 {
  "issue": 4740,
  "date": "2026-12-24",
- "en": { "title": "A page your Agent also hands over as a file is drawn once", "body": "When an Agent writes a page in its reply and also hands it over as a file, the chat now draws the page once, with its file below to open or download. Before, the same page was drawn twice." }
+ "en": { "title": "A page your Agent also hands over as a file is drawn once", "body": "When an Agent writes a page in its reply and also hands it over as a file, the chat now draws the page once, with its file below to open or download, instead of twice." }
 }
