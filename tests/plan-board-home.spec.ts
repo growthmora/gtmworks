@@ -528,7 +528,7 @@ test('every date a person\'s tables write stays on one line inside its badge, be
   const board=(await call(request,'POST','boards',{name:'Launch plan of the autumn season for every channel'})).body.id as string;
   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Waiting for the last review of the texts and the pictures before they go out'})).body.id as string;
   const labels:string[]=[];
-  for(const [name,colour] of [['Photography and retouching','green'],['Waiting for approval','red'],['Autumn season launch','sky_bold']]) labels.push((await call(request,'POST',`boards/${board}/labels`,{name,colour})).body.id as string);
+  for(const [name,colour] of [['Photography and retouching','green'],['Waiting for approval','red'],['Autumn season launch','sky_bold'],['','yellow']]) labels.push((await call(request,'POST',`boards/${board}/labels`,{name,colour})).body.id as string);
   const year=new Date().getFullYear();
   const dates={
    'one date':{start:null,due:`${year}-12-20T10:00:00.000Z`},
@@ -545,15 +545,29 @@ test('every date a person\'s tables write stays on one line inside its badge, be
   expect((await call(request,'PUT','company-views',{boards:[board],view:'table',due:'any',completed:true})).status).toBe(200);
 
   const inner=page.frameLocator('iframe');
-  /** Each card's badge: how many lines its words take, whether their box lies inside the badge's, and the name's lines. */
+  /**
+   * Each card's badge: how many lines its words take, whether their box lies inside the badge's, and the name's lines; and
+   * whether each of its labels holds its name (#4891): on one line, inside its chip or cut there with an ellipsis, the chip
+   * inside its cell, clear of the other chips and wide enough to read, as the card's name beside them is. A label with no
+   * name is a chip of its colour, wide enough to see.
+   */
   const drawn=(table:string)=>inner.locator(table).evaluate((element,ids)=>Object.fromEntries(Object.entries(ids).map(([form,id])=>{
-   const row=element.querySelector(`[data-card="${id}"]`)!, badge=row.querySelector('.dates-badge')!, words=badge.lastElementChild!;
-   const linesOf=(of:Element)=>{ const range=document.createRange(); range.selectNodeContents(of); return new Set([...range.getClientRects()].map(box=>Math.round(box.top))).size; };
-   const box=badge.getBoundingClientRect(), text=words.getBoundingClientRect();
-   const inside=text.top>=box.top-.5&&text.bottom<=box.bottom+.5&&text.left>=box.left-.5&&text.right<=box.right+.5;
-   return [form,{lines:linesOf(words),inside,nameWraps:linesOf(row.querySelector('.my-card-name')!)>1}];
+   const row=element.querySelector(`[data-card="${id}"]`)!, badge=row.querySelector('.dates-badge')!, words=badge.lastElementChild!, name=row.querySelector('.my-card-name')!;
+   const wordsOf=(of:Element)=>{ const range=document.createRange(); range.selectNodeContents(of); return range; };
+   const linesOf=(of:Element)=>new Set([...wordsOf(of).getClientRects()].map(box=>Math.round(box.top))).size;
+   const within=(part:DOMRect,whole:DOMRect,sides=true)=>part.top>=whole.top-.5&&part.bottom<=whole.bottom+.5&&(!sides||part.left>=whole.left-.5&&part.right<=whole.right+.5);
+   const chips=[...row.querySelectorAll('.chip.label')], boxes=chips.map(chip=>chip.getBoundingClientRect());
+   const labels=chips.map((chip,at)=>{
+    const box=boxes[at]!;
+    if(chip.querySelector('.visually-hidden')) return {unnamedWide:box.width>=40};
+    // An ellipsis is drawn only by a block that clips its own words, never by a flex box.
+    const style=getComputedStyle(chip), cuts=style.overflowX==='hidden'&&style.textOverflow==='ellipsis'&&['block','inline-block'].includes(style.display);
+    const clear=boxes.every((other,of)=>of===at||other.left>=box.right-.5||other.right<=box.left+.5||other.top>=box.bottom-.5||other.bottom<=box.top+.5);
+    return {lines:linesOf(chip),inside:within(wordsOf(chip).getBoundingClientRect(),box,!cuts),inCell:within(box,chip.closest('td')!.getBoundingClientRect()),clear,readable:box.width>=100};
+   });
+   return [form,{lines:linesOf(words),inside:within(words.getBoundingClientRect(),badge.getBoundingClientRect()),nameWraps:linesOf(name)>1,nameReadable:name.closest('th')!.getBoundingClientRect().width>=100,labels}];
   })),cards);
-  const expected={lines:1,inside:true,nameWraps:true};
+  const expected={lines:1,inside:true,nameWraps:true,nameReadable:true,labels:[...Array(3).fill({lines:1,inside:true,inCell:true,clear:true,readable:true}),{unnamedWide:true}]};
   for(const [path,body,table] of [['views','#company-views-body','#company-table'],['cards','#mine-body','#my-cards']] as const) for(const width of [1920,1440,390]) {
    await page.setViewportSize({width,height:1006});
    await page.goto(`${frame}/${path}`);
