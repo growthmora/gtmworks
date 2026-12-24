@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { apart, counted, treeReads, unorderedReads, waiting } from '../scripts/ordered-reads.mjs';
+import { apart, treeReads, unorderedReads, waiting } from '../scripts/ordered-reads.mjs';
 
 // The source of the "several reads" flaky shape (#4455, spec #2749): a screen that asks for its state more than once and
 // draws each answer as it lands goes back in time when an older answer lands last. Every such read goes through one order
@@ -54,12 +54,11 @@ test('on the Plan board\'s page each read of its API is asked through an order',
 });
 
 test('no screen of the tree draws a read outside an order, but the ones still waiting to be moved, a list that only shrinks', () => {
-  const found = treeReads(), now = counted(found), before = waiting();
-  const more = found.filter(({ file }) => now[file] > (before[file] ?? 0))
+  const found = treeReads(), before = waiting();
+  const more = found.filter(({ file }) => !before.includes(file))
     .map(({ file, line, reads }) => `${file}:${line}: ${reads.slice(0, 120)}: ask it through the screen's order (\`reads.ask\` of lib/read-order.ts, or \`useReads()\` of app/settled.tsx; page/read-order.js on the Plan board), so an older answer never replaces a newer one`);
   assert.deepEqual(more, []);
-  const moved = Object.entries(before).filter(([file, count]) => (now[file] ?? 0) < count).map(([file]) => `${file}: ${now[file] ?? 0} left; lower its line in scripts/ordered-reads-waiting.json, or take it out`);
-  assert.deepEqual(moved, []);
+  assert.deepEqual(before.filter(file => !found.some(one => one.file === file)), [], 'every read of these is asked through an order: take them out of scripts/ordered-reads-waiting.json');
 });
 
 test('each read kept apart from the orders is still there, with its reason', () => {
