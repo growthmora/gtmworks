@@ -83,6 +83,7 @@
 .gw.nc-dlg .nc-desc { height: auto; min-height: 76px; padding-block: 8px; line-height: 1.5; resize: vertical; }
 .gw.nc-dlg .nc-adv > summary { width: fit-content; cursor: pointer; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw.nc-dlg .nc-adv > summary:focus-visible { outline: 2px solid var(--gw-accent); outline-offset: 2px; border-radius: var(--gw-r-sm); }
+@media (max-width: 767px) { .gw.nc-dlg .nc-adv > summary { padding-block: 12px; } }
 .gw.nc-dlg .nc-adv > .nc-form { padding-block-start: var(--s3); }
 .gw.nc-dlg .nc-estimate { justify-items: start; }
 .gw .est-said { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }

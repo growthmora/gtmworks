@@ -112,11 +112,15 @@ test('an Administrator makes, changes, exports, archives and imports a board, ea
  await expect(boards(page).getByText('It leaves gtmworks with its tasks. Its files stay on the server, and only whoever runs the server can bring it back.')).toBeVisible();
  await boards(page).getByRole('button',{name:'Archive',exact:true}).click();
  await expect(boards(page).getByRole('button',{name:/^Launch plan/})).toHaveCount(0);
- expect(fake.settings.managementRequests.filter(request=>request.method==='DELETE').map(request=>String(request.path)).filter(path=>path.includes('/kanban/boards/'))).toEqual(['/api/plugins/kanban/boards/product-launch']);
+ await expect.poll(()=>fake.settings.managementRequests.filter(request=>request.method==='DELETE').map(request=>String(request.path)).filter(path=>path.includes('/kanban/boards/'))).toEqual(['/api/plugins/kanban/boards/product-launch']);
  // Bring the file back as a new board; its Tasks and their names return with it.
  await boards(page).getByRole('button',{name:'Import board'}).click();
  await boards(page).getByLabel('Board file').setInputFiles(String(archive));
  await boards(page).getByRole('button',{name:'Import',exact:true}).click();
+ // The archived board still holds its address on the server, so the Engine gives this one another and it is said.
+ await expect(boards(page).getByText('The address “product-launch” was taken, so this board’s is “product-launch-2”.')).toBeVisible();
+ await boards(page).getByRole('button',{name:'Close',exact:true}).last().click();
+ await page.getByRole('button',{name:/^Boards/}).click();
  await expect(boards(page).getByRole('button',{name:/^Launch plan/})).toBeVisible();
  const logged=await rows(`select action,details,actor_id from public.company_log where company_id='${rs}' and action like 'board_%' order by id`);
  expect(logged.map(row=>row.action)).toEqual(['board_made','board_renamed','board_edited','board_exported','board_archived','board_imported']);
@@ -149,6 +153,44 @@ test('a Manager makes a board; a Contributor and a Viewer read the list and are 
    expect(exported.status()).toBe(403);
   } finally { await other.close(); await viewerContext.close(); }
  }
+});
+
+// #4908: a board carries where its Tasks work, is one press away once pinned, and its name can be used again after an archive.
+test('a board made with a work folder opens, fills New task with it, stays pinned after a reload, and its address is free once it is archived',async({page})=>{
+ await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
+ fake.settings.kanban.folders.add('/srv');
+ const make=async(name:string)=>{
+  await page.getByRole('button',{name:/^Boards/}).click();
+  await boards(page).getByRole('button',{name:'New board'}).click();
+  await boards(page).getByLabel('Board name').fill(name);
+  await boards(page).getByLabel('Board address').fill('autumn');
+  await boards(page).getByLabel('Icon (an emoji)').fill('🍂');
+  await boards(page).getByLabel(/^Default work folder/).fill('/srv');
+  await boards(page).getByLabel('Open it now').check();
+  await boards(page).getByRole('button',{name:'Make board'}).click();
+  await expect(page.getByRole('button',{name:`Boards: ${name}`})).toBeVisible();
+ };
+ await make('Autumn');
+ await boards(page).getByRole('button',{name:'Pin “Autumn” as a tab'}).click();
+ await page.keyboard.press('Escape'); await page.reload();
+ const pinned=page.getByRole('navigation',{name:'Pinned boards'});
+ await expect(pinned.getByRole('button',{name:/Autumn/})).toBeVisible();
+ await page.getByRole('button',{name:'New task'}).first().click();
+ const form=page.getByRole('dialog',{name:'New task'});
+ await form.getByText('Advanced',{exact:true}).click();
+ // A temporary workspace stays temporary; one kept in a folder starts in the board's.
+ await expect(form.getByLabel('Workspace',{exact:true})).toHaveValue('scratch');
+ await form.getByLabel('Workspace',{exact:true}).selectOption('dir');
+ await expect(form.getByLabel('Path',{exact:true})).toHaveValue('/srv');
+ await page.keyboard.press('Escape');
+ await page.getByRole('button',{name:/^Boards/}).click();
+ await boards(page).getByRole('button',{name:'Archive “Autumn”'}).click();
+ await boards(page).getByRole('button',{name:'Archive',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Boards: Default'})).toBeVisible();
+ await expect(pinned).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ await make('Autumn again');
+ await expect(boards(page).getByRole('button',{name:/^Autumn again/})).toContainText('0 tasks');
 });
 
 test('a board archived elsewhere is replaced by the default board on the next load, without opening the switcher',async({page})=>{

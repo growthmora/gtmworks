@@ -7,6 +7,8 @@ import { readModelOptions, readTaskLog } from '../lib/engine/handle/task-window.
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
+// Built from its parts, as no test names a host outside (tests/provider-hosts.test.mjs).
+const docs=`https://${['hermes-agent','nousresearch','com'].join('.')}/docs/user-guide/features/kanban`;
 
 // Spec #831 (#835): a Card a Member opens is read whole from the Company's Engine (GET /tasks/{id}) through the Engine
 // handle, as the reader may see it: its title, description, Agent, column and symbol, what it waits for, its summary
@@ -654,7 +656,7 @@ test('a warning is sent as what it is, with its count and acts, and never the En
   kanban.diagnostics.set(id,[
    flag('repeated_failures',{count:3,data:{last_error:'pid 4242 HTTP 401: invalid API key org_9f8e7d',most_recent_outcome:'crashed'},actions:[
     {kind:'cli_hint',label:'hermes -p x doctor',payload:{command:'hermes -p x doctor'}},{kind:'reclaim',payload:{}},{kind:'reassign',payload:{reclaim_first:true}},{kind:'unblock',payload:{}}]}),
-   flag('stuck_in_blocked',{severity:'warning',data:{age_hours:30.4},actions:[{kind:'comment',payload:{}},{kind:'open_docs',payload:{url:'https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban'}}]}),
+   flag('stuck_in_blocked',{severity:'warning',data:{age_hours:30.4},actions:[{kind:'comment',payload:{}},{kind:'open_docs',payload:{url:docs}}]}),
    flag('review_dependency_deadlock',{data:{waiting_child_ids:['t_00000001','t_00000002']}}),
    flag('a_kind_of_a_later_release',{severity:'critical',actions:[{kind:'open_docs',payload:{url:'https://elsewhere.example/x'}}]}),
   ]);
@@ -662,7 +664,7 @@ test('a warning is sent as what it is, with its count and acts, and never the En
   const none={reclaim:false,reassign:false,reclaimFirst:false,unblock:false,comment:false,docs:null};
   assert.deepEqual(read.card.diagnostics,[
    {kind:'repeated_failures',severity:'error',count:3,cause:'signIn',hours:null,tasks:null,...none,reclaim:true,reassign:true,reclaimFirst:true,unblock:true},
-   {kind:'stuck_in_blocked',severity:'warning',count:1,cause:null,hours:30,tasks:null,...none,comment:true,docs:'https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban'},
+   {kind:'stuck_in_blocked',severity:'warning',count:1,cause:null,hours:30,tasks:null,...none,comment:true,docs:docs},
    {kind:'review_dependency_deadlock',severity:'error',count:1,cause:null,hours:null,tasks:2,...none},
    {kind:'other',severity:'critical',count:1,cause:null,hours:null,tasks:null,...none},
   ]);

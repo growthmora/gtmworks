@@ -274,6 +274,7 @@
 .gw .cw-child__head { display: flex; align-items: center; gap: var(--s2); justify-content: space-between; min-width: 0; }
 .gw .cw-child__open { color: var(--gw-text-1); text-decoration: none; border-radius: var(--gw-r-sm); }
 @media (hover: hover) { .gw .cw-child__open:hover { text-decoration: underline; } }
+@media (max-width: 767px) { .gw .cw-child__open { display: flex; align-items: center; flex: 1; min-height: 44px; } }
 .gw .cw-child__open:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
 .gw .cw-steps { display: flex; align-items: center; gap: var(--s2); min-height: 32px; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw .de--plain { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

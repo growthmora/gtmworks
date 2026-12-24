@@ -111,7 +111,7 @@ test('a warning flag offers Reclaim and Reassign, each the Engine\'s own act and
  await page.goto(`${board}?card=${stuck}`);
  const warnings=sheet.getByRole('region',{name:'Warnings'});
  await expect(warnings.getByRole('heading',{name:'Warnings (1)'})).toBeVisible();
- await expect(warnings).toContainText('Worker stopped answering');
+ await expect(warnings).toContainText('Running, but its worker is gone');
  // The Engine's own title and detail are never drawn (#4908): the flag is said in gtmworks's words.
  await expect(warnings).toContainText('It still reads as running, but its worker is gone.');
  await expect(warnings).not.toContainText(stuck);

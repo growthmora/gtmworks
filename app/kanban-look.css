@@ -63,8 +63,9 @@
 .gw .board-view .col__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-sm); line-height: 18px; }
 /* The column's name opens what the column means and its Collapse (#4908): the arrow shows on hover, on focus and on a touch
    screen, and a collapsed column is a strip with its count and its name down it. */
-.gw .board-view .col__about { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 24px; margin-inline-start: -4px; padding: 0 4px; border: 0; border-radius: var(--gw-r-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.gw .board-view .col__about > span { overflow: hidden; text-overflow: ellipsis; }
+.gw .board-view .col__name:has(> .col__about) { overflow: visible; }
+.gw .board-view .col__about { display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% + 4px); height: 24px; margin-inline-start: -4px; padding: 0 4px; border: 0; border-radius: var(--gw-r-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.gw .board-view .col__about > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .gw .board-view .col__about .gw-icon { flex: none; width: 12px; height: 12px; color: var(--gw-text-3); opacity: 0; }
 .gw .board-view .col__about:focus-visible .gw-icon, .gw .board-view .col__name:has(+ :popover-open) .gw-icon { opacity: 1; }
 @media (hover: hover) { .gw .board-view .col__about:hover { background: var(--gw-bg-hover); } .gw .board-view .col__about:hover .gw-icon { opacity: 1; } }

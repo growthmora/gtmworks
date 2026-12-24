@@ -411,7 +411,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
     {!writer&&<span className="sym sym--mute" role="img" aria-label={c('cwReadOnly')} title={c('cwReadOnly')}><ShellIcon name="eye"/></span>}
     <span className="od-fill"/>
     <button type="button" className="cw-full" aria-pressed={full} onClick={()=>setFull(!full)}><ShellIcon name={full?'collapse':'expand'}/><span>{c(full?'cwSidePeek':'cwOpenFull')}</span></button>
-    {card&&<CardMore archived={card.archived} first={more} archive={archive&&(()=>archive(card.id,read.reread))} restore={restore&&(()=>void restore(card.id).then(read.reread))} remove={remove&&(()=>remove(card.id,title))} removeLabel={removeLabel}/>}
+    {card&&<CardMore archived={card.archived} more={more} archive={archive&&(()=>archive(card.id,read.reread))} restore={restore&&(()=>void restore(card.id).then(read.reread))} remove={remove&&(()=>remove(card.id,title))} removeLabel={removeLabel}/>}
     <button type="button" className="circle-btn" aria-label={c('cwClose')} title={c('cwCloseTip')} onClick={close}><ShellIcon name="x"/></button>
    </div></header>
    <div className="cw-body">

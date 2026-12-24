@@ -146,7 +146,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   background: var(--gw-wait); color: var(--gw-on-wait); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); line-height: 16px; text-align: center;
 }
 /* The Tasks going on now and next, on Work (#4908): nothing waits on anyone, so it takes no orange. */
-.gw .rail-badge--quiet { background: var(--gw-bg-raise); color: var(--gw-text-1); box-shadow: 0 0 0 1px var(--gw-line-2); }
+.gw .rail-badge--quiet { background: var(--gw-bg-raise); color: var(--gw-text-1); outline: 1px solid var(--gw-line-2); }
 .gw .rail-badge[hidden] { display: none; }
 /* It pops as the sidebar's count did when more waits on the reader than before (#131; app/shell/sidebar.css gw-count-pop). */
 .gw .rail-badge.is-pop { animation: gw-count-pop 360ms var(--gw-ease-spring); }
