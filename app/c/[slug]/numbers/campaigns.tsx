@@ -120,7 +120,7 @@ function Cells({row}:{row:Pick<CampaignRow,'spend'|'leads'|'sales'|'revenue'|'co
  if(isNone(leads)&&isNone(sales)&&leads.why===sales.why) return <>{spent}<td colSpan={4} className="camps__lacks">{none(sales,odoo)}</td></>;
  const count=(value:number|None)=><td>{isNone(value)?none(value,odoo):<Amounts values={[{value,digits:0}]}/>}</td>;
  return <>{spent}{count(leads)}{count(sales)}<td>{isNone(revenue)?none(revenue,odoo):<Amounts values={money(revenue)}/>}</td>
-  <td>{isNone(cost)?none(cost,isNone(spend)?metaAds:odoo):<Amounts values={[{...cost,digits:moneyDigits(cost.value)}]}/>}</td></>;
+  <td>{isNone(cost)?none(cost,isNone(spend)?metaAds:odoo):<Amounts values={[{...cost,digits:moneyDigits(cost.value,cost.currency)}]}/>}</td></>;
 }
 function Amounts({values}:{values:Value[]}) {
  const {locale}=useI18n();
