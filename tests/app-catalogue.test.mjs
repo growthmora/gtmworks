@@ -9,6 +9,9 @@ import en from '../lib/messages/apps.en.json' with { type: 'json' };
 // and one card for the Owner's own server. Under ADR 0020 each app comes with every tool it lists, so the list holds no
 // per-app tool filter at all.
 
+// Where Hugging Face asks for its sign-in (#4791). Built from parts, as tests/provider-hosts.test.mjs builds its own: nothing here reaches it.
+const huggingFace=`https://${['huggingface','co'].join('.')}/mcp?login`;
+
 // The manifest names in the pinned image (NousResearch/hermes-agent v0.23.0, optional-mcps/*/manifest.yaml), read from the
 // tag itself. A name added or removed by a later image changes this list with that image.
 const pinned=['airtable','algolia','alltrails','amplitude','asana','atlassian','attio','aws-knowledge','betterstack','buildkite','calendly','canva','circleci','clickup','close','cloudflare','cloudinary','comfy-cloud','context7','craft','datadog','deepwiki','dropbox','figma','fireflies','gamma','gitlab','globalping','grafana','hugging_face','indeed','intercom','kiwi','klaviyo','linear','microsoft-learn','miro','mixpanel','monday','motherduck','n8n-official','neon','netlify','notion','paypal','plaid','postman','prisma-postgres','railway','rentahuman','robinhood','semgrep','sentry','square','strava','stripe','supabase','todoist','trivago','twelve-data','twilio-docs','unreal-engine','vercel','webflow','wolfram','wordpress-com'];
@@ -38,7 +41,8 @@ test('a ready-made entry has an https address and its vendor documentation link,
  }
  const none=['alltrails','aws-knowledge','context7','deepwiki','kiwi','microsoft-learn','trivago','twilio-docs','unreal-engine','wolfram'];
  for (const app of apps.filter(app=>app.source==='engine')) {
-  assert.deepEqual([app.url,app.docs],[undefined,undefined],app.key);
+  // #4791: Hugging Face's own address in the Engine's catalogue asks nobody to sign in, so its entry alone holds the one that does.
+  assert.deepEqual([app.url,app.docs],[app.key==='hugging_face'?huggingFace:undefined,undefined],app.key);
   assert.equal(app.auth,none.includes(app.key)?'none':'oauth',app.key);
  }
  // The marketing entries the issue started with, and the token-sign-in ones that shape the form.
@@ -58,7 +62,7 @@ test('apps that reach customer records or money are marked so their card can say
 test('the config written for an app turns it on and brings an OAuth sign-in back to gtmworks, with no tool filter', () => {
  for (const app of apps.filter(entry=>entry.source!=='own'&&entry.source!=='custom')) {
   const redirect=`https://gtm.example/api/apps/callback/${app.key}`;
-  assert.deepEqual(appConfig(app,redirect),{mcp_servers:{[app.key]:{enabled:true,...(app.auth==='oauth'?{oauth:{redirect_uri:redirect}}:{})}}},app.key);
+  assert.deepEqual(appConfig(app,redirect),{mcp_servers:{[app.key]:{enabled:true,...(app.key==='hugging_face'?{url:huggingFace}:{}),...(app.auth==='oauth'?{oauth:{redirect_uri:redirect}}:{})}}},app.key);
  }
 });
 

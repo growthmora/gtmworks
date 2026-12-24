@@ -20,6 +20,7 @@ stays short.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 # gtmworks's own repository, where an Agent reports a fault (repository.json, written from lib/repository.json).
@@ -111,3 +112,18 @@ def nobody(args) -> str | None:
         if name in ENGINE:
             return NOBODY.format(name=name)
     return None
+
+
+# The Engine reads an ``@file:``, ``@folder:``, ``@git:``, ``@diff`` or ``@staged`` of a message from its own disk by itself
+# (agent/context_references.py). What one Agent writes to another is words, as what a person types in a Team chat is
+# (lib/reference-text.mjs ``asWords``): an invisible joiner after the "@" keeps it so, and the Agent that reads it opens the
+# file with its own tools.
+_REFERENCE = re.compile(r"(?<![\w/])@(?=(?:diff|staged)\b|(?:file|folder|git):)", re.ASCII)
+
+
+def words(args) -> dict:
+    """The parts of a message to an Agent that hold such a reference, as words; empty when none does."""
+    if not isinstance(args, dict):
+        return {}
+    plain = {name: _REFERENCE.sub("@\u2060", said) for name, said in args.items() if isinstance(said, str)}
+    return {name: said for name, said in plain.items() if said != args[name]}
