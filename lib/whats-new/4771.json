@@ -1,0 +1,5 @@
+{
+ "issue": 4771,
+ "date": "2026-12-24",
+ "en": { "title": "A file named with @ in a team chat is just its name", "body": "Typing @file: or @folder: in a team chat no longer makes the engine look for the file by itself. The agent reads the name and opens the file from its own folder. To give an agent a file, attach it to the message." }
+}

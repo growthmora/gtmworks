@@ -1263,7 +1263,8 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     Nous portal, whoever asks (#1361, connections.py). Hermes's scheduling tool is refused a script, a command or a folder
     of the Engine's, whoever asks (#4204, routine_looks.refusal), and one made in a Team chat answers there (#4658,
     results.sent_to). A message to the Engine itself, which no Agent reads, is
-    refused with what to do instead (surface.nobody). What an App's tool writes on gtmworks's own public repository is
+    refused with what to do instead (surface.nobody), and one to an Agent names no file for the Engine to read
+    (surface.words). What an App's tool writes on gtmworks's own public repository is
     checked for private details first (reports.checked)."""
     if tool_name == routine_looks.SCHEDULER:
         try:
@@ -1282,7 +1283,10 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
         return {"action": "modify", "args": target} if target else None
     if tool_name == surface.MESSAGE_TOOL:
         refused = surface.nobody(args)
-        return {"action": "block", "message": refused} if refused else None
+        if refused:
+            return {"action": "block", "message": refused}
+        plain = surface.words(args)
+        return {"action": "modify", "args": plain} if plain else None
     if str(tool_name).startswith("mcp__"):
         try:
             return reports.checked(tool_name, args, _profile())
