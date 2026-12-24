@@ -3,6 +3,7 @@ promise: The Plan board's notifications without a database (#1377): every kind h
 promise, shows the neutral line before anything else it waits for, asks with a deadline, has the Add-on forget the subscription by the push's mark when another person is signed in there and leaves the browser's own as it is (#1799)
 promise, shows its own neutral line in the push's language for a push that carries none, and opens its address on a click; a push's mark is the install's for its Company, person, address and registration alone; a push message always fits one push record; the notification socket carries a person's own notifications; a quoted comment shows mentions by name.
 promise: An Arabic name is held apart in a notification's English sentence, so no phone or mail app lays the sentence out from the right.
+promise: A notification about a comment opens its card at that comment.
 runtime: 0.5 s
 also guarded by: plan-board-notifications.spec.ts (the same through the gate and in the browser)
 decision: new (#1377)
