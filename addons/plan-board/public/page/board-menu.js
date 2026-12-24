@@ -487,15 +487,16 @@ function drawCopy(body) {
   const go = async () => {
     const named = name.value.replace(/\s+/g, ' ').trim();
     if (!named) return name.focus();
-    if (copying) return;
+    if (button.disabled) return;
     copying = true;
     held.menuSaid = '';
     button.disabled = true;
     working.hidden = false;
     try {
       let made = await api('POST', `boards/${boardId}/copy`, { name: named, ...(chose ? { visibility: chose } : {}), cards: keep.checked, templates: keepTemplates.checked });
-      // Saved with its answer cut (#3618): the copy is the board its 201 named in its header. Unnamed, it is said made, and
-      // copying stays on, so a second press makes no second copy.
+      copying = false;
+      // Saved with its answer cut (#3618): the copy is the board its 201 named in its header. This button stays
+      // off while the page goes there.
       if (cutShort(made)) made = { id: madeOf(made) };
       if (made.id) { location.href = new URL(`b/${made.id}`, document.baseURI).href; return; }
       held.menuSaid = t('boardMadeUnseen', named); drawBoardMenu();
