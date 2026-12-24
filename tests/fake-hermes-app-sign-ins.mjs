@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 // The fake Engine's shared App sign-ins (#4449), as gtmworks's plugin keeps them (gtmworks-plugin/app_sign_ins.py): one
 // sign-in of an App for the profiles picked. `settings.appTokens` holds `<profile>:<App>` for a profile whose sign-in works,
 // as the Engine's own files say it; `settings.appSharers` the profiles that share each App's one sign-in, one that waits for
@@ -9,13 +10,39 @@ const holding=(settings,app)=>[...settings.profiles].filter(([name,home])=>setti
 /** @param {any} settings */
 export const pruneSharers=settings=>{ for(const names of settings.appSharers.values()) for(const name of [...names]) if(!settings.profiles.has(name)) names.delete(name); };
 
-/** A management call for shared sign-ins, answered; false when it is none. @param {any} settings @param {{url:URL,method:string|undefined,body:any,send:(status:number,body:any)=>void}} call */
-export function answerAppSignIns(settings,{url,method,body,send}) {
+// A sign-in begun, as the Engine's own route begins one and as gtmworks's plugin does in a folder apart: the plugin ends one still
+// open for the same Agent and App, where the Engine's route answers 409.
+/** @param {any} settings @param {{name:string,scoped:string,entry:any,host:string|undefined,apart:boolean,send:(status:number,body:any)=>void}} asked */
+export function beginAppSignIn(settings,{name,scoped,entry,host,apart,send}) {
+ const open=[...settings.appFlows.values()].filter(flow=>flow.server===name&&flow.profile===scoped&&['authorization_required','callback_received'].includes(flow.status));
+ if(open.length&&!apart) return send(409,{detail:`MCP OAuth for '${name}' is already in progress`});
+ for(const flow of open) flow.status='error';
+ const id=randomUUID().replaceAll('-',''); const state=randomUUID();
+ const redirect=entry.oauth?.redirect_uri||`http://${host}/api/mcp/oauth/callback/${name}`;
+ if(settings.appAuthFailure) return send(settings.appAuthFailure.status,{detail:settings.appAuthFailure.detail});
+ const ended=(/** @type {string} */ error)=>send(200,{flow_id:id,server_name:name,status:'error',authorization_url:null,error});
+ if(typeof settings.appAuthError[name]==='string') return ended(settings.appAuthError[name]);
+ const client=typeof entry.oauth?.client_id==='string'?entry.oauth.client_id:null;
+ if(!client&&settings.dcrRefused.has(name)) return ended('Registration failed: 400 {"error":"invalid_client_metadata","error_description":"Dynamic registration is not available for this client."}');
+ const taken=settings.wayBackTaken[name];
+ if(!client&&taken&&taken!==(redirect.startsWith('http://127.0.0.1:47613/')?'loopback':'public')) return ended('Registration failed: 400 {"error":"invalid_redirect_uri","error_description":"The provided redirect URIs are not approved for use by this authorization server."}');
+ settings.appFlows.set(id,{server:name,profile:scoped,status:'authorization_required',state,redirect});
+ const page=settings.appAuthPages[name]??`${settings.appAuthScheme}://auth.${name}.example/authorize`;
+ return send(200,{flow_id:id,server_name:name,status:'authorization_required',authorization_url:`${page}?${client?`client_id=${encodeURIComponent(client)}&`:''}state=${state}&redirect_uri=${encodeURIComponent(redirect)}`,error:null});
+}
+
+/** A management call for shared sign-ins, answered; false when it is none. @param {any} settings @param {{url:URL,method:string|undefined,body:any,host?:string,send:(status:number,body:any)=>void}} call */
+export function answerAppSignIns(settings,{url,method,body,host,send}) {
  // The Apps a profile has on that nobody signed in to (#4621, gtmworks-plugin/apps.py waiting).
  if(url.pathname==='/api/plugins/gtmworks/app-sign-ins/waiting'&&method==='GET') {
   const profile=url.searchParams.get('profile')??'';
   const servers=Object.entries(settings.profiles.get(profile)?.config?.mcp_servers??{});
   send(200,{apps:servers.filter(([name,entry])=>entry?.enabled!==false&&(entry?.auth==='oauth'||entry?.oauth)&&!settings.appTokens.has(`${profile}:${name}`)).map(([name])=>name)}); return true;
+ }
+ if(url.pathname==='/api/plugins/gtmworks/app-sign-ins/start'&&method==='POST') {
+  const scoped=String(body?.profile??''), name=String(body?.app??''); const entry=settings.profiles.get(scoped)?.config?.mcp_servers?.[name];
+  if(!entry||entry.enabled===false) { send(422,{detail:'the App is not on in the profile'}); return true; }
+  beginAppSignIn(settings,{name,scoped,entry,host,apart:true,send}); return true;
  }
  const step=url.pathname.match(/^\/api\/plugins\/gtmworks\/app-sign-ins\/(join|share|leave|prune)$/)?.[1];
  if(!step||method!=='POST') return false;
