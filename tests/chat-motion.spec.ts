@@ -74,9 +74,12 @@ test('in a Conversation the sent message and the reply rise once, the working li
  try {
   await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
   await watchStarts(page);
+  // The page's live read waits, so the first Turn ends before the page reads a word of its reply.
+  let letRead=()=>{}; const readsWait=new Promise<void>(resolve=>{ letRead=resolve; });
+  await page.route('**/api/conversation-live?**',async route=>{ await readsWait; await route.continue(); });
   const text=`Plan the Meta ads ${Date.now()}`;
   // No REPLY line, so the reply is the fake's own "Reply to: <message>", words the person's message does not hold.
-  await page.getByLabel('Message',{exact:true}).fill(`${text}\nDELAY 60\nPARTIAL Here is the plan\nHOLD`);
+  await page.getByLabel('Message',{exact:true}).fill(`${text}\nDELAY 60`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   // The arrow's copy leaves the button on send.
   await expect.poll(()=>page.evaluate(()=>(window as unknown as {flew:string[]}).flew.length)).toBe(1);
@@ -90,29 +93,26 @@ test('in a Conversation the sent message and the reply rise once, the working li
   expect(await motion(page,'.activity .shimmer')).toEqual(breathes);
   await expect.poll(()=>!!heldWith(text)).toBe(true);
   fake.settings.chat.release(heldWith(text)!.live);
-  // The first words of the reply are read live, and the Turn is held there.
-  const live=page.locator('.turn--agent[data-live]');
-  await expect(live).toContainText('Here is the plan',{timeout:20000});
-  // From here on a new live read waits, so the next Turn ends before the page reads a word of it. This Turn's own is open.
-  let letRead=()=>{}; const held=new Promise<void>(resolve=>{ letRead=resolve; });
-  await page.route('**/api/conversation-live?**',async route=>{ await held; await route.continue(); });
-  fake.settings.chat.release(heldWith(text)!.live);
+  await expect.poll(()=>liveChats().some(chat=>!chat.running&&String(chat.prompt??'').includes(text)),{timeout:20000}).toBe(true);
+  letRead();
   const reply=page.locator('.turn--agent').filter({hasText:`Reply to: ${text}`});
   await expect(reply).toBeVisible({timeout:20000});
-  // The session's copy lands in the live words' place and does not rise.
-  await expect(live).toHaveCount(0,{timeout:20000});
-  await expect(reply).toBeVisible();
-  expect(await reply.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
-  // Another message and its Turn: the session is read again and drawn again, and nothing that arrived before rises
-  // now. No word of this reply is read live, so it rises once as it lands.
-  await page.getByLabel('Message',{exact:true}).fill('Thanks');
+  // No live words stood for this reply, so it rises once as it lands.
+  await expect.poll(()=>starts(page,'gw-rise',`Reply to: ${text}`)).toBe(1);
+  // Another message, whose Turn is held after the first words of its reply are read live: the session's copy lands in their
+  // place and does not rise. The session is read again and drawn again, and nothing that arrived before rises a second time.
+  await page.getByLabel('Message',{exact:true}).fill('Thanks\nPARTIAL Here is the plan\nHOLD');
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  await expect.poll(()=>liveChats().some(chat=>!chat.running&&String(chat.prompt??'').includes('Thanks')),{timeout:20000}).toBe(true);
-  letRead();
-  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Thanks'})).toBeVisible({timeout:20000});
-  await expect.poll(()=>starts(page,'gw-rise','Reply to: Thanks')).toBe(1);
+  const live=page.locator('.turn--agent[data-live]');
+  await expect(live).toContainText('Here is the plan',{timeout:20000});
+  fake.settings.chat.release(heldWith('Thanks')!.live);
+  const second=page.locator('.turn--agent:not([data-live])').filter({hasText:'Reply to: Thanks'});
+  await expect(second).toBeVisible({timeout:20000});
+  await expect(live).toHaveCount(0);
+  expect(await second.evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
+  expect(await starts(page,'gw-rise','Reply to: Thanks')).toBe(0);
   expect(await starts(page,'gw-rise',text)).toBeGreaterThanOrEqual(1);
-  expect(await starts(page,'gw-rise',`Reply to: ${text}`)).toBe(0);
+  expect(await starts(page,'gw-rise',`Reply to: ${text}`)).toBe(1);
   expect(await page.evaluate(([text])=>(window as unknown as {starts:{name:string,text:string,cls:string}[]}).starts.filter(start=>start.name==='gw-rise'&&start.cls.includes('turn--user')&&start.text.includes(text)).length,[text])).toBe(1);
   // Opened again, the Conversation holds the same turns and moves nothing.
   await page.reload();
