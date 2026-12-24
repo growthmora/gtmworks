@@ -63,6 +63,8 @@ if(mode==='model') {
  // ---- The people, the board and the Agent --------------------------------------------------------------------------
  const admin=await signIn('proxy-owner@example.com','proxy-owner-password');
  const [{company,companies:{slug}}]=await made('the Company',call('GET',`/rest/v1/members?select=company:company_id,companies(slug)&person_id=eq.${admin.person}&role=eq.owner&removed_at=is.null&limit=1`,{headers:asService}));
+ // First run's one question, which stands over every page of the Owner's until it is answered.
+ await made('the Owner works with a team',call('POST','/rest/v1/rpc/choose_work_mode',{headers:{apikey:anon,authorization:`Bearer ${admin.token}`},body:{c:company,mode:'team'}}));
  const memberEmail=`switch-${randomBytes(4).toString('hex')}@example.com`, memberSecret=`switch-${randomBytes(8).toString('hex')}`;
  const {id:memberId}=await made('the Member',call('POST','/auth/v1/admin/users',{headers:asService,body:{email:memberEmail,password:memberSecret,email_confirm:true}}));
  await made('the Member\'s person',call('POST','/rest/v1/people',{headers:{...asService,Prefer:'resolution=ignore-duplicates'},body:{id:memberId,name:'Switch member'}}));
@@ -107,13 +109,9 @@ if(mode==='model') {
  await until('the first words',60,async()=>(await writing.text()).includes(`w${tag}-3 `));
  const asking=await conversation(`RUN mkdir -p a-${tag} && rm -r a-${tag} && printf 'ran-${tag}\\n'\nREPLY approved-${tag}`);
  const allow=asking.page.getByRole('button',{name:'Allow once'}); await allow.waitFor({timeout:120000});
- // What the person is typing beside it. A page that takes no words before any switch is another fault, said with what it shows.
+ // What the person is typing beside it.
  const draft=asking.page.getByLabel('Message',{exact:true}), typed=`half a thought ${tag}`;
- for(let tries=0;tries<4&&await draft.inputValue()!==typed;tries++) {
-  if(tries%2) { await draft.click(); await draft.pressSequentially(typed,{delay:20}); } else await draft.fill(typed);
-  await sleep(1500);
-  if(await draft.inputValue()!==typed) console.log(`the box took no words (${tries%2?'keys':'fill'}): ${await draft.evaluate(box=>{ const own=node=>node?.outerHTML.replace(/<path[^>]*>|<\/path>/g,'').slice(0,700); return `${own(box)}\n focus: ${own(document.activeElement)}\n inert: ${own(box.closest('[inert],[aria-hidden=true]'))}\n around: ${own(box.closest('form,.composer')?.parentElement)}`; })}`);
- }
+ await draft.fill(typed); await sleep(1000); assert.equal(await draft.inputValue(),typed,'the draft is in its box before the switch');
  // The Member's tab on the board, whose live changes come on its socket.
  const watching=await (await contextOf(member)).newPage(); let boardLoads=0; watching.on('load',()=>{ boardLoads++; });
  await watching.goto(`/c/${slug}/plan/b/${board}`);
