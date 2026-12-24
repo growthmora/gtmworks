@@ -2,13 +2,13 @@
 
 24 December 2026. Kept current while the work goes on. Everything was driven on the local app in a real browser, at 1440 px and at 390 px, from an empty database. The Engine is a stand-in, so nothing here judges what a real model answers. Nothing has been tried on the live install yet: the steps are at the end.
 
-"Written" means fixed and proved, and waiting its turn: no more than three pull requests are open at once.
+Eleven pull requests came of it. Nine are merged. Two are open, held back by tests that are red on `main` for other reasons (#4749, #4765, #4766): #4727 and #4742.
 
 ## The walk
 
 | Person | What they meet, and the presses to a first useful reply | Where they would have stopped, before | Now |
 |---|---|---|---|
-| **Installs it** | Setup form (1), alone or a team (2), a chat with Lead, first message (1), "no AI account" with the way to Providers (1), add a key (4), back to the chat (1), Try again (1). About 11 presses, and nobody to ask | The page said "All set", and the missing AI account came up only when the first message failed. One lost reply at the question and it could not be answered at all | The chat says so above its box before anything is written. They can connect the account first and save the failed message |
+| **Installs it** | Setup form (1), alone or a team (2), a chat with Lead, first message (1), "no AI account" with the way to Providers (1), add a key (4), back to the chat (1), Try again (1). About ten presses, and nobody to ask | The page said "All set", and the missing AI account came up only when the first message failed. One lost reply at the question and it could not be answered at all | The chat says so above its box before anything is written. They can connect the account first and save the failed message |
 | **First Administrator of a second Company** | The link, the form (1), then the same | A refused password emptied the form | What was typed stays |
 | **Manager or Contributor** with an Invite link | The form (1), Lead's Team chat, a message (1). 2 presses | Tapping the link again the next day: "This link no longer works. Ask your Administrator for a new one." | "You already joined with this link", with their Company to open |
 | **Viewer** with an Invite link | The form (1). They read, and write nothing | Told to "tell me in your own words", with no box to write in | Told whom to ask |
@@ -28,42 +28,43 @@ With an AI account connected before anyone is invited, a person who was sent onl
 | **"Will you work alone or with a team?" could not be answered** once the reply to the answer was lost, or it was answered in another tab: "Answer not saved. Try again." however often it was pressed. For a team, the invite links were made and shown to nobody, then made twice. "Make an invite link" in Settings had the same fault. | Fixed, #4685 |
 | **An interrupted setup could not be taken up again** with the same email: "Check the names and email", for ever. | Fixed, #4684 |
 | **A second tab, or the setup link opened again,** ended on a blank page or "Page not found". | Fixed, #4684 |
-| **An Invite link tapped again by the person who joined with it** told them to ask for a new one. So did the link of a person whose answer was lost as they joined, though their account was made. | Written |
-| **On a phone, one long name pushed Copy link off the screen,** on the only screen that shows the links. | Written |
+| **An Invite link tapped again by the person who joined with it** told them to ask for a new one. So did the link of a person whose answer was lost as they joined, though their account was made. | #4727, open |
+| **On a phone, one long name pushed Copy link off the screen,** on the only screen that shows the links. | Fixed, #4725 |
+| **A new Company's only person forgot their password** and was told to ask an Administrator, which is themselves. The server has a command for it, and the page now names it. | #4742, open |
 
 ### The app says something untrue
 
 | What a person met | State |
 |---|---|
 | **"No company yet", "Nothing in the log yet", "No agent yet"** when the database had only failed to answer once. | Fixed, #4683 |
-| **"All set" in a Company whose Agents cannot answer.** | #4705, being merged |
-| **"An Administrator can attach one on the Agents page"** while Lead was still being set up. Nobody can, and Lead arrives by itself. | #4705, being merged |
-| **0 tokens, 0 runs and 0 Skills with the Engine down.** Numbers rightly gave no figure for the same thing. | #4710, being merged |
-| **"Busiest hours" was in UTC and did not say so.** Work at 10:00 in Cairo read "08:00–09:00". | #4710, being merged |
-| **A person who left was told "You were removed",** and the Members change log said that they had removed a member. | Written |
-| **"Write a name of 1 to 80 characters"** for a good Company name saved with no connection. "Check the names and email" when the server was the one in trouble. | Written; #4684 |
-| **"Nothing yet this week"** beside "Runs and chats: 8". 57 yen written as "57.00". | #4721, being merged |
+| **"All set" in a Company whose Agents cannot answer.** | Fixed, #4705 |
+| **"An Administrator can attach one on the Agents page"** while Lead was still being set up. Nobody can, and Lead arrives by itself. | Fixed, #4705 |
+| **0 tokens, 0 runs and 0 Skills with the Engine down.** Numbers rightly gave no figure for the same thing. | Fixed, #4710 |
+| **"Busiest hours" was in UTC and did not say so.** Work at 10:00 in Cairo read "08:00–09:00". | Fixed, #4710 |
+| **A person who left was told "You were removed",** and the Members change log said that they had removed a member. | Fixed, #4725 |
+| **"Write a name of 1 to 80 characters"** for a good Company name saved with no connection. "Check the names and email" when the server was the one in trouble. | Fixed, #4736 and #4684 |
+| **"Nothing yet this week"** beside "Runs and chats: 8". 57 yen written as "57.00". | Fixed, #4721 |
 
 ### What was typed is gone
 
 | What a person met | State |
 |---|---|
 | **The setup form emptied** on a short password or a lost connection. | Fixed, #4684 |
-| **Two people filling in the Company's details at once:** saving the website wiped the description the other had just written. | Written |
+| **Two people filling in the Company's details at once:** saving the website wiped the description the other had just written. | Fixed, #4736 |
 
 ### An empty page that does not say what it is for
 
 | What a person met | State |
 |---|---|
 | **People told to do what their Role cannot:** a Viewer to write, a Manager to have Lead make an Agent. An Agent's Files were blank for a Contributor and a Viewer. | Fixed, #4708 |
-| **Numbers did not say which apps fill it.** Settings › Apps offers 39, and two do. | #4721, being merged |
+| **Numbers did not say which apps fill it.** Settings › Apps offers 39, and two do. | Fixed, #4721 |
 
 No one landed in another Company's page or another person's session, and nobody got a Role they should not have.
 
 ### Handed to other sessions
 
 - #4691: a part that asks a read just as another part leaves it is told that the read failed.
-- #4715: with the Engine stopped, the install owner is told to ask the install owner.
+- #4715: with the Engine stopped, the install owner is told to ask the install owner. Fixed since by another session, #4726.
 
 ## Left, with the reason
 
