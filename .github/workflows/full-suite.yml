@@ -91,6 +91,7 @@ jobs:
         # A failure that could not be filed turns this job red, so it is seen on the run.
         run: |
           # The run's jobs, one page: the whole suite has fewer than a hundred. Each with the first step it failed at, which
-          # tells the CI incident's causes apart (#3598).
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | {name, conclusion, html_url, step: ([.steps[]? | select(.conclusion == "failure") | .name] | first)}' > "$RUNNER_TEMP/jobs.jsonl"
+          # tells the CI incident's causes apart (#3598), and its id, by which the log of a job that names no test is read for
+          # the fault it names (#4902).
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | {id, name, conclusion, html_url, step: ([.steps[]? | select(.conclusion == "failure") | .name] | first)}' > "$RUNNER_TEMP/jobs.jsonl"
           node scripts/full-suite-tickets.mjs file "$RUNNER_TEMP/jobs.jsonl" "$RUNNER_TEMP/reports" "$GITHUB_SHA" "$RUN_URL"

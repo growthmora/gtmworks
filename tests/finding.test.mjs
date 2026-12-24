@@ -401,7 +401,7 @@ test('what the unticked lines of a findings ticket say is each line with the bri
   const { number } = file(gh);
   file(gh, { title: 'The list jumps', body: faultBody({ wrong: 'app/list.tsx jumps.' }) });
   file(gh, { body: faultBody({ wrong: 'app/again.tsx loses it too.' }) });
-  const comments = [...issues[number].comments, 'Seen in app/elsewhere.tsx.'].map(body => ({ body }));
+  const comments = [...issues[number].comments, 'Seen in app/elsewhere.tsx.'].map(body => ({ body, author_association: 'MEMBER', user: { login: 'someone' } }));
   const says = body => untickedFindings(body, comments).filter(text => !text.startsWith('**Home.**'));
   const [first, second] = says(issues[number].body).slice(0, 2);
   assert.match(first, /^The key field loses its focus on save[\s\S]*app\/again\.tsx/);
@@ -409,6 +409,11 @@ test('what the unticked lines of a findings ticket say is each line with the bri
   assert.doesNotMatch(first, /app\/list\.tsx/);
   assert.doesNotMatch(says(issues[number].body).join(), /elsewhere/);
   assert.doesNotMatch(says(issues[number].body.replace('- [ ] The list', '- [x] The list')).join(), /app\/list\.tsx/);
+  // The repository is public: the same words from an account with no place in it are no brief.
+  const from = (author_association, login) => untickedFindings(issues[number].body, comments.map(comment => ({ ...comment, author_association, user: { login } }))).join();
+  for (const place of ['OWNER', 'COLLABORATOR']) assert.match(from(place, 'someone'), /app\/list\.tsx/, place);
+  assert.match(from('NONE', 'github-actions[bot]'), /app\/list\.tsx/);
+  for (const place of ['NONE', 'CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', undefined]) assert.doesNotMatch(from(place, 'github-actions'), /app\/list\.tsx/, String(place));
 });
 
 test('a fault is never written to the triage issue, nor to a ready-for-agent ticket this script did not open, and a wish never to the ticket', () => {

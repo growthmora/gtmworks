@@ -82,6 +82,9 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
    Turning `tts` on and refusing the path in a `pre_tool_call` hook was rejected: the tool would still ask the Agent for a
    path, a speed and a voice, a profile whose provider has no key would lose the tool with no word to the person, and a
    plugin that did not load would leave the path open.
+   An Agent hears the same way (#4782): Hermes has no tool that does, so `gtmworks_listen` gives its own
+   `transcribe_recording` a file a person attached in the chat, and never one the Agent chooses
+   (`docs/engine-probes/listen.md`).
 
 ## The 36 toolsets of the pinned Engine
 
