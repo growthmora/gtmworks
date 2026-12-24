@@ -10,6 +10,7 @@ import { addon, noteFace, noteHref, noteWhen, noteWords, notesRead, onNotesRead,
 import type { DoneItem } from '@/lib/approval-queue';
 import { locale } from '@/lib/i18n.mjs';
 import { toast } from './toast';
+import { yearSaid } from '@/lib/work-date.mjs';
 
 // Inbox (#3706; design-reference-layout #/inbox, app/r8-roles.js "per-person Inbox", app/r9-ui.js "Inbox's head counts
 // what it lists"): its own context panel, Waiting on you, Mentions, Board updates and Done, each with the count of what
@@ -81,7 +82,7 @@ export function InboxHead({slug,company,plan,drawn,doneDrawn=0}:{slug:string,com
 /** Done (#3997): the items this person decided, newest decision first, read from waiting_items' resolved rows. */
 export function InboxDone({items,failed=false}:{items:DoneItem[],failed?:boolean}) {
  const {t}=useI18n();
- const when=(at:string)=>new Date(at).toLocaleString(locale,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+ const when=(at:string)=>new Date(at).toLocaleString(locale,{day:'numeric',month:'short',...yearSaid(at),hour:'numeric',minute:'2-digit'});
  return <div className="inbox-list" role="region" aria-label={t('inboxDone')}>
   {failed&&<p role="alert" className="board-status">{t('inboxDoneFailed')}</p>}
   {!failed&&!items.length&&<div className="board-bare" role="note"><p>{t('inboxNoDone')}</p></div>}

@@ -18,6 +18,7 @@ import { FilterChips, FilterEmpty, ListFilter, ListSort, filtersOn, noFilters, s
 import { conversationSorts, type ConversationSort } from '@/lib/conversation-filter.mjs';
 import type { ConversationAsked, ConversationCursor, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
+import { yearSaid } from '@/lib/work-date.mjs';
 // A page of the list as the server action reads it (app/all-conversations-actions.ts conversationListPage), handed in by the
 // page so this module imports no server code.
 export type ListPageReader=(company:string,tab:ConversationTab,asked:ConversationAsked,after:ConversationCursor|null)=>Promise<ConversationPage|null>;
@@ -195,7 +196,7 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  const count=useNumber();
  const tokens=(value:number)=>t(...counted('conversationsTokens',value,new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:1}).format(value)));
  const now=new Date();
- const time=(value:string)=>new Date(value).toLocaleString(locale,recentDay(value,now)==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'});
+ const time=(value:string)=>new Date(value).toLocaleString(locale,recentDay(value,now)==='earlier'?{day:'numeric',month:'short',...yearSaid(value,undefined,now)}:{hour:'numeric',minute:'2-digit'});
  // A count that could not be read is left out, never shown as a zero.
  // Each list by its name and count in words (#3706; design-reference-layout #/conversations: "Current · 11").
  const segment=(key:ConversationTab,label:string,n:number|null)=>{ const on=key===asked.show;
