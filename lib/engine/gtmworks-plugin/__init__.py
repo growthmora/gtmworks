@@ -57,6 +57,9 @@ the main Agent for an AI act on one, whose suggestion it hands with a fourth (#1
 read this card, read this board, comment on this card, each with the grant gtmworks handed the plugin for that Run's
 session, and refused in any other (plan.py).
 
+``write_file`` refuses to write over a file of the work sandbox the chat has not seen as it is now, as Hermes says it does and
+does only for a file on its own machine (file_versions.py).
+
 Any Agent may send a voice note in its own saved voice and react to a person's message (#4567): ``gtmworks_voice_note``
 takes the words alone and ``gtmworks_react`` one of six emojis, each through Hermes's own function, whose tools stay off
 (ADR 0042, voice_note.py, reactions.py).
@@ -103,7 +106,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, auto_load, board, connections, file_versions, generated, handed, image_fallback, marks, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, voice_note, webhooks, work_faults, writers, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1290,7 +1293,14 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     refused with what to do instead (surface.nobody), and one to an Agent names no file for the Engine to read
     (surface.words). What an App's tool writes on gtmworks's own public repository is
     checked for private details first (reports.checked). A tool a catalogue plugin added is refused in the Run an outside
-    system's event started (#4564, agent_plugins.outside)."""
+    system's event started (#4564, agent_plugins.outside). A write over a file of the work sandbox that the chat has not seen
+    as it is now is refused, as Hermes says it is (file_versions.refused)."""
+    try:
+        unseen = file_versions.refused(str(tool_name), args, str(kwargs.get("task_id") or session_id or "default"), _profile())
+    except Exception:  # noqa: BLE001 - what the file is now could not be read: the call goes on and says what it meets
+        unseen = None
+    if unseen:
+        return {"action": "block", "message": unseen}
     try:
         outside = agent_plugins.outside(str(tool_name))
     except Exception:  # noqa: BLE001 - what kind of Run this is could not be read: the call goes on as any other
@@ -1339,7 +1349,12 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
 
 def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwargs) -> None:
     """After the connections tool: its box is over, however it closed (app_box.ended). After Hermes's own skill_manage and
-    memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile for the Activity log (#1568, saves.py)."""
+    memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile for the Activity log (#1568, saves.py). After a
+    file of the work sandbox was read or written: what the chat has seen of it (file_versions.seen)."""
+    try:
+        file_versions.seen(str(tool_name), args, result, str(kwargs.get("task_id") or session_id or "default"), _profile())
+    except Exception:  # noqa: BLE001 - a file not kept as seen is only read once more before it is written
+        pass
     if tool_name == HANDLED_TOOL:
         app_box.ended(str(session_id or ""), str(kwargs.get("tool_call_id") or ""))
     elif tool_name in saves.TOOLS:

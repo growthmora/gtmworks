@@ -7,6 +7,7 @@ so does anyone, by hand:
 Each question is asked of Hermes's own terminals, made as a chat's first command makes one. It prints one line for each and
 ends with status 1 when an answer is not the one an Agent needs. What it writes in the sandbox it removes.
 """
+import json
 import sys
 import tempfile
 import threading
@@ -81,9 +82,31 @@ def code_in_the_chats_folder() -> None:
     shutdown_all_remote_kernels()
 
 
+def two_chats_and_one_file() -> None:
+    """A chat of the first Agent there is writes a file another of its chats made (gtmworks-plugin/file_versions.py), through
+    Hermes's own dispatch of a tool call."""
+    import os
+    import subprocess
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("a chat does not take the place of another's file", False, "this Engine has no Agent")
+    code = ("import json; from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools\n"
+            "def call(chat, tool, **args): return json.loads(model_tools.handle_function_call(tool, {'path': '/work/check-one-file.md', **args}, task_id=chat))\n"
+            "print('SAID', json.dumps([call('one', 'write_file', content='by one'), call('two', 'write_file', content='by two'), "
+            "call('two', 'read_file'), call('two', 'write_file', content='both')]))")
+    ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    terminal("file").execute("rm -f /work/check-one-file.md")
+    said = next((json.loads(line[5:]) for line in ran.stdout.splitlines() if line.startswith("SAID ")), None)
+    good = said is not None and "error" not in said[0] and "Refusing to overwrite" in str(said[1].get("error")) \
+        and said[2].get("content") == "1|by one" and "error" not in said[3]
+    told("a chat does not take the place of another's file, and writes once it has read it", good, said[1:] if said else ran.stderr[-300:])
+
+
 # A profile with no settings of its own: the managed ones are what every Agent has.
 set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
 a_command_out_of_time()
 code_in_the_chats_folder()
+two_chats_and_one_file()
 sys.exit(1 if failed else 0)
