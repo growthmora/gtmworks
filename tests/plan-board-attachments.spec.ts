@@ -765,13 +765,11 @@ test(`a Member attaches a recent card, board or link, opens the card's Power-Ups
   const recent=popover.locator('.recent-picks .recent-pick');
   await expect(popover.getByRole('heading',{name:en.recentAttachTitle})).toBeVisible();
   await expect(recent.first()).toBeVisible();
+  await expect.poll(()=>recent.locator('.recent-name').allTextContents()).toEqual(expect.arrayContaining([`Brief seen en`,`Recent en`,kit]));
+  await expect.poll(async()=>(await recent.locator('.recent-name').allTextContents()).filter(one=>[`Brief seen en`,kit].includes(one)),'newest first').toEqual([`Brief seen en`,kit]);
   const names=await recent.locator('.recent-name').allTextContents();
-  expect(names).toContain(`Brief seen en`);
-  expect(names).toContain(`Recent en`);
-  expect(names).toContain(kit);
   expect(names).not.toContain(`Left en`);
   expect(names).not.toContain(`Launch plan en`);
-  expect(names.indexOf(`Brief seen en`)).toBeLessThan(names.indexOf(kit));
   // The long name is cut in its own row: every field and button of the popover stays inside it.
   const sides=await popover.evaluate(node=>{ const box=node.getBoundingClientRect(); return [...node.querySelectorAll('input:not([type=file]),button')].filter(one=>one.getBoundingClientRect().width).every(one=>one.getBoundingClientRect().right<=box.right+1); });
   expect(sides).toBe(true);

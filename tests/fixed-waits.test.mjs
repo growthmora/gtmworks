@@ -111,6 +111,10 @@ test('one look at the page that expects something there is refused, and one that
   assert.deepEqual(once(`expect([await a.count(), await b.count()]).toEqual([1, 2]);`).length, 1);
   assert.deepEqual(once(`await expect(row).toHaveText('Launch'); await expect.poll(() => row.textContent()).toBe('Launch');`), []);
   assert.deepEqual(once(`expect(await row.count()).toBe(0); expect(await row.innerHTML()).not.toMatch(/co-/); expect(await row.getAttribute('dir')).toBeNull();`), []);
+  // Kept in a value first, a look that does not even wait for its element is as early; an address read off its element is not.
+  assert.deepEqual(once(`const names = await rows.allTextContents(); expect(names).toEqual(['A']); expect(names.length).toBeGreaterThan(0); expect(names).not.toContain('B');`), [`expect(names).toEqual(['A'])`, `expect(names.length).toBeGreaterThan(0)`]);
+  assert.deepEqual(once(`const total = await rows.count(); { expect(total).toBe(7); }`), ['expect(total).toBe(7)']);
+  assert.deepEqual(once(`const href = await link.getAttribute('href'); expect(href).toMatch(/files/); const total = await rows.count(); await expect(other).toHaveCount(total);`), []);
   // What a look gives a request is no comparison, and a component test's page is the test's own.
   assert.deepEqual(once(`expect((await send(await address.inputValue())).status).toBe(201);`), []);
   assert.deepEqual(fixedWaits(`expect(await row.textContent()).toBe('Launch');`, 'a.test.tsx', { timers: false }), []);

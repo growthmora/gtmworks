@@ -99,12 +99,30 @@ function animationWaits(source) {
 
 // What a locator answers once, as the page is at that moment.
 const looks = /^(textContent|innerText|innerHTML|getAttribute|count|isVisible|isChecked|isEnabled|isDisabled|isEditable|inputValue|allTextContents|allInnerTexts)$/;
-/** Whether an expression is one look at the page, or made of it alone: `await row.textContent()`, `(await rows.allTextContents()).slice(0, 3)`, `Number(await badge.textContent())`, `[await a.count(), await b.count()]`. @param {ts.Node} node @returns {boolean} */
-function looked(node) {
-  if (ts.isParenthesizedExpression(node)) return looked(node.expression);
-  if (ts.isAwaitExpression(node)) return ts.isCallExpression(node.expression) && ts.isPropertyAccessExpression(node.expression.expression) && looks.test(node.expression.expression.name.text);
-  if (ts.isArrayLiteralExpression(node)) return node.elements.some(looked);
-  if (ts.isCallExpression(node)) return (ts.isPropertyAccessExpression(node.expression) && looked(node.expression.expression)) || (ts.isIdentifier(node.expression) && node.expression.text === 'Number' && node.arguments.some(looked));
+// The looks that do not even wait for their element, so one kept in a value first (`const names = await rows.allTextContents()`)
+// is as early as one in the `expect` itself. `getAttribute`, `inputValue` and the like wait for the element, and are kept for a use of their own.
+const looksAtOnce = /^(count|isVisible|allTextContents|allInnerTexts)$/;
+/** The value a name was given by a `const` of the block it is read in, or of one around it. @param {ts.Identifier} name @returns {ts.Expression | undefined} */
+function kept(name) {
+  for (let node = name.parent; node; node = node.parent) {
+    if (!ts.isBlock(node) && !ts.isSourceFile(node)) continue;
+    for (const statement of node.statements) {
+      if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
+      const found = statement.declarationList.declarations.find(one => ts.isIdentifier(one.name) && one.name.text === name.text);
+      if (found) return found.initializer;
+    }
+  }
+  return undefined;
+}
+/** Whether an expression is one look at the page, or made of it alone: `await row.textContent()`, `(await rows.allTextContents()).slice(0, 3)`, `Number(await badge.textContent())`, `[await a.count(), await b.count()]`, and `names.length` where `names` was kept from a look that waits for nothing. @param {ts.Node} node @param {RegExp} [which] @returns {boolean} */
+function looked(node, which = looks) {
+  if (ts.isParenthesizedExpression(node)) return looked(node.expression, which);
+  if (ts.isAwaitExpression(node)) return ts.isCallExpression(node.expression) && ts.isPropertyAccessExpression(node.expression.expression) && which.test(node.expression.expression.name.text);
+  if (ts.isArrayLiteralExpression(node)) return node.elements.some(one => looked(one, which));
+  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return looked(node.expression, which);
+  if (ts.isNewExpression(node)) return !!node.arguments?.some(one => looked(one, which));
+  if (ts.isCallExpression(node)) return (ts.isPropertyAccessExpression(node.expression) && looked(node.expression.expression, which)) || (ts.isIdentifier(node.expression) && node.expression.text === 'Number' && node.arguments.some(one => looked(one, which)));
+  if (ts.isIdentifier(node)) { const value = kept(node); return !!value && looked(value, looksAtOnce); }
   return false;
 }
 
@@ -112,8 +130,9 @@ function looked(node) {
  * A test's one look at the page (#4772), each as it is written: `expect(await row.textContent()).toBe('Launch')` reads the page
  * once, before what it expects is drawn on one run in many, where `await expect(row).toHaveText('Launch')` or
  * `await expect.poll(() => row.textContent()).toBe('Launch')` waits for it. A look that expects nothing there (`.not`, 0,
- * null, false, an empty list) passes at once either way and is left as it is. A look kept in a value first is not seen here:
- * whether it was too early depends on what the test did before it.
+ * null, false, an empty list) passes at once either way and is left as it is. One kept in a value first is seen
+ * when it waits for nothing at all (`count`, `allTextContents`); an address read off its element (`getAttribute`) waits for
+ * the element, and is kept to be asked for.
  * @param {ts.SourceFile} source @returns {ts.CallExpression[]} the matchers' calls
  */
 export function onceLooks(source) {
@@ -123,7 +142,7 @@ export function onceLooks(source) {
   const visit = node => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isCallExpression(node.expression.expression)) {
       const { name, expression: expected } = node.expression;
-      const nothing = /^toBe(Null|Falsy|Undefined)$/.test(name.text) || /^(0|null|false|undefined|''|\[\])$/.test(node.arguments[0]?.getText(source) ?? '');
+      const nothing = /^toBe(Null|Falsy|Undefined)$/.test(name.text) || name.text !== 'toBeGreaterThan' && /^(0|null|false|undefined|''|\[\])$/.test(node.arguments[0]?.getText(source) ?? '');
       if (ts.isIdentifier(expected.expression) && expected.expression.text === 'expect' && expected.arguments.length && looked(expected.arguments[0]) && !nothing) found.push(node);
     }
     ts.forEachChild(node, visit);

@@ -118,8 +118,7 @@ test('Apps are filtered to the connected or not and sorted by name in one list',
  await choose(page,'Filter: Not connected','All');
  await choose(page,'Sort: Connected first','Name');
  await expect(page.locator('.sov .apps-sec')).toHaveCount(1);
- const listed=await names.allTextContents();
- expect(listed).toEqual([...listed].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base',numeric:true})));
+ await expect.poll(async()=>{ const listed=await names.allTextContents(); return listed.length===all&&listed.every((one,index)=>!index||listed[index-1].localeCompare(one,undefined,{sensitivity:'base',numeric:true})<=0); },'by name').toBe(true);
  await page.locator('#apps-q').fill('klav');
  await expect(names).toHaveText(['Klaviyo']);
 });
