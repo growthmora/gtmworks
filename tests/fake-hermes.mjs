@@ -226,6 +226,8 @@ function kanbanState(slug='default') {
  /** @param {string} task @param {string} kind @param {any} [payload] @param {number|null} [run] */
  const event=(task,kind,payload=null,run=null)=>{ events.push({id:++next.event,task_id:task,run_id:run,kind,payload,created_at:++clock}); };
  const summaryOf=id=>runs.filter(run=>run.task_id===id&&run.summary).at(-1)?.summary??tasks.find(task=>task.id===id)?.latest_summary??null;
+ /** Whether the Task's open Run is a reviewer's: its claim came from `review` (_retry_status_for_run). @param {string} id @param {any} open */
+ const ofReviewer=(id,open)=>Boolean(open)&&events.some(row=>row.task_id===id&&row.kind==='claimed'&&row.run_id===open.id&&row.payload?.source_status==='review');
  const subscriptions=/** @type {Map<string,string>} */(new Map());
  return {slug,tasks,links,comments,events,event,runs,attachments,workflow,next,
   // The Engine's Kanban orchestration (#2163; plugin_api.py get_orchestration_settings and set_orchestration_settings):
@@ -361,11 +363,15 @@ function kanbanState(slug='default') {
     Object.assign(task,{status:'archived',claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null});
     event(id,'archived',null,open?.id??null);
    } else if(['triage','todo','ready'].includes(status)) {
-    if(status==='ready'&&!satisfied(id)) return refused(`Cannot move to 'ready': blocked by parent(s) not done`);
-    if(open) Object.assign(open,{status:'reclaimed',outcome:'reclaimed',summary:`status changed to ${status} (dashboard/direct)`,ended_at:++clock});
+    // `ready` of a reviewer's open Run ends it and lands in `review`, or `todo` while a Card it waits for is open, still a
+    // 200 (_retry_status_for_run, #4852).
+    const turnedBack=status==='ready'&&task.status==='running'&&ofReviewer(id,open);
+    const lands=turnedBack?(satisfied(id)?'review':'todo'):status;
+    if(lands==='ready'&&!satisfied(id)) return refused(`Cannot move to 'ready': blocked by parent(s) not done`);
+    if(open) Object.assign(open,{status:'reclaimed',outcome:'reclaimed',summary:`status changed to ${lands} (dashboard/direct)`,ended_at:++clock});
     const reopened=['done','archived'].includes(task.status);
-    Object.assign(task,{status,claim_lock:null,claim_expires:null,worker_pid:null});
-    event(id,'status',{status,requested_status:status},open?.id??null);
+    Object.assign(task,{status:lands,claim_lock:null,claim_expires:null,worker_pid:null,...open?{current_run_id:null}:{}});
+    event(id,'status',{status:lands,requested_status:status},open?.id??null);
     if(reopened) for(const child of children) if(['ready','review','running','done'].includes(child.status)) { child.status='todo'; event(child.id,'status',{status:'todo'}); }
    } else if(status==='done') {
     if(!satisfied(id)) return refused(`cannot move ${id} to 'done': unsatisfied parent dependencies; complete the parents first (done or archived)`);
@@ -461,8 +467,7 @@ function kanbanState(slug='default') {
    const open=runs.find(run=>run.task_id===id&&run.ended_at==null);
    if(open) Object.assign(open,{status:'reclaimed',outcome:'reclaimed',ended_at:++clock,error:reason?`manual_reclaim: ${reason}`:null});
    // A reviewer's Run goes back to review (_retry_status_for_run: the Run's claim came from `review`), #839.
-   const fromReview=open&&events.some(row=>row.kind==='claimed'&&row.run_id===open.id&&row.payload?.source_status==='review');
-   Object.assign(task,{status:fromReview?'review':'ready',claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null,consecutive_failures:0,last_failure_error:null});
+   Object.assign(task,{status:ofReviewer(id,open)?'review':'ready',claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null,consecutive_failures:0,last_failure_error:null});
    event(id,'reclaimed',{manual:true,reason},open?.id??null);
    return true;
   },

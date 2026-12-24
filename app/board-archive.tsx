@@ -16,6 +16,7 @@ import { boardChoice, boardQuery, useBoardChoice } from '@/app/board-read';
 import './board-archive.css';
 import { counted } from '@/lib/i18n.mjs';
 import { readOrder } from '@/lib/read-order';
+import { yearSaid } from '@/lib/work-date.mjs';
 
 // Archiving and restoring Cards on the Engine's board (spec #831, #842; design-reference-card: cwArchive, cwUndo,
 // cwRestore, cwConfirm, the board's archive icon, .arch-list). One Card from its window's More menu, several from select
@@ -207,7 +208,7 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
   if(order.older(asked)) return;
   if(found&&order.draw(asked)) { reach.current.count=page.next; setPage({...found,query}); setState('read'); } else setState('failed');
  };
- const made=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{day:'numeric',month:'short'});
+ const made=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{day:'numeric',month:'short',...yearSaid(epoch*1000)});
  const face=(card:Archived):ReactNode=>card.agent?<span aria-hidden="true"><AgentFace agent={card.agent.id} size={24}/></span>
   :<span className="arch-none" aria-hidden="true"/>;
  const cards=page?.cards??[];

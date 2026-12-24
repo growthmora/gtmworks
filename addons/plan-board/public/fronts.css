@@ -26,7 +26,7 @@
 
 /* Badges: the dates in their state, comments, and the members' faces at the row's end. */
 .badges { align-items: center; }
-.dates-badge { display: inline-flex; align-items: center; gap: 4px; color: var(--pb-text-2); background: transparent; padding: 0 4px; }
+.dates-badge { display: inline-flex; align-items: center; gap: 4px; color: var(--pb-text-2); background: transparent; padding: 0 4px; white-space: nowrap; }
 .dates-badge .clock { width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: var(--pb-radius-full); }
 /* One look for a date's state wherever a date is drawn: on a card, in the views' tables and in the person's own cards. */
 .dates-badge.soon { background: color-mix(in oklab, var(--pb-wait) 20%, transparent); color: var(--pb-wait); }

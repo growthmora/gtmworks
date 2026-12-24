@@ -46,7 +46,8 @@ export function RequestBox({tile,title,use,done,closed,facts,words,pressers:read
 
 // A sign-in belongs to the page, not to the box that started it: a Turn that ends while its person is in the vendor's window
 // draws its box again from the session, and that one goes on showing the same sign-in and its end.
-export type Press={at:'connecting'|'connected'|'failed',error?:string,why?:string,stop?:()=>void,told?:boolean,read?:boolean};
+// `sheet` (#4832): the press opened the App in the apps sheet over the chat, where it is finished.
+export type Press={at:'connecting'|'sheet'|'connected'|'failed',error?:string,why?:string,stop?:()=>void,told?:boolean,read?:boolean};
 export const presses=new Map<string,Press>(); const watching=new Set<()=>void>();
 export const setPress=(key:string,press:Press|null)=>{ if(press) presses.set(key,press); else presses.delete(key); for(const one of watching) one(); };
 // One that connected is let go once its Agent knows and the list of Apps says so itself: an App taken off later is asked for anew.

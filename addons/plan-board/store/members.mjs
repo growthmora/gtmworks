@@ -1,5 +1,6 @@
 import { agentRole, guest, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
+import { foldedSql, likes } from '../public/folded.mjs';
 import { accessOf, actingRole, boardFor, cappedRole, guestLock, idOf, mayAdd, notFound, personAsking, readBoard, readsBoardOf, roleOf, roleRefused } from './access.mjs';
 import { recordActivity, mirrorsOfBoard } from './activity.mjs';
 
@@ -126,13 +127,13 @@ export const membersStore=({inCompany})=>({
    if(!said||by.role===guest) return [];
    const people=await db.query(`select p.person_id as id,p.name,p.role as "companyRole" from plan_board.people p where p.company_id=$2
     and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=p.person_id)
-    and (strpos(lower(p.name),lower($3))>0 or p.email=lower($3)) order by p.name,p.person_id limit ${mostInvited}`,[access.id,by.company,said]);
+    and (${foldedSql('p.name')} like all($4::text[]) or p.email=lower($3)) order by p.name,p.person_id limit ${mostInvited}`,[access.id,by.company,said,likes(said)]);
    // And the Company's Agents shown to the person adding (#3421, ADR 0033 item 5), whose name holds what was typed: an
    // Agent joins as a Member or an Observer, never an Admin.
    const agents=await db.query(`select a.agent_id as id,a.name,'${agentRole}' as "companyRole",true as agent,a.colour from plan_board.agent_picks k
     join plan_board.agents a on a.agent_id=k.agent_id and a.company_id=$2 where k.person_id=$4
     and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=a.agent_id)
-    and strpos(lower(a.name),lower($3))>0 order by a.name,a.agent_id limit ${mostInvited}`,[access.id,by.company,said,by.person]);
+    and ${foldedSql('a.name')} like all($3::text[]) order by a.name,a.agent_id limit ${mostInvited}`,[access.id,by.company,likes(said),by.person]);
    return [...people,...agents];
   }),
 

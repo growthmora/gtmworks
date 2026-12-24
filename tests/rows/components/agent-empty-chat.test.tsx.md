@@ -4,6 +4,7 @@ promise: A new Agent's empty chat says whom it works with, when it was made and 
 promise: A Viewer gets neither the suggestions nor the sentence, in both states; the Arabic wording and direction.
 promise: (#170)
 promise; a message on its way is drawn in place of the empty chat, its suggestions and its Agents' chips, with the Agent working on it, while the box is empty; refused, it goes and its words are back in the box (#2784).
+promise: A new chat's first message takes any file, as every later one does, and photos as large as a camera makes them.
 runtime: 1.2 s
 also guarded by: agent-details.test.mjs (whom a new Agent works with)
 also guarded by, ready-made.test.mjs (every role's sentence)

@@ -60,3 +60,32 @@ test('the page\'s own send answered while the live read for the next Turn is out
  await expect.poll(() => probe().dataset.following).toBe('false');
  expect(probe().dataset.working).toBe('false');
 });
+
+// #4665: a sidebar poll sent before a Turn's end still names that Turn as open, so the page looks for it again: while the read of
+// a rate limit's waiting retry is open, or once the person cancelled the retry and its end was told. No Turn is found open, so
+// the line that says why there is no reply stays, with what Try again sends; it goes once a Turn is found.
+const cancelled = { end: 'ended', run: 'r-1', outcome: 'stopped', cause: 'rateLimit', resetsAt: '2030-01-01T09:00:00.000Z' };
+for (const when of ['while the retry waits', 'after its end was told'] as const) test(`a late sidebar poll ${when} keeps the line that says why a cancelled retry has no reply, until a Turn is found`, async () => {
+ const { reads } = liveReads();
+ const held: { run: Run | null } = { run: null };
+ const none = async (read: number) => { await expect.poll(() => reads.length).toBe(read + 1); reads[read].push({ end: 'none' }); reads[read].end(); };
+ await render(<Probe seen={run => { held.run = run; }}/>);
+ held.run!.follow(true);
+ await expect.poll(() => reads.length).toBe(1);
+ reads[0].push({ retry: { run: 'r-1', in: 600_000 } });
+ await expect.poll(() => held.run!.retry?.run).toBe('r-1');
+ if (when === 'while the retry waits') held.run!.follow(false, true);
+ reads[0].push(cancelled); reads[0].end();
+ await none(1);
+ await expect.poll(() => held.run!.following).toBe(false);
+ if (when === 'after its end was told') { held.run!.follow(false, true); await expect.poll(() => held.run!.following).toBe(true); await none(2); await expect.poll(() => held.run!.following).toBe(false); }
+ expect(held.run!.unfinished).toMatchObject({ run: 'r-1', cause: 'rateLimit' });
+ expect(held.run!.retry).toBeNull();
+ expect(document.querySelector('p')!.dataset.working).toBe('false');
+ const last = reads.length;
+ held.run!.follow(false, true);
+ await expect.poll(() => reads.length).toBe(last + 1);
+ reads[last].push({ run: 'r-2', steps: [], now: null });
+ await expect.poll(() => held.run!.view?.run).toBe('r-2');
+ expect(held.run!.unfinished).toBeNull();
+});

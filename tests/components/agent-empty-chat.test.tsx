@@ -591,3 +591,20 @@ test('the suggestions stand where they are when the main Agent\'s About arrives'
  expect(await top('Leads the marketing team: plans the week, runs the Team chat and turns briefs into clear next steps.')).toBe(reading);
  expect(await top('')).toBeLessThan(reading);
 });
+
+// A chat that began with a document could not be begun: the new chat's box offered images alone, so a phone's picker showed
+// a PDF greyed out, and two photos from its camera were refused as too large together. The server takes any file with a
+// first message, as with every later one.
+test('a new chat is begun with any file, and with photos as a camera takes them', async () => {
+ const sent: FormData[] = [];
+ fetches.mockImplementation(async (url: unknown, init?: RequestInit) => { if (init?.body instanceof FormData) sent.push(init.body); return Response.json({ run: 'r-1' }); });
+ const screen = await chat({ empty: { state: 'main', reader: 'owner', owners: [] }, width: 390 });
+ const input = screen.container.querySelector<HTMLInputElement>('.composer input[type="file"]')!;
+ expect(input.accept).toBe('');
+ const files = [new File(['%PDF-1.4'], 'تقرير المبيعات (نهائي).pdf', { type: 'application/pdf' }), ...['صورة ١.jpg', 'صورة ٢.jpg'].map(name => new File([new Uint8Array(5_000_000)], name, { type: 'image/jpeg' }))];
+ await userEvent.upload(input, files);
+ for (const { name } of files) await expect.element(screen.getByText(name).first()).toBeInTheDocument();
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'راجع دول{Enter}');
+ await expect.poll(() => sent.length).toBe(1);
+ expect([...sent[0].values()].filter(value => value instanceof File).map(file => (file as File).name)).toEqual(files.map(file => file.name));
+});

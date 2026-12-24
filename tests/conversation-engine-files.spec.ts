@@ -1,5 +1,6 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
+import zlib from 'node:zlib';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -331,6 +332,34 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
   expect([part.status(),part.headers()['content-range']]).toEqual([206,`bytes 0-9/${webm.length}`]);
   expect(Buffer.from(await part.body())).toEqual(webm.subarray(0,10));
  } finally { fake.settings.sandboxDown=false; fake.settings.files.delete(generated); fake.settings.files.delete(videos); }
+});
+
+/** A PNG of one colour, `side` by `side`. The browser checks its checksums, and zlib's crc32 writes them. */
+function square(side:number) {
+ const chunk=(type:string,data:Buffer)=>{ const head=Buffer.alloc(4); head.writeUInt32BE(data.length); const typed=Buffer.concat([Buffer.from(type,'ascii'),data]); const tail=Buffer.alloc(4); tail.writeUInt32BE(zlib.crc32(typed)); return Buffer.concat([head,typed,tail]); };
+ const header=Buffer.alloc(13); header.writeUInt32BE(side,0); header.writeUInt32BE(side,4); header[8]=8; header[9]=2;
+ const row=Buffer.concat([Buffer.from([0]),Buffer.alloc(side*3,0x5a)]);
+ return Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),chunk('IHDR',header),chunk('IDAT',zlib.deflateSync(Buffer.concat(Array(side).fill(row)))),chunk('IEND',Buffer.alloc(0))]);
+}
+test('a picture is drawn as wide as it is, never blown up, and a large one 480 px at most, on a phone within the screen (#4665)',async({page})=>{
+ test.setTimeout(120000);
+ const work=`/opt/data/work/${profile}`; const before=fake.settings.files.get(work)!;
+ const pictures={'icon.png':64,'middle.png':400,'large.png':1200};
+ fake.settings.files.set(work,[...before,...Object.entries(pictures).map(([name,side])=>({name,size:square(side).length}))]);
+ for(const [name,side] of Object.entries(pictures)) fake.settings.fileBytes.set(`${work}/${name}`,{body:new Uint8Array(square(side)),type:'image/png'});
+ try {
+  await openConversation(page,[{role:'user',content:'Make them',timestamp:1},
+   {role:'assistant',content:`Here they are.\n${Object.keys(pictures).map(name=>`MEDIA:/work/${profile}/${name}`).join('\n')}`,finish_reason:'stop',timestamp:2}]);
+  const images=page.locator('.msg[data-author=agent] .reply-media__image');
+  await expect(images).toHaveCount(3,{timeout:20000});
+  for(const at of [0,1,2]) { await images.nth(at).scrollIntoViewIfNeeded(); await expect.poll(()=>images.nth(at).evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(Object.values(pictures)[at]); }
+  const sizes=()=>images.evaluateAll(all=>all.map(one=>{ const {width,height}=one.getBoundingClientRect(); return [Math.round(width),Math.round(height)]; }));
+  await expect.poll(sizes).toEqual([[64,64],[400,400],[480,480]]);
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(async()=>(await sizes())[0]).toEqual([64,64]);
+  const [,middle,large]=await sizes(); expect(large[0]).toBeLessThan(390); expect(middle[0]).toBeLessThanOrEqual(Math.min(400,large[0])); expect(large[0]).toBe(large[1]);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ } finally { fake.settings.files.set(work,before); }
 });
 
 // #2481: the Agent works in the Company's shared folder (`/work/cs-<company>/marketing/`), so what it makes there is its

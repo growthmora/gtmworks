@@ -6,6 +6,7 @@ import { isAdmin } from './who.js';
 import { held } from './state.js';
 import { featureWord, featureWords } from './activity-words.js';
 import { icon } from '../auto-icons.mjs';
+import { drawIn } from './draw-in.js';
 
 /** When this area starts: its menu item is in the board menu before it is first drawn (../../areas.mjs pageAreas). */
 export const starts = { when: 'menu-panels' };
@@ -246,7 +247,7 @@ export function drawDirectory() {
     if (held.puDetail) { const was = held.puDetail; held.puDetail = null; drawPowerUps(); document.querySelector(`#power-ups-directory [data-pdetail="${was}"]`)?.focus(); }
     else closePowerUps();
   });
-  backdrop.replaceChildren(dir);
+  drawIn(backdrop, dir);
   if (focused) document.getElementById(focused)?.focus();
 }
 

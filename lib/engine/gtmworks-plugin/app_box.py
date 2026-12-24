@@ -41,18 +41,28 @@ CARD = "card"
 EVERY = 1.0
 OPENS_WITHIN = 45.0
 PROBE_SECONDS = 30.0
+# How long a turn waits for a press nobody begins (#4665). Hermes holds it ten minutes, and in a Team chat everybody's next
+# message waits behind it; once a sign-in or a key begins, those ten minutes are the person's again.
+BEGUN_WITHIN = 90.0
 
 NO_CHAT = ("An App is connected in a chat, where a person can press its box, and nobody reads this run as it goes. Do what "
            "you can without it, and say in your answer that {names} still has to be connected.")
 UNKNOWN = ("gtmworks has no App called {name}. The Apps it can connect: {apps}. An Administrator can add any other "
            "service that has an MCP server, by its address, on the Apps screen. If none of them does what was asked, say "
            "so and do it another way.")
+# Said before UNKNOWN: a server the Company added by its address is in no catalogue, and the Agent may have its name nearly
+# right. The Agent picks: a near name opens no box by itself (#4860).
+ALREADY_HAS = "This Agent already has: {names}; use one of these names if it is the one meant. "
 NONE_NAMED = ("Name the App to connect: action \"enable\" with connectors [{{\"name\": \"<app>\", \"mcp\": true}}]. This "
               "Agent has {names}.")
 CARRY_ON = " Now carry on with what the person asked for, in this same reply."
-STILL_OPEN = ("{names} is not connected yet, and the box stays in your reply: an Administrator can press it later, and a "
-              "message here will say so. Do not open another box for it unless the person asks. Do the part that does not "
-              "need it now, and say in one sentence what waits for it.")
+STILL_OPEN = ("Nobody pressed it: {names} is not connected yet, and the box stays in your reply, where an Administrator can "
+              "press it later, and a message here will say so. Do not open another box for it unless the person asks. Do the "
+              "part that does not need it now, and say in one sentence what waits for it.")
+# "Not now" is a person's answer, not a box nobody saw (#4665).
+NOT_NOW = ("The person chose Not now for {names}. That is their answer: carry on without it, by another way or with the part "
+           "that does not need it, and say in a few words what is left out. Do not say that it waits for anyone, do not ask "
+           "anyone to press it, and do not open its box again unless they ask.")
 
 _catalogue: dict[str, str] | None = None
 
@@ -173,6 +183,15 @@ def _saved(home: Path, name: str) -> tuple | None:
     return tuple(marks)
 
 
+def _touched(home: Path, name: str) -> tuple:
+    """What a sign-in or a key changes of an App in the profile, from its first moment: its entry, its sign-in's own files
+    (the client it registers, then its token) and nothing else."""
+    from . import apps
+    entry = apps._servers(apps._read_config(home)).get(name)
+    files = sorted((one.name, one.stat().st_mtime_ns) for one in (home / "mcp-tokens").glob(f"{name}.*"))
+    return (None if entry == PLACE else json.dumps(entry, sort_keys=True, default=str), tuple(files))
+
+
 def _answers(name: str, home: Path) -> bool:
     """Whether the App's server answers with what the profile has saved, opening no browser sign-in."""
     from hermes_cli.mcp_config import _probe_single_server
@@ -216,7 +235,14 @@ def _watch(home: Path, session_key: str, call_id: str, names: list[str], placed:
         return
     from tools.connectors.run import respond
     tried: dict[str, tuple] = {}
+    # What a sign-in has written is looked at first: one that begins as the time is cut is then seen to have begun.
+    before = {name: _touched(home, name) for name in names}
+    # The Engine's own wait ends the card at this time, and reads it again at each look.
+    whole = operation.deadline_at
+    operation.deadline_at = min(whole, time.time() + BEGUN_WITHIN)
     while not operation.settled and not over.is_set():
+        if operation.deadline_at < whole and any(_touched(home, name) != before[name] for name in names):
+            operation.deadline_at = whole
         for name in names:
             target = operation.target(name)
             if target is None or target.state.value != "pending":
@@ -255,7 +281,8 @@ def opened(args, home: str, *, session_id: str = "", tool_call_id: str = "") -> 
     for one in said:
         key = key_of(one, own)
         if key is None:
-            return {"message": UNKNOWN.format(name=str(one)[:80], apps=", ".join(catalogue().values()))}
+            has = ALREADY_HAS.format(names=", ".join(own)) if own else ""
+            return {"message": has + UNKNOWN.format(name=str(one)[:80], apps=", ".join(catalogue().values()))}
         if key not in names:
             names.append(key)
     if _surface() != CARD:
@@ -285,5 +312,9 @@ def told(result) -> str | None:
     if not isinstance(targets, list) or not targets or not answer.get("settled_by"):
         return None
     open_ = [shown(str(one.get("name"))) for one in targets if isinstance(one, dict) and one.get("state") != "connected"]
-    answer["note"] = STILL_OPEN.format(names=", ".join(open_)) if open_ else str(answer.get("note") or "") + CARRY_ON
+    if open_:
+        left = NOT_NOW if answer["settled_by"] == "continue" else STILL_OPEN
+        answer["note"] = left.format(names=", ".join(open_))
+    else:
+        answer["note"] = str(answer.get("note") or "") + CARRY_ON
     return json.dumps(answer, ensure_ascii=False)

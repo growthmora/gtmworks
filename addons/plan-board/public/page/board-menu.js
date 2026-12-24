@@ -17,6 +17,7 @@ import { labelText, settingWords, visibilityWord } from './activity-words.js';
 import { closeSwitcher, starButton, switcher, toggleStar } from './board-switcher.js';
 import { boardTitle, drawBoardTitle, renameBoard } from './board-name.js';
 import { svgIcon } from './board-menu-icons.js';
+import { drawIn } from './draw-in.js';
 
 /** When this area starts: once every panel of the board menu is in it, the menu is first drawn (../../areas.mjs pageAreas). */
 export const starts = { when: 'menu' };
@@ -189,7 +190,7 @@ export function drawBoardMenu() {
   const body = el('div', { class: 'panel-body' });
   (more?.draw ?? { menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, labels: drawLabels, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete }[held.menuPanel])(body);
   if (held.menuSaid) body.append(el('p', { class: 'share-said', role: 'status', text: held.menuSaid }));
-  drawer.replaceChildren(head, body);
+  drawIn(drawer, head, body);
   placeMenu();
   if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
 }

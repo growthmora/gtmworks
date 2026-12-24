@@ -139,6 +139,13 @@ tick can also come between the check's look at the Card and its move, which then
 stops and moves again until the Card is `ready` (`backToReady`, `lib/install-kanban.mjs`, #4841). A pass (`PATCH status:
 done`) is forced over an open Run and needs no stop.
 
+That move answers 200 with `task.status: review`, so the answer's status, not the HTTP one, says whether the Card went back.
+Read on the pinned image (2026-12-24, its own `plugin_api.py` router and `kanban_db`, #4852), a reviewer claimed just before
+the move and another just after it: `claimed` (`source_status: review`), `commented`, `status` (`{status: review,
+requested_status: ready}`), `claimed`, `reclaimed`, then the second move's `review_reopened`, `ready` on the implementer.
+So gtmworks's return (`lib/company-card-review.mjs` sendBackCard) reads that status, stops a reviewer it finds and moves
+again, up to three times.
+
 ### A worker's first command
 
 On the real Engine (CI run 45854207378, the `"step":"kanban"` lines of install-open-design) a board worker's first

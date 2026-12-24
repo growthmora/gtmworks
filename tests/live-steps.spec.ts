@@ -55,12 +55,14 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  await expect(now).toHaveText('Thinking…',{timeout:20000});
  await expect(line.locator('.activity__who')).toHaveText('Lead');
  fake.settings.chat.release(chat.live);
- // The call made now, while the Turn waits on its approval.
- await expect(now).toContainText('web_search',{timeout:20000});
+ // While the Turn waits on the call's approval the line says whom it waits for (#4665); the Step names the call made now.
+ await expect(now).toHaveText('Waiting for your answer',{timeout:20000});
+ await expect(line).not.toContainText(/web_search|\d:\d\d/);
  await expect.poll(()=>chat.pending.size,{timeout:20000}).toBe(1);
  // The Step running now opens beneath its name, as a finished one does (#4474).
  const steps=page.locator('li[data-live] .steps__toggle');
  await steps.click();
+ await expect(page.locator('li[data-live] .step--run')).toContainText('web_search');
  await opensBeneath(page,page.locator('li[data-live] .step--run'));
  await steps.click();
  for(const pending of [...chat.pending.values()]) pending.settle({choice:'once'},'resolved');
