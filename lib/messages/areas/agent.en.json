@@ -76,6 +76,7 @@
   "agentMemoryUnread": "Its memory can’t be read right now.",
   "agentScreen": "Agent’s screen",
   "agentScreenOff": "Nothing is running on the screen right now.",
+  "agentScreenLoading": "Loading the screen",
   "agentStandingPermissions": "Standing permissions",
   "agentPermissionRevoke": "Revoke",
   "agentPermissionRevokeLabel": "Revoke: {0}",
