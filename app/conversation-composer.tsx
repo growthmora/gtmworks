@@ -271,6 +271,8 @@ const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // .boxchips), sent before the words as "/skill words"; a command is written at the start of the message. A command sent
 // that the person's Role does not allow comes back to the box with the line that says who can run it (`blocked`), and
 // a command with an attachment or a link is not sent: the line says so, with the press that takes the files off.
+// `send`'s last word, `saidByChat`: the chat sends these words itself after a press of the person's (`say`), so they are neither
+// the box's edit nor its answer to a question (#4650).
 // `sendLabel` names Send where it does something else than send now: while a Turn runs it queues (#1500). `editing`: a
 // queued message is in the box (design-reference-conversation: 3-steer-queue-shelf, "Editing queued message"): the line
 // inside the top of the box says so, with Cancel, and Send is Save, a check.
@@ -280,7 +282,7 @@ export type BoxEditing={line:string,cancel:string,save:string,leave:()=>void};
 // the place has no Turn of its own to stop that way (a Card's sheet, the Team chat), and while the Turn waits on its
 // person's answer, which Esc must never throw away.
 const openBoxes=new Map<string,(words:string)=>void>();
-export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,escStops=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,escStops=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[],saidByChat?:boolean)=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // #1494: the links attached, the tile whose preview is open, the "+" menu's link field, files dragged over the
  // Conversation, and the line that names files left out (with "Add a link to it instead" for one too large).
@@ -505,6 +507,12 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // leaves it. A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
  function show(next:string,at:number,focus=true,end=at) { caret.current=at; caretEnd.current=end; focusing.current=focus; setText(next); setList(null); touched(); }
  const insertLater=useRef<string[]>([]);
+ const sayNow=useRef((sentence:string)=>void sentence); const editingNow=useRef(editing); editingNow.current=editing;
+ // A message the chat itself sends for the person, after a press of theirs (#4561): what they are writing stays in the box,
+ // a queued message open for editing included (#4650). One that could not go is left in an empty box, to send again.
+ sayNow.current=sentence=>{
+  void Promise.resolve(send(sentence,newId(),[],'',[],[],true)).then(sent=>{ if(failureOf(sent)&&!editingNow.current&&!field.current?.value.trim()) put(sentence,sentence.length); });
+ };
  // Words dictated here that come after the box was closed join its kept draft, or the box if it is open again.
  const openKey=keepPerson&&keepPlace?`${keepPerson} ${keepPlace}`:''; const putLate=useRef((words:string)=>void words);
  putLate.current=words=>{ if(busy) insertLater.current=[...insertLater.current,words]; else { const next=text.trim()?`${text.trimEnd()}\n${words}`:words; put(next,next.length,false); } };
@@ -530,11 +538,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // The same text draws nothing new, so the caret is put at its end here.
   if(sentence===text) { const box=field.current; box?.focus(); box?.setSelectionRange(sentence.length,sentence.length); return; }
   put(sentence,sentence.length);
- },start(command) { starting.current=command; setStarted(count=>count+1); },read:()=>text,took:()=>{ going.current=null; },say(sentence) {
-  // A message the chat itself sends for the person, after a press of theirs (#4561): what they are writing stays in the box.
-  // One that could not go is left in an empty box, to send again.
-  void Promise.resolve(send(sentence,newId(),[],'',[],[])).then(sent=>{ if(failureOf(sent)&&!field.current?.value.trim()) put(sentence,sentence.length); });
- }}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
+ },start(command) { starting.current=command; setStarted(count=>count+1); },read:()=>text,took:()=>{ going.current=null; },say:sentence=>sayNow.current(sentence)}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
  // A command waits for the box's own unsent message to be back in it, so it never takes its place. Words given back to the
  // person meanwhile wait aside with it.
  useEffect(()=>{

@@ -71,7 +71,7 @@
   "agentFilePreviewReadOnly": "Read only. For edits, ask {0} in the chat.",
   "agentFilePreviewMore": "This is the first part. The whole file is {0}.",
   "agentFilePreviewUnreadable": "This file can’t be read right now, but you can download it.",
-  "workSandboxNotRunning": "This Company’s work sandbox is not running. Ask the install owner to start it.",
+  "workSandboxNotRunning": "This Company’s work sandbox is not running. The install owner can start it from the server.",
   "agentMemoryLoading": "Loading memory",
   "agentMemoryUnread": "Its memory can’t be read right now.",
   "agentScreen": "Agent’s screen",

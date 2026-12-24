@@ -157,7 +157,7 @@ test('a failed read with no good read shows its own line and the other parts sta
 });
 
 // #2610: an Engine that is up but slow answers no sign-in. Providers says it cannot check the sign-in now and is reading it
-// again, never that the Engine is not running or to ask the install owner; once the Engine answers, the list fills in.
+// again, never that the Engine is not running or that the install owner can start it; once the Engine answers, the list fills in.
 test('a slow Engine\'s unknown sign-ins are read again, never told as an Engine that is not running', async () => {
   let slow = true;
   stub(part => part === 'signIns' && slow ? { profile: 'default', profiles: ['default'], signIns: null } : read[part] as object);

@@ -92,7 +92,7 @@ out['give_kept'] = 'klaviyo' in yaml.safe_load((writer / 'config.yaml').read_tex
 out['make'] = call(module.make_agent, {'name': 'Researcher', 'speciality': 'Researches.', 'instructions': ''})
 module._removal_turn(session_id='s', turn_id='s:1')
 out['remove_asked'] = call(module.remove_agent, {'agent': 'SEO'})
-module.marks.read = lambda session: {'person': '20000000-0000-0000-0000-000000000001', 'until': 9e9, 'tools': ['make'], 'marked': 2.0}
+module.marks.read = lambda session: {'person': '20000000-0000-0000-0000-000000000001', 'until': 9e9, 'tools': ['make'], 'marked': 9e9}
 module._removal_turn(session_id='s', turn_id='s:2')
 out['remove'] = call(module.remove_agent, {'agent': 'SEO'})
 out['remove_gone'] = seo.name not in held
@@ -107,7 +107,7 @@ out['give_failed'] = call(module.give_apps, {'agent': 'Writer', 'app': 'klaviyo'
 engine['delete_fails'] = True
 module._removal_turn(session_id='s', turn_id='s:3')
 out['remove_writer_asked'] = call(module.remove_agent, {'agent': 'Writer'})
-module.marks.read = lambda session: {'person': '20000000-0000-0000-0000-000000000001', 'until': 9e9, 'tools': ['make'], 'marked': 3.0}
+module.marks.read = lambda session: {'person': '20000000-0000-0000-0000-000000000001', 'until': 9e9, 'tools': ['make'], 'marked': 9e9 + 1}
 module._removal_turn(session_id='s', turn_id='s:4')
 out['remove_failed'] = call(module.remove_agent, {'agent': 'Writer'})
 out['recorded'] = recorded

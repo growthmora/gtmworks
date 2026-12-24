@@ -42,6 +42,13 @@ const named=(line:string,...names:string[])=>line.split(/(\{\d\})/).map((part,in
 type Say=(key:string,...values:string[])=>string;
 // An Agent whose app is on but cannot reach it for want of a sign-in: one never made (#1362) or one that stopped working.
 const needsSignIn=(state:AppAgent['state'])=>state==='waiting'||state==='attention';
+// An App that did not answer for a cause that is not its sign-in: one that has none (a command, an open server), or whose own
+// words say that its server was down. A sign-in that ended is told by the Engine with no words a person could use (reasonOf,
+// lib/engine/apps.mjs), so what is left unsaid stays the sign-in's. A server that answered 401 or 403 did answer: it refused
+// the token, though the Engine calls that a failed transport too.
+const refusedToken=/\bHTTP 40[13]\b/i;
+const serverDown=/\b5\d\d\b|timed? ?out|transports failed|connection attempts|connection (?:refused|reset|closed|error)|could ?n.t connect|name or service/i;
+const notTheSignIn=(auth:CompanyApp['auth'],reasons:Iterable<string>)=>auth==='none'||auth==='command'||[...reasons].some(reason=>serverDown.test(reason)&&!refusedToken.test(reason));
 // Faces stand for the Agents named on the App's page, so they are left to the eye (design-reference: faceStack, face): the
 // first few, and how many more, so a Company of many Agents never runs them under the card's button (#4458).
 const facesShown=5;
@@ -422,7 +429,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
     const answer=await ask({...body,...keysFor(id),agent:id});
     // An App removed meanwhile (#2614) reads again, so the page no longer offers what is gone.
     if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); if(doneNow.length||answer.body.error==='appsGone') refreshApps(); return; }
-    if(answer.body.status!=='connected') { setError({key:'connectAttention',reason:reasonIn(answer.body)}); if(doneNow.length) refreshApps(); return; }
+    if(answer.body.status!=='connected') { setError({key:'connectAttention',reason:reasonIn(answer.body)}); refreshApps(); return; }
     doneNow.push(id);
    }
    setToken(''); setKeys({}); setRun(idle); refreshApps();
@@ -554,7 +561,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
    <div className="app-hero"><AppTile app={item} size="lg"/><p>{item.use}</p></div>
    {custom&&item.docs&&<Guide href={item.docs}>{say('guide')}</Guide>}
    {item.care&&<p className="ro-note sov-warn" role="note"><SettingsIcon name="shield"/><span>{say(item.care==='money'?'careMoney':'careCustomers')}</span></p>}
-   {state==='attention'&&<p className="ro-note sov-warn" role="note"><SettingsIcon name="shield"/><span>{say('attentionNote')}<Why said={oneReason}/></span></p>}
+   {state==='attention'&&<p className="ro-note sov-warn" role="note"><SettingsIcon name="shield"/><span>{say(notTheSignIn(item.auth,reasons)?'attentionSilent':'attentionNote')}<Why said={oneReason}/></span></p>}
    {state==='waiting'&&<p className="ro-note" role="note"><SettingsIcon name="shield"/><span>{say('waitingNote')}</span></p>}
    {state==='unchecked'&&<p className="ro-note" role="status"><SettingsIcon name="shield"/><span>{say('stateUnchecked')}</span></p>}
    {clientNeeded&&<p className="ro-note sov-warn" role="note" id="app-client-needed"><SettingsIcon name="shield"/><span>{named(say('clientNeeded'),item.name)}{' '}
@@ -586,7 +593,8 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
       <div><button type="button" className="btn btn--secondary btn--sm" id="app-token-replace" aria-describedby="app-token-replace-hint" aria-disabled={busy} onClick={()=>{ if(!busy) replaceToken(); }}>{say(replacing?'replacing':'tokenReplace')}</button></div></>}</div></section>}
    {owner&&Boolean(item.fields?.length)&&<section className="apps-sec" aria-labelledby="app-env-h"><h4 className="apps-sec__h" id="app-env-h">{say('env')}</h4>
     <div className="panel-card own-form">{item.fields!.map(field=><label key={field.name} className="set-field"><span>{field.prompt||field.name}{field.required&&<span aria-hidden="true"> *</span>}</span>
-     <input id={`app-env-${field.name}`} type={/(SECRET|KEY|TOKEN)$/.test(field.name)?'password':'text'} autoComplete="off" value={values[field.name]??''} onChange={event=>setValues({...values,[field.name]:event.target.value})}/></label>)}</div></section>}
+     <input id={`app-env-${field.name}`} type={/(SECRET|KEY|TOKEN)$/.test(field.name)?'password':'text'} autoComplete="off" value={values[field.name]??''} onChange={event=>setValues({...values,[field.name]:event.target.value})}/></label>)}
+     {item.wayBack&&<p className="set-hint" id="app-way-back">{named(say('wayBackHint'),item.name)} <code dir="ltr">{item.wayBack}</code></p>}</div></section>}
    {on?<section className="apps-sec" aria-labelledby="app-who-h"><h4 className="apps-sec__h" id="app-who-h">{say('whoUses')}</h4>
      {apart.length>0&&<ul className="panel-card">{apart.map(agent=>row(agent))}</ul>}
      {together.map((each,at)=><Fragment key={each.list[0].id}><p className="set-hint" id={`app-who-${at}`}>{each.title}</p>

@@ -9,7 +9,7 @@ export const conn=profile=>({address:engine.run,managementAddress:engine.manage,
 export const back=app=>`https://gtmworks.example/api/apps/callback/${app}`;
 export const log=(mode,kind)=>fetch(`${VENDOR}/log`).then(response=>response.json()).then(rows=>rows.filter(row=>(!mode||row.mode===mode)&&(!kind||row.kind===kind)));
 export const vendor=(mode,change)=>fetch(`${VENDOR}/set`,{method:'POST',body:JSON.stringify({mode,...change})});
-export const add=async(profile,app,mode)=>{ const stopped=await prepareServer(conn(profile),{key:app,url:`${VENDOR}/${mode}/mcp`,auth:'oauth',redirectUri:back(app)}); if(stopped) fail(`add ${app}`,stopped); };
+export const add=async(profile,app,mode,at=VENDOR)=>{ const stopped=await prepareServer(conn(profile),{key:app,url:`${at}/${mode}/mcp`,auth:'oauth',redirectUri:back(app)}); if(stopped) fail(`add ${app}`,stopped); };
 export const start=(profile,app,mode,way=back(app))=>startAppSignIn(conn(profile),app,way,{url:`${VENDOR}/${mode}/mcp`,auth:'oauth',prepared:true});
 export const consent=async(profile,app,started,{deny=false}={})=>{
  const to=new URL((await fetch(started.url+(deny?'&deny=1':''),{redirect:'manual'})).headers.get('location'));

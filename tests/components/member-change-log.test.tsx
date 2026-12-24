@@ -19,6 +19,15 @@ test('an unread change log says it was not read, and an empty one that nothing w
  await expect.element(empty.getByText('No changes recorded yet.', { exact: true })).toBeVisible();
 });
 
+// A Member who leaves removed nobody: the log named them twice, as the remover and the removed.
+test('a Member who left is said to have left, and one who was removed names who removed them', async () => {
+ const row = (id: number, actor: string, person: string) => ({ id, action: 'DELETE', created_at: '2026-12-24T05:56:00Z', actor_id: actor, actor_name: actor, person_id: person, person_name: person, before_data: null, after_data: null });
+ const screen = await log([row(2, 'Mona', 'Mona'), row(1, 'Sara', 'Vic')]);
+ await expect.element(screen.getByText('Left the Company', { exact: false })).toBeVisible();
+ const lines = [...document.querySelectorAll('.panel-row__t')].map(line => line.textContent);
+ expect(lines).toEqual(['Mona: Left the Company', 'Sara: Removed a member · Vic']);
+});
+
 // A year of changes is more than the page holds: the list says it is the newest of them, and where the rest are.
 test('a change log cut to its newest says how many there are and opens the rest in the Activity log', async () => {
  const entry = { id: 1, action: 'DELETE', created_at: '2026-01-01T00:00:00Z', actor_id: null, actor_name: 'Sam', person_id: 'p-1', person_name: 'Noor', before_data: null, after_data: null };

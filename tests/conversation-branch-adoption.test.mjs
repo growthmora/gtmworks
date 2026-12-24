@@ -7,7 +7,7 @@ import { upkeepSchedule } from '../lib/upkeep-schedule.mjs';
 // #1694: a branch's Engine copy left with no Conversation row, as when the row's write was refused or interrupted, is
 // adopted by the slow check: a session over an hour old whose parent a row holds and that the Engine marks as a branch
 // (model_config._branched_from) gets the parent row's person and Agent; nothing is deleted, and an Engine that does not
-// answer or a list that cannot be read to its end changes nothing. The fake Engine speaks the pinned Engine's session
+// answer changes nothing. The fake Engine speaks the pinned Engine's session
 // list (tests/fake-hermes.mjs, docs/engine-probes/conversation-socket.md section 11), and this database is the worker's:
 // conversation_drift lists the sessions rows hold, and branch_conversation_row makes the one row.
 const rs='10000000-0000-0000-0000-000000000001';
@@ -119,7 +119,7 @@ test('a person who may not write leaves the Engine copy and its session, and the
  } finally { await fake.close(); }
 });
 
-test('an Engine that does not answer, or a list that cannot be read to its end, changes nothing',async()=>{
+test('an Engine that does not answer changes nothing, and a profile of thousands of sessions is read for its newest branches',async()=>{
  const fake=await engineServing(rs);
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
@@ -130,11 +130,12 @@ test('an Engine that does not answer, or a list that cannot be read to its end, 
   assert.deepEqual(await keepBranchConversations(db,{...fresh(),now:()=>now}),{adopted:0,refused:0});
   assert.equal(db.rows.size,0);
   fake.settings.sessionListStatus=null;
-  // A page of 100 sessions with more after it, then an Engine that stops answering: the list was not read to its end.
-  const many=Array.from({length:100},(_,at)=>({id:`session_${at}`,parent:'session_parent',branchedFrom:'session_parent',started:new Date(seconds(2)*1000).toISOString()}));
-  const unread=await withDriver({list:'sessions.list'},{list:async(/** @type {any} */ _connection,/** @type {any} */ page)=>page.offset===0?{state:'found',sessions:many,total:101}:{state:'unreachable',sessions:null,total:0}},
-   ()=>keepBranchConversations(database({held:['session_parent']}),{memory:{drift:0},health:upkeepSchedule(),now:()=>now}));
-  assert.deepEqual(unread,{adopted:0,refused:0});
+  // A year of Routines: a profile of more than 5,000 sessions was never checked, and its Engine was left alone as one that
+  // does not answer.
+  const health=upkeepSchedule();
+  const year=await withDriver({newest:'sessions.newest'},{newest:async()=>({state:'found',mark:'',total:9000,sessions:[{id:'session_branch',parent:'session_parent',branchedFrom:'session_parent',started:new Date(seconds(2)*1000).toISOString()}]})},
+   ()=>keepBranchConversations(database({held:['session_parent']}),{memory:{drift:0},health,now:()=>now}));
+  assert.deepEqual([year,health.ready(fake.address)],[{adopted:1,refused:0},true]);
  } finally { await fake.close(); }
 });
 

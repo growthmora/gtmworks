@@ -51,4 +51,11 @@ export const presses=new Map<string,Press>(); const watching=new Set<()=>void>()
 export const setPress=(key:string,press:Press|null)=>{ if(press) presses.set(key,press); else presses.delete(key); for(const one of watching) one(); };
 // One that connected is let go once its Agent knows and the list of Apps says so itself: an App taken off later is asked for anew.
 export const letGo=(key:string,part:'told'|'read')=>{ const now=presses.get(key); if(now?.at!=='connected') return; const next={...now,[part]:true}; if(next.told&&next.read) setPress(key,null); else presses.set(key,next); };
+/** One box for each thing a reply asked for: one that ended connected, else the card with a press still going, else the last. A
+ * sign-in begun on an earlier card of the same reply keeps its box, so its end is still told (#4650). */
+export function boxOfEach<T extends {card:string}>(asked:T[],nameOf:(one:T)=>string,done:(one:T)=>boolean|undefined):T[] {
+ const kept=new Map<string,T>(); const pressed=(one:T)=>presses.has(`${one.card}:${nameOf(one)}`);
+ for(const one of asked) { const now=kept.get(nameOf(one)); if(!now||!done(now)&&(done(one)||pressed(one)||!pressed(now))) kept.set(nameOf(one),one); }
+ return [...kept.values()];
+}
 export const usePress=(key:string)=>useSyncExternalStore(changed=>{ watching.add(changed); return ()=>{ watching.delete(changed); }; },()=>presses.get(key),()=>undefined);
