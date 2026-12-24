@@ -1,5 +1,8 @@
 # Can an Agent start connecting an App with Hermes's own `connections` tool, and a person finish it from a Conversation? (#1129, spec #1124)
 
+**What gtmworks built on it changed on 2026-12-23 (#4561, ADR 0083):** the tool now opens a box in the chat that an
+Administrator presses ([app-box.md](app-box.md)), so the relay and the link of section 4 are gone. The measurements below stand.
+
 **Yes for an App gtmworks already added to the Agent's profile, with one relay inside the Engine; no for anything else.**
 Turned on as spec #1124 would turn it on, the tool is offered in a Run and in a Team chat turn. Asked to authorize an App
 gtmworks added, it answers at once with the vendor's sign-in link, and the link brings the person's browser back to
@@ -171,9 +174,7 @@ hook, whoever asks, an Administrator included, every call the pinned Engine's so
 | `rename` | `_rename_result`: the portal's own accounts (`portal_accounts`) and `PortalConnectorClient.rename_account`. |
 | `install`, `enable`, `authorize` naming a server neither in the catalogue nor in the profile's `mcp_servers` | `mcp.py` `validate_mcp_names` asks `targets.py` `hosted_names`, which lists the connector gateway's connectors with the profile's Nous bearer, to say the name is a hosted one (how `canva_mcp` was named on the install). |
 
-A bare name (no `"mcp": true`) is a hosted target whatever the action. What the hook still lets through is the sign-in of
-an App on the Agent's Apps screen, every target an `"mcp": true` entry of the profile's `mcp_servers`, and only in a
-session an Administrator asked in (#1133). An unknown action is refused too. The refusal's words are ones the Agent
-passes on: Apps are connected on the Apps screen only, by an Administrator
-(`lib/engine/gtmworks-plugin/connections.py` `NOT_HERE`). Held by `tests/plugin-connections-hook.test.mjs`. Hermes's
+A bare name (no `"mcp": true`) is a hosted target whatever the action. So the hook lets no call through as it was written: one
+that names Apps gtmworks offers, or the profile has, is written again as the box (`"mcp": true` for each), and every other is
+answered with the truth about the Agent's own Apps (`lib/engine/gtmworks-plugin/app_box.py`, `connections.py`). Held by `tests/plugin-connections-hook.test.mjs`. Hermes's
 tool, its hosted connectors and the portal are not changed.

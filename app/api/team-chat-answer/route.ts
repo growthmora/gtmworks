@@ -21,7 +21,9 @@ const choices=new Set<PermissionChoice>(teamChatChoices);
 /** A question's part as the card sends it (app/question-parts-card.tsx PartGiven), or null for anything else. */
 function givenOf(part:unknown):TeamChatGiven|null {
  if(!part||typeof part!=='object'||Array.isArray(part)) return null;
- const {choice,text}=part as Record<string,unknown>;
+ const {choice,text,skip}=part as Record<string,unknown>;
+ // "Not now" on the box that connects an App (#4561).
+ if(skip===true) return {skip:true};
  if(typeof text==='string') return text.trim()&&text.length<=typedMost?{text}:null;
  if(Number.isSafeInteger(choice)&&(choice as number)>=0) return {choice:choice as number};
  if(Array.isArray(choice)&&choice.length>0&&choice.length<=20&&choice.every(index=>Number.isSafeInteger(index)&&index>=0)) return {choice:choice as number[]};
@@ -51,7 +53,7 @@ export async function POST(request:NextRequest) {
   // A question's answer as the private Conversation's route answers a card of parts, and a choice as its decided request.
   case 'answered': return answered.choice!==undefined
    ?reply({state:'decided',choice:answered.choice,at:new Date().toISOString(),first:true,...(answered.name?{by:answered.name}:{})})
-   :reply({answer:[answered.answer],...(answered.name?{by:answered.name}:{})});
+   :reply({answer:[answered.answer??null],...(answered.name?{by:answered.name}:{})});
   case 'taken': return refuse('teamChatAnswerTaken',409,answered.name?{by:answered.name}:{});
   case 'gone': return refuse(chosen?'permissionClosed':'questionClosed',409);
   // The place read here and the watch's own latest read overlap without agreeing: the answer is declined, kept in the card

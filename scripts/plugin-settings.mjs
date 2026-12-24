@@ -1,29 +1,38 @@
 #!/usr/bin/env node
-// The list of settings the main Agent's plugin may write, shipped to the plugin (#1134, spec #1124): the plugin's Python
-// cannot read the app's modules, so the one list (lib/agent-settings.mjs) is written beside it as JSON at build, and the
-// plugin reads it when it loads. tests/plugin-settings.test.mjs holds the shipped file to the list; `check` is the same
-// comparison for a build of its own.
+// What the plugin reads of the app's own lists, shipped to it: its Python cannot read the app's modules, so each is written
+// beside it as JSON at build, and the plugin reads it when it loads. The settings the main Agent's plugin may write (#1134,
+// spec #1124, lib/agent-settings.mjs), the Apps a box in a chat may connect, by their names (#4561, lib/app-catalogue.mjs),
+// and who owns the repository an Agent reports a fault on (#4561, lib/repository.json). tests/plugin-settings.test.mjs holds
+// each shipped file to its list; `check` is the same comparison for a build of its own.
 //
 // Usage: node scripts/plugin-settings.mjs write|check
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { agentSettings } from '../lib/agent-settings.mjs';
+import { apps } from '../lib/app-catalogue.mjs';
+import { owner } from '../lib/repository.mjs';
 
-const root=join(dirname(fileURLToPath(import.meta.url)),'..');
-export const settingsPath=join(root,'lib/engine/gtmworks-plugin/settings.json');
-/** What the plugin ships: the list, and nothing of the screens' own. */
+const plugin=join(dirname(fileURLToPath(import.meta.url)),'../lib/engine/gtmworks-plugin');
+/** What the plugin ships of the settings: the list, and nothing of the screens' own. */
 export const pluginSettings=()=>({settings:agentSettings.map(entry=>({key:entry.key,kind:entry.kind,...(entry.choices?{choices:[...entry.choices]}:{}),...(entry.keys?{keys:[...entry.keys]}:{})}))});
-export const settingsText=()=>`${JSON.stringify(pluginSettings(),null,1)}\n`;
+/** Each file the plugin ships, with what it holds. */
+export const shipped=()=>({
+ 'settings.json':pluginSettings(),
+ 'apps.json':Object.fromEntries(apps.filter(app=>app.key!=='own').map(app=>[app.key,app.name]).sort(([a],[b])=>a<b?-1:1)),
+ 'repository.json':{owner},
+});
+/** @param {string} name */
+export const shippedPath=name=>join(plugin,name);
 
 const main=()=>{
  const [mode]=process.argv.slice(2);
  if(mode!=='write'&&mode!=='check') { console.error('usage: node scripts/plugin-settings.mjs write|check'); process.exit(2); }
- const wanted=settingsText();
- if(mode==='write') { writeFileSync(settingsPath,wanted); console.log(`plugin settings: wrote ${settingsPath}`); return; }
- const held=readFileSync(settingsPath,'utf8');
- if(held===wanted) { console.log('plugin settings: the plugin ships the settings list'); return; }
- console.error('plugin settings: lib/engine/gtmworks-plugin/settings.json differs from lib/agent-settings.mjs. Run node scripts/plugin-settings.mjs write.');
- process.exit(1);
+ for(const [name,held] of Object.entries(shipped())) {
+  const wanted=`${JSON.stringify(held,null,1)}\n`;
+  if(mode==='write') writeFileSync(shippedPath(name),wanted);
+  else if(readFileSync(shippedPath(name),'utf8')!==wanted) { console.error(`plugin settings: lib/engine/gtmworks-plugin/${name} differs from its list. Run node scripts/plugin-settings.mjs write.`); process.exitCode=1; }
+ }
+ if(!process.exitCode) console.log(`plugin settings: ${mode==='write'?'wrote':'the plugin ships'} each list`);
 };
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]) main();

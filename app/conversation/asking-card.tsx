@@ -4,6 +4,7 @@ import { ReplyCard } from '@/app/reply-card';
 import { QuestionPartsCard } from '@/app/question-parts-card';
 import type { ReplyCard as Card } from '@/lib/conversations';
 import type { Asking } from '@/app/conversation/engine-run';
+import { AppBox } from '@/app/conversation/app-box';
 
 // The card the open Run waits on (#878), drawn as every card of a reply is (app/reply-card.tsx): a question, or a
 // request to act with the choices this person may send. Its id on the page is the Engine's own id's number, for the card's
@@ -12,7 +13,7 @@ import type { Asking } from '@/app/conversation/engine-run';
 // stop as closed. `post` (#2083): where a press goes when it is not a private Conversation's Turn: a Team chat's card sends the
 // same bodies to its own route, which answers in the same shapes.
 const cardNumber=(id:string)=>{ let hash=0; for(const char of id) hash=(hash*31+char.charCodeAt(0))|0; return Math.abs(hash)%2147483646+1; };
-function askingCard({card,settled,at}:Asking):Card {
+function askingCard({card,settled,at}:Asking&{card:{kind:'question'|'permission'}}):Card {
  const id=cardNumber(card.id);
  if(card.kind==='question') {
   const asked={id,kind:'question' as const,title:card.text,question:card.text,choices:card.choices,multiple:card.multiple};
@@ -22,8 +23,7 @@ function askingCard({card,settled,at}:Asking):Card {
  return settled&&'choice' in settled&&at?{...asked,state:'decided',choice:settled.choice,at}:settled&&'closed' in settled?{...asked,state:'closed'}:{...asked,state:'open'};
 }
 export type AskingPost=(body:Record<string,unknown>)=>Promise<{ok:boolean,body:Record<string,unknown>}>;
-export function AskingCard({company,conversation,asking,writer,chips,settle,post:sendTo}:{company:string,conversation:string,asking:Asking,writer:boolean,chips:boolean,settle:(settled:LiveSettled)=>void,post?:AskingPost}) {
- const card=askingCard(asking);
+export function AskingCard({company,conversation,agent,asking,writer,chips,settle,post:sendTo}:{company:string,conversation:string,agent:{id:string,name:string},asking:Asking,writer:boolean,chips:boolean,settle:(settled:LiveSettled)=>void,post?:AskingPost}) {
  const {run,id}=asking.card;
  const post=sendTo??(async(body:Record<string,unknown>)=>{
   try {
@@ -31,6 +31,17 @@ export function AskingCard({company,conversation,asking,writer,chips,settle,post
    return {ok:response.ok,body:await response.json() as Record<string,unknown>};
   } catch { return {ok:false,body:{}}; }
  });
+ // The box that connects an App (#4561), one for each the Agent asked for. "Not now" closes the whole request.
+ if(asking.card.kind==='apps') {
+  const {settled}=asking; const connected=settled&&'connected' in settled?settled.connected:[];
+  const leave=async()=>{
+   const {ok,body}=await post({intent:'answer',question:id,skip:true,parts:[{skip:true}]});
+   if(!ok) return typeof body.error==='string'?body.error:'conversationFailed';
+   settle({kind:'apps',id,connected:[]}); return null;
+  };
+  return <>{asking.card.apps.map(app=><AppBox key={`${id}:${app}`} company={company} agent={agent} app={app} live waits={!settled} connected={connected.includes(app)} writer={writer} leave={settled?undefined:leave}/>)}</>;
+ }
+ const card=askingCard({...asking,card:asking.card});
  // A question of several parts on a Turn on the Engine's socket (#1484) is answered part by part and confirmed once.
  if(asking.card.kind==='question'&&asking.card.parts) {
   const {settled}=asking;

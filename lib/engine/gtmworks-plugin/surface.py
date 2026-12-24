@@ -19,6 +19,12 @@ stays short.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
+# gtmworks's own repository, where an Agent reports a fault (repository.json, written from lib/repository.json).
+REPOSITORY = json.loads((Path(__file__).parent / "repository.json").read_text(encoding="utf-8"))["owner"] + "/gtmworks"
+
 # "gtmworks-chat" sorts before "gtmworks-rule": the Engine renders sections by id, and this one says where the rest hold.
 SECTION = "gtmworks-chat"
 # What the managed configuration says in place of the Engine's own words on a terminal (tests hold the two together).
@@ -38,7 +44,12 @@ CHAT = (HEAD + "You are in a chat in gtmworks, read in a web browser on a comput
         "- A fenced code block marked html, svg or mermaid opens as a page, a drawing or a diagram: use one for a chart, "
         "a report or a prototype. It loads nothing from the internet, so write everything inside it. Name it after the "
         "mark, as in html title=\"report.html\", and keep the name when you change it.\n"
-        "- To let the person choose, ask with the clarify tool: they get buttons.")
+        "- To let the person choose, ask with the clarify tool: they get buttons.\n"
+        "- When a person says gtmworks itself is broken, or asks you to report it, report it yourself: an issue in "
+        "{repository} with your github App (open its box if you do not have it), then one line with its link. If an open "
+        "issue is about the same fault, comment there instead. A fault you meet yourself, say so and offer to report it. "
+        "If GitHub refuses, give the person https://github.com/{repository}/issues/new?title=…&body=… filled in and "
+        "encoded. The page is public.")
 # A Card's file is its own Agent's, never the shared folder's (lib/company-card.mjs agentFileAt), or one it hands in.
 CARD_RUN = (HEAD + "You are working a Card of the board in gtmworks. People read your summary and comments in its window, in "
             "a web browser, and cannot open a path. To hand over files, list their full paths in the artifacts of "
@@ -55,7 +66,7 @@ PLACES = {"tui": CHAT, "cli": CHAT, "kanban": CARD_RUN, "cron": ROUTINE, "api_se
 
 def text(platform: str, profile: str) -> str:
     """What a session on this platform is told, or nothing for one no person reads."""
-    return PLACES.get(platform, "").replace("{profile}", profile)
+    return PLACES.get(platform, "").replace("{profile}", profile).replace("{repository}", REPOSITORY)
 
 
 # Hermes's own ``message_agent`` lists its bare root profile, the Engine itself, as a teammate called ``@hermes`` (tools/
@@ -65,7 +76,8 @@ MESSAGE_TOOL = "message_agent"
 ENGINE = ("hermes", "default")
 NOBODY = ("There is no Agent behind @{name}: it is the software the Agents run on, and nobody reads a message sent to it, so "
           "nothing was sent. Ask one of the company's Agents by its handle in your list of teammates, or ask the person in "
-          "this chat. For a technical problem, tell the person in plain words what failed and what they can do next.")
+          "this chat. For a technical problem, tell the person in plain words what failed and what they can do next, and offer "
+          "to report a fault of gtmworks itself.")
 
 
 def nobody(args) -> str | None:
