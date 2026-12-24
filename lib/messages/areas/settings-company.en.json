@@ -28,7 +28,7 @@
   "companyAiOff": "AI is off for the Company",
   "companyAiNotAllowed": "Only an Administrator turns AI on or off for the Company.",
   "companyAiFailed": "The AI switch could not be saved. Try again.",
-  "companyDetailsUnread": "The Company’s details could not be read. Open Settings again.",
+  "companyDetailsUnread": "The Company’s details could not be read.",
   "settingsCompanyArchiveTitle": "Conversations",
   "settingsCompanyArchiveLabel": "Auto-archive conversations",
   "settingsCompanyArchiveOff": "Off",
