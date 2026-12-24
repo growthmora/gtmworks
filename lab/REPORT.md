@@ -54,7 +54,7 @@
 | **A long Project or label name pushed the row's buttons off the screen.** | Fixed, #4612 |
 | **A long Screen note could not be sent back as "Still not fixed".** | Fixed, #4654 |
 | An Agent's voice sample played after its page was left, with nothing to stop it. | #4671, being merged |
-| A Screen note said "Speech-to-text is off for this Company" when only its check had been lost, and its microphone stayed off. | #4670, being merged |
+| A Screen note said "Speech-to-text is off for this Company" when only its check had been lost, and its microphone stayed off. | Fixed, #4670 |
 | Settings › Members took a failed read of which Agents each Member sees as none; its lists of Members and Agents did the same (read, not driven). | Fixed, #4661 |
 | Parts of Settings said "Try again" with nothing to press (Add-ons, Outside assistants, the Company's details). | Fixed, #4661 |
 
