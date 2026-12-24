@@ -69,6 +69,8 @@ A patch of several files names each in full before it runs, as Hermes does for a
 An Agent that needs the Screen while another Agent of its Company has the one there is, is told that and not the X server's
 error (screen_turns.py).
 
+A command left running in the work sandbox is found again after the Engine restarts, and its end is told (kept_commands.py).
+
 Any Agent may send a voice note in its own saved voice and react to a person's message (#4567): ``gtmworks_voice_note``
 takes the words alone and ``gtmworks_react`` one of six emojis, each through Hermes's own function, whose tools stay off
 (ADR 0042, voice_note.py, reactions.py).
@@ -115,7 +117,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, kept_commands, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -1376,7 +1378,12 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
 
 def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwargs) -> None:
     """After the connections tool: its box is over, however it closed (app_box.ended). After Hermes's own skill_manage and
-    memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile for the Activity log (#1568, saves.py)."""
+    memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile for the Activity log (#1568, saves.py). After a
+    command: the ones left running in the sandbox (kept_commands.left)."""
+    try:
+        kept_commands.left(str(tool_name), Path(_home()))
+    except Exception:  # noqa: BLE001 - a command not written down is forgotten by a restart, as Hermes has it
+        kept_commands.logger.warning("gtmworks: a background command was not written down", exc_info=True)
     if tool_name == HANDLED_TOOL:
         app_box.ended(str(session_id or ""), str(kwargs.get("tool_call_id") or ""))
     elif tool_name in saves.TOOLS:
@@ -1501,6 +1508,8 @@ def register(ctx) -> None:
     work_faults.register(ctx)
     # An Agent's plugins from Hermes's catalogue (#4564): this process made to run the ones its profile names.
     agent_plugins.register(ctx)
+    # What the Agent left running in the work sandbox before the Engine restarted (kept_commands.py).
+    kept_commands.find(Path(_home()))
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say. Not in a
         # Routine's run: no Administrator speaks there, so every one of them refuses, and the rule would only take the
