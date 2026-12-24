@@ -257,7 +257,7 @@ export function PageFrame({title,breadcrumb,actions,back,children}:{title:string
     :breadcrumb??<div className="heading heading--page m-0 min-w-0"><h1 className="page-title">{title}</h1></div>}
     {actions&&loading===null&&<div className="topbar__actions ms-auto flex items-center gap-2">{actions}</div>}</div>
   </header>
-  <div ref={content} className={`app-content${enters?' view-enter':''} flex-1 min-h-0 overflow-auto`} inert={covered} aria-busy={loading!==null||undefined}>
+  <div ref={content} className={`app-content${enters?' view-enter':''} flex-1 min-h-0 overflow-auto`} inert={covered} aria-busy={loading!==null||undefined} data-opening={loading!==null||undefined}>
    {loading!==null&&<main className="content page-loading"><span className="sr-only" role="status">{t('openingPage')}</span></main>}{children}
   </div>
  </>;

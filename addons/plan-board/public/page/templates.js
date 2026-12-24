@@ -20,9 +20,9 @@ function drawBanner() {
   const template = Boolean(held.board?.template);
   banner.hidden = !template;
   if (!template) return;
-  banner.replaceChildren(el('span', { class: 'badge template', text: t('templateBadge') }), el('p', { text: t('templateBanner') }),
-    isAdmin && !closed ? categoryChoice() : null,
-    makesBoards ? el('button', { type: 'button', class: 'primary', id: 'create-from-template', text: t('createBoardFromTemplate'), onclick: () => { draft = null; showPanel('fromTemplate'); } }) : null);
+  banner.replaceChildren(el('p', { text: t('templateBanner') }),
+    ...isAdmin && !closed ? [categoryChoice()] : [],
+    ...makesBoards ? [el('button', { type: 'button', class: 'primary', id: 'create-from-template', text: t('createBoardFromTemplate'), onclick: () => { draft = null; showPanel('fromTemplate'); } })] : []);
 }
 /** The template's categories (#2458), in the reference's order, as store/templates.mjs keeps them. */
 const categories = ['business', 'design', 'education', 'engineering', 'marketing', 'projects', 'remote'];

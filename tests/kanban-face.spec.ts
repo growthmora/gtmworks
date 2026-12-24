@@ -53,7 +53,7 @@ test.beforeAll(async({},testInfo)=>{
  put('waiting',{title:'Record the welcome video',status:'todo',assignee:adsProfile});
  fake.settings.kanban.link(cards.parent,cards.child); fake.settings.kanban.link(cards.parent,cards.waiting);
  fake.settings.kanban.comment(cards.parent,'Omar','Looks good so far.'); fake.settings.kanban.comment(cards.parent,'Ads','Page is written.');
- put('loose',{title:'Pick a venue for the workshop',status:'ready',created_at:now-2*day});
+ put('loose',{title:'Pick a venue for the workshop',body:'قاعة الإعلانات',status:'ready',created_at:now-2*day});
  put('fresh',{title:'Reel script for Friday',status:'ready',assignee:adsProfile,created_at:now-5});
  put('seoRun',{title:'Keyword research for the diploma',status:'running',assignee:seoProfile,started_at:now-5*60});
  put('stuck',{title:'Weekly report',status:'blocked',assignee:adsProfile,created_at:now-30*60});
@@ -174,6 +174,10 @@ test('search finds a Task by its id, its title or its description, and Clear fil
  const box=page.getByRole('searchbox',{name:'Search tasks'});
  await expect(box).toHaveAttribute('placeholder','Search tasks');
  await box.fill('VENUE');
+ await expect(shownCards(page)).toHaveCount(1);
+ await expect(cardOn(page,cards.loose)).toBeVisible();
+ // Arabic is found however its hamza and teh marbuta were typed.
+ await box.fill('قاعه الاعلانات');
  await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.loose)).toBeVisible();
  await box.fill(cards.fresh);

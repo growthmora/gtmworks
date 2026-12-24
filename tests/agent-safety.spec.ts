@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 
-// The Tools and safety slice of #3707 (design-reference-layout/app/agent-tools.js "When it asks first", "Safety and
+// The Tools and safety slice of #3707 (design-reference-layout/app/agent-tools.js "Before a risky step", "Safety and
 // network"): how an Agent asks before a risky step, the commands it never runs, what a Routine does with a risky step and
 // nobody there, when it stops after refusals, hiding secrets in what it writes, and the sites it never opens. Each is the
 // Engine's own key of the Agent's profile, written by an Administrator and logged once; every other Role reads them, and
@@ -43,14 +43,14 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
  const {id,profile,name}=await scout();
  await signIn(page,'omar@example.com',`/c/rs-learning/agents/${id}/tools`);
  const panel=panelOf(page);
- await expect(panel.getByRole('heading',{name:'When it asks first'})).toBeVisible();
+ await expect(panel.getByRole('heading',{name:'Before a risky step'})).toBeVisible();
  // The Engine's own defaults on a fresh profile.
  const modes=panel.getByRole('radiogroup',{name:'Approval mode'});
- await expect(modes.getByRole('radio',{name:/Smart guardian/})).toHaveAttribute('aria-checked','true');
- await expect(panel.getByLabel('When a Routine meets a risky step and nobody is there')).toHaveValue('deny');
- await expect(panel.getByLabel('After this many refusals in a row, stop and ask what to do')).toHaveValue('3');
+ await expect(modes.getByRole('radio',{name:/Ask only when unsure/})).toHaveAttribute('aria-checked','true');
+ await expect(panel.getByLabel('A Routine’s risky step with nobody there')).toHaveValue('deny');
+ await expect(panel.getByLabel('Refusals in a row before it stops and asks')).toHaveValue('3');
  await expect(panel.getByRole('switch',{name:'Hide secrets in what it writes'})).toHaveAttribute('aria-checked','true');
- await expect(panel.getByText('Unattended Runs and board cards run without per-call approval (ADR 0040).')).toBeVisible();
+ await expect(panel.getByText('Unattended Runs and board cards never ask first.')).toBeVisible();
 
  await modes.getByRole('radio',{name:/Ask every time/}).click();
  await expect.poll(()=>configOf(profile).approvals?.mode).toBe('manual');
@@ -73,15 +73,15 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
  await command.fill('rm -rf /'); await command.press('Enter');
  await expect.poll(()=>configOf(profile).approvals?.deny).toEqual(['git push --force*','rm -rf /']);
  await command.fill('rm -rf /'); await never.getByRole('button',{name:'Add'}).click();
- await expect(never.getByRole('alert')).toHaveText('Write a command or pattern of up to 200 characters that is not listed yet.');
+ await expect(never.getByRole('alert')).toHaveText('A command or pattern of up to 200 characters, not listed yet.');
  await expect(command).toHaveAttribute('aria-invalid','true');
  await never.getByRole('button',{name:'Remove rm -rf /'}).click();
  await expect.poll(()=>configOf(profile).approvals?.deny).toEqual(['git push --force*']);
  await expect(never.getByRole('listitem')).toHaveCount(1);
 
- await panel.getByLabel('When a Routine meets a risky step and nobody is there').selectOption({label:'Run the step without an OK'});
+ await panel.getByLabel('A Routine’s risky step with nobody there').selectOption({label:'Run it without an OK'});
  await expect.poll(()=>configOf(profile).approvals?.cron_mode).toBe('approve');
- await panel.getByLabel('After this many refusals in a row, stop and ask what to do').selectOption({label:'Never stop'});
+ await panel.getByLabel('Refusals in a row before it stops and asks').selectOption({label:'Never stop'});
  await expect.poll(()=>configOf(profile).approvals?.denial_breaker_threshold).toBe(0);
  await panel.getByRole('switch',{name:'Hide secrets in what it writes'}).click();
  await expect.poll(()=>configOf(profile).security?.redact_secrets).toBe(false);
@@ -90,7 +90,7 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
  const sites=panel.getByRole('group',{name:'Sites it never opens'});
  const site=sites.getByRole('textbox',{name:'Site'});
  await site.fill('not a site'); await sites.getByRole('button',{name:'Add'}).click();
- await expect(sites.getByRole('alert')).toHaveText('Give a site like example.com or *.example.com that is not listed yet.');
+ await expect(sites.getByRole('alert')).toHaveText('Give a site like example.com or *.example.com, not listed yet.');
  await site.fill('*.onion'); await sites.getByRole('button',{name:'Add'}).click();
  await expect.poll(()=>configOf(profile).security?.website_blocklist).toEqual({domains:['*.onion'],enabled:true});
  await sites.getByRole('button',{name:'Remove *.onion'}).click();
@@ -134,9 +134,9 @@ test('a Manager and a Viewer read how an Agent asks first and change nothing; ev
   await expect(panel.getByRole('group',{name:'Sites it never opens'}).getByRole('listitem')).toHaveText(['pastebin.com']);
   await expect(panel.getByRole('button',{name:/^Remove /})).toHaveCount(0);
   await expect(panel.getByRole('textbox',{name:'Command or pattern'})).toHaveCount(0);
-  await expect(panel.getByLabel('When a Routine meets a risky step and nobody is there')).toBeDisabled();
+  await expect(panel.getByLabel('A Routine’s risky step with nobody there')).toBeDisabled();
   await expect(panel.getByRole('switch',{name:'Hide secrets in what it writes'})).toBeDisabled();
-  await expect(panel.getByText('Only an Administrator changes how it asks first and what it keeps away from.')).toBeVisible();
+  await expect(panel.getByText('Only an Administrator changes this.')).toBeVisible();
   // A direct request is refused by the server, as the page offers no control.
   const asked=await page.request.post('/api/agent-settings',{data:{company,agent:id,setting:'approvals.mode',value:'off'}});
   expect(asked.status(),who).toBe(403);

@@ -254,11 +254,11 @@ function drawShare() {
         const picker = rolePicker({ 'aria-label': t('roleOf', one.name) }, one.role, one.companyRole);
         // One's own role changed, the board is drawn again for what it now lets them do.
         picker.addEventListener('change', () => shareWrite('PATCH', `boards/${boardId}/members/${one.id}`, { role: picker.value }).then(made => { if (made && mine) location.reload(); }));
-        if (!mine) row.append(picker, el('button', { type: 'button', 'aria-label': t('removeMember', one.name), text: t('removeFromBoard'), onclick: () => shareWrite('DELETE', `boards/${boardId}/members/${one.id}`) }));
+        if (!mine) row.append(picker, el('button', { type: 'button', 'aria-label': t('removeMember', one.name), text: t('remove'), onclick: () => shareWrite('DELETE', `boards/${boardId}/members/${one.id}`) }));
         else row.append(picker);
       } else {
         row.append(el('span', { class: 'member-role', text: roleWord(one.role) }));
-        if (adds && !mine && one.role !== 'admin') row.append(el('button', { type: 'button', 'aria-label': t('removeMember', one.name), text: t('removeFromBoard'), onclick: () => shareWrite('DELETE', `boards/${boardId}/members/${one.id}`) }));
+        if (adds && !mine && one.role !== 'admin') row.append(el('button', { type: 'button', 'aria-label': t('removeMember', one.name), text: t('remove'), onclick: () => shareWrite('DELETE', `boards/${boardId}/members/${one.id}`) }));
       }
       return row;
     })), el('p', { class: 'note', text: t('companyAdminsNote') }));

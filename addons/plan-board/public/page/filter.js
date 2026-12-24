@@ -99,7 +99,7 @@ function drawState() {
     el('button', { type: 'button', class: 'filter-banner-clear', id: 'filter-banner-clear', text: t('filterClear'), onclick: () => clearFilter() }));
   clearButton.setAttribute('aria-label', t('filterClearShowing', showing));
   nothing.hidden = matching !== 0;
-  nothing.replaceChildren(el('strong', { text: t('filterNothing') }), ' ', t('filterNothingSaid'), ' ', t('filterTryAnother'));
+  nothing.replaceChildren(el('strong', { text: t('filterNothing') }));
 }
 /** How many of a list's cards match the filter, and how many it holds (#2353: Trello's `m/n` in the list's head). */
 export const matchesOf = list => list.cards.filter(shown).length;
@@ -188,10 +188,9 @@ function drawPanel() {
   const labels = [...(board?.labels ?? [])].sort((one, other) => labelText(one).localeCompare(labelText(other), locale));
   const labelFirst = labels.slice(0, shownLabels), labelRest = labels.slice(shownLabels);
   const keyword = el('input', { type: 'search', id: 'filter-keyword', dir: 'auto', maxlength: '200', autocomplete: 'off', value: held.filter.keyword,
-    placeholder: t('keywordPlaceholder'), 'aria-describedby': 'filter-keyword-said', oninput: event => apply({ ...copy(), keyword: event.target.value.replace(/\s+/g, ' ').trim() }) });
+    placeholder: t('keywordPlaceholder'), oninput: event => apply({ ...copy(), keyword: event.target.value.replace(/\s+/g, ' ').trim() }) });
   // The match mode, about labels and members: its words say what the chosen one does.
-  const matchSaid = el('p', { class: 'note', id: 'filter-match-said', text: t(held.filter.exact ? 'filterExactMatchSaid' : 'filterAnyMatchSaid') });
-  const match = el('select', { id: 'filter-match', 'aria-describedby': 'filter-match-said', onchange: event => apply({ ...copy(), exact: event.target.value === 'exact' }) },
+  const match = el('select', { id: 'filter-match', onchange: event => apply({ ...copy(), exact: event.target.value === 'exact' }) },
     el('option', { value: 'any', selected: !held.filter.exact, text: `${t('filterAnyMatch')}: ${t('filterAnyMatchSaid')}` }),
     el('option', { value: 'exact', selected: held.filter.exact, text: `${t('filterExactMatch')}: ${t('filterExactMatchSaid')}` }));
   // The cards that match, as Trello's count under the panel's choices, with Clear all while anything is chosen.
@@ -203,8 +202,7 @@ function drawPanel() {
     el('header', { class: 'filter-head' }, el('h2', { id: 'filter-title', text: t('filterTitle') }),
       el('button', { type: 'button', class: 'filter-close', 'aria-label': t('filterClose'), text: '×', onclick: () => closeFilter() })),
     el('div', { class: 'filter-body' },
-      el('div', { class: 'filter-field' }, el('label', { for: 'filter-keyword', text: t('filterKeyword') }), keyword,
-        el('p', { class: 'note filter-help', id: 'filter-keyword-said', text: t('filterKeywordSaid') }), nothing),
+      el('div', { class: 'filter-field' }, el('label', { for: 'filter-keyword', text: t('filterKeyword') }), keyword, nothing),
       group(t('members'), option('members', 'none', el('span', { class: 'face none', 'aria-hidden': 'true', text: '∅' }), el('span', { text: t('filterNoMembers') })),
         visitor || !board ? null : option('members', 'me', el('span', { class: 'face', 'aria-hidden': 'true', text: initials(personOf(myself).name) }), el('span', { text: t('filterAssignedToMe') })),
         memberFirst.map(person => option('members', person.id, memberOption(person))),
@@ -216,7 +214,7 @@ function drawPanel() {
         labelFirst.map(label => option('labels', label.id, chip(label))),
         labelRest.length ? selectOf('labels', labelRest.map(label => ({ value: label.id, name: labelText(label), words: [chip(label)] }))) : null),
       group(t('filterActive'), filterChoices.active.map(value => option('active', value, el('span', { text: t({ week: 'activeWeek', twoWeeks: 'filterActiveTwoWeeks', fourWeeks: 'filterActiveFourWeeks', stale: 'filterStale' }[value]) })))),
-      el('div', { class: 'filter-match' }, el('label', { for: 'filter-match', text: t('filterMatch') }), match, matchSaid),
+      el('div', { class: 'filter-match' }, el('label', { for: 'filter-match', text: t('filterMatch') }), match),
       el('label', { class: 'filter-option filter-collapse' }, el('input', { type: 'checkbox', id: 'filter-collapse', checked: held.filter.collapse,
         onchange: event => apply({ ...copy(), collapse: event.target.checked }) }), el('span', { text: t('filterCollapseLists') })),
       summary));
@@ -234,7 +232,7 @@ function syncPanel() {
   const collapse = panel.querySelector('#filter-collapse');
   if (collapse) collapse.checked = held.filter.collapse;
   const match = panel.querySelector('#filter-match');
-  if (match) { match.value = held.filter.exact ? 'exact' : 'any'; panel.querySelector('#filter-match-said').textContent = t(held.filter.exact ? 'filterExactMatchSaid' : 'filterAnyMatchSaid'); }
+  if (match) match.value = held.filter.exact ? 'exact' : 'any';
   const keyword = panel.querySelector('#filter-keyword');
   if (keyword && document.activeElement !== keyword) keyword.value = held.filter.keyword;
   const summary = panel.querySelector('.filter-summary');

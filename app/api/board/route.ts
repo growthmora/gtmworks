@@ -13,6 +13,8 @@ const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'C
 
 export async function GET(request:NextRequest) {
  try {
+  // When this read began, which the board's stream compares with what it may have missed (lib/board-stream.mjs, #4510).
+  const at=Date.now();
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'boardNotAllowed'},401);
   const company=request.nextUrl.searchParams.get('company');
@@ -28,7 +30,7 @@ export async function GET(request:NextRequest) {
   // rule filters both; the board and everything else that reads it pay for neither.
   const week=request.nextUrl.searchParams.get('week')==='1';
   const read=await readCompanyBoard(db,{company,me:user.id,board,week});
-  if(read.state==='found') return reply({cards:read.cards,...(week?{archivedDone:read.archivedDone}:{}),main:read.main,lines:read.lines,columns:read.columns,manual:read.manual});
+  if(read.state==='found') return reply({cards:read.cards,...(week?{archivedDone:read.archivedDone}:{}),main:read.main,lines:read.lines,columns:read.columns,manual:read.manual,at});
   return reply({error:read.state==='noEngine'?'boardNoEngine':'boardUnreachable'},503);
  } catch { return reply({error:'boardFailed'},500); }
 }

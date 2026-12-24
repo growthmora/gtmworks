@@ -28,7 +28,7 @@
   "workingContext": "Context and cost",
   "workingContextSub": "How it keeps a long chat going, and what that costs.",
   "workingCompressOnD": "Older turns fold into a summary of decisions and open tasks.",
-  "workingCompressAtHalf": "Half full (default; three quarters on smaller models)",
+  "workingCompressAtHalf": "Default: half full (¾ on smaller models)",
   "workingCompressAt": "{0}% full",
   "workingCache5m": "5 minutes (default)",
   "workingCache1h": "1 hour: writing costs twice as much, pays off on longer pauses",

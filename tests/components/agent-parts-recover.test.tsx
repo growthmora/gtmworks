@@ -29,7 +29,7 @@ test('one press on Make the webhook makes one, and a lost answer says it may be 
  const screen = await render(<AgentWebhooks company="co-1" agent="ag-1" owner/>);
  await screen.getByRole('button', { name: 'Add a webhook' }).click();
  await userEvent.fill(screen.getByRole('textbox', { name: 'Name' }), 'new-lead');
- await userEvent.fill(screen.getByRole('textbox', { name: 'What it should do with the event' }), 'Add it to Triage');
+ await userEvent.fill(screen.getByRole('textbox', { name: 'What to do with the event' }), 'Add it to Triage');
  const make = screen.getByRole('button', { name: 'Make the webhook' }).element() as HTMLButtonElement;
  make.click(); make.click();
  await expect.poll(() => posts.length).toBe(1);
@@ -46,7 +46,7 @@ test('one press on Make the webhook makes one, and a lost answer says it may be 
 test('quick commands that could not be read have Try again, which reads them', async () => {
  answers(() => Response.json({ error: 'quickCommandsFailed' }, { status: 502 }));
  const screen = await render(<AgentQuickCommands company="co-1" agent="ag-1" owner={false}/>);
- await expect.poll(alerts).toContain('could not be read now');
+ await expect.poll(alerts).toContain('can’t be read now');
  answers(() => Response.json({ commands: [{ name: 'recap', target: '/plan recap' }] }));
  await screen.getByRole('button', { name: 'Try again' }).click();
  await expect.element(screen.getByText('/recap')).toBeVisible();

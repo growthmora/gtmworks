@@ -795,8 +795,13 @@ def change_agent_setting(args: dict, **kwargs) -> str:
         return _refused(UNKNOWN_SETTING)
     if not isinstance(value, str):
         return _refused("Give the new value as text.")
-    if entry["kind"] in ("model", "fallback") and mark.get("unread"):
-        return _refused(PROVIDERS_UNREAD)
+    if entry["kind"] in ("model", "fallback"):
+        # The models may still be on their way (#4510): the mark is read again once they came, as it may be gone by then.
+        mark = marks.settled(session)
+        if not marks.allows(mark, "make"):
+            return _refused(NOT_OWNER_SETTING)
+        if mark.get("unread"):
+            return _refused(PROVIDERS_UNREAD)
     try:
         from hermes_cli import profiles
         found = _agreed(profiles, name)

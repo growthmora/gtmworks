@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { addonCatalogue, addonsBySource, addonStanding, catalogueAddon } from '../lib/addons.mjs';
+import { addonCatalogue, addonNext, addonsBySource, addonStanding, catalogueAddon } from '../lib/addons.mjs';
 import { describeEntry } from '../lib/activity-log.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 
@@ -42,4 +42,20 @@ test('installs, removals and data deletions read in the Activity log by the Add-
  // An Add-on outside the catalogue is never named from the row.
  assert.notDeepEqual(describeEntry({ subject: 'company', action: 'addon_installed', details: { addon: '<b>x</b>' } }).act?.[0], 'logActAddonInstalled');
  for (const name of ['logActAddonInstalled', 'logActAddonRemoved', 'logActAddonDataDeleted']) assert.match(appMessages[name] ?? '', /\{0\}/, name);
+});
+
+// #4535: the page says "Up to date" only from a check that found nothing newer, and never guesses a version.
+test('the Add-on that runs is told up to date, or the version it goes to, or nothing when the check cannot tell', () => {
+ const main = '0.10.0 (main 311e168)', next = '0.10.0 (main 2f437a0)';
+ assert.deepEqual(addonNext({ version: next, changed: true }, main), { standing: 'newer', version: next });
+ assert.deepEqual(addonNext({ version: next, changed: false }, next), { standing: 'current', version: next });
+ // gtmworks was updated and its Add-on has not started yet: no update brings it, and the one that runs is not the newest.
+ assert.equal(addonNext({ version: next, changed: false }, main), null);
+ // A newer release: its Add-on's version alone tells whether it is another.
+ assert.deepEqual(addonNext({ version: '0.12.0', changed: null }, '0.11.0'), { standing: 'newer', version: '0.12.0' });
+ assert.deepEqual(addonNext({ version: '0.11.0', changed: null }, '0.11.0'), { standing: 'current', version: '0.11.0' });
+ assert.deepEqual(addonNext({ version: '', changed: true }, main), { standing: 'newer', version: '' });
+ assert.deepEqual(addonNext({ version: '', changed: false }, main), { standing: 'current', version: main });
+ for (const carried of [null, undefined, { version: '', changed: null }]) assert.equal(addonNext(carried, main), null);
+ assert.equal(addonNext({ version: next, changed: true }, null), null);
 });

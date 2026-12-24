@@ -74,10 +74,10 @@ test('an image a person attaches reaches the Agent\'s Turn and is drawn in the C
  expect(images).toHaveLength(1);
  expect(bytesOf(images[0])).toEqual(png);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Our logo/,{timeout:30000});
- // Drawn before the reload: its own answer is kept by the browser (`Cache-Control: immutable`, #3891), so the reload
- // draws it from that copy instead of asking the route again while the page's own reads load.
+ // Drawn from the browser's own copy as it was sent (#4534), so what the reload draws below came from the Engine.
  const drawn=page.locator('.msg[data-author=person]').last().locator('.msg-files .file-thumb img');
  await expect.poll(()=>drawn.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
+ expect(await drawn.getAttribute('src')).toMatch(/^blob:/);
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
  await expect(sent.locator('.bubble--user')).toHaveText('Our logo',{timeout:20000});
@@ -89,7 +89,9 @@ test('an image a person attaches reaches the Agent\'s Turn and is drawn in the C
  // Drawn from the file the Engine committed, through gtmworks's own address.
  const image=sent.locator('.msg-files .file-thumb img');
  await expect(image).toHaveCount(1);
- await expect.poll(()=>image.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
+ // Above the reply's own large picture, it is read once the person scrolls to it: again when that picture, come in since,
+ // moved the chat back to its end.
+ await expect.poll(async()=>{ await image.scrollIntoViewIfNeeded(); return image.evaluate(element=>(element as HTMLImageElement).naturalWidth); }).toBe(1);
  const href=(await sent.locator('.msg-files a.file-thumb').getAttribute('href'))!;
  expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/i\\d+-0$`));
  const opened=await page.request.get(href);

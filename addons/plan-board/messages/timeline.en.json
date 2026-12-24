@@ -20,7 +20,7 @@
   "timelineNoLabel": "No labels",
   "timelineNotScheduled": "({0}) Not scheduled",
   "timelineNotScheduledIn": "Not scheduled in {0}",
-  "timelineNothingHere": "No card of this group falls in these dates.",
+  "timelineNothingHere": "No cards in these dates.",
   "timelineBar": "{0}, {1}. Drag to move its dates.",
   "timelinePrevious_day": "Previous day",
   "timelineNext_day": "Next day",

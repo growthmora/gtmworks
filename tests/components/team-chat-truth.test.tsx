@@ -185,6 +185,23 @@ test('a reload before the Run was read as ended still follows it, and one whose 
  expect(rows(again)).toHaveLength(2); await expect.poll(() => sessionStorage.length).toBe(0);
 }, 30000);
 
+test('a reload that finds the message stored already draws it once, before any read answers', async () => {
+ let read = (): Response | Promise<Response> => page({ messages: [], writing: true });
+ server({ read: () => read(), send: () => started('run-1') });
+ const first = await shown([]);
+ await write(first, 'Plan the launch'); await expect.poll(() => sessionStorage.length).toBe(1);
+ await first.unmount();
+ let answer: (response: Response) => void = () => {}; const held = new Promise<Response>(resolve => { answer = resolve; }); let asked = 0;
+ read = () => { asked += 1; return held; };
+ const messages = [person(1, 'Plan the launch', 0), agent(2, 'Here is the plan', 0)];
+ const again = await shown(messages);
+ await expect.poll(() => asked).toBeGreaterThan(0);
+ expect(rows(again)).toHaveLength(2);
+ answer(page({ messages, runEnd: { unstored: false } }));
+ await expect.poll(() => sessionStorage.length).toBe(0);
+ expect(rows(again)).toHaveLength(2);
+}, 20000);
+
 test('a Run that could not be read says nothing of its message', async () => {
  const { reads } = server({ read: () => page({ messages: [], writing: false, runEnd: null }), send: () => started('run-1') });
  const screen = await shown([]);

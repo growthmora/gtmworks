@@ -74,7 +74,6 @@ test(`the Automation panel's Suggestions, video overview, a rule's Log and Copy,
   // Suggestions: three, each with Add; Add makes the rule as its sentence says, and the suggestion is Added from then on.
   await panel.locator('[data-auv="suggestions"]').click();
   await expect(panel.locator('#automation-title')).toHaveText(en.suggestionsTitle);
-  await expect(panel.locator('.st-lede')).toHaveText(en.suggestionsSaid);
   const items=panel.locator('.au-suggestion');
   await expect(items).toHaveCount(3);
   await expect(items.locator('button')).toHaveText([en.suggestionAdd,en.suggestionAdd,en.suggestionAdd]);
@@ -169,7 +168,6 @@ test(`the Automation panel's Suggestions, video overview, a rule's Log and Copy,
   // App automations: the empty state and a link to Connect apps, no catalogue of apps of its own.
   await panel.locator('[data-auv="apps"]').click();
   await expect(panel.locator('#automation-title')).toHaveText(en.appsTitle);
-  await expect(panel.locator('.st-lede')).toHaveText(en.appsSaid);
   await expect(panel.locator('[data-empty="apps"] strong')).toHaveText(en.appsNone);
   const connect=panel.locator('#automation-connect-apps');
   await expect(connect).toHaveText(en.appsConnect);

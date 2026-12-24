@@ -104,6 +104,32 @@ test('no stylesheet under app/ gives a part transition: all or a transition with
   for (const file of stylesheets) assert.deepEqual(unlistedTransitions(css(file).toLowerCase()), [], file);
 });
 
+/**
+ * Rules that go from `aria-busy` to a part they do not name (`[aria-busy="true"] > :not(.x)`, `[aria-busy] *`). Chromium
+ * then styles again all that is inside every element whose `aria-busy` changes, wherever it is: the sidebar's chats
+ * change theirs twice at each poll (#4247). A part named by a class, an id, an attribute or a tag is found directly, and
+ * what stands in `:has()` is not the part styled.
+ * @param {string} text the stylesheet, comments removed
+ */
+const busyToAnyPart = text => [...text.matchAll(/(?<=^|[{};])([^{};]*\[aria-busy[^{};]*)\{/g)].flatMap(match => {
+  let selectors = match[1], before = '';
+  // The innermost brackets first, so a nested one goes whole.
+  while (selectors !== before) { before = selectors; selectors = selectors.replace(/:(?:has|not)\([^()]*\)/g, ':x'); }
+  return selectors.split(',').map(one => one.trim()).filter(one => /\[aria-busy[^\]]*\][^\s>+~]*[\s>+~]+(?:.*[\s>+~])?(?:\*|:)[^\s>+~.#[]*$/.test(one));
+});
+
+test('the guard catches a rule from aria-busy to a part it does not name', () => {
+  assert.equal(busyToAnyPart('.gw .app-content[aria-busy="true"] > :not(.page-loading) { display: none; }').length, 1);
+  assert.equal(busyToAnyPart('.gw .a { color: red; } .gw .b, .gw [aria-busy] * { opacity: 0; }').length, 1);
+  assert.deepEqual(busyToAnyPart('.gw .switch[role="switch"][aria-busy="true"] { opacity: .6; }'), []);
+  assert.deepEqual(busyToAnyPart('.gw .a[aria-busy="true"] > .part { opacity: .6; }'), []);
+  assert.deepEqual(busyToAnyPart('.gw .head:has(+ .a:not([aria-busy="true"]) .chat) { display: none; }'), []);
+});
+
+test('no stylesheet under app/ styles unnamed parts from aria-busy, so a poll does not style the sidebar again', () => {
+  for (const file of stylesheets) assert.deepEqual(busyToAnyPart(css(file)), [], file);
+});
+
 test('no component of ours outside the Paperclip copies uses Tailwind transition-all', () => {
   /** @param {string} dir @returns {string[]} */
   const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {

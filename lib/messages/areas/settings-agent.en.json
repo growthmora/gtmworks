@@ -40,7 +40,6 @@
   "settingsApplyNotWritten": "Not written to {0}. Apply again.",
   "settingsAgentToolsUnread": "The Engine’s tools can’t be read right now. Try again in a minute.",
   "settingsAgentToolsNone": "The Engine lists no tools for {0}.",
-  "settingsAgentToolOn": "On",
   "settingsAgentToolOff": "Off",
   "settingsSkillsSearch": "Search skills",
   "settingsSkillsSortGiven": "As the agent lists them",

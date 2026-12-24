@@ -44,7 +44,7 @@ function drawCalendar(body) {
   body.append(el('p', { class: 'note', text: t('calendarSaid') }));
   if (link === undefined) { body.append(el('p', { class: 'empty', text: '…' })); return; }
   if (!link) {
-    body.append(el('p', { text: t('calendarOff') }), el('button', { type: 'button', class: 'primary', id: 'make-calendar-link', disabled: changing, text: t('makeCalendarLink'), onclick: () => change('POST', '') }));
+    body.append(el('button', { type: 'button', class: 'primary', id: 'make-calendar-link', disabled: changing, text: t('makeCalendarLink'), onclick: () => change('POST', '') }));
     return;
   }
   const url = el('input', { type: 'text', id: 'calendar-url', class: 'calendar-url', readonly: true, dir: 'ltr', value: address(link), 'aria-label': t('yourCalendarLink') });

@@ -22,6 +22,8 @@ export function attachmentCalls(ctx) {
    const dot=name.lastIndexOf('.'); const stem=dot>0?name.slice(0,dot):name; const suffix=dot>0?name.slice(dot):'';
    let path=`${root}/${name}`; for(let counter=2;state.staged.has(path);counter++) path=`${root}/${stem}-${counter}${suffix}`;
    const body=Buffer.from(data[1],'base64');
+   // Listed and downloaded from the profile's own attachments by the dashboard's file routes, as an image is below (#4534).
+   settings.files.set(root,[...(settings.files.get(root)??[]),{name:path.slice(root.length+1),size:body.length,mtime:Date.now()/1000}]); settings.fileBytes.set(path,{body:new Uint8Array(body)});
    state.staged.set(path,body.toString('utf8')); state.attached.push({live:chat.live,kind:'file',name:path.split('/').at(-1)??name,bytes:body.length});
    const ref=/[\s()[\]{}<>"'`]/.test(path)?`\`${path}\``:path;
    return ok({attached:true,name:path.split('/').at(-1),path,ref_path:path,ref_text:`@file:${ref}`,uploaded:true}),true;

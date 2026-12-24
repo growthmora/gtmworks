@@ -4,7 +4,9 @@ import { engineServing } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { adoptAgentActs, madeAgentTool } from '../lib/agent-acts.mjs';
+import { isEngineReadBatch } from './fake-hermes.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
+import { spaceOfCompany } from '../lib/engine-read-plans.mjs';
 import { startConversationTurn } from '../lib/conversation-start.mjs';
 import { forgetTurns, turnEvents } from '../lib/engine/turns.mjs';
 import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
@@ -25,7 +27,7 @@ const reader=(fake,session,admin)=>({
   if(name==='is_company_owner') return {data:admin,error:null};
   if(name==='company_app_agents') return {data:[{agent:lead,name:'Lead',profile:companyProfile(company),main:true,own:true}],error:null};
   if(name==='company_engine_target') return {data:[{profile:companyProfile(company),profiles:[companyProfile(company)]}],error:null};
-  if(name==='company_key_profiles') return {data:[{profile:companyProfile(company),kind:'space',agent:null,name:null}],error:null};
+  if(name==='company_key_profiles') return {data:[{profile:spaceOfCompany(company),kind:'space',agent:null,name:null}],error:null};
   if(name==='company_engine_profile') return {data:companyProfile(company),error:null};
   return {data:null,error:null};
  },
@@ -40,6 +42,8 @@ async function send(fake,who,session,message,key) {
  for(const ends=Date.now()+5000;!of().some(event=>event.kind==='end');) { if(Date.now()>ends) assert.fail('the Turn did not end'); await new Promise(resolve=>setTimeout(resolve,5)); }
  return {conversation,session};
 }
+
+async function until(done,why) { for(const ends=Date.now()+5000;!done();) { if(Date.now()>ends) assert.fail(why); await new Promise(resolve=>setTimeout(resolve,5)); } }
 
 test('an Administrator\'s mark is cleared before the Contributor\'s next Turn, so the main Agent\'s team tools refuse it', async () => {
  const fake=await engineServing(company);
@@ -90,13 +94,57 @@ test('a message to an Agent on its own model reads nothing the Providers offer, 
   const offers=/^\/api\/(?:model\/options|providers\/oauth|credentials\/pool|env)\b/;
   const asked=async(who,key)=>{
    fake.settings.managed.length=0; fake.settings.batches.length=0;
+   const given=fake.settings.ownerModels.length;
    await send(fake,who,session,'REPLY done',key);
+   // The Administrator's mark is given the models after the message has gone (#4510).
+   if(who===owner) await until(()=>fake.settings.ownerModels.length>given,'the mark was given no models');
    return {alone:fake.settings.managed.map(call=>String(call.path)).filter(path=>offers.test(path)),together:fake.settings.batches.filter(paths=>paths.some(path=>offers.test(path))).length,
     lists:fake.settings.batches.flat().filter(path=>path.startsWith('/api/model/options')).length};
   };
   assert.deepEqual(await asked(contributor,'k1'),{alone:[],together:0,lists:0});
   // No key here shares a provider with a subscription, so no model list is needed to say what is offered.
   assert.deepEqual(await asked(owner,'k2'),{alone:[],together:1,lists:0});
+ } finally { await fake.close(); }
+});
+
+// #4510: read of every provider the Company signed in to, the list took a busy Engine seconds, and each message to the main
+// Agent waited for it, though one tool alone chooses from it.
+test('a message to the main Agent does not wait for the models offered: its mark is given them after, and the profile list is read once', async () => {
+ const fake=await engineServing(company);
+ /** @type {()=>void} */ let letGo=()=>{}; const held=new Promise(resolve=>{ letGo=()=>resolve(undefined); });
+ try {
+  const main=companyProfile(company);
+  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config:profileConfig(main)})).state,'configured');
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  fake.settings.sessions.set(session,{profile:main,messages:[]});
+  fake.settings.managed.length=0;
+  fake.settings.managedDelay=(method,path)=>isEngineReadBatch({method,path})?held:null;
+  await send(fake,owner,session,'REPLY done','k4');
+  const mark=()=>fake.settings.ownerSessions.get(main)?.get(session);
+  assert.equal(typeof mark()?.pending,'number','the Turn ran and ended while the models were still being read');
+  assert.deepEqual(fake.settings.ownerModels,[]);
+  assert.equal(fake.settings.managed.filter(call=>String(call.path)==='/api/profiles').length,1,'whether the Engine holds the Agent, and its model, in one read');
+  // Another person's message takes the mark off while the list is still on its way: it does not bring the mark back.
+  await send(fake,contributor,session,'REPLY done','k5');
+  assert.equal(mark(),undefined);
+  letGo(); fake.settings.managedDelay=null;
+  await until(()=>fake.settings.managed.some(call=>String(call.path).startsWith('/api/plugins/gtmworks/owner-sessions/offered')),'the models did not reach the plugin');
+  assert.equal(mark(),undefined); assert.deepEqual(fake.settings.ownerModels,[]);
+ } finally { letGo(); await fake.close(); }
+});
+
+test('a plugin of an earlier release, which waits for no models, has them with the mark before the message goes', async () => {
+ const fake=await engineServing(company);
+ try {
+  const main=companyProfile(company);
+  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config:profileConfig(main)})).state,'configured');
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  fake.settings.sessions.set(session,{profile:main,messages:[]});
+  assert.equal((await provideProfile(install(fake),{name:spaceOfCompany(company),soul:'',config:profileConfig(spaceOfCompany(company))})).state,'configured');
+  fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['/owner-sessions/offered']}; forgetOlderPlugins();
+  await send(fake,owner,session,'REPLY done','k6');
+  assert.deepEqual(fake.settings.ownerModels.at(-1),{session,access:[]});
+  assert.equal(fake.settings.managed.some(call=>String(call.path).startsWith('/api/plugins/gtmworks/owner-sessions/offered')),false);
  } finally { await fake.close(); }
 });
 

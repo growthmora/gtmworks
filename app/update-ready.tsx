@@ -1,6 +1,6 @@
 'use client';
 import './update-ready.css';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { Dialog, DialogContent, DialogTitle } from '@/components/paperclip/ui/dialog';
 import { ShellIcon } from '@/components/shell-icon';
@@ -23,6 +23,9 @@ const turnToastTime=8000;
 export const hiddenKey=(person:string)=>`gtmworks.update.hidden:${person}`, seenKey=(person:string)=>`gtmworks.whatsNew.seen:${person}`;
 // The nightly backup's failure this browser has opened the window on (#4493), by when it failed.
 const backupSeenKey='gtmworks.backup.seen';
+// Settings › Add-ons opens the updates window from its own Update (#4535): the updates item, mounted once, hears it.
+const openEvent='gtmworks:updates-open';
+export const openUpdates=()=>{ window.dispatchEvent(new Event(openEvent)); };
 const read=(key:string)=>{ try { return localStorage.getItem(key); } catch { return null; } };
 const write=(key:string,value:string)=>{ try { localStorage.setItem(key,value); } catch { /* shown again next time */ } };
 // Whether this browser keeps a record at all: one that keeps nothing is shown no What's new dot, rather than the same
@@ -67,7 +70,8 @@ function AgentsWaiting({agents}:{agents:NonNullable<InstallUpdateState['agents']
 
 // What the window shows, fixed when it opens: the entries not seen until then, and the update's result not closed until
 // then, so opening it (which records both as seen) does not take them away while it is open.
-type Opened={fresh:Entry[],older:Entry[],ended:boolean,at:string|null};
+// `asked`: opened from Settings › Add-ons, where a hidden update shows too (#4535).
+type Opened={fresh:Entry[],older:Entry[],ended:boolean,at:string|null,asked:boolean};
 
 // The one place for updates (#442, #443, #3098, #3409; T3 Code's update notice), the install owner's alone (#917): an item
 // at the foot of the rail (`rail`), on a phone at the foot of the drawer (#3701), with its dot, whenever there is something to say: a newer version waits, an update runs,
@@ -79,7 +83,10 @@ type Opened={fresh:Entry[],older:Entry[],ended:boolean,at:string|null};
 // failed check shows nothing.
 export default function UpdateReady({person,installOwner,rail=false}:{person:string,installOwner:boolean,rail?:boolean}) {
  const {t,locale}=useI18n();
- const [update,setUpdate]=useState<Update|null>(null);
+ // The newer version found, and whether this person hid it until the next one: it then shows only in a window asked for.
+ const [found,setFound]=useState<Update|null>(null);
+ const [hidden,setHidden]=useState(false);
+ const take=useCallback((next:Update|null|undefined)=>{ if(next) { setFound(next); setHidden(read(hiddenKey(person))===updateKey(next)); } },[person]);
  const [shipped,setShipped]=useState<Entry[]>([]);
  const [fresh,setFresh]=useState<Entry[]>([]);
  const [opened,setOpened]=useState<Opened|null>(null);
@@ -91,7 +98,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
   let live=true;
   fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null,shipped?:Entry[]}|null)=>{
    if(!live||!body) return;
-   if(body.update&&read(hiddenKey(person))!==updateKey(body.update)) setUpdate(body.update);
+   take(body.update);
    // What's new as this build ships it, read by the server from its files (#1231): what this person has not seen yet.
    const list=Array.isArray(body.shipped)?body.shipped:[];
    setShipped(list);
@@ -101,7 +108,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
    setFresh(unseen);
   }).catch(()=>{});
   return ()=>{live=false;};
- },[person,installOwner]);
+ },[person,installOwner,take]);
  useEffect(()=>{
   const closed=()=>setResultSeen(read(resultSeenKey));
   window.addEventListener(seenEvent,closed);
@@ -112,10 +119,10 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
   if(!shown||!outcomeOf(shown)) return;
   write(resultSeenKey,shown.changedAt); setResultSeen(shown.changedAt); window.dispatchEvent(new Event(seenEvent));
  };
- const openWindow=()=>{
+ const openWindow=(asked=false)=>{
   // A failure stays shown until a later attempt; any other result, until it was seen once.
   const unseen=!!state&&!!outcomeOf(state)&&(resultSeen!==state.changedAt||state.state==='failed');
-  setOpened({fresh,older:shipped.filter(item=>!fresh.includes(item)),ended:unseen,at:state?.changedAt??null});
+  setOpened({fresh,older:shipped.filter(item=>!fresh.includes(item)),ended:unseen,at:state?.changedAt??null,asked});
   // Opening it is seeing it: the entries, and how the last update ended, so their dot goes.
   if(shipped.length) write(seenKey(person),JSON.stringify(shipped.map(item=>item.issue)));
   setFresh([]);
@@ -132,6 +139,18 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  // The toast's action opens the window as it is drawn when pressed.
  const opener=useRef(openWindow);
  useEffect(()=>{ opener.current=openWindow; });
+ // Asked for by the Add-ons page: an update this page's own check missed is read again first, as that page has found one.
+ const asker=useRef(async()=>{});
+ useEffect(()=>{ asker.current=async()=>{
+  if(!found) take((await fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).catch(()=>null) as {update?:Update|null}|null)?.update);
+  opener.current(true);
+ }; });
+ useEffect(()=>{
+  if(!installOwner) return;
+  const open=()=>void asker.current();
+  window.addEventListener(openEvent,open);
+  return ()=>window.removeEventListener(openEvent,open);
+ },[installOwner]);
  useEffect(()=>{
   const before=followed.current; followed.current=state;
   if(!state||!installOwner) return;
@@ -150,18 +169,19 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  const backup=state?.backup??null, backupNew=!!backup&&backup.failedAt!==backupSeen;
  // Agents that wait keep the item, with no dot: they need nobody (#4492).
  const agents=state?.agents?.length?state.agents:null;
- const something=!!update||runs||failed||backupNew||fresh.length>0;
+ const offered=hidden?null:found, update=opened?.asked?found:offered;
+ const something=!!offered||runs||failed||backupNew||fresh.length>0;
  const label=runs?(state.state==='requested'?t('updateWaitingTitle'):t('updatingTitle')):failed||unfinished?t('updateFailedTitle')
-  :backupNew?t('backupFailedTitle'):update?t('updateReady'):backup&&!fresh.length?t('backupFailedTitle'):agents&&!fresh.length?t('updatesTitle'):t('whatsNew');
- const hide=()=>{ if(update) write(hiddenKey(person),updateKey(update)); closeWindow(); setUpdate(null); };
+  :backupNew?t('backupFailedTitle'):offered?t('updateReady'):backup&&!fresh.length?t('backupFailedTitle'):agents&&!fresh.length?t('updatesTitle'):t('whatsNew');
+ const hide=()=>{ if(update) write(hiddenKey(person),updateKey(update)); closeWindow(); setHidden(true); };
  const shownEnded=ended||unfinished;
  const progress=!!state&&!!opened&&(running(state.state)||shownEnded);
  return <>
   {/* In the rail its words are its name and title, its icon and dot what shows (the rail's items are a word or none). */}
-  {(something||unfinished||backup||agents)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={label} onClick={openWindow}>
+  {(something||unfinished||backup||agents)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={label} onClick={()=>openWindow()}>
    <span className="rail-well"><ShellIcon name="download"/>{something&&<span className="sb-update__dot rail-update__dot"/>}</span>
    <span className="sr-only">{label}{something&&<> {t('updateDotNew')}</>}</span></button>
-  :<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={openWindow}>
+  :<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={()=>openWindow()}>
    <ShellIcon name="download"/><span className="od-fill">{label}</span>
    {something&&<span className="sb-update__dot"><span className="sr-only"> {t('updateDotNew')}</span></span>}</button>)}
   {opened&&<Dialog open onOpenChange={next=>{ if(!next) closeWindow(); }}>
@@ -195,8 +215,8 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
      </section>}
      {!update&&!progress&&!backup&&!agents&&!opened.fresh.length&&<p className="upd-run">{t('updateNothingNew')}</p>}
     </div>
-    {(update||ended&&outcome?.kind==='updated')&&<footer className="modal__foot upd-foot">
-     {update&&<button type="button" className="btn btn--secondary" onClick={hide}>{t('updateReadyHide')}</button>}
+    {(offered||ended&&outcome?.kind==='updated')&&<footer className="modal__foot upd-foot">
+     {offered&&<button type="button" className="btn btn--secondary" onClick={hide}>{t('updateReadyHide')}</button>}
      {ended&&outcome?.kind==='updated'&&<button type="button" className="btn btn--primary" onClick={()=>{ closeWindow(); location.reload(); }}>{t('updateReload')}</button>}
     </footer>}
    </DialogContent>

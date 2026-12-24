@@ -99,7 +99,6 @@ dialog.gw.modal:not([open]) { display: none; }
 .gw .tool-tile--lg { width: 44px; height: 44px; border-radius: var(--gw-r-sm); }
 .gw .tool-tile .tool-logo { width: 15px; height: 15px; display: block; }
 .gw .tool-tile--lg .tool-logo { width: 26px; height: 26px; }
-.gw :is(.tpl__apps, .tpl__none) { min-width: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); overflow-wrap: anywhere; }
 .gw .tpl-empty {
   grid-column: 1 / -1; display: grid; justify-items: center; gap: 6px; text-align: center;
   padding: 40px 20px; border-radius: var(--gw-r-md); border: 1px dashed var(--gw-border-2);
@@ -111,6 +110,7 @@ dialog.gw.modal:not([open]) { display: none; }
 .gw input[type="file"]::file-selector-button { margin-inline-end: 10px; height: 26px; padding: 0 10px; border: 0; border-radius: var(--gw-r-xs); background: var(--gw-bg-active); color: var(--gw-text-1); font: inherit; cursor: pointer; }
 .gw .modal__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 24px 24px; }
 .gw .modal__foot { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-top: 0.5px solid var(--gw-border-3); background: var(--gw-bg-chrome); }
+.gw .tpl-foot { justify-content: flex-end; }
 .gw .modal__foot-t { flex: 1 1 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw.modal .btn {
   display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: var(--gw-r-full);

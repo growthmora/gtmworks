@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, exportsName, fileFinding } from '../scripts/finding.mjs';
+import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, exportsName, fileFinding, untickedFindings } from '../scripts/finding.mjs';
 import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 
 // #2903, #3130: a wish or a call for Omar a session or a workflow files lands in its area's one open `needs-triage` issue
@@ -393,6 +393,22 @@ test('a fault opens its area\'s findings ticket when none is open: ready-for-age
   const other = file(gh, { area: 'area:ci', title: 'The check step is slow', body: faultBody({ wrong: 'scripts/ci-verdict.mjs reads every run.' }) });
   assert.notEqual(other.number, filed.number, 'another area has its own ticket');
   assert.equal(Object.values(issues).filter(issue => issue.labels.includes('needs-triage')).length, 0, 'no fault waits for triage');
+});
+
+// #4592: the full suite's ticketer reads a findings ticket back to see whether it names a failing test's file.
+test('what the unticked lines of a findings ticket say is each line with the brief filed for it, met again included', () => {
+  const { gh, issues } = fakeGithub();
+  const { number } = file(gh);
+  file(gh, { title: 'The list jumps', body: faultBody({ wrong: 'app/list.tsx jumps.' }) });
+  file(gh, { body: faultBody({ wrong: 'app/again.tsx loses it too.' }) });
+  const comments = [...issues[number].comments, 'Seen in app/elsewhere.tsx.'].map(body => ({ body }));
+  const says = body => untickedFindings(body, comments).filter(text => !text.startsWith('**Home.**'));
+  const [first, second] = says(issues[number].body).slice(0, 2);
+  assert.match(first, /^The key field loses its focus on save[\s\S]*app\/again\.tsx/);
+  assert.match(second, /^The list jumps[\s\S]*app\/list\.tsx/);
+  assert.doesNotMatch(first, /app\/list\.tsx/);
+  assert.doesNotMatch(says(issues[number].body).join(), /elsewhere/);
+  assert.doesNotMatch(says(issues[number].body.replace('- [ ] The list', '- [x] The list')).join(), /app\/list\.tsx/);
 });
 
 test('a fault is never written to the triage issue, nor to a ready-for-agent ticket this script did not open, and a wish never to the ticket', () => {

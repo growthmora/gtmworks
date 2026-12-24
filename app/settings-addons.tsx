@@ -1,12 +1,14 @@
 'use client';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { addonCatalogue, addonStanding } from '@/lib/addons.mjs';
+import { addonCatalogue, addonNext, addonStanding } from '@/lib/addons.mjs';
 import { SettingsIcon } from './settings-icons';
 import { useSettingsRedraw } from './settings-redraw';
 import { addonsShown } from './sidebar-addons';
 import { deleteAddonData, installAddon, readAddons, removeAddon, updateAddon } from './addons-actions';
 import type { AddonRow } from '@/lib/addons.mjs';
+import type { CarriedAddon } from '@/lib/updates.mjs';
+import { openUpdates } from './update-ready';
 import { focusBack, whileSaving } from './while-saving';
 
 // Settings → Add-ons (#1367, spec #1365, ADR 0045 item 3), an Administrator's alone: gtmworks's official catalogue
@@ -14,16 +16,19 @@ import { focusBack, whileSaving } from './while-saving';
 // it on for the Company: on an install that already runs it that is all, and it is ready at once; on one that does not,
 // the request waits for the updater on the host, which pulls and starts it within about a minute, and the page reads its
 // progress again every few seconds until the updater says how it ended. Remove asks first (#4186), then turns it off for
-// everyone in the Company and keeps its data; deleting that data is its own act, confirmed with the Company's name typed again. Update asks the updater for
-// the newest version of the Add-on's channel.
+// everyone in the Company and keeps its data; deleting that data is its own act, confirmed with the Company's name typed again.
+// An Add-on is updated by the gtmworks update that carries it (#4535, ADR 0045): the row names the version that runs and
+// the one a newer gtmworks brings, and Update opens the updates window (app/update-ready.tsx), for the install owner. Only
+// after a start that failed does the page ask the updater again itself.
 const poll=4000;
 const recent=10*60*1000;
 
 // `bySource`: the install runs from its source files, where no updater carries a request out and a run of the installer
-// does (#1367).
+// does (#1367); it has no channel to check, so its Update asks for the Add-on to be built again.
+// `installOwner`: whether the reader is the one who updates gtmworks.
 // No search, sort or filter bar (#3427): the catalogue is gtmworks's own Add-ons (lib/addons.mjs), one today, shorter
 // than one screen; the bar of Settings' long lists (app/settings-list-bar.tsx) is added once the catalogue outgrows it.
-export function AddonsSection({company,companyName,initial,available,bySource=false}:{company:string,companyName:string,initial:AddonRow[]|null,available:boolean,bySource?:boolean}) {
+export function AddonsSection({company,companyName,initial,available,installOwner=false,bySource=false}:{company:string,companyName:string,initial:AddonRow[]|null,available:boolean,installOwner?:boolean,bySource?:boolean}) {
  const {t}=useI18n();
  const redraw=useSettingsRedraw();
  const [rows,setRows]=useState<AddonRow[]|null>(initial);
@@ -34,6 +39,16 @@ export function AddonsSection({company,companyName,initial,available,bySource=fa
  useEffect(()=>{ if(rows) addonsShown(company,rows); },[company,rows]);
  const busy=(list:AddonRow[])=>list.some(row=>addonStanding(row).working||row.erasing);
  const working=!!rows&&busy(rows);
+ // The Add-on the newest gtmworks carries: null until the check answers, and when it failed.
+ const [carried,setCarried]=useState<CarriedAddon|null>(null);
+ const checks=available&&!bySource&&!!rows?.some(row=>row.on);
+ useEffect(()=>{
+  if(!checks) return;
+  let live=true;
+  fetch(`/api/addon-update?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(response=>response.ok?response.json():null)
+   .then((body:{addon?:CarriedAddon|null}|null)=>{ if(live) setCarried(body?.addon??null); }).catch(()=>{});
+  return ()=>{ live=false; };
+ },[checks,company]);
  // While the updater has a request or the Add-on has data to delete, the page reads it again; once it ends, the
  // page under Settings is drawn again too, and the sidebar's entries follow the rows read (#3035, #3141).
  useEffect(()=>{
@@ -50,14 +65,14 @@ export function AddonsSection({company,companyName,initial,available,bySource=fa
  return <section className="dp-sec" aria-label={t('settingsAddons')}>
   {!available&&<p className="ro-note" id="addons-unavailable"><SettingsIcon name="shield"/><span>{t('addonNotAvailable')}</span></p>}
   <ul className="panel-card addons" id="addons-list">
-   {addonCatalogue.map(addon=><AddonItem key={addon.key} company={company} companyName={companyName} addon={addon} available={available} bySource={bySource}
+   {addonCatalogue.map(addon=><AddonItem key={addon.key} company={company} companyName={companyName} addon={addon} available={available} installOwner={installOwner} bySource={bySource} carried={carried}
     row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); redraw.inPlace(); }} onDone={()=>redraw.inPlace()}/>)}
   </ul>
  </section>;
 }
 
 type CatalogueAddon = typeof addonCatalogue[number];
-function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRows,onDone}:{company:string,companyName:string,addon:CatalogueAddon,row:AddonRow|undefined,available:boolean,bySource:boolean,readAt:number,onRows:(rows:AddonRow[])=>void,onDone:()=>void}) {
+function AddonItem({company,companyName,addon,row,available,installOwner,bySource,carried,readAt,onRows,onDone}:{company:string,companyName:string,addon:CatalogueAddon,row:AddonRow|undefined,available:boolean,installOwner:boolean,bySource:boolean,carried:CarriedAddon|null,readAt:number,onRows:(rows:AddonRow[])=>void,onDone:()=>void}) {
  const {t}=useI18n();
  const [pending,startTransition]=useTransition();
  const [error,setError]=useState('');
@@ -95,16 +110,21 @@ function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRo
  const progress=standing.state==='requested'?(installing?'addonRequested':'addonUpdateRequested')
   :standing.state==='working'?(installing?'addonInstalling':'addonUpdating')
   :standing.state==='failed'?'addonFailed'
-  :standing.on&&lately&&standing.state==='current'?'addonIsNewest'
-  :standing.on&&lately&&standing.state==='done'?'addonUpdated':null;
+  :standing.on&&lately&&(standing.state==='current'||standing.state==='done')?'addonUpdated':null;
  const version=row?.version??addon.version;
+ // What a newer gtmworks brings is told of an Add-on that runs, not while the updater works on it or could not start it.
+ const failed=standing.state==='failed';
+ const next=standing.on&&!standing.working&&!failed?addonNext(carried,version):null;
+ const newer=next?.standing==='newer';
  return <><li className="panel-row addon" id={id} aria-labelledby={`${id}-name`}>
   <span className="panel-row__icon"><SettingsIcon name="box"/></span>
   <span className="panel-row__text">
    <span className="panel-row__t" id={`${id}-name`}>{name}</span>
    <span className="panel-row__d">{t(addon.about)}</span>
-   <span className="panel-row__d" id={`${id}-version`}>{t('addonVersion',version)} · {standing.on?t('addonOnHere'):t('addonOffHere')}</span>
-   {progress&&<span className={`panel-row__d${standing.state==='failed'?' set-err':''}`} role="status" id={`${id}-progress`}>{t(progress,row?.version??'')}</span>}
+   <span className="panel-row__d addon__version" id={`${id}-version`}>{!next?t('addonVersion',version):!newer?t('addonUpToDate',version):next.version?t('addonNewer',version,next.version):t('addonNewerUnnamed',version)}</span>
+   {newer&&<span className="panel-row__d" id={`${id}-comes`}>{t(installOwner?'addonComesWithUpdate':'addonServerUpdates')}</span>}
+   <span className="panel-row__d" id={`${id}-on`}>{standing.on?t('addonOnHere'):t('addonOffHere')}</span>
+   {progress&&<span className={`panel-row__d${failed?' set-err':''}`} role="status" id={`${id}-progress`}>{t(progress,row?.version??'')}</span>}
    {bySource&&standing.state==='requested'&&<span className="panel-row__d" id={`${id}-by-source`}>{t('addonRequestedBySource')}</span>}
    {error&&<span className="set-err" role="alert">{t(error)}</span>}
    {row?.erasing&&<span className="panel-row__d" role="status" id={`${id}-deleted`}>{t('addonDataDeleting')}</span>}
@@ -112,8 +132,9 @@ function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRo
    {row?.removed&&<span className="panel-row__d" id={`${id}-kept`}>{t('addonRemovedKept')}</span>}
   </span>
   <span className="addon__acts" ref={acts}>
-   {available&&(!standing.on&&!standing.waiting||standing.waiting&&standing.state==='failed')&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-install`} {...whileSaving(pending)} onClick={()=>act(`${id}-install`,()=>installAddon(company,addon.key))}>{t('addonInstall')}</button>}
-   {standing.on&&available&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-update`} disabled={!pending&&standing.working} {...whileSaving(pending)} onClick={()=>act(`${id}-update`,()=>updateAddon(company,addon.key))}>{t('addonUpdate')}</button>}
+   {available&&(!standing.on&&!standing.waiting||standing.waiting&&failed)&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-install`} {...whileSaving(pending)} onClick={()=>act(`${id}-install`,()=>installAddon(company,addon.key))}>{t('addonInstall')}</button>}
+   {newer&&installOwner&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-update`} aria-haspopup="dialog" onClick={openUpdates}>{t('addonUpdate')}</button>}
+   {standing.on&&available&&(failed||bySource)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-again`} disabled={!pending&&standing.working} {...whileSaving(pending)} onClick={()=>act(`${id}-again`,()=>updateAddon(company,addon.key))}>{t(failed?'tryAgain':'addonUpdate')}</button>}
    {(standing.on||standing.waiting)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} {...(standing.on?{'aria-expanded':removing}:{})} {...whileSaving(pending)}
     onClick={()=>{ if(pending) return; if(standing.on) { setRemoving(value=>!value); setError(''); } else act(`${id}-remove`,()=>removeAddon(company,addon.key)); }}>{t('addonRemove')}</button>}
    {row?.removed&&!row.erasing&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-delete`} aria-expanded={deleting} {...whileSaving(pending)} onClick={()=>{ if(pending) return; setDeleting(value=>!value); setTyped(''); setError(''); }}>{t('addonDeleteData')}</button>}
