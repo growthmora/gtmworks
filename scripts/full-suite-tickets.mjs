@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { closedBy } from './closing-keywords.mjs';
 import { TICKET, untickedFindings } from './finding.mjs';
+import { RECORDER_LOGIN } from './flaky-ledger.mjs';
 import { alsoRecords, recordingIssue } from './flaky-record.mjs';
 import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 import { charterWith } from './hermes-charter.mjs';
@@ -499,6 +500,11 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     }
     return closed;
   };
+  /** An issue's comments; none, with a warning that says what is read `instead`, when they cannot be read. */
+  const commentsOn = (number, instead) => {
+    try { return pages(gh, `repos/${repository}/issues/${number}/comments`); }
+    catch (error) { log(`::warning::could not read the comments of #${number} (${firstLineOf(error)}); ${instead}`); return []; }
+  };
   let findings;
   /** Each open findings ticket with what its unticked lines and their briefs say. The mark is text any reporter can write,
    * so its `area:` label is asked for too (#3185). What cannot be read names nothing, so its failures open their tickets. */
@@ -507,12 +513,7 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     try {
       findings = pages(gh, `repos/${repository}/issues?state=open`)
         .filter(issue => notPullRequest(issue) && String(issue.body ?? '').includes(TICKET) && labelNames(issue).some(label => label.startsWith('area:')))
-        .map(({ number, body }) => {
-          let comments = [];
-          try { comments = pages(gh, `repos/${repository}/issues/${number}/comments`); }
-          catch (error) { log(`::warning::could not read the comments of #${number} (${firstLineOf(error)}); only its lines are read for a failing test's file`); }
-          return { number, says: untickedFindings(body, comments) };
-        });
+        .map(({ number, body }) => ({ number, says: untickedFindings(body, commentsOn(number, 'only its lines are read for a failing test\'s file')) }));
     } catch (error) {
       log(`::warning::could not read the open findings tickets (${firstLineOf(error)}); each failure is filed as if none named it`);
       findings = [];
@@ -527,18 +528,13 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     catch (error) { log(`::warning::could not read when ${sha} was committed (${firstLineOf(error)}); a closed incident is looked in by its body alone`); committedAt = NaN; }
     return committedAt;
   };
-  const written = new Map();
+  const runsComments = new Map();
   /** What later runs wrote on a closed incident (#4953): the workflow's own comments alone, so nobody else's holds a failure
    * back. One closed before the run's commit has its fix in the run, so it is not asked for, and what cannot be read holds nothing. */
   const runsWroteOn = ({ number, closed_at }) => {
     if (!(Date.parse(closed_at) >= runCommittedAt())) return '';
-    if (!written.has(number)) {
-      let comments = [];
-      try { comments = pages(gh, `repos/${repository}/issues/${number}/comments`); }
-      catch (error) { log(`::warning::could not read the comments of #${number} (${firstLineOf(error)}); only its body is read for what it held`); }
-      written.set(number, comments.filter(comment => comment.user?.login === 'github-actions[bot]').map(comment => comment.body ?? '').join('\n'));
-    }
-    return written.get(number);
+    if (!runsComments.has(number)) runsComments.set(number, commentsOn(number, 'only its body is read for what it held').filter(comment => comment.user?.login === RECORDER_LOGIN).map(comment => comment.body ?? '').join('\n'));
+    return runsComments.get(number);
   };
   const status = path => { try { return JSON.parse(gh(['api', path])).status; } catch { return undefined; } };
   const post = (path, data) => write(gh, 'POST', path, data);

@@ -599,7 +599,7 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   the job back (#4902: #4898 opened for the fault #4866 held). A closed incident holds what its body lists and what the
   workflow itself wrote on it for later runs, never anyone else's comment (#4953: #4947 named its fault in such a comment
   alone, and #4952 opened for it); the comments are read newest incident first, only of one closed after the run's commit
-  whose body does not hold the job, and comments that cannot be read hold nothing. Another fault of the job, a log that cannot be read, or
+  whose body does not hold those tests or that fault, and comments that cannot be read hold nothing. Another fault of the job, a log that cannot be read, or
   one that names no such line opens the incident; so does the next run, which has the fix, when a second fault was
   behind the first. A comment on the closed ticket that fails opens the ticket instead (#2927).
   A test whose file an open findings ticket
