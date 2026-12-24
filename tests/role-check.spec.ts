@@ -422,10 +422,12 @@ async function boardWork(page:Page,narrow:boolean) {
   // A link of the head (the Work tabs, in the head at both sizes since #3798) opens its page in the top window, and a tap
   // returns before that page has come. It is waited for: a page that listens for its own end, as this one does while something
   // is unsaved (#4301), has Chromium drop a second navigation asked for meanwhile with no answer, and it hung for ever (#4284).
+  // It is the page that is waited for, not the link's own address: the Plan tab's, /work, is sent on to a board (#4547).
   const opens=await control.evaluate(node=>node instanceof HTMLAnchorElement&&node.target==='_top'?node.href:null);
+  const came=opens?page.waitForEvent('domcontentloaded',{timeout:30000}).then(()=>true,()=>false):null;
   if(!await (narrow?control.tap({timeout:3000}):control.click({timeout:3000})).then(()=>true,()=>false)) continue;
   pressed++;
-  if(opens) await page.waitForURL(opens);
+  if(came) expect(await came,`the page ${opens} leads to`).toBe(true);
  }
  await ready();
  // The other mouse button on each card, its menu left.
