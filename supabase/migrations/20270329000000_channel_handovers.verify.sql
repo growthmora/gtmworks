@@ -42,7 +42,7 @@ select json_build_object(
    and tablename='company_log' and policyname='company_log_read'))=0
   and position('handover_in_channel' in (select qual from pg_policies where schemaname='public'
    and tablename='company_log' and policyname='company_log_read'))=0
-  and position('can_see_agent' in (select qual from pg_policies where schemaname='public'
+  and position('agents_hidden_from_me' in (select qual from pg_policies where schemaname='public'
    and tablename='company_log' and policyname='company_log_read'))>0
   and has_function_privilege('authenticated','public.handover_in_channel(bigint)','execute')
   and not has_function_privilege('anon','public.handover_in_channel(bigint)','execute')

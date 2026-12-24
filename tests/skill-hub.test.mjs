@@ -58,6 +58,7 @@ test('the driver searches, reads, installs, updates and removes a hub Skill on o
   const found=await searchHub(at,{query:'decision'});
   assert.equal(found.state,'found');
   assert.deepEqual(found.skills.map(one=>[one.identifier,one.trust]),[[ID,'builtin']]);
+  assert.equal(found.more,false,'the hub holds no other');
   // With the online sources down, the Engine's own catalogue is still found.
   fake.settings.hubSearchDown=true;
   assert.deepEqual((await searchHub(at,{query:'decision'})).skills.map(one=>one.identifier),[ID]);
@@ -91,6 +92,17 @@ test('the driver searches, reads, installs, updates and removes a hub Skill on o
   assert.deepEqual(await removeHubSkill(at,{name:'company-knowledge'}),{state:'absent',unsent:true},'only a hub Skill is removed');
   assert.deepEqual(await removeHubSkill(at,{name:'one-three-one-rule'}),{state:'removed'});
   assert.deepEqual(listed(fake,agentProfile(writer)),[]);
+ } finally { await fake.close(); }
+});
+
+test('a search the hub has more matches for than one answer holds says so', async () => {
+ const fake=await engineServing(company);
+ try {
+  hub(fake);
+  const one=fake.settings.hubCatalogue.get(ID);
+  for(let at=0;at<30;at++) fake.settings.hubCatalogue.set(`official/communication/brief-${at}`,{...one,name:`brief-${at}`});
+  const found=await searchHub(connection(fake,agentProfile(writer)),{query:'decision'});
+  assert.deepEqual([found.skills?.length,found.more],[30,true]);
  } finally { await fake.close(); }
 });
 

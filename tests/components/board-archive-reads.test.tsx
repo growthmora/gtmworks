@@ -27,15 +27,15 @@ const titles=()=>[...document.querySelectorAll('.arch-t')].map(node=>node.textCo
 test('a "Show more" asked before the list is read again, answering after it, does not put the older list back', async () => {
  const screen=await render(list(0));
  const first=Array.from({length:50},(_,n)=>archived(`t_${String(n).padStart(8,'0')}`,`Old task ${n}`));
- (await nth(1)).answer({cards:first,total:51,next:50});
+ (await nth(1)).answer({cards:first,total:51,next:100});
  await expect.element(page.getByRole('button',{name:'Show more'})).toBeVisible();
  await page.getByRole('button',{name:'Show more'}).click();
  const more=await nth(2);
- expect(more.url).toContain('from=50');
+ expect(more.url).toContain('count=100');
  // A restore elsewhere on the board reads the list again from its start; that read lands first.
  await screen.rerender(list(1));
  const again=await nth(3);
- expect(again.url).toContain('from=0');
+ expect(again.url).toContain('count=50');
  again.answer({cards:[archived('t_0000aaaa','Restored since')],total:1,next:null});
  await expect.poll(titles).toEqual(['Restored since']);
  more.answer({cards:[archived('t_00000050','Old task 50')],total:51,next:null});
@@ -48,16 +48,40 @@ test('a "Show more" asked before the list is read again, answering after it, doe
 test('a "Show more" answering while the list is read again is dropped, and no second one is asked from the older list', async () => {
  const screen=await render(list(0));
  const first=Array.from({length:50},(_,n)=>archived(`t_${String(n).padStart(8,'0')}`,`Old task ${n}`));
- (await nth(1)).answer({cards:first,total:120,next:50});
+ (await nth(1)).answer({cards:first,total:120,next:100});
  await page.getByRole('button',{name:'Show more'}).click();
  const more=await nth(2);
  await screen.rerender(list(1));
  const again=await nth(3);
- more.answer({cards:[archived('t_00000050','Old task 50')],total:120,next:100});
+ more.answer({cards:[archived('t_00000050','Old task 50')],total:120,next:150});
  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
  expect(titles()).not.toContain('Old task 50');
  await expect.element(page.getByRole('button',{name:'Show more'})).toBeDisabled();
  again.answer({cards:[archived('t_0000aaaa','Restored since')],total:1,next:null});
  await expect.poll(titles).toEqual(['Restored since']);
  expect(asked.length).toBe(3);
+});
+
+// A year of archived Tasks: a restore from the third page threw the reader back to the first fifty, and a Task restored by
+// someone else made the next "Show more" skip one.
+test('the list is read again as far as it was read, and another search begins again at fifty', async () => {
+ const searched=(version:number,query:string)=><LooksProvider looks={{agents:{},removed:{}}}>
+  <ArchivedList company={company} writer query={query} version={version} cardHref={id=>`#${id}`} openCard={()=>{}} restore={()=>{}} total={()=>{}}/></LooksProvider>;
+ const cards=(from:number,to:number)=>Array.from({length:to-from},(_,n)=>archived(`t_${String(from+n).padStart(8,'0')}`,`Old task ${from+n}`));
+ const screen=await render(searched(0,''));
+ (await nth(1)).answer({cards:cards(0,50),total:120,next:100});
+ await page.getByRole('button',{name:'Show more'}).click();
+ // Someone else restored the first Task meanwhile: the read begins at the start, so none is skipped.
+ (await nth(2)).answer({cards:cards(1,101),total:119,next:150});
+ await expect.poll(()=>titles().length).toBe(100);
+ expect([titles()[0],titles()[49],titles()[50]]).toEqual(['Old task 1','Old task 50','Old task 51']);
+ // The reader's own restore reads the list again: as far as it was read, never back to its first fifty.
+ await screen.rerender(searched(1,''));
+ const again=await nth(3);
+ expect(again.url).toContain('count=100');
+ again.answer({cards:cards(2,102),total:118,next:150});
+ await expect.poll(()=>titles()[0]).toBe('Old task 2');
+ expect(titles().length).toBe(100);
+ await screen.rerender(searched(1,'plan'));
+ expect((await nth(4)).url).toContain('count=50&q=plan');
 });

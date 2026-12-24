@@ -1,0 +1,5 @@
+{
+ "issue": 4791,
+ "date": "2026-12-24",
+ "en": { "title": "Hugging Face connects, and Cancel says what is left open", "body": "Connect on Hugging Face now opens its sign-in window. When you cancel any app’s sign-in, gtmworks says so and reminds you to close the app’s window." }
+}

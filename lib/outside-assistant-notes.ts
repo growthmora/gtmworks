@@ -35,7 +35,7 @@ export function registerNoteTools(server: McpServer, { db }: Who) {
  }
 
  server.registerTool('list_screen_notes', {
-  description: 'List the Screen notes an Administrator\'s Company has sent to an Outside assistant, newest first: each note\'s id, words, what was picked, the page, viewport, version, the page errors, its state, link, question, answer and reason, whether it has a picture, and the times its states changed. Notes waiting for approval and notes of another Company are never listed. Only an Administrator reaches this tool.',
+  description: 'List the Screen notes an Administrator\'s Company has sent to an Outside assistant, newest first, at most the newest 500: each note\'s id, words, what was picked, the page, viewport, version, the page errors, its state, link, question, answer and reason, whether it has a picture, and the times its states changed. Notes waiting for approval and notes of another Company are never listed. Only an Administrator reaches this tool.',
   inputSchema: { company: z.string().min(1).describe('The Company slug from list_companies.') },
  }, async ({ company }) => {
   const gate = await administrator(company, 'list its Screen notes');

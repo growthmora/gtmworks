@@ -104,6 +104,10 @@ test('what an Agent learned is its learning graph in time order, newest first, a
   ['note','Drafts go to Mona by 4 PM.',1797650000000,null],
   ['skill','weekly-report',1797600000000,'agent'],
   ['person','Karim prefers short replies.',null,null]]);
+ // Every step, however many: a year's Skills and notes are not cut at some number the tab never says.
+ fake.settings.learnedSkills.set(profile,new Set(Array.from({length:240},(_,at)=>`skill-${at}`)));
+ const year=await readLearningJourney(at(fake));
+ assert.equal(year.steps?.length,243);
  // The install's own profile is never an Agent's.
  assert.deepEqual(await readLearningJourney(at(fake,'default')),{state:'failed',steps:null});
  } finally { await fake.close(); }

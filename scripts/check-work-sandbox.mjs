@@ -19,8 +19,13 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 //   - the only service that listens is the sshd the Engine's `ssh` backend needs, and it takes a key and no password;
 //   - a login the way the Engine opens one starts in the profile's own folder in the work folder, made before the
 //     Engine's command needs it (#393);
-//   - a command server whose ssh session ends is ended with it, child processes included, and a terminal command's
-//     background job keeps running (sandbox/work-shell);
+//   - a command or a command server whose ssh session ends is ended with it, child processes included, and what a finished
+//     command left in the background keeps running (sandbox/work-shell);
+//   - thirty commands at once over the one connection the Engine shares between a Company's Agents, forty connections
+//     opened together, and a connection after thirty that were given up half way, are each taken (sandbox/sshd_config);
+//   - a Word file and a sheet with Arabic become PDFs, the sheet's formula worked out, whose text and pages are read back,
+//     and a 7z is opened: what an Agent cannot install for itself;
+//   - a program an Agent installs for itself is found by its name in the same chat, and by a command that is no login;
 //   - the image's size on disk is printed, for the README's Install section.
 // The install job calls this after it builds the image. Nothing of the image's is left behind, unless --keep is given.
 //   node scripts/check-work-sandbox.mjs --image <name:tag>
@@ -230,12 +235,15 @@ echo "secrets=$found"
   }
   say('start folder', '/work/ag-check-profile, made before the Engine\'s first command');
 
-  // Criterion: a command server ends with its ssh session (sandbox/work-shell). The Engine ends a server by ending its ssh
-  // client, and sshd signals nothing to a session with no terminal, so a server that never stops at the end of its input
-  // (`npm exec @delorenj/mcp-server-trello`) used to run for ever. The server here keeps a child of its own, as `npm exec`
-  // does, and that child ignores TERM, so only the KILL that follows ends it. The client is ended only after the server
-  // says it is ready, and the server's end is polled for, never assumed from elapsed time. A terminal command's background
-  // job is the Agent's on purpose and keeps running.
+  // Criterion: what runs ends with its ssh session (sandbox/work-shell). The Engine ends a command server, and a command it
+  // stops or whose time ran out, by ending its ssh client, and sshd signals nothing to a session with no terminal: a server
+  // that never stops at the end of its input (`npm exec @delorenj/mcp-server-trello`) used to run for ever, and a stopped
+  // command went on to write its files. Each here keeps a child of its own, as `npm exec` does, and that child ignores TERM,
+  // so only the KILL that follows ends it. The server has a connection of its own and the command the one the Engine
+  // shares, which stays open. A client is ended only after what it runs says it is ready, and the end is polled for, never
+  // assumed from elapsed time. What a finished command left in the background is the Agent's on purpose and keeps running.
+  // A command's status reaches the Engine, and its text is on its own process's line and this check's client's alone, as
+  // the Engine ends the Screen's processes by their text.
   inside('cat > /tmp/check/server.sh', { input: `#!/bin/sh
 ( trap '' TERM; exec sleep 901 ) &
 echo ready
@@ -254,18 +262,98 @@ until grep -q ready /tmp/check/server.out; do
 done
 running=$(count 901)
 kill "$client"
+c="ssh -T -i /tmp/check/id -p ${sshPort} -o ControlPath=/tmp/check/one -o ControlMaster=auto -o ControlPersist=60 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ${user}@127.0.0.1"
+$c true
+$c "bash -c 'builtin cd -- /work/ag-check-profile || exit 126
+( trap \"\" TERM; exec sleep 903 ) &
+echo ready
+wait'" > /tmp/check/command.out 2>&1 &
+client=$!
+tries=0
+until grep -q ready /tmp/check/command.out; do
+  tries=$((tries + 1))
+  [ "$tries" -le 60 ] || { echo "command never ready: $(cat /tmp/check/command.out)"; exit 0; }
+  sleep 0.5
+done
+running=$running$(count 903)
+kill -9 "$client"
+status=$($c "bash -c 'builtin cd -- /work/ag-check-profile || exit 126
+pgrep -fc text-of-a-command
+exit 7'"; echo $?)
 $s "bash -c 'builtin cd -- /work/ag-check-profile || exit 126
 nohup sleep 902 > /dev/null 2>&1 &
 echo started'" > /tmp/check/job.out 2>&1
 tries=0
-while [ "$(count 901)" -gt 0 ] && [ "$tries" -lt 60 ]; do tries=$((tries + 1)); sleep 0.5; done
-echo "running $running server $(count 901) background $(count 902) job $(cat /tmp/check/job.out)"
+while [ "$(count 901)$(count 903)" != 00 ] && [ "$tries" -lt 60 ]; do tries=$((tries + 1)); sleep 0.5; done
+echo "running $running server $(count 901) command $(count 903) background $(count 902) job $(cat /tmp/check/job.out) status" $status
 ` });
   const orphan = inside('sh /tmp/check/orphan.sh', { allowFailure: true }).stdout.trim();
-  if (orphan !== 'running 1 server 0 background 1 job started') {
-    throw new Failed(`a command server outlives its ssh session, or a terminal command's background job does not: ${orphan}`);
+  if (orphan !== 'running 11 server 0 command 0 background 1 job started status 2 7') {
+    throw new Failed(`a command or a command server outlives its ssh session, or a finished command's background job does not: ${orphan}`);
   }
-  say('ended session', 'its command server ends with it, a child that ignores TERM included; a terminal command\'s background job keeps running');
+  say('ended session', 'its command and its command server end with it, a child that ignores TERM included; what a finished command left in the background keeps running');
+
+  // Criterion: the Agents of a Company work at the same time (sandbox/sshd_config). The Engine runs every command of theirs
+  // over one shared connection; one that sshd refuses runs all the same, on a connection of its own, but ssh writes what
+  // happened into the command's own output, where the Engine's file tools read a file's contents. Each command starts on
+  // its file and ends only when every one of them has, so all are open at once whatever the machine's speed.
+  inside('cat > /tmp/check/many.sh', { input: `#!/bin/bash
+o="-i /tmp/check/id -p ${sshPort} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+at=${user}@127.0.0.1
+mkdir -p /tmp/check/open /tmp/check/said
+ssh $o -o ControlPath=/tmp/check/shared -o ControlMaster=yes -o ControlPersist=60 $at true
+for n in $(seq 30); do
+  ssh $o -o ControlPath=/tmp/check/shared -o ControlMaster=auto $at "touch /tmp/check/open/$n; for wait in \\$(seq 300); do [ \\$(ls /tmp/check/open | wc -l) -ge 30 ] && break; sleep 0.1; done; echo word" > /tmp/check/said/$n 2>&1 < /dev/null &
+done
+wait $(jobs -p)
+shared=$(cat /tmp/check/said/* | grep -cx word) other=$(cat /tmp/check/said/* | grep -vcx word)
+ssh $o -o ControlPath=/tmp/check/shared -O exit $at 2> /dev/null
+for n in $(seq 40); do ssh $o $at 'echo word' > /tmp/check/said/$n 2>&1 < /dev/null & done
+wait $(jobs -p)
+together=$(cat /tmp/check/said/* | grep -cx word)
+for n in $(seq 30); do exec 3<> /dev/tcp/127.0.0.1/${sshPort}; read -r -u 3 banner; exec 3>&-; done
+sleep 1
+echo "shared $shared other $other together $together after $(ssh $o $at 'echo word' 2>&1 < /dev/null)"
+` });
+  const many = inside('bash /tmp/check/many.sh 2> /dev/null', { allowFailure: true }).stdout.trim();
+  if (many !== 'shared 30 other 0 together 40 after word') throw new Failed(`the sandbox refuses the Engine when its Agents work at the same time: ${many}`);
+  say('at once', '30 commands on one connection, each answering its own words alone, 40 connections opened together, and none refused after 30 given up');
+
+  // Criterion: the files people send. The Word file is made from a page by the same LibreOffice. The number is one an Arabic
+  // line turns round when it is read wrong.
+  inside('cat > /tmp/check/invoice.html', { input: '<html dir="rtl" lang="ar"><meta charset="utf-8"><body><p>الإجمالي 1,250.75 جنيه بتاريخ 24/12/2026</p></body></html>' });
+  inside('cat > /tmp/check/sales.csv', { input: 'الصنف,السعر,الضعف\nقهوة,315,=B2*2\n' });
+  const office = inside([
+    'cd /tmp/check',
+    'soffice --headless --convert-to docx:"Office Open XML Text" invoice.html > /dev/null 2>&1',
+    'soffice --headless --convert-to pdf invoice.docx > /dev/null 2>&1',
+    'soffice --headless --infilter="Text - txt - csv (StarCalc):44,34,76,1,,1033,false,true,false,false,false,-1,true" --convert-to xlsx sales.csv > /dev/null 2>&1',
+    'soffice --headless --convert-to pdf sales.xlsx > /dev/null 2>&1',
+    'pdftoppm -png -r 50 invoice.pdf page',
+    'pdftotext invoice.pdf invoice.txt; pdftotext sales.pdf sales.txt',
+    'mkdir -p opened && bsdtar -c --format 7zip -f sales.7z sales.csv && bsdtar -xf sales.7z -C opened && cmp sales.csv opened/sales.csv && echo 7z',
+    'grep -c -e "1,250.75" -e "24/12/2026" invoice.txt; grep -c 630 sales.txt; ls page*.png | wc -l',
+  ].join('\n'), { allowFailure: true }).stdout.trim().replaceAll('\n', ' ');
+  if (office !== '7z 1 1 1') throw new Failed(`a Word file, a sheet or a 7z is not worked on as it should be: ${office}`);
+  say('files', 'a Word file and a sheet made into PDFs, their Arabic, numbers and formula read back; a 7z opened');
+
+  // Criterion: what an Agent installs for itself. The home is made anew here, as a Company's is on its first day.
+  inside('cat > /tmp/check/own.sh', { input: `#!/bin/sh
+s="ssh -T -i /tmp/check/id -p ${sshPort} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ${user}@127.0.0.1"
+rm -rf /home/${user}/.local
+$s 'bash -l -c "export -p"' > /tmp/check/kept.sh
+mkdir -p /tmp/check/package/bin
+printf '{"name":"check-own-npm","version":"1.0.0","bin":"bin/run"}' > /tmp/check/package/package.json
+printf '#!/bin/sh\\necho npm\\n' > /tmp/check/package/bin/run
+printf '#!/bin/sh\\necho pip\\n' > /tmp/check/pip
+printf '%s\\n' '. /tmp/check/kept.sh' 'cd /tmp/check' 'npm install --silent --global ./package > /dev/null 2>&1' \\
+  'install -D pip ~/.local/bin/check-own-pip' check-own-npm check-own-pip > /tmp/check/chat.sh
+$s 'bash /tmp/check/chat.sh'
+$s 'check-own-npm'
+` });
+  const own = inside('sh /tmp/check/own.sh', { allowFailure: true }).stdout.trim().replaceAll('\n', ' ');
+  if (own !== 'npm pip npm') throw new Failed(`a program an Agent installs for itself is not found by its name: ${own}`);
+  say('own programs', 'one that npm put there and one that pip would, found in the same chat and by a command that is no login');
 
   // Criterion: the size on disk, printed for the README.
   const bytes = Number(docker(['image', 'inspect', '--format', '{{.Size}}', image]).stdout.trim());

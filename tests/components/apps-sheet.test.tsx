@@ -300,7 +300,7 @@ test('Disconnect in the sheet returns to the list and reads the apps again, keep
  expect([refresh.mock.calls.length, replace.mock.calls.length], 'the page behind is not drawn again').toEqual([0, 0]);
 });
 
-const signingIn = (body: Record<string, string>) => body.action === 'connect' ? { url: 'https://auth.canva.example/authorize?state=s' } : { status: 'waiting' };
+const signingIn = (body: Record<string, string>) => body.action === 'connect' ? { url: 'https://auth.canva.example/authorize?state=s' } : { status: body.action === 'cancel' ? 'cancelled' : 'waiting' };
 test('while a sign-in is being followed, back is marked unavailable and stays on the app\'s page', async () => {
  vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
  engine(items, signingIn);
@@ -316,7 +316,7 @@ test('while a sign-in is being followed, back is marked unavailable and stays on
  await expect.element(screen.getByRole('button', { name: 'Connect Canva' })).not.toBeInTheDocument();
 });
 
-test('closing the sheet while a sign-in is followed cancels it, closes the vendor\'s window and says so', async () => {
+test('closing the sheet while a sign-in is followed cancels it and says so, naming the window left open', async () => {
  const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
  vi.stubGlobal('open', vi.fn(() => opened));
  const seen = engine(items, signingIn);
@@ -327,9 +327,9 @@ test('closing the sheet while a sign-in is followed cancels it, closes the vendo
  await expect.element(screen.getByText('Finish signing in to Canva in its window.')).toBeVisible();
  await userEvent.keyboard('{Escape}');
  await expect.poll(() => document.querySelector('dialog.apps-sheet')).toBeNull();
- await expect.element(screen.getByText('The sign-in to Canva was cancelled.')).toBeVisible();
+ await expect.element(screen.getByText('The sign-in to Canva was cancelled. You can close its window.')).toBeVisible();
  expect(seen.steps.at(-1)).toEqual({ company: expect.any(String), agent: '3a000000-0000-0000-0000-000000000011', app: 'canva', action: 'cancel', keepalive: true });
- expect(opened.close).toHaveBeenCalledTimes(1);
+ expect(opened.close, 'a browser lets no page close it once it shows the vendor (#4791)').not.toHaveBeenCalled();
  await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.element(screen.getByRole('button', { name: 'Connect Canva' })).toBeVisible();
 });
