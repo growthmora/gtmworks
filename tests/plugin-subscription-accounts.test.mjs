@@ -9,11 +9,10 @@ import { dirname, join } from 'node:path';
 // profile route, asked once per token owner, with refused and slow answers null and asked again on a later visit.
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
 const script=String.raw`
-import base64, importlib.util, json, pathlib, sys, time
+import base64, importlib, json, pathlib, sys, time, types
 
-spec = importlib.util.spec_from_file_location('subscription_accounts', pathlib.Path(sys.argv[1]) / 'subscription_accounts.py')
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
+package = types.ModuleType('gtmworks_plugin'); package.__path__ = [sys.argv[1]]; sys.modules['gtmworks_plugin'] = package
+mod = importlib.import_module('gtmworks_plugin.subscription_accounts')
 
 def jwt(claims):
     part = lambda value: base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip('=')

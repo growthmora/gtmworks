@@ -1,4 +1,5 @@
 import { createAiPanel, mayAskBoard } from './create-ai.js';
+import { readOrder } from './read-order.js';
 import { makesBoards, openCreateBoard, toggleCreateBoard } from './create-board.js';
 import { el, inWork, notice, t, toggleShortcuts } from './shared.js';
 
@@ -139,9 +140,9 @@ const infoPanel = () => ({
     const body = el('div');
     const said = el('p', { class: 'menu-tip-text', id: 'menu-tip', 'aria-live': 'polite', text: t(tips[tip]) });
     body.append(
-      el('div', { class: 'menu-tip' }, el('img', { class: 'menu-tip-art', src: new URL(`stickers/${['bulb', 'star', 'sparkle'][tip]}.svg`, document.baseURI).href, alt: '', width: 48, height: 48 }), said),
-      el('button', { type: 'button', class: 'menu-link-button', id: 'menu-new-tip', onclick: () => { tip = (tip + 1) % tips.length; draw(); document.getElementById('menu-new-tip')?.focus(); } }, t('newTip')),
-      separator(),
+      el('div', { class: 'menu-tip needs-keys' }, el('img', { class: 'menu-tip-art', src: new URL(`stickers/${['bulb', 'star', 'sparkle'][tip]}.svg`, document.baseURI).href, alt: '', width: 48, height: 48 }), said),
+      el('button', { type: 'button', class: 'menu-link-button needs-keys', id: 'menu-new-tip', onclick: () => { tip = (tip + 1) % tips.length; draw(); document.getElementById('menu-new-tip')?.focus(); } }, t('newTip')),
+      el('hr', { class: 'menu-sep needs-keys' }),
       el('button', { type: 'button', class: 'menu-item', onclick: () => { closeMenu(false); openShortcuts(); } }, icon('keyboard'), stackOf(t('shortcutsTitle'))),
       link('./templates', 'template', t('templates')),
       el('div', { class: 'menu-footer-links' }, el('a', { href: role === 'guest' ? '/support' : settingsAt('about'), target: '_top', id: 'menu-more', text: t('moreLink') })));
@@ -150,14 +151,16 @@ const infoPanel = () => ({
 });
 /** What's new: gtmworks's own entries (lib/whats-new.mjs, through its route), newest first. */
 let news = null;
+const newsReads = readOrder();
 const newsPanel = () => ({
   kind: 'news', title: t('whatsNew'), label: t('whatsNew'),
   open: () => {
     // Read once it succeeded; a failed read is tried again the next time the menu opens.
     if (news && news !== 'failed') return;
     news = null;
-    fetch('/api/whats-new', { credentials: 'same-origin' }).then(answer => answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status))))
-      .then(read => { news = read.entries ?? []; }).catch(() => { news = 'failed'; }).finally(() => { if (here?.stack.at(-1).kind === 'news') draw(); });
+    const land = read => { news = read; if (here?.stack.at(-1).kind === 'news') draw(); };
+    newsReads.ask(() => fetch('/api/whats-new', { credentials: 'same-origin' }).then(answer => answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status)))),
+      read => land(read.entries ?? []), () => land('failed'));
   },
   render: () => {
     if (news === null) return el('p', { class: 'menu-sub menu-pad', role: 'status', text: t('aiLoading') });

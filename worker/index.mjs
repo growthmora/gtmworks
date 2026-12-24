@@ -2,7 +2,6 @@
 import { installFetchRetry } from '../lib/fetch-retry.mjs';
 import { checkSettings } from '../lib/settings.mjs';
 import { createClient } from '@supabase/supabase-js';
-import { wakeAgentReplies } from '../lib/agent-replies.mjs';
 import { switchGoodMornings } from '../lib/good-morning-switch.mjs';
 import { selfHosted as isSelfHosted, enginePass } from '../lib/company-engine.mjs';
 import { keepCompanyProfiles, releaseKeyWaits, keepLeadSouls } from '../lib/company-profiles.mjs';
@@ -43,7 +42,7 @@ for(let tries=60;tries>0&&!stopping;tries--) { const {error}=await db.rpc('setup
 // Each pass ended is a line in the browser suite's lane log, which its tests wait on (#2753, lib/test-hooks.mjs); nothing on an install.
 const passed=workerPassLine();
 // Each loop's first pass ended without an error is said once, on every install: the image's boot proof waits for the
-// Agent replies loop's line (scripts/ci-image.sh, #2807), since the health check can answer while the worker still waits
+// Plan board mentions loop's line (scripts/ci-image.sh, #2807), since the health check can answer while the worker still waits
 // on the database, and another loop's pass says nothing of that loop's outcome.
 const firstPassesSaid=new Set();
 const firstPass=name=>{ if(firstPassesSaid.has(name)) return; firstPassesSaid.add(name); console.log(`worker: first pass finished (${name})`); };
@@ -88,11 +87,8 @@ const switchMornings=async()=>{
  if(done.pending&&!stopping) setTimeout(switchMornings,60000).unref();
 };
 switchMornings();
-const keyWaits=new Map(); const providerAccounts=new Map(); const alerts=new Map(); const alertsSent=new Map(); const replies=new Map();
+const keyWaits=new Map(); const providerAccounts=new Map(); const alerts=new Map(); const alertsSent=new Map();
 await Promise.all([
- // The exception for an Agent's reply (#1031, ADR 0036's exceptions to item 3): the Engine wakes no Agent when another
- // profile's reply to its message lands in its team chat, so this check starts that one Run.
- loop('Agent replies',()=>wakeAgentReplies(db,{seen:replies}),5000),
  // A new Company's Engine may not answer yet when the Company is made: its shared space and its first profile are made
  // once it does, and that profile is given the time zone of the browser that made the Company (#4341); nothing else is
  // done here (#1057).

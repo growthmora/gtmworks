@@ -43,7 +43,7 @@ COPY --from=build --chown=node:node /app/addons/plan-board/public/sw.js ./addons
 # The words of an alert on a phone (lib/company-alert-push.mjs) hold an Arabic name apart as the Add-on's do, and an Agent's
 # card and comment have the Add-on's own limits (lib/plan-board-agent.mjs), with what that file imports. A file lib/, the
 # worker or a script here imports from outside them is copied by name: tests/image-imports.test.mjs fails on one left out.
-COPY --from=build --chown=node:node /app/addons/plan-board/public/page/note-words.js ./addons/plan-board/public/page/
+COPY --from=build --chown=node:node /app/addons/plan-board/public/page/note-words.js /app/addons/plan-board/public/page/note-path.js ./addons/plan-board/public/page/
 COPY --from=build --chown=node:node /app/addons/plan-board/routes/requests.mjs ./addons/plan-board/routes/
 COPY --from=build --chown=node:node /app/addons/plan-board/comments.mjs /app/addons/plan-board/refused.mjs ./addons/plan-board/
 COPY --from=build --chown=node:node /app/addons/plan-board/public/markdown.js ./addons/plan-board/public/
@@ -61,14 +61,14 @@ COPY --from=build --chown=node:node /app/components/paperclip/fonts/*.txt /app/c
 # Everything an install reads from a source checkout, so a release install needs only its compose file and install
 # script: in release mode scripts/install.sh copies /app/install into the install directory (#49).
 COPY --from=build --chown=node:node /app/lib ./install/lib
-COPY --from=build --chown=node:node /app/scripts/install-db.sql /app/scripts/local-default-privileges.sql /app/scripts/install-key.sh /app/scripts/install-nginx.conf /app/scripts/install-gateway-real-ip.sh /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-after-stop.sh /app/scripts/engine-ssh-sync-files.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh /app/scripts/engine-ssh.sh ./install/scripts/
+COPY --from=build --chown=node:node /app/scripts/install-db.sql /app/scripts/local-default-privileges.sql /app/scripts/install-key.sh /app/scripts/install-nginx.conf /app/scripts/install-gateway-real-ip.sh /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-after-stop.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh /app/scripts/engine-ssh.sh ./install/scripts/
 COPY --from=build --chown=node:node /app/scripts/pages-switch.sh ./install/scripts/
 COPY --from=build --chown=node:node /app/supabase/migrations ./install/supabase/migrations
 # The main channel (scripts/get.sh --channel main) has no GitHub Release: its compose file and install script are written
 # from these source files by release-assets.mjs, run inside the main image for the digest the install just pulled. Every
 # image also carries its own get.sh, the gtmworks command an install or update of it leaves behind (#437).
 COPY --from=build --chown=node:node /app/docker-compose.install.yml ./release-source/
-COPY --from=build --chown=node:node /app/scripts/install.sh /app/scripts/get.sh /app/scripts/release-assets.mjs /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-after-stop.sh /app/scripts/engine-ssh-sync-files.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh /app/scripts/engine-ssh.sh ./release-source/scripts/
+COPY --from=build --chown=node:node /app/scripts/install.sh /app/scripts/get.sh /app/scripts/release-assets.mjs /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-after-stop.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh /app/scripts/engine-ssh.sh ./release-source/scripts/
 # The work sandbox image of the same commit's source (#392, #4490, ADR 0059), by tag and digest: the release workflow
 # builds it first, or finds the one already published for that source, and passes it here, so release-assets.mjs pins the
 # sandbox the image was released with. A local or CI build has none.

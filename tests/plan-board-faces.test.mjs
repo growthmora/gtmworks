@@ -1,0 +1,11 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { initials } from '../addons/plan-board/public/initials.mjs';
+
+// The letters a face without a photo shows. Two Arabic ones join when they stand side by side, and read as a word («لح»):
+// they are kept apart by a mark that shows as nothing, and a Latin name's are as they were.
+test('two Arabic initials are kept from joining into a word, and other names keep theirs', () => {
+  assert.equal(initials('ليلى حداد'), 'ل\u200cح');
+  assert.equal(initials(' إسراء  الشاذلي محمد '), 'إ\u200cا');
+  for (const [name, shown] of [['Maya Chen', 'MC'], ['سارة', 'س'], ['Omar عبدالله', 'Oع'], ['', '?']]) assert.equal(initials(name), shown);
+});

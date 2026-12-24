@@ -296,10 +296,12 @@ An outside system can start an Agent's Run by sending a signed event to the addr
 that Agent's page, `https://<your address>/api/agent-events/<Agent>/<webhook>`. A proxy
 that already passes every path to `127.0.0.1:3000` needs no change. Three things to know
 if yours does more than that: it must pass the request's body and its signature headers
-as they came; it must not write an `X-Request-ID` of its own over a sender's, because
-that is how a repeated event is recognised; and a sign-in wall in front of the whole
+as they came; it must not write an `X-Request-ID` of its own over a sender's, which is
+the event's own id; and a sign-in wall in front of the whole
 address must leave this path open, since a sender has no session. An event may hold 1 MB,
-and a sender may send 60 a minute.
+and a sender may send 60 a minute. A sender that got no answer sends the same request
+again, its time and signature unchanged: signed again with a new time, it is a new event
+and starts a second Run.
 
 Run the same command again to resume an interrupted install or start it again.
 It preserves secrets and data, and applies only unrecorded migrations, in filename

@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, cutShort, el, failedWith, madeOf, t } from './shared.js';
 import { boardId } from './board.js';
 import { drawBoardMenu, morePanels, showPanel } from './board-menu.js';
@@ -15,8 +16,9 @@ const changes = !visiting && companyRole !== 'viewer' && companyRole !== 'guest'
 let collections = null;
 let making = false;
 
+const collectionReads = readOrder();
 async function readCollections() {
-  try { collections = await api('GET', 'collections'); } catch { held.menuSaid = t('loadFailed'); }
+  try { const taken = await collectionReads.take(() => api('GET', 'collections')); if (!taken) return; collections = taken.answer; } catch { held.menuSaid = t('loadFailed'); }
   if (held.menuPanel === 'collections') drawBoardMenu();
 }
 /** The collections whose change for this board is on its way: each takes no other until it is answered. */
@@ -25,6 +27,8 @@ const pending = new Set();
 async function collect(collection, inIt) {
   if (pending.has(collection.id)) return;
   pending.add(collection.id);
+  // A list asked before this change does not hold it.
+  collectionReads.fence();
   const was = collection.boards;
   collection.boards = inIt ? [...was, boardId] : was.filter(one => one !== boardId);
   held.menuSaid = '';

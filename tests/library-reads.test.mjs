@@ -140,20 +140,23 @@ session('rewound', ('assistant', tag, 0, 0)); session('compacted', ('assistant',
 session('carried', ('assistant', tag, 1, 0)); session('carried-on', ('assistant', 'Done.', 1, 0), parent='carried')
 session('damaged', ('assistant', 'Done.', 1, 0))
 session('helped', ('assistant', 'Done.', 1, 0)); session('helped-sub', ('assistant', tag, 1, 0), source='subagent', parent='helped')
-step = "SELECT id FROM sessions AS child WHERE child.parent = ? AND COALESCE(child.source, '') != 'subagent' LIMIT 1"
 class Store:
-    get_session = staticmethod(lambda sid: conn.execute('SELECT id FROM sessions WHERE id = ?', (sid,)).fetchone())
+    session = staticmethod(lambda sid: conn.execute('SELECT id FROM sessions WHERE id = ?', (sid,)).fetchone())
     @staticmethod
-    def _resume_lineage_ids(sid):
+    def landing(sid):
+        # As the Engine's resume does, never a sub-agent's.
+        child = conn.execute("SELECT id FROM sessions WHERE parent = ? AND COALESCE(source, '') != 'subagent'", (sid,)).fetchone()
+        return child[0] if child else sid
+    @staticmethod
+    def lineage(sid):
         if sid == 'damaged': raise sqlite3.DatabaseError('database disk image is malformed')
         return ['carried', sid] if sid == 'carried-on' else [sid]
     @contextlib.contextmanager
-    def _read_ctx(self): yield conn
-sql = (step, step, 10)
+    def reading(self): yield conn
 def refused(asked):
-    try: reads.with_files(Store(), asked, sql=sql)
+    try: reads.with_files(Store(), asked)
     except ValueError: return True
-print(json.dumps([reads.with_files(Store(), [r[0] for r in conn.execute("SELECT id FROM sessions WHERE parent IS NULL")] + ['names', 'nobody'], sql=sql), refused(['a b']), refused(['s'] * 201), refused('names')]))
+print(json.dumps([reads.with_files(Store(), [r[0] for r in conn.execute("SELECT id FROM sessions WHERE parent IS NULL")] + ['names', 'nobody']), refused(['a b']), refused(['s'] * 201), refused('names')]))
 `,null);
  assert.deepEqual(out,[['names','parts','compacted','carried','damaged'],true,true,true],'one the store fails on is read by itself, not lost with the rest');
 });

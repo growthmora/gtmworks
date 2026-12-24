@@ -1,7 +1,9 @@
+import { readOrder } from './read-order.js';
 import { api, colourOf, el, locale, notice, say, t } from './shared.js';
 import { followClock, today } from './follow-clock.js';
 import { chip, datesBadge, dueState } from './front-parts.js';
 import { hold, reading, region } from './settled.js';
+import { initials } from './faces.js';
 
 // Company views (#1389, spec #1365 story 74): a table or a calendar of the open Plan cards across the boards a person
 // picks, among the Company's boards they read (store/company-views.mjs), read from the API and drawn here. The boards
@@ -20,7 +22,7 @@ const failed = () => body.replaceChildren(el('p', { class: 'error', role: 'alert
 // The views are busy while their cards are read, first or after a choice (#2890).
 region('company-views', () => body);
 const start = () => reading('company-views', async () => {
-  try { read = await api('GET', 'company-views'); } catch { failed(); return; }
+  try { const taken = await readOrder().take(() => api('GET', 'company-views')); read = taken.answer; } catch { failed(); return; }
   confirmed = { picked: read.picked, view: read.view, due: read.due, completed: read.completed };
   // Opened as one view from a board's Views menu (`?view=table` or `calendar`, #3702): that view is shown and kept.
   const asked = new URLSearchParams(location.search).get('view');
@@ -111,7 +113,6 @@ const columns = {
     el('span', { class: 'face', role: 'img', title: person.name, 'aria-label': person.name, text: initials(person.name) })))) : null, null],
   due: ['dueDate', card => card.due ? datesBadge({ start: card.start, due: card.due, complete: card.complete }) : null, (one, other) => Date.parse(one.due) - Date.parse(other.due)],
 };
-const initials = name => [...name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? '')].join('').toUpperCase() || '?';
 function sorted(cards) {
   const compare = columns[sort.by][2];
   return [...cards].sort((one, other) => {

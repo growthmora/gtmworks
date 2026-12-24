@@ -2,17 +2,20 @@
 # One patch to the pinned Engine (#621): a request that runs out of one subscription account's quota goes on, in the
 # Owner's order, on the next account of the same kind the Owner left switched on, and the Engine says that it moved.
 #
-# The pinned Hermes v0.23.0 already does the moving itself: a usage-limit or billing failure marks the account in use
+# The pinned Hermes v1.1.0 already does the moving itself: a usage-limit or billing failure marks the account in use
 # exhausted and the same model call is sent again on the next available entry of the provider's credential pool
 # (agent/agent_runtime_helpers.py recover_with_credential_pool, _rotate_and_swap; agent/turn_recovery.py), so no step
 # the request already took (a tool call, a reply) is sent again. What it lacks, and this hook adds:
 #
 # - the Owner's order: the pool takes its entries by `priority`, which only `hermes auth priority` reorders, and on
-#   Claude it puts every manually added entry before a seeded one on each load (credential_pool.py
+#   Claude it puts every manually added entry before a seeded one on each load (credential_pool/seeding.py
 #   _normalize_pool_priorities). An entry the Owner placed carries its place in its own row (`gtmworks_place`, kept by
-#   the pool as row metadata, PooledCredential.extra) and the pool sorts by it first, then by priority as before;
+#   the pool as row metadata, PooledCredential.extra). The pool sorts by priority on its load and again after each write
+#   (credential_pool_selection.py), so the place is made the priority there, in the one rule all of them share: the
+#   placed entries first, by place, then the rest by the priority Hermes gave them;
 # - an account switched off: the pool has no such state. A row marked `gtmworks_off` is never selected, by a new
-#   request or by a rotation (_available_entries), and keeps its sign-in, so switching it on needs none. The first
+#   request or by a rotation (_available_entries, and eligible_pool_entries, which reads the rows again after a write and
+#   picks the account whose limits are shown), and keeps its sign-in, so switching it on needs none. The first
 #   ChatGPT account signed in is kept a second time, outside the pool, and with nothing left in the pool the Engine takes
 #   it from there (resolve_codex_runtime_credentials, the auxiliary client's own read), so its switch is asked there too:
 #   the request ends on the limit of the accounts that are on, or with no account when none is;
@@ -35,9 +38,9 @@ from pathlib import Path
 import sys
 
 root = Path("/opt/hermes")
-record = '''    def _rotate_and_swap(default_status: int, label: str) -> bool:
+record = '''    def _rotate_and_swap(default_status: int, label: str, *, bench: bool = False) -> bool:
         """Rotate away from the failed credential; True when a new entry was swapped in."""
-        swapped = _gtmworks_rotate_and_swap(default_status, label)
+        swapped = _gtmworks_rotate_and_swap(default_status, label, bench=bench)
         if swapped and _gtmworks_before and _gtmworks_before != getattr(agent, "_credential_pool_entry_id", None):
             _gtmworks_record_switch(pool.provider, _gtmworks_before, getattr(agent, "_credential_pool_entry_id", None))
         return swapped
@@ -45,7 +48,7 @@ record = '''    def _rotate_and_swap(default_status: int, label: str) -> bool:
     # gtmworks patch (#621, scripts/engine-pool-order.sh): the account in use before the rotation, to say what moved.
     _gtmworks_before = credential_id or getattr(agent, "_credential_pool_entry_id", None)
 
-    def _gtmworks_rotate_and_swap(default_status: int, label: str) -> bool:
+    def _gtmworks_rotate_and_swap(default_status: int, label: str, *, bench: bool = False) -> bool:
         """Rotate away from the failed credential; True when a new entry was swapped in."""
 '''
 recorder = '''def _gtmworks_record_switch(provider, before, after) -> None:
@@ -171,6 +174,22 @@ def resolve_codex_runtime_credentials(
 skip = '''            if entry.get("gtmworks_off") is True:
                 continue  # gtmworks patch (#621, scripts/engine-pool-order.sh): switched off by the Owner
 '''
+placed = '''def _normalize_pool_priorities(provider: str, entries: list[PooledCredential]) -> bool:
+    """gtmworks patch (#621, scripts/engine-pool-order.sh): the Owner's order first, then Hermes's own."""
+    before = {entry.id: entry.priority for entry in entries}
+    changed = _gtmworks_normalize_pool_priorities(provider, entries)
+    if not any(isinstance((entry.extra or {}).get("gtmworks_place"), int) for entry in entries):
+        return changed
+    wanted = sorted(entries, key=lambda entry: (0, entry.extra["gtmworks_place"], entry.priority)
+                    if isinstance((entry.extra or {}).get("gtmworks_place"), int) else (1, 0, entry.priority))
+    ranks = {entry.id: rank for rank, entry in enumerate(wanted)}
+    entries[:] = [entry if entry.priority == ranks[entry.id] else replace(entry, priority=ranks[entry.id])
+                  for entry in entries]
+    return any(before[entry.id] != entry.priority for entry in entries)
+
+
+def _gtmworks_normalize_pool_priorities(provider: str, entries: list[PooledCredential]) -> bool:
+'''
 patches = [
     # Every write of a pool row (write_credential_pool, and a borrowing profile's _update_root_pool_rows) merges it with
     # the stored row here: the Owner's order and switch are taken from the stored row, so only the order route sets them.
@@ -178,43 +197,48 @@ patches = [
      'def _merge_pool_row_generation(\n',
      merge),
     # The pool's order: a placed entry first, by its place, then the rest by priority as before.
-    (root / "agent/credential_pool.py",
-     '        self._entries = sorted(entries, key=lambda entry: entry.priority)\n',
-     '        # gtmworks patch (#621, scripts/engine-pool-order.sh): the Owner\'s order first.\n'
-     '        self._entries = sorted(entries, key=lambda entry: (0, entry.extra["gtmworks_place"], entry.priority)\n'
-     '                               if isinstance((entry.extra or {}).get("gtmworks_place"), int) else (1, 0, entry.priority))\n'),
+    (root / "agent/credential_pool/seeding.py",
+     'def _normalize_pool_priorities(provider: str, entries: list[PooledCredential]) -> bool:\n',
+     placed),
     # With the Owner's order in place the pool takes the first account available in it, whatever strategy is configured:
     # least_used, random and round_robin would pick past it.
-    (root / "agent/credential_pool.py",
+    (root / "agent/credential_pool/pool.py",
      '        self._strategy = get_pool_strategy(provider)\n',
      '        # gtmworks patch (#621, scripts/engine-pool-order.sh): the Owner\'s order picks the account.\n'
-     '        self._strategy = STRATEGY_FILL_FIRST if any(isinstance((e.extra or {}).get("gtmworks_place"), int)\n'
-     '                                                    for e in self._entries) else get_pool_strategy(provider)\n'),
+     '        self._strategy = "fill_first" if any(isinstance((e.extra or {}).get("gtmworks_place"), int)\n'
+     '                                             for e in self._entries) else get_pool_strategy(provider)\n'),
     # A switched-off account is never available, for a new request or a rotation.
-    (root / "agent/credential_pool.py",
+    (root / "agent/credential_pool/pool.py",
      '        for entry in self._entries:\n            # Borrowed credentials persist as metadata-only references and are\n',
      '        for entry in self._entries:\n'
      '            if (entry.extra or {}).get("gtmworks_off") is True:\n'
      '                continue  # gtmworks patch (#621, scripts/engine-pool-order.sh): switched off by the Owner\n'
      '            # Borrowed credentials persist as metadata-only references and are\n'),
+    # Nor when the rows are read again after a write (_still_available) or for the account whose limits are shown
+    # (agent/allowance/anthropic.py).
+    (root / "agent/credential_pool_selection.py",
+     '        if entry.last_status == STATUS_DEAD or model_cooldown_until(entry, model) is not None:\n            return False\n',
+     '        if (entry.extra or {}).get("gtmworks_off") is True:\n'
+     '            return False  # gtmworks patch (#621, scripts/engine-pool-order.sh): switched off by the Owner\n'
+     '        if entry.last_status == STATUS_DEAD or model_cooldown_until(entry, model) is not None:\n            return False\n'),
     # Nor is it taken from where the first ChatGPT sign-in is kept beside the pool, or by that path's own read of the
     # pool. A read-only report still finds it: it is signed in.
     (root / "hermes_cli/auth_codex.py",
      'def resolve_codex_runtime_credentials(\n',
      sign_in_off),
     (root / "hermes_cli/auth_codex.py",
-     '    if data is None:\n        pool_token, pool_base = _pool_codex_credential()\n',
+     '    if data is None:\n        if (pooled := _pool_fallback()) is not None:\n',
      '    if data is not None and not read_only and _gtmworks_codex_sign_in_off():\n'
      '        # gtmworks patch (#621, scripts/engine-pool-order.sh): the pool\'s accounts that are on, or none.\n'
      '        data, read_error = None, _codex_err("No usable credentials found: the ChatGPT account is switched off.",\n'
      '                                            "codex_auth_missing")\n'
-     '    if data is None:\n        pool_token, pool_base = _pool_codex_credential()\n'),
+     '    if data is None:\n        if (pooled := _pool_fallback()) is not None:\n'),
     (root / "hermes_cli/auth_codex.py",
      '            token = entry.get("access_token")\n            if not _nonempty_str(token) or not _entry_is_rate_limit_exhausted(entry):\n',
      skip + '            token = entry.get("access_token")\n            if not _nonempty_str(token) or not _entry_is_rate_limit_exhausted(entry):\n'),
     (root / "hermes_cli/auth_codex.py",
-     '            token = entry.get("access_token")\n            # Same normaliser as',
-     skip + '            token = entry.get("access_token")\n            # Same normaliser as'),
+     '            token = entry.get("access_token")\n            if (\n                _nonempty_str(token)\n',
+     skip + '            token = entry.get("access_token")\n            if (\n                _nonempty_str(token)\n'),
     (root / "agent/auxiliary_client.py",
      '        from hermes_cli.auth import _read_codex_tokens\n        access_token = _read_codex_tokens().get("tokens", {}).get("access_token")\n',
      '        from hermes_cli.auth import _read_codex_tokens\n'
@@ -227,7 +251,7 @@ patches = [
      'def recover_with_credential_pool(',
      recorder),
     (root / "agent/agent_runtime_helpers.py",
-     '    def _rotate_and_swap(default_status: int, label: str) -> bool:\n'
+     '    def _rotate_and_swap(default_status: int, label: str, *, bench: bool = False) -> bool:\n'
      '        """Rotate away from the failed credential; True when a new entry was swapped in."""\n',
      record),
     # The two routes, just above the pool's removal route.

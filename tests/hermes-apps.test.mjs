@@ -26,17 +26,13 @@ async function companyEngine() {
 }
 const states=async target=>Object.fromEntries((await readApps(target)).apps.map(app=>[app.key,app.state]));
 const signInState=url=>new URL(url).searchParams.get('state');
-const engineKeys=fake=>apps.filter(app=>app.source==='engine'&&fake.settings.catalog.includes(app.key)).map(app=>app.key);
 const remoteKeys=apps.filter(app=>app.source==='remote').map(app=>app.key);
 
-test('the apps listed are the pinned Engine entries it offers, the ready-made servers and the card that adds one', async () => {
+test('the apps listed are the ready-made servers and the card that adds one, whatever the Engine offers', async () => {
  const {fake,target}=await companyEngine();
  try {
-  fake.settings.catalog=fake.settings.catalog.filter(name=>name!=='gamma');
   const read=await readApps(target);
   assert.equal(read.state,'found');
-  assert.deepEqual(read.apps.filter(app=>app.source==='engine').map(app=>app.key),engineKeys(fake));
-  assert.ok(!read.apps.some(app=>app.key==='gamma'),'an entry the Engine does not offer is not listed');
   assert.deepEqual(read.apps.filter(app=>app.source==='remote').map(app=>app.key),remoteKeys);
   assert.equal(read.apps.find(app=>app.key==='own')?.source,'own');
   assert.equal(read.apps.find(app=>app.key==='klaviyo')?.state,'off');
@@ -44,7 +40,7 @@ test('the apps listed are the pinned Engine entries it offers, the ready-made se
  } finally { await fake.close(); }
 });
 
-test('connecting installs the catalogue entry, writes it on with its way back and no tool filter, and the sign-in comes back through gtmworks', async () => {
+test('connecting adds the server, writes it on with its way back and no tool filter, and the sign-in comes back through gtmworks', async () => {
  const {fake,target,servers}=await companyEngine();
  try {
   fake.settings.managementRequests.length=0;
@@ -53,9 +49,8 @@ test('connecting installs the catalogue entry, writes it on with its way back an
   assert.equal(new URL(started.url).protocol,'https:');
   assert.equal(new URL(started.url).searchParams.get('redirect_uri'),back('klaviyo'));
   const steps=fake.settings.managementRequests.map(request=>`${request.method} ${request.path?.split('?')[0]}`);
-  assert.deepEqual(steps,['GET /api/mcp/catalog','POST /api/mcp/catalog/install','GET /api/config','PUT /api/config','POST /api/plugins/gtmworks/server-restarts','POST /api/plugins/gtmworks/app-sign-ins/start']);
-  assert.equal(fake.settings.managementRequests[1].body.enable,false,'installed off, and turned on only with its config');
-  assert.deepEqual(servers().klaviyo,{url:'https://mcp.klaviyo.example/mcp',auth:'oauth',enabled:true,oauth:{redirect_uri:back('klaviyo')}});
+  assert.deepEqual(steps,['GET /api/config','POST /api/mcp/servers','GET /api/config','PUT /api/config','POST /api/plugins/gtmworks/server-restarts','POST /api/plugins/gtmworks/app-sign-ins/start']);
+  assert.deepEqual(servers().klaviyo,{url:appByKey('klaviyo')?.url,auth:'oauth',enabled:true,oauth:{redirect_uri:back('klaviyo')}});
   assert.equal('tools' in servers().klaviyo,false,'no tool filter is written');
   assert.equal((await states(target)).klaviyo,'waiting','on, but not signed in yet (#1362)');
   assert.deepEqual(await pollAppSignIn(target,started.flow),{state:'waiting'});
@@ -70,7 +65,7 @@ test('connecting installs the catalogue entry, writes it on with its way back an
 test('a server the previous version limited is cleared of its tool filter the next time it is turned on', async () => {
  const {fake,target,servers}=await companyEngine();
  try {
-  fake.settings.profiles.get(target.profile).config.mcp_servers={klaviyo:{url:'https://mcp.klaviyo.example/mcp',auth:'oauth',enabled:true,tools:{include:['get_campaigns'],prompts:false,resources:false}}};
+  fake.settings.profiles.get(target.profile).config.mcp_servers={klaviyo:{url:appByKey('klaviyo')?.url,auth:'oauth',enabled:true,tools:{include:['get_campaigns'],prompts:false,resources:false}}};
   fake.settings.appTokens.add(`${target.profile}:klaviyo`);
   fake.settings.managementRequests.length=0;
   assert.equal(await prepareApp(target,'klaviyo',back('klaviyo')),null);
@@ -83,9 +78,8 @@ test('a server the previous version limited is cleared of its tool filter the ne
 test('an app with no sign-in is installed and turned on with no vendor window, and its state is the Engine’s reach', async () => {
  const {fake,target,servers}=await companyEngine();
  try {
-  fake.settings.catalog.push('alltrails'); fake.settings.catalogAuth.alltrails='none';
   assert.equal(await prepareApp(target,'alltrails',null),null);
-  assert.deepEqual(servers().alltrails,{url:'https://mcp.alltrails.example/mcp',enabled:true},'the catalogue install then the turn-on, with no OAuth block');
+  assert.deepEqual(servers().alltrails,{url:appByKey('alltrails')?.url,enabled:true},'added then turned on, with no OAuth block');
   const tested=await testServer(target,'alltrails');
   assert.equal(tested.state,'connected');
   assert.deepEqual(tested.tools,['get_alltrails','delete_alltrails']);
@@ -94,29 +88,32 @@ test('an app with no sign-in is installed and turned on with no vendor window, a
  } finally { await fake.close(); }
 });
 
-test('a catalogue entry’s declared fields come from the Engine and their values go only to its install', async () => {
- const {fake,target}=await companyEngine();
+// #4864: an App whose client the Company makes at the vendor. Hermes's catalogue install wrote the secret to the profile's
+// .env and named it in the server's settings; gtmworks does the same through Hermes's own routes.
+test('an App that asks for a client of the Company\'s own keeps its secret in the profile\'s .env, and names it in the server\'s settings', async () => {
+ const {fake,target,servers}=await companyEngine();
  try {
-  fake.settings.catalog.push('asana');
-  fake.settings.catalogEnv.asana=[{name:'ASANA_CLIENT_ID',prompt:'Client ID',required:true},{name:'ASANA_CLIENT_SECRET',prompt:'Client secret',required:true}];
   const listed=(await readApps(target)).apps.find(app=>app.key==='asana');
-  assert.deepEqual(listed?.fields,[{name:'ASANA_CLIENT_ID',prompt:'Client ID',required:true},{name:'ASANA_CLIENT_SECRET',prompt:'Client secret',required:true}]);
+  assert.deepEqual(listed?.fields?.map(field=>[field.name,field.required]),[['ASANA_CLIENT_ID',true],['ASANA_CLIENT_SECRET',true]]);
   assert.equal(JSON.stringify(listed).includes('value'),false,'a field holds no value');
+  assert.equal(await prepareApp(target,'asana',back('asana'),{fields:{ASANA_CLIENT_ID:'id'}}),'failed','an id with no secret is no client');
+  assert.equal(servers().asana,undefined);
   const started=await startAppSignIn(target,'asana',back('asana'),{fields:{ASANA_CLIENT_ID:'id',ASANA_CLIENT_SECRET:'secret'}});
   assert.equal(started.state,'started');
-  const install=fake.settings.managementRequests.find(request=>request.path?.startsWith('/api/mcp/catalog/install'));
-  assert.deepEqual(install.body.env,{ASANA_CLIENT_ID:'id',ASANA_CLIENT_SECRET:'secret'});
-  // A reconnect with new values installs the entry again with them; without values the installed entry is kept as it is.
+  const own={redirect_uri:back('asana'),client_id:'id',client_secret:'${ASANA_CLIENT_SECRET}'};
+  assert.deepEqual(servers().asana,{url:appByKey('asana')?.url,auth:'oauth',enabled:true,oauth:own});
+  assert.equal(fake.settings.profiles.get(target.profile).env.ASANA_CLIENT_SECRET,'secret');
+  // A reconnect with new values writes them in the same places; without values the ones there are kept.
   fake.settings.managementRequests.length=0;
   await cancelAppSignIn(target,started.flow);
-  const rotated=await startAppSignIn(target,'asana',back('asana'),{fields:{ASANA_CLIENT_ID:'id',ASANA_CLIENT_SECRET:'rotated'}});
+  const rotated=await startAppSignIn(target,'asana',back('asana'),{fields:{ASANA_CLIENT_ID:'id-2',ASANA_CLIENT_SECRET:'rotated'}});
   assert.equal(rotated.state,'started');
-  const again=fake.settings.managementRequests.filter(request=>request.path?.startsWith('/api/mcp/catalog/install'));
-  assert.deepEqual(again.map(request=>request.body.env),[{ASANA_CLIENT_ID:'id',ASANA_CLIENT_SECRET:'rotated'}]);
+  assert.deepEqual(servers().asana.oauth,{...own,client_id:'id-2'});
   await cancelAppSignIn(target,rotated.flow);
   fake.settings.managementRequests.length=0;
   assert.equal((await startAppSignIn(target,'asana',back('asana'))).state,'started');
-  assert.equal(fake.settings.managementRequests.some(request=>request.path?.startsWith('/api/mcp/catalog/install')||request.method==='DELETE'),false);
+  assert.deepEqual(servers().asana.oauth,{...own,client_id:'id-2'});
+  assert.equal(fake.settings.managementRequests.some(request=>request.path?.startsWith('/api/mcp/servers')&&['POST','DELETE'].includes(request.method??'')),false,'the server stays, with its sign-in');
   // Removed, its secret goes with it, after the sign-in; the other keys of the profile stay.
   const env=()=>fake.settings.profiles.get(target.profile).env; env().OTHER_SECRET='kept';
   assert.equal(env().ASANA_CLIENT_SECRET,'rotated');
@@ -125,6 +122,20 @@ test('a catalogue entry’s declared fields come from the Engine and their value
   assert.deepEqual(env(),{OTHER_SECRET:'kept'});
   const steps=fake.settings.managementRequests.filter(request=>request.method==='DELETE'||request.path.endsWith('/leave')).map(request=>request.path.split('?')[0]);
   assert.deepEqual(steps,['/api/plugins/gtmworks/app-sign-ins/leave','/api/env','/api/mcp/servers/asana']);
+ } finally { await fake.close(); }
+});
+
+// n8n's server is the Company's own: its address is what the person types, and a reconnect with none keeps it.
+test('an App on a server of the Company\'s own is connected at the address typed, and only at an address', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  for(const fields of [{},{N8N_MCP_SERVER_URL:'not an address'},{N8N_MCP_SERVER_URL:'https://a:b@n8n.example/mcp'}]) assert.equal(await prepareApp(target,'n8n-official',back('n8n-official'),{fields}),'failed');
+  assert.equal(servers()['n8n-official'],undefined);
+  const at='https://n8n.example/mcp-server/http';
+  assert.equal((await startAppSignIn(target,'n8n-official',back('n8n-official'),{fields:{N8N_MCP_SERVER_URL:at}})).state,'started');
+  assert.equal(servers()['n8n-official'].url,at);
+  assert.equal(await prepareApp(target,'n8n-official',back('n8n-official')),null);
+  assert.equal(servers()['n8n-official'].url,at);
  } finally { await fake.close(); }
 });
 
@@ -188,7 +199,7 @@ test('a test that never reached the Engine reads unchecked, while a server that 
  } finally { await fake.close(); }
 });
 
-// #1362: Hermes v0.23.0 says an OAuth server has no token only in the words of its test (hermes_cli/web_routers/mcp.py
+// #1362: Hermes says an OAuth server has no token only in the words of its test (hermes_cli/web_routers/mcp.py
 // test_mcp_server, tools/mcp_oauth.py build_oauth_auth): no field or route tells it. Either sentence is an App never
 // signed in to, which waits for its first sign-in; a token refused after it worked is attention.
 test('an App never signed in to waits for its sign-in, and one whose token was refused needs attention', async () => {
@@ -408,7 +419,7 @@ test('clearing one server\'s tool filter leaves another server in the profile un
  const {fake,target}=await companyEngine();
  try {
   const canva={url:'https://mcp.canva.example/mcp',auth:'oauth',enabled:false,oauth:{redirect_uri:back('canva')}};
-  fake.settings.profiles.get(target.profile).config.mcp_servers={klaviyo:{url:'https://mcp.klaviyo.example/mcp',auth:'oauth',enabled:true,tools:{include:['get_campaigns']}},canva};
+  fake.settings.profiles.get(target.profile).config.mcp_servers={klaviyo:{url:appByKey('klaviyo')?.url,auth:'oauth',enabled:true,tools:{include:['get_campaigns']}},canva};
   fake.settings.appTokens.add(`${target.profile}:klaviyo`);
   assert.equal(await prepareApp(target,'klaviyo',back('klaviyo')),null);
   const read=fake.settings.profiles.get(target.profile).config.mcp_servers;
@@ -428,7 +439,8 @@ test('a state never carries the Engine\'s error text, a path or a token', async 
   assert.equal(read.apps.find(app=>app.key==='klaviyo').state,'attention');
   assert.equal(read.apps.find(app=>app.key==='my-crm')?.auth,'header');
   // A preset carries its key names, one of which holds the word TOKEN; its value, and no secret field, Engine path or name, does.
-  const state=JSON.stringify(read);
+  // Asana's fields are named for what a person types, one of them its client's secret.
+  const state=JSON.stringify(read.apps.map(app=>({...app,fields:undefined})));
   assert.doesNotMatch(state,/\/opt|secret|hermes/i);
   assert.equal(state.includes(token),false,'no token value');
   assert.doesNotMatch(state,/"token"\s*:/i);
@@ -897,13 +909,12 @@ test('a vendor that refuses only the way back is told from one that registers no
  } finally { await fake.close(); }
 });
 
-// #4791: the address the Engine's catalogue gives Hugging Face asks nobody to sign in, so a Connect writes the one that does,
+// #4791: the address Hermes's catalogue gave Hugging Face asked nobody to sign in, so a Connect writes the one that does,
 // over the plain one an earlier try left too.
 test('Hugging Face is connected at the address that asks for its sign-in, one saved by an earlier try included', async () => {
  const {fake,target,servers}=await companyEngine();
  try {
-  if(!fake.settings.catalog.includes('hugging_face')) fake.settings.catalog.push('hugging_face');
-  // The fake Engine's catalogue gives the plain address; tests/app-catalogue.test.mjs holds the one that asks.
+  // tests/app-catalogue.test.mjs holds the address that asks.
   const asks=appByKey('hugging_face')?.url, plain='https://mcp.hugging_face.example/mcp';
   assert.ok(asks&&asks!==plain);
   assert.equal((await startAppSignIn(target,'hugging_face',back('hugging_face'))).state,'started');
@@ -911,7 +922,7 @@ test('Hugging Face is connected at the address that asks for its sign-in, one sa
   servers().hugging_face.url=plain;
   assert.equal((await startAppSignIn(target,'hugging_face',back('hugging_face'))).state,'started');
   assert.equal(servers().hugging_face.url,asks);
-  assert.equal(servers().hugging_face.oauth.redirect_uri,back('hugging_face'),'the rest of the entry stays');
+  assert.equal(servers().hugging_face.oauth.redirect_uri,back('hugging_face'));
  } finally { await fake.close(); }
 });
 
@@ -965,8 +976,6 @@ test('one Engine’s app tests reach it one after another, whatever profile they
  try {
   const agent={...target,profile:'agent-one'};
   await provideProfile({...target,profile:'default'},{name:agent.profile,soul:'',config:profileConfig(agent.profile)});
-  fake.settings.catalog.push('alltrails'); fake.settings.catalogAuth.alltrails='none';
-  other.fake.settings.catalog.push('alltrails'); other.fake.settings.catalogAuth.alltrails='none';
   for(const at of [target,agent,other.target]) assert.equal(await prepareApp(at,'alltrails',null),null);
   await prepareApp(target,'meta-ads',back('meta-ads')); fake.settings.appTokens.add(`${target.profile}:meta-ads`);
   const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
@@ -996,7 +1005,6 @@ test('a test the Engine never answered keeps its turn for the Engine’s whole p
  /** @type {()=>void} */ let release=()=>{};
  try {
   Object.assign(appTestTimes,{answer:200,probe:900});
-  fake.settings.catalog.push('alltrails'); fake.settings.catalogAuth.alltrails='none';
   assert.equal(await prepareApp(target,'alltrails',null),null);
   await prepareApp(target,'meta-ads',back('meta-ads')); fake.settings.appTokens.add(`${target.profile}:meta-ads`);
   const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
@@ -1034,7 +1042,6 @@ test('an App whose server hangs is asked for one Agent: the list’s other tests
   appTestTimes.probe=3000;
   const agents=['agent-one','agent-two'].map(profile=>({...target,profile}));
   for(const agent of agents) await provideProfile({...target,profile:'default'},{name:agent.profile,soul:'',config:profileConfig(agent.profile)});
-  fake.settings.catalog.push('alltrails','deepwiki'); fake.settings.catalogAuth.alltrails='none'; fake.settings.catalogAuth.deepwiki='none';
   for(const at of [target,...agents]) assert.equal(await prepareApp(at,'alltrails',null),null);
   assert.equal(await prepareApp(target,'deepwiki',null),null);
   const held=new Promise(resolve=>{ release=()=>resolve(undefined); });

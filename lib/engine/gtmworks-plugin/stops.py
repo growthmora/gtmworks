@@ -21,21 +21,21 @@ Engine writes for the Agent as a `user` row (a model or a personality switched, 
 nor is what a compaction writes with no one's words in it: a bare summary, the task list it kept, the line that stands in for a
 person's message, all of it written before the Turn's last word. A summary in front of or behind a person's words, one that restates
 another message, and a `hidden` prompt, which begins a Turn of its own, all end the Turn. A reply, a failure that names its error, a boundary already
-marked, or a later Turn's boundary are left as they are, so a late or repeated ask changes nothing. The write is the Engine's own store's (`SessionDB._execute_write`, the transaction its
-reactions are written in, hermes_state_messages.py `set_message_reaction`); what it leans on is listed in
+marked, or a later Turn's boundary are left as they are, so a late or repeated ask changes nothing. The write is the Engine's own store's (session_store.py
+`say_stopped`: its storage interface's merge of a row's display metadata); what it leans on is listed in
 docs/engine-probes/stopped-turn.md."""
 from __future__ import annotations
 
-import importlib.util
 import json
 import pathlib
 import re
+
+from . import session_reads
 
 # An Agent's profile, as gtmworks names it (lib/engine/skills.mjs ownProfile), and a stored session's id
 # (lib/engine/sessions.mjs sessionIdLike).
 AGENT = re.compile(r"^(co|ag)-[0-9a-f]{32}$")
 SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
-MARK = json.dumps({"interrupted": True})
 AFTER = ("SELECT id, role, display_kind, display_metadata, _compressed_summary, content, tool_calls FROM messages "
          "WHERE session_id = ? AND active = 1 AND id > ? ORDER BY id")
 UID = "SELECT message_uid FROM messages WHERE id = ?"
@@ -55,20 +55,13 @@ PARTS = "\x00json:"
 TASKS = "[Your active task list was preserved across context compression]\n"
 CONTINUE = ("Continue from the compressed conversation context above. This marker exists because no human user turn was "
             "available.")
-# The line that closes the summary, said once in session_reads.py, loaded as names.py loads its neighbour: the dashboard loads
-# this file on its own, outside the plugin's package.
-_spec = importlib.util.spec_from_file_location("gtmworks_plugin_stops_reads", pathlib.Path(__file__).with_name("session_reads.py"))
-_reads = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_reads)
-SUMMARY_END = _reads.SUMMARY_END
 
 
 def _engine():
     import types
     from hermes_cli import profiles
-    import hermes_state_registry
-    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=hermes_state_registry.acquire,
-                                 release=hermes_state_registry.release)
+    from . import session_store
+    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=session_store.acquire, release=session_store.release)
 
 
 def _bare(metadata) -> bool:
@@ -88,12 +81,12 @@ def _wordless(content, summary) -> bool:
     text = str(content or "")
     if text.startswith(PARTS):
         try:
-            text = _reads._text(json.loads(text[len(PARTS):]))
+            text = session_reads._text(json.loads(text[len(PARTS):]))
         except ValueError:
             return False
     if not summary:
         return text.startswith(TASKS) or text.strip() == CONTINUE
-    _, closed, rest = text.rpartition(SUMMARY_END)
+    _, closed, rest = text.rpartition(session_reads.SUMMARY_END)
     return not text.lstrip().startswith(PRIOR) and not (closed and rest.strip())
 
 
@@ -133,19 +126,16 @@ def mark(profile: str, session_id: str, after=None, *, engine=None) -> bool:
     found = next((one for one in engine.profiles() if str(getattr(one, "name", "")) == profile), None)
     if found is None:
         return False
-    path = pathlib.Path(getattr(found, "path")) / "state.db"
-    if not path.is_file():
+    home = pathlib.Path(getattr(found, "path"))
+    if not (home / "state.db").is_file():
         return False
-
-    def _do(conn):
-        row = _closing(conn, session_id, after)
+    db = engine.acquire(home)
+    try:
+        # A bare boundary closes its Turn for good, so the row read here is the row marked.
+        with db.reading() as conn:
+            row = _closing(conn, session_id, after)
         if row is None or row[1] != "assistant" or row[2] != "failed_turn" or not _bare(row[3]):
             return False
-        conn.execute("UPDATE messages SET display_metadata = ? WHERE id = ?", (MARK, row[0]))
-        return True
-
-    db = engine.acquire(path)
-    try:
-        return bool(db._execute_write(_do))
+        return db.say_stopped(session_id, row[0])
     finally:
         engine.release(db)

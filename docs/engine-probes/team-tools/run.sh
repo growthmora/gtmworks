@@ -7,9 +7,8 @@
 #   sh docs/engine-probes/team-tools/run.sh approval     one part: connections, copy, approval or delete
 #   PROBE_KEEP=1 sh docs/engine-probes/team-tools/run.sh  leave the stack up afterwards (stack.sh down team-tools)
 #
-# The Engine runs with the install's managed configuration (scripts/engine-managed.yml) changed as spec #1124 would change
-# it (Hermes's own `connections` toolset leaves the tools no Agent gets and joins the tools every Agent gets), and with the
-# probes' own plugin (team-tools/plugin) enabled and offered beside gtmworks's, which is mounted as an install mounts it.
+# The Engine runs with the install's managed configuration (scripts/engine-managed.yml), and with the probes' own plugin
+# (team-tools/plugin) enabled and offered beside gtmworks's, which is mounted as the template mounts it.
 # A stand-in vendor (vendor.mjs) runs on the Engine's network, which has no route out. No Work sandbox is started: no
 # turn of the probe runs a terminal command. The probe itself runs on this machine and reaches the Engine's network
 # address, as the other probes do; on a rootless Docker run it as STACK_PUBLISH=1 STACK_INTERNAL=0 (the vendor is then
@@ -20,18 +19,17 @@ REPO=$(cd "$HERE/../../.." && pwd)
 NAME=team-tools
 MANAGED=$(mktemp)
 trap 'rm -f "$MANAGED"' EXIT
-# The install's managed file, with `connections` on for every Agent and the probes' plugin enabled beside gtmworks's.
-sed -e 's/kanban, delegation, gtmworks\]/kanban, delegation, gtmworks, connections, gtmprobe]/' \
-    -e 's/, onboarding, connections\]/, onboarding]/' \
-    -e 's/^  enabled: \[gtmworks\]$/  enabled: [gtmworks, gtmprobe]/' \
+# The install's managed file, which offers `connections` to every Agent, with the probes' plugin enabled and offered beside
+# gtmworks's.
+sed -e 's/kanban, delegation, connections, gtmworks\]/kanban, delegation, connections, gtmworks, gtmprobe]/' \
+    -e 's/^  disabled: \[\]$/  disabled: []\n  enabled: [gtmworks, gtmprobe]/' \
     "$REPO/scripts/engine-managed.yml" > "$MANAGED"
-[ "$(grep -c 'gtmworks, connections, gtmprobe\]' "$MANAGED")" = 2 ] && grep -q ', onboarding\]$' "$MANAGED" \
+[ "$(grep -c 'connections, gtmworks, gtmprobe\]' "$MANAGED")" -ge 2 ] && [ "$(grep -c 'connections, gtmworks\]' "$MANAGED")" = 0 ] \
   && grep -q '^  enabled: \[gtmworks, gtmprobe\]$' "$MANAGED" \
-  || { echo "scripts/engine-managed.yml changed shape: the probe could not turn connections on" >&2; exit 1; }
+  || { echo "scripts/engine-managed.yml changed shape: the probe could not enable its plugin" >&2; exit 1; }
 chmod 644 "$MANAGED"
 export STACK_MOUNTS="$MANAGED:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
-$REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro
 $REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro
 $HERE/plugin:/opt/hermes/plugins/gtmprobe:ro
 $HERE:/opt/probe:ro"

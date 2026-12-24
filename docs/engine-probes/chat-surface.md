@@ -43,6 +43,13 @@ to it asks the plugin's `pre_tool_call` hook first: one call at a time and calls
 | The Engine's own profile after all of these | no message in it |
 | Another Agent of the Company | `queued`, as before |
 
+**How often Agents may ask each other.** Since v1.1.0 Hermes ends an exchange between Agents at four messages, each reply that
+comes back counted (`agent/bot_chain.py`, `gateway.bot_loop_guard.max_hops`), and says a person's message starts a new one. It
+does not know gtmworks's people: their words come through its Run API, which it keeps as the gateway's own (`display_kind`
+`internal_notification`), so after two questions to colleagues an Agent could ask nobody until its chat had been still for ten
+minutes. The plugin ends the count where a person's message starts a turn (`surface.py` `new_exchange`). Measured: four messages
+of people in a row each had their Agent ask a colleague; four turns with no person's name on them were refused at the limit.
+
 The roster in the prompt still lists `@hermes`: `tools/bot_mode_probe.py` `_roster` puts it there with no setting.
 
 ## 4. A file that did not arrive (#4549)

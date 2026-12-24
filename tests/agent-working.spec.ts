@@ -50,7 +50,7 @@ test('an Administrator sets an Agent\'s personality, time zone and context setti
  await expect(group.getByRole('combobox',{name:'Time zone'})).toHaveValue('');
  await expect(group.getByRole('switch',{name:'Compress long chats'})).toHaveAttribute('aria-checked','true');
  await expect(group.getByRole('combobox',{name:'Compress when a chat’s context is this full'})).toHaveValue('0.5');
- await expect(group.getByRole('combobox',{name:'Reuse the start of its prompt'})).toHaveValue('5m');
+ await expect(group.getByRole('combobox',{name:'Reuse the start of its prompt'})).toHaveValue('auto');
  await expect(group.getByRole('combobox',{name:'Longest tool output it reads'})).toHaveValue('50000');
  await expect(group.getByRole('switch',{name:'Stop a job that repeats a failing step'})).toHaveAttribute('aria-checked','false');
 

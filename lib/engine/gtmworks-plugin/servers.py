@@ -31,7 +31,6 @@ import sys
 import threading
 import time
 
-NAME = "gtmworks"
 # A server's name as gtmworks gives it (lib/app-catalogue.mjs appKey).
 SERVER = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 # How long a turn whose end was never told counts as in progress.
@@ -52,8 +51,8 @@ _stopped: dict[str, set[str]] = {}
 
 
 def _db():
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS server_restarts (server TEXT PRIMARY KEY, asked REAL NOT NULL)")
     return db
 
@@ -108,12 +107,11 @@ def _lock(home: str) -> threading.Lock:
 
 def _live(names: set[str]) -> set[str]:
     """Which of these servers are live in this process, under the profile scope the caller entered."""
-    from tools.mcp_tool_common import _core
-    from tools.mcp_tool_scope import _key_name
-    scope = _core._mcp_registry_scope()
-    with _core._lock:
-        return {_key_name(key) for key, owner in _core._server_scope_keys.items()
-                if owner == scope and key in _core._servers and _key_name(key) in names}
+    from tools.mcp.models import _key_name, _mcp_registry_scope, get_runtime_store
+    held, scope = get_runtime_store(), _mcp_registry_scope()
+    with held.lock:
+        return {_key_name(key) for key, owner in held.scope_keys.items()
+                if owner == scope and key in held.servers and _key_name(key) in names}
 
 
 def _runner():
@@ -140,6 +138,27 @@ def _refresh_sessions(home: str) -> None:
         management._refresh_live_sessions(home)
 
 
+def _live_chat(runner, session: str):
+    """The Engine's authority, the live chat of this session on the Engine's own platform, and the Agent at work in it."""
+    from gateway.config import Platform
+    from gateway.session_authorities import active_authority
+    authority = active_authority(runner)
+    for live in list(authority.sessions.values()) if authority is not None else ():
+        if live.source is None or live.source.platform != Platform.LOCAL:
+            continue
+        entry = runner._agent_cache.get(live.route)
+        agent = entry[0] if isinstance(entry, tuple) else entry
+        if getattr(agent, "session_id", None) == session:
+            return authority, live, agent
+    return authority, None, None
+
+
+def agent_of(session: str):
+    """The Agent at work in a Team chat of this gateway, or None."""
+    runner = _runner()
+    return _live_chat(runner, session)[2] if runner is not None else None
+
+
 def _take_servers(home: str, session: str) -> None:
     """The Team chat's turn that starts takes the MCP servers its profile has on now (#4450). The Engine keeps a local
     chat's `mcp_servers` as they were when the chat was made, even for one that follows its profile, and re-reads them
@@ -152,31 +171,23 @@ def _take_servers(home: str, session: str) -> None:
         return
     try:
         from pathlib import Path
-        from gateway.config import Platform
-        from gateway.session_authorities import active_authority
         from gateway.session_local import load_profile_config
         from gateway.session_policy import SURFACES, policy_for_source, policy_turn_toolsets
         from gateway.session_policy_refresh import refreshed_policy
-        from tools.mcp_tool_agent import refresh_agent_mcp_tools
-        authority = active_authority(runner)
-        for live in list(authority.sessions.values()) if authority is not None else ():
-            if live.source is None or live.source.platform != Platform.LOCAL:
-                continue
-            entry = runner._agent_cache.get(live.route)
-            agent = entry[0] if isinstance(entry, tuple) else entry
-            if getattr(agent, "session_id", None) != session:
-                continue
-            kept = policy_for_source(runner, live.source)
-            if kept.ignore_user_config or kept.source not in SURFACES:
-                return
-            policy, _, _ = refreshed_policy(kept, load_profile_config(Path(home)), {}, mcp_only=True)
-            enabled = policy_turn_toolsets(authority, policy, policy.config(authority, secrets=False), live.source.chat_id)
-            # And the plugins its Agent has now (#4564): the chat's kept policy names those of when it was made.
-            from . import agent_plugins
-            enabled = [*enabled, *sorted(agent_plugins.toolsets() - set(enabled))]
-            if set(enabled) != set(agent.enabled_toolsets or ()):
-                refresh_agent_mcp_tools(agent, enabled_override=enabled)
+        from agent.tool_snapshot import refresh_agent_mcp_tools
+        authority, live, agent = _live_chat(runner, session)
+        if live is None:
             return
+        kept = policy_for_source(runner, live.source)
+        if kept.ignore_user_config or kept.source not in SURFACES:
+            return
+        policy, _, _ = refreshed_policy(kept, load_profile_config(Path(home)), {}, mcp_only=True)
+        enabled = policy_turn_toolsets(authority, policy, policy.config(authority, secrets=False), live.source.chat_id)
+        # And the plugins its Agent has now (#4564): the chat's kept policy names those of when it was made.
+        from . import agent_plugins
+        enabled = [*enabled, *sorted(agent_plugins.toolsets() - set(enabled))]
+        if set(enabled) != set(agent.enabled_toolsets or ()):
+            refresh_agent_mcp_tools(agent, enabled_override=enabled)
     except Exception:  # noqa: BLE001 - the turn goes on with the tools it has; the next one tries again
         logger.warning("gtmworks: the Team chat did not take its Agent's Apps", exc_info=True)
 
@@ -191,11 +202,10 @@ def _restart(home: str, wanted: dict[str, float]):
         try:
             from pathlib import Path
             from gateway.run import _profile_runtime_scope
-            from tools import mcp_tool_discovery as discovery
-            from tools.mcp_oauth import suppress_interactive_oauth
-            from tools.mcp_tool_agent import reprobe_tool_availability
-            from tools.mcp_tool_lifecycle import shutdown_mcp_servers
-            from tools.mcp_tool_common import _core
+            from agent.tool_snapshot import reprobe_tool_availability
+            from tools.mcp.auth.flows import suppress_interactive_oauth
+            from tools.mcp.models import _mcp_registry_scope
+            from tools.mcp.runtime import reconcile_mcp_servers_with_config, shutdown_mcp_servers
             with _profile_runtime_scope(Path(home)):
                 live = _live(set(wanted))
                 # A server this plugin stopped whose connection did not come back is connected again on the retry,
@@ -203,14 +213,14 @@ def _restart(home: str, wanted: dict[str, float]):
                 with _guard:
                     stopped = set(_stopped.get(home, ()))
                 if live:
-                    shutdown_mcp_servers(scope=_core._mcp_registry_scope(), names=live)
+                    shutdown_mcp_servers(scope=_mcp_registry_scope(), names=live)
                     with _guard:
                         _stopped.setdefault(home, set()).update(live)
                 # The asked server may be new (not live here yet) or changed under its own name; the reconcile connects
                 # every enabled entry that is missing and drops the ones gone from config, as the Engine's reload does.
                 reprobe_tool_availability()
                 with suppress_interactive_oauth():
-                    discovery.reconcile_mcp_servers_with_config()
+                    reconcile_mcp_servers_with_config()
                 with _guard:
                     _stopped.pop(home, None)
                 logger.info("gtmworks: MCP server(s) %s loaded from their saved entry", ", ".join(sorted(set(wanted) | stopped)))

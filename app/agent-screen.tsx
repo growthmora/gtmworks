@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { ShellIcon } from '@/components/shell-icon';
@@ -61,19 +62,17 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
 
  // The state is read once the card is drawn, again every ten seconds while the page is in view, and whenever something
  // here asks (`reads`): a refused wake, a picture that says the Screen fell asleep.
- const [reads,setReads]=useState(0);
- const readState=useCallback(()=>setReads(count=>count+1),[]);
+ const [asked,setAsked]=useState(0); const [reads]=useState(readOrder);
+ const readState=useCallback(()=>setAsked(count=>count+1),[]);
  useEffect(()=>{
-  let live=true;
-  void readRoute(`/api/agent-screen?${query}`).then(response=>response.json().catch(()=>null)).catch(()=>null).then(body=>{
-   if(!live) return;
-   const screen=body?.screen as Screen|undefined;
+  const lay=(body:{screen?:Screen,error?:string}|null)=>{
+   const screen=body?.screen;
    // A read that fails after the Screen was read keeps what it said (#907): an Engine that answers one read late must
    // not take the open view, its socket and the control in it away, as an unreadable Screen has no view.
    setRead(now=>screen&&typeof screen.state==='string'?screen:body?.error==='agentScreenNotFound'?null:typeof now==='object'&&now?now:'unreadable');
-  });
-  return ()=>{ live=false; };
- },[query,reads]);
+  };
+  return reads.ask(()=>readRoute(`/api/agent-screen?${query}`).then(response=>response.json()),lay,{failed:()=>lay(null)});
+ },[query,asked,reads]);
  useEffect(()=>{
   const every=setInterval(()=>{ if(document.visibilityState==='visible') readState(); },stateEvery);
   return ()=>clearInterval(every);
@@ -83,9 +82,9 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
  // While awake, the picture is fetched again and again, each a new grab; the one before is let go once the next is drawn.
  useEffect(()=>{
   if(!awake||streaming) return;
-  let live=true; let timer:ReturnType<typeof setTimeout>|undefined;
+  const pictures=readOrder(), left=new AbortController(); let live=true; let timer:ReturnType<typeof setTimeout>|undefined;
   const grab=async()=>{
-   const response=await fetch(`/api/agent-screen/picture?${query}`,{cache:'no-store'}).catch(()=>null);
+   const response=(await pictures.take(()=>fetch(`/api/agent-screen/picture?${query}`,{cache:'no-store'}),left.signal))?.answer;
    if(!live) return;
    if(response?.ok&&response.headers.get('content-type')?.startsWith('image/')) {
     const url=URL.createObjectURL(await response.blob());
@@ -101,7 +100,7 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
    timer=setTimeout(()=>void grab(),pictureEvery);
   };
   void grab();
-  return ()=>{ live=false; clearTimeout(timer); setPicture(null); setWithheld(false); };
+  return ()=>{ live=false; left.abort(); clearTimeout(timer); setPicture(null); setWithheld(false); };
  },[awake,streaming,query,readState]);
  // Each picture is let go after the one that replaced it is drawn (and the last when the card goes): a blob still read
  // from the page's own address stays whole until then (#1723).
@@ -113,6 +112,8 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
   const response=await fetch('/api/agent-screen',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent})}).catch(()=>null);
   const body=await response?.json().catch(()=>null);
   if(response?.ok&&body?.screen==='awake') {
+   // The Screen was read asleep a moment before the wake: that answer, landing now, does not put it back to sleep.
+   reads.fence();
    setRead(now=>({...(typeof now==='object'&&now?now:{control:'agent' as const}),state:'awake',refusal:null}));
    toast(t('screenAwakeToast',name),{icon:'monitor'});
   } else {

@@ -188,7 +188,7 @@ def store(setup):
     setup(conn)
     class Store:
         @contextlib.contextmanager
-        def _read_ctx(self):
+        def reading(self):
             yield conn
     return Store()
 
@@ -234,28 +234,19 @@ print(json.dumps(out))
 test('the plugin gives the period\'s sessions from the Engine\'s own list, and says when they are not all of them',()=>{
  const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
  const script=String.raw`
-import importlib.util, json, pathlib, sys, types
+import importlib.util, json, pathlib, sys
 
-asked = []
-sessions_router = types.ModuleType('hermes_cli.web_routers.sessions')
-sessions_router.subagent_listing_scope = lambda home, **scope: (False, ['subagent'])
-for name in ('hermes_cli', 'hermes_cli.web_routers'):
-    sys.modules[name] = types.ModuleType(name)
-sys.modules['hermes_cli.web_routers.sessions'] = sessions_router
 spec = importlib.util.spec_from_file_location('usage_outcomes', pathlib.Path(sys.argv[1]) / 'usage_outcomes.py')
 outcomes = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(outcomes)
 class Store:
-    db_path = '/x/state.db'
     def __init__(self, rows):
         self.rows = rows
-    def list_sessions_rich(self, **how):
-        asked.append(how)
-        return sorted(self.rows, key=lambda row: -(row.get('last_active' if how['order_by_last_active'] else 'started_at') or 0))[:how['limit']]
+    def newest_started(self, limit):
+        return sorted(self.rows, key=lambda row: -(row.get('started_at') or 0))[:limit]
 day = 86400
 rows = [{'id': 'a', 'preview': 'private words', 'started_at': 100 * day, 'input_tokens': 5, 'source': 'cron'}, {'id': 'b', 'started_at': 80 * day}, {'id': 'c', 'started_at': None}]
 out = {'read': outcomes.sessions(Store(rows), 7, now=101 * day)}
-out['how'] = {name: asked[0][name] for name in ('include_archived', 'exclude_sources', 'include_subagents')}
 outcomes.MOST_SESSIONS = 2
 # A year of work before the period, one of it still talked in every day, and what the period itself holds.
 year = [{'started_at': 1.0 + n, 'last_active': 101 * day} for n in range(9)]
@@ -271,7 +262,6 @@ print(json.dumps(out))
  assert.equal(out.read.whole,true);
  assert.deepEqual(out.read.sessions,[{source:'cron',created_source:null,title:null,model:null,input_tokens:5,output_tokens:null,cache_read_tokens:null,cache_write_tokens:null,cost_status:null,started_at:8640000}],
   'the one started in the period, with no word of what was said in it');
- assert.deepEqual(out.how,{include_archived:true,exclude_sources:['subagent'],include_subagents:false},'archived ones counted, a sub-agent\'s left out, as the list Usage read before');
  assert.deepEqual(out.many[0],[2,true],'a year of sessions before the period takes nothing from it');
  assert.equal(out.many[1][1],false,'a period longer than one answer is not told as whole');
 });

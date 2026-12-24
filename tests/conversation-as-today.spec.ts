@@ -23,7 +23,7 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  fake.settings.pendingReads=0;
  fake.settings.transcriptionTranscript='Draft the launch note';
- fake.settings.profiles.set(profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{anthropic:'signed-in'},env:{OPENROUTER_API_KEY:'set'}} as never);
+ fake.settings.profiles.set(profile,{soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{stt:{provider:'groq'}},credentials:{anthropic:'signed-in'},env:{OPENROUTER_API_KEY:'set'}} as never);
  // The Company holds a model key in its shared space, so it has a model (#422) and its OpenRouter models are offered (#620).
  await giveSharedSpace(fake,company,{provider:'openrouter',model:'openai/gpt-5.5',env:{OPENROUTER_API_KEY:'set'}});
  await query(`do $$ begin

@@ -5,20 +5,19 @@ import { apps, appByKey, appKey, appState, appsTally, appsGroups, mergedState, a
 import { startsWords } from '../lib/arabic-search.mjs';
 import en from '../lib/messages/apps.en.json' with { type: 'json' };
 
-// #458: the apps a Company's Agents may use are the pinned Engine's whole catalogue, gtmworks's ready-made remote servers
+// #458: the apps a Company's Agents may use are gtmworks's ready-made remote servers
 // and one card for the Owner's own server. Under ADR 0020 each app comes with every tool it lists, so the list holds no
 // per-app tool filter at all.
 
 // Where Hugging Face asks for its sign-in (#4791). Built from parts, as tests/provider-hosts.test.mjs builds its own: nothing here reaches it.
 const huggingFace=`https://${['huggingface','co'].join('.')}/mcp?login`;
 
-// The manifest names in the pinned image (NousResearch/hermes-agent v0.23.0, optional-mcps/*/manifest.yaml), read from the
-// tag itself. A name added or removed by a later image changes this list with that image.
+// The names of Hermes's own last catalogue (v0.23.0, optional-mcps/*/manifest.yaml, read from the tag itself). A server a Company
+// connected from it is saved under one of these, so each stays an App here, though v1.1.0 has no catalogue (#4864).
 const pinned=['airtable','algolia','alltrails','amplitude','asana','atlassian','attio','aws-knowledge','betterstack','buildkite','calendly','canva','circleci','clickup','close','cloudflare','cloudinary','comfy-cloud','context7','craft','datadog','deepwiki','dropbox','figma','fireflies','gamma','gitlab','globalping','grafana','hugging_face','indeed','intercom','kiwi','klaviyo','linear','microsoft-learn','miro','mixpanel','monday','motherduck','n8n-official','neon','netlify','notion','paypal','plaid','postman','prisma-postgres','railway','rentahuman','robinhood','semgrep','sentry','square','strava','stripe','supabase','todoist','trivago','twelve-data','twilio-docs','unreal-engine','vercel','webflow','wolfram','wordpress-com'];
 
-test('every entry of the pinned Engine catalogue is offered, by the manifest name exactly', () => {
- const engine=apps.filter(app=>app.source==='engine').map(app=>app.key);
- assert.deepEqual(engine,pinned);
+test('every App of the catalogue Hermes had is still offered, under the name its manifest gave', () => {
+ for (const key of pinned) assert.equal(appByKey(key)?.source,'remote',key);
 });
 
 test('the list is unique, keyed by a server-safe name, and every card has a name, a mark and a category', () => {
@@ -31,20 +30,21 @@ test('the list is unique, keyed by a server-safe name, and every card has a name
  }
 });
 
-test('a ready-made entry has an https address and its vendor documentation link, and the Engine entries carry only a sign-in kind', () => {
+test('a ready-made entry has an https address and its vendor documentation link, or asks for the address of a server of the Company\'s own', () => {
  const remote=apps.filter(app=>app.source==='remote');
- assert.ok(remote.length>=19,`${remote.length} ready-made entries`);
+ assert.ok(remote.length>=pinned.length+19,`${remote.length} ready-made entries`);
+ // Unreal Engine's server is the program's own, on the machine it runs on.
  for (const app of remote) {
-  assert.match(app.url,/^https:\/\/[^\s]+$/,`${app.key}: https address`);
+  if(app.fields?.some(field=>field.is==='address')) assert.equal(app.url,undefined,app.key);
+  else assert.match(app.url,app.key==='unreal-engine'?/^http:\/\/127\.0\.0\.1:8000\/mcp$/:/^https:\/\/[^\s]+$/,`${app.key}: https address`);
   assert.match(app.docs,/^https:\/\/[^\s]+$/,`${app.key}: vendor documentation`);
   assert.ok(['oauth','header','none'].includes(app.auth),`${app.key}: ${app.auth}`);
  }
  const none=['alltrails','aws-knowledge','context7','deepwiki','kiwi','microsoft-learn','trivago','twilio-docs','unreal-engine','wolfram'];
- for (const app of apps.filter(app=>app.source==='engine')) {
-  // #4791: Hugging Face's own address in the Engine's catalogue asks nobody to sign in, so its entry alone holds the one that does.
-  assert.deepEqual([app.url,app.docs],[app.key==='hugging_face'?huggingFace:undefined,undefined],app.key);
-  assert.equal(app.auth,none.includes(app.key)?'none':'oauth',app.key);
- }
+ for (const key of pinned) assert.equal(appByKey(key)?.auth,none.includes(key)?'none':'oauth',key);
+ // #4791: the address Hermes's catalogue gave Hugging Face asked nobody to sign in; this one does.
+ assert.equal(appByKey('hugging_face')?.url,huggingFace);
+ assert.deepEqual(remote.filter(app=>app.fields).map(app=>[app.key,app.fields.map(field=>field.is)]),[['asana',['clientId','clientSecret']],['n8n-official',['address']]]);
  // The marketing entries the issue started with, and the token-sign-in ones that shape the form.
  for (const key of ['meta-ads','tiktok-ads','apollo','semrush','ahrefs','supermetrics','similarweb','brevo','mailchimp-transactional','zapier','make','buffer','hootsuite-content','hootsuite-inbox','hootsuite-listening','typeform','clay','lusha','x']) assert.ok(appByKey(key),key);
  for (const key of ['similarweb','brevo','mailchimp-transactional','x']) assert.equal(appByKey(key)?.auth,'header',key);
@@ -62,7 +62,7 @@ test('apps that reach customer records or money are marked so their card can say
 test('the config written for an app turns it on and brings an OAuth sign-in back to gtmworks, with no tool filter', () => {
  for (const app of apps.filter(entry=>entry.source!=='own'&&entry.source!=='custom')) {
   const redirect=`https://gtm.example/api/apps/callback/${app.key}`;
-  assert.deepEqual(appConfig(app,redirect),{mcp_servers:{[app.key]:{enabled:true,...(app.key==='hugging_face'?{url:huggingFace}:{}),...(app.auth==='oauth'?{oauth:{redirect_uri:redirect}}:{})}}},app.key);
+  assert.deepEqual(appConfig(app,redirect),{mcp_servers:{[app.key]:{enabled:true,...(app.auth==='oauth'?{oauth:{redirect_uri:redirect}}:{})}}},app.key);
  }
 });
 

@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, canChange, el, say, t, visitor } from './shared.js';
 import { afterBoardRead, boardId } from './board.js';
 import { closed, heads } from './board-menu.js';
@@ -68,14 +69,14 @@ function iconOf(name) {
  * board's rules serves both.
  */
 held.boardRules = null;
-let reading = 0;
+const buttonReads = readOrder();
 async function readButtons() {
   if (visitor) return;
-  const mine = ++reading;
+  const mine = buttonReads.anew();
   let rules;
   try { rules = (await api('GET', `boards/${boardId}/rules`)).rules; }
   catch { rules = null; }
-  if (mine !== reading) return;
+  if (!buttonReads.draw(mine)) return;
   held.boardRules = rules;
   const buttons = (rules ?? []).filter(rule => rule.trigger.kind === 'button' && rule.enabled && !rule.stopped);
   // The same buttons as drawn draw nothing again (#3492): the first read, once the board is drawn, never redraws an open

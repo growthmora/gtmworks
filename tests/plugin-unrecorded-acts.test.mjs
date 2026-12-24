@@ -189,9 +189,8 @@ storage = types.ModuleType('plugins.plugin_storage')
 storage.plugin_db = lambda name: Closing()
 sys.modules['plugins'] = types.ModuleType('plugins')
 sys.modules['plugins.plugin_storage'] = storage
-spec = importlib.util.spec_from_file_location('acts', plugin / 'acts.py')
-acts = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(acts)
+package = types.ModuleType('gtmworks_plugin'); package.__path__ = [str(plugin)]; sys.modules['gtmworks_plugin'] = package
+acts = importlib.import_module('gtmworks_plugin.acts')
 acts.add('gtmworks_remove_agent', 's', 'p', 'ag-' + 'a' * 32, 'Writer', 'removed')
 print(sqlite3.connect(str(store)).execute('SELECT count(*) FROM agent_acts').fetchone()[0])
 `,plugin],{encoding:'utf8'});

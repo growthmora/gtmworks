@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { agentSettings } from '../lib/agent-settings.mjs';
 import { apps } from '../lib/app-catalogue.mjs';
 import { owner } from '../lib/repository.mjs';
-import { agentVoice } from '../lib/engine/speech.mjs';
+import { agentVoice, heardBy } from '../lib/engine/speech.mjs';
 
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'../lib/engine/gtmworks-plugin');
 /** What the plugin ships of the settings: the list, and nothing of the screens' own. */
@@ -23,7 +23,7 @@ export const shipped=()=>({
  'settings.json':pluginSettings(),
  'apps.json':Object.fromEntries(apps.filter(app=>app.key!=='own').map(app=>[app.key,app.name]).sort(([a],[b])=>a<b?-1:1)),
  'repository.json':{owner},
- 'voice.json':{edge:agentVoice},
+ 'voice.json':{edge:agentVoice,heard_by:heardBy},
 });
 /** @param {string} name */
 export const shippedPath=name=>join(plugin,name);

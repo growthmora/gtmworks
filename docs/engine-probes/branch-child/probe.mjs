@@ -77,7 +77,10 @@ from pathlib import Path
 from hermes_state import SessionDB
 parent, child = sys.argv[1], sys.argv[2]
 db = SessionDB(Path('/opt/data/profiles/chat/state.db'))
-db.publish_compression_child(parent_session_id=parent, child_session_id=child, source='tui',
+from persistence.sqlite.conversation._store.compression import publish_compression_child
+from persistence_assembly import open_persistence, profile_scope
+store = open_persistence(profile_scope(home=Path('/opt/data/profiles/chat')), eager=True)
+publish_compression_child(store._bound_store().holder(), parent_session_id=parent, child_session_id=child, source='tui',
  messages=[{'role':'user','content':'[CONTEXT COMPACTION] the probe\\'s handoff'},{'role':'user','content':'the tail'}],
  require_compression_lease=False)
 row = db.get_session(child) or {}

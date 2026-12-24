@@ -1,5 +1,5 @@
 {
- "note": "Picked from the pinned Engine v0.23.0 (docker image digest adb78909...), schema and DEFAULT_CONFIG, as dumped in engine-schema-raw.json.",
+ "note": "Picked from the pinned Engine v1.1.0 (docker image digest 33935c28...): what its management listener answers for GET /api/config/schema and GET /api/config/defaults.",
  "schema": {
   "model": {
    "type": "string",
@@ -712,7 +712,7 @@
    "threshold": 0.5
   },
   "prompt_caching": {
-   "cache_ttl": "5m"
+   "cache_ttl": "auto"
   },
   "tool_output": {
    "max_bytes": 50000
@@ -723,7 +723,7 @@
  },
  "source": {
   "reasoning": {
-   "file": "hermes_constants.py 1073",
+   "file": "hermes_constants.py 1433",
    "choices": [
     "minimal",
     "low",
@@ -737,7 +737,7 @@
    "absent": "medium"
   },
   "ttsSpeed": {
-   "file": "tools/tts_tool_providers.py 199",
+   "file": "speech/synthesis/providers.py 200",
    "absent": 1
   }
  }
