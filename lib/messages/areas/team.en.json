@@ -10,6 +10,7 @@
   "changeLog": "Change log",
   "addedAMember": "Added a member",
   "removedAMember": "Removed a member",
+  "leftTheCompany": "Left the Company",
   "changedMemberPermissions": "Changed member permissions",
   "memberAuditChange": "{0}: {1} to {2}",
   "changeLogNotRead": "Couldn’t read the change log. Reload the page.",
