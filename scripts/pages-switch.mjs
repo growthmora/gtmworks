@@ -20,7 +20,8 @@ if (step === 'route') {
   process.stdout.write(`${await answer.text()}\n`);
   if (!answer.ok) process.exitCode = 1;
 } else if (step === 'session') {
-  process.stdout.write(checkCookie({ secret: process.env.SUPABASE_JWT_SECRET ?? '', ...JSON.parse(asked) }));
+  // The issuer is Compose's own GOTRUE_JWT_ISSUER (docker-compose.install.yml).
+  process.stdout.write(checkCookie({ secret: process.env.SUPABASE_JWT_SECRET ?? '', issuer: `${process.env.APP_ORIGIN}/auth/v1`, ...JSON.parse(asked) }));
 } else if (step === 'check') {
   const found = await checkPages({ ...JSON.parse(asked), cookie: readFileSync(0, 'utf8') });
   if (!found.ok) { console.log(`${found.code} ${found.reason}`); process.exitCode = 1; }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { checkCookie, checkPages } from '../lib/pages-check.mjs';
 import { sessionOf } from '../lib/cookie-session.mjs';
+import { tokenClaims } from '../lib/session-token.mjs';
 
 // The private check of a new version (#4495): what it takes for one that is whole, and that each broken one is caught. That
 // Auth and the database take the session is the isolated proof's (./ci.sh install pages-switch).
@@ -37,12 +38,14 @@ test('each broken version is caught and named: a page that fails, one of another
 });
 
 test('the session is the app\'s own cookie, signed with the install\'s secret, for one person and two minutes',async()=>{
- const cookie=checkCookie({secret:'s',session:'00000000-0000-4000-8000-000000000002',person:'00000000-0000-4000-8000-000000000001'});
+ const cookie=checkCookie({secret:'s',issuer:'https://gtm.example/auth/v1',session:'00000000-0000-4000-8000-000000000002',person:'00000000-0000-4000-8000-000000000001'});
  const before=process.env.GTMWORKS_SELF_HOSTED; process.env.GTMWORKS_SELF_HOSTED='true';
  const found=await sessionOf(cookie); if(before===undefined) delete process.env.GTMWORKS_SELF_HOSTED; else process.env.GTMWORKS_SELF_HOSTED=before;
  assert.ok(found&&found.expiresAt-Date.now()<=120000&&found.expiresAt-Date.now()>110000);
  const [head,claims,signature]=found.token.split('.');
  assert.equal(createHmac('sha256','s').update(`${head}.${claims}`).digest('base64url'),signature);
  const said=JSON.parse(Buffer.from(claims,'base64url').toString());
+ // A page takes it for one of this install's own Auth, and another install's does not (#3672).
+ assert.equal(tokenClaims(found.token,{issuer:'https://gtm.example/auth/v1'})?.sub,said.sub); assert.equal(tokenClaims(found.token,{issuer:'https://other.example/auth/v1'}),null);
  assert.deepEqual([said.sub,said.session_id,said.role,said.aud,said.exp-said.iat],['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','authenticated','authenticated',120]);
 });

@@ -4569,7 +4569,13 @@ fail_prefix='pages switch check failed: '
 set -o pipefail
 workspace=$PWD
 dir="$workspace/company-agents-home/gtmworks"
-trap 'status=$?; docker rm -f switch-people switch-model > /dev/null 2>&1 || true; if [ "$status" -ne 0 ]; then docker logs switch-people 2>&1 | tail -n 60 || true; cat "$dir"/.gtmworks-switch/state "$dir"/.gtmworks-*.log 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; exit "$status"' EXIT
+trap 'status=$?; : > "$RUNNER_TEMP/switch-over"; if [ "$status" -ne 0 ]; then docker logs switch-people 2>&1 | tail -n 60 || true; for kept in "$RUNNER_TEMP"/switch-log-*; do echo "--- $kept"; tail -n 40 "$kept"; done 2> /dev/null; cat "$dir"/.gtmworks-switch/state "$dir"/.gtmworks-*.log 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; docker rm -f switch-people switch-model > /dev/null 2>&1 || true; exit "$status"' EXIT
+# What is judged and found wrong, but leaves the rest worth judging: one run names every fault it met, and fails at its end.
+local missed=0
+miss() { echo "MISSED: $*"; missed=$((missed + 1)); }
+# What each app and Plan board of a switch said, kept after a version that was taken back is gone.
+( while [[ -d "$RUNNER_TEMP" && ! -f "$RUNNER_TEMP/switch-over" ]]; do
+    for kept in $(docker ps --format '{{.Names}}.{{.ID}}' 2> /dev/null | grep -E 'gtmworks-install-(web|plan-board|worker)-' || true); do [[ -f "$RUNNER_TEMP/switch-log-$kept" ]] || docker logs -f "${kept#*.}" > "$RUNNER_TEMP/switch-log-$kept" 2>&1 & done; sleep 1; done ) > /dev/null 2>&1 &
 local candidate=${PAIR_CANDIDATE_IMAGE:-gtmworks-pair-candidate:b}
 docker image inspect "$candidate" > /dev/null 2>&1 || fail "the second build of the app $candidate (scripts/pair-handoff-candidate.sh)"
 reset_install
@@ -4669,39 +4675,39 @@ echo '== the switch'
 { switch_to v0.0.1 || fail 'the switch to v0.0.1'; } 2>&1 | tee "$RUNNER_TEMP/switch-1.log"
 : > "$RUNNER_TEMP/switch-watched"; wait "$watching" || true
 new_web=$(state_of new_web) new_board=$(state_of new_board)
-grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' "$RUNNER_TEMP/switch-1.log" || fail 'the switch says the Agents were left running'
-agents_containers | diff "$RUNNER_TEMP/switch-agents-before" - || fail 'every Engine, work sandbox and helper is the same container'
+grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' "$RUNNER_TEMP/switch-1.log" || miss 'the switch says the Agents were left running'
+agents_containers | diff "$RUNNER_TEMP/switch-agents-before" - || miss 'every Engine, work sandbox and helper is the same container'
 [[ $(state_of phase) == kept && $(serving web) == "$old_web"$'\n'"$new_web" && $(serving plan-board) == "$old_board"$'\n'"$new_board" ]] || fail 'the version before is kept beside the new one'
-[[ $(cat "$RUNNER_TEMP/switch-workers") == 1 && $(docker inspect -f '{{.Id}}' "$(serving worker)") != "$old_worker" ]] || fail 'there was never more than one worker, and it is the new one'
-[[ $(docker exec "$old_board" cat /place/plan-board.now) == standby && $(docker exec "$new_board" cat /place/plan-board.now) == held ]] || fail 'the new Plan board alone owns the timers'
-[[ $(admin_db -c "select count(*) from pg_locks l join pg_stat_activity a using(pid) where l.locktype='advisory' and l.granted and a.application_name='plan-board timers'") == 1 ]] || fail 'the database gave the timers to one'
+[[ $(cat "$RUNNER_TEMP/switch-workers") == 1 && $(docker inspect -f '{{.Id}}' "$(serving worker)") != "$old_worker" ]] || miss 'there was never more than one worker, and it is the new one'
+[[ $(docker exec "$old_board" cat /place/plan-board.now) == standby && $(docker exec "$new_board" cat /place/plan-board.now) == held ]] || miss 'the new Plan board alone owns the timers'
+[[ $(admin_db -c "select count(*) from pg_locks l join pg_stat_activity a using(pid) where l.locktype='advisory' and l.granted and a.application_name='plan-board timers'") == 1 ]] || miss 'the database gave the timers to one'
 [[ $(db -c "select to_regclass('gtmworks_install.switch_probe') is not null") == t && $(cat .install-release) == "$image" ]] || fail 'the staged migration is applied and the release recorded'
-[[ $(visited) == "$new_build" ]] || fail 'a new visit gets the new build'
-people "check?build=$new_build" 900 | tee "$RUNNER_TEMP/switch-people.json" || fail 'what the people saw'
+[[ $(visited) == "$new_build" ]] || miss 'a new visit gets the new build'
+people "check?build=$new_build" 900 | tee "$RUNNER_TEMP/switch-people.json" || miss 'what the people saw'
 ids=$(people state 60)
 field() { node -e "const s=JSON.parse(require('node:fs').readFileSync(0,'utf8')); console.log([].concat(eval('s.'+process.argv[1])).join('\n'))" "$1" <<< "$ids"; }
 card=$(field ids.card) member=$(field ids.member) tag=$(field ids.tag)
 # Each reminder was recorded, told and mailed once, whichever version was at it.
 sleep 45
 told=$(admin_db -c "select count(*) from plan_board.notifications where kind='dueSoon' and person_id='$member' and card_id in ($(field ids.reminders | sed "s/.*/'&'/" | paste -sd, -))")
-[[ $told == $(field ids.reminders | wc -l) ]] || fail "each reminder is told once: $told of $(field ids.reminders | wc -l)"
+[[ $told == $(field ids.reminders | wc -l) ]] || miss "each reminder is told once: $told of $(field ids.reminders | wc -l)"
 { caught switch-mail-old; caught switch-mail-new; } > "$RUNNER_TEMP/switch-mails" || fail 'read the mails'
 for number in $(seq 0 $(( $(field ids.reminders | wc -l) - 1 ))); do
-  [[ $(grep -o "Due $number $tag" "$RUNNER_TEMP/switch-mails" | wc -l) == 1 ]] || { cat "$RUNNER_TEMP/switch-mails"; fail "the reminder $number is mailed once"; }
+  [[ $(grep -o "Due $number $tag" "$RUNNER_TEMP/switch-mails" | wc -l) == 1 ]] || { cat "$RUNNER_TEMP/switch-mails"; miss "the reminder $number is mailed once"; }
 done
 echo "reminders: $told told and mailed once, $(caught switch-mail-old | grep -c "$tag" || true) by the version before and $(caught switch-mail-new | grep -c "$tag" || true) by the new one"
-[[ $(admin_db -c "select count(*) from plan_board.activity where kind='card.moved' and card_id='$card'") == $(node -p "JSON.parse(require('node:fs').readFileSync('$RUNNER_TEMP/switch-people.json','utf8')).moves") ]] || fail 'each move of the card is in its history once'
-[[ $(admin_db -c "select count(*) from public.plan_board_mentions m join plan_board.comments c on c.id=m.comment_id where c.body like 'mention-$tag-%' and m.run is not null") == 1 ]] || fail 'the job that came due while no worker ran was done once'
+[[ $(admin_db -c "select count(*) from plan_board.activity where kind='card.moved' and card_id='$card'") == $(node -p "JSON.parse(require('node:fs').readFileSync('$RUNNER_TEMP/switch-people.json','utf8')).moves") ]] || miss 'each move of the card is in its history once'
+[[ $(admin_db -c "select count(*) from public.plan_board_mentions m join plan_board.comments c on c.id=m.comment_id where c.body like 'mention-$tag-%' and m.run is not null") == 1 ]] || miss 'the job that came due while no worker ran was done once'
 
 echo '== a person taken off the board and the Company gains nothing with the tab they had'
 people remove 120 | tee "$RUNNER_TEMP/switch-removed.json"
-node -e "const {before,after,write}=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if(!before.every(one=>one.startsWith('200 '))||after.some(one=>one.endsWith(' true'))||write<400) process.exit(1)" "$RUNNER_TEMP/switch-removed.json" || fail 'the old tab of a person who was taken off reads and writes nothing'
+node -e "const {before,after,write}=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if(!before.every(one=>one.startsWith('200 '))||after.some(one=>one.endsWith(' true'))||write<400) process.exit(1)" "$RUNNER_TEMP/switch-removed.json" || miss 'the old tab of a person who was taken off reads and writes nothing'
 
 echo '== the version before goes only once nobody is connected to it'
 GTMWORKS_SWITCH_KEEP=0 GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || fail 'a run of the updater with the old tabs open'
 [[ $(state_of phase) == kept && $(serving web) == "$old_web"$'\n'"$new_web" && $(state_of open) -gt 0 ]] || fail 'the version before stays while its tabs are open'
 people close 60 > "$RUNNER_TEMP/switch-comments.json" || fail 'close the tabs'
-[[ $(admin_db -c "select count(*)||' '||count(distinct body) from plan_board.comments where body like 'comment-$tag-%'") == $(node -p "const w=JSON.parse(require('node:fs').readFileSync('$RUNNER_TEMP/switch-comments.json','utf8')).written.filter(one=>one.status===201).length; w+' '+w") ]] || fail 'every comment written through it all is there once'
+[[ $(admin_db -c "select count(*)||' '||count(distinct body) from plan_board.comments where body like 'comment-$tag-%'") == $(node -p "const w=JSON.parse(require('node:fs').readFileSync('$RUNNER_TEMP/switch-comments.json','utf8')).written.filter(one=>one.status===201).length; w+' '+w") ]] || miss 'every comment written through it all is there once'
 sleep 3
 GTMWORKS_SWITCH_KEEP=0 GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || fail 'a run of the updater with the tabs closed'
 [[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving plan-board) == "$new_board" ]] || fail 'the version before is gone'
@@ -4717,8 +4723,8 @@ before=$(docker ps --no-trunc --format '{{.ID}} {{.Names}}' | sort)
 if probe_tries=3 switch_to v0.0.2 > "$RUNNER_TEMP/switch-2.log" 2>&1; then fail 'a version that fails its check must not go in'; fi
 : > "$RUNNER_TEMP/switch-visits-done"; wait "$visiting" || true
 cat "$RUNNER_TEMP/switch-2.log"
-grep -F 'The new version did not pass its check: company-page answered 500.' "$RUNNER_TEMP/switch-2.log" || fail 'it says which check failed'
-[[ $(sort -u "$RUNNER_TEMP/switch-visits") == "$new_build" ]] || { sort "$RUNNER_TEMP/switch-visits" | uniq -c; fail "every visit got the build that serves, never $bad_build"; }
+grep -F 'The new version did not pass its check: company-page answered 500.' "$RUNNER_TEMP/switch-2.log" || miss 'it says which check failed'
+[[ $(sort -u "$RUNNER_TEMP/switch-visits") == "$new_build" ]] || { sort "$RUNNER_TEMP/switch-visits" | uniq -c; miss "every visit got the build that serves, never $bad_build"; }
 [[ $(docker ps --no-trunc --format '{{.ID}} {{.Names}}' | sort) == "$before" && -z $(state_of phase) ]] || fail 'the same containers run as before'
 [[ $(sed -n 's/^release_image=//p' install.sh) == "$(cat .install-release)" ]] || fail "the files are the running release's again"
 probe 'after a version that failed its check'
@@ -4736,9 +4742,9 @@ slug=$(db -c "select slug from public.companies where name='Proxy Company'")
 if watch_for=60 switch_to v0.0.3 > "$RUNNER_TEMP/switch-3.log" 2>&1; then cat "$RUNNER_TEMP/switch-3.log"; fail 'a version that stops answering must not stay'; fi
 cat "$RUNNER_TEMP/switch-3.log"
 wait "$writing" || fail 'a comment written on the new version'
-grep -F 'The new version stopped answering: the visitors go back to the version before.' "$RUNNER_TEMP/switch-3.log" || fail 'it says why it went back'
+grep -F 'The new version stopped answering: the visitors go back to the version before.' "$RUNNER_TEMP/switch-3.log" || miss 'it says why it went back'
 [[ $(visited) == "$new_build" && $(serving web | head -n 1) == "$new_web" ]] || fail 'the version before serves again'
-[[ $(admin_db -c "select count(*) from plan_board.comments where body='since-$tag'") == 1 ]] || fail 'what was written on the new version is still there'
+[[ $(admin_db -c "select count(*) from plan_board.comments where body='since-$tag'") == 1 ]] || miss 'what was written on the new version is still there'
 for attempt in 1 2 3; do GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || true; done
 [[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving worker | wc -l) == 1 ]] || fail 'nothing of the version that gave its place back is left'
 probe 'after a version that stopped answering'
@@ -4765,6 +4771,8 @@ gtmworks pages-switch back || fail 'gtmworks pages-switch back'
 [[ $(visited) == "$new_build" ]] || fail 'the version before serves again by one command'
 agents_containers | diff "$RUNNER_TEMP/switch-agents-before" - || fail 'every Engine is the same container through it all'
 cat .gtmworks-switches
+: > "$RUNNER_TEMP/switch-over"
+[[ $missed == 0 ]] || fail "$missed judged and found wrong, each named above as MISSED"
 }
 
 # pair-handoff (#3502, spec #3498): the isolated pair handoff proof, a feasibility proof that enables no updater path. It

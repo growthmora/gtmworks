@@ -148,52 +148,62 @@ if(mode==='model') {
 
  // ---- Judged ----------------------------------------------------------------------------------------------------------------
  const counted=(all,text)=>all.filter(one=>one.said.includes(text)&&!one.done).length;
+ /** Each thing judged by itself, so one look names every fault there is. */
  async function check(build) {
   await Promise.all(doing);
-  const found={phases:phases.map(({name,at},index)=>`${name} ${index?`+${at-phases[index-1].at} ms`:''}`.trim())};
-  assert.ok(phases.length,'the switch was seen');
-  assert.equal(writing.build!==build&&asking.build!==build,true,'the tabs are of the version before');
+  const found={phases:phases.map(({name,at},index)=>`${name} ${index?`+${at-phases[index-1].at} ms`:''}`.trim())}, faults=[];
+  const judge=async(what,test)=>{ try { await test(); } catch(error) { faults.push(`${what}: ${String(error.message).slice(0,600)}`); } };
+  await judge('the switch was seen',()=>{ assert.ok(phases.length); assert.equal(writing.build!==build&&asking.build!==build,true,'the tabs are of the version before'); });
   // The reply is whole, once and in order, on a page that never loaded again.
-  const last=`w${tag}-${count} `;
-  await until('the reply\'s last word',count*0.25+60,async()=>`${await writing.text()} `.includes(last.trim()));
-  await sleep(2000);
-  const words=[...(await writing.text()).matchAll(new RegExp(`w${tag}-(\\d+)`,'g'))].map(match=>Number(match[1]));
-  assert.deepEqual(words,Array.from({length:count},(_,index)=>index+1),'every word once and in order');
+  await judge('the reply being written',async()=>{
+   await until('the reply\'s last word',count*0.25+60,async()=>new RegExp(`w${tag}-${count}(\\D|$)`).test(await writing.text()));
+   await sleep(2000);
+   const words=[...(await writing.text()).matchAll(new RegExp(`w${tag}-(\\d+)`,'g'))].map(match=>Number(match[1]));
+   assert.equal(words.join(' '),Array.from({length:count},(_,index)=>index+1).join(' '),'every word once and in order');
+  });
   // The request still waits on its page, with what was being typed, and its command runs once.
-  assert.equal(await allow.count(),1,'the request is on the page');
-  assert.equal(await asking.page.getByLabel('Message',{exact:true}).inputValue(),`half a thought ${tag}`);
-  const pressed=performance.now(); await allow.click(); await allow.waitFor({state:'hidden',timeout:10000}); found.allowMs=Math.round(performance.now()-pressed);
-  await until('the reply after the request',120,async()=>(await asking.text()).includes(`approved-${tag}`));
-  const model=await asked();
-  assert.deepEqual([0,1].map(done=>model.filter(one=>one.said.startsWith('RUN')&&one.said.includes(tag)&&one.done===done).length),[1,1],'the command was asked for once and ran once');
+  await judge('the request that waited',async()=>{
+   assert.equal(await allow.count(),1,'the request is on the page');
+   assert.equal(await asking.page.getByLabel('Message',{exact:true}).inputValue(),`half a thought ${tag}`);
+   const pressed=performance.now(); await allow.click({timeout:10000}); await allow.waitFor({state:'hidden',timeout:10000}); found.allowMs=Math.round(performance.now()-pressed);
+   await until('the reply after the request',120,async()=>(await asking.text()).includes(`approved-${tag}`));
+   const model=await asked();
+   assert.deepEqual([0,1].map(done=>model.filter(one=>one.said.startsWith('RUN')&&one.said.includes(tag)&&one.done===done).length),[1,1],'the command was asked for once and ran once');
+  });
   // Sent while things moved: one Turn each, and none more when the page asks again after a lost answer.
-  for(const sent of sends) { assert.ok(sent.status<300,`the message sent while ${sent.name}: ${sent.status}`); assert.ok((await call('POST','/api/conversations',{cookie:admin.cookie,body:{company,conversation:sent.id,sendKey:sent.sendKey,message:sent.message,agent:agent.id},timeout:60000})).status<300); }
-  assert.deepEqual(sends.map(sent=>sent.name).sort(),['routing','taking','worker']);
-  for(const sent of sends) { await until(`the message sent while ${sent.name} answered`,120,async()=>counted(await asked(),`sent-${tag}-${sent.name}`)); }
-  await until('the job that waited runs',180,async()=>counted(await asked(),`mention-${tag}-worker`)||(await call('GET',`/rest/v1/plan_board_mentions?select=run&comment_id=not.is.null&run=not.is.null&limit=1`,{headers:asService})).body?.length);
+  await judge('every moment had its message',()=>assert.deepEqual(sends.map(sent=>sent.name).sort(),['routing','taking','worker']));
+  for(const sent of sends) await judge(`the message sent while ${sent.name}`,async()=>{
+   assert.ok(sent.status<300,`HTTP ${sent.status}`);
+   assert.ok((await call('POST','/api/conversations',{cookie:admin.cookie,body:{company,conversation:sent.id,sendKey:sent.sendKey,message:sent.message,agent:agent.id},timeout:60000})).status<300,'asked again');
+   await until('answered',120,async()=>counted(await asked(),`sent-${tag}-${sent.name}`));
+   found[`sending while ${sent.name}`]=Math.round(sent.ms); assert.ok(sent.ms<2000,`waited ${Math.round(sent.ms)} ms`);
+  });
+  await judge('the job that waited runs',()=>until('its Turn',180,async()=>(await call('GET','/rest/v1/plan_board_mentions?select=run&run=not.is.null&limit=1',{headers:asService})).body?.length));
   await sleep(8000);
-  const after=await asked(); for(const sent of sends) assert.equal(counted(after,`sent-${tag}-${sent.name}`),1,`the message sent while ${sent.name} was one Turn`);
-  assert.ok(moves.length>=3&&moves.every(one=>one.status===200),JSON.stringify(moves));
-  found.moves=moves.length;
-  // The Member's open board shows the card where it stands, by itself.
-  await until('the open board shows the last move',10,async()=>frame.locator('body').innerText().then(text=>text.includes('Moved in the switch')));
+  const after=await asked(); for(const sent of sends) await judge(`the message sent while ${sent.name} was one Turn`,()=>assert.equal(counted(after,`sent-${tag}-${sent.name}`),1));
+  await judge('the moves of the card',()=>{ assert.ok(moves.length>=3&&moves.every(one=>one.status===200&&one.ms<2000),JSON.stringify(moves)); });
+  found.moves=moves.length; found.moveMs=moves.map(one=>Math.round(one.ms));
+  await judge('the Member\'s open board shows the card',()=>until('the card',10,async()=>frame.locator('body').innerText().then(text=>text.includes('Moved in the switch'))));
   // No page loaded again; a page of the version before still finds its own files, and moves within itself.
-  for(const [name,page] of [['the reply\'s',writing.page],['the request\'s',asking.page],['the board\'s',watching]]) assert.equal(await page.evaluate(()=>window.sameDocument),true,`${name} page is the same document`);
-  assert.deepEqual([writing.loads(),asking.loads(),boardLoads],[1,1,1]);
-  const files=await writing.page.evaluate(async()=>{ const own=[...document.querySelectorAll('script[src*="/_next/static/"]')].map(script=>script.src).slice(0,8); return Promise.all(own.map(async src=>(await fetch(src,{cache:'no-store'})).status)); });
-  assert.ok(files.length&&files.every(status=>status===200),`its own files: ${files}`);
-  await writing.page.getByRole('link',{name:'Home',exact:true}).first().click().catch(()=>writing.page.locator('a[href$="/home"]').first().click());
-  await until('the old tab moves to another page',20,async()=>new URL(writing.page.url()).pathname.endsWith('/home'));
-  assert.deepEqual([await writing.page.evaluate(()=>window.sameDocument),await buildOf(writing.page)],[true,writing.build],'by itself, with no load');
-  // A new visit gets the new version.
-  const visit=await context.newPage(); await visit.goto(`/c/${slug}/home`); assert.equal(await buildOf(visit),build,'a new tab is of the new version'); await visit.close();
+  await judge('no page loaded again',async()=>{
+   for(const [name,page] of [['the reply\'s',writing.page],['the request\'s',asking.page],['the board\'s',watching]]) assert.equal(await page.evaluate(()=>window.sameDocument),true,`${name} page is the same document`);
+   assert.deepEqual([writing.loads(),asking.loads(),boardLoads],[1,1,1]);
+  });
+  await judge('an old tab finds its own files',async()=>{
+   const files=await writing.page.evaluate(async()=>{ const own=[...document.querySelectorAll('script[src*="/_next/static/"]')].map(script=>script.src).slice(0,8); return Promise.all(own.map(async src=>(await fetch(src,{cache:'no-store'})).status)); });
+   assert.ok(files.length&&files.every(status=>status===200),`${files}`);
+  });
+  await judge('an old tab moves to another page by itself',async()=>{
+   await writing.page.getByRole('link',{name:'Home',exact:true}).first().click({timeout:5000}).catch(()=>writing.page.locator('a[href$="/home"]').first().click({timeout:5000}));
+   await until('its address',20,async()=>new URL(writing.page.url()).pathname.endsWith('/home'));
+   assert.deepEqual([await writing.page.evaluate(()=>window.sameDocument),await buildOf(writing.page)],[true,writing.build],'with no load');
+  });
+  await judge('a new tab is of the new version',async()=>{ const visit=await context.newPage(); await visit.goto(`/c/${slug}/home`); assert.equal(await buildOf(visit),build); await visit.close(); });
   for(const [name,one] of Object.entries(journeys)) {
    found[name]={asked:one.asked,failed:one.failed.length,longestMs:Math.round(one.longest),longestBetweenAnswersMs:Math.round(one.gap)};
-   assert.deepEqual(one.failed,[],`${name}: no failure`); assert.ok(one.longest<2000,`${name} waited ${Math.round(one.longest)} ms`);
+   await judge(name,()=>{ assert.equal(one.failed.join(', '),'','no failure'); assert.ok(one.longest<2000,`waited ${Math.round(one.longest)} ms`); });
   }
-  for(const sent of sends) { found[`sending while ${sent.name}`]=Math.round(sent.ms); assert.ok(sent.ms<2000,`sending while ${sent.name} waited ${Math.round(sent.ms)} ms`); }
-  for(const one of moves) assert.ok(one.ms<2000,`a move waited ${Math.round(one.ms)} ms`);
-  found.moveMs=moves.map(one=>Math.round(one.ms));
+  if(faults.length) throw new Error(`${JSON.stringify(found)}\n${JSON.stringify(moments)}\n- ${faults.join('\n- ')}`);
   return found;
  }
  /** What a person taken off the board and the Company may still do with the tab and the sign-in they had. */
