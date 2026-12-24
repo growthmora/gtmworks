@@ -138,7 +138,9 @@ test('once a Company\'s Agents took the new version nothing goes back by itself,
  writeFileSync(m.at('.engines/first/.env'),'ENGINE_PLUGIN_REVISION=bbbbbbbbbbbb\n');
  m.change(world=>{ world.containers.find((/** @type {any} */ found)=>found.name===next[0]).hung=true; });
  const kept=m.step('watch',{},'0'); assert.equal(kept.status,0); assert.match(kept.stderr,/cannot take back any more/); assert.equal(m.phase(),'kept');
- m.change(world=>{ for(const one of world.containers) { one.hung=false; one.open=0; } });
+ // Started again by Docker, it holds nothing while the version before stands in: it takes over once more.
+ m.change(world=>{ for(const one of world.containers) { one.hung=false; one.open=0; if(one.name===next[0]) one.phase='page'; if(one.name===old[0]) one.phase='holder'; } });
+ assert.equal(m.step('watch',{},'0').status,0); assert.deepEqual([m.one(next[0]).phase,m.one(old[0]).phase,m.phase()],['holder','follower','kept']);
  assert.equal(m.step('tick').status,0); assert.ok(m.one(old[1]),'the one Plan board stays');
 });
 

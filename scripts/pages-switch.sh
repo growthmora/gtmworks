@@ -311,6 +311,8 @@ sw_gone() {
       [ "$sg_look" = 2 ] || sleep 2
     done
   fi
+  # What the app holds is the serving one's, or taking the other away would end it.
+  [ "$(sw_holding "$sg_serving")" = holder ] || return 1
   [ "$(sw_get phase)" = undone ] || sw_phase retiring
   sw_route_one "$sg_serving" || return 1
   sw_remove "$sg_web" && sw_remove "$sg_board" || return 1
@@ -337,7 +339,13 @@ sw_fault() {
 # 3: the new version was at fault, and the version before serves again.
 sw_back_on_fault() {
   sw_fault || return 0
-  sw_can_go_back || { sw_say 'The new version does not answer as it should, and the version before cannot take back any more: see gtmworks status.' >&2; return 0; }
+  if ! sw_can_go_back; then
+    # A Company's Agents have moved on, so the version before may only stand in: it held again when the new app stopped, and
+    # the new one takes over once more now that Docker started it.
+    case "$(sw_ask "$(sw_get new_web)" "{\"ask\":\"take\",\"from\":\"http://$(sw_get old_web):3000\",\"me\":\"http://$(sw_get new_web):3000\"}" | sw_word outcome)" in took|holds) return 0;; esac
+    sw_say 'The new version does not answer as it should, and the version before cannot take back any more: see gtmworks status.' >&2
+    return 0
+  fi
   sw_say 'The new version stopped answering: the visitors go back to the version before.' >&2
   sw_undo || return 1
   return 3

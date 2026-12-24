@@ -1124,6 +1124,7 @@ update_to() {
   rm -f "$copy_refused" "$together_file" "$ahead_file"
   place_command
   [ -z "${GTMWORKS_PAGES_SWITCH:-}" ] || switch_done
+  ! switch_on || pages_waiting ''
   say "gtmworks $target is running: $release_ref"
   say_copies
   say_go_back
@@ -2861,6 +2862,7 @@ switch_done() {
   switch_run commit "$(date -d "$(docker image inspect --format '{{.Created}}' "$release_ref" 2> /dev/null)" +%s 2> /dev/null || true)"
   rm -f "$switch_held_file"
   tail -n 1 .gtmworks-switches | switch_said
+  say 'While the version before is kept beside it, it serves again with: gtmworks pages-switch back'
   switch_watched=0
   switch_run watch "${GTMWORKS_SWITCH_WATCH:-30}" || switch_watched=$?
   [ "$switch_watched" -ne 0 ] || return 0
