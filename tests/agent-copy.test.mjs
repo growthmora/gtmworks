@@ -58,6 +58,7 @@ function database({ company, agents, exportRefuses = false, importFails = false,
   rpc: async (name, args) => {
    calls.push({ name, args });
    if (name === 'company_engine_target') return { data: [{ profile: companyProfile(args.c), profiles: [] }], error: null };
+   if (name === 'company_app_agents') return { data: [{ agent: 'lead', name: 'Lead', profile: companyProfile(args.c), main: true, own: true }], error: null };
    if (name === 'log_agent_export') return exportRefuses ? { data: null, error: { code: '42501', message: 'agentExportNotAllowed' } } : { data: null, error: null };
    if (name === 'import_hermes_agent') {
     if (onImport) return onImport(args, calls);
@@ -360,6 +361,16 @@ async function copied({ about = {}, files = [], prepare = () => {} }, check) {
   await check({ exported, imported, target, profile, held: target.settings.profiles.get(profile), files: target.settings.profileFiles.get(profile) });
  } finally { await source.close(); await target.close(); }
 }
+
+// #3912 writes one auto-archive choice into every Agent of a Company: a copy that kept its first Company's archived
+// Conversations in a Company that had chosen Off.
+test('the copy archives idle Conversations as its new Company chose, never as the one it came from', () => copied({
+ about: { config: { sessions: { auto_archive: true, auto_archive_days: 0.5, min_interval_hours: 1, retention_days: 30 } } },
+ prepare: (source, target) => { target.settings.profiles.get(mainB).config.sessions = { auto_archive: false, auto_archive_days: 1, min_interval_hours: 1 }; },
+}, ({ imported, held }) => {
+ assert.equal(imported.state, 'imported');
+ assert.deepEqual(held.config.sessions, { auto_archive: false, auto_archive_days: 1, min_interval_hours: 1 });
+}));
 
 test('a Skill switched off on the Agent stays off on the copy', () => copied({
  about: { config: { skills: { disabled: ['old-tone', 'company-knowledge'], external_dirs: ['/opt/data/profiles/cs-company/skills'] } } },
