@@ -34,6 +34,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Side tasks: /btw, /bg and /agents (#1502) | `side.mjs` |
 | References: a file or an image staged with "@", and the toolsets "@" offers (#1501); a session that may hold an image staged for no message, cleared before its next submit (#1761) | `references.mjs` |
 | Reactions on a message (#1492) | `reactions.mjs` |
+| An Agent's own reaction on a person's message (#4567): put on the message's row by gtmworks's plugin (`gtmworks-plugin/reactions.py`), told to the pages by the tool's end (`reacted`), which read the session again | `events.mjs` |
 | Branch into a new session (#1491) | `branch.mjs` |
 | Regenerate and edit: the session cut before a message and the words sent again (#1504) | `rerun.mjs` |
 | Import of a Claude Code or Codex log (#1498) | `import.mjs` |
@@ -67,6 +68,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | What a Team chat's Turns made (a Routine, a Task, an Agent, an App that waits for a sign-in), named for whoever reads the page and left out where they may not see it (`namedMade`, #4651) | `lib/team-chat-made.ts` |
 | The files an Agent's message hands over, for a private Conversation and a Team chat: their numbers and kinds, the folders listed for a name written alone, and what a stopped work sandbox says of them (#4445) | `lib/reply-message-files.ts` |
 | A Team chat's files: each message read with the folder of the Agent that wrote it, and nothing of `attachments/` (#4445); each file a Member sent, by the `@file:` line of its stored message, the one way to a file of `attachments/` (`attachedFiles`, #4534); one read by its key is `readTeamChatFile` in `lib/team-chat.ts`, its message found by its number however old (`findSessionMessage`, `gtmworks-plugin/session_reads.py` `find`, #4414), behind `app/c/[slug]/files/team/[agent]/[file]/route.ts` | `lib/team-chat-files.ts` |
+| A Turn's voice notes, for a private Conversation and a Team chat (#4567): read from the rows of the plugin's tool (`gtmworks-plugin/voice_note.py`) with the words each says, their sounds opened by the row's key | `lib/reply-voice-notes.mjs` |
 | The answer of both file routes: headers, `Range`, the ETag and the refusals | `lib/reply-file-answer.mjs` |
 | A reply read aloud | `lib/conversation-messages/speak.ts` |
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
@@ -115,6 +117,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The files a message carries (`app/reply-files.tsx`), each with its size or why it cannot be opened (`app/reply-file-chip.tsx`, #4549); the ways a reply may write one (`lib/media-tags.mjs`); what the Agent is told of one that did not arrive (`gtmworks-plugin/handed.py`) | | `files.css` |
 | The files under a person's message in both kinds of chat: an image as a thumbnail of itself from the press of Send, first from the browser's own copy (`lib/sent-images.ts`), then the stored one, by its name when neither can be drawn (#4534) | `sent-files.tsx` | `files.css` |
 | The images, videos and sounds an Agent made, drawn in its reply itself, from its own or the Company's shared folder; read by the Conversation's file route, which answers a `Range` (`app/reply-media.tsx`, #2481) | | `files.css` |
+| A voice note (#4567): its player, with the words it says folded under it (`VoiceNote` in `app/reply-media.tsx`) | | `files.css` |
 | The lines in the thread: stopped, a rate limit and its retry (the day it resets, #2520), cut, no connection, and the Engine's compaction summary folded (#2142); a turn queued | `notes.tsx` | `notes.css` |
 | A message not sent, its answer lost and its Turn never begun, and its "Send again" (#1940) | `unsent.tsx` | |
 | A command's answer in the thread | `command-line.tsx` | |

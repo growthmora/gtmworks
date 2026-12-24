@@ -256,3 +256,18 @@ test('a look asks whether the file is there and its size, and carries that alone
  assert.deepEqual(await readReplyFile(agent,'/etc/passwd.txt',null,{look:true}),{state:'missing'});
  assert.equal(asked.length,1,'a path outside the Agent\'s folders is never asked for');
 });
+
+test('a voice note\'s sound is read from the audio folder Hermes keeps for the profile, and no other sound there is (#4567)',async()=>{
+ const d=drivers(); const folder=`/opt/data/profiles/${profile}/cache/audio`;
+ work['audio::tts_20261224_041402_1.mp3']={type:'application/octet-stream',body:new Uint8Array([73,68,51])};
+ try {
+  const sound=await read(`${folder}/tts_20261224_041402_1.mp3`,d);
+  assert.deepEqual([sound.state,sound.state==='found'&&sound.type],['found','audio/mpeg']);
+  assert.deepEqual(d.asked.map(({folder,name,root})=>[folder,name,root]),[['','tts_20261224_041402_1.mp3','audio']]);
+  d.asked.length=0;
+  // A sound a person sent, another profile's folder, a folder inside, and a way out of it.
+  for(const path of [`${folder}/audio_9f.ogg`,`/opt/data/profiles/ag-00000000000000000000000000000000/cache/audio/tts_1.mp3`,`${folder}/tts_x/tts_1.mp3`,`${folder}/../tts_1.mp3`])
+   assert.deepEqual(await read(path,d),{state:'missing'},path);
+  assert.deepEqual(d.asked,[]);
+ } finally { delete work['audio::tts_20261224_041402_1.mp3']; }
+});

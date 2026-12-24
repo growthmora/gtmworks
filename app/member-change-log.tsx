@@ -1,10 +1,15 @@
-import type { I18n } from '@/lib/i18n.mjs';
+import { locale, type I18n } from '@/lib/i18n.mjs';
+import { formatNumber } from '@/lib/numbers.mjs';
+import Link from '@/lib/link';
 import { ReaderDateTime } from './agent-made';
 import { Label } from './settings-page-parts';
 import { roleOrder } from '@/lib/member-roles.mjs';
 
 export type MemberAudit={id:number,action:string,created_at:string,actor_id:string|null,actor_name:string|null,person_id:string,person_name:string|null,before_data:Record<string,unknown>|null,after_data:Record<string,unknown>|null};
 type T=I18n['t'];
+
+/** How many changes the log on this page shows. A list cut here says so, and the Activity log holds every one of them. */
+export const changeLogShown=200;
 
 const roles=new Set<string>(roleOrder);
 const actions:Record<string,string>={INSERT:'addedAMember',DELETE:'removedAMember',GRANT_AGENT:'grantedAgentAccess',REVOKE_AGENT:'revokedAgentAccess',SHOW_AGENT:'showedAnAgent',HIDE_AGENT:'hidAnAgent'};
@@ -26,7 +31,7 @@ function changed(entry:MemberAudit,t:T) {
 // The change log of a Company's Members (#1351; before it, on the old Members page): who added, removed or changed a
 // Member, whom, what changed and when, newest first, each time in the reader's own zone. The members trigger writes it
 // (member_audit); a Contributor, a Manager or an Administrator reads it, as row-level security allows (#3995).
-export function MemberChangeLog({t,audit,names}:{t:T,audit:MemberAudit[]|null,names:Record<string,string>}) {
+export function MemberChangeLog({t,audit,count,slug,names}:{t:T,audit:MemberAudit[]|null,count:number,slug:string,names:Record<string,string>}) {
  return <section className="dp-sec" aria-labelledby="co-h-log"><Label id="co-h-log">{t('changeLog')}</Label>
   {audit===null?<p className="set-hint" role="status">{t('changeLogNotRead')}</p>:audit.length?<ul className="panel-card">{audit.map(entry=>{ const detail=changed(entry,t);
    // Who left by themselves removed nobody: the line names them once, as the Activity log does.
@@ -34,5 +39,6 @@ export function MemberChangeLog({t,audit,names}:{t:T,audit:MemberAudit[]|null,na
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{names[entry.actor_id||'']||entry.actor_name||t('system')}</bdi>: {left?t('leftTheCompany'):<>{t(actions[entry.action]||'changedMemberPermissions')} · <bdi>{names[entry.person_id]||entry.person_name||t('member')}</bdi></>}</span>
     <span className="panel-row__d">{detail&&<>{detail} · </>}<ReaderDateTime at={entry.created_at}/></span></span>
   </li>; })}</ul>:<p className="set-hint">{t('noChangesRecordedYet')}</p>}
+ {audit!==null&&count>audit.length&&<p className="set-hint">{t('changeLogNewest',formatNumber(audit.length,0,locale),formatNumber(count,0,locale))} <Link className="link-btn" href={`/c/${slug}/log?kind=members`}>{t('changeLogAll')}</Link></p>}
  </section>;
 }
