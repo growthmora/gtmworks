@@ -69,6 +69,7 @@ resume=no
 # Whether the backup before a drop stopped what serves (backup_before_drop): it starts again however the run ends.
 backup_stopped=no
 worker_stopped=no
+leave_stopped=
 # The Engines that started in this run; a failed run rejoins only their networks after it starts the worker again (#1056).
 started_engines=
 # Whether this run puts the previous release's Engine files back if it fails (#554): `kept` from when an update kept
@@ -103,6 +104,30 @@ backup_release() {
   [ "$released" -eq 0 ] || return 1
   rm -f .install-paused
 }
+# A container this run stops by name stays stopped when the machine loses its power: Docker starts again after it what
+# ran, and never what was told to stop. So each is named in .install-stopped before it stops, and the next run of the
+# installer (the updater's minute tick runs one) starts whatever is still named there. Lost were the worker, in an update
+# cut off while the Engines started, and the whole install, in a backup that could not pause it.
+note_stopped() { for ns_container in "$@"; do printf '%s\n' "$ns_container" >> .install-stopped || return 1; done; }
+start_stopped() {
+  [ -f .install-stopped ] || return 0
+  ss_left=0
+  while read -r ss_container _; do
+    [ -n "$ss_container" ] || continue
+    # `connections` is no container: the database that serves was closed to others for the moment a copy took its place
+    # (scripts/get.sh restore_database).
+    if [ "$ss_container" = connections ]; then
+      echo 'alter database postgres allow_connections true;' | compose exec -T db psql -X -q -U supabase_admin -d template1 > /dev/null 2>&1 || ss_left=1
+    elif ss_running=$(docker inspect -f '{{.State.Running}}' "$ss_container" 2> /dev/null); then
+      [ "$ss_running" = true ] || docker start "$ss_container" > /dev/null 2>&1 || ss_left=1
+    else
+      # One made again since is gone, and what took its place was started; one Docker cannot tell of is asked again.
+      ss_gone=$(docker ps -aq --filter "id=$ss_container") && [ -z "$ss_gone" ] || ss_left=1
+    fi
+  done < .install-stopped
+  [ "$ss_left" -eq 0 ] || return 1
+  rm -f .install-stopped
+}
 # The staging volume goes once the archive is written, and whenever a run that made it ends.
 backup_unstage() {
   [ "${backup_staged:-}" = yes ] || return 0
@@ -122,6 +147,8 @@ cleanup() {
   if [ "$resume" = yes ]; then compose up -d --wait --wait-timeout 300 || status=1; if [ -f "$(engine_folder first)/.env" ]; then engines_up || status=1; fi; addons_resume || status=1; fi
   # A run that stopped the worker for a gateway change and failed before the app started leaves it running again.
   if [ "$worker_stopped" = yes ]; then compose start worker || status=1; fi
+  # Nothing this run stopped stays so, save what the restore that follows wants stopped (save-since).
+  [ -n "$leave_stopped" ] || start_stopped || status=1
   # It joins the network of every Engine that started, now that it runs (a restore or a failed update may have left it
   # stopped during the Engines' start, #1056).
   join_started_engine_networks || status=1
@@ -148,6 +175,7 @@ cleanup() {
   # that fails here can still send the update back, and that must remove nothing.
   if [ "$status" -eq 0 ] && { [ "${operation:-}" = update ] || [ "${operation:-}" = install ]; }; then record_install_images || true; fi
   if [ "$status" -eq 0 ] && [ "${operation:-}" = update ]; then prune_old_images || true; prune_pulled_images || true; fi
+  if [ "$status" -eq 0 ]; then case "${operation:-}" in update|install) prune_pinned_images || true;; esac; fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -367,6 +395,38 @@ record_install_images() {
   { echo "release $release_image"; echo "installed $ri_installed"; [ -z "$ri_previous" ] || echo "previous $ri_previous"; } \
     > .install-images.tmp && mv .install-images.tmp .install-images
 }
+# The images a release pins beside its own two: the Engine, the database and the services around it, the Plan board Add-on
+# and the installer's helpers, by the digest each is pinned by. A newer release that pins another left the one before on
+# the disk for good, and an Engine image alone is over 4 GB. .install-pins holds what this release pins and
+# .install-pins-before what the last one that pinned otherwise did: those two stay, so a go-back needs no pull, and an
+# image only an earlier one pinned goes. An image a container uses stays, and so does one a tag names, as gtmworks pulls
+# these by digest and a tag is the owner's own pull (Docker may remove both names with one). One that stays is asked about
+# again the next time. A Company whose Agents wait for the release (#4492) keeps the Engine image its own template names.
+pinned_images() {
+  { sed -n 's/^ *image: *\([^$ ][^ ]*@sha256:[a-f0-9]*\) *$/\1/p' docker-compose.install.yml "$engine_template" "$agents_releases"/*/scripts/engine-template*.yml 2> /dev/null
+    printf '%s\n' "$node_image" "$alpine_image"; } | while IFS= read -r pi_ref; do
+    [ "$pi_ref" != "$release_image" ] || continue
+    pi_base=${pi_ref%%@*}
+    case "${pi_base##*/}" in *:*) pi_base=${pi_base%:*};; esac
+    printf '%s@%s\n' "$pi_base" "${pi_ref##*@}"
+  done | sort -u
+}
+prune_pinned_images() {
+  [ -n "$release_image" ] || return 0
+  pinned_images > .install-pins.tmp && [ -s .install-pins.tmp ] || return 1
+  if [ -s .install-pins ] && ! cmp -s .install-pins.tmp .install-pins; then
+    { [ ! -s .install-pins-before ] || grep -Fvx -f .install-pins -f .install-pins.tmp .install-pins-before || true; } > .install-pins-gone
+    cp .install-pins .install-pins-before.tmp || return 1
+    while IFS= read -r pi_gone; do
+      pi_tags=$(docker image inspect --format '{{len .RepoTags}}' "$pi_gone" 2> /dev/null) || continue
+      if [ "$pi_tags" = 0 ] && docker image rm "$pi_gone" > /dev/null 2>&1; then echo "Removed an image no release this install keeps runs: $pi_gone"
+      else printf '%s\n' "$pi_gone" >> .install-pins-before.tmp; fi
+    done < .install-pins-gone
+    rm -f .install-pins-gone
+    mv .install-pins-before.tmp .install-pins-before || return 1
+  fi
+  mv .install-pins.tmp .install-pins
+}
 # The app images this install downloaded through a tag that moves (#3064): gtmworks.sh writes into .gtmworks-pulled the
 # exact ID each pull of main or stable brought, read right after the pull and only when Docker held no image of that ID
 # before it. Once the tag moves on, Docker can drop both the tag and the digest of such an image (the containerd image
@@ -391,10 +451,9 @@ prune_pulled_images() {
     --format '{{.Label "com.docker.compose.project.working_dir"}}') \
     || { echo 'The downloads a newer one replaced were not removed: Docker did not list its containers.' >&2; return 1; }
   pp_here=$(pwd -L) pp_physical=$(pwd -P)
-  for pp_owner in $pp_owners; do
-    [ "$pp_owner" = "$pp_here" ] || [ "$pp_owner" = "$pp_physical" ] \
-      || { echo "The downloads a newer one replaced were not removed: the install Docker runs is in $pp_owner." >&2; return 1; }
-  done
+  # A folder a line: its path may hold spaces.
+  pp_other=$(printf '%s\n' "$pp_owners" | grep -Fvx -e "$pp_here" -e "$pp_physical" -e '' | head -n 1 || true)
+  [ -z "$pp_other" ] || { echo "The downloads a newer one replaced were not removed: the install Docker runs is in $pp_other." >&2; return 1; }
   ( flock -w 30 8 || exit 0; prune_pulled_held ) 8>> .gtmworks-pulled.lock
 }
 prune_pulled_held() {
@@ -1613,6 +1672,8 @@ engines_up() {
   # (#1056): it is stopped for the Engines' start, and the app start below brings this release's worker back. A failed run
   # starts it again in the exit handler. An update that replaces no Engine leaves it running until then (#4490).
   if ! no_engine_changes && [ -n "$(compose ps -q worker 2> /dev/null)" ]; then
+    # shellcheck disable=SC2046 # one container ID per word
+    note_stopped $(compose ps -q worker) || return 1
     worker_stopped=yes
     compose stop worker || return 1
   fi
@@ -2695,6 +2756,7 @@ backup_archive() {
     stop_listed > .install-lock/backup-stopped \
       || { echo 'Could not list what runs, so nothing was archived.' >&2; return 1; }
     backup_stopped=yes
+    cp .install-lock/backup-stopped .install-stopped || return 1
     engine_stop
     engines_stopped || return 1
     compose stop || { echo 'The services did not all stop for the backup; what was stopped starts again.' >&2; return 1; }
@@ -3216,6 +3278,12 @@ if [ -f .install-paused ]; then
   if backup_release; then echo 'A backup that stopped while it held the install left containers paused: they run again.' >&2
   else echo 'A backup that stopped while it held the install left containers paused, and they could not all run again: run the install command again.' >&2; fi
 fi
+# And one that was cut off after it had stopped containers by name: they start again. Not in the run a copy of the database
+# is put back with, whose own start of them comes at its end (GTMWORKS_LEAVE_STOPPED, scripts/get.sh restore_database).
+if [ -f .install-stopped ] && [ -z "${GTMWORKS_LEAVE_STOPPED:-}" ]; then
+  if start_stopped; then echo 'A run that stopped in the middle left containers stopped: they run again.' >&2
+  else echo 'A run that stopped in the middle left containers stopped, and they do not all run yet: the next run tries again.' >&2; fi
+fi
 agents_undo_all
 if [ -n "$release_image" ]; then
   # Release mode replaces the install files below; a checkout's own copies of them are source code.
@@ -3407,11 +3475,12 @@ elif [ "$operation" = save-since ]; then
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   stop_listed > .install-lock/backup-stopped || { echo 'Could not list what runs, so nothing was saved.' >&2; exit 1; }
   backup_stopped=yes
+  cp .install-lock/backup-stopped .install-stopped || exit 1
   engine_stop
   engines_stopped 'Nothing was saved, and what was stopped starts again.' || exit 1
   compose stop || { echo 'The services did not all stop, so nothing was saved; what was stopped starts again.' >&2; exit 1; }
   save_since "$2" "$3" || { echo 'Could not save the files written since the backup (the lines above say why; most often the disk is full); what was stopped starts again.' >&2; exit 1; }
-  backup_stopped=no
+  backup_stopped=no leave_stopped=yes
   return
 elif [ "$operation" = update ] && [ -n "$release_image" ]; then
   keep_previous_engine || exit 1
@@ -3618,7 +3687,7 @@ if [ -z "$release_image" ]; then
   serving=
   if [ -n "$gateway" ]; then serving=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$gateway"); fi
   if [ -z "$serving" ] || [ "$serving" != "$gateway_hash" ] || ! cmp -s .install-lock/gateway .install-gateway; then
-    if [ -n "$worker" ]; then worker_stopped=yes; compose stop worker; fi
+    if [ -n "$worker" ]; then worker_stopped=yes; note_stopped "$worker"; compose stop worker; fi
     compose up -d --no-deps --force-recreate --wait --wait-timeout 300 gateway
     mv .install-lock/gateway .install-gateway
   fi

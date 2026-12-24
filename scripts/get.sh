@@ -549,7 +549,18 @@ take_backup() {
   [ -f "$archive_made" ] || { echo "The backup wrote no archive." >&2; return 1; }
   # Only after a backup that wrote its archive (#3676): a failed one removes nothing.
   prune_backups "$dir/backups" "$archive_made" "$restore_archive"
+  clear_leftovers
   forget_backup_failure
+}
+# What runs that were cut off left (the server restarted, or the run was killed), once it is a day old and so no run's any
+# more: the folders a release was downloaded to and a copy of the database that was never finished. And the two files kept
+# of each main build this install ran, for its go-back (update_to): two weeks of them, which is longer than any archive
+# here lasts, as a main install takes many builds a day and nothing else ever removed one.
+clear_leftovers() {
+  find "$dir" -maxdepth 1 \( -name '.gtmworks-download.??????' -o -name '.gtmworks-eligibility.??????' \) -mmin +1440 -exec rm -rf {} + 2> /dev/null || true
+  find "$dir/backups" -maxdepth 1 -type f -name 'database-????????T??????Z-*.dump.part' -mmin +1440 -exec rm -f {} + 2> /dev/null || true
+  find "$dir/.gtmworks-main" -mindepth 1 -maxdepth 1 -type d ! -name "$(sed -n 's/.*@sha256://p' "$dir/.install-release" 2> /dev/null | grep . || echo none)" \
+    -mtime +14 -exec rm -rf {} + 2> /dev/null || true
 }
 # The database saved into the new file $1, which only the install's owner on the host can read, then read back whole:
 # pg_restore writes every table and row of it to nowhere, so a copy that breaks off or cannot be read is never used.
@@ -1046,6 +1057,7 @@ update_to() {
     back=main@${running##*@}
     mkdir -p ".gtmworks-main/${running##*@sha256:}"
     cp install.sh docker-compose.install.yml ".gtmworks-main/${running##*@sha256:}/"
+    touch ".gtmworks-main/${running##*@sha256:}"
   fi
   # Only an update that goes ahead removes older copies: one that waits would push out the last update's way back.
   [ -z "$copy" ] || prune_copies "$dir/backups" "$copy"
@@ -1317,6 +1329,9 @@ restore_database() {
     one=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$service") || one=
     [ -z "$one" ] || copy_stopped="$copy_stopped $one"
   done
+  # Named on the disk too, for a machine that loses its power here (install.sh start_stopped).
+  # shellcheck disable=SC2086 # one container ID per word
+  printf '%s\n' connections $copy_stopped > .install-stopped || refuse_copy 'Could not write down the containers that stop for the last step.'
   # shellcheck disable=SC2086 # one container ID per word
   if ! { [ -z "$copy_stopped" ] || docker stop $copy_stopped > /dev/null; } || ! printf '%s\n' 'alter database postgres allow_connections false;' \
     "select pg_terminate_backend(pid, 10000) from pg_stat_activity where datname='postgres';" 'begin;' \
@@ -1332,7 +1347,7 @@ restore_database() {
   # it puts back an update that touched none (put_back).
   agents_stay=${GTMWORKS_AGENTS_FOLLOW:-}
   [ -n "$version" ] || ! agents_on_their_own || agents_stay=yes
-  GTMWORKS_AGENTS_FOLLOW=$agents_stay run_installer update || fail "The copy is in place, but gtmworks did not start on it: run gtmworks install. The database from before stays in the database service as $replaced_database until the next restore of a copy."
+  GTMWORKS_LEAVE_STOPPED=yes GTMWORKS_AGENTS_FOLLOW=$agents_stay run_installer update || fail "The copy is in place, but gtmworks did not start on it: run gtmworks install. The database from before stays in the database service as $replaced_database until the next restore of a copy."
   printf 'drop database if exists %s with (force);\n' "$replaced_database" | admin_sql template1 > /dev/null \
     || say "The database from before could not be removed: it stays in the database service as $replaced_database until the next restore of a copy." >&2
   incomplete=
@@ -1519,7 +1534,7 @@ ROW
     fi
     # An update that did not finish (#3411): the updater finishes it in the next quiet hour, so the line says it waits to.
     if [ "$auto" = t ] && unfinished; then
-      stopped=$(number_in .gtmworks-auto-failed)
+      stopped=$(moment_in .gtmworks-auto-failed)
       if [ -n "$stopped" ]; then automatic="on, waiting to finish the update that stopped $(minutes $(( $(date +%s) - stopped ))) ago"
       else automatic='on, waiting to finish an update that did not finish'; fi
     fi
@@ -1708,6 +1723,9 @@ follow_agents() {
 $(cat "$dir/$agents_file" 2> /dev/null || true)
 LINES
     case "$since_at$failed_at" in *[!0-9]*) since_at=$now failed_at=0;; esac
+    # Neither is later than now, unless the clock was ahead then (moment_in).
+    [ "$since_at" -le "$now" ] || since_at=$now
+    [ "$failed_at" -le "$now" ] || failed_at=0
     why= hold=0
     backup_done=$(last_full_backup)
     if [ $((now - failed_at)) -lt 3600 ]; then why=failed
@@ -1764,7 +1782,7 @@ nightly_due() {
 $(date '+%s %H %M %S' | sed 's/ 0\([0-9]\)/ \1/g')
 CLOCK
   nightly_since=$(( (hours * 3600 + mins * 60 + secs - (nightly_hour % 24) * 3600 + 86400) % 86400 ))
-  nightly_last=$(number_in "$dir/$nightly_file")
+  nightly_last=$(moment_in "$dir/$nightly_file")
   if [ -z "$nightly_last" ]; then printf '%s\n' "$now" > "$dir/$nightly_file"; return 1; fi
   [ "$nightly_last" -lt $((now - nightly_since)) ]
 }
@@ -1793,10 +1811,22 @@ nightly_backup() {
     say "The nightly backup is made; its output is in $nightly_log."
     return 0
   fi
+  nightly_failed
+  say "The nightly backup failed: see $nightly_log." >&2
+}
+nightly_failed() {
   : > "$dir/.gtmworks-backup-failed"
   # When the last good one was taken is in its name, as it is still on disk: gtmworks-<UTC date>T<UTC time>Z-<pid>.tgz.
   updates backup-failed "$(backup_archives "$dir/backups" | sed -n '1s/^gtmworks-\([0-9T]*Z\)-.*/\1/p')" > /dev/null 2>&1 || true
-  say "The nightly backup failed: see $nightly_log." >&2
+}
+# A night whose backup waits for an update that did not finish, three hours after it was due: told as one that failed, once
+# a night, or an install left half updated went on for months with no backup and nobody told. It stays due, so it is made
+# once the update is finished, which ends the notice.
+nightly_held() {
+  [ -z "$(find "$dir/.gtmworks-backup-failed" -mmin -1200 2> /dev/null)" ] || return 0
+  ( umask 077; echo 'No nightly backup was made: an update did not finish, and none is taken until it has. Finish it with Update now, or with: gtmworks install' > "$dir/.gtmworks-backup.log" )
+  nightly_failed
+  say 'The nightly backup waits for the update that did not finish.' >&2
 }
 # A full backup made after a nightly one that failed, by an update or by hand, ends what the updates window says of it.
 forget_backup_failure() {
@@ -2022,8 +2052,13 @@ fallback_hour_now() {
 }
 # A whole number of seconds from the environment (tests shorten the waits), or the default.
 seconds() { case "$1" in ''|*[!0-9]*) echo "$2";; *) echo "$1";; esac; }
-# The number a file of the updater's holds on its first line, or nothing.
-number_in() { sed -n '1s/^\([0-9][0-9]*\)$/\1/p' "$1" 2> /dev/null || true; }
+# The moment a file of the updater's holds on its first line, in seconds, or nothing. One later than now was written while
+# the server's clock was ahead, as a machine's may be before it has asked the time: it counts as none, or the nightly
+# backup, the quiet hour and the pause after a failed update would all wait for that day to come.
+moment_in() {
+  held_moment=$(sed -n '1s/^\([0-9][0-9]*\)$/\1/p' "$1" 2> /dev/null || true)
+  [ -z "$held_moment" ] || [ "$held_moment" -gt "$(date +%s)" ] || printf '%s\n' "$held_moment"
+}
 minutes() {
   if [ "$1" -lt 7200 ]; then echo "$(( $1 / 60 )) minute$( [ $(( $1 / 60 )) -eq 1 ] || echo s)"
   else echo "$(( $1 / 3600 )) hours $(( $1 % 3600 / 60 )) minute$( [ $(( $1 % 3600 / 60 )) -eq 1 ] || echo s)"; fi
@@ -2063,7 +2098,7 @@ wait_line() {
 # could not be known counts as working (#3096): only the Engines' own live answers, run after run, make the hour quiet.
 look_quiet() {
   engines_look
-  [ -z "$holding" ] && [ -n "$(number_in "$busy_file")" ] || date +%s > "$busy_file"
+  [ -z "$holding" ] && [ -n "$(moment_in "$busy_file")" ] || date +%s > "$busy_file"
 }
 auto_due() {
   now=$(date +%s)
@@ -2072,7 +2107,7 @@ auto_due() {
   fallback_hour=$(fallback_hour_now)
   look_quiet
   # For an hour after a failed automatic update nothing is asked (ADR 0058's pause after one failure).
-  failed_at=$(number_in "$failed_file")
+  failed_at=$(moment_in "$failed_file")
   if [ -n "$failed_at" ] && [ $((now - failed_at)) -lt 3600 ]; then return 1; fi
   out=0
   # An update that did not finish is due whatever the channel holds (#3411): it finishes the release it began.
@@ -2083,9 +2118,9 @@ auto_due() {
   # The pull can take minutes: a person who acted or an Agent that started meanwhile is seen before the update begins.
   look_quiet
   last_use || return 1
-  since=$(number_in "$due_file")
+  since=$(moment_in "$due_file")
   if [ -z "$since" ]; then since=$now; printf '%s\n' "$now" > "$due_file"; fi
-  busy_at=$(number_in "$busy_file")
+  busy_at=$(moment_in "$busy_file")
   person_quiet=yes agents_quiet=yes
   # The app writes the time of use at most once a minute, so a person may have acted up to a minute after it: each wait
   # on a person's use is a minute longer than it reads.
@@ -2813,8 +2848,18 @@ ROW
   # This updater holds its lock, so an update still marked running belongs to one the machine stopped. It failed, so it
   # holds the automatic update for an hour from now, as any failed update does (ADR 0058).
   # Where it stopped is the last stage it reported, and whether the previous version serves again cannot be told (#3098).
+  # One stopped before anything was switched kept the version it ran. An install left on another release's files than the
+  # one it runs waits to be finished, which the window then says, with Update now to do it (#3411).
   if [ "$state" = updating ]; then
-    updates failed "$(running_version)" "$(reported_stage)" unconfirmed interrupted "$attempt" > /dev/null
+    if unfinished; then
+      stopped_in=$(reported_stage)
+      updates failed "$(running_version)" "${stopped_in:-install}" unconfirmed unfinished "$attempt" > /dev/null 2>&1 \
+        || updates failed "$(running_version)" "${stopped_in:-install}" unconfirmed interrupted "$attempt" > /dev/null
+    else
+      stopped_in=$(reported_stage)
+      case "$stopped_in" in ''|download|backup) recovery=kept;; *) recovery=unconfirmed;; esac
+      updates failed "$(running_version)" "$stopped_in" "$recovery" interrupted "$attempt" > /dev/null
+    fi
     date +%s > "$failed_file"
     return 0
   fi
@@ -2827,6 +2872,8 @@ ROW
   # read above is as old as the backup was long, so an update is looked at on the next run.
   # An update that did not finish is finished first: no backup runs with its files, and the backup stays due.
   if [ "$state" != requested ] && ! unfinished && nightly_due && nightly_backup; then return 0; fi
+  # With automatic updates off nothing finishes it until a person does, and a night without a backup is said meanwhile.
+  if [ "$state" != requested ] && unfinished && nightly_due && [ "$nightly_since" -ge 10800 ]; then nightly_held; fi
   # The Companies whose Agents wait for the release that runs (#4492) are looked at before a newer one, under the update
   # lock. Update now brings everything together, so it does not wait for them.
   if [ "$state" != requested ] && ! unfinished; then

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { planBoardTools } from '../lib/engine/plan-board-tools.mjs';
+import { everyAgentTools, mainAgentTools, planBoardTools } from '../lib/engine/plan-board-tools.mjs';
 
 // #3539: the Plan board tools every Agent's profile is offered are named once, in the plugin's manifest (plugin.yaml),
 // and the install checks read them from lib/engine/plan-board-tools.mjs. The plugin's own Python runs here with a ctx
@@ -48,4 +48,41 @@ test('the Plan board tools plan.py and board.py register are the ones the plugin
  assert.ok(tools.length>0,'plan.py and board.py register their tools');
  assert.deepEqual(tools.filter(([,toolset])=>toolset!=='gtmworks'),[],'every Plan board tool is in the plugin\'s toolset');
  assert.deepEqual(tools.map(([name])=>name).sort(),[...planBoardTools].sort());
+});
+
+// #4728: a tool the plugin offers every Agent that the install checks' list left out was refused, after the merge, as a tool
+// of the main Agent's own. The whole plugin registers here as the Engine loads it, once per kind of profile, so the list
+// and what is really offered are held together before the merge.
+const wholePlugin=String.raw`
+import importlib.util, json, pathlib, sys, tempfile, types
+plugin = pathlib.Path(sys.argv[1])
+home = pathlib.Path(tempfile.mkdtemp()) / sys.argv[2]
+home.mkdir()
+constants = types.ModuleType('hermes_constants')
+constants.get_hermes_home = lambda: home
+sys.modules['hermes_constants'] = constants
+spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
+module = importlib.util.module_from_spec(spec)
+sys.modules['gtmworks'] = module
+spec.loader.exec_module(module)
+tools = []
+class Context:
+    def register_system_prompt_section(self, *a, **k): pass
+    def register_hook(self, *a, **k): pass
+    def register_platform_handler(self, *a, **k): pass
+    def register_tool(self, name, toolset, **k): tools.append([name, toolset])
+module.register(Context())
+print(json.dumps(tools))
+`;
+const offeredTo=profile=>{
+ const ran=spawnSync('python3',['-c',wholePlugin,plugin,profile],{encoding:'utf8',timeout:60000});
+ assert.equal(ran.status,0,ran.stderr);
+ const tools=JSON.parse(ran.stdout);
+ assert.deepEqual(tools.filter(([,toolset])=>toolset!=='gtmworks'),[],'every tool is in the plugin\'s toolset');
+ return tools.map(([name])=>name).sort();
+};
+
+test('every tool the plugin offers an Agent is one the install checks know every Agent is offered, and the main Agent\'s own are its alone (#4728)',()=>{
+ assert.deepEqual(offeredTo(`ag-${'a'.repeat(32)}`),[...everyAgentTools].sort(),'another Agent');
+ assert.deepEqual(offeredTo(`co-${'c'.repeat(32)}`),[...everyAgentTools,...mainAgentTools].sort(),'the main Agent');
 });

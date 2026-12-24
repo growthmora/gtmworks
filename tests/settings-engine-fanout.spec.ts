@@ -212,7 +212,7 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  const checking=page.locator('#md-status [data-state="reading"]');
  const shown=async()=>(await reading.count())===0&&(await checking.count())===0&&await page.locator('#md-providers').isVisible()&&await page.locator('#md-voice-head').isVisible()
   &&!!(await page.locator('#md-default-value').textContent().catch(()=>''))?.trim();
- const parts=['signIns','keys','providers','models','speech'];
+ const parts=['signIns','keys','providers','models','speech','images'];
  // Each part's fresh read of this document: when it was asked and answered after the page drew, and what the server says it
  // spent (Server-Timing: waiting on the Engine's answers and its own work).
  type Timing={part:string,asked:number,answered:number,status:number,good:boolean,server:string};
@@ -284,21 +284,22 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  await leaveAndDrop();
  await visit('cold');
  oneSignInCall('cold, both sign-ins on the root');
- // Partly kept: a save dropped everything, then a visit read every part but the keys and the sign-ins (the browser's own
- // requests for them never reached the server), so the models, the Providers' lists and speech are kept and those two
- // are not.
+ // Partly kept: a save dropped everything, then a visit read every part but the keys, the sign-ins and what makes images
+ // (the browser's own requests for them never reached the server), so the models, the Providers' lists and speech are kept
+ // and those three are not. Left to chance, what makes images was kept on some runs and not on others (#4749).
  await leaveAndDrop();
- await page.route(/\/api\/settings-parts\?.*part=(?:keys|signIns)(?:&|$)/,route=>route.abort());
+ const unkept=['keys','signIns','images']; const unkeptAsk=new RegExp(`/api/settings-parts\\?.*part=(?:${unkept.join('|')})(?:&|$)`);
+ await page.route(unkeptAsk,route=>route.abort());
  reads=[]; drawn=Date.now();
  await page.goto(address);
  await expect.poll(()=>['models','providers','speech'].filter(part=>!reads.some(read=>read.part===part&&read.good)),{timeout:30000}).toEqual([]);
- // Left before its two reads are let through again: it asks each of them again on a pause.
+ // Left before its three reads are let through again: it asks each of them again on a pause.
  await leave();
- await page.unroute(/\/api\/settings-parts\?.*part=(?:keys|signIns)(?:&|$)/);
+ await page.unroute(unkeptAsk);
  const kept=await visit('models kept, keys and sign-ins not');
- // The parts with nothing to show are read first: the reads behind what the kept parts show are asked once both answered.
- const shownLast=Math.max(...kept.filter(read=>['keys','signIns'].includes(read.part)).map(read=>read.answered));
- expect(kept.filter(read=>['models','providers','speech'].includes(read.part)&&read.asked<shownLast).map(read=>read.part),'no read behind a kept part is asked before the keys and the sign-ins are read').toEqual([]);
+ // The parts with nothing to show are read first: the reads behind what the kept parts show are asked once they all answered.
+ const shownLast=Math.max(...kept.filter(read=>unkept.includes(read.part)).map(read=>read.answered));
+ expect(kept.filter(read=>['models','providers','speech'].includes(read.part)&&read.asked<shownLast).map(read=>read.part),'no read behind a kept part is asked before the keys, the sign-ins and what makes images are read').toEqual([]);
  // Claude alone on the root (#3264): the profiles' own sign-ins are then used, and were asked in the same one call (#3274),
  // so the cold visit is timed as the one with both on the root.
  const codex=fake.settings.defaultCredentials['openai-codex'];
