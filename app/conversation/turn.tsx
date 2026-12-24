@@ -12,6 +12,7 @@ import { Bubble, Words } from '@/app/reply-markdown';
 import { ownDirection } from '@/lib/bidi';
 import { AgentBubble } from '@/app/agent-reply';
 import { referenceIcons } from '@/app/conversation-composer';
+import { headQuote } from '@/lib/page-press.mjs';
 import { leadingReferences } from '@/lib/reference-text.mjs';
 import { SentFiles } from '@/app/conversation/sent-files';
 import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
@@ -134,14 +135,17 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
   {message.steer&&<SteerTag/>}
   {/* What the message references with "@" (#1501) is drawn above its words as chips, each by its own name, as the box
       showed them (design-reference-conversation: "above the bubble in a sent message"). */}
-  {(()=>{ const {references,words}=leadingReferences(message.body); return <>
+  {/* A spot of an Agent's page the message is about (#4565) is quoted above its words, inside their bubble. */}
+  {(()=>{ const {references,words}=leadingReferences(message.body); const quoted=headQuote(words); return <>
    {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>tap(event,drawnKey)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
    {editing&&rerun?<EditBox c={c} message={message} time={clock} agent={agentName} later={later} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
-   :!!words.trim()&&<Bubble className="bubble bubble--user" dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} clock={clock} withDay className="bubble__time"/>} onClick={event=>tap(event,drawnKey)}><Words text={words}/></Bubble>}
+   :!!words.trim()&&<Bubble className="bubble bubble--user" dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} clock={clock} withDay className="bubble__time"/>} onClick={event=>tap(event,drawnKey)}>{quoted?<><blockquote className="bubble__quote" dir="auto">{quoted.quote}</blockquote><Words text={quoted.words}/></>:<Words text={words}/>}</Bubble>}
   </>; })()}
   <SentFiles message={message} slug={slug} href={fileHref}/>
   {/* An Outside assistant's mark under the message it sent (#2135): the marker line the reader took off the Turn's text. */}
   {message.via&&<span className="msg-via" data-via={message.via}>{t('conversationViaAssistant',message.via)}</span>}
+  {/* A press on a button of an Agent's page (#4565): the words are the button's. */}
+  {message.pressed&&<span className="msg-via" data-pressed={message.pressed}>{t('pagePressed',message.pressed)}</span>}
   {/* The Agent's own reaction to the person's message (#1492), with its face. */}
   <ReactionRow reaction={message.reaction} agent={agentName} face={face} c={c}/>
   {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}

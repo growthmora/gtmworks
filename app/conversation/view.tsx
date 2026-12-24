@@ -12,6 +12,8 @@ import { FirstRunToast } from '@/app/first-run-toast';
 import { ChatComposer } from '@/app/conversation/chat-composer';
 import { ChatView } from '@/app/conversation/chat-view';
 import { ChatSay } from '@/app/conversation/request-box';
+import { PageTalkPlace } from '@/app/agent-made-page';
+import { usePagePress, type PressNow } from '@/app/conversation/page-press';
 import { ChatHead, ChatMore } from '@/app/conversation/head';
 import { newChatRead } from '@/app/details-after';
 import { newLive } from '@/app/conversation/live-store';
@@ -48,6 +50,8 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const view=useMemo(()=>({slug,agent:shownAgent,company,conversation:shownConversation,writer,person,personName,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),live,store,chatRead}),[slug,shownAgent,company,shownConversation,writer,person,personName,live,store,chatRead]);
  const say=useCallback((text:string)=>composer.current?.say(text),[]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
+ const pressNow=useRef<PressNow|null>(null);
+ const pageTalk=usePagePress({agent:shownConversation.agent_id,writer:writer&&own,archived:isArchived,send:pressNow,quote:view.suggest});
  const start=useCallback((command:string)=>composer.current?.start(command),[]);
  // A chat opened from its Agent's Learning tab with /refine written in its box (#3707).
  useSaidCommand(start,writer);
@@ -59,11 +63,11 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const reading=useMemo(()=>writer&&agentId&&person?{company,conversation:shownConversation.id,person,slug,agent:{id:agentId,name:agentName,face:agentFace}}:null,[writer,agentId,agentName,agentFace,company,shownConversation.id,person,slug]);
  const shownTitle=unnamed?conversationTitle({agent:shownConversation.agent_name}):title;
  if(lost) return <div className="convo"><AgentNoAccess name={agentName}/></div>;
- return <ReadAloudPlace where={reading}><ChatView value={view}><ChatSay value={writer&&own?say:null}>{first&&<FirstRunToast mode={first} agent={shownConversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
+ return <ReadAloudPlace where={reading}><ChatView value={view}><PageTalkPlace value={pageTalk}><ChatSay value={writer&&own?say:null}>{first&&<FirstRunToast mode={first} agent={shownConversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
   <ChatHead panel={panel} agent={shownAgent} conversation={shownConversation} title={shownTitle} titled={titled} unnamed={unnamed} more={own?<ChatMore slug={slug} company={company} conversation={shownConversation} title={shownTitle} unnamed={unnamed} archived={isArchived} changed={setArchived}/>:undefined}/>
   <Transcript ask={heldAsk(engineKey(company,shownConversation.id))}>{children}</Transcript>
-  {own&&<ChatComposer company={company} conversation={shownConversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>}
- </div>{shownAgent&&details&&<AgentDetails panel={panel} agent={shownAgent} details={details} tab={tab} slug={slug} chat={chatRead} suggest={writer?fill:undefined} pen={writer}/>}</div></ChatSay></ChatView></ReadAloudPlace>;
+  {own&&<ChatComposer company={company} conversation={shownConversation} writer={writer} person={person} box={composer} press={pressNow} archived={isArchived} restored={()=>setArchived(false)}/>}
+ </div>{shownAgent&&details&&<AgentDetails panel={panel} agent={shownAgent} details={details} tab={tab} slug={slug} chat={chatRead} suggest={writer?fill:undefined} pen={writer}/>}</div></ChatSay></PageTalkPlace></ChatView></ReadAloudPlace>;
 }
 
 // The transcript's boundary renders only when the transcript itself changes. This frame renders again while it

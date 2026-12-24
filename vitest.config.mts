@@ -46,6 +46,18 @@ export default defineConfig({
         parkPointer: async ({ page }) => { await page.mouse.move(-1, -1); },
         // The address of every frame in the page (#1489): an Agent's page that moved its own frame elsewhere shows there.
         frameUrls: ({ page }) => page.frames().map(frame => frame.url()),
+        // A press inside an Agent's page (#4565), two sandboxed frames deep where the test's own page cannot reach: a real
+        // pointer or key of the browser's, on the frame that holds `selector`.
+        inAgentPage: async ({ page }, selector: string, act: { key?: string, hold?: number, hover?: true, tap?: number } = {}) => {
+          for (const frame of page.frames()) {
+            const found = frame.locator(selector).first();
+            if (!await found.count().catch(() => 0)) continue;
+            if (act.key && act.hold) { await found.focus(); for (let n = 0; n < act.hold; n++) { await page.keyboard.down(act.key); await page.waitForTimeout(600); } await page.keyboard.up(act.key); }
+            else if (act.key) await found.press(act.key); else if (act.hover) await found.hover(); else await found.click({ clickCount: act.tap ?? 1 });
+            return true;
+          }
+          return false;
+        },
         // What's new as the server reads it from its files (#1231): the browser cannot read a folder.
         whatsNew: () => readWhatsNew(),
       },

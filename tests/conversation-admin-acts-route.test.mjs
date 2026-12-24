@@ -19,7 +19,7 @@ export const inReadScope=work=>work();
 export const sendOpening=(_c,fn)=>Promise.resolve().then(fn);
 export const turnSettled=async()=>null;
 export const openTurn=(c)=>globalThis.__act.openTurns.get(c)??null;
-export const stoppableTurn=()=>false;
+export const stoppableTurn=(c)=>globalThis.__act.openTurns.get(c)??null;
 export const heldSession=()=>null;
 export const turnsWriter=()=>undefined; export const claimTurns=()=>()=>{};
 export const leaveBox=async()=>'answered';
@@ -65,7 +65,7 @@ const stubs=new Map(Object.entries({
  'lib/conversation-messages/files.ts':`export const readConversationFile=async()=>({state:'missing'});`,
  'lib/conversation-list.ts':`
   export const noteSession=()=>{};
-  export const sessionFor=async()=>({title:'Conversation title',preview:'Hello'});
+  export const sessionFor=async()=>({title:'Conversation title',preview:'Hello',archived:globalThis.__act.archived===true});
   export const listedSessions=async()=>new Map([['sess',{title:'Conversation title',preview:'Hello',parent:null,started:null}]]);`,
  'lib/conversation-links.mjs':`
   export const linkable=()=>false;
@@ -256,7 +256,7 @@ function fresh(actor) {
   return {data:null,error:null};
  };
  act={
-  actor,roles,openTurns,calls,sends,queued:false,page:null,
+  actor,roles,openTurns,calls,sends,row,queued:false,page:null,
   db:{
    auth:{getUser:async()=>({data:{user:{id:actor}}})},
    from,rpc,
@@ -314,6 +314,36 @@ test('send (with files and an "@" reference) and the queue are the owner\'s and 
    assert.equal(act.sends.length,2);
   }
  }
+});
+
+// #4565: a press on a button of a page the Agent made.
+test('a press goes as the presser\'s message under its own mark, and one too long, with a file, or on a chat that is closed or whose Agent is gone sends nothing',async()=>{
+ const press=(more={})=>postConversations({company,conversation,sendKey:randomUUID(),message:'Pick B',pressed:'plan.html',...more});
+ for(const actor of actors) {
+  act=fresh(actor.person); const done=await press();
+  assert.equal(done.status===200,actor.allowed,`${actor.name}: ${JSON.stringify(await done.json())}`);
+  assert.deepEqual(act.sends.map(sent=>[sent.text,sent.words]),actor.allowed?[['[pressed on plan.html]\nPick B','Pick B']]:[]);
+ }
+ act=fresh(member);
+ const refused=async(more,status,error)=>{ const done=await press(more); assert.deepEqual([done.status,(await done.json()).error],[status,error],JSON.stringify(more)); assert.equal(act.sends.length,0); assert.equal(act.calls.some(call=>call.name==='start_engine_conversation'),false); };
+ await refused({message:'x'.repeat(501)},400,'pagePressTooLong');
+ await refused({message:' '},400,'pagePressEmpty');
+ await refused({links:['https://a.example/x']},400,'conversationFailed');
+ await refused({pressed:{page:'x'}},400,'conversationFailed');
+ await refused({conversation:'c3903000-0000-4000-8000-000000000009'},404,'pagePressChatGone');
+ act.archived=true; await refused({},409,'pagePressArchived'); act.archived=false;
+ // Another tab's Turn runs: the press waits in the queue, and that Turn's mark is not touched.
+ act.openTurns.set(conversation,'run-1'); await refused({idle:true},409,'queueBusy'); act.openTurns.clear();
+ act.row.agent_id=null; await refused({},409,'pagePressAgentGone');
+});
+
+test('a press asked again, by Try again or Regenerate, is a press still, and one edited is the person\'s own words',async()=>{
+ act=fresh(member);
+ act.page={state:'found',messages:[{id:4,row:4,author:'person',body:'Pick B',pressed:'plan.html',created_at:'2026-12-21T00:00:00Z'}],nextOffset:0,hasMore:false};
+ assert.equal((await postConversations({company,conversation,sendKey:randomUUID(),message:'Pick B',messageId:4,rerun:true})).status,200);
+ assert.equal((await postConversations({company,conversation,sendKey:randomUUID(),row:4,intent:'regenerate'})).status,200);
+ assert.equal((await postConversations({company,conversation,sendKey:randomUUID(),row:4,intent:'edit',message:'Pick C'})).status,200);
+ assert.deepEqual(act.sends.map(sent=>sent.text),['[pressed on plan.html]\nPick B','[pressed on plan.html]\nPick B','Pick C']);
 });
 
 test('steer, stop, answering a question and deciding a Permission request are the owner\'s and an Administrator\'s, and refused to the others',async()=>{

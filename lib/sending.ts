@@ -21,10 +21,11 @@ import { keepSentImages } from './sent-images';
 // read of the session holds it, it is drawn as not sent, with "Send again"; kept too, so a reload offers its words again.
 // A send the Engine took as a Turn on its socket (#1511) names the Engine's row of its message too (`row`): the session's
 // copy of it carries that row and no Run's stamp.
-export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,row?:number,queued?:true,ended?:true,handed?:true,kept?:true,lost?:true};
+// `pressed` (#4565): the page whose button the person pressed, kept with the words so "Send again" sends them as a press still.
+export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,row?:number,queued?:true,ended?:true,handed?:true,kept?:true,lost?:true,pressed?:string};
 // What a send carried besides its words, as this tab chose it (#1940): its files, links and linked Conversations, kept in
 // this tab's memory only, so "Send again" sends them with the words while the tab that chose them holds them.
-export type Carried={files:File[],links:string[],chats:string[]};
+export type Carried={files:File[],links:string[],chats:string[],pressed?:string};
 // `again` (#1500): the server had taken this send already, and answered the Turn it started then.
 export type Accepted={run?:string,queued?:boolean,row?:number,again?:boolean};
 // The answer to a send says whether the Run it names had already ended (true): its end can reach the page first.
@@ -78,7 +79,7 @@ export function useSending(place?:{company:string;conversation:string},shared?:F
    if(carried&&(carried.files.length||carried.links.length||carried.chats.length)) carriedBy.set(carriedKey(conversation,key),carried);
    keepSentImages(key,carried?.files??files);
    // One entry per send key, and every send keeps its own history: the same words said twice are two messages.
-   change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true}]);
+   change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true,...(carried?.pressed?{pressed:carried.pressed}:{})}]);
    return (failure,answer)=>{
     if(failure) { change(current=>current.filter(sending=>sending.key!==key)); return false; }
     accepted.add(key);

@@ -1,0 +1,5 @@
+{
+ "issue": 4565,
+ "date": "2026-12-24",
+ "en": { "title": "Your Agent's pages are live in the chat", "body": "A page your Agent makes is drawn in its reply, at its own height and in gtmworks's colors. Press a button on it and the Agent gets your answer, shown in the chat under your name. Open the page, press Mark a spot, choose the place you mean, and write what to change." }
+}
