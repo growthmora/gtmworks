@@ -11,6 +11,8 @@ Amended by [ADR 0083](0083-an-app-is-connected-in-the-chat-and-an-agent-reports-
 
 Amended by [ADR 0085](0085-the-right-to-the-team-tools-is-the-messages-never-the-chats.md) (#4607): item 2's refusal of a Team chat is gone. In the main Agent's Team chat the tools work in the turn an Administrator's own message started.
 
+Amended by [ADR 0086](0086-a-press-on-an-agents-page-is-the-persons-message-and-no-administrators-right.md) (#4565): a Turn a press on an Agent's page started has no mark, whoever pressed.
+
 Amended by #4581 (2026-12-23): item 5's section is left out of a Routine's run, where every team tool refuses, so its length does not take the room of the Company's Skills.
 
 Omar's decision of 2026-12-01 (vault decision 0098, spec #1124). It carries [ADR 0039](0039-a-new-feature-lives-in-one-of-three-homes.md) to the main Agent's power over the team, and it is the second exception to item 4 of [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md), as the Team chat was the first.

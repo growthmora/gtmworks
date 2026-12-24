@@ -20,6 +20,7 @@
   "boardColDone": "Done",
   "boardEmptyReader": "No tasks yet from the Agents you see.",
   "boardEmpty": "No tasks yet. Ask {0} for an Agent and give it a job: its tasks show up here.",
+  "boardEmptyMember": "No tasks yet. Ask {0} to put a job on the board: it shows up here.",
   "boardTalkTo": "Talk to {0}",
   "boardWaitingOn": "Waiting on {0}",
   "boardMoved": "Moved to “{0}”",

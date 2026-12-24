@@ -12,13 +12,15 @@ A team tool acts only when three things agree at the moment it is called:
   session is another, does not have;
 - the mark gtmworks wrote for that very message, still live and of that person.
 
+A turn a press on an Agent's page started has none, whoever pressed (presses.py, ADR 0086): its words are an Agent's.
+
 Anything missing is a refusal. The words "Message from ..." in the text are never read.
 """
 from __future__ import annotations
 
 import re
 
-from . import marks, removals
+from . import marks, presses, removals
 
 # gtmworks:<person>:<the message's key>, as lib/team-chat.ts writes it: only a holder of the Engine's key can send an author.
 AUTHOR = re.compile(r"^gtmworks:([0-9a-f-]{36}):([0-9a-f-]{36})$")
@@ -48,6 +50,8 @@ def mark(session_id: str) -> dict | None:
     if own:
         return own
     try:
+        if presses.now(session_id):
+            return None
         writer = (removals.turn(session_id) or {}).get("writer") or ""
         if not writer or writer != now():
             return None

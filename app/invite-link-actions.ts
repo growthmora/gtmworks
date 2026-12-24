@@ -3,7 +3,7 @@ import { withActionLog, logActionFailure } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { appUrl } from '@/lib/app-origin.mjs';
-import { generateLinkSecret, inviteLink, linkSecretHash } from '@/lib/company-link.mjs';
+import { attemptSecret, inviteLink, linkAlreadyMade, linkSecretHash } from '@/lib/company-link.mjs';
 import { inviteRoleKeys } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { cancelAnswer, type CancelAnswer } from '@/lib/invite-link-cancel';
@@ -14,14 +14,15 @@ const refusals:Record<string,string>={inviteLinkLabel:'inviteLinkNameEmpty'};
 // An Administrator makes an Invite link from the Team page (#950, ADR 0019). The secret is made here and its hash alone
 // goes to the database, with the Administrator's own session so make_invite_link checks who asks; the link itself
 // comes back once, to be copied, and is kept nowhere. The answer's error is a catalogue key, never the database's text.
-export const makeInviteLink=withActionLog('makeInviteLink',async function makeInviteLink(company:string,label:string,role:string,agents:string[]):Promise<{link?:string,error?:string}> {
+export const makeInviteLink=withActionLog('makeInviteLink',async function makeInviteLink(company:string,label:string,role:string,agents:string[],attempt?:string):Promise<{link?:string,error?:string}> {
  const db=await supabase();
  if(!await actionAllowed(db,'makeInviteLink',company)) return {error:'inviteLinkFailed'};
  if(!String(label??'').trim()) return {error:'inviteLinkNameEmpty'};
  if(!roles.has(role) || !Array.isArray(agents) || agents.some(agent=>!isUuid(agent))) return {error:'inviteLinkFailed'};
- const secret=generateLinkSecret();
+ const secret=attemptSecret(attempt,[company,String(label).trim(),role,agents]);
  const {error}=await db.rpc('make_invite_link',{c:company,label,link_role:role,agents,link_hash:linkSecretHash(secret)});
- if(error) {
+ // A press sent again after its answer was lost: the link is made, and shown now.
+ if(error&&!linkAlreadyMade(error)) {
   if(Object.hasOwn(refusals,error.message)) return {error:refusals[error.message]};
   logActionFailure('makeInviteLink',{code:error.code,message:'make_invite_link refused'});
   return {error:'inviteLinkFailed'};

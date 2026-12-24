@@ -11,6 +11,7 @@ import type { CompanySkillPage } from '@/lib/company-skill-page.mjs';
 import type { AgentRoutines } from '@/lib/agent-routines.mjs';
 import { AgentsOlder } from './agents-older';
 import { useSettingsRedraw } from './settings-redraw';
+import { useHydrated } from '@/lib/hydrated';
 import { Head, Label } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { PersonFace } from './person-face';
@@ -66,14 +67,17 @@ export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18
  // The days since a failed run (#4041), said under the runs they are counted in.
  const streak=usageStreak(rows,company);
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
+ // While one profile's use is unknown, the Company's tokens and runs are unknown too, as its cost and calls are: never a
+ // zero, nor the others' alone, which the Numbers page does not show either (app/c/[slug]/numbers/numbers-board.tsx).
+ const known=totals.unknown===0;
  // A profile two Agents share is one row with both names, as the reference names each Agent on the profile.
- const heaviestName=heaviest?new Intl.ListFormat(locale,{type:'unit'}).format(heaviest.agents.map(agent=>agent.name)):'—';
+ const heaviestName=heaviest&&known?new Intl.ListFormat(locale,{type:'unit'}).format(heaviest.agents.map(agent=>agent.name)):'—';
  const kpi=(label:string,value:ReactNode,...notes:ReactNode[])=><div className="kpi"><span className="kpi__label">{label}</span><span className="kpi__val num">{value}</span>{notes.map((note,at)=>note&&<span className="kpi__note" key={at}>{note}</span>)}</div>;
  const actual=totals.actual!==null&&totals.actual>0?t('usageActualNote',usageMoney(totals.actual,locale)):undefined;
  return <>
   {/* Each figure carries what is said of it. The count is every Engine session of the profile (#3404): a Task's and a
       Routine's run, the team chat and the private Conversations, so it is named for all of them. */}
-  <div className="kpis use-kpis">{kpi(t('settingsTokens'),count(totals.tokens))}{kpi(t('usageApiCalls'),apiCalls===null?t('unavailable'):count(apiCalls))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),t('usageEngineEstimate'),actual)}{kpi(t('usageSessions'),count(totals.sessions),streak&&(streak.failedRun?t('usageInsightStreak',count(streak.days??0)):t('usageInsightNoFailedRun')))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
+  <div className="kpis use-kpis">{kpi(t('settingsTokens'),known?count(totals.tokens):t('unavailable'))}{kpi(t('usageApiCalls'),apiCalls===null?t('unavailable'):count(apiCalls))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),t('usageEngineEstimate'),actual)}{kpi(t('usageSessions'),known?count(totals.sessions):t('unavailable'),known&&streak&&(streak.failedRun?t('usageInsightStreak',count(streak.days??0)):t('usageInsightNoFailedRun')))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
   <section className="dp-sec" aria-labelledby="use-h"><Label id="use-h">{t('settingsPerAgent')}</Label>
    <div className="sov-ta"><UsageTable t={t} locale={locale} rows={rows}/></div></section>
   {/* Each Agent's tokens by kind of work, from the Engine's own session source (#3996). */}
@@ -81,7 +85,9 @@ export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18
    <UsageKinds t={t} locale={locale} rows={rows} company={company}/></section>
   {/* The Engine's use day by day, as its own daily rows answer it (#3369, #3996). */}
   {days&&days.length>0&&<section className="dp-sec" aria-labelledby="use-h-day"><Label id="use-h-day">{t('usagePerDay')}</Label>
-   <div className="sov-ta"><UsageDays t={t} locale={locale} days={days}/></div></section>}
+   <div className="sov-ta"><UsageDays t={t} locale={locale} days={days}/></div>
+   {/* The Engine groups them by its own clock, which an install leaves at UTC. */}
+   <p className="set-hint">{t('usageDaysUtc')}</p></section>}
   {/* The Skills and tools the Engine counted in the period (#3996). */}
   {skills&&<section className="dp-sec" aria-labelledby="use-h-skill"><Label id="use-h-skill">{t('usageTopSkills')}</Label>
    <div className="sov-ta"><UsageSkills t={t} locale={locale} skills={skills}/></div></section>}
@@ -151,12 +157,18 @@ export function KnowledgeText({company,part,title,canManage,person,edit,agents,a
 }
 
 
-// The hours the Agents started in (#4041), from the Engine's sessions, summed over the Company's profiles for the period.
+// The hours the Agents started in (#4041), from the Engine's sessions, summed over the Company's profiles for the period. They
+// are counted in UTC (lib/engine/sessions.mjs hoursOf) and drawn on the reader's own clock, from its midnight.
 // An Agent too old to answer them asks for its update here.
 function UsageHours({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'],locale:string,company:string,rows:UsageRow[]}) {
  const redraw=useSettingsRedraw();
  const hours=usageHours(rows,company);
  const busiest=hours?usageBusiestHour(hours):null;
+ // Minutes ahead of UTC now; the page the server drew is in UTC until the browser has it.
+ const hydrated=useHydrated();
+ const ahead=hydrated?-new Date().getTimezoneOffset():0;
+ const clock=(hour:number)=>{ const at=((hour*60+ahead)%1440+1440)%1440; return `${two(Math.floor(at/60))}:${two(at%60)}`; };
+ const fromMidnight=Array.from({length:24},(_,place)=>((place-Math.floor(ahead/60))%24+24)%24);
  const older=rows.some(row=>row.company_id===company&&row.older);
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  const two=(value:number)=>String(value).padStart(2,'0');
@@ -166,9 +178,9 @@ function UsageHours({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'],l
  return <section className="dp-sec" aria-labelledby="use-h-hours"><Label id="use-h-hours">{t('usageBusiestHours')}</Label>
   {older&&<p className="set-hint"><AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/></p>}
   {drawn&&<div className="panel-card use-hours"><figure className="st-chart" aria-label={t('usageBusiestHoursLabel')}>
-   <figcaption className="set-label">{t('usageHourSpan',two(busiest),two((busiest+1)%24))}</figcaption>
-   <div className="st-hours" role="group" aria-label={t('usageBusiestHoursLabel')}>{hours.map((runs,hour)=><span key={hour} className="st-hour" tabIndex={0} data-hour={hour}
-    title={t('usageHourRuns',two(hour),count(runs))} aria-label={t('usageHourRuns',two(hour),count(runs))} style={{height:`${Math.max(2,Math.round(runs/maxHour*100))}%`}}/>)}</div>
+   <figcaption className="set-label">{t('usageHourSpan',clock(busiest),clock(busiest+1))}</figcaption>
+   <div className="st-hours" role="group" aria-label={t('usageBusiestHoursLabel')}>{fromMidnight.map(hour=>({hour,runs:hours[hour]})).map(({runs,hour})=><span key={hour} className="st-hour" tabIndex={0} data-hour={hour}
+    title={t('usageHourRuns',clock(hour),count(runs))} aria-label={t('usageHourRuns',clock(hour),count(runs))} style={{height:`${Math.max(2,Math.round(runs/maxHour*100))}%`}}/>)}</div>
    <div className="st-hours-x muted" aria-hidden="true">{t('usageHourTicks').split(' ').map(tick=><span key={tick}>{tick}</span>)}</div>
   </figure></div>}
  </section>;

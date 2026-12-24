@@ -18,6 +18,8 @@ test.beforeAll(async({browser},testInfo)=>{
  fake=await laneHermes();
  // The Engine's own defaults for the voice settings, merged over what the profile saves, as get_config answers.
  fake.settings.configDefaults={stt:{language:'en'},tts:{provider:'edge',edge:{voice:'en-US-AriaNeural'}}};
+ // A sound the browser really plays: Stop is not shown over one it refuses (#4671), which the fake's own few bytes are.
+ fake.settings.speakDataUrl=silence(10);
  // The main Agent keeps the Company's own profile: it is the Agent's own profile, so its settings are written there.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},
   display_name:'Lead',description:'Runs the team.',description_auto:false,bot_title:'Marketing lead'});
@@ -33,6 +35,13 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
+/** So many seconds of silence as a WAV data URL (8 kHz, 8 bits, one channel). */
+function silence(seconds:number) {
+ const size=8000*seconds; const file=Buffer.alloc(44+size,128);
+ file.write('RIFF',0); file.writeUInt32LE(36+size,4); file.write('WAVEfmt ',8); file.writeUInt32LE(16,16); file.writeUInt16LE(1,20); file.writeUInt16LE(1,22);
+ file.writeUInt32LE(8000,24); file.writeUInt32LE(8000,28); file.writeUInt16LE(1,32); file.writeUInt16LE(8,34); file.write('data',36); file.writeUInt32LE(size,40);
+ return `data:audio/wav;base64,${file.toString('base64')}`;
+}
 const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/settings`);
 // The sample Listen speaks carries the reader's own first name as the database holds it (the seed's Omar is «عمر»).
 const sample='Hi عمر, I finished the December campaign analysis and I have three new angles.';

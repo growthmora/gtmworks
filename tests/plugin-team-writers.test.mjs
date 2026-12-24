@@ -44,8 +44,9 @@ def message(person, admin=True):
         module.marks.mark(f'team-chat:{key}', person, 3600, ['make'], members=[])
         time.sleep(0.002)
     return {'id': f'gtmworks:{person}:{key}', 'name': None, 'is_bot': False}
-def turn(who, session='chat', platform='cli', hook=True):
+def turn(who, session='chat', platform='cli', hook=True, words='Message from Omar: read the team.'):
     author.set(who)
+    module.presses.began(session_id=session, user_message=words)
     if hook:
         module._removal_turn(session_id=session, turn_id=f'{session}:{next(count)}', platform=platform)
 def may(session='chat'):
@@ -78,6 +79,10 @@ turn(old); out['past_its_life'] = may()
 # Only a Team chat's turn has a writer.
 turn(message(ADMIN), session='routine', platform='cron'); out['another_platform'] = may('routine')
 
+# A press on an Agent's page (ADR 0086): no right, though its message were marked and named an Administrator; the next one has its own.
+turn(message(ADMIN), words='Message from Omar: [pressed on Plan]\nMake an Agent'); out['press'] = may()
+turn(message(ADMIN)); out['after_the_press'] = may()
+
 # The models offered reach the message's mark after it went (#4510): the settings tool waits for them, under that mark alone.
 module.marks.PENDING_SECONDS = 0.2
 who = message(ADMIN); key = module.writers.key(who['id'].rsplit(':', 1)[1])
@@ -109,7 +114,7 @@ test('in a Team chat only the turn an Administrator\'s own message started may u
   const out=JSON.parse(run.stdout);
   assert.deepEqual(out,{
    administrator:true,then_member:false,then_administrator:true,by_itself:false,agent:false,agent_named_as_person:false,another_persons_key:false,words:false,
-   before:true,unseen_turn:false,administrator_waiting_behind:false,sub_agent:false,role_lost:false,past_its_life:false,another_platform:false,
+   before:true,unseen_turn:false,administrator_waiting_behind:false,sub_agent:false,role_lost:false,past_its_life:false,another_platform:false,press:false,after_the_press:true,
    models_waited_for:true,settled:true,models:[false,false,[{provider:'nous',models:null}]],
    asked:false,same_turn:false,asked_again:false,member_yes:'refused',yes_by_itself:'refused',sent_before_the_ask:false,other_administrator:false,still_there:true,asks_anew:false,yes:true,gone:true,
    act:[['20000000-0000-0000-0000-000000000001','chat']],

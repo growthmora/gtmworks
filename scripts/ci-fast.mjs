@@ -18,6 +18,8 @@ export const steps = [
   { name: 'discovery', command: 'node scripts/check-test-discovery.mjs', gate: true },
   { name: 'docs', command: 'python3 scripts/check-design-adr.py' },
   { name: 'i18n', command: 'node scripts/check-i18n.mjs' },
+  // A browser spec that still asserts words this change took out of the catalogues is named (#4675).
+  { name: 'stale-words', command: 'node scripts/stale-words.mjs' },
   // A line of ci.sh or ci.yml marked TEMPORARY is a proof hack that must not reach main (#2566).
   { name: 'temporary', command: 'node scripts/check-temporary.mjs' },
   // Every Engine probe parses (#2209): a duplicate `const` in one is a red step here, not a probe that cannot run. pipefail
@@ -50,7 +52,7 @@ export const treeTests = ['adr-numbers', 'app-origin', 'area-specs', 'blocking-c
   'public-tree', 'react-compiler', 'react-hooks-lint', 'register', 'repository', 'route-permissions', 'screen-strings', 'spec-addon-imports',
   'spec-awaits', 'spec-setup', 'stack-ports', 'staged-migrations', 'test-hooks', 'test-ports', 'testing-doc', 'testing-flaky', 'uuid'];
 /** `./ci.sh tree`'s steps: the fast layer's quick checks of the checkout, then the tests above. */
-export const treeSteps = [...steps.filter(({ name }) => ['discovery', 'docs', 'i18n', 'temporary', 'knip'].includes(name)),
+export const treeSteps = [...steps.filter(({ name }) => ['discovery', 'docs', 'i18n', 'stale-words', 'temporary', 'knip'].includes(name)),
   { name: 'tree', command: nodeTests('tree', '', treeTests.map(name => `tests/${name}.test.mjs`).join(' ')) }];
 
 // A step still running this long after the run began is stopped and red, and its log lists what still ran under it

@@ -124,3 +124,17 @@ test('another Agent\'s Team chat carries no right, and an Administrator whose Ro
  expect([...fake.settings.profiles.values()].map(one=>one.display_name)).not.toEqual(expect.arrayContaining(['Late']));
  await chat.close();
 });
+
+// ADR 0086: the words on a button of an Agent's page are that Agent's, so a press asks for nothing in an Administrator's name.
+test('an Administrator who presses a button on an Agent\'s page brings no right to the Turn it starts, and their own next message does',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const sent=await page.evaluate(async([company,agent,sendKey])=>(await fetch('/api/team-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,message:'Make Press please',sendKey,pressed:'Plan'})})).status,[company,lead,randomUUID()]);
+ expect(sent).toBeLessThan(300);
+ await expect.poll(()=>runOf('Make Press')?.liveDone,{timeout:30000}).toBe(true);
+ expect(runOf('Make Press').author,'it names no writer').toBeUndefined();
+ expect(fake.settings.agentsMade.some(made=>fake.settings.profiles.get(made)?.display_name==='Press')).toBe(false);
+ await expect(refusals(page).last()).toBeVisible({timeout:30000});
+ await send(page,'Make Own please');
+ await expect(page.locator('main')).toContainText('Own is on the team.',{timeout:30000});
+});

@@ -816,7 +816,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // (tools/mcp_tool_handlers.py _ask_for_call). Always keeps the command's keys, or mcp:<server>/<tool>,
   // in the run's profile's command_allowlist (#166), and a later request whose kept key is there is not asked: it reads
   // as allowed (`standing`), as tools/approval.py _approval_scope does, at once after the list changes.
-  // The Apps a Team chat's Turn asks to be connected, by its input (#4561, tests/fake-hermes-socket/cards.mjs).
+  // The Apps a Team chat's Turn asks to be connected, by its input, or the one Skill it offers, by its id in the hub (#4561,
+  // #4563, tests/fake-hermes-socket/cards.mjs).
   boxes:/** @type {(input:string)=>string[]} */(()=>[]),
   approvals:/** @type {(input:string)=>{description?:string,command?:string,choices?:string[],keys?:string[],app?:{server:string,tool:string},said?:string}[]} */(()=>[]),
   // `permits` keeps every approval request's status and body; with `flatPermitErrors` the route answers a refusal's code
@@ -1161,6 +1162,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // POST /p/<profile>/api/sessions (api_server_bot_chat.py create_peer_bot_chat) and named canonical by profiles.list.
   // The marking the Desktop's Bots editor writes (profiles.configure): the Agent's name in the profile's ui_meta.
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
+  // What the plugin was asked of many profiles at once (#4510), in order.
+  rosterReads:/** @type {{what:string,profiles:string[]}[]} */([]),rosterGone:false,
   // The profiles whose Bot Chat the plugin was asked for (#4510), in order.
   botChatReads:/** @type {string[]} */([]),botChatGone:false,
   // The watches of a Team chat opened on the plugin's route (#2081), in the order they were opened.
@@ -1779,16 +1782,18 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
   }
-  // The box that connects an App (#4561), which the Turn waits on until its App is there or a viewer closes it.
+  // The box that connects an App (#4561) or offers a Skill (#4563), which the Turn waits on until it is there or a viewer
+  // closes the box.
   const boxed=run.stopped||!watched?[]:settings.boxes(inputText(run.input));
   if(boxed.length) {
-   const box=watched.box(boxed); const args={action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
-   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:'manage_connections',arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
+   const box=watched.box(boxed); const offers=boxed[0].includes('/'); const tool=offers?'gtmworks_offer_skill':'manage_connections';
+   const args=offers?{id:boxed[0]}:{action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
+   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:tool,arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
    let answer=null; void box.answer.then(said=>{ answer=said; });
    while(!answer&&!run.stopped) await wait(20);
    if(!answer) box.settle('interrupt');
    settings.chat.cards.delete(box.op);
-   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:'manage_connections',content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
+   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:tool,content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
   }
   // A Bot Chat turn's Steps are the session's own event stream, sent to its viewers, and never the Run's (#2079).
   for(const step of run.stopped?[]:settings.liveSteps(inputText(run.input))) {
@@ -3505,6 +3510,17 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,...(found.cache_read_tokens!==undefined?{cache_read_tokens:found.cache_read_tokens}:{}),...(found.cache_write_tokens!==undefined?{cache_write_tokens:found.cache_write_tokens}:{}),parent_session_id:found.parent_session_id??null,...(found.branched_from?{_branched_from:found.branched_from}:{}),...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{})});
    }
    // A profile list that answers with this status instead (an Engine busy or going away).
+   // The Abouts and the projects of the profiles named, each in one answer (#4510, gtmworks-plugin/roster.py); a profile the
+   // Engine does not have is left out. `rosterGone`: a plugin from before it.
+   const roster=/^\/api\/plugins\/gtmworks\/(abouts|projects)$/.exec(url.pathname)?.[1];
+   if(roster&&request.method==='GET') {
+    const asked=url.searchParams.getAll('profile'); settings.rosterReads.push({what:roster,profiles:asked});
+    if(settings.rosterGone) return send(response,404,{detail:'Not Found'});
+    if(!asked.length||asked.length>100) return send(response,422,{detail:[{msg:'profile'}]});
+    const held=asked.filter(name=>name==='default'||settings.profiles.has(name));
+    return send(response,200,{[roster]:Object.fromEntries(held.map(name=>{ const store=settings.chat.projects.get(name);
+     return [name,roster==='abouts'?settings.profiles.get(name)?.description??'':{projects:(store?.list??[]).map((/** @type {any} */ one)=>({...one})),active_id:store?.active??null}]; }))});
+   }
    if(url.pathname==='/api/profiles'&&request.method==='GET'&&settings.profilesListStatus) return send(response,settings.profilesListStatus,{detail:'Service unavailable'});
    if(url.pathname==='/api/profiles'&&request.method==='GET') return send(response,200,{profiles:[{name:'default',path:'/opt/data',is_default:true,model:'default-model',provider:'auto',display_name:null,description:'',description_auto:true,bot_title:null},...[...settings.profiles].map(([name,profile])=>({name,path:`/opt/data/profiles/${name}`,is_default:false,model:profile.model,provider:profile.provider,display_name:profile.display_name??null,description:profile.description??'',description_auto:profile.description_auto!==false,bot_title:profile.bot_title??null}))]});
    if(url.pathname==='/api/profiles'&&request.method==='POST') {

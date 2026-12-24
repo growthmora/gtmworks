@@ -172,6 +172,11 @@ function kept(was:{basis:SidebarNow,now:SidebarNow}|null,basis:SidebarNow,answer
 // The reader's recent chats and the count of what waits on them as the sidebar's poll last read them; undefined until
 // it has answered, when the Shell's own read stands.
 export const useSidebarChats=()=>useLive(live=>live.chats,undefined);
+// The reader's own of them: an Administrator's list may hold other people's too (#3904), each with its owner's name.
+export function useOwnSidebarChats() {
+ const chats=useSidebarChats();
+ return useMemo(()=>chats?.filter(chat=>chat.ownerName===undefined),[chats]);
+}
 // Whether the sidebar's poll is out (#2752): false once its answer is drawn, and where there is no sidebar to read.
 function useSidebarBusy():boolean {
  const store=useContext(Now)?.store;

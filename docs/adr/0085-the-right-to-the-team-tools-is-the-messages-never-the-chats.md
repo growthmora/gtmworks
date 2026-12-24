@@ -28,7 +28,8 @@ Conversation stays as it is there.
 3. **A team tool acts only in the turn that message started** (`gtmworks-plugin/writers.py`): the turn recorded as it began, its
    author now and the mark must name the same person and the same message.
 4. **What joins or follows a turn brings no right**: another person's message, a Routine, another Agent's message, a sub-agent and
-   a turn that starts by itself carry another author or none.
+   a turn that starts by itself carry another author or none. A press on an Agent's page is sent with neither writer nor mark,
+   and the plugin gives its turn no right (ADR 0086): its words are an Agent's.
 5. **Removing an Agent waits for the same Administrator's next message**, as in a private Conversation. A "yes" from anyone else
    in the chat, or in a page the Agent read, removes nothing.
 6. **What the tools did is kept as before**: in the Activity log under the person whose message it was.

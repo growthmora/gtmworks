@@ -71,7 +71,7 @@ test('first run sends invalid input back to the form on APP_ORIGIN', async () =>
  const response=await submit(new NextRequest('http://gateway:8080/first-run/submit',{method:'POST',headers:inside,body:form({...owner,name:''})}));
  assert.equal(response.status,303);
  // The code returns in the fragment (issue #50), so the browser's next request to /first-run does not carry it.
- assert.equal(response.headers.get('location'),`${origin}/first-run?invalid=1#code=${code}`);
+ assert.equal(response.headers.get('location'),`${origin}/first-run?invalid=1#code=${code}&email=owner%40example.test&company=First+Company`);
 });
 
 test('first run takes the setup code only from the submitted body, never from the address', async () => {

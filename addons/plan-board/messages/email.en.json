@@ -1,6 +1,7 @@
 {
   "emailSubjectMany": "{0} new notifications on the Plan board",
   "emailFooter": "Change how often you get these emails in Settings › Your account.",
+  "emailFooterGuest": "Change how often you get these emails in Preferences, in the Plan board’s notifications.",
   "boardEmailMenu": "Email-to-board",
   "boardEmailAddress": "Email address for this board",
   "boardEmailSaid": "Anyone with this email can add cards as you.",

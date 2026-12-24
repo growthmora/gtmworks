@@ -37,7 +37,8 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
   <button type="button" className="link-btn link-btn--strong" onClick={()=>{ change(now=>queueActs.restore(now,undo.entry,undo.place,{next:undo.next,paused:undo.paused})); setUndo(null); }}><ShellIcon name="sendBackLtr"/>{c('queueUndo')}</button></li>;
  if(!count) return <div className="strip"><section className="queue queue--solo" aria-label={c('queuePanel')}><ul className="queue__list">{undoLine}</ul></section></div>;
  const listId='queue-list';
- const canSteer=busy&&!!acts.steer;
+ // A button's words never go into the Turn that runs as the person's own (#4565): they wait for a Turn of their own.
+ const canSteer=(entry:Queued)=>busy&&!!acts.steer&&!entry.pressed;
  const sendNext=(entry:Queued)=>{
   // The message being edited in the box goes once it is saved, with its new words.
   if(editing===entry.id) return;
@@ -49,7 +50,7 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
  const rowMenu=(entry:Queued):MoreMenuItem[]=>{
   const editingThis=editing===entry.id;
   return [
-   {key:'steer',icon:'steer',label:c('queueSteer'),note:canSteer?undefined:c('queueSteerOnly',agent),off:editingThis||!canSteer,run:()=>acts.steer?.(entry)},
+   {key:'steer',icon:'steer',label:c('queueSteer'),note:canSteer(entry)||entry.pressed?undefined:c('queueSteerOnly',agent),off:editingThis||!canSteer(entry),run:()=>acts.steer?.(entry)},
    {key:'send-next',icon:'sendNext',label:c('queueSendNext'),note:busy?undefined:c('queueSendNextNow'),off:editingThis,run:()=>sendNext(entry)},
    {key:'edit',icon:'pencil',label:c('queueEdit'),off:editingThis||!acts.edit,apart:true,run:()=>acts.edit?.(entry)},
    {key:'delete',icon:'trash',label:c('queueDelete'),danger:true,run:()=>remove(entry)},

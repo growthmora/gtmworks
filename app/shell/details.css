@@ -34,12 +34,12 @@
 .gw :is(.details, .ag-panel) .dp-sections { display: flex; flex-direction: column; gap: 22px; padding: 10px var(--s4) var(--s4); }
 .gw :is(.details, .ag-panel) .dp-sec { display: flex; flex-direction: column; gap: 10px; }
 .gw :is(.details, .ag-panel) .dp-label { display: flex; align-items: center; justify-content: space-between; min-height: 22px; padding-inline: 2px 6px; margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); }
-.gw :is(.details, .ag-panel) .panel-card { display: flex; flex-direction: column; padding: 4px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); list-style: none; margin: 0; }
-.gw :is(.details, .ag-panel) .panel-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px var(--s2); border-radius: var(--gw-r-sm); width: 100%; text-align: start; position: relative; }
-.gw :is(.details, .ag-panel) .panel-row + .panel-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--s2); height: 0.5px; background: var(--gw-border-2); }
-.gw :is(.details, .ag-panel) .panel-row__text { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
-.gw :is(.details, .ag-panel) .panel-row__t { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); text-align: start; overflow-wrap: anywhere; }
-.gw :is(.details, .ag-panel) .panel-row__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); overflow-wrap: anywhere; }
+.gw :is(.details, .ag-panel, .note-choices) .panel-card { display: flex; flex-direction: column; padding: 4px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); list-style: none; margin: 0; }
+.gw :is(.details, .ag-panel, .note-choices) .panel-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px var(--s2); border-radius: var(--gw-r-sm); width: 100%; text-align: start; position: relative; }
+.gw :is(.details, .ag-panel, .note-choices) .panel-row + .panel-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--s2); height: 0.5px; background: var(--gw-border-2); }
+.gw :is(.details, .ag-panel, .note-choices) .panel-row__text { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+.gw :is(.details, .ag-panel, .note-choices) .panel-row__t { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); text-align: start; overflow-wrap: anywhere; }
+.gw :is(.details, .ag-panel, .note-choices) .panel-row__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); overflow-wrap: anywhere; }
 .gw :is(.details, .ag-panel) .panel-row__meta { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw :is(.details, .ag-panel) .panel-row__meta--wait { color: var(--gw-wait-text); }
 .gw :is(.details, .ag-panel) .dp-now .panel-row__t { display: flex; align-items: center; gap: 6px; }
@@ -149,7 +149,7 @@
 .gw :is(.details, .ag-panel) .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
 @media (hover: hover) { .gw :is(.details, .ag-panel) .btn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); } }
 .gw :is(.details, .ag-panel) .btn:disabled { opacity: .55; }
-.gw :is(.sov, .details, .ag-panel) .set-input {
+.gw :is(.sov, .details, .ag-panel, .note-choices) .set-input {
   display: block; width: 100%; height: 34px; min-height: 0; padding-block: 0; padding-inline-start: 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
   background-color: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); outline: none; box-shadow: none;
   transition: border-color var(--gw-dur-fast) var(--gw-ease-out), box-shadow var(--gw-dur-fast) var(--gw-ease-out);

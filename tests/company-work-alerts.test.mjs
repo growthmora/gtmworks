@@ -95,7 +95,18 @@ test('a Routine whose run failed is told though its next look at an App found no
  assert.deepEqual(await pass(),[],'why it failed is no longer known, and an account\'s alert covers it');
  db.told={'openai-codex':new Date(Date.now()-86400000).toISOString()};
  assert.deepEqual((await pass()).map(row=>row.slice(0,2)),[['routine',`${lead}/aaaa01`]]);
- settings.looks.get('aaaa01').ran_as='completed'; assert.deepEqual(await pass(),[]);
+ const look=settings.looks.get('aaaa01'); settings.looks.delete('aaaa01');
+ assert.equal((await pass()).length,1,'what its looks found was not read, which ends nothing');
+ settings.looks.set('aaaa01',look); look.ran_as='completed'; assert.deepEqual(await pass(),[]);
+});
+
+test('a Routine whose run a person stopped raises no alert, before its next look at an App or after it', async t => {
+ const {settings,pass,job}=await setUp(t);
+ const stopped=job('aaaa01',{script:'gtmworks-look-aaaa01.py',last_status:'cancelled'});
+ settings.looks.set('aaaa01',{job:'aaaa01',source:'odoo',kind:'crm.lead',name:'Lead',filter:null,where:null,looked_at:seconds(),outcome:'new',saved:1,ran_at:seconds()-60,ran_as:'cancelled'});
+ assert.deepEqual(await pass(),[]);
+ stopped.last_status='ok'; settings.looks.get('aaaa01').outcome='nothing';
+ assert.deepEqual(await pass(),[],'the look found nothing new after it');
 });
 
 test('a request from outside that failed is told until it succeeds, or an Administrator marks it handled', async t => {

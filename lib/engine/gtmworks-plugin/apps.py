@@ -64,14 +64,24 @@ def browser_sign_in(entry: dict) -> bool:
     return str(entry.get("auth") or "").lower() == "oauth" or isinstance(entry.get("oauth"), dict)
 
 
+def signed_in(home, name: str) -> bool:
+    """Whether a profile holds a browser sign-in of the App: a token under ``mcp-tokens/`` (tools/mcp_oauth.py
+    HermesTokenStorage, ADR 0016) that is not the empty one an App turned off leaves (app_sign_ins.py ``_empty``)."""
+    try:
+        return json.loads((Path(home) / "mcp-tokens" / f"{name}.json").read_text(encoding="utf-8")).get("access_token") != ""
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
 def waiting(home) -> list[str]:
     """The Apps a profile has switched on whose browser sign-in has not been made yet: an entry written for a browser
-    sign-in (``browser_sign_in``) with no token under ``mcp-tokens/`` (tools/mcp_oauth.py HermesTokenStorage, ADR 0016)."""
+    sign-in (``browser_sign_in``) and none held (``signed_in``)."""
     servers = _servers(_read_config(Path(home)))
-    tokens = Path(home) / "mcp-tokens"
     return [str(name) for name, entry in servers.items()
             if isinstance(entry, dict) and entry.get("enabled") is not False and APP_NAME.match(str(name))
-            and browser_sign_in(entry) and not (tokens / f"{name}.json").exists()]
+            and browser_sign_in(entry) and not signed_in(home, str(name))]
 
 
 def _moved(entry: dict, target: str) -> dict:
