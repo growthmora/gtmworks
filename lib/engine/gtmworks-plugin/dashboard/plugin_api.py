@@ -75,6 +75,7 @@ prompts = _beside("prompts")
 names = _beside("names")
 profile_reads = _beside("profile_reads")
 teamchat = _beside("teamchat")
+roster = _beside("roster")
 team_watch = _beside("team_watch")
 stops = _beside("stops")
 session_reads = _beside("session_reads")
@@ -571,6 +572,23 @@ async def session_message(profile: str = Query(min_length=1, max_length=64), ses
                                     home=engine_sessions._history_profile_home(profile), inline_images=inline_images)
     return {"session_id": landed, "profile": engine_sessions._serving_profile(profile),
             "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
+
+
+def _named(profile: list[str]) -> list[str]:
+    if not all(session_reads.PROFILE.match(name) for name in profile):
+        raise HTTPException(status_code=422, detail="profiles are named")
+    return profile
+
+
+# The Abouts and the projects of the Agents a page's sidebar shows, each in one answer (#4510, roster.py).
+@router.get("/abouts")
+def agent_abouts(profile: list[str] = Query(min_length=1, max_length=roster.MOST)):
+    return {"abouts": roster.abouts(_named(profile))}
+
+
+@router.get("/projects")
+def agent_projects(profile: list[str] = Query(min_length=1, max_length=roster.MOST)):
+    return {"projects": roster.projects(_named(profile))}
 
 
 # The rows of a session its files are listed from, however long it is (#4482, session_reads.py files), as `session-messages`

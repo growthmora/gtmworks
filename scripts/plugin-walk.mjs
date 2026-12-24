@@ -136,6 +136,11 @@ export const steps={
   works:said=>Array.isArray(said)&&said.every(one=>one.state==='disconnected')},
  'an Agent is deleted':{routes:['POST /app-sign-ins/prune'],
   does:async({engine,kept})=>{ const name=`ag-${hex()}`; await kept.make(name); return engine.agents.remove(name); },works:said=>said.state==='removed'},
+ 'a page shows its Agents\' Abouts and projects':{routes:['GET /abouts','GET /projects'],
+  does:async({on,engine,kept})=>{ await on().agents.writeAbout({name:agent,description:'Writes the posts.'}); if(await kept.lacks('/api/plugins/gtmworks/abouts')) return {state:'older'};
+   const {toldOf}=await app('lib/engine/roster.mjs'); const told=await toldOf(kept.connection('default'),'projects',[agent]);
+   return {abouts:(await engine.agents.abouts([agent])).descriptions,one:told?.[agent],own:await on().projects.list()}; },
+  works:said=>said.abouts?.[agent]==='Writes the posts.'&&Array.isArray(said.one?.projects)&&said.one.projects.length===said.own?.projects?.length},
  'a Team chat is watched':{routes:['WEBSOCKET /team-chat-watch'],
   does:async({on})=>{ const chat=await on().botChat.open({name:'Sara'}); const watch=on().teamChat.watch({agent:agentId,company}); try { return [chat,await on().teamChat.stop(agentId)]; } finally { watch.leave(); } },
   works:([chat,stopped])=>chat.state==='found'&&stopped.state==='none'},
