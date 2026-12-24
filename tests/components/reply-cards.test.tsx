@@ -6,6 +6,8 @@ import { commands, page, userEvent } from 'vitest/browser';
 declare module 'vitest/browser' { interface BrowserCommands { frameUrls: () => Promise<string[]> } }
 import { ConversationTurns } from '@/app/conversation-thread';
 import type { ConversationRecord } from '@/lib/conversation-frame';
+// The app fetches the pane's code on the first Open; here it is loaded before any test, so no wait below times that fetch (#4793).
+import '@/app/artifact-pane';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
@@ -239,6 +241,33 @@ test('a file the Agent handed over previews in place: a page drawn isolated, Mar
  await expect.element(report.getByRole('heading', { name: 'Report' })).toBeVisible();
  await report.getByRole('button', { name: 'Close the preview' }).click();
  await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('a page the Agent wrote in its reply and also handed over as a file is drawn once, by its card, and its chip stays (#4740)', async () => {
+ vi.stubGlobal('fetch', () => Promise.resolve(new Response('<!doctype html><h1>From the file</h1>')));
+ const block = '```html report.html\n<!doctype html><title>Report</title><h1>From the reply</h1>\n```';
+ const drawn = async (body: string, name: string) => {
+  document.body.replaceChildren();
+  const screen = await render(transcript(talk([sent, reply(body, { files: [{ id: 0, key: 'f-page', name }] })])));
+  await expect.element(screen.getByRole('link', { name: new RegExp(name.replace('.', '\\.')) })).toBeVisible();
+  return { frames: () => screen.container.querySelectorAll('iframe').length, preview: screen.getByRole('region', { name: `Preview of ${name}` }), card: screen.getByRole('region', { name: 'Artifact: Report' }) };
+ };
+ // The name's case does not make it another page.
+ for (const name of ['report.html', 'Report.HTML']) {
+  const once = await drawn(block, name);
+  await expect.element(once.card.getByRole('button', { name: 'Open' })).toBeVisible();
+  expect(once.preview.query(), name).toBeNull();
+  expect(once.frames(), name).toBe(1);
+ }
+ // A page of another name is another page: both are drawn.
+ const two = await drawn(block, 'other.html');
+ await expect.element(two.preview).toBeVisible();
+ await expect.poll(two.frames).toBe(2);
+ // A block that never closed draws no page, so the file's preview does.
+ const cut = await drawn(block.replace(/\n```$/, ''), 'report.html');
+ await expect.poll(() => words(cut.card)).toMatch(/Not finished/);
+ await expect.element(cut.preview).toBeVisible();
+ await expect.poll(cut.frames).toBe(1);
 });
 
 test('what is open stays on the version a person chose, and follows the newest otherwise, as the Agent writes another', async () => {

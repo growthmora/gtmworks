@@ -65,9 +65,26 @@ test('a Skill offered is the same box, with the Engine\'s facts of it, and close
  await openTurns(connection,{conversation,session:null});
  const {turn}=await sendTurn({conversation,text:`CALL gtmworks_offer_skill ${JSON.stringify({id})}\nREPLY done`});
  const asked=await until(()=>turnEvents(conversation,0).find(event=>event.kind==='asking'),'the box');
- assert.deepEqual(asked.ask,{id:asked.ask.id,kind:'box',apps:[],skills:[{id,name:'brief',description:'Writes a brief.',source:'verified',check:{status:'warnings',found:['SKILL.md:3: Looks odd.']}}]});
+ assert.deepEqual(asked.ask,{id:asked.ask.id,kind:'box',apps:[],skills:[{id,name:'brief',description:'Writes a brief.',source:'verified',check:{status:'warnings',found:['SKILL.md:3: Looks odd.']}}],plugins:[]});
  fake.settings.hubInstalled.set(profile,new Map([['brief',{identifier:id}]]));
  assert.equal((await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===turn),'the Turn\'s end')).outcome,'done');
  assert.deepEqual(turnEvents(conversation,0).find(event=>event.kind==='settled')?.settled,{id:asked.ask.id,kind:'box',connected:[id]});
  fake.settings.hubInstalled.clear();
+});
+
+test('a plugin offered is the same box, with the Engine\'s facts of it, and closes by itself once it runs, or was switched off again',async()=>{
+ const profile=connection.profile??'default'; const facts={title:'Paper Stamp',description:'Stamps papers.',tools:['stamp_paper'],keys:[{name:'STAMP_KEY'}]};
+ fake.settings.pluginCatalogue.set('paper-stamp',facts); fake.settings.pluginCatalogue.set('torn-stamp',{...facts,breaks:'no such part'});
+ for(const [name,on,connected] of /** @type {const} */([['paper-stamp',true,['paper-stamp']],['torn-stamp',false,[]]])) {
+  const conversation=randomUUID();
+  await openTurns(connection,{conversation,session:null});
+  const {turn}=await sendTurn({conversation,text:`CALL gtmworks_offer_plugin ${JSON.stringify({name})}\nREPLY done`});
+  const asked=await until(()=>turnEvents(conversation,0).find(event=>event.kind==='asking'),'the box');
+  assert.deepEqual(asked.ask,{id:asked.ask.id,kind:'box',apps:[],skills:[],plugins:[{id:name,name:'Paper Stamp',description:'Stamps papers.',maintainer:'someone',tier:'community',commit:'a'.repeat(40),
+   tools:['stamp_paper'],skills:[],servers:[],check:{status:'passed',found:[]},keys:[{name:'STAMP_KEY',says:'',url:'',set:false}]}]});
+  fake.settings.agentPlugins.set(profile,new Map([[name,{on}]]));
+  assert.equal((await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===turn),'the Turn\'s end')).outcome,'done');
+  assert.deepEqual(turnEvents(conversation,0).find(event=>event.kind==='settled')?.settled,{id:asked.ask.id,kind:'box',connected});
+  fake.settings.agentPlugins.clear();
+ }
 });

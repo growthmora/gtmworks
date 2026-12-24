@@ -56,6 +56,12 @@ The Numbers page's ad spend (#4198) and a Routine that runs only when something 
 
 One sign-in of an App is shared by the Agents an Administrator picked (#4449, ADR 0080) through links in the Engine's own sign-in folders, which leans on how the Engine writes, locks and reads those files. The pull request that bumps the pin runs `sh docs/engine-probes/shared-app-sign-in/run.sh`, and the same with `idle` for an App no turn uses (#4551), on the new image (about three minutes each), and `sh docs/engine-probes/app-life/run.sh`, which has an App's vendor behave in each of the ways one can; each exits non-zero when an answer changed.
 
+## Every Engine pin bump: an Engine that starts after a hard stop
+
+As an Engine starts, `scripts/engine-after-stop.sh` ends the leases its dead processes held on their chats and gives it back
+the files root took. It names two tables of the Engine's own store. The pull request that bumps the pin runs
+`sh docs/engine-probes/after-stop/run.sh` (about two minutes); it exits non-zero when an answer changed.
+
 ## Every Engine pin bump: an App reaching the open Conversations
 
 An App connected for an Agent reaches its private Conversations, its Team chat and its Runs' sessions on their next turn through three different refreshes of the Engine (#2253, #4450), each an Engine internal. The pull request that bumps the pin runs `sh docs/engine-probes/app-reload/run.sh` on the new image (about a minute and a half); it exits non-zero when an answer changed.

@@ -1,0 +1,5 @@
+{
+ "issue": 4762,
+ "date": "2026-12-24",
+ "en": { "title": "The main Agent points to the button in front of you", "body": "When an app waits for your sign-in, or a new Agent waits for you to choose who sees it, the main Agent now tells you to do it under its reply, in a team chat too, and no longer sends you to another screen." }
+}

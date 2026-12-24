@@ -6,12 +6,20 @@
 # The Company's work sandbox (#393) is in the same project: the second container every Agent's terminal, files and code
 # run in, on a network of its own with the Engine beside it. Its names come from the Engine's folder (scripts/install.sh),
 # never from this file or the install's environment, so a restore brings them back without a second record.
+
+# What a container writes to its log is kept to 100 MB, as docker-compose.install.yml keeps the install's own.
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
 services:
   engine:
     # The one place the Engine release is pinned, by tag and digest; every Engine of an install runs it, and nothing
     # overrides it.
     image: nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
     restart: unless-stopped
+    logging: *logs
     container_name: ${ENGINE_NAME:?Run scripts/install.sh}
     # The key is required: an Engine with no key must refuse to start rather than serve an API with none. The temp folder
     # (TMPDIR below) is made next, before the gateway, the Engine's user's alone: a fresh volume has none, and Python
@@ -70,6 +78,9 @@ services:
       # And the file tools' write root, which a profile's .env could otherwise move: the managed .env is loaded last and
       # never saved over (#893).
       - ./engine-managed.env:/etc/hermes/.env:ro
+      # What the processes before a start left (files of root's, a chat held by a process that is gone), put right before
+      # Hermes's own profile hook (02) and any service.
+      - ./engine-after-stop.sh:/etc/cont-init.d/016-engine-after-stop:ro
       # The ssh backend's file sync, off (#393): a hook before s6 starts any service patches the Engine's own copy to take
       # the terminal.ssh_sync_files key the managed configuration sets, and fails the start if the pinned text moved.
       - ./engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro
@@ -142,6 +153,7 @@ services:
     # Company's sandbox of the install runs the same one.
     image: ${SANDBOX_IMAGE:-gtmworks-work-sandbox:local}
     restart: unless-stopped
+    logging: *logs
     container_name: ${SANDBOX_NAME:-gtmworks-sandbox}
     # The image's own ordinary user (pn, uid 1000), no capabilities and no new privileges: the container runs as that
     # user from its first process, and its sshd only ever becomes the user it already is.
@@ -231,6 +243,7 @@ services:
     # image for it, and it is the one container on the work network with a network that routes out.
     image: ${SANDBOX_IMAGE:-gtmworks-work-sandbox:local}
     restart: unless-stopped
+    logging: *logs
     container_name: ${EXIT_NAME:-gtmworks-exit}
     entrypoint: [python3, /usr/local/lib/gtmworks/exit.py]
     # It listens on its address beside the sandbox, so the sandbox is made first.
