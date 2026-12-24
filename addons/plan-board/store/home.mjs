@@ -1,5 +1,5 @@
 import { adminsAlone, uuid, visitor } from '../contract.mjs';
-import { foldedSql, likes } from '../public/folded.mjs';
+import { compareNames, foldedSql, likes, nameOrder } from '../public/folded.mjs';
 import { Refused } from '../refused.mjs';
 import { askerReads, notFound } from './access.mjs';
 import { entryColumns, entryNames } from './activity.mjs';
@@ -111,7 +111,7 @@ export const homeStore=({inCompany})=>({
    const mine=`from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
     where c.company_id=$1 and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.mirror_of is null
     and exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2) and ${askerReads('c.board_id')}`;
-   const boards=await db.query(`select distinct b.id,b.name ${mine} order by b.name,b.id`,values);
+   const boards=(await db.query(`select distinct b.id,b.name ${mine} order by b.id`,values)).sort((one,other)=>compareNames(one.name,other.name));
    const where=[filters.q?`and ${foldedSql('c.name')} like all($${values.push(likes(filters.q))}::text[])`:'',filters.board?`and b.id=$${values.push(filters.board)}`:'',
     filters.due?`and ${dueSql[filters.due]}`:'',filters.complete?`and c.complete=${filters.complete==='complete'}`:'',
     filters.active?`and ${touched}>=now()-interval '1 ${filters.active}'`:''].join(' ');
@@ -119,7 +119,7 @@ export const homeStore=({inCompany})=>({
     json_build_object('id',b.id,'name',b.name) as board,json_build_object('id',l.id,'name',l.name) as list,
     coalesce((select json_agg(json_build_object('name',x.name,'colour',x.colour) order by x.created_at,x.id) from plan_board.card_labels k
      join plan_board.labels x on x.id=k.label_id where k.card_id=c.id),'[]') as labels
-    ${mine} ${where} order by ${filters.sort==='board'?'b.name,b.id,':''}c.due_at nulls last,b.name,c.position,c.id`,values);
+    ${mine} ${where} order by ${filters.sort==='board'?`${nameOrder('b.name')},b.id,`:''}c.due_at nulls last,${nameOrder('b.name')},c.position,c.id`,values);
    return {filters,boards,cards:cards.map(card=>({...card,start:iso(card.start),due:iso(card.due)}))};
   },{snapshot:true}),
 

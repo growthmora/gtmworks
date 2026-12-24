@@ -239,6 +239,10 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
   // An Arabic name is found as another person would type it, as every other search finds it.
   await query(`update public.people set name='أحمد عبدالله' where id=(select id from auth.users where email='hassan1@example.com')`);
   expect(await names('احمد عبد الله')).toEqual(['أحمد عبدالله']);
+  // And they stand in the order they are read: one spelling of a name beside another, never after «إسراء».
+  await query(`update public.people set name='احمد سعيد' where id=(select id from auth.users where email='hassan2@example.com')`);
+  await query(`update public.people set name='إسراء احمد' where id=(select id from auth.users where email='hassan3@example.com')`);
+  expect(await names('أحمد')).toEqual(['احمد سعيد','أحمد عبدالله','إسراء احمد']);
   // Invited by name (its id) and by email; a person of no Company of theirs, or already on it, is refused.
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'admin'})).body).toEqual({id:people.manager,name:'مدير',role:'admin',companyRole:'manager'});
   expect((await call(admin.request,'POST',`boards/${board}/members`,{email:'nobody@example.com',role:'member'})).body).toEqual({error:'noSuchPerson'});

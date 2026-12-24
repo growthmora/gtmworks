@@ -35,6 +35,7 @@ import { toast } from '@/app/toast';
 import '@/app/board.css';
 import '@/app/kanban-look.css';
 import type { MadeBoard } from './new-card';
+import { compareNames } from '@/lib/arabic-search.mjs';
 
 // New card (#836), loaded only when it is opened, so the board's first load stays small.
 const NewCard=lazy(()=>import('./new-card'));
@@ -254,7 +255,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const laneViews=(list:BoardCard[])=>{
   const byAgent=new Map<string,{key:string,agent:BoardCard['agent'],cards:BoardCard[]}>();
   for(const card of list) { const key=card.agent?.id??''; const lane=byAgent.get(key)??{key:key||'none',agent:card.agent,cards:[]}; lane.cards.push(card); byAgent.set(key,lane); }
-  return [...byAgent.values()].sort((a,b)=>!a.agent?1:!b.agent?-1:a.agent.name.localeCompare(b.agent.name));
+  return [...byAgent.values()].sort((a,b)=>!a.agent?1:!b.agent?-1:compareNames(a.agent.name,b.agent.name));
  };
  // A tile on the board (app/board-card.tsx) inside the board's own drag and keyboard moves (#837).
  const cardView=(card:BoardCard,isOverlay=false,inLane=false)=>{ const carriedAll=isOverlay&&selected.size>1&&selected.has(card.id); return <KanbanCard key={card.id} id={card.id} column={card.column} isOverlay={isOverlay} disabled={!writer} blocked={to=>!canDrop(workflow,card.column,to)} role={isOverlay?undefined:'article'}
