@@ -23,10 +23,12 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
  const [error,setError]=useState(''); const [logoError,setLogoError]=useState(''); const [aiError,setAiError]=useState('');
  const [pending,startTransition]=useTransition(); const [logoPending,startLogo]=useTransition(); const [aiPending,startAi]=useTransition();
  const file=useRef<HTMLInputElement>(null);
- const changed=shortName.trim()!==kept.shortName||website.trim()!==kept.website||description.trim()!==kept.description;
+ // Only what was edited here is sent: a field another Administrator, or another tab, saved since is left as they wrote it.
+ const edits={...(shortName.trim()!==kept.shortName?{shortName}:{}),...(website.trim()!==kept.website?{website}:{}),...(description.trim()!==kept.description?{description}:{})};
+ const changed=Object.keys(edits).length>0;
  const save=()=>{ if(!pending) startTransition(async()=>{
   try {
-   const {ok,answer}=await send('/api/company-profile','POST',JSON.stringify({company,shortName,website,description}),'application/json');
+   const {ok,answer}=await send('/api/company-profile','POST',JSON.stringify({company,...edits}),'application/json');
    if(!ok) { setError(String(answer.error||'companyProfileFailed')); return; }
    const now={...kept,shortName:String(answer.shortName??''),website:String(answer.website??''),description:String(answer.description??'')};
    setKept(now); setShort(now.shortName); setWebsite(now.website); setDescription(now.description); setError(''); toast(t('companyDetailsSaved')); redraw.inPlace();

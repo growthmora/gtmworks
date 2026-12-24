@@ -66,6 +66,7 @@
  "cancel": "Cancel",
  "done": "Done",
  "attentionNote": "The sign-in stopped working, so agents can’t use it.",
+ "attentionSilent": "It didn’t answer, so agents can’t use it.",
  "waiting": "Finish signing in to {0} in its window.",
  "pasteWaiting": "Finish signing in to {0} in its window. Its last page won’t open, and that’s expected: copy that page’s whole address and paste it here.",
  "pasteLabel": "Address of the last page",

@@ -18,7 +18,7 @@ export async function POST(request:NextRequest) {
   if(!isUuid(body.company)||typeof body.name!=='string') return reply({error:'companyNameInvalid'},400);
   if(!await routeAllowed(db,'app/api/company-name/route.ts','POST',body.company,user.id)) return reply({error:'companyRenameNotAllowed'},403);
   const {data:name,error}=await db.rpc('rename_company',{c:body.company,company_name:body.name});
-  if(error) return error.code==='42501'?reply({error:'companyRenameNotAllowed'},403):reply({error:'companyNameInvalid'},400);
+  if(error) return error.code==='42501'?reply({error:'companyRenameNotAllowed'},403):error.message==='companyNameInvalid'?reply({error:'companyNameInvalid'},400):reply({error:'companyNameFailed'},503);
   return reply({name});
- } catch { return reply({error:'companyNameInvalid'},400); }
+ } catch { return reply({error:'companyNameFailed'},503); }
 }
