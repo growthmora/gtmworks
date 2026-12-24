@@ -1,0 +1,24 @@
+#!/bin/sh
+# Chromium for an Agent, as `chromium`: the browser the base image ships for Playwright, which is the one its Screen's own
+# Browser button opens (Dockerfile). A container cannot make Chromium's own namespace sandbox (no capability, no new
+# privilege), so it is off: the container is the sandbox.
+#
+# On the Agent's Screen (work-shell gives its commands the display) it is the same browser as that button's, with the same
+# folder of sign-ins (tools/bot_desktop/browser.py `dock_argv`): what a person signs in to there stays signed in for the
+# Agent, after the Screen has slept too. Its pages also tell Hermes's computer_use what is on them, so an Agent presses a
+# button by its name and not only by where it is in a picture. A page made with no window, or with a folder of its own
+# named, is as it was.
+set -- --no-sandbox --disable-dev-shm-usage "$@"
+screen=${XAUTHORITY%/Xauthority}
+case " $* " in
+  *" --headless"* | *" --user-data-dir"*) ;;
+  *)
+    if [ -n "${DISPLAY:-}" ] && [ -r "$screen/env" ]; then
+      DBUS_SESSION_BUS_ADDRESS=$(sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' "$screen/env")
+      export DBUS_SESSION_BUS_ADDRESS
+      set -- --user-data-dir="$HOME/.hermes/bot-desktop/browser-profile" --remote-debugging-port=0 --no-first-run \
+        --no-default-browser-check --test-type --disk-cache-size=268435456 --force-renderer-accessibility "$@"
+    fi
+    ;;
+esac
+exec /usr/local/lib/gtmworks/chrome "$@"

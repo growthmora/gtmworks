@@ -134,8 +134,17 @@ its 12 minutes on the same run, and the second Agent takes about one more.
 
 A person's return while the Engine's own tick has started a reviewing Agent on the Card: `PATCH status: ready` from
 `running` keeps the Card in review (`_set_status_direct` resumes a reviewer's Run to `review`), so the check first stops
-the reviewer's Run (`POST /tasks/{id}/reclaim`) and prints what the Card was after it (`reviewer_stopped`). A pass
-(`PATCH status: done`) is forced over an open Run and needs no stop.
+the reviewer's Run (`POST /tasks/{id}/reclaim`) and prints what the Card was after it (`reviewer_stopped`). The
+tick can also come between the check's look at the Card and its move, which then answers `review`, so the check looks,
+stops and moves again until the Card is `ready` (`backToReady`, `lib/install-kanban.mjs`, #4841). A pass (`PATCH status:
+done`) is forced over an open Run and needs no stop.
+
+That move answers 200 with `task.status: review`, so the answer's status, not the HTTP one, says whether the Card went back.
+Read on the pinned image (2026-12-24, its own `plugin_api.py` router and `kanban_db`, #4852), a reviewer claimed just before
+the move and another just after it: `claimed` (`source_status: review`), `commented`, `status` (`{status: review,
+requested_status: ready}`), `claimed`, `reclaimed`, then the second move's `review_reopened`, `ready` on the implementer.
+So gtmworks's return (`lib/company-card-review.mjs` sendBackCard) reads that status, stops a reviewer it finds and moves
+again, up to three times.
 
 ### A worker's first command
 
