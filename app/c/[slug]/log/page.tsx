@@ -16,13 +16,14 @@ import { LogEntry } from './entries';
 import { PageIcon } from './icons';
 import { LogEmpty, LogLoading } from './parts';
 import { counted } from '@/lib/i18n.mjs';
+import { compareNames } from '@/lib/arabic-search.mjs';
 
 // The Company's Activity log (#11, design-reference: renderLogPage): every change, newest first, filtered by who did it,
 // by the kind of act and by the period it happened in (#3370), every choice kept in the address. Read with the signed-in
 // person's session, so the database shows only their own Company's rows. The page and its head are drawn first, and the
 // filters and rows follow with their loading frame in their place (#3385), as Numbers does (#172).
 /** Choices of the Who list, by name. */
-const byLabel=<T extends {label:string},>(options:T[])=>[...options].sort((a,b)=>a.label.localeCompare(b.label));
+const byLabel=<T extends {label:string},>(options:T[])=>[...options].sort((a,b)=>compareNames(a.label,b.label));
 
 export default async function ActivityLogPage({params,searchParams}:{params:Promise<{slug:string}>,searchParams:Promise<{who?:string,before?:string,kind?:string,period?:string,from?:string,to?:string,tz?:string}>}) {
  const {t}=i18n(); const {slug}=await params; const query=await searchParams;

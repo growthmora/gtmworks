@@ -8,6 +8,7 @@ import { companyMembers, companyPageReads, startCompanyPageReads } from './compa
 import { tokenClaims } from './session-token.mjs';
 import { notesActivity, touchMemberActivity } from './member-activity.mjs';
 import { byName, readToldApart } from './same-name.mjs';
+import { compareNames } from './arabic-search.mjs';
 
 type ReaderCompany={id:string,slug:string,name:string,work_mode:string|null,logo?:string|null};
 
@@ -28,7 +29,7 @@ export const companyOf=cache(async(slug:string)=>{
  if(named) void personRow(named);
  const [{data:{user}},companiesRead]=await Promise.all([signedInUser(),db.from('companies').select('id,slug,name,work_mode,logo').order('name')]);
  if(!user) return null;
- const companies=(mustRead(companiesRead,'companies')||[]) as ReaderCompany[];
+ const companies=((mustRead(companiesRead,'companies')||[]) as ReaderCompany[]).sort((one,other)=>compareNames(one.name,other.name));
  const company=companies.find(c=>c.slug===slug);
  const removed=company?null:await db.rpc('removed_company',{target_slug:slug}).then(({data,error})=>!error&&typeof data==='string'&&data?data:null,()=>null);
  return {user,companies,company,removed};

@@ -1,3 +1,4 @@
+import { compareNames } from '../folded.mjs';
 import { api, colourOf, el, locale, notice, say, t } from './shared.js';
 import { followClock, today } from './follow-clock.js';
 import { chip, datesBadge, dueState } from './front-parts.js';
@@ -14,7 +15,6 @@ let read = null, sort = { by: 'due', down: false }, calendar = { mode: 'month', 
 /** How many choices were made, and the boards and view last saved, which a failed save goes back to. */
 let choices = 0, confirmed = null;
 const cardHref = id => `c/${id}`, boardHref = id => `b/${id}`;
-const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
 const failed = () => body.replaceChildren(el('p', { class: 'error', role: 'alert', text: t('loadFailed') }));
 
 // The views are busy while their cards are read, first or after a choice (#2890).
@@ -103,9 +103,9 @@ function drawDueFilter() {
 
 /** Each column of the table: its word, what it shows, and how it sorts up; a card with no due date is last either way. */
 const columns = {
-  card: ['columnCard', card => el('a', { class: 'my-card-name', href: cardHref(card.id), dir: 'auto', text: card.name }), (one, other) => collator.compare(one.name, other.name)],
-  list: ['list', card => el('bdi', { text: card.list.name }), (one, other) => collator.compare(one.list.name, other.list.name)],
-  board: ['columnBoard', card => el('a', { href: boardHref(card.board.id) }, el('bdi', { text: card.board.name })), (one, other) => collator.compare(one.board.name, other.board.name)],
+  card: ['columnCard', card => el('a', { class: 'my-card-name', href: cardHref(card.id), dir: 'auto', text: card.name }), (one, other) => compareNames(one.name, other.name)],
+  list: ['list', card => el('bdi', { text: card.list.name }), (one, other) => compareNames(one.list.name, other.list.name)],
+  board: ['columnBoard', card => el('a', { href: boardHref(card.board.id) }, el('bdi', { text: card.board.name })), (one, other) => compareNames(one.board.name, other.board.name)],
   labels: ['labels', card => card.labels.length ? el('ul', { class: 'front-labels named', 'aria-label': t('labels') }, card.labels.map(label => el('li', {}, chip(label)))) : null, null],
   members: ['members', card => card.members.length ? el('ul', { class: 'faces row-faces', 'aria-label': t('members') }, card.members.map(person => el('li', {},
     el('span', { class: 'face', role: 'img', title: person.name, 'aria-label': person.name, text: initials(person.name) })))) : null, null],
