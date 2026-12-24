@@ -2,7 +2,7 @@
 
 2026-12-24.
 
-**Not merged yet:** #4757, #4785 and #4787 are built and on their way. Everything else is on `main`.
+**Not merged yet:** #4757 is in the merge queue; #4785 and #4899 are built and in their checks. Everything else is on `main`.
 
 Everything here was tested on the local app with the fake Engine and in a real browser, and on the pinned Engine image where the claim is about the Engine. No real model was asked anywhere. What a real model does is in "The live script", and what Hermes already saw live is marked there.
 
@@ -37,8 +37,8 @@ Everything here was tested on the local app with the fake Engine and in a real b
 | In a Team chat the main Agent sent people to another screen for a button that was under its reply | Its instructions named the screen | It points to the button | #4763 |
 | A reference typed in a Team chat, such as `@file:`, was not taken as words | The two kinds of chat treated them differently | It stays words, as in a private chat | #4779 |
 | "I can't listen to audio" | A voice note reached the Agent as a file no tool of its reads | The Agent reads its words through the same voice settings as dictation | #4785 |
-| "Ask the designer" in a private chat went to nobody | A Task takes an Agent's internal name, which nobody in a chat knows; any other word waited on the board for good | The name people use works; a name nobody has is refused with the names there are | #4787 |
-| News of a finished Task was drawn as the person's own message (private chat) or as raw text with an internal name (Team chat) | The Engine words this news in two ways, and each chat knew neither or one | One line: which Task, what became of it, with its link | #4787 |
+| "Ask the designer" in a private chat went to nobody | A Task takes an Agent's internal name, which nobody in a chat knows; any other word waited on the board for good | The name people use works; a name nobody has is refused with the names there are | #4899 |
+| News of a finished Task was drawn as the person's own message (private chat) or as raw text with an internal name (Team chat) | The Engine words this news in two ways, and each chat knew neither or one | One line: which Task, what became of it, with its link | #4899 |
 
 Three faults of the checks were found and fixed on the way: a Team chat's turn that was over before the page looked (#4648), a sign-in that began in the moment the box's time was cut (#4757), and a sidebar read that landed late and took away the reason a reply did not come (#4757).
 
@@ -82,6 +82,7 @@ A = Administrator, M = Member (a Manager writes, a Viewer only reads). "Before" 
 | An open artifact | ![](pictures/made-page-390.png) | ![](pictures/made-page-1440.png) |
 | Its card in the chat (phone), an open sheet (computer) | ![](pictures/made-chat-390.png) | ![](pictures/made-sheet-1440.png) |
 | What a Team chat's turn made | ![](pictures/tc-made-390.png) | ![](pictures/tc-made-1440.png) |
+| News of a finished Task, private chat | ![](pictures/task-private-390.png) | ![](pictures/task-private-1440.png) |
 | An attachment, private chat | ![](pictures/files-private-phone.png) | ![](pictures/files-private-desktop.png) |
 | An attachment, Team chat | ![](pictures/files-team-phone.png) | ![](pictures/files-team-desktop.png) |
 | A link, private chat | ![](pictures/link-private-phone.png) | ![](pictures/link-private-desktop.png) |
