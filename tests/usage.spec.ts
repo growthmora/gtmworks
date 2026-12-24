@@ -235,14 +235,19 @@ test('the usage address answers at once with every usage read held, and the rows
   await expect(page.locator('.usage-table'),'the rows are their own request').toHaveCount(0);
   await expect(page.getByRole('row').filter({hasText:'RS Learning'}).filter({has:page.getByRole('cell',{name:'Writer',exact:true})})).toBeVisible({timeout:15000});
   // Opened again with the reads still held, it shows what was read last at once, and reads again behind it: nothing here
-  // waits for the held read, which has not answered while the rows are on the page.
+  // waits for the held read, which has not answered while the rows are on the page. Only the usage reads are counted: the
+  // lane's worker asks the Engine in batches too (the Company alerts, once a minute), and one of its own, held five seconds
+  // from before the reload, is answered after it (#4668).
+  const usageAnswered=()=>fake.settings.batches.filter(batch=>batch.some(path=>path.startsWith('/api/analytics/usage?'))).length;
   const reading=holdManaged(fake,(method,path)=>isEngineReadBatch({method,path}));
   try {
-   const answered=fake.settings.batches.length;
+   const answered=usageAnswered();
    await page.reload();
    await expect(page.locator('.usage-table').first()).toBeVisible();
    await expect.poll(()=>reading.held()).toBeGreaterThan(0);
-   expect(fake.settings.batches.length,'no held read was answered').toBe(answered);
+   expect(usageAnswered(),'no held read was answered').toBe(answered);
+   reading.release();
+   await expect.poll(usageAnswered,'the usage is read again behind the rows').toBeGreaterThan(answered);
   } finally { reading.release(); }
  } finally { fake.settings.managedDelay=null; }
 });
