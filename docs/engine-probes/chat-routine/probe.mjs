@@ -47,6 +47,8 @@ await main(async()=>{
  answer('R3 made in a private Conversation',[mine.success,mine.deliver==='bot-chat',outside.test(mine.message),/private chat: each is kept with the Routine/.test(mine.message)],[true,false,false,true],mine.message);
  const [moved]=await inPrivate(schedule({action:'update',job_id:mine.job_id,deliver:'bot-chat'}));
  answer('R3 and sent to the Team chat once the person agrees',[moved.success,(await jobs()).find(job=>job.id===mine.job_id)?.deliver],[true,'bot-chat']);
+ answer('R6 its runs have every tool a Routine has',(await jobs()).filter(job=>[mine.job_id,weekly.job_id].includes(job.id)).map(job=>job.enabled_toolsets??null),[null,null]);
+ answer('R6 and changed later, with no card',(await inTeam(schedule({action:'update',job_id:weekly.job_id,schedule:'0 8 * * 1'})))[0].success,true);
  // From the ask to the result: the Routine is run now, and what it answered is read in the Team chat.
  await must('run the Routine now',manage(`/api/cron/jobs/${weekly.job_id}/trigger?profile=${AGENT}`,{method:'POST',body:{}}));
  const arrived=await until('the result in the Team chat',async()=>(await messages(session)).find(one=>one.role==='user'&&textOf(one).startsWith('[Cronjob "weekly" output')),180);

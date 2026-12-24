@@ -214,6 +214,18 @@ def _answers(name: str, home: Path) -> bool:
         return False
 
 
+def _read_secrets(home: Path) -> None:
+    """The key just saved, known to the turn that waits. A turn holds the profile's secrets as they were when it began, and
+    Hermes v1.1.0 turns the App on with those: an App whose key it cannot fill in is to it another connection, whose tools it
+    takes away, and the Agent has none of them until its next message (tools/mcp/handlers.py
+    ``_register_connected_into_current_scope``; #4864)."""
+    try:
+        from agent.secret_scope import refresh_installed_secret_scope
+        refresh_installed_secret_scope(home)
+    except Exception:  # noqa: BLE001 - the App is connected all the same, and its tools are there on the next message
+        logger.warning("gtmworks: the turn that waits did not read the key just saved", exc_info=True)
+
+
 # A call whose tool has answered: its watch ends, however soon the card was closed. By session and call.
 _ended: dict[tuple[str, str], threading.Event] = {}
 
@@ -259,6 +271,7 @@ def _watch(home: Path, session_key: str, call_id: str, names: list[str], placed:
                 continue
             tried[name] = saved
             if _answers(name, home) and not operation.settled:
+                _read_secrets(home)
                 respond(operation, json.dumps({"targets": [{"name": name, "status": "approved"}]}))
         over.wait(EVERY)
 

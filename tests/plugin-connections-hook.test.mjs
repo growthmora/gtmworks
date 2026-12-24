@@ -60,6 +60,9 @@ def respond(card, answer):
         approved.append(one); card.targets[one['name']].state.value = 'connected'
     card.settled = True
 stub('tools.connectors.run', respond=respond)
+# Hermes's own re-read of the profile's secrets into the turn's: which card had been approved by then.
+reread = []
+stub('agent'); stub('agent.secret_scope', refresh_installed_secret_scope=lambda of: reread.append([str(of) == str(home), len(approved)]))
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
 module = importlib.util.module_from_spec(spec)
 sys.modules['gtmworks'] = module
@@ -167,7 +170,7 @@ time.sleep(0.1)
 out['unsigned'] = [list(approved), list(probed)]
 (home / 'mcp-tokens' / 'canva.json').write_text('{}')
 until(lambda: card.settled)
-out['approved'], out['probed'] = approved, probed
+out['approved'], out['probed'], out['reread'] = approved, probed, reread
 print(json.dumps(out))
 `);
  assert.deepEqual(out.placed,{url:'https://gtmworks.invalid/',enabled:false},'off, at an address that is nobody\'s');
@@ -175,6 +178,7 @@ print(json.dumps(out))
  assert.deepEqual(out.early,[[],[]],'nobody is asked anything before the press');
  assert.deepEqual(out.unsigned,[[],[]],'an App whose sign-in is not made still waits');
  assert.deepEqual([out.approved,out.probed],[[{name:'canva',status:'approved'}],['canva']]);
+ assert.deepEqual(out.reread,[[true,0]],'the turn knows the key just saved before its card is answered, or it loses the App\'s tools (#4864)');
 });
 
 test('a card that ends unpressed ends its watch and leaves no place behind, a press after it included', () => {

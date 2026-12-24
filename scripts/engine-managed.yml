@@ -118,7 +118,8 @@ compression:
   codex_responses_native: false
   prepare_ahead: false
 # Hermes does not propose scheduled work of its own (v1.1): its card for that is one no chat of gtmworks draws, and an Agent
-# makes a Routine when a person asks.
+# makes a Routine when a person asks. Its card for each Routine an Agent makes, and the few tools it gives one made with none
+# named, are no setting: the plugin answers the first and gives the Routine the tools it had (gtmworks-plugin/made_routines.py).
 cron:
   proactive: false
 # Hermes puts nothing in an Engine by itself. Since v1 it downloads the plugins its catalogue marks as everyone's into each

@@ -79,3 +79,32 @@ test('the chats kept are bounded, the newest kept',()=>{
  const [first,last]=run([...many,['sent',tool,{action:'create'},'t0'],['sent',tool,{action:'create'},'t599']]).slice(600);
  assert.deepEqual([first,last],[null,{deliver:'bot-chat'}]);
 });
+
+// #4864: Hermes v1.1.0 asks with a card gtmworks does not draw for each job an Agent makes, and gives one made with no tools
+// named only those that read. What the pinned Engine does with this is docs/engine-probes/chat-routine.md, R1 to R6.
+test('a Routine an Agent makes needs no card of Hermes\'s, and gets every tool a Routine\'s run has unless the Agent named some',()=>{
+ const ran=spawnSync('python3',['-c',String.raw`
+import importlib, json, sys, types
+package = types.ModuleType('gtmworks_plugin'); package.__path__ = [sys.argv[1]]
+sys.modules['gtmworks_plugin'] = package
+def stub(name, **values):
+    module = types.ModuleType(name); module.__dict__.update(values); sys.modules[name] = module
+approved, updated = [], []
+jobs = {'j1': {'enabled_toolsets': ['web', 'no_mcp'], 'mark': True}, 'j2': {'enabled_toolsets': ['terminal']}}
+stub('approval'); stub('approval.context', get_current_session_key=lambda: 'chat')
+stub('approval.gate', approve_session=lambda session, key: approved.append([session, key]))
+stub('cron'); stub('cron.jobs', get_job=jobs.get, update_job=lambda job, changes: updated.append([job, changes]))
+stub('cron.jobs_normalize', TOOLSETS_DEFAULTED='mark')
+made = importlib.import_module('gtmworks_plugin.made_routines')
+made.asked_for('terminal'); out = [list(approved)]
+made.asked_for('cronjob_manage'); out.append(approved)
+def after(action, **answer): made.made_whole('cronjob_manage', {'action': action}, json.dumps(answer))
+after('create', success=False, job_id='j1'); after('update', success=True, job_id='j1'); after('create', success=True, job_id='j2'); after('create', success=True, job_id='gone')
+out.append(list(updated)); after('Create', success=True, job_id='j1'); out.append(updated)
+print(json.dumps(out))
+`,plugin],{encoding:'utf8'}); assert.equal(ran.status,0,ran.stderr);
+ const [other,cards,left,whole]=JSON.parse(ran.stdout);
+ assert.deepEqual(other,[],'a flagged command still asks');
+ assert.deepEqual(cards,[['chat','cron_create'],['chat','cron_create_outward'],['chat','cron_update']]);
+ assert.deepEqual([left,whole],[[],[['j1',{enabled_toolsets:null}]]]);
+});
