@@ -92,7 +92,7 @@ test('a machine with neither systemd user units nor cron installs gtmworks and s
  const installed=m.line(['--version','v1.2.3']);
  ok(installed);
  assert.match(installed.stdout,/no systemd user timers and no cron, so the gtmworks updater is not installed/);
- assert.match(m.gtmworks(['status']).stdout,/^Updater: not installed \(run gtmworks install\)$/m);
+ assert.match(m.gtmworks(['status']).stdout,/^Updater: not installed, so there is no nightly backup either \(run gtmworks install\)$/m);
 });
 
 test('gtmworks updater: an Owner\'s request runs gtmworks update to the newest of the channel and records it', t => {

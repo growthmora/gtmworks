@@ -589,6 +589,10 @@ copy_database() {
 # release's tag is read instead, or main for a main build.
 stage_command() {
   from=
+  # Downloaded by name first: a run of an image that could not be downloaded (a full disk, a registry that does not answer)
+  # would read as one that carries no command, and send its owner after the machine's internet access.
+  docker image inspect "$release_ref" > /dev/null 2>&1 || docker pull "$release_ref" \
+    || fail "Docker could not download gtmworks $1 ($release_ref): the reason is above. Nothing was changed."
   if ! docker run --rm "$release_ref" cat /app/release-source/scripts/get.sh > "$stage/gtmworks.sh" 2> /dev/null; then
     case "$1" in v*) from=https://raw.githubusercontent.com/$repository/$1/scripts/get.sh;; *) from=$get_url;; esac
     fetch "$from" "$stage/gtmworks.sh"
@@ -1381,7 +1385,9 @@ op_restore() {
     not_restoring
     rm -f "$waiting_record"
     run_installer restore "$archive"
-    stamp_generation
+    stamp_generation || incomplete=yes
+    say "The backup $archive is restored: gtmworks serves it at $(sed -n 's/^APP_ORIGIN=//p' .env.install)."
+    [ -z "$incomplete" ] || return 1
     return
   fi
   # Going back to a release: the archive is checked, and the current data backed up, before this install is made anew
@@ -1532,7 +1538,12 @@ publish_generation_pending() {
 # A backup into the install's own backups folder keeps its fixed number there after it (#3676); a destination a person
 # names is theirs, and never pruned.
 op_backup() {
-  check_prerequisites; in_install; check_project_owner
+  check_prerequisites
+  # A folder is the one of that name where the person stands, as an archive to restore is.
+  case "$destination" in ''|/*) ;; *) destination=$PWD/$destination;; esac
+  in_install; check_project_owner
+  # The files are another release's than the one that runs, which no backup is taken with.
+  ! unfinished || fail "An update of $dir did not finish, and no backup is taken until it has. Finish it with: gtmworks install. Then run gtmworks backup again. Nothing was archived."
   [ -z "$destination" ] || { run_installer backup "$destination"; return; }
   before=$(backup_archives "$dir/backups")
   run_installer backup "$dir/backups"
@@ -1578,6 +1589,9 @@ op_status() {
     count=0 size=0
   fi
   say "Backups: $count archives, $size in $backups."
+  # Whether the install is backed up is a matter of when, not of how many.
+  backed_up=$(last_full_backup)
+  [ -z "$backed_up" ] || say "The newest full backup was made $(moment "$backed_up"), $(minutes $(( $(date +%s) - backed_up ))) ago."
   copies=$(database_copies "$backups")
   [ -z "$copies" ] || say "Copies of the database alone: $(printf '%s\n' "$copies" | wc -l | tr -d ' '), the newest $(printf '%s\n' "$copies" | head -n 1)."
   [ ! -f .gtmworks-backup-failed ] || say "The last nightly backup failed: see $dir/.gtmworks-backup.log. The last good full backup: $(backup_archives "$backups" | head -n 1 | grep . || echo none)."
@@ -1611,12 +1625,23 @@ ROW
   if [ -s "$agents_file" ]; then
     while read -r engine _ _ _ why; do say "The Agents of gtmworks-engine-$engine still run the version before: $(agents_why "$why")."; done < "$agents_file"
   fi
-  say "Updater: $(updater_kind | grep . || echo 'not installed (run gtmworks install)')"
-  services=$(compose config --services) || fail 'Could not read the install compose file.'
+  say "Updater: $(updater_kind | grep . || echo 'not installed, so there is no nightly backup either (run gtmworks install)')"
+  # What it left last says whether it runs at all: a timer stops while its user is signed out, and nothing else tells.
+  updater_ran=$(stat -c %Y .gtmworks-disks.log 2> /dev/null || true)
+  if [ -n "$(updater_kind)" ] && { [ -z "$updater_ran" ] || [ $(( $(date +%s) - updater_ran )) -gt 600 ]; }; then
+    since_ran='has not run yet'
+    [ -z "$updater_ran" ] || since_ran="last ran $(minutes $(( $(date +%s) - updater_ran ))) ago"
+    say "The updater $since_ran, though it is due every minute: until it runs there are no updates and no nightly backup. If it stops when $(id -un) signs out, run: sudo loginctl enable-linger $(id -un)"
+  fi
+  # The Plan board Add-on's service is in a profile of its own, so compose lists it only when asked: it counts once the
+  # install has it, or a board that is down would stand beside "All services are healthy".
+  addon_profile=
+  if addon_sql "select 'installed' from public.install_addons where version is not null and exists (select 1 from public.company_addons c where c.addon=install_addons.addon and c.turned_on);" 2> /dev/null | grep -q installed; then addon_profile=addons; fi
+  services=$(COMPOSE_PROFILES=$addon_profile compose config --services) || fail 'Could not read the install compose file.'
   total=0 unhealthy=
   for service in $services; do
     total=$((total + 1))
-    id=$(compose ps -aq "$service" 2> /dev/null || true)
+    id=$(COMPOSE_PROFILES=$addon_profile compose ps -aq "$service" 2> /dev/null || true)
     if [ -z "$id" ]; then state='not created'
     else state=$(docker inspect -f '{{.State.Status}}{{if .State.Health}} {{.State.Health.Status}}{{end}}' "$id" 2> /dev/null || echo unknown); fi
     case "$state" in
@@ -1624,7 +1649,7 @@ ROW
       running) shown='healthy (running; it has no health check of its own)';;
       *) shown="NOT HEALTHY: $state"; unhealthy="$unhealthy $service";;
     esac
-    printf '%-8s %s\n' "$service" "$shown"
+    printf '%-10s %s\n' "$service" "$shown"
   done
   if [ -z "$unhealthy" ]; then
     compose exec -T web node --input-type=module -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in']) { const response=await fetch(url); console.log(url+' '+response.status); if(response.status!==200) process.exitCode=1; }" < /dev/null \
@@ -3078,7 +3103,8 @@ ROW
   failed_stage=$(reported_stage)
   recovery=unconfirmed
   reason=
-  ! grep -q '^Not enough free space in ' "$log" || reason=space
+  # So does Docker, of a download the disk had no room for.
+  ! grep -qi -e '^Not enough free space in ' -e 'no space left on device' "$log" || reason=space
   # The release from before serves again on its own record while the install's files stay the release it moved to (#3411):
   # the next quiet hour, or Update now, finishes that release. Finishing it is the only way on, so nothing is put back
   # from a backup: its migrations may have run. A run that left no record at all is put back from its backup below, save

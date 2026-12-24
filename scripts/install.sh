@@ -3115,6 +3115,13 @@ started_again() {
   # The updater reads this line as proof the backup left something stopped (#3098), so it is said once, word for word.
   [ "$status_again" = 0 ] || { echo 'Not everything the backup stopped started again: run the install command again.' >&2; return 1; }
 }
+# Whether this install holds nothing yet, the only kind a plain restore fills; the words are what a refusal says became of it.
+empty_install() {
+  empty=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
+    'select not exists(select 1 from public.companies) and not exists(select 1 from auth.users) and not exists(select 1 from storage.objects);') \
+    || { echo "Could not ask this install's database whether it is empty, so nothing was restored. $1 Start gtmworks (gtmworks install), then run this again." >&2; return 1; }
+  test "$empty" = t || { echo "Restore requires an empty install, and this one holds data. $1 To put a backup in the place of that data, name the release to run it on: gtmworks restore <archive> --version <release>." >&2; return 1; }
+}
 # The containers the stop path stops, each with the state it is in: the install's services, then every Engine and its work
 # sandbox, one listing per container so none can slip between two (#3084, #3168). It fails when any listing fails, so
 # nothing stops that would not be started again.
@@ -3351,6 +3358,8 @@ elif [ "$operation" = restore ]; then
   test -f .env.install && test -f "${2:-}" || { echo 'Usage: sh scripts/install.sh restore <archive> (into an empty install)' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
   [ "$restoring" != restored ] || { echo 'The data of a restore is back, and starting it did not finish: run gtmworks install.' >&2; exit 1; }
+  # Asked before anything stops, so a restore typed on an install that serves costs its people and their Agents nothing.
+  [ -n "$restoring" ] || empty_install 'Nothing was stopped or changed.' || exit 1
   # The restore checks and unpacks one copy of its own, so what goes back is what passed the check whatever happens to
   # the archive meanwhile.
   cp "$2" .install-lock/backup.tgz || { echo 'Could not read the backup.' >&2; exit 1; }
@@ -3367,9 +3376,7 @@ elif [ "$operation" = restore ]; then
   compose stop web worker gateway auth rest storage
   # A restore run again over the half of itself that a cut left has no install to ask, and no data but its own.
   if [ -z "$restoring" ]; then
-    empty=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
-      'select not exists(select 1 from public.companies) and not exists(select 1 from auth.users) and not exists(select 1 from storage.objects);')
-    test "$empty" = t || { echo 'Restore requires an empty install.' >&2; exit 1; }
+    empty_install 'What was stopped starts again.' || exit 1
   fi
   case "$2" in /*) restored_from=$2;; *) restored_from=$PWD/$2;; esac
   printf '%s\n' "$restored_from" > .install-restoring || { echo 'Could not write down which archive is put back, so nothing was restored.' >&2; exit 1; }

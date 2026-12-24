@@ -266,7 +266,8 @@ case "$*" in
    printf '\\t 2: has_addon = "f"\\t(typeid = 16, len = 1, typmod = -1, byval = t)\\n'
   fi; exit 0;;
  # AT_PULL is what happens while an update downloads its release, before it backs up (#3079).
- pull\\ *) [ -z "\${PULL_FAILS:-}" ] || exit 1; [ -z "\${AT_PULL:-}" ] || sh -c "$AT_PULL"; echo "Digest: \${2##*@}"; exit 0;;
+ # PULL_FAILS is what Docker says of a download that fails, and then NOT_HELD says that no image is held (it cannot run either).
+ pull\\ *) [ -z "\${PULL_FAILS:-}" ] || { echo "$PULL_FAILS" >&2; exit 1; }; [ -z "\${AT_PULL:-}" ] || sh -c "$AT_PULL"; echo "Digest: \${2##*@}"; exit 0;;
  # The digest a moving tag names, read without a download (#3064); PROBE_FAILS is a machine without buildx.
  'buildx imagetools inspect '*) [ -z "\${PROBE_FAILS:-}" ] || exit 1; printf 'Name:      %s\\nMediaType: application/vnd.oci.image.index.v1+json\\nDigest:    sha256:%s\\n' "$4" "\${PROBE_HEX:-$MAIN_HEX}"; exit 0;;
  # The images Docker holds (HELD, one ID a line) and the ID a pull of a moving tag brought (PULLED_ID).
@@ -283,6 +284,7 @@ case "$*" in
   # When each build was made: a fixture file per digest, written by the test; none reads as no time.
   [ -f "$FIXTURE/built/\${5##*sha256:}" ] || exit 1; cat "$FIXTURE/built/\${5##*sha256:}"; exit 0;;
  'image inspect'*)
+  [ -z "\${NOT_HELD:-}" ] || exit 1
   case "$*" in
    *-sandbox*) printf 'ghcr.io/${repo}-sandbox@sha256:%s\\n' "$SANDBOX_HEX";;
    *) printf 'mirror.example/gtmworks@sha256:%s\\nghcr.io/%s@sha256:%s\\n' "$MAIN_HEX" "\${PRESENT:-${repo}}" "$MAIN_HEX";;
@@ -350,6 +352,7 @@ case "$*" in
   # The Add-ons' rows (#1367): the waiting requests come from ADDON_ROWS, every write is logged with its values.
   sql=$(cat)
   case "$sql" in
+   *"select 'installed'"*) [ -z "\${ADDON_INSTALLED:-}" ] || echo installed;;
    *"select addon from"*) [ -z "\${ADDON_ROWS:-}" ] || printf '%s\n' "\${ADDON_ROWS%%|*}";;
    *"select coalesce(version,'')"*) printf '%s\n' "\${ADDON_ROWS#*|}";;
    *) pinned=
@@ -373,7 +376,7 @@ case "$*" in
   case "$sql" in *pg_database_size*) echo "\${DB_SIZE:-1000}"; exit 0;; esac
   [ ! -f "$DB_FILE" ] || cat "$DB_FILE"
   case "$sql" in *plan_board.migrations*) [ ! -f "$ADDON_FILE" ] || sed 's#^#plan-board/#' "$ADDON_FILE";; esac;;
- *'config --services') printf 'db\\nweb\\nworker\\n';;
+ *'config --services') printf 'db\\nweb\\nworker\\n'; [ "\${COMPOSE_PROFILES:-}" != addons ] || echo plan-board;;
  *' ps -aq '*) eval "service=\\\${$#}"; echo "id-$service";;
  inspect\\ *) eval "id=\\\${$#}"; case "$id" in "id-\${UNHEALTHY:-none}"|"\${ENGINE_STOPPED:-none}") echo exited;; "\${ENGINE_RESTARTING:-none}") echo restarting;; "\${ENGINE_UNKNOWN:-none}") exit 1;; id-worker) echo running;; *) echo 'running healthy';; esac;;
  # The Engines the updater asks before an automatic update (#2119): BUSY_ENGINES is what scripts/engines-busy.mjs prints
