@@ -1864,6 +1864,9 @@ for(const [what,add] of /** @type {[string,boolean][]} */([['a catalogue App',fa
   assert.deepEqual([again.body.paste,asked()-before],[true,1]);
   delete fake.settings.appErrors[app];
   assert.deepEqual(await change('finish',{agent:lead,address:ends(again)}),{status:200,body:{status:'connected'}});
+  // An Agent given that sign-in later is given its way back too, with no window: its own Reconnect begins there.
+  assert.deepEqual(await change('connect',{agent:analyst}),{status:200,body:{status:'connected',agents:[analyst]}});
+  assert.equal(serversOf(fake,analystRow.profile)[app].oauth.redirect_uri,loopbackBack);
  } finally { console.log=log; console.error=error; await fake.close(); }
 });
 test('an address that is not this sign-in\'s last page is refused and the sign-in stays open', async () => {
@@ -1906,5 +1909,9 @@ test('a vendor that takes neither way back is said to accept only Apps it approv
   const started=await change('connect',{agents:[lead,writer]});
   assert.deepEqual([started.status,Object.keys(started.body)],[200,['url']]);
   assert.deepEqual(waysBack(fake,'klaviyo'),[callbackOf('klaviyo'),callbackOf('klaviyo')]);
- } finally { console.error=error; await fake.close(); }
+  // An earlier plugin that cannot say which App waits would have a list read end the sign-in while the person pastes (#4621).
+  fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['GET /app-sign-ins/waiting']}; forgetOlderPlugins(); fake.settings.wayBackTaken.klaviyo='loopback';
+  assert.deepEqual(await change('connect',{agent:lead}),{status:409,body:{error:'agentsOlder'}});
+  assert.equal(serversOf(fake,leadRow.profile).klaviyo.oauth.redirect_uri,callbackOf('klaviyo'));
+ } finally { console.error=error; await fake.close(); forgetOlderPlugins(); }
 });

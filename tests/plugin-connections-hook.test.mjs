@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { loopbackBack } from '../lib/app-loopback.mjs';
 
 // #1361: Hermes's own connections tool starts nothing on the Nous portal, whoever asks, an Administrator included (Omar,
 // vault decision 0125: hosted connectors are locked). The plugin's pre_tool_call hook refuses by what the call asks for,
@@ -139,10 +141,26 @@ test('an App whose vendor takes only a loopback way back is signed in to on the 
  assert.match(authorize,/does not take a sign-in started from a conversation.*opens the App on the Apps screen and signs in there/);
  assert.match(status,/"pasted" is on the Apps screen and waits for a sign-in: an Administrator of this Company presses "Sign in" for this Agent there\. Do not/);
  // Before anyone has signed in there, only the vendor's refusal says so: the tool's answer is given the same words.
- const refused=JSON.stringify({status:'settled',targets:[{name:'check-app',kind:'mcp',action:'authorize',state:'failed',detail:'Registration failed: 400 {"error":"invalid_redirect_uri"}'}]});
- const answer=JSON.parse(transform([['manage_connections',refused]])[0]);
- assert.equal(answer.note,authorize);
- assert.deepEqual(answer.targets,JSON.parse(refused).targets);
+ const refused={name:'refused',kind:'mcp',action:'authorize',state:'failed',detail:'Registration failed: 400 {"error":"invalid_redirect_uri"}'};
+ const unregistered={name:'other',kind:'mcp',action:'authorize',state:'failed',detail:'Registration failed: 403 Forbidden'};
+ const [alone,beside,none]=transform([
+  ['manage_connections',JSON.stringify({status:'settled',targets:[refused]})],
+  // Another App of the same call has started: its link is given back, and it is not told to start on the Apps screen.
+  ['manage_connections',JSON.stringify({status:'settled',targets:[refused,unregistered,{name:'check-app',kind:'mcp',action:'authorize',state:'not_connected'}]})],
+  ['manage_connections',JSON.stringify({status:'settled',targets:[unregistered]})],
+ ]).map(answer=>answer&&JSON.parse(answer));
+ assert.deepEqual(alone,{status:'settled',targets:[{...refused,note:authorize}]});
+ assert.equal(beside.status,'initiated');
+ assert.deepEqual(beside.targets.slice(0,2),[{...refused,note:authorize},unregistered]);
+ assert.deepEqual([beside.targets[2].state,/^https:/.test(beside.targets[2].connect_url),beside.targets[2].note],['initiated',true,undefined]);
+ assert.equal(none,null);
+});
+
+test('the plugin and the app know a refused way back, and a loopback one, by the same words', () => {
+ // Two languages, one rule (#4621): lib/engine/apps.mjs and lib/app-loopback.mjs hold the other copy.
+ const python=readFileSync(`${plugin}/connections.py`,'utf8'), app=readFileSync(join(root,'lib/engine/apps.mjs'),'utf8');
+ assert.equal(python.match(/^REFUSED_BACK = re\.compile\(r"(.*)", re\.I\)$/m)?.[1],app.match(/^const refusedWayBack=\/(.*)\/i;$/m)?.[1]);
+ assert.ok(loopbackBack.startsWith(python.match(/^LOOPBACK = "(.*)"$/m)?.[1]??'none'));
 });
 
 test('the plugin\'s prompt section says the same, so the Agent does not try a hosted connector', async () => {

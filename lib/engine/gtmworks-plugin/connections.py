@@ -62,7 +62,7 @@ HERE = ", or starts it in a conversation an Administrator is in with action \"au
 # sign-in ends on a page that does not open, whose address is pasted on the App's page, so it is started there. The Engine's
 # settings say which App needs it once an Administrator has pressed Sign in there; before that the vendor's refusal does.
 LOOPBACK = "http://127.0.0.1:"
-REFUSED_BACK = re.compile(r"\binvalid_redirect_uri\b|registration failed:\s*4\d\d.*\bredirect(?:ion)?[ _-]?ur[il]", re.I | re.S)
+REFUSED_BACK = re.compile(r"\binvalid_redirect_uri\b|registration failed:\s*4\d\d[\s\S]*\bredirect(?:ion)?[ _-]?ur[il]", re.I)
 ON_SCREEN = ("This App's vendor does not take a sign-in started from a conversation. An Administrator of this Company opens "
              "the App on the Apps screen and signs in there. Do not start it again here.")
 # How long a kept receiver is used: the Engine's own flow gives the person 300 s, so an entry older than this is one a
@@ -75,7 +75,7 @@ def _screen(home: str) -> str:
     its Apps screen, and each browser sign-in still waiting for an Administrator's Sign in."""
     from . import apps
     names = apps.named(home)
-    away = apps.way_back_starts(home, LOOPBACK)
+    away = apps.coming_back_to(home, LOOPBACK)
     return (NOT_HOSTED + SCREEN.format(names=", ".join(names) if names else "no Apps yet")
             + "".join(WAITING.format(app=name, here="" if name in away else HERE) for name in apps.waiting(home)))
 
@@ -103,7 +103,7 @@ def refusal(args: dict | None, home: str) -> str | None:
         return _screen(home)
     if not all(isinstance(target, dict) and target.get("mcp") for target in targets):
         return _screen(home)
-    if {str(target.get("name") or "").strip().lower() for target in targets} & set(apps.way_back_starts(home, LOOPBACK)):
+    if {str(target.get("name") or "").strip().lower() for target in targets} & set(apps.coming_back_to(home, LOOPBACK)):
         return ON_SCREEN
     return None
 
@@ -183,18 +183,22 @@ def with_links(result, home: str) -> str | None:
     socket the tool opens a card for its sign-in and answers without the link (``with_urls_in_result=False``,
     tools/connectors/run.py); gtmworks draws no such card and answers it with Continue
     (lib/engine/turns/connections.mjs), so the link is given back here, with the Run API's own note, and the Agent says it
-    as on the Run API, where the tool has no card. An answer with a link already is the Run API's, and is left alone. A sign-in
-    the vendor refused for its way back is said to start on the Apps screen (#4621)."""
+    as on the Run API, where the tool has no card. An answer with a link already is the Run API's, and its links are left
+    alone. An App whose vendor refused the sign-in for its way back is said to be signed in to on the Apps screen (#4621)."""
     try:
         answer = json.loads(result) if isinstance(result, str) else None
     except ValueError:
         return None
     targets = answer.get("targets") if isinstance(answer, dict) else None
-    if isinstance(answer, dict) and REFUSED_BACK.search(result):
-        answer["note"] = ON_SCREEN
-        return json.dumps(answer, ensure_ascii=False)
-    if not isinstance(targets, list) or any(isinstance(target, dict) and target.get("connect_url") for target in targets):
+    if not isinstance(targets, list):
         return None
+    # Said on the App it is true of: another of the same call may have started, with a link of its own.
+    refused = [target for target in targets if isinstance(target, dict) and REFUSED_BACK.search(str(target.get("detail") or ""))]
+    for target in refused:
+        target["note"] = ON_SCREEN
+    said = json.dumps(answer, ensure_ascii=False) if refused else None
+    if any(isinstance(target, dict) and target.get("connect_url") for target in targets):
+        return said
     links = _links(home)
     given = False
     for target in targets:
@@ -205,7 +209,7 @@ def with_links(result, home: str) -> str | None:
             target["state"] = "initiated"
             given = True
     if not given:
-        return None
+        return said
     answer["status"] = "initiated"
     answer["note"] = LINK_NOTE
     return json.dumps(answer, ensure_ascii=False)

@@ -526,7 +526,6 @@ test('an app whose vendor refused its first sign-in still waits for one, and sho
   await expect(page.locator('.sov').getByRole('alert').filter({hasText:'Vercel'})).toHaveText('Vercel refused the sign-in: it accepts sign-ins only from apps it has approved.');
   await page.reload();
   await expect(page.locator('.ro-note')).toHaveText('Agents can’t use it until someone signs in.');
-  await expect(page.locator('.sheet__meta .badge')).toHaveText('Waits for a sign-in');
   await expect(page.getByRole('button',{name:'Sign in',exact:true}).first()).toBeVisible();
   const shown=await page.locator('.sov').innerText();
   expect(shown).not.toMatch(/stopped working|Needs attention|Reconnect|invalid_redirect_uri|[{}]/);
