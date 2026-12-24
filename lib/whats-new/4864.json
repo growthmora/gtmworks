@@ -1,5 +1,5 @@
 {
  "issue": 4864,
  "date": "2026-12-24",
- "en": { "title": "The program your Agents run on is updated", "body": "Every Agent keeps its Conversations, settings, Routines, boards, accounts and Apps; the one model provider that goes is Google Gemini with Google's own key, so an Agent on it needs another provider." }
+ "en": { "title": "The program your Agents run on is updated", "body": "Every Agent keeps its Conversations, settings, Routines, boards, accounts and Apps. Three services are no longer built in, so an Agent on one needs another: Google Gemini with Google's own key as a model provider, and ByteRover and RetainDB as its long-term memory." }
 }

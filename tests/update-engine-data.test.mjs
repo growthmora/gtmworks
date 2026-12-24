@@ -17,13 +17,14 @@ const fn = name => {
   if (install.slice(start + 1).match(/^[a-z_]+\(\) \{ [^\n]*\}\n/)) return install.slice(start + 1, install.indexOf('\n', start + 1) + 1);
   return install.slice(start + 1, install.indexOf('\n}\n', start) + 3);
 };
-const helpers = ['engine_folder', 'engine_line', 'engine_names', 'engine_project', 'engine_template_of', 'note_stopped', 'engine_data_before', 'keep_engine_data',
+const helpers = ['template_image', 'engine_template_before', 'engine_folder', 'engine_line', 'engine_names', 'engine_project', 'engine_template_of', 'note_stopped', 'engine_data_before', 'keep_engine_data',
   'stopped_for_data', 'engine_data_back', 'drop_engine_data_before', 'engine_start', 'restore_previous_engine'].map(fn).join('');
 
 const docker = `
 docker() {
   printf '%s\\n' "$1 $2" >> "$state/log"
   case "$1" in
+    ps) dk_name=\${5#name=^}; dk_name=\${dk_name%?}; [ ! -f "$state/containers/$dk_name" ] || echo "id-$dk_name";;
     inspect)
       [ -f "$state/containers/$4" ] || return 1
       case "$3" in *Config.Image*) cat "$state/containers/$4";; *State.Running*) cat "$state/containers/$4.running";; *) echo "id-$4";; esac;;
@@ -100,8 +101,8 @@ test('an update whose new Engine changes the data and does not come up ends with
     assert.equal(m.text(`state/volumes/data-${slug}/.hidden`), 'kept too\n');
     assert.equal(m.text(`state/volumes/data-${slug}/new-file`), null, 'nothing the new release wrote stays');
     assert.equal(m.text(`state/containers/gtmworks-engine-${slug}`), 'hermes:old\n');
-    assert.equal(existsSync(m.at(`state/volumes/data-${slug}-before`)), false, 'the copy goes once its Engine runs again');
-    assert.equal(existsSync(m.at(`.engines/${slug}/.data-before`)), false);
+    assert.equal(existsSync(m.at(`state/volumes/data-${slug}_before`)), false, 'the copy goes once its Engine runs again');
+    assert.equal(existsSync(m.at(`.engines/${slug}/.data_before`)), false);
   }
   assert.deepEqual(m.started().slice(-2).sort(), ['acme on hermes:old reads acme Conversations', 'first on hermes:old reads first Conversations']);
 });
@@ -130,12 +131,31 @@ test('an update that keeps the Engine release copies nothing, and neither does a
   }
 });
 
-test('an update killed after its Engine started keeps the first copy for its retry, whose rollback puts it back', t => {
+test('a copy a killed update left never goes back over what its Engine wrote since', t => {
   const m = machine(t, ['first']);
   assert.equal(m.run('engine_start first').status, 0);
-  assert.equal(m.data('first'), 'made over by hermes:new\n');
-  const retried = m.run('BROKEN=hermes:newer; engine_start first && exit 8; restore_previous_engine', { image: 'hermes:newer' });
-  assert.equal(retried.status, 0, retried.stderr);
+  // The Company went on with the Engine of that update; the next one goes back to it, on what it holds by then.
+  writeFileSync(m.at('state/volumes/data-first/state.db'), 'written on hermes:new\n');
+  writeFileSync(m.at('.install-lock/previous-engine/engine-template.yml'), 'services:\n  engine:\n    image: hermes:new\n');
+  const next = m.run('BROKEN=hermes:newer; engine_start first && exit 8; BROKEN=; restore_previous_engine', { image: 'hermes:newer' });
+  assert.equal(next.status, 0, next.stderr);
+  assert.equal(m.started().at(-1), 'first on hermes:new reads written on hermes:new');
+});
+
+test('an update started again on the release it left keeps the Engine\'s data, and drops the copy', t => {
+  const m = machine(t, ['first']);
+  assert.equal(m.run('engine_start first').status, 0);
+  const again = m.run('engine_start first && drop_engine_data_before first');
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(m.started().at(-1), 'first on hermes:new reads made over by hermes:new');
+  assert.equal(existsSync(m.at('state/volumes/data-first_before')), false);
+});
+
+test('an Engine whose container someone took down has its data kept too', t => {
+  const m = machine(t, ['first']);
+  for (const file of ['gtmworks-engine-first', 'gtmworks-engine-first.running']) rmSync(m.at(`state/containers/${file}`));
+  const ran = m.run('BROKEN=hermes:new; engine_start first && exit 8; restore_previous_engine');
+  assert.equal(ran.status, 0, ran.stderr);
   assert.equal(m.data('first'), 'first Conversations\n');
 });
 
@@ -154,7 +174,7 @@ test('data half put back starts no release until all of it is back', t => {
   assert.equal(m.run('engine_start first').status, 0);
   const cut = m.run('restore_previous_engine', { COPY_FAILS: '1' });
   assert.notEqual(cut.status, 0);
-  assert.match(cut.stderr, /could not be put back: it is whole in the volume data-first-before/);
+  assert.match(cut.stderr, /could not be put back: it is whole in the volume data-first_before/);
   assert.equal(m.started().length, 1, 'the release before does not start on the other one\'s data');
   // The next run, whichever release it starts, puts it back first.
   const next = m.run('engine_start first', { image: 'hermes:newer' });

@@ -7,7 +7,7 @@ import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
 // (v0.23.0 hermes_cli/web_routers/audio.py 89-149). The recording goes in the request body only; the driver returns its
 // words, and nothing of the recording is stored or logged.
 const profile='ag-10000000000000000000000000000001';
-const settings=fake=>{ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:'test-only-key',config:{stt:{language:'ar-EG'}},credentials:{}}); };
+const settings=fake=>{ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:'test-only-key',config:{stt:{language:'ar-EG',provider:'deepgram'}},credentials:{}}); };
 const connection=(fake,key='test-only-key')=>({address:fake.address,managementAddress:fake.managementAddress,profile,key});
 const dataUrl=`data:audio/webm;base64,${Buffer.from('the recording').toString('base64')}`;
 const audio={dataUrl,mimeType:'audio/webm'};
@@ -109,8 +109,15 @@ test('the dictation_done line names the Company, the Agent, the recording\'s siz
 
 // #4864: since Hermes v1 a key chooses no transcriber by itself: a profile that names none is heard by a small English Whisper
 // on the Company's own server. The one Hermes chose before is named the first time someone dictates, and never over a choice.
-test('a profile that names no transcriber keeps the one its key chose before, or none',async()=>{
- for(const [env,stt,named] of /** @type {[Record<string,string>,any,string][]} */([[{GROQ_API_KEY:'g',OPENAI_API_KEY:'o'},{language:'ar-EG'},'groq'],[{OPENAI_API_KEY:'o'},{},'openai'],[{ANTHROPIC_API_KEY:'a'},{},'none'],[{GROQ_API_KEY:'g'},{provider:'deepgram'},'deepgram']])) {
+test('a profile that names no transcriber keeps the one its key chose before, and one with no key has none until it holds one',async()=>{
+ const keyless=await fakeHermes(); settings(keyless);
+ try {
+  const held=keyless.settings.profiles.get(profile), engine=engineFor(connection(keyless)); held.config={}; held.env={ANTHROPIC_API_KEY:'a'};
+  assert.deepEqual([await engine.transcribe(audio),held.config,keyless.settings.transcriptions],[{state:'unavailable'},{},[]],'nothing is heard and nothing written');
+  held.env.GROQ_API_KEY='g'; await engine.transcribe(audio);
+  assert.equal(held.config.stt.provider,'groq');
+ } finally { await keyless.close(); }
+ for(const [env,stt,named] of /** @type {[Record<string,string>,any,string][]} */([[{GROQ_API_KEY:'g',OPENAI_API_KEY:'o'},{language:'ar-EG'},'groq'],[{OPENAI_API_KEY:'o'},{},'openai'],[{GROQ_API_KEY:'g'},{provider:'deepgram'},'deepgram']])) {
   const fake=await fakeHermes(); settings(fake);
   try {
    Object.assign(fake.settings.profiles.get(profile),{env,config:{stt}});

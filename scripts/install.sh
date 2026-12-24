@@ -1068,23 +1068,29 @@ restore_stashed_profile_plugins() {
 # An update that pins another Engine release keeps each Engine's data as it was (#4864): a new Hermes changes the data's own
 # format at its first start, so the release before could start again on its image and its files and still not read its
 # Conversations. The Engine is stopped, its volume copied whole beside it, and only then does the new release start on it.
-# `.engines/<name>/.data-before` names the image the copy belongs to and is written last, so a copy cut off is no copy. A
-# copy a killed update left stays while the Engine runs another image, and is taken again while it still runs its own.
-engine_data_before() { printf '%s-before' "$1"; }
+# `.engines/<name>/.data-before` names the image the copy belongs to and is written last, so a copy cut off is no copy. One a
+# killed update left goes back only under the release it belongs to, and gives way to a new one once an update leaves the
+# image the Engine runs by then. No Company's volume can have the copy's name: an Engine's slug holds no `_`.
+engine_data_before() { printf '%s_before' "$1"; }
+# The Engine image a template pins.
+template_image() { sed -n 's/^    image: //p' "$1" | head -n 1; }
 keep_engine_data() {
   [ "${operation:-}" = update ] || return 0
   kd_container=$(engine_project "$1") kd_marker=$(engine_folder "$1")/.data-before
-  # No container is no Engine that wrote anything since: nothing runs whose data another release could change.
-  kd_image=$(docker inspect -f '{{.Config.Image}}' "$kd_container" 2> /dev/null) || return 0
-  kd_next=$(sed -n 's/^    image: //p' "$(engine_template_of "$1")" | head -n 1)
-  [ -n "$kd_image" ] && [ "$kd_image" != "$kd_next" ] || return 0
-  if [ -s "$kd_marker" ] && [ "$(cat "$kd_marker")" != "$kd_image" ]; then return 0; fi
+  # The image that wrote the data last: the container's, or, for an Engine someone took down, the one its template pinned.
+  kd_id=$(docker ps -aq --no-trunc --filter "name=^$kd_container\$") || { echo "Docker could not say whether $kd_container is there, so its data could not be kept before the update." >&2; return 1; }
+  if [ -n "$kd_id" ]; then kd_image=$(docker inspect -f '{{.Config.Image}}' "$kd_container") || return 1
+  else kd_image=$(template_image "$(engine_template_before "$1")" 2> /dev/null) || kd_image=; fi
+  [ -n "$kd_image" ] && [ "$kd_image" != "$(template_image "$(engine_template_of "$1")")" ] || return 0
   kd_volume=$(engine_line "$(engine_folder "$1")" ENGINE_VOLUME)
   [ -n "$kd_volume" ] || { echo "The Engine $kd_container names no data volume, so its data could not be kept before the update." >&2; return 1; }
   drop_engine_data_before "$1" || return 1
-  # Noted, so a run that ends before the new Engine takes its place starts it again as it was.
-  kd_id=$(docker inspect -f '{{.Id}}' "$kd_container") && note_stopped "$kd_id" || return 1
-  stopped_for_data "$kd_container" || return 1
+  docker volume inspect "$kd_volume" > /dev/null 2>&1 || return 0
+  if [ -n "$kd_id" ]; then
+    # Noted, so a run that ends before the new Engine takes its place starts it again as it was.
+    note_stopped "$kd_id" || return 1
+    stopped_for_data "$kd_container" || return 1
+  fi
   echo "Keeping the data of $kd_container as it is before the new Engine..."
   if ! docker run --rm --user 0 -v "$kd_volume:/data:ro" -v "$(engine_data_before "$kd_volume"):/before" --entrypoint sh "$node_image" -ec '
       need=$(du -sm /data | cut -f 1) free=$(df -Pm /before | awk "NR == 2 { print \$4 }")
@@ -1115,6 +1121,8 @@ stopped_for_data() {
 engine_data_back() {
   db_marker=$(engine_folder "$1")/.data-before db_half=$(engine_folder "$1")/.data-half db_container=$(engine_project "$1")
   [ -s "$db_marker" ] || return 0
+  # A copy goes back under its own release alone, unless a put back was cut off: then nothing else is whole.
+  [ -f "$db_half" ] || [ "$(cat "$db_marker")" = "$(template_image "$(engine_template_of "$1")")" ] || return 0
   if db_image=$(docker inspect -f '{{.Config.Image}}' "$db_container" 2> /dev/null); then
     [ -f "$db_half" ] || [ "$db_image" != "$(cat "$db_marker")" ] || return 0
     stopped_for_data "$db_container" || return 1
@@ -1324,11 +1332,11 @@ agents_unchanged() {
 # writes is under a running Engine.
 agents_can_follow() {
   [ -n "$(engine_names)" ] || { echo 'this install has no Engine of its own yet.'; return 1; }
-  cf_image=$(sed -n 's/^    image: //p' "$engine_template" | head -n 1)
+  cf_image=$(template_image "$engine_template")
   for name in $(engine_names); do
     cf_own=$(engine_line ".engines/$name" ENGINE_TEMPLATE)
     [ -n "$cf_own" ] && [ -f "$cf_own" ] || { echo "$(engine_project "$name") does not run from its own files yet."; return 1; }
-    [ -n "$cf_image" ] && [ "$(sed -n 's/^    image: //p' "$cf_own" | head -n 1)" = "$cf_image" ] || { echo "it pins another Engine than $(engine_project "$name") runs."; return 82; }
+    [ -n "$cf_image" ] && [ "$(template_image "$cf_own")" = "$cf_image" ] || { echo "it pins another Engine than $(engine_project "$name") runs."; return 82; }
     cf_loaded=$(engine_line ".engines/$name" ENGINE_PLUGIN_REVISION)
     [ -n "$cf_loaded" ] && { [ "$cf_loaded" = "$2" ] || grep -Fxq "$cf_loaded" "$1" 2> /dev/null; } \
       || { echo "its pages are not proven with the version $(engine_project "$name") runs."; return 84; }
@@ -1471,10 +1479,7 @@ engine_start() {
   if [ -n "${agents_hold_seconds:-}" ]; then agents_hold "$1" "$agents_hold_seconds" || { agents_left=$?; return 1; }; fi
   case "${operation:-install}" in update|install)
     # A run that was cut off may have left this Engine's data half put back, or newer than the release that starts now.
-    if [ -f "$(engine_folder "$1")/.data-half" ] \
-      || [ "$(cat "$(engine_folder "$1")/.data-before" 2> /dev/null)" = "$(sed -n 's/^    image: //p' "$(engine_template_of "$1")" | head -n 1)" ]; then
-      engine_data_back "$1" || return 1
-    fi;;
+    engine_data_back "$1" || return 1;;
   esac
   keep_engine_data "$1" || return 1
   engine_up_again_once "$1" || return 1
@@ -3471,6 +3476,10 @@ case "$restoring" in ''|restored) ;; *) case "$operation" in
   disks) return 0;;
 esac;; esac
 if [ "$operation" = backup ]; then
+  # Nor is an Engine's data half put back after an update (engine_data_back): the next install or update makes it whole.
+  for half in .engines/*/.data-half; do
+    [ ! -f "$half" ] || { echo 'The data of an Engine is only half back after an update that stopped: run gtmworks install first. Nothing was archived.' >&2; exit 1; }
+  done
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
   # An install with Engine folders that this installer has not updated yet runs Engines this release cannot start again

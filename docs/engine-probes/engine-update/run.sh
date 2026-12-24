@@ -16,7 +16,7 @@ BEFORE_COMMIT=${1:-9ac5b39}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/engine-update.XXXXXX")
 NAME=engine-update
 STATE=${STACK_STATE:-${TMPDIR:-/tmp}/gtmworks-engine-stack}
-finish() { sh "$REPO/docs/engine-probes/engine-stack/stack.sh" down "$NAME" > /dev/null 2>&1 || true; docker volume rm -f "probe-$NAME-data-before" > /dev/null 2>&1 || true; rm -rf "$WORK"; }
+finish() { sh "$REPO/docs/engine-probes/engine-stack/stack.sh" down "$NAME" > /dev/null 2>&1 || true; docker volume rm -f "probe-$NAME-data_before" > /dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap finish EXIT
 trap 'exit 130' INT TERM
 mkdir "$WORK/before"
@@ -61,7 +61,7 @@ installer() {
   (
     cd "$WORK/install"
     engine_template=scripts/engine-template.yml operation=update node_image=$(sed -n 's/^node_image=//p' "$REPO/scripts/install.sh" | head -n 1)
-    for name in engine_folder engine_line engine_template_of note_stopped engine_data_before keep_engine_data stopped_for_data engine_data_back drop_engine_data_before; do
+    for name in template_image engine_template_before engine_folder engine_line engine_template_of note_stopped engine_data_before keep_engine_data stopped_for_data engine_data_back drop_engine_data_before; do
       eval "$(sed -n "/^$name() {.*}\$/p; /^$name() {\$/,/^}/p" "$REPO/scripts/install.sh")"
     done
     engine_project() { printf '%s' "$ENGINE_CONTAINER"; }
@@ -80,9 +80,10 @@ installer keep_engine_data probe
 start "$(image_of "$REPO")" "$WORK/mounts-now"
 node "$HERE/probe.mjs" forward
 echo "--- 3. it is taken for one that did not come up: the data goes back, and $(image_of "$WORK/before") starts on it"
+cp "$WORK/before/scripts/engine-template.yml" "$WORK/install/scripts/"
 installer engine_data_back probe
 start "$(image_of "$WORK/before")" "$WORK/mounts-before"
 node "$HERE/probe.mjs" back
 installer drop_engine_data_before probe
-if docker volume inspect "$ENGINE_VOLUME-before" > /dev/null 2>&1; then echo 'the copy of the data is still there' >&2; exit 1; fi
+if docker volume inspect "${ENGINE_VOLUME}_before" > /dev/null 2>&1; then echo 'the copy of the data is still there' >&2; exit 1; fi
 echo 'the copy is gone; every answer is as it was'

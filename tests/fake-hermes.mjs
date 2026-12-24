@@ -229,7 +229,7 @@ function kanbanState(slug='default') {
   // The Engine's one cap for a Card's file, the dashboard's, the tools' and the CLI's (KANBAN_ATTACHMENT_MAX_BYTES).
   attachmentLimit:25*1024*1024,
   /** A file on a Card, as the dashboard's upload stores it (upload_task_attachment). @param {string} task @param {{filename:string,body:string|Uint8Array,content_type?:string|null,uploaded_by?:string|null}} file */
-  attach(task,{filename,body,content_type=null,uploaded_by='dashboard'}) {
+  attach(task,{filename,body,content_type=null,uploaded_by='hermes'}) {
    const bytes=typeof body==='string'?new TextEncoder().encode(body):body;
    const row={id:++next.attachment,task_id:task,filename,stored_path:`/opt/data/kanban/attachments/${task}/${filename}`,content_type,size:bytes.byteLength,uploaded_by,created_at:++clock,body:bytes};
    attachments.push(row);
@@ -263,7 +263,7 @@ function kanbanState(slug='default') {
   /** @param {Record<string,any>} fields */
   task(fields) {
    const at=++clock;
-   const task={id:`t_${randomUUID().replaceAll('-','').slice(0,8)}`,title:'',body:null,assignee:null,status:fields.assignee?'ready':'todo',priority:0,created_by:'dashboard',
+   const task={id:`t_${randomUUID().replaceAll('-','').slice(0,8)}`,title:'',body:null,assignee:null,status:fields.assignee?'ready':'todo',priority:0,created_by:'hermes',
     created_at:at,started_at:null,completed_at:null,workspace_kind:'scratch',workspace_path:null,claim_lock:null,claim_expires:null,tenant:null,branch_name:null,
     project_id:null,result:null,idempotency_key:null,consecutive_failures:0,worker_pid:null,last_failure_error:null,max_runtime_seconds:null,
     last_heartbeat_at:null,current_run_id:null,workflow_template_id:null,current_step_key:null,skills:null,model_override:null,provider_override:null,
@@ -4654,7 +4654,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!state.tasks.some(found=>found.id===id)) return send(response,404,{detail:`task ${id} not found`});
     // A test sets `refuseComments` to see what a caller does when the line under a person's name is not taken (#2160).
     if(state.refuseComments) return send(response,503,{detail:'comments are off'});
-    state.comment(id,typeof body.author==='string'&&body.author?body.author:'dashboard',body.body);
+    state.comment(id,typeof body.author==='string'&&body.author?body.author:'hermes',body.body);
     return send(response,200,{ok:true});
    }
    const kanbanReclaim=url.pathname.match(/^\/api\/plugins\/kanban\/tasks\/([^/]+)\/reclaim$/);
@@ -4679,7 +4679,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
       const data=new Uint8Array(await file.arrayBuffer());
       if(data.byteLength>state.attachmentLimit) return send(response,413,{detail:`attachment exceeds ${state.attachmentLimit/(1024*1024)} MB limit`});
       const by=form.get('uploaded_by');
-      const {body:_,...row}=state.attach(id,{filename:file.name,body:data,content_type:file.type||null,uploaded_by:typeof by==='string'&&by?by:'dashboard'});
+      const {body:_,...row}=state.attach(id,{filename:file.name,body:data,content_type:file.type||null,uploaded_by:typeof by==='string'&&by?by:'hermes'});
       return send(response,200,{attachment:row});
      },()=>send(response,400,{detail:'There was an error parsing the body'}));
      return;

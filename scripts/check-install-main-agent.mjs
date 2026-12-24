@@ -127,7 +127,7 @@ const offered=async()=>{
  // the one the route gives alone, for every profile, and a path that is not a read route of its list, or no key, is refused.
  const batch=(paths,key)=>manage('/api/plugins/gtmworks/reads?profile=default',{method:'POST',body:JSON.stringify({paths})},key);
  const asked=[...new Set([profile,...agents,'default'])].flatMap(name=>[`/api/config?profile=${name}`,`/api/config?profile=${name}&include_defaults=false`,`/api/config/schema?profile=${name}`,
-  `/api/env?profile=${name}`,`/api/model/options?profile=${name}`,`/api/tools/toolsets/image_gen/config?profile=${name}`,`/api/providers/oauth?profile=${name}`,`/api/mcp/catalog?profile=${name}`]);
+  `/api/env?profile=${name}`,`/api/model/options?profile=${name}`,`/api/tools/toolsets/image_gen/config?profile=${name}`,`/api/providers/oauth?profile=${name}`]);
  // The Engine's own answer can move between two reads (a model list it is still fetching), so the comparison is
  // lib/install-batch-reads.mjs's (#4147). Imported here, not above: `settled` can also run in an older release's container,
  // which does not have the file.

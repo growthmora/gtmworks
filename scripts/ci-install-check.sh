@@ -2348,7 +2348,7 @@ failed_hermes_update() {
   engine_healthy "$engine_before" 120 || fail "the Engine of $stable is healthy again"
   said=$(engine_holds "$engine_before") || fail "read what the Engine of $stable holds after the failed update"
   [[ $said == "$held" ]] || { printf 'before: %s\nafter:  %s\n' "$held" "$said"; fail "the Engine of $stable is on its data from before the update"; }
-  if docker volume inspect "$(engine_value .engines/first VOLUME)-before" > /dev/null 2>&1; then fail 'the copy of the data goes once the Engine runs again'; fi
+  if docker volume inspect "$(engine_value .engines/first VOLUME)_before" > /dev/null 2>&1; then fail 'the copy of the data goes once the Engine runs again'; fi
   probe "on $stable after the update whose Hermes does not come up"
   echo "release-update: $stable is back on its own Engine and its data from before a failed update"
 }
@@ -2816,7 +2816,7 @@ cp "$root/release-pages/docker-compose.install.yml" "$root/release-pages/install
 agents_containers > agents-before || fail 'read every Engine, work sandbox and helper before the pages update'
 [[ $(grep -c . agents-before) == 8 ]] || fail 'two Companies run an Engine, a work sandbox and two helpers each'
 web_before=$(compose ps -q web)
-update_began=$(date +%s)
+watch_worker_events
 sh install.sh update > pages-update.log 2>&1 || { cat pages-update.log; fail 'update to the release that changes only the pages'; }
 cat pages-update.log
 [[ $(cat .install-release) == "$pages" && $(compose ps -q web) != "$web_before" ]] || fail 'the pages update replaced the app'
@@ -2824,7 +2824,7 @@ cat pages-update.log
 agents_containers > agents-after || fail 'read every Engine, work sandbox and helper after the pages update'
 diff agents-before agents-after || fail 'a pages update leaves every Engine, work sandbox and helper the same container, never started again'
 grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' pages-update.log || fail 'the pages update says the Agents were left running'
-[[ $(worker_first_event "$update_began") == create ]] || fail "a pages update leaves the worker running until the app's own replacement"
+[[ $(worker_first_event) == create ]] || fail "a pages update leaves the worker running until the app's own replacement"
 # A release that changes the plugin still makes every Engine again, with the worker stopped first as before; the work
 # sandboxes, whose image is the same, stay.
 docker build -q -t localhost:5000/gtmworks:0.0.1-plugin - > /dev/null <<'DOCKERFILE' || fail 'build the release that changes the plugin'
@@ -2834,7 +2834,7 @@ DOCKERFILE
 plugin=$(publish 0.0.1-plugin) || fail 'push the release that changes the plugin'
 ( cd "$root" && node scripts/release-assets.mjs "$plugin" release-plugin "$sandbox" "$plan_board" ) || fail 'the release files that change the plugin'
 cp "$root/release-plugin/docker-compose.install.yml" "$root/release-plugin/install.sh" . || fail 'the release files that change the plugin in place'
-update_began=$(date +%s)
+watch_worker_events
 sh install.sh update > plugin-update.log 2>&1 || { cat plugin-update.log; fail 'update to the release that changes the plugin'; }
 cat plugin-update.log
 agents_containers > agents-plugin || fail 'read every Engine, work sandbox and helper after the plugin update'
@@ -2846,7 +2846,7 @@ while read -r name before _; do
   esac
 done < agents-before
 grep -Fx 'The Agents were replaced: this update started 2 of 2 Engines and 0 of 2 work sandboxes again, and left the rest running.' plugin-update.log || fail 'the plugin update says every Engine was replaced'
-[[ $(worker_first_event "$update_began") == die ]] || fail 'the plugin update stops the worker before the Engines start'
+[[ $(worker_first_event) == die ]] || fail 'the plugin update stops the worker before the Engines start'
 main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the plugin update"
 # So does a release that changes only a file the Engines mount, a managed setting here (#4499): Compose does not see that
 # file's content, so the Engines' own files name its revision.
@@ -2881,7 +2881,7 @@ changed_sandbox=$(publish_sandbox 0.0.1-sandbox) || fail 'push the changed work 
 ( cd "$root" && node scripts/release-assets.mjs "$settings" release-sandbox "$changed_sandbox" "$plan_board" ) || fail 'the release files that change the work sandbox'
 cp "$root/release-sandbox/docker-compose.install.yml" "$root/release-sandbox/install.sh" . || fail 'the release files that change the work sandbox in place'
 worker_before=$(compose ps -q worker)
-update_began=$(date +%s)
+watch_worker_events
 sh install.sh update > sandbox-only-update.log 2>&1 || { cat sandbox-only-update.log; fail 'update to the release that changes the work sandbox'; }
 cat sandbox-only-update.log
 agents_containers > agents-sandbox || fail 'read every Engine, work sandbox and helper after the work sandbox update'
@@ -2893,7 +2893,7 @@ while read -r name before _; do
   esac
 done < agents-settings
 grep -Fx 'The Agents were replaced: this update started 0 of 2 Engines and 2 of 2 work sandboxes again, and left the rest running.' sandbox-only-update.log || fail 'the work sandbox update says every work sandbox was replaced'
-[[ $(compose ps -q worker) == "$worker_before" && -z $(worker_first_event "$update_began") ]] || fail 'the work sandbox update never stops the worker, whose image is the same'
+[[ $(compose ps -q worker) == "$worker_before" && -z $(worker_first_event) ]] || fail 'the work sandbox update never stops the worker, whose image is the same'
 : > engines-before
 for folder in .engines/*/; do
   name=$(engine_value "$folder" NAME)
@@ -4211,7 +4211,7 @@ for failing in sandbox engine; do
     engine_healthy "$name" 60 || fail_update "the Engine $name is healthy after the update whose $failing does not start"
     # The data is the one from before the update (#4864): what the failed release's Hermes wrote is gone, and no copy stays.
     if docker exec "$name" test -e /opt/data/made-by-the-next-release; then fail_update "the Engine $name keeps nothing the release whose $failing does not start wrote in its data"; fi
-    if docker volume inspect "$(engine_value ".engines/$slug" VOLUME)-before" > /dev/null 2>&1; then fail_update "the copy of the data of $name goes once it runs again"; fi
+    if docker volume inspect "$(engine_value ".engines/$slug" VOLUME)_before" > /dev/null 2>&1; then fail_update "the copy of the data of $name goes once it runs again"; fi
     for part in sandbox exit; do
       engine_healthy "gtmworks-$part-$slug" 60 || fail_update "the $part of $name is healthy after the update whose $failing does not start"
       [[ $(docker inspect -f '{{.Config.Image}}' "gtmworks-$part-$slug") == "$sandbox" ]] || fail_update "the $part of $name runs the image recorded before the update whose $failing does not start"

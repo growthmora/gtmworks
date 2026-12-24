@@ -610,8 +610,17 @@ agents_containers() {
 # What first happened to the install's worker since the time given (#4490): `create` when the app's own start made the new
 # one while the old still ran, `die` when it was stopped before that, nothing when it was left alone.
 worker_first_event() {
-  docker events --since "$1" --until "$(date +%s)" --filter type=container --filter label=com.docker.compose.project=gtmworks-install \
-    --filter label=com.docker.compose.service=worker --filter event=create --filter event=die --format '{{.Action}}' | head -n 1
+  sleep 1
+  kill "$worker_events_pid" 2> /dev/null || true
+  head -n 1 "$RUNNER_TEMP/worker-events"
+}
+# Followed as they happen: Docker keeps only its last few hundred events, and the health checks of Engines that start fill
+# them before an update ends (#4864).
+watch_worker_events() {
+  docker events --filter type=container --filter label=com.docker.compose.project=gtmworks-install \
+    --filter label=com.docker.compose.service=worker --filter event=create --filter event=die --format '{{.Action}}' > "$RUNNER_TEMP/worker-events" &
+  worker_events_pid=$!
+  sleep 1
 }
 # One Engine's Company's exit (#394), derived from the Engine's container name as its sandbox is.
 exit_of() { printf '%s' "$1" | sed 's/^gtmworks-engine-/gtmworks-exit-/'; }

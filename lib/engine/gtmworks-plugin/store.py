@@ -3,8 +3,8 @@
 Hermes keeps every session behind a storage interface (``persistence``, opened by ``persistence_assembly``): a handle on one
 profile's store, with its verbs under ``sessions``, ``messages``, ``lineage`` and ``search``, which answer typed records.
 gtmworks's reads work on rows as Hermes's own HTTP routes answer them, so ``Store`` puts each verb used here beside the
-record's own row (``as_session_row``, ``as_list_row``, ``as_wire_row``, ``as_cron_row``), and nothing else in the plugin
-names the interface but recall.py, which stands in its place for Hermes's own search tool. A read gtmworks makes that the interface has no verb for (the newest words of many sessions, which of
+record's own row (``as_session_row``, ``as_list_row``, ``as_wire_row``, ``as_cron_row``), and every read and write of a
+store goes through here but recall.py's, which stands in the interface's place for Hermes's own search tool. A read gtmworks makes that the interface has no verb for (the newest words of many sessions, which of
 them name a file, which row holds a message now) is SQL on the store's own file, opened read-only (``reading``); nothing is
 ever written that way.
 

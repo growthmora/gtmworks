@@ -63,7 +63,7 @@ docker build -q -t "$IMAGE" -f "$REPO/sandbox/Dockerfile" "$REPO/sandbox" >/dev/
 
 # --- what the probe needs in place before anything starts ---------------------------------------
 mkdir -p "$WORK/keys"
-ssh-keygen -q -t ed25519 -N '' -C gw390-probe -f "$WORK/keys/id_ed25519"
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$WORK/keys:/keys" --entrypoint ssh-keygen "$ENGINE" -q -t ed25519 -N '' -C gw390-probe -f /keys/id_ed25519
 cp "$WORK/keys/id_ed25519.pub" "$WORK/keys/authorized_keys"
 chmod 644 "$WORK/keys/authorized_keys"
 

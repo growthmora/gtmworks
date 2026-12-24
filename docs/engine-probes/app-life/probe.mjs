@@ -18,7 +18,7 @@ const shared=async(app,mode,...profiles)=>{
  await joinSignIn(conn(A),{app,profiles});
  const done=await consent(profiles[0],app,await start(profiles[0],app,mode)); if(done.state!=='approved') fail(`sign in to ${app}`,done.state);
  await shareSignIn(conn(profiles[0]),app);
- for(const profile of profiles) if(await call(profile,app)!==true) fail(`call ${app}`,profile);
+ for(const profile of profiles) { const said=await call(profile,app); if(said!==true) fail(`call ${app}`,`${profile} ${said}`); }
 };
 const tokensOf=(profile,app)=>Number(sh(`cat /opt/data/profiles/${profile}/mcp-tokens/${app}.* 2>/dev/null | grep -cE '"[ar]t-' || true`));
 const refused=async mode=>(await log(mode,'refresh-refused')).length;
