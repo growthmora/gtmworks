@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { answerAppSignIns, beginAppSignIn } from './fake-hermes-app-sign-ins.mjs';
+import { answerPlugins } from './fake-hermes-plugins.mjs';
 import { answerWebhooks, webhookListener } from './fake-hermes-webhooks.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { servedEnvs } from '../lib/served-models.mjs';
@@ -1109,6 +1110,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // `hubSearchDown` is a hub whose online sources do not answer: only the official catalogue route lists anything.
   hubCatalogue:/** @type {Map<string,{name:string,description:string,source:string,trust_level:string,tags?:string[],text:string,files?:string[],verdict:string,policy:string,findings?:any[],version:number}>} */(new Map()),
   hubInstalled:/** @type {Map<string,Map<string,{identifier:string,source:string,trust_level:string,version:number,edited:boolean}>>} */(new Map()),
+  // An Agent's plugins from Hermes's own catalogue (#4564, tests/fake-hermes-plugins.mjs).
+  pluginCatalogue:/** @type {Map<string,import('./fake-hermes-plugins.mjs').CataloguePlugin>} */(new Map()),agentPlugins:/** @type {Map<string,Map<string,{on:boolean,why?:string,trying?:boolean}>>} */(new Map()),
+  pluginKeys:/** @type {Map<string,Record<string,string>>} */(new Map()),pluginActs:/** @type {{profile:string,act:string,where:string,name?:string}[]} */([]),
   hubActions:/** @type {Map<string,{pid:number,exit_code:number,lines:string[]}>} */(new Map()),hubSearchDown:false,
   // Each profile's memory (#350): the entries of its MEMORY.md and its USER.md, as the memory tool parses them (the
   // learning graph lists one node per entry, its id carrying the entry's position and a digest of its text).
@@ -1784,12 +1788,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
   }
-  // The box that connects an App (#4561) or offers a Skill (#4563), which the Turn waits on until it is there or a viewer
+  // The box that connects an App (#4561) or offers a Skill (#4563) or a plugin (#4564, `plugin:<name>`), which the Turn waits on until it is there or a viewer
   // closes the box.
   const boxed=run.stopped||!watched?[]:settings.boxes(inputText(run.input));
   if(boxed.length) {
-   const box=watched.box(boxed); const offers=boxed[0].includes('/'); const tool=offers?'gtmworks_offer_skill':'manage_connections';
-   const args=offers?{id:boxed[0]}:{action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
+   const box=watched.box(boxed); const plugin=/^plugin:(.+)$/.exec(boxed[0])?.[1]; const offers=boxed[0].includes('/'); const tool=plugin?'gtmworks_offer_plugin':offers?'gtmworks_offer_skill':'manage_connections';
+   const args=plugin?{name:plugin}:offers?{id:boxed[0]}:{action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
    found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:tool,arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
    let answer=null; void box.answer.then(said=>{ answer=said; });
    while(!answer&&!run.stopped) await wait(20);
@@ -2086,6 +2090,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // routine_looks.py): the App's kinds and fields a test gives it (`lookKinds`, null for an Agent without the App), and
    // the choice, which puts the plugin's own file on the job. `lookFault` answers in its place.
    if(request.url.startsWith('/gtmworks/')&&lacksRoute(settings,request.method||'GET',request.url.split('?')[0])) { response.writeHead(404,{'Content-Type':'text/plain; charset=utf-8'}); return response.end('404: Not Found'); }
+   // An Agent's plugins (#4564): the gateway loads them by itself.
+   if(request.method==='POST'&&request.url==='/gtmworks/agent-plugins'&&answerPlugins(settings,{path:request.url,profile:'',method:'POST',body:JSON.parse(raw||'{}'),send:(status,body)=>send(response,status,body)})) return;
    if(request.method==='POST'&&request.url.startsWith('/gtmworks/routine-looks/')) {
     const act=request.url.split('/').at(-1); const body=JSON.parse(raw||'{}'); settings.lookAsked.push({act,body});
     if(settings.lookFault) return send(response,settings.lookFault.status??200,settings.lookFault.body??settings.lookFault);
@@ -3840,10 +3846,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      // A stale Hermes answers the write and keeps the old config.
      if(!settings.staleConfig&&!settings.staleConfigOf.has(scoped)) {
       home.config=merge(home.config,body.config);
-      // #1056: the managed configuration pins `plugins.enabled` and `plugins.disabled`, so the Engine drops them from every
-      // save (_strip_managed_keys_for_save) and the profile's own line is gone after the next write.
+      // #1056: the managed configuration pins `plugins.disabled`, so the Engine drops it from every save
+      // (_strip_managed_keys_for_save). `plugins.enabled` is the profile's own list (#4564).
       if(settings.bundledPlugin&&home.config?.plugins&&typeof home.config.plugins==='object') {
-       const kept={...home.config.plugins}; delete kept.enabled; delete kept.disabled;
+       const kept={...home.config.plugins}; delete kept.disabled;
        if(Object.keys(kept).length) home.config.plugins=kept; else delete home.config.plugins;
       }
      }
@@ -4205,6 +4211,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     settings.plugins.add(body.identifier);
     return send(response,200,{ok:true,name:body.identifier});
    }
+   // An Agent's plugins (#4564): tests/fake-hermes-plugins.mjs.
+   if(answerPlugins(settings,{path:url.pathname,profile:url.searchParams.get('profile')||'default',method:request.method,body,send:(status,answer)=>send(response,status,answer)})) return;
    // Webhooks (#3707, #4203): tests/fake-hermes-webhooks.mjs.
    if(answerWebhooks(settings,{url,method:request.method,body,loaded:name=>pluginLoaded(settings,name),send:(status,answer)=>send(response,status,answer)})) return;
    if(url.pathname==='/api/model/set'&&request.method==='POST') {
