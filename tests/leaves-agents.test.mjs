@@ -156,6 +156,13 @@ test('the pages can go first when only the Agents change and the release names t
   const run = ask(t, later, { ...follow, env: { PIN: 'sandbox-2' } });
   assert.deepEqual([run.status, run.said, run.stderr], [0, '', '']);
 });
+// #4544: an update that lasted longer than the time to the next main build skipped it, and its plugin with it.
+test('the pages can go first over a skipped build only when the release names the plugin of two builds ago', t => {
+  const skipped = named => at => { for (const company of ['first', 'second']) own(company, { revision: 'cccccccccccc' })(at); at.write('release/plugin.yaml', yaml(next)); at.write('release/plugin-revisions', named.map(one => `${one}\n`).join('')); };
+  const asked = named => { const run = ask(t, at => { later(at); skipped(named)(at); }, { ...follow, env: { PIN: 'sandbox-2' } }); return [run.status, run.said]; };
+  assert.deepEqual(asked([next, now, 'cccccccccccc']), [0, '']);
+  assert.deepEqual(asked([next, now]), [84, 'its pages are not proven with the version gtmworks-engine-first runs.']);
+});
 // A release built with no list (a plain build of the image) is still proven with the plugin it ships itself.
 test('the pages can go first when every Engine loaded the plugin the release ships, whatever the release names', t => {
   const same = at => { later(at); at.write('release/plugin.yaml', yaml(now)); at.remove('release/plugin-revisions'); };

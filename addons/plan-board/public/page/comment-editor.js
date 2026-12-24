@@ -9,6 +9,7 @@ import { linkName, linkOption, linksFound } from './mention-links.js';
 import { showShare } from './sharing.js';
 import { folded, holds } from '../folded.mjs';
 import { finishDictation, micFor, recordingIn, writingIn } from './dictation.js';
+import { keepWords, keptWords } from './kept-words.js';
 
 // A comment's box (#1376, #1384), split from comments.js (#3703): its formatting bar, its @ list (the board's people, the
 // Agents picked for the writer, @card and @board, and the cards and boards they read) and how it sends.
@@ -30,14 +31,15 @@ function offerAgents() {
  * A box to write a comment in: Markdown with a formatting bar, and @ offering the board's members and the Agents picked
  * for the person (#1384). A mention is shown as @ and the name while typed, and kept as the person's or Agent's id when saved. Ctrl+Enter (⌘+Enter) saves; Escape leaves
  * an edit, or closes the list of people. `known`: the people an edited comment mentions already, named as it names them
- * when the board does not (#4452).
+ * when the board does not (#4452). `place`: where a new comment's words are kept past the page (kept-words.js).
  */
-export function commentEditor({ body = '', label, save, saved, cancel, left, known = [] }) {
+export function commentEditor({ body = '', label, save, saved, cancel, left, known = [], place = '' }) {
   offerAgents();
+  const kept = place ? keptWords(place) : null;
   const mentioned = mentionsBox(key => key.startsWith('agent:') ? offeredAgents.find(one => `agent:${one.id}` === key)?.name ?? t('anAgent')
     : /^(card|board):/.test(key) ? linkName(key) : personNamed(key)?.name ?? known.find(one => one.id === key)?.name ?? personOf(key).name);
   const handle = mentioned.handle;
-  const typed = mentioned.written(body);
+  const typed = mentioned.written(kept?.text ?? body);
   // The mentions this box holds already, as it writes them: what follows one is the comment's own words.
   const written = new Set();
   const listId = `mentions-${Math.random().toString(36).slice(2)}`;
@@ -130,11 +132,12 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
   // A new comment is sent with Comment, an edit kept with Save; while it records, its Save is Stop and send. Neither is
   // offered while the box is empty, unless a recording's words are still to come.
   const saveText = () => t(recordingIn(area) ? 'dictationStopAndSend' : cancel ? 'save' : 'postComment');
-  const saveButton = el('button', { type: 'button', class: 'primary', text: saveText(), disabled: !body.trim(), onclick: () => pressSave() });
+  const saveButton = el('button', { type: 'button', class: 'primary', text: saveText(), disabled: !typed.trim(), onclick: () => pressSave() });
   const offerSave = () => {
     saveButton.textContent = saveText();
     saveButton.disabled = saving || waitingForWords || (!area.value.trim() && !recordingIn(area) && !writingIn(area));
     if (waitingForWords) saveButton.setAttribute('aria-busy', 'true'); else saveButton.removeAttribute('aria-busy');
+    if (place) keepWords(place, area.value.trim() ? { text: stored(), ...draft?.words === stored() ? { key: draft.key } : {} } : null);
   };
   const stored = () => mentioned.kept(area.value);
   /**
@@ -142,7 +145,8 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
    * attempt at it may have been saved, so Comment pressed again on the same words writes it at most once. Other words, the
    * box emptied, or the comment saved or refused, and the next one is another comment with a key of its own.
    */
-  let draft = null;
+  // Words kept with their key were on their way when the page went, so they may have been saved.
+  let draft = kept?.key ? { words: kept.text, key: kept.key, unsure: true } : null;
   const submit = async () => {
     if (saving || !area.value.trim()) return;
     // What is typed (or a mention picked) while it is saved is kept: the box empties, or the edit closes, only

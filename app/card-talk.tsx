@@ -1,10 +1,11 @@
 'use client';
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { ownDirection } from '@/lib/bidi';
 import { commentLimit } from '@/lib/card-comment-limit.mjs';
 import { useKeptText } from './kept-text';
+import { useFitBox } from '@/lib/fit-box';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { BoardAnswer } from './card-window';
 import { CardDescription } from './card-description';
@@ -51,6 +52,7 @@ const halfway:Record<string,string>={note:'cwRestartNote',stop:'cwRestartStop',s
  * Beside Post, a running Card's note can start it again (#4908): the comment, the Engine's reclaim and Ready in one press. */
 export function CommentField({company,board=boardChoice(company),card,person,c,onDone}:{company:string,board?:string,card:CompanyCard,person:string,c:Say,onDone:Done}) {
  const kept=useKeptText(person,`card:${card.id}:comment`); const text=kept.text;
+ const field=useRef<HTMLTextAreaElement>(null); const hint=c(hintOf(card)); useFitBox(field,text,hint);
  const [busy,setBusy]=useState(false); const [said,setSaid]=useState(''); const [shut,setShut]=useState(false);
  async function send() {
   if(!text.trim()||busy) return;
@@ -82,7 +84,7 @@ export function CommentField({company,board=boardChoice(company),card,person,c,o
   {!shut&&<div className="composer note-composer" data-composer="note">
    <div className="composer__row">
     <label className="sr-only" htmlFor="ta-note">{c('cwWriteComment')}</label>
-    <textarea className="composer__input" id="ta-note" rows={1} dir="auto" placeholder={c(hintOf(card))} value={text} disabled={busy} maxLength={commentLimit}
+    <textarea ref={field} className="composer__input" id="ta-note" rows={1} dir="auto" placeholder={hint} value={text} disabled={busy} maxLength={commentLimit}
      onChange={event=>kept.write(event.target.value)} onKeyDown={event=>sends(event,()=>void send())}/>
     {card.column==='running'&&<button type="button" className="ib ib--sm" aria-label={c('cwRestart')} title={c('cwRestart')} disabled={!text.trim()||busy} onClick={()=>void restart()}><ShellIcon name="regen"/></button>}
     <button type="button" className="composer__send" aria-label={c('cwPost')} title={c('cwPostTip')} disabled={!text.trim()||busy} onClick={()=>void send()}><ShellIcon name="send"/></button>

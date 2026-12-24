@@ -197,6 +197,25 @@ test('what the Providers offer is asked only for a session that is not on its Ag
  } finally { Object.assign(profile,kept); }
 });
 
+// #4544: nobody is there at the reset to press again, so the Engine's own list, which names a switched-off provider too, does not do.
+test('a limit\'s retry off its Agent\'s model goes at the reset when its Provider is still switched on, and waits for a press when that cannot be read',async()=>{
+ const profile=fake.settings.profiles.get(PROFILE); const kept={...profile}; const models=fake.settings.subscriptionModels['openai-codex'];
+ // Sent on the Agent's own model, which an Administrator changes while the retry waits.
+ const retried=async(answer,off)=>{
+  Object.assign(profile,kept); retryOffer.off=async()=>off;
+  const conversation=randomUUID(); const {session}=await openTurns(connection,{conversation,session:null});
+  const limited=await endOf(conversation,(await sendTurn({conversation,text:`LIMIT 2\nREPLY ${answer}`})).turn);
+  Object.assign(profile,{provider:'openai-codex',model:'fake-model-b'});
+  const end=await endOf(conversation,limited.retry.turn);
+  return [end.outcome,end.cause,fake.settings.sessions.get(session).messages.some(row=>row.role==='assistant'&&row.content===answer)];
+ };
+ try {
+  fake.settings.subscriptionModels['openai-codex']=['fake-model','fake-model-b'];
+  assert.deepEqual(await retried('its Provider is on',false),['done',undefined,true]);
+  assert.deepEqual(await retried('its switch is not read',null),['failed','rateLimit',false]);
+ } finally { fake.settings.subscriptionModels['openai-codex']=models; Object.assign(profile,kept); }
+});
+
 test('a send while no switched-on provider serves the Agent\'s different model is refused at once with a reason',async()=>{
  const profile=fake.settings.profiles.get(PROFILE); const kept={...profile};
  const credentials=fake.settings.defaultCredentials; const models=fake.settings.subscriptionModels;
