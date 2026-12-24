@@ -2856,9 +2856,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const act=folders?'folder':request.method==='DELETE'?'delete':'upload';
     if(!(folders&&request.method==='POST')&&!(!folders&&['POST','DELETE'].includes(request.method))) return send(response,405,{detail:'Method Not Allowed'});
     const given=folders?{target:body?.target,folder:body?.folder??'',name:body?.name}:{target:url.searchParams.get('target'),folder:url.searchParams.get('folder')??'',name:url.searchParams.get('name')};
-    const plain=part=>typeof part==='string'&&/^[^./\\:\u0000-\u001f\u007f][^/\\:\u0000-\u001f\u007f]{0,127}$/.test(part);
+    const plain=part=>typeof part==='string'&&/^[^./\\\u0000-\u001f\u007f][^/\\\u0000-\u001f\u007f]{0,127}$/.test(part);
     const parts=given.folder===''?[]:String(given.folder).split('/');
-    if(typeof given.target!=='string'||!/^(co|ag)-[0-9a-f]{32}$/.test(given.target)||parts.length>(folders?7:8)||!parts.every(plain)||!plain(given.name)) return send(response,422,{detail:{code:'invalid'}});
+    if(typeof given.target!=='string'||!/^(co|ag)-[0-9a-f]{32}$/.test(given.target)||parts.length>(folders?7:8)||!parts.every(plain)||!plain(given.name)||act!=='delete'&&given.name.includes(':')) return send(response,422,{detail:{code:'invalid'}});
     settings.libraryWrites.push({act,target:given.target,folder:parts.join('/'),name:given.name});
     if(settings.sandboxDown) return send(response,503,{detail:{code:'unavailable'}});
     // An upload whose bytes did not match its Content-Length (library.py Cut).
