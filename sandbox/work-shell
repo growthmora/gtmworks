@@ -1,6 +1,7 @@
 #!/usr/bin/perl
 # The work sandbox's login shell (§7 of docs/engine-probes/work-sandbox-ssh.md, #393): every ssh session the Engine opens
-# starts here. It makes an Agent's own start folder, and it ends a command that nobody is waiting for any more.
+# starts here. It makes an Agent's own start folder, tells the Agent's Python code where that is, and ends a command that
+# nobody is waiting for any more.
 #
 # Perl, as it starts in 2 ms where Python takes 70 (an Agent's file tools run several commands for one file), and every
 # Debian has it.
@@ -16,6 +17,26 @@ for my $argument (@ARGV) {
     next unless $argument =~ m{builtin cd -- /work/([^ \n]+)};
     mkdir "/work/$1" unless $1 =~ m{/|\.\.};
 }
+# Where an Agent's Python code works, and that Hermes still waits for it (agent_code.py, which says why). Hermes starts and
+# asks after that code with commands of the chat's own terminal, which all name the terminal. A command that begins in the
+# work folder says where the chat works; what the last one left behind, where it ended, is the folder in the environment
+# Hermes keeps of the terminal between commands. Kept in /tmp, as Hermes's own files of the terminal and of the code are.
+my $text = join ' ', @ARGV;
+if (my ($terminal) = $text =~ m{/tmp/hermes-snap-([0-9a-f]+)\.sh}) {
+    my $place = "/tmp/hermes-folder-$terminal";
+    if ($text =~ m{builtin cd -- (/work/[^\s'"\\]+)}) { put($place, $1) }
+    elsif (open my $kept, '<', "/tmp/hermes-snap-$terminal.sh") {
+        while (<$kept>) { put($place, $1) if m{^declare -x PWD="(/work/[^"\\]+)"$} }
+    }
+    if ($text =~ m{(/tmp/hermes_(?:rkernel|exec)_[0-9a-f]+)} && -d $1) {
+        my $code = $1;
+        if (!-e "$code/folder" && open my $kept, '<', $place) { put("$code/folder", <$kept>) }
+        if ($text =~ m{cat \S*cell_res_\d}) { put("$code/waited", '') }
+        elsif ($text =~ m{rm -f \S*cell_res_\d}) { unlink "$code/waited" }
+    }
+}
+sub put { my ($file, $words) = @_; if (open my $kept, '>', $file) { print $kept $words; close $kept } }
+
 # A person who logs in by hand gets a plain shell.
 exec '/bin/bash', @ARGV unless @ARGV;
 
