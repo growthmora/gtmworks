@@ -2,7 +2,7 @@
 -- 20270609000001_old_board_dropped_cutover.sql (#1296), whose own check proves them gone.
 select json_build_object(
  'log_rls',(select relrowsecurity from pg_class where oid='public.company_log'::regclass),
- 'members_read_own_company',exists(select 1 from pg_policies where schemaname='public' and tablename='company_log' and policyname='company_log_read' and cmd='SELECT' and qual like '%is_member(company_id)%'),
+ 'members_read_own_company',exists(select 1 from pg_policies where schemaname='public' and tablename='company_log' and policyname='company_log_read' and cmd='SELECT' and (qual like '%company_id = ANY (( SELECT my_companies() AS my_companies)::uuid[])%' or qual like '%is_member(company_id)%')),
  'append_only',exists(select 1 from pg_trigger where tgrelid='public.company_log'::regclass and tgname='company_log_append_only'),
  'no_role_writes',not has_table_privilege('authenticated','public.company_log','insert') and not has_table_privilege('authenticated','public.company_log','update')
   and not has_table_privilege('authenticated','public.company_log','delete') and not has_table_privilege('authenticated','public.company_log','truncate')

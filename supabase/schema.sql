@@ -1094,6 +1094,28 @@ $$;
 ALTER FUNCTION public.agents_hidden_from(c uuid, person uuid) OWNER TO postgres;
 
 --
+-- Name: agents_hidden_from_me(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agents_hidden_from_me() RETURNS uuid[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select coalesce(array_agg(h.id),'{}') from public.hermes_agents h
+ where not h.is_default and h.company_id=any(public.my_companies())
+  and h.company_id<>all(public.my_companies(array['owner']))
+  and not exists(select 1 from public.member_agent_access a where a.company_id=h.company_id and a.person_id=auth.uid() and a.agent_id=h.id);
+$$;
+
+ALTER FUNCTION public.agents_hidden_from_me() OWNER TO postgres;
+
+--
+-- Name: FUNCTION agents_hidden_from_me(); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.agents_hidden_from_me() IS 'The Agents of the signed-in person''s Companies that can_see_agent refuses them: once a read, for a policy over many rows (#4809).';
+
+--
 -- Name: answer_agent_access(uuid, bigint, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9042,6 +9064,26 @@ begin
 end $$;
 
 ALTER FUNCTION public.move_conversation_writer(conversation uuid, from_row bigint, from_uid text, to_row bigint, to_uid text) OWNER TO postgres;
+
+--
+-- Name: my_companies(text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.my_companies(as_roles text[] DEFAULT NULL::text[]) RETURNS uuid[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select coalesce(array_agg(company_id),'{}') from public.members
+ where person_id=auth.uid() and removed_at is null and (as_roles is null or role::text=any(as_roles));
+$$;
+
+ALTER FUNCTION public.my_companies(as_roles text[]) OWNER TO postgres;
+
+--
+-- Name: FUNCTION my_companies(as_roles text[]); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.my_companies(as_roles text[]) IS 'The Companies the signed-in person is a Member of now, in one of these Roles when they are given: once a read, for a policy over many rows (#4809).';
 
 --
 -- Name: name_provider(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -21482,11 +21524,11 @@ ALTER TABLE public.company_log ENABLE ROW LEVEL SECURITY;
 -- Name: company_log company_log_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY company_log_read ON public.company_log FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id) AND public.can_see_agent(company_id, actor_id) AND ((card_agent_id IS NULL) OR public.can_see_agent(company_id, card_agent_id) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text)) AND ((card_conversation_agent_id IS NULL) OR public.can_see_agent(company_id, card_conversation_agent_id) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text)) AND (((details ->> 'channel_id'::text) IS NULL) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text) OR public.is_company_owner(company_id)) AND (((details ->> 'private'::text) IS NULL) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text) OR
+CREATE POLICY company_log_read ON public.company_log FOR SELECT TO authenticated USING (((company_id = ANY (( SELECT public.my_companies() AS my_companies)::uuid[])) AND ((agent_id IS NULL) OR (agent_id <> ALL (( SELECT public.agents_hidden_from_me() AS agents_hidden_from_me)::uuid[]))) AND ((actor_id IS NULL) OR (actor_id <> ALL (( SELECT public.agents_hidden_from_me() AS agents_hidden_from_me)::uuid[]))) AND ((card_agent_id IS NULL) OR (card_agent_id <> ALL (( SELECT public.agents_hidden_from_me() AS agents_hidden_from_me)::uuid[])) OR (actor_id = ( SELECT auth.uid() AS uid)) OR ((details ->> 'teller'::text) = (( SELECT auth.uid() AS uid))::text)) AND ((card_conversation_agent_id IS NULL) OR (card_conversation_agent_id <> ALL (( SELECT public.agents_hidden_from_me() AS agents_hidden_from_me)::uuid[])) OR (actor_id = ( SELECT auth.uid() AS uid)) OR ((details ->> 'teller'::text) = (( SELECT auth.uid() AS uid))::text)) AND (((details ->> 'channel_id'::text) IS NULL) OR (actor_id = ( SELECT auth.uid() AS uid)) OR ((details ->> 'teller'::text) = (( SELECT auth.uid() AS uid))::text) OR (company_id = ANY (( SELECT public.my_companies(ARRAY['owner'::text]) AS my_companies)::uuid[]))) AND (((details ->> 'private'::text) IS NULL) OR (actor_id = ( SELECT auth.uid() AS uid)) OR ((details ->> 'teller'::text) = (( SELECT auth.uid() AS uid))::text) OR
 CASE
-    WHEN (((details ->> 'private'::text) = 'managers'::text) OR (((details ->> 'private'::text) = 'true'::text) AND (source = ANY (ARRAY['hermes_agent_audit'::text, 'outside_assistant'::text])))) THEN public.can_manage_company(company_id)
-    ELSE public.is_company_owner(company_id)
-END) AND ((source <> 'member_audit'::text) OR public.can_read_member_history(company_id))));
+    WHEN (((details ->> 'private'::text) = 'managers'::text) OR (((details ->> 'private'::text) = 'true'::text) AND (source = ANY (ARRAY['hermes_agent_audit'::text, 'outside_assistant'::text])))) THEN (company_id = ANY (( SELECT public.my_companies(ARRAY['owner'::text, 'manager'::text]) AS my_companies)::uuid[]))
+    ELSE (company_id = ANY (( SELECT public.my_companies(ARRAY['owner'::text]) AS my_companies)::uuid[]))
+END) AND ((source <> 'member_audit'::text) OR (company_id = ANY (( SELECT public.my_companies(ARRAY['owner'::text, 'manager'::text, 'contributor'::text]) AS my_companies)::uuid[])))));
 
 --
 -- Name: company_owner_links; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -22577,6 +22619,14 @@ GRANT SELECT(profile) ON TABLE public.hermes_agents TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.agents_hidden_from(c uuid, person uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION agents_hidden_from_me(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agents_hidden_from_me() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agents_hidden_from_me() TO authenticated;
+GRANT ALL ON FUNCTION public.agents_hidden_from_me() TO service_role;
 
 --
 -- Name: FUNCTION answer_agent_access(c uuid, request bigint, open boolean); Type: ACL; Schema: public; Owner: postgres
@@ -25061,6 +25111,14 @@ GRANT ALL ON FUNCTION public.move_company_profile(c uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.move_conversation_writer(conversation uuid, from_row bigint, from_uid text, to_row bigint, to_uid text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.move_conversation_writer(conversation uuid, from_row bigint, from_uid text, to_row bigint, to_uid text) TO service_role;
+
+--
+-- Name: FUNCTION my_companies(as_roles text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.my_companies(as_roles text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_companies(as_roles text[]) TO authenticated;
+GRANT ALL ON FUNCTION public.my_companies(as_roles text[]) TO service_role;
 
 --
 -- Name: FUNCTION name_provider(c uuid, provider text, account text, name text); Type: ACL; Schema: public; Owner: postgres
