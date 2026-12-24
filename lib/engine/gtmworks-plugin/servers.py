@@ -106,14 +106,24 @@ def _lock(home: str) -> threading.Lock:
         return _homes.setdefault(home, threading.Lock())
 
 
+def _beside(name: str):
+    """A module beside this one: the dashboard and the tests load this file alone, outside the plugin's package."""
+    import importlib.util
+    import pathlib
+    spec = importlib.util.spec_from_file_location(f"gtmworks_plugin_{name}", pathlib.Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _live(names: set[str]) -> set[str]:
     """Which of these servers are live in this process, under the profile scope the caller entered."""
-    from tools.mcp_tool_common import _core
     from tools.mcp_tool_scope import _key_name
-    scope = _core._mcp_registry_scope()
-    with _core._lock:
-        return {_key_name(key) for key, owner in _core._server_scope_keys.items()
-                if owner == scope and key in _core._servers and _key_name(key) in names}
+    moved = _beside("engine_moved")
+    scope, runtime = moved.app_scope(), moved.app_runtime()
+    with runtime.lock:
+        return {_key_name(key) for key, owner in runtime.scope_keys.items()
+                if owner == scope and key in runtime.servers and _key_name(key) in names}
 
 
 def _runner():
@@ -194,8 +204,8 @@ def _restart(home: str, wanted: dict[str, float]):
             from tools import mcp_tool_discovery as discovery
             from tools.mcp_oauth import suppress_interactive_oauth
             from tools.mcp_tool_agent import reprobe_tool_availability
-            from tools.mcp_tool_lifecycle import shutdown_mcp_servers
-            from tools.mcp_tool_common import _core
+            moved = _beside("engine_moved")
+            shutdown_mcp_servers = moved.name("shutdown_mcp_servers", "tools.mcp.runtime", "tools.mcp_tool_lifecycle")
             with _profile_runtime_scope(Path(home)):
                 live = _live(set(wanted))
                 # A server this plugin stopped whose connection did not come back is connected again on the retry,
@@ -203,7 +213,7 @@ def _restart(home: str, wanted: dict[str, float]):
                 with _guard:
                     stopped = set(_stopped.get(home, ()))
                 if live:
-                    shutdown_mcp_servers(scope=_core._mcp_registry_scope(), names=live)
+                    shutdown_mcp_servers(scope=moved.app_scope(), names=live)
                     with _guard:
                         _stopped.setdefault(home, set()).update(live)
                 # The asked server may be new (not live here yet) or changed under its own name; the reconcile connects

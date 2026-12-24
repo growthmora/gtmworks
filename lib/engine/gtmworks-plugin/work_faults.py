@@ -174,19 +174,19 @@ def _connections() -> list[dict]:
     """Each App switched on in the profile whose scope the caller entered, as the Engine's own status names it, with its
     connection when it has one."""
     from hermes_constants import get_hermes_home
-    from . import apps
-    from tools.mcp_tool_common import _core
+    from . import apps, engine_moved
     from tools.mcp_tool_discovery import _config, _owner_secret_scope, get_mcp_status
     from tools.mcp_tool_scope import _resolve_server_key
     with _owner_secret_scope():
         entries = _config._load_mcp_config()
     rows = []
+    runtime = engine_moved.app_runtime()
     for told in get_mcp_status(entries):
         if told["disabled"]:
             continue
         name = told["name"]
-        with _core._lock:
-            server = _core._servers.get(_resolve_server_key(name))
+        with runtime.lock:
+            server = runtime.servers.get(_resolve_server_key(name))
         signs = str(entries[name].get("auth") or "").strip().lower() == "oauth"
         rows.append({"app": name, "status": told["status"], "server": server,
                      "unsigned": signs and not apps.signed_in(get_hermes_home(), name)})
@@ -200,7 +200,9 @@ def _ping(connections) -> None:
     sign-in to answer, and the Engine writes the new token in the home of whoever asked (#4551)."""
     import asyncio
     from hermes_constants import set_hermes_home_override
-    from tools.mcp_tool_loop import _run_on_mcp_loop, _signal_reconnect
+    from . import engine_moved
+    loop = ("tools.mcp.runtime", "tools.mcp_tool_loop")
+    _run_on_mcp_loop, _signal_reconnect = (engine_moved.name(one, *loop) for one in ("_run_on_mcp_loop", "_signal_reconnect"))
 
     async def ask(server, home) -> None:
         # gather gives each a task of its own, with whose end this ends.
@@ -270,13 +272,13 @@ def _providers() -> tuple[str | None, str | None]:
 
 def _requests(home: Path, profile: str, asked) -> list[dict]:
     from cron.scheduler_failure_copy import classify_cron_failure_reason
-    from hermes_state_terminal import RESULT_PREFIX
+    from . import engine_moved
     path = home / "state.db"
     if not path.is_file():
         return []
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
     try:
-        return request_faults(db, profile, asked, _providers()[0], result_key=RESULT_PREFIX,
+        return request_faults(db, profile, asked, _providers()[0], result_key=engine_moved.name("RESULT_PREFIX", "persistence.sqlite.conversation._store.terminal", "hermes_state_terminal"),
                               classify=classify_cron_failure_reason)
     finally:
         db.close()

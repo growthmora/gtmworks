@@ -66,9 +66,8 @@ SUMMARY_END = _reads.SUMMARY_END
 def _engine():
     import types
     from hermes_cli import profiles
-    import hermes_state_registry
-    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=hermes_state_registry.acquire,
-                                 release=hermes_state_registry.release)
+    store = _reads._beside("engine_store")
+    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=store.acquire, release=store.release)
 
 
 def _bare(metadata) -> bool:

@@ -32,12 +32,22 @@ logger = logging.getLogger(__name__)
 SEEN = "prompt-texts"
 
 
+def _beside(name: str):
+    """A module beside this one: the dashboard and the tests load this file alone, outside the plugin's package."""
+    import importlib.util
+    import pathlib
+    spec = importlib.util.spec_from_file_location(f"gtmworks_plugin_{name}", pathlib.Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+
 def _engine():
     import types
     from hermes_cli import profiles
-    import hermes_state_registry
-    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=hermes_state_registry.acquire,
-                                 release=hermes_state_registry.release)
+    store = _beside("engine_store")
+    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=store.acquire, release=store.release)
 
 
 def refresh(asked=None, *, engine=None) -> list[dict]:
