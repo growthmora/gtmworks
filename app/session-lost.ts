@@ -20,7 +20,7 @@ export function writesAre(person:string) {
 }
 
 /** Sign in, and back to this page. */
-export const signInHref=()=>typeof location==='undefined'?'/sign-in':`/sign-in?next=${encodeURIComponent(location.pathname+location.search)}`;
+export const signInHref=()=>typeof location==='undefined'?'/sign-in':`/sign-in?next=${encodeURIComponent(location.pathname+location.search+location.hash)}`;
 
 // One refusal may be the auth server's moment, so it takes two in a row; said again about every minute while it lasts, as
 // any other toast takes its place.

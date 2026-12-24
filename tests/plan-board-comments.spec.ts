@@ -403,6 +403,10 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   await expect(atComment).toHaveClass(/linked/);
   await expect(atComment).toBeInViewport();
   await deepLink.close();
+  // The same link opened signed out (from an email, on a phone whose session ended) is at the comment once signed in.
+  const signedOut=await signedIn(browser,'manager@example.com',`${frame}/c/${card}#comment-${oldest}`);
+  await expect(inside(signedOut.page).locator(`[data-comment="${oldest}"]`)).toBeInViewport();
+  await signedOut.context.close();
   await author.page.screenshot({path:test.info().outputPath(`plan-board-comments-en.png`)});
  } finally { await author.context.close(); await reader.context.close(); }
 });

@@ -12,6 +12,8 @@ const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserS
 // The password goes from this browser straight to the auth service, through the install's gateway, never through gtmworks'
 // server: the gateway then counts the auth service's rate limit per visitor's connection, not for the app as a whole.
 // The next page opens once the server has seen the new session (lib/session-reaches-server.mjs, #2438).
+// The place on it a link named (`#comment-…`) is told to no server: the browser carries it to this page's own address, and
+// the next page is opened at it.
 // The form is drawn on the server and gets its submit handler only as the page hydrates: a press before that was the
 // browser's own submission, a GET that put the email and the password in the address, the history and the request log,
 // and emptied both fields (#2814). Sign in is drawn disabled, and becomes pressable once the form is hydrated: a press
@@ -29,7 +31,7 @@ export default function Form({next}:{next:string}) {
   setPending(true);
   try {
    const {error}=await (await browserSupabase()).auth.signInWithPassword({email:String(data.get('email')||'').trim(),password:String(data.get('password')||'')});
-   if(!error) {await sessionReachesServer();window.location.assign(next);return;}
+   if(!error) {await sessionReachesServer();window.location.assign(next.includes('#')?next:next+window.location.hash);return;}
    if(error.code!=='invalid_credentials' && error.status!==429) reportClientError('sign-in',signInFailure(error),{stage:'password'});
    setMessage(signInMessage(error));
   } catch(error) { reportClientError('sign-in',signInFailure(error),{stage:'password'}); setMessage('couldNotSignIn'); }
