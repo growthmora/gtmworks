@@ -70,3 +70,10 @@ test('more reads than one request holds go in several', async () => {
  expect(await Promise.all(reads.map(address => read(address).then(async one => (await one.json()).of)))).toEqual(reads);
  expect(sent(fetch.mock.calls).map(address => togetherIn(address).length)).toEqual([mostTogether, 2]);
 });
+
+test('an answer that holds a line separator someone pasted is read once', async () => {
+ const fetch = vi.fn(readsApart(address => Response.json({ of: address, said: 'one\u2028two\u2029three' }))); vi.stubGlobal('fetch', fetch);
+ const answers = await Promise.all([part('abouts'), part('presence')].map(address => read(address).then(one => one.json())));
+ expect(answers.map(one => one.said)).toEqual(['one\u2028two\u2029three', 'one\u2028two\u2029three']);
+ expect(fetch).toHaveBeenCalledTimes(1);
+});
