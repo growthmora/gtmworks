@@ -288,16 +288,17 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  // (the browser's own requests for them never reached the server), so the models, the Providers' lists and speech are kept
  // and those three are not. Left to chance, what makes images was kept on some runs and not on others (#4749).
  await leaveAndDrop();
- await page.route(/\/api\/settings-parts\?.*part=(?:keys|signIns|images)(?:&|$)/,route=>route.abort());
+ const unkept=['keys','signIns','images']; const unkeptAsk=new RegExp(`/api/settings-parts\\?.*part=(?:${unkept.join('|')})(?:&|$)`);
+ await page.route(unkeptAsk,route=>route.abort());
  reads=[]; drawn=Date.now();
  await page.goto(address);
  await expect.poll(()=>['models','providers','speech'].filter(part=>!reads.some(read=>read.part===part&&read.good)),{timeout:30000}).toEqual([]);
  // Left before its three reads are let through again: it asks each of them again on a pause.
  await leave();
- await page.unroute(/\/api\/settings-parts\?.*part=(?:keys|signIns|images)(?:&|$)/);
+ await page.unroute(unkeptAsk);
  const kept=await visit('models kept, keys and sign-ins not');
  // The parts with nothing to show are read first: the reads behind what the kept parts show are asked once they all answered.
- const shownLast=Math.max(...kept.filter(read=>['keys','signIns','images'].includes(read.part)).map(read=>read.answered));
+ const shownLast=Math.max(...kept.filter(read=>unkept.includes(read.part)).map(read=>read.answered));
  expect(kept.filter(read=>['models','providers','speech'].includes(read.part)&&read.asked<shownLast).map(read=>read.part),'no read behind a kept part is asked before the keys, the sign-ins and what makes images are read').toEqual([]);
  // Claude alone on the root (#3264): the profiles' own sign-ins are then used, and were asked in the same one call (#3274),
  // so the cold visit is timed as the one with both on the root.

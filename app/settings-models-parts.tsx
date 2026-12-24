@@ -81,7 +81,8 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  const speech=usePart(company,'speech',asked);
  // What the Agents make images with is a part of its own, so no model waits for it (#4510). It is asked beside the others and
  // gtmworks's plugin answers its routes after every other one (profile_reads.py LAST). Asked behind them here too, its row said
- // "Reading…" until Mixture of Agents, or every refresh of a part already shown, had been read as well (#4749).
+ // "Reading…" until Mixture of Agents, or every refresh of a part already shown, had been read as well (#4749). It goes before the
+ // Providers' models: its row says "Reading…" on the closed screen, and they show only inside an account's details.
  const images=usePart(company,'images',asked);
  const providers=usePart(company,'providers',asked);
  // The keys' quota is its own read, asked behind the screen's controls (#3884): the sign-ins and keys draw the accounts and
