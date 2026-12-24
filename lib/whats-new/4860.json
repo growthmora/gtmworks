@@ -1,0 +1,5 @@
+{
+ "issue": 4860,
+ "date": "2026-12-24",
+ "en": { "title": "An Agent finds the server you added by its address", "body": "Asked to connect a server your company added itself, an Agent that gets its name slightly wrong is now shown the names it already has, instead of being told it does not exist and asking you for its address again." }
+}
