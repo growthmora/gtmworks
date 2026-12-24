@@ -220,10 +220,10 @@ export default function AllConversations({slug,company,person,tab,first,people,c
   <Link className="cv-open" href={`/c/${slug}/conversations/${chat.id}`}>
    <span className="cv-face" aria-hidden="true" title={faceName}><AgentFace agent={chat.face.id} name={faceName} size={28}/></span>
    {chat.owner&&chat.owner.id!==person&&<span className="cv-owner" title={chat.owner.name}><PersonFace person={chat.owner.id} name={chat.owner.name} photo={chat.owner.photo} size={20}/><bdi className="cv-owner__n">{chat.owner.name}</bdi></span>}
-   <span className="od-field"><span className="cv-t od-truncate"><bdi>{chat.title}</bdi></span>{chat.line&&<span className="cv-d od-truncate"><bdi>{chat.line}</bdi></span>}</span>
+   <span className="od-field"><span className="cv-t od-truncate"><bdi>{chat.title}</bdi></span>{chat.line&&chat.line.trim()!==chat.title.trim()&&<span className="cv-d od-truncate"><bdi>{chat.line}</bdi></span>}</span>
    {end(chat)}
   </Link>
-  {!selected&&<button type="button" className="link-btn cv-act cv-act--words" aria-label={t(shelved?'allConversationsRestoreOne':'allConversationsArchiveOne',chat.title)} title={t(shelved?'allConversationsRestoreTip':'allConversationsArchiveTip')} onClick={()=>void (shelved?restore:archive)([chatOf(chat)])}><span>{t(shelved?'allConversationsRestoreTip':'allConversationsArchiveTip')}</span></button>}
+  {!selected&&<button type="button" className="ib cv-act" aria-label={t(shelved?'allConversationsRestoreOne':'allConversationsArchiveOne',chat.title)} title={t(shelved?'allConversationsRestoreTip':'allConversationsArchiveTip')} onClick={()=>void (shelved?restore:archive)([chatOf(chat)])}><ShellIcon name={shelved?'restore':'archive'}/></button>}
   <MoreMenu look="ib cv-act" className="more-menu cv-menu" area=".cv-row" door={!!selected} label={t(selection?'allConversationsSelecting':'allConversationsMoreOne',chat.title)} items={selection?selectionActs:[
    {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chatOf(chat))},
    ...address(chat),

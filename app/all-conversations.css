@@ -166,11 +166,10 @@
 .gw .all-convos .cv-list { padding: 0; border: 0; border-radius: 0; background: none; }
 .gw .all-convos .cv-row + .cv-row { border-top: 0; }
 .gw .all-convos .cv-row { border-bottom: 1px solid var(--gw-line-1); }
-.gw .all-convos .cv-act--words { opacity: 1; padding: 0 8px; min-height: 28px; font-size: var(--gw-fs-sm); color: var(--gw-text-1); border-radius: var(--gw-r-xs); }
-.gw .all-convos .cv-menu .cv-act { opacity: 1; }
+.gw .all-convos .cv-act { opacity: 1; }
 @media (max-width: 767px) {
   .gw .all-convos .board-tools.cv-tools { flex-wrap: wrap; }
-  .gw .all-convos .cv-seg button, .gw .all-convos .cv-act--words, .gw .all-convos .cv-select { min-height: 44px; }
+  .gw .all-convos .cv-seg button, .gw .all-convos .cv-select { min-height: 44px; }
   .gw .all-convos .cv-search { flex-basis: 100%; }
   /* A row's title has the line beside the face; when it was, and whose it is, stand under it (Archive and ⋯ keep the end). */
   .gw .all-convos .cv-open { flex-wrap: wrap; gap: 2px var(--s3); }

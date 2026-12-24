@@ -442,7 +442,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // Until the first read lands the placeholder is the transcript, as the frame's own loading state draws it (#172).
  if(placeholder) return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;
  return <TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={older} follow={followEnd}><div className="transcript" ref={box} aria-busy={engine.busy} onScroll={scrolled}><div className="transcript__col">
-  {team&&<PrivateLine agent={conversation.agent_name}/>}
+  {team&&<PrivateLine agent={conversation.agent_name} narrow/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!drawnPage&&engine.mode==='unread'?<ConversationNotRead company={company} needsNewer={engine.needsNewer} again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:run.steers,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,wait:run.wait,working:run.working,noConnection:run.noConnection,

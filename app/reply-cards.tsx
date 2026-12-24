@@ -113,13 +113,12 @@ function DiagramCard({card,writing,c}:{card:Extract<Card,{kind:'diagram'}>,writi
  },[card.text,generating,asked]);
  const done=svg?.text===card.text?svg:null;
  const meta=generating?<Generating lines={card.text.split('\n').length} c={c}/>
-  :!asked?c('diagramMeta'):!done?<span className="gen">{c('diagramDrawing')}</span>:done.svg?c('diagramMeta'):c('diagramFailed');
+  :!asked||done?.svg?null:!done?<span className="gen">{c('diagramDrawing')}</span>:c('diagramFailed');
  return <section ref={ref} className="tcard" aria-label={c('diagramTitle')} data-card="diagram">
   <div className="tcard__head"><span className="tcard__ic"><ShellIcon name="diagram"/></span>
    <span className="tcard__titles"><span className="tcard__t">{c('diagramTitle')}</span><span className="tcard__m" role="status">{meta}</span></span></div>
   {!asked&&!generating?<div className="gate gate--diagram">
    <span className="gate__ic"><ShellIcon name="diagram"/></span>
-   <p className="gate__t">{c('diagramGate')}</p>
    <div className="gate__acts"><button type="button" className="tcard__btn" onClick={()=>setAsked(true)}><ShellIcon name="play"/><span>{c('embedLoadLink')}</span></button></div>
   </div>
   :!done?<Placeholder/>:<div className="tcard__body">{done.svg
@@ -176,10 +175,9 @@ function EmbedCard({card,c}:{card:Extract<Card,{kind:'embed'}>,c:Text}) {
  const host=<b><bdi>{card.host}</bdi></b>;
  const title=video?(agreed?c('embedVideoTitle'):c('embedVideoFrom',card.host)):c('embedLinkTitle');
  const open=<a ref={opens} className="tcard__link" href={card.url} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer"><ShellIcon name="external"/><span>{c('embedOpenLink')}</span></a>;
- return <Frame icon={video?'video':'link'} title={<bdi>{title}</bdi>} meta={agreed?<bdi>{c('embedLoadedFrom',card.host)}</bdi>:c('embedNotLoaded')} end={open} label={title} kind={`embed-${card.type}`}>
+ return <Frame icon={video?'video':'link'} title={<bdi>{title}</bdi>} meta={agreed?<bdi>{c('embedLoadedFrom',card.host)}</bdi>:null} end={open} label={title} kind={`embed-${card.type}`}>
   {!agreed?<div className="gate gate--video">
    <span className="gate__ic"><ShellIcon name="lock"/></span>
-   <p className="gate__t">{around(c,'embedVideoGate',host)}</p>
    <div className="gate__acts"><button type="button" className="tcard__btn" onClick={agree}><ShellIcon name="play"/><span>{c('embedLoadVideo')}</span></button></div>
    <p className="gate__kept">{around(c,'embedKept',host)}</p>
   </div>

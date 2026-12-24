@@ -84,7 +84,7 @@ export function CommandSearch(who:Who) {
  const [work,setWork]=useState<Work>({kanban:[],tasks:[],people:[]});
  const [workRead,setWorkRead]=useState<{board:ReadState,people:ReadState}>({board:'reading',people:'reading'});
  const [planFound,setPlanFound]=useState<PlanFound|null>(null);
- const [kept,setKept]=useState<BoxEntry[]>([]); const [mac,setMac]=useState(false);
+ const [kept,setKept]=useState<BoxEntry[]>([]);
  const recentKey=`gw-search-recent:${person}:${company}`;
 
  const show=useCallback(()=>{
@@ -96,7 +96,6 @@ export function CommandSearch(who:Who) {
   returnTo.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
   setQuery(''); setSelected(null); setConversations(undefined); setMessages(null);
   try { setKept(JSON.parse(localStorage.getItem(recentKey)||'[]')); } catch { setKept([]); }
-  setMac(/mac|iphone|ipad/i.test(navigator.platform||navigator.userAgent));
   setOpen(true);
   // Read every time it opens, so a Conversation renamed or started a moment ago is found.
   const opening=++openings.current;
@@ -285,9 +284,6 @@ export function CommandSearch(who:Who) {
    <div className="pal__foot wide-only" aria-hidden="true">
     <span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd>{t('searchKeysMove')}</span>
     <span><kbd className="kbd">↵</kbd>{t('searchKeysOpen')}</span>
-    <span><kbd className="kbd">{t('searchKeyEscape')}</kbd>{t('searchKeysClose')}</span>
-    <span className="od-fill"/>
-    <span><kbd className="kbd">{mac?'⌘':t('searchKeyControl')}</kbd><kbd className="kbd">{t('searchKeyK')}</kbd>{t('searchKeysAnywhere')}</span>
    </div>
   </div>}
  </dialog>;

@@ -198,8 +198,8 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
    ...agentChoices(agents,conversations.agents,toggle=>changeView(was=>({...was,conversations:{...was.conversations,agents:toggle(was.conversations.agents)}}))),...peopleChoices,...labelChoices]},
  ]}/>;
  const savedDialogs=<>
-  {savingView&&<SavedViewDialog title={t('sbViewSaveTitle')} say={t('sbViewSaveSay')} submit={t('sbViewSaveGo')} done={name=>{ setSavingView(false); if(name) saveView(name); }}/>}
-  {renamingView&&<SavedViewDialog title={t('sbViewRenameTitle')} say={t('sbViewRenameSay')} submit={t('sbViewRenameGo')} initial={renamingView.name} done={name=>{ const one=renamingView; setRenamingView(null); if(name&&one&&name!==one.name) renameView(one.id,name); }}/>}
+  {savingView&&<SavedViewDialog title={t('sbViewSaveTitle')} submit={t('sbViewSaveGo')} done={name=>{ setSavingView(false); if(name) saveView(name); }}/>}
+  {renamingView&&<SavedViewDialog title={t('sbViewRenameTitle')} submit={t('sbViewRenameGo')} initial={renamingView.name} done={name=>{ const one=renamingView; setRenamingView(null); if(name&&one&&name!==one.name) renameView(one.id,name); }}/>}
  </>;
  const head=<div className="lhead">
   <h2 className="lhead__t" id="lbl-conversations">{t('conversations')}</h2>
@@ -356,9 +356,9 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
  // A row, in a group or under its project (no `place`): two lines, its title and then who it is and how it stands
  // (app/conversation-row.tsx, #4434), or one line with how it stands at its end.
  const row=(chat:Chat,place:RowPlace={key:''})=>{ const here=chat.id===current; const mine=ownsChat(chat,person); const marks:MoreMenuItem[]=!mine?[]:[
-  chat.pinned?{key:'unpin',icon:'unpin',label:t('conversationUnpin'),run:()=>void pin(chat,false)}:{key:'pin',icon:'pin',label:t('conversationPin'),note:t('conversationPinNote'),run:()=>void pin(chat,true)},
+  chat.pinned?{key:'unpin',icon:'unpin',label:t('conversationUnpin'),run:()=>void pin(chat,false)}:{key:'pin',icon:'pin',label:t('conversationPin'),run:()=>void pin(chat,true)},
   chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>void readOne(chat,true)}
-   :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:t(here?'conversationMarkUnreadHere':'conversationMarkUnreadNote'),off:here,run:()=>void readOne(chat,false)}];
+   :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:here?t('conversationMarkUnreadHere'):undefined,off:here,run:()=>void readOne(chat,false)}];
   const done=()=>{ outs.current.set(chat.id,chat); void archive([{id:chat.id,title:chat.title}]); };
   const snoozed=!!chat.snoozedUntil;
   const agentName=nameOf(chat);

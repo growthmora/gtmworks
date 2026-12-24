@@ -201,7 +201,7 @@ function marked(code:string,q:string) {
 // design-reference: updatePop's listbox. A label starts each section; the marked entry carries aria-selected, since the
 // field keeps the keyboard and points at it with aria-activedescendant.
 // The "/" list of a private Conversation (`slash`, #1490) is the wider one, with the line when nothing starts with the
-// typed letters and the keys at its foot (design-reference-conversation: .menu.sugg, .menu__empty, .menu__foot).
+// typed letters (design-reference-conversation: .menu.sugg, .menu__empty).
 // After a command (#1509; design-reference-conversation: .menu__syn): the command over what can follow it, and a foot
 // that says one can be picked or other words written.
 // `none` (#3238): the word after "@" in a new chat that names no Agent, said in the list's empty line as "/" says its own.
@@ -217,10 +217,12 @@ function MentionPop({listId,label,items,index,pick,slash,none,references,after}:
   section=item.kind;
   const status=item.agent&&(stateOf(item.agent.id)??item.agent.status);
   const about=item.agent?abouts[item.agent.id]:undefined;
+  // Idle is what most of them are, so it is not said: only a state that sets an Agent apart is.
+  const busy=status&&status!=='idle'?status:undefined;
   rows.push(<button key={`${item.kind}-${at}`} type="button" className="menu__item" role="option" id={`${listId}-${at}`} aria-selected={at===index} tabIndex={-1}
    onMouseDown={event=>event.preventDefault()} onClick={()=>pick(at)}>
    {item.agent&&<><PerkingFace agent={item.agent.id} state={status} named={!!item.named}/>
-    <span className="menu__t"><bdi>{item.agent.name}</bdi>{(status||about)&&<span className="menu__d">{status&&t(faceStateWords[status])}{status&&about&&' · '}{about&&<bdi>{about}</bdi>}</span>}</span></>}
+    <span className="menu__t"><bdi>{item.agent.name}</bdi>{(busy||about)&&<span className="menu__d">{busy&&t(faceStateWords[busy])}{busy&&about&&' · '}{about&&<bdi>{about}</bdi>}</span>}</span></>}
    {item.command&&<><ShellIcon name="slash"/><span className="menu__t menu__two"><span className="menu__sub">{t(item.command.label,item.command.agent)}</span><span className="menu__code" dir="ltr">{item.command.command}</span></span></>}
    {item.entry&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={item.entry.skill?'spark':'slash'}/></span>
     <span className="menu__t menu__two">{item.entry.description&&<span className="menu__sub" dir="auto">{item.entry.description}</span>}<span className="menu__code" dir="ltr">{marked(item.entry.name,item.q??'')}</span></span></>}
@@ -232,16 +234,14 @@ function MentionPop({listId,label,items,index,pick,slash,none,references,after}:
    {item.ready&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name="userPlus"/></span><span className="menu__t"><bdi>{item.ready.name}</bdi></span></>}
   </button>);
  });
- // The tip at the foot of "@" (#1501): what "@" adds, and that typing narrows it.
  if(after) return <div className="menu sugg" role="listbox" id={listId} aria-label={t('slashArguments',after)} data-arguments={after}>
   <div className="menu__syn" aria-hidden="true"><span className="menu__code" dir="ltr">{after}</span></div>{rows}
   <div className="menu__foot" aria-hidden="true"><span>{t('slashArgumentsFoot')}</span></div></div>;
- if(references) return <div className="menu sugg" role="listbox" id={listId} aria-label={t('referenceLabel')}>{rows}<div className="menu__foot"><span>{t('referenceTip')}</span></div></div>;
+ if(references) return <div className="menu sugg" role="listbox" id={listId} aria-label={t('referenceLabel')}>{rows}</div>;
  if(!slash) return <div className="menu" role="listbox" id={listId} aria-label={label}>
   {none&&<div className="menu__empty" role="status"><strong>{t('mentionNone',none)}</strong></div>}{rows}</div>;
  return <div className="menu sugg" role="listbox" id={listId} aria-label={t('slashLabel')}>
-  {rows.length?rows:<div className="menu__empty" role="status"><strong>{t('slashNone',`/${slash.q}`)}</strong><span>{t('slashNoneHint')}</span></div>}
-  <div className="menu__foot" aria-hidden="true"><span>{t('slashKeys')}</span></div>
+  {rows.length?rows:<div className="menu__empty" role="status"><strong>{t('slashNone',`/${slash.q}`)}</strong></div>}
  </div>;
 }
 // design-reference-orb: perk. The Agent in the @ list perks up each time its name comes to be written after the @.
