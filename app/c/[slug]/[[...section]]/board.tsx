@@ -350,7 +350,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
     </KanbanColumn>;
    })}
   </KanbanBoard>}
-  {archivedOn&&<ArchivedList key={`${company}:${board}`} company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
+  {archivedOn&&<ArchivedList key={`archived:${company}:${board}`} company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
   {open&&<CardWindow key={`${company}:${board}`} company={company} cardBoard={cardOn} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,cardOn)}`} showCard={showCard} onBoard={accept}
    archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={manager?(id,title)=>deleting.ask([id],removed,{id,title}):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
   {writer&&archiving.confirm}

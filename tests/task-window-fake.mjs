@@ -33,6 +33,10 @@ function applyPatch(fake,row) {
   task.provider_override=clear?null:(typeof body.provider_override==='string'&&body.provider_override.trim()?body.provider_override.trim():null);
   fake.settings.kanban.event(task.id,'model_override_set',{model:task.model_override,provider:task.provider_override});
  }
+ if(body.clear_reasoning_effort===true||typeof body.reasoning_effort==='string') {
+  task.reasoning_effort=body.clear_reasoning_effort===true?null:body.reasoning_effort;
+  fake.settings.kanban.event(task.id,'reasoning_effort_set',{reasoning_effort:task.reasoning_effort});
+ }
 }
 
 const bodyOf=request=>new Promise(done=>{ const chunks=[]; request.on('data',chunk=>chunks.push(chunk)); request.on('end',()=>{ try { done(JSON.parse(Buffer.concat(chunks).toString()||'{}')); } catch { done({}); } }); });

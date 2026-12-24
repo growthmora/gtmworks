@@ -88,7 +88,7 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
   const made=await call('POST','',{slug,name,...fields});
   if(!made?.board) return;
   await again(); keep(made.board);
-  reset(); if(openNow) choose(made.board.slug);
+  if(openNow) { close(); choose(made.board.slug); } else reset();
   toast(t('boardMade',made.board.name),{icon:'board'});
  }
  // Only what was changed is sent: a Project chosen brings its own folder, which the folder as it stood would put back.

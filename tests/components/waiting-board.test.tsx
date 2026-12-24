@@ -10,7 +10,8 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/approvals', useSearchParams: () => new URLSearchParams() }));
+const address = vi.hoisted(() => ({ search: '' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/approvals', useSearchParams: () => new URLSearchParams(address.search) }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
 
 // The Kanban board and "Waiting on you" (spec #2118, #2154): the board's columns are the Engine's own workflow, and
@@ -41,7 +42,7 @@ beforeEach(() => {
   return new Response(JSON.stringify(every ? { cards: [mine, theirs, planned], boards: [{ slug: 'default', name: 'Default' }], columns, manual } : one ? { cards: [mine, theirs, planned], main: null, orchestrator: { auto: orchestrates }, columns, manual } : {}), { status: every || one ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
  });
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); address.search = ''; });
 const show = (which: 'board' | 'waiting', more: Partial<ComponentProps<typeof Waiting>> = {}) => render(<><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content">
  {which === 'board' ? <Board company={company} name="RS Learning" slug="rs-learning" writer manager me="p-1"/> : <Waiting company={company} slug="rs-learning" writer me="p-1" items={[item]} people={{ slug: 'rs-learning' }} {...more}/>}
 </main></LooksProvider></>);
@@ -102,6 +103,30 @@ test('a collapsed column stays collapsed when the board is drawn again, and no s
  const again = await show('board');
  await again.getByRole('button', { name: 'Open Ready (1)' }).click();
  await expect.element(again.getByRole('article', { name: /^December ad copy/ })).toBeVisible();
+});
+
+// #4908: the Engine's own `include_archived_by_default` adds the archived Tasks and takes no live one away, and the list is
+// drawn once beside an open Task's window.
+test('where the Engine shows archived Tasks at first their list is under the board, which stays, and hiding it leaves the board', async () => {
+ const rest = globalThis.fetch;
+ vi.stubGlobal('fetch', async (url: string) => {
+  const body = url.startsWith('/api/board/boards') ? { boards: [{ slug: 'default', name: 'Default', total: 3 }], defaults: { line: '', lanes: true, archived: true, markdown: true } }
+   : url.startsWith('/api/board/archive') ? { cards: [{ id: 't_old', title: 'Last year’s brief', agent: null, line: null, createdAt: 1700000000 }], total: 1, next: null } : null;
+  // The board answers after its archive, on a page opened at a Task's own address.
+  if (!body) await new Promise(done => setTimeout(done, 400));
+  return body ? new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }) : rest(url);
+ });
+ address.search = 'card=t_0000beef';
+ const screen = await show('board');
+ await expect.element(screen.getByRole('list', { name: 'Archived tasks' }).getByText('Last year’s brief')).toBeVisible();
+ await expect.element(screen.getByRole('article', { name: /^December ad copy/ })).toBeVisible();
+ await expect.poll(() => document.querySelector('dialog.cw')).not.toBeNull();
+ expect(document.querySelectorAll('.arch-row').length).toBe(1);
+ address.search = '';
+ await screen.rerender(<LooksProvider looks={{ agents: {}, removed: {} }}><main className="content"><Board company={company} name="RS Learning" slug="rs-learning" writer manager me="p-1"/></main></LooksProvider>);
+ await screen.getByRole('checkbox', { name: /^Show archived/ }).click();
+ await expect.poll(() => document.querySelector('.arch')).toBeNull();
+ await expect.element(screen.getByRole('article', { name: /^December ad copy/ })).toBeVisible();
 });
 
 // #4908: whether the Orchestrator works by itself is the Administrator's to change, and everyone's to read.

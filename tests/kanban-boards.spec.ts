@@ -91,6 +91,7 @@ test('an Administrator makes, changes, exports, archives and imports a board, ea
  await expect(boards(page).getByText('Another board has that address. Choose another.')).toBeVisible();
  await boards(page).getByLabel('Board name').fill('Product launch');
  await boards(page).getByLabel('Board address').fill('product-launch');
+ await boards(page).getByLabel('Open it now').uncheck();
  await boards(page).getByRole('button',{name:'Make board'}).click();
  await expect(boards(page).getByRole('button',{name:/^Product launch/})).toBeVisible();
  // Rename it.
@@ -135,6 +136,7 @@ test('a Manager makes a board; a Contributor and a Viewer read the list and are 
  await boards(page).getByRole('button',{name:'New board'}).click();
  await boards(page).getByLabel('Board name').fill('Manager board');
  await boards(page).getByLabel('Board address').fill('manager-board');
+ await boards(page).getByLabel('Open it now').uncheck();
  await boards(page).getByRole('button',{name:'Make board'}).click();
  await expect(boards(page).getByRole('button',{name:/^Manager board/})).toBeVisible();
  await page.keyboard.press('Escape');
@@ -169,6 +171,8 @@ test('a board made with a work folder opens, fills New task with it, stays pinne
   await boards(page).getByLabel('Open it now').check();
   await boards(page).getByRole('button',{name:'Make board'}).click();
   await expect(page.getByRole('button',{name:`Boards: ${name}`})).toBeVisible();
+  await expect(boards(page)).toHaveCount(0);
+  await page.getByRole('button',{name:/^Boards/}).click();
  };
  await make('Autumn');
  await boards(page).getByRole('button',{name:'Pin “Autumn” as a tab'}).click();

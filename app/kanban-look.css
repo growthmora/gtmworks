@@ -90,6 +90,8 @@
 .gw .board-view .lane__n { color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
 .gw .board-view .board-trash { margin: 0 16px 12px 12px; height: 48px; border-radius: var(--gw-r-sm); font-size: var(--gw-fs-xs); }
 .gw .board-view .board-status { margin: 8px 16px 0; font-size: var(--gw-fs-xs); }
+/* The archived list under the board (the Engine's default, #4908) scrolls in its own part, so the columns keep theirs. */
+.gw .board-view > .board-cols ~ .arch { max-height: 30%; }
 
 /* The column gutters at the board's edges (design-reference-layout: .board-edge): from the columns' top to the board's
    end, the start's button goes back, the end's goes on and counts the columns past it; the columns and the trash leave
