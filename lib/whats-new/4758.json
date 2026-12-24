@@ -1,0 +1,5 @@
+{
+ "issue": 4758,
+ "date": "2026-12-24",
+ "en": { "title": "An agent speaks Arabic, and its quotes and checklists are drawn", "body": "Voice notes and Read aloud now work in Arabic for an agent with no voice of its own, a reply draws quotes, checklists and struck-out words instead of their marks, and a Latin name in an Arabic line keeps its bracket in place." }
+}

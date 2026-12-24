@@ -5,6 +5,8 @@ date: 2026-11-29
 
 # The Engine holds every Agent's tools once, and every Agent has sub-agents
 
+> Amended by #4758 (2026-12-24): item 2's list gains the Agent's voice, `tts.edge.voice`. The Engine's own default voice makes no sound for Arabic, and a managed key would take the choice from the Agent, so gtmworks writes the voice when it makes a profile, and at the worker's start into a profile that names none. A voice someone chose, and a profile on another speech provider, are only read; one whose voice was removed is given it again, so an Agent that should speak with the Engine's default names it.
+
 Omar's decision of 2026-11-29 (vault decision 0094), on the probe of #1039 ([the record](../engine-probes/profile-setup.md)). It carries [ADR 0018](0018-an-engine-and-a-work-sandbox-per-company.md) and [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) item 3 to the profile's settings: what is the same for every Agent is the Engine's, held in one file, and gtmworks polices none of it.
 
 ## Context
