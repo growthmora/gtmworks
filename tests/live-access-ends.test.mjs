@@ -7,6 +7,7 @@ import ts from 'typescript';
 import { sessionEnded } from '../lib/cookie-session.mjs';
 import { signedInPeople as screenPeople } from '../lib/screen-stream.mjs';
 import { signedInPeople as boardPeople } from '../lib/board-stream.mjs';
+import { signedInPeople as wakePeople } from '../lib/wake-stream.mjs';
 import { whileAllowed } from '../lib/team-chat-live.mjs';
 import { untilMoved } from '../lib/holding.mjs';
 
@@ -71,4 +72,18 @@ test('an open Screen and an open board ask whether the session has ended, and a 
   assert.equal(await boardPeople.access(at(session)),'member');
   assert.equal((await screenPeople.access(at(session))).level,'control');
  }
+});
+
+test('an open wake word asks whether the session has ended and whether the Conversation is still theirs, and a read that fails ends neither',async()=>{
+ const unread={data:null,error:{message:'timeout'}}, still={data:{id:reader},error:null};
+ const at=({session=still,role={data:{role:'contributor'},error:null},row={data:{agent_id:agent,person_id:reader},error:null}}={})=>({company,conversation,agent,person:reader,expiresAt:Date.now()+60_000,
+  db:{rpc:async name=>name==='session_person'?session:{data:null,error:null},
+   from:table=>({select:()=>({eq:()=>({eq:()=>table==='conversations'?{maybeSingle:async()=>row}:{is:()=>({maybeSingle:async()=>role})}})})})}});
+ assert.equal(await wakePeople.access(at()),'ok');
+ assert.equal(await wakePeople.access(at({session:{data:null,error:null}})),'signedOut');
+ assert.equal(await wakePeople.access(at({session:unread})),'ok');
+ assert.equal(await wakePeople.access(at({role:{data:null,error:null}})),'none');
+ assert.equal(await wakePeople.access(at({role:{data:{role:'viewer'},error:null}})),'none');
+ assert.equal(await wakePeople.access(at({role:unread})),null);
+ assert.equal(await wakePeople.access(at({row:unread})),null);
 });

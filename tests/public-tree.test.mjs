@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { load } from 'js-yaml';
+import nextConfig from '../next.config.mjs';
 import { owner } from '../lib/repository.mjs';
 
 // The tree is published as a public repository (#324); these checks keep it fit to be read by anyone.
@@ -167,4 +168,12 @@ test('no phone number or personal email address', () => {
 test("Next's own next-env.d.ts is ignored, never tracked", () => {
  assert.equal(execFileSync('git', ['ls-files', 'next-env.d.ts'], { encoding: 'utf8' }), '', 'next-env.d.ts is tracked: git rm --cached next-env.d.ts');
  assert.equal(spawnSync('git', ['check-ignore', '-q', 'next-env.d.ts']).status, 0, '.gitignore names next-env.d.ts');
+});
+
+// The `next dev` command ends AGENTS.md with two blocks of Next's own rules, and its block tells the reader to commit them:
+// a session that commits every changed file would put rules nobody here wrote into every session's (#4623).
+test('Next writes none of its own rules into AGENTS.md', () => {
+ assert.equal(nextConfig.agentRules, false, 'agentRules in next.config.mjs');
+ assert.equal(nextConfig.experimental.agentUpgrade, false, 'experimental.agentUpgrade in next.config.mjs');
+ assert.doesNotMatch(texts.get('AGENTS.md'), /BEGIN:nextjs-agent/);
 });

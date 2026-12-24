@@ -390,8 +390,11 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
     base=$(git merge-base HEAD origin/main)
     if [[ $base == "$(git rev-parse HEAD)" ]]; then base='HEAD^1'; fi
   fi
-  # Both Engines need the one pinned image, read through the mirror first (scripts/ci-install-machine.sh).
-  bash scripts/ci-install-machine.sh pull "$(git show "$base:scripts/engine-template.yml" | sed -n 's/^ *image: \(nousresearch\/hermes-agent:[^ ]*\)$/\1/p' | head -1)"
+  # Both Engines need the one pinned image and their stack its Node image, as the base names them, since the base's stack
+  # runs: read through the mirror first (scripts/ci-install-machine.sh), so the stack pulls nothing itself (#4623).
+  engine_image=$(git show "$base:scripts/engine-template.yml" | sed -n 's/^ *image: \(nousresearch\/hermes-agent:[^ ]*\)$/\1/p' | head -1)
+  node_image=$(git show "$base:docs/engine-probes/engine-stack/stack.sh" | sed -n 's/^NODE=//p' | head -1)
+  bash scripts/ci-install-machine.sh pull "$engine_image" "$node_image"
   node scripts/plugin-before.mjs prove "$base"
   ;;
  boot)
