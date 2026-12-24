@@ -624,6 +624,7 @@ op_install() {
   own_files
   lock_update
   check_project_owner
+  not_restoring
   # The updater's finish of an update that did not finish (#3411) is asked again under the lock: one a person finished
   # meanwhile with gtmworks install is not installed over again.
   if [ -n "${GTMWORKS_FINISH:-}" ] && ! unfinished; then
@@ -754,6 +755,7 @@ op_update() {
   in_install
   lock_update
   check_project_owner
+  not_restoring
   previous=$(recorded)
   running=$(cat .install-release 2> /dev/null || true)
   ! unfinished || fail "The files in $dir are not those of the release it runs: an install or update did not finish. Repair it first with: gtmworks install. Nothing was changed."
@@ -1363,7 +1365,13 @@ op_restore() {
   incomplete=
   # The data a restore puts back is not what a waiting update's backup holds, and this one keeps the data volume, so that
   # backup is never used again (#4451, kept_backup).
-  if [ -z "$version" ]; then rm -f "$waiting_record"; run_installer restore "$archive"; stamp_generation; return; fi
+  if [ -z "$version" ]; then
+    not_restoring
+    rm -f "$waiting_record"
+    run_installer restore "$archive"
+    stamp_generation
+    return
+  fi
   # Going back to a release: the archive is checked, and the current data backed up, before this install is made anew
   # with that release's files, the archive restored into it, and that release's migrations applied. The agent engine's
   # volume is kept.
@@ -1391,12 +1399,19 @@ op_restore() {
     take_backup || fail 'The backup of the current data failed, so nothing was changed.'
     say "Backup of the current data: $archive_made"
   fi
+  # From here until the archive's data is back this install holds none, or a new and empty one's: what goes back is written
+  # down first, so a restore the server's restart cuts off is finished, and never an empty install in its place.
+  printf '%s\n' "$archive" "$version" "${GTMWORKS_PUT_BACK:+back}" > "$restoring_file"
   claim_data
   compose down
-  docker volume rm gtmworks-install_database gtmworks-install_database-config gtmworks-install_files
+  docker volume rm -f gtmworks-install_database gtmworks-install_database-config gtmworks-install_files
+  rm -f .install-restoring .install-stopped
+  # The release the install is moving to is this one, whatever an update that did not finish had recorded.
+  save_pending "$version" "$stage"
   place_release "$stage"
   run_installer
   run_installer restore "$archive"
+  rm -f "$restoring_file"
   # The archive may predate migrations $version carries: its update applies them, as an update to it would.
   run_installer update
   # The database this go-back put back is a history of its own, which the install owner's window must tell from a late
@@ -1408,6 +1423,41 @@ op_restore() {
   say "gtmworks $version is running with the data of $archive.${archive_made:+ The data from before is in $archive_made.}"
   [ -z "$incomplete" ] || return 1
 }
+# A restore to a release that was cut off in the middle (op_restore): the archive, the release, and whether it was the updater
+# putting back an update that did not come up. The installer keeps its own note of a plain one (.install-restoring).
+restoring_file=.gtmworks-restoring
+restore_command() { printf 'gtmworks restore %s --version %s --yes --no-backup' "$(quote "$(sed -n 1p "$dir/$restoring_file")")" "$(sed -n 2p "$dir/$restoring_file")"; }
+not_restoring() {
+  [ ! -s "$dir/$restoring_file" ] || fail "A restore of $dir stopped in the middle, and its data is not back yet. The updater finishes it, or run: $(restore_command). Nothing was changed."
+}
+# The updater finishes a restore that was cut off, before anything else and with nobody asked: no data of the install is
+# there to serve until it does. One that fails is tried again an hour later. Returns 1 when there is none.
+restore_again() {
+  again=
+  if [ -s "$dir/$restoring_file" ]; then again=release
+  else case "$(sed -n 1p "$dir/.install-restoring" 2> /dev/null || true)" in '') return 1;; restored) again=start;; *) again=archive;; esac; fi
+  # A person's own restore, or an install, is at it.
+  flock -n "$update_lock" true || return 0
+  tried_at=$(moment_in "$dir/.gtmworks-restore-tried")
+  [ -z "$tried_at" ] || [ $(( $(date +%s) - tried_at )) -ge 3600 ] || return 0
+  date +%s > "$dir/.gtmworks-restore-tried"
+  put_back_was=$(sed -n 3p "$dir/$restoring_file" 2> /dev/null || true)
+  log=$dir/.gtmworks-updater.log
+  ( umask 077; : > "$log" )
+  say "A restore stopped in the middle: the updater finishes it; its output is in $log."
+  status=0
+  case "$again" in
+    release) sh "$dir/gtmworks.sh" --command --dir "$dir" restore "$(sed -n 1p "$dir/$restoring_file")" --version "$(sed -n 2p "$dir/$restoring_file")" --yes --no-backup >> "$log" 2>&1 || status=$?;;
+    archive) sh "$dir/gtmworks.sh" --command --dir "$dir" restore "$(sed -n 1p "$dir/.install-restoring")" >> "$log" 2>&1 || status=$?;;
+    start) sh "$dir/gtmworks.sh" --command --dir "$dir" install >> "$log" 2>&1 || status=$?;;
+  esac
+  if [ "$status" -ne 0 ]; then say "The restore did not finish: see $log. The updater tries again in an hour." >&2; return 0; fi
+  rm -f "$dir/.gtmworks-restore-tried"
+  # It was putting an update back: the install owner reads that the update failed and which version is back.
+  [ "$put_back_was" != back ] || updates failed "$(running_version)" install restored interrupted > /dev/null 2>&1 || true
+  say 'The restore is finished.'
+  return 0
+}
 # #3168: a restore replaces the database with a snapshot whose attempt can be lower than the one the install owner's
 # window follows, so every read of the restored history would look stale to it. The generation is kept here, outside the
 # database a restore replaces, and the restore publishes the next one, greater than both the number this host reached and
@@ -1416,6 +1466,9 @@ op_restore() {
 # .gtmworks-generation-pending and the updater publishes it, so a restore never has to replace the data again. A database
 # from before the column has no window to tell and takes no write, and the restore is unchanged.
 stamp_generation() {
+  # A backup an update took holds that update as one that runs. It does not here, and none was asked for: left so, the
+  # updater would tell a restored install that its update failed.
+  updates restored > /dev/null 2>&1 || true
   reached=$(cat "$dir/.gtmworks-generation" 2> /dev/null || echo 0)
   case "$reached" in ''|*[!0-9]*) reached=0;; esac
   restored=
@@ -1496,7 +1549,14 @@ op_status() {
   check_prerequisites
   in_install
   say "gtmworks $(recorded | grep . || echo '(unrecorded version)') in $dir: $(cat .install-release 2> /dev/null || echo 'no finished install')"
-  [ -z "$(pending)" ] || say "An update to gtmworks $(pending) did not finish: run gtmworks install to finish it."
+  if [ -s "$restoring_file" ]; then say "A restore stopped in the middle, and its data is not back yet. The updater finishes it, or run: $(restore_command)"
+  else
+    case "$(sed -n 1p .install-restoring 2> /dev/null || true)" in
+      '') [ -z "$(pending)" ] || say "An update to gtmworks $(pending) did not finish: run gtmworks install to finish it.";;
+      restored) say 'The data of a restore is back, and starting it did not finish. The updater finishes it, or run: gtmworks install';;
+      *) say "A restore stopped in the middle, and only a part of its data is back. The updater finishes it, or run: gtmworks restore $(quote "$(sed -n 1p .install-restoring)")";;
+    esac
+  fi
   backups=$dir/backups
   if [ -d "$backups" ]; then
     count=$(backup_archives "$backups" | wc -l | tr -d ' ')
@@ -1609,6 +1669,7 @@ updates() {
     requested) sql="update public.install_updates set state='requested', changed_at=now() where state='updating';";;
     updating) sql="update public.install_updates set state='updating', changed_at=now(), auto_checked_at=now();";;
     checked) sql="update public.install_updates set auto_checked_at=now();";;
+    restored) sql="update public.install_updates set state='idle', changed_at=now() where state in ('requested','updating');";;
     updated|current) sql="update public.install_updates set state='$1', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now()$claimed;";;
     # A failed update also says the stage it failed in, whether the previous version was kept, put back or could not be
     # confirmed, and a reason code (#3098). Those columns came with #3098: on a database from before it that statement
@@ -2761,7 +2822,7 @@ put_back() {
   # An update that copied only the database touched no Company's Agents, so none is touched on the way back (#4492).
   agents_stay=
   ! is_database_copy "$archive" || agents_stay=yes
-  if GTMWORKS_AGENTS_FOLLOW=$agents_stay sh "$dir/gtmworks.sh" --command --dir "$dir" restore "$archive" --version "$back" --yes --no-backup >> "$log" 2>&1; then
+  if GTMWORKS_PUT_BACK=yes GTMWORKS_AGENTS_FOLLOW=$agents_stay sh "$dir/gtmworks.sh" --command --dir "$dir" restore "$archive" --version "$back" --yes --no-backup >> "$log" 2>&1; then
     if [ -z "$written" ]; then say "The new version did not come up healthy: gtmworks $back is back, with the data from before the update."
     else tell "The new version did not come up healthy: gtmworks $back is back, with the data of the backup taken at $taken. What people and Agents wrote since then is not in it: it is saved in $written, the database as it was right before the update in database.dump and the files in files.tgz. What went into the database while the update ran is in neither. Remove that folder once nobody needs it."; fi
     return 0
@@ -2800,6 +2861,7 @@ op_updater() {
   # 0032): they cannot start before. The installer does nothing for a Company that runs, and nothing while another
   # install step holds its lock; what it did is in the log beside the updater's.
   run_installer disks > "$dir/.gtmworks-disks.log" 2>&1 || true
+  if restore_again; then return 0; fi
   # An Add-on an Administrator asked for is installed before anything else, gtmworks's own update included.
   addon_requests
   # An install whose two files were put back by hand to a release without an Add-on, its installer then run (#1672), still
