@@ -1,6 +1,6 @@
 import { agentRole, guest, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { accessOf, actingRole, boardFor, cappedRole, guestLock, idOf, mayAdd, notFound, personAsking, readBoard, readsBoardOf, roleOf, roleRefused } from './access.mjs';
+import { accessOf, actingRole, boardFor, cappedRole, guestLock, idOf, mayAdd, notFound, personAsking, readBoard, readsBoardOf, roleOf, roleRefused, sharedUsername, withUsername } from './access.mjs';
 import { recordActivity, mirrorsOfBoard } from './activity.mjs';
 
 // Who is on a board (#1370, #1701): its members, the people a member is invited from, added, given a role and removed.
@@ -76,18 +76,18 @@ export const membersStore=({inCompany})=>({
    // A person with a photo is marked so (#3420). One removed from the Company since is no one's to list or change: their
    // place on the board is kept beside it, and is theirs again if they come back.
    const members=(await db.query(`select m.person_id as id,coalesce(p.name,g.name,'') as name,m.role,${memberStanding} as "companyRole",
-    case when g.agent_id is null then null else g.colour end as colour,p.photo is not null as photo from plan_board.members m
+    case when g.agent_id is null then null else g.colour end as colour,p.photo is not null as photo,${!by.person||by.role===guest?'null':sharedUsername} as username from plan_board.members m
     left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 left join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$2
     where m.board_id=$1 and (p.person_id is not null or g.agent_id is not null)
     order by m.added_at,m.person_id`,[access.id,by.company]))
-    .map(({colour,photo,...row})=>({...row,role:actingRole(row.companyRole,row.role),...row.companyRole===agentRole?{agent:true,colour}:photo?{photo:true}:{}}));
+    .map(withUsername).map(({colour,photo,...row})=>({...row,role:actingRole(row.companyRole,row.role),...row.companyRole===agentRole?{agent:true,colour}:photo?{photo:true}:{}}));
    const [asked]=by.person?await db.query('select 1 from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]):[];
    const answer={visibility:access.visibility,members,you:{id:by.person||null,role:access.role,member:access.member,asked:Boolean(asked),mayAdd:mayAdd(access)}};
    if(access.role!=='admin') return answer;
    const [link]=await db.query('select token,role from plan_board.invite_links where board_id=$1',[access.id]);
-   const requests=await db.query(`select r.person_id as id,p.name,p.role as "companyRole",r.asked_at as "askedAt" from plan_board.join_requests r
+   const requests=await db.query(`select r.person_id as id,p.name,${by.role===guest?'null':sharedUsername} as username,p.role as "companyRole",r.asked_at as "askedAt" from plan_board.join_requests r
     join plan_board.people p on p.person_id=r.person_id and p.company_id=$2 where r.board_id=$1 order by r.asked_at,r.person_id`,[access.id,by.company]);
-   return {...answer,link:link??null,requests};
+   return {...answer,link:link??null,requests:requests.map(withUsername)};
   }),
 
   /**
@@ -124,7 +124,7 @@ export const membersStore=({inCompany})=>({
    const access=await adderBoard(db,by,boardId);
    const said=typed.replace(/\s+/g,' ').trim();
    if(!said||by.role===guest) return [];
-   const people=await db.query(`select p.person_id as id,p.name,p.role as "companyRole" from plan_board.people p where p.company_id=$2
+   const people=await db.query(`select p.person_id as id,p.name,${sharedUsername} as username,p.role as "companyRole" from plan_board.people p where p.company_id=$2
     and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=p.person_id)
     and (strpos(lower(p.name),lower($3))>0 or p.email=lower($3)) order by p.name,p.person_id limit ${mostInvited}`,[access.id,by.company,said]);
    // And the Company's Agents shown to the person adding (#3421, ADR 0033 item 5), whose name holds what was typed: an
@@ -133,7 +133,7 @@ export const membersStore=({inCompany})=>({
     join plan_board.agents a on a.agent_id=k.agent_id and a.company_id=$2 where k.person_id=$4
     and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=a.agent_id)
     and strpos(lower(a.name),lower($3))>0 order by a.name,a.agent_id limit ${mostInvited}`,[access.id,by.company,said,by.person]);
-   return [...people,...agents];
+   return [...people.map(withUsername),...agents];
   }),
 
   /**
