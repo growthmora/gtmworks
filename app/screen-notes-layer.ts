@@ -499,8 +499,9 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   if (!config.agent || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { await micOff(target); return; }
   try {
    const response = await fetch(`/api/dictation?${new URLSearchParams({ company: config.company, agent: config.agent })}`, { cache: 'no-store' });
-   if (!response.ok) await micOff(target);
-  } catch { await micOff(target); }
+   // Only an answer turns it off. A read that was lost or failed on the server says nothing of the microphone.
+   if (!response.ok && response.status < 500) await micOff(target);
+  } catch { /* Pressing it says what is wrong, if something still is. */ }
  };
  const stopRecorder = (target: Draft, keep: boolean) => new Promise<void>(resolve => {
   const made = target.media;
