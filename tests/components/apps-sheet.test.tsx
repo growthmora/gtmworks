@@ -300,7 +300,7 @@ test('Disconnect in the sheet returns to the list and reads the apps again, keep
  expect([refresh.mock.calls.length, replace.mock.calls.length], 'the page behind is not drawn again').toEqual([0, 0]);
 });
 
-const signingIn = (body: Record<string, string>) => body.action === 'connect' ? { url: 'https://auth.canva.example/authorize?state=s' } : { status: 'waiting' };
+const signingIn = (body: Record<string, string>) => body.action === 'connect' ? { url: 'https://auth.canva.example/authorize?state=s' } : { status: body.action === 'cancel' ? 'cancelled' : 'waiting' };
 test('while a sign-in is being followed, back is marked unavailable and stays on the app\'s page', async () => {
  vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
  engine(items, signingIn);

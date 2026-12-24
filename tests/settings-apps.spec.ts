@@ -391,6 +391,9 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  const reads=/\/api\/company-apps\?company=/;
  await page.route(reads,async route=>{ await held; await route.continue().catch(()=>{}); });
  await signIn(page,'omar@example.com','/c/rs-learning/home');
+ // The web process keeps the Engine's catalogue for minutes (#4354), and a list read from it asks for no catalogue: what an
+ // earlier test left kept is dropped, so the count can come from the Engine's own read alone.
+ await dropKept(page,company,lead);
  const catalogueReads=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith('/api/mcp/catalog')).length;
  const before=catalogueReads(), asked=fake.settings.managementRequests.length, batched=fake.settings.batchedReads.length;
  const drawn=await page.goto('/c/rs-learning/home');
@@ -403,7 +406,6 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  release();
  expect((await answer).headers()['cache-control']).toBe('no-store');
  await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(/^\d+ connected$/);
- // The count may come from what the web process kept (#2498), so the Engine's own read follows it.
  await expect.poll(catalogueReads).toBeGreaterThan(before);
 });
 

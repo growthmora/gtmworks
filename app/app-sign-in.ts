@@ -2,8 +2,7 @@
 import { offeredApp, type AppAuth } from '@/lib/app-catalogue.mjs';
 import { pollHeader } from '@/lib/person-use.mjs';
 import en from '@/lib/messages/apps.en.json';
-import { askedAgain, lostAsk } from './sign-in-followed';
-import { toast } from './toast';
+import { askedAgain, cancelLeft, lostAsk } from './sign-in-followed';
 // The Owner's sign-in to an app for one Agent, as Settings, Apps runs it (#30): the vendor's window opens at the press
 // (before the answer, so the browser lets it open) and is pointed at the vendor's page once gtmworks has it, never
 // knowing this page; the sign-in is then followed through /api/company-apps until it connects, fails or is stopped,
@@ -63,8 +62,8 @@ export async function signInToApp({company,agent,app,name=offeredApp(app)?.name?
  if(!askFirst&&!opened) return {error:'connectBlocked'};
  // Every outcome but connected cancels the sign-in, in case one was made, and closes its window if it is still blank, once.
  let stopped=false, atVendor=false;
- const stop=()=>{ if(stopped) return; stopped=true; void fetch('/api/company-apps',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,app,action:'cancel'})}).catch(()=>{}); if(!atVendor) opened?.close(); };
- const onAbort=()=>{ if(atVendor&&!stopped) toast(en.signInCancelled.replace('{0}',()=>name),{icon:'x'}); stop(); };
+ const stop=(said?:string)=>{ if(stopped) return; stopped=true; cancelLeft({company,agent,app},said); if(!atVendor) opened?.close(); };
+ const onAbort=()=>stop(atVendor?en.signInCancelled.replace('{0}',()=>name):undefined);
  signal?.addEventListener('abort',onAbort,{once:true});
  try {
   const started=await ask({company,agent,app,action:'connect',...typed},signal);

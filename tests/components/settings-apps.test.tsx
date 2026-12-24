@@ -300,11 +300,12 @@ test('Cancel says the sign-in was cancelled and names its window, leaves that wi
 
 test('Cancel says what the server answers: connected of a sign-in that had just finished, and the failure when it could not be cancelled', async () => {
   vi.stubGlobal('open', vi.fn(() => ({ opener: {}, location: { href: 'about:blank' }, close: vi.fn() })));
-  answers([200, { url: 'https://auth.canva.example/a' }], [200, { status: 'connected' }], [200, { url: 'https://auth.canva.example/b' }], [503, { error: 'appsFailed' }]);
+  answers([200, { url: 'https://auth.canva.example/a' }], [200, { status: 'connected' }], [200, { status: 'connected', agents: [writer] }], [200, { url: 'https://auth.canva.example/b' }], [503, { error: 'appsFailed' }]);
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
   await screen.getByRole('button', { name: 'Cancel' }).click();
-  await expect.poll(() => toast.mock.calls).toEqual([['Canva connected · Lead']]);
+  // The Agents named are the Engine's, not the ones picked here: another tab signed in for Writer.
+  await expect.poll(() => toast.mock.calls).toEqual([['Canva connected · Writer']]);
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
   await screen.getByRole('button', { name: 'Cancel' }).click();
   await expect.element(screen.getByRole('alert')).toHaveTextContent(text['error.appsFailed']);
@@ -1113,8 +1114,9 @@ test('the own tool signs in once for every picked Agent, and says a sign-in that
 test('leaving the own tool while its sign-in is followed cancels it and says so', async () => {
   const cancelled: unknown[] = []; const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-    if (init?.body && JSON.parse(String(init.body)).action === 'cancel') cancelled.push(JSON.parse(String(init.body)));
-    return Promise.resolve(new Response(JSON.stringify(url === '/api/company-servers' ? { key: 'my-oauth', url: 'https://auth.example/a' } : init?.body ? { status: 'waiting' } : { apps: items }), { status: 200 }));
+    const cancels = init?.body && JSON.parse(String(init.body)).action === 'cancel';
+    if (cancels) cancelled.push(JSON.parse(String(init.body)));
+    return Promise.resolve(new Response(JSON.stringify(cancels ? { status: 'cancelled' } : url === '/api/company-servers' ? { key: 'my-oauth', url: 'https://auth.example/a' } : init?.body ? { status: 'waiting' } : { apps: items }), { status: 200 }));
   });
   vi.stubGlobal('open', vi.fn(() => opened));
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
@@ -1122,8 +1124,11 @@ test('leaving the own tool while its sign-in is followed cancels it and says so'
   await screen.getByRole('textbox', { name: /Address/ }).fill('https://oauth.example/mcp');
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.element(screen.getByText('Finish signing in to My OAuth in its window.')).toBeVisible();
+  // The name can still be typed over; the sign-in is the added server's.
+  await screen.getByRole('textbox', { name: /Name/ }).fill('Other Tool');
+  await expect.element(screen.getByText('Finish signing in to My OAuth in its window.')).toBeVisible();
   await screen.unmount();
-  expect(toast.mock.calls).toEqual([['The sign-in to My OAuth was cancelled. You can close its window.', { icon: 'x' }]]);
+  await expect.poll(() => toast.mock.calls).toEqual([['The sign-in to My OAuth was cancelled. You can close its window.', { icon: 'x' }]]);
   expect(cancelled).toEqual([{ company: 'c-1', agent: lead, app: 'my-oauth', action: 'cancel' }]);
   expect(opened.close).not.toHaveBeenCalled();
 });

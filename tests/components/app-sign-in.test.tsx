@@ -128,7 +128,7 @@ test('a sign-in still waiting at fifteen minutes settles then: the last wait and
 test('a sign-in stopped while the vendor\'s page is open is cancelled and said to be, its window named and left alone', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  const opened = vendor();
- const fetch = vi.fn((_url: string, init: RequestInit) => answer(JSON.parse(String(init.body)).action === 'connect' ? { url: 'https://vendor.example/sign-in' } : { status: 'waiting' }));
+ const fetch = vi.fn((_url: string, init: RequestInit) => { const { action } = JSON.parse(String(init.body)); return answer(action === 'connect' ? { url: 'https://vendor.example/sign-in' } : { status: action === 'cancel' ? 'cancelled' : 'waiting' }); });
  vi.stubGlobal('fetch', fetch);
  const stopped = new AbortController();
  const outcome = signInToApp({ ...given, app: 'canva', signal: stopped.signal });
@@ -140,6 +140,21 @@ test('a sign-in stopped while the vendor\'s page is open is cancelled and said t
  expect(actions(fetch.mock.calls)).toEqual(['connect', 'cancel']);
  expect(toast.mock.calls).toEqual([['The sign-in to Canva was cancelled. You can close its window.', { icon: 'x' }]]);
  expect(opened.close).not.toHaveBeenCalled();
+});
+// The vendor can finish first, and the Engine can fail to cancel: only the server's "cancelled" is told as one.
+test.each([['had connected already', () => answer({ status: 'connected' })], ['the server could not cancel', () => Promise.resolve({ ok: false, status: 503, json: async () => ({ error: 'appsFailed' }) } as unknown as Response)], ['nobody answers for', () => Promise.reject(new Error('offline'))]])('a stopped sign-in that %s is not said to be cancelled', async (_what, cancelled) => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ vendor();
+ const fetch = vi.fn((_url: string, init: RequestInit) => JSON.parse(String(init.body)).action === 'connect' ? answer({ url: 'https://vendor.example/sign-in' }) : cancelled());
+ vi.stubGlobal('fetch', fetch);
+ const stopped = new AbortController();
+ const outcome = signInToApp({ ...given, app: 'canva', signal: stopped.signal });
+ await vi.advanceTimersByTimeAsync(100);
+ stopped.abort();
+ await vi.advanceTimersByTimeAsync(5_000);
+ await expect(outcome).resolves.toEqual({ error: 'connectFailed' });
+ expect(actions(fetch.mock.calls)).toEqual(['connect', 'cancel']);
+ expect(toast).not.toHaveBeenCalled();
 });
 
 // #4517: an App with no browser sign-in never needs the vendor's window, so none is opened, not even one that closes by itself.
