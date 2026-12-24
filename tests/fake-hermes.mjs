@@ -4141,10 +4141,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     return send(response,200,{providers,model:own.model,provider:own.provider});
    }
    // Apps (hermes_cli/web_routers/mcp.py): the catalogue with what this profile installed, an install, a probe with the
-   // stored sign-in, an OAuth sign-in through a flow, and removal. A flow is not tied to a profile in its own routes.
+   // stored sign-in, an OAuth sign-in through a flow, and removal. A flow is asked for with its Agent's profile.
    const flowPath=url.pathname.match(/^\/api\/mcp\/oauth\/flows\/([^/]+)$/);
    if(flowPath) {
-    const flow=settings.appFlows.get(decodeURIComponent(flowPath[1]));
+    // A flow is its Agent's own since v1.1.0: asked for without that Agent's profile, or with another's, it is not there.
+    const kept=settings.appFlows.get(decodeURIComponent(flowPath[1]));
+    const flow=kept?.profile===(url.searchParams.get('profile')||'default')?kept:undefined;
     if(request.method==='DELETE') { if(!flow) return send(response,200,{ok:true,status:'expired'}); if(flow.status!=='approved') flow.status='error'; return send(response,200,{ok:true,status:flow.status}); }
     if(!flow) return send(response,404,{detail:'OAuth flow not found or expired'});
     return send(response,200,{flow_id:flowPath[1],server_name:flow.server,status:flow.status==='callback_received'?'authorization_required':flow.status,authorization_url:null,error:flow.status==='error'?'Secret detail from /opt/data':null,tools:[]});

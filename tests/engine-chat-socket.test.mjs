@@ -40,7 +40,7 @@ before(async()=>{
  fake=await fakeHermes();
  // The probe's throwaway profile: the fake model's name and forty Skills (line 5.1).
  fake.settings.profiles.set(PROFILE,{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
- fake.settings.skills.set(PROFILE,new Map(Array.from({length:40},(_,at)=>[`skill-${at+1}`,`---\nname: skill-${at+1}\n---\n`])));
+ fake.settings.skills.set(PROFILE,new Map(Array.from({length:39},(_,at)=>[`skill-${at+1}`,`---\nname: skill-${at+1}\n---\n`])));
  // The probe's guarded tool (team-tools/plugin's probe_guarded): its hook asks the Engine's approval under a new rule key
  // for each call, and the tool answers what it was given with the session id the Engine passed it.
  let guardedCalls=0;
@@ -306,7 +306,10 @@ test('5. the commands list answers as the pinned Engine did', async()=>{
  assert.equal(added.status,200);
  const catalogAfter=await socket.must('commands.catalog',{session_id:listed.session_id});
  const slashAfter=await socket.must('complete.slash',{session_id:listed.session_id,text:'/probe-socket'});
- line('5.4','a Skill added on the management listener, with no restart',`commands.catalog ${JSON.stringify(catalogAfter).includes(skill)?'lists it':'does not list it'} (skill_count ${catalogAfter.skill_count}); complete.slash "/probe-socket" gives ${slashAfter.items.map(item=>`${item.display} (${item.kind})`).join(', ')||'nothing'}`);
+ // Since v1 the Engine answers its list as it last built it and builds it again behind the answer, so a Skill just added is in
+ // the list the next time it is asked for (tui_gateway/command_discovery.py); the fake lists it at once. Its name completes at once.
+ assert.equal(JSON.stringify(catalogAfter).includes(skill),true);
+ assert.equal(recorded('5.4','a Skill added on the management listener, with no restart').split('; ')[1],`complete.slash "/probe-socket" gives ${slashAfter.items.map(item=>`${item.display} (${item.kind})`).join(', ')||'nothing'}`);
  const ranSkill=await socket.call('slash.exec',{session_id:listed.session_id,command:`/${skill}`});
  line('5.5','slash.exec of the Skill answers',ranSkill.error?`error ${ranSkill.error.code}: ${short(ranSkill.error.message).slice(0,120)}`:short(JSON.stringify(ranSkill.result)).slice(0,140));
  // A Skill run as the probe ran it (#1490): command.dispatch gives the message, which runs as the next turn.

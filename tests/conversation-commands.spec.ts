@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -11,7 +10,6 @@ import { signIn } from './sign-in';
 // comes back with the line that says who can run it; a command's words are one quiet line of the thread; and a command
 // cannot go with an attachment. The fake Engine answers as the pinned one did (docs/engine-probes/conversation-socket.md,
 // 5.6 to 5.13). Every wait is for something drawn or recorded, never a fixed time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
@@ -26,8 +24,8 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.skills.set(profile,new Map([['launch-report',skill('launch-report','Write the launch report','REPLY The launch report is written.')]]));
- query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -36,9 +34,9 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake.close(); });
 
-const fresh=(person:string)=>{
+const fresh=async(person:string)=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','Ads',null)`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','Ads',null)`);
  return conversation;
 };
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
@@ -47,7 +45,7 @@ const ran=()=>(fake.settings.chat.ran as {method:string,name:string,arg:string}[
 
 test('a Contributor gets only what their Role allows, picks a Skill from "/" and it runs; a Skill added shows with no restart',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh(contributor);
+ const conversation=await fresh(contributor);
  await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await box(page).fill('/');
@@ -98,7 +96,7 @@ test('a Contributor gets only what their Role allows, picks a Skill from "/" and
 
 test('a command typed by hand that the Role does not allow says who can run it, and Send stays off until it is removed',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh(contributor); const before=ran().length;
+ const conversation=await fresh(contributor); const before=ran().length;
  await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await box(page).fill('/cron list');
@@ -119,7 +117,7 @@ test('a command typed by hand that the Role does not allow says who can run it, 
 
 test('an Administrator runs a command: its words are one quiet line of the thread; and a command cannot go with an attachment',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh(omar);
+ const conversation=await fresh(omar);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  // Refused for everyone is refused for an Administrator too.
@@ -156,7 +154,7 @@ const commandsReady=async(page:Page)=>{ await expect(box(page)).toBeVisible({tim
 
 test('a Contributor runs Hermes\'s own commands: each shows its result in the Conversation; /pause and /skills are not theirs',async({page})=>{
  test.setTimeout(180000);
- const conversation=fresh(contributor);
+ const conversation=await fresh(contributor);
  await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
  // /whoami is gtmworks's own answer: the person's Role, never the Engine's local terminal.
@@ -214,8 +212,7 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
  await expect(bg).toContainText('Running in the background as a new Conversation of yours.',{timeout:20000});
  const href=await bg.getByRole('link',{name:'Open it'}).getAttribute('href');
  const made=String(href).split('/').at(-1);
- const out=JSON.parse(query(`select person_id,agent_id from public.conversations where id='${made}'`));
- const [row]=Array.isArray(out)?out:out.rows;
+ const [row]=await laneRowsAsync(`select person_id,agent_id from public.conversations where id='${made}'`);
  expect(row).toMatchObject({person_id:contributor,agent_id:agent});
  await expect(page.locator(`a[href="${href}"]`).nth(1)).toBeVisible({timeout:20000});
  await bg.getByRole('link',{name:'Open it'}).click();
@@ -253,9 +250,9 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
 
 test('a Manager reviews a held Skill with /skills and approves it: the Agent has it; /memory pending answers',async({page})=>{
  test.setTimeout(120000);
- query(`update public.people set language='en' where id='${manager}'`);
- query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
- const conversation=fresh(manager);
+ await laneRunAsync(`update public.people set language='en' where id='${manager}'`);
+ await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
+ const conversation=await fresh(manager);
  const content=skill('weekly-recap','Write the weekly recap','REPLY The recap is written.');
  fake.settings.chat.pendingSkills.set('9f8e7d6c',{profile,name:'weekly-recap',content,summary:`create 'weekly-recap' — Write the weekly recap (${content.length} chars)`});
  await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);

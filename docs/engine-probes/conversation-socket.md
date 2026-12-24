@@ -501,7 +501,8 @@ approval route to `approval.respond`.
 
 # 4. The run
 
-The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
+The lines below are the run on Hermes v1.1.0, of 2026-12-24 (#4864); what the paragraphs above and beside them say of an
+older run was measured on the release of its day. Before it they were the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
 behind. Section 15 and line 4.10 are the run of 2026-12-05 (#1493). Section 18 (#1494) is from another run that day,
 in which sections 1 to 9 printed the same lines but 4.10. Lines 4.12 to 4.16 are the run of 2026-12-08 (#1665): a
@@ -509,13 +510,14 @@ question of three parts answered part by part, one skipped with `null`, and an a
 above give the parameters the probe sent and the shape of each answer.
 
 ```
-engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
-engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+
+engine image: nousresearch/hermes-agent:v1.1.0 (nousresearch/hermes-agent@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e)
+engine nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
 --- 1. a turn, start to end
 1.1 a socket with no token: refused
 1.1 a socket with a wrong token: refused
 1.2 gtmworks's engineSocket with the Engine key (token=) opens: yes, first frame gateway.ready
-1.3 client.capabilities {server_requests:true} answers the requests the Engine may send: approval, clarify, display.install.sudo, preview.act, preview.read, secret, setup_beat, sudo, terminal.read, theme.apply, theme.pick, tour, vault.code, vault.save_login, vault.unlock_prompt, window.read
+1.3 client.capabilities {server_requests:true} answers the requests the Engine may send: approval, clarify, device.authorize, device.cancel, device.exec, device.release, display.install.sudo, plugin.request, preview.act, preview.read, secret, setup_beat, sudo, terminal.read, theme.apply, theme.pick, tour, vault.code, vault.save_login, vault.unlock_prompt, window.read
 1.4 session.create {profile} answers: session_id, stored_session_id, message_count, messages, info; info.profile_name chat, info.model fake-model
 1.5 prompt.submit {session_id, text} answers: {"status":"streaming","user_row_id":"number"}
 1.6 the turn's own events (session_id set), by name, besides session.usage: message.complete, message.delta, message.start, session.info, session.title, thinking.delta, tool.complete, tool.generating, tool.start
@@ -542,17 +544,17 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 3.8 a new session of the profile starts on: fake-model
 3.9 config.set of model with no session answers: error 4001: config.set model requires a live session; to change the profile default run /setup, or use
 --- 4. an approval
-4.1 a turn that needs an approval is announced as: the Engine's request "approval" to the client, params allow_permanent, allow_session, choices, command, description, pattern_key, pattern_keys, request_id, session_id, timeout_s; choices once, session, always, deny; timeout_s 300
+4.1 a turn that needs an approval is announced as: the Engine's request "approval" to the client, params allow_permanent, allow_session, choices, command, description, effect, pattern_key, pattern_keys, request_id, session_id, timeout_s, why; choices once, session, always, deny; timeout_s 300
 4.2 once (the reply to the request): {"ran": true, "note": "socket", "session_id": "<id>"}
 4.2 the session id the plugin's tool was given is the stored one: true
-4.3 approval.pending while it waits answers: ["allow_permanent/allow_session/command/description/pattern_key/pattern_keys/request_id/timeout_s"]
+4.3 approval.pending while it waits answers: ["allow_permanent/allow_session/command/description/effect/pattern_key/pattern_keys/request_id/timeout_s/why"]
 4.4 deny (approval.respond {session_id, request_id, choice: deny}): {"error": "BLOCKED: Action denied by user. The user has NOT consented to this action. Do NOT retry it, do NOT rephrase it, and do NOT attemp
 4.5 allow for the rest of the session (choice: session): {"ran": true, "note": "socket", "session_id": "<id>"}
 4.6 the next call in the same session: asked again (the probe plugin's hook gives each call a new rule key)
 4.7 a socket that never sent client.capabilities: 0 requests reached it; the tool answered {"error": "BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests (update the 
-4.8 gtmworks's rule in the socket turn's system prompt: ## Plugin Context: gtmworks-rule | ## Publishing and spending | ## Doing the work | ## Connecting an app
+4.8 gtmworks's rule in the socket turn's system prompt: ## Plugin Context: gtmworks-chat | ## Plugin Context: gtmworks-rule | ## Publishing and spending | ## Doing the work | ## Connecting an app
 4.9 the same in a Run of the same profile: the same headings
-4.10 manage_connections authorize, unmarked, on the socket: {"error": "Apps are connected on the Apps screen only, by an Administrator of this Company: this tool does not start a hosted connector or a
+4.10 manage_connections authorize, unmarked, on the socket: {"error": "gtmworks has no App called probe. The Apps it can connect: Ahrefs, Airtable, Algolia, AllTrails, Amplitude, Apollo, Asana, Atlass
 4.11 the same in a Run: the same refusal
 4.12 a question of three parts is asked as: one request "clarify", params questions, session_id; parts q0 {choices, multi_select, qid, question}, q1 {choices, multi_select, qid, question}, q2 {choices, multi_select, qid, question}
 4.13 clarify.lock per part, the second with null, answers: {"status":"ok","remaining":["q1","q2"]}, {"status":"ok","remaining":["q2"]}, {"status":"ok","remaining":[]}
@@ -560,12 +562,12 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 4.15 clarify.lock after the question settled answers: {"status":"expired"}
 4.16 an approval waiting when its Turn is stopped ends with: request.cancel {id, method, reason} reason interrupted
 --- 5. the commands list
-5.1 commands.catalog answers: pairs, sub, canon, commands, categories, skills, skill_count, warning, plugin_discovery_error, plugin_commands; 138 pairs, skill_count 40
-5.2 complete.slash {text: "/"} answers: 110 items by kind {"command":110}
+5.1 commands.catalog answers: pairs, sub, canon, commands, categories, skills, skill_count, warning, plugin_discovery_error, plugin_commands, plugin_busy_commands, retired; 125 pairs, skill_count 39
+5.2 complete.slash {text: "/"} answers: 100 items by kind {"command":100}
 5.3 slash.exec {command: /help} answers: output; the output lists the commands
-5.4 a Skill added on the management listener, with no restart: commands.catalog lists it (skill_count 41); complete.slash "/probe-socket" gives /probe-socket-skill (skill)
+5.4 a Skill added on the management listener, with no restart: commands.catalog does not list it (skill_count 39); complete.slash "/probe-socket" gives /probe-socket-skill (skill)
 5.5 slash.exec of the Skill answers: error 4018: skill command: use command.dispatch for /probe-socket-skill
-5.6 the catalogue's built-in commands, kept in commands.json: 98 in 6 categories, 25 aliases; with no Role in lib/engine-commands.mjs: none
+5.6 the catalogue's built-in commands, kept in commands.json: 86 in 6 categories, 16 aliases; with no Role in lib/engine-commands.mjs: none
 5.7 command.dispatch {name: the Skill, arg} answers: type, message, name, display; type skill; display /probe-socket-skill on this request <marker>; the message holds the Skill's words: true, the request: true
 5.8 prompt.submit of that message runs a turn: submit status, user_row_id; reply fake reply; the model was asked with the Skill's words: true
 5.9 its stored message, as GET /api/sessions/<id>/messages gives it: fields absorbed_message_uids, active, api_content, codex_message_items, codex_reasoning_items, compacted, content, display_kind, display_metadata, effect_disposition, finish_reason, id, message_uid, observed, platform_message_id, reasoning, reasoning_content, reasoning_details, role, session_id, timestamp, token_count, tool_call_id, tool_call_uid, tool_call_uids, tool_calls, tool_name; content the Skill's whole message; starts [IMPORTANT: The user has invoked the "probe-socket-skill" sk
@@ -574,9 +576,9 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 5.12 slash.exec {command: /plan a launch week} answers: type, message; type send
 5.13 slash.exec {command: /whoami} answers: output; You: cli (local terminal) User: hermes Tier: unrestricted Slash commands: all available
 --- 6. read-outs
-6.1 session.usage answers: model, input, output, reasoning, prompt, completion, total, calls, context_used, context_max, context_percent, context_source, context_estimated, compressions, avg_latency_s, avg_tps, active_subagents
-6.2 session.context_breakdown answers: categories, estimated_total, context_max, context_percent, context_used, context_source, context_estimated, model, context_files; categories system_prompt, tool_definitions, subagent_definitions, conversation; context files SOUL.md
-6.3 session.history answers: count, messages; a message has role, text, timestamp, row_id
+6.1 session.usage answers: model, input, output, reasoning, prompt, completion, total, calls, context_used, context_max, context_percent, context_source, context_estimated, compressions, avg_latency_s, avg_tps, active_subagents, nous_route
+6.2 session.context_breakdown answers: categories, estimated_total, context_max, context_percent, context_used, context_source, context_estimated, model, prompt_cache, context_files; categories system_prompt, tool_definitions, subagent_definitions, conversation; context files SOUL.md
+6.3 session.history answers: count, messages; a message has role, text, timestamp, row_id, display_metadata
 --- 7. the record gtmworks keeps
 7.1 a socket session's stored row: id is session.create's stored_session_id: true; source tui
 7.2 GET /api/sessions/<id>/messages?profile= gives its turn as: user, assistant, tool skills_list, assistant
@@ -596,24 +598,24 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 --- 9. what the pinned Engine lacks
 9.1 session.model: error -32601 unknown method: session.model — not available on this Hermes backend
 9.1 session.rewind: error -32601 unknown method: session.rewind — not available on this Hermes backend
-9.2 the socket's method table in the pinned Engine holds (read in its own table): 261 methods
+9.2 the socket's method table in the pinned Engine holds (read in its own table): 275 methods
 9.3 the methods this probe called, each answered: approval.pending, approval.respond, clarify.lock, client.capabilities, command.dispatch, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
 --- 10. voice
-10.1 voice.toggle {action: status} answers: audio_available, available, details, enabled, record_key, stt_available, tts; enabled false, available false, audio_available false, stt_available false
+10.1 voice.toggle {action: status} answers: audio_available, available, details, enabled, record_key, stt_available, tts; enabled false, available false, audio_available true, stt_available true
 10.2 voice.record {action: start} with voice mode off: error 4015: voice mode is off — enable with /voice on
 10.3 voice.toggle {action: on} answers: enabled, record_key, stop_hint, tts; stop_hint "Say "stop" to end the voice chat."
-10.4 then voice.record {action: start}, on the Engine's own microphone: error 5025: Voice mode requires sounddevice and numpy.
+10.4 then voice.record {action: start}, on the Engine's own microphone: error 5025: Failed to open audio input stream: Error querying device -1. Check that a microphone is connected and accessible.
 10.5 voice.tts {text}, on the Engine's own speaker: {"status":"speaking"}
 10.6 voice events that reached the socket: none
 10.7 the profile's voice options as the Engine reads them: voice_chat_mode "chained", silence_duration 3, thinking_sound true, barge_in true, stop_phrases ["stop"], max_recording_seconds 120
-10.8 GET /api/audio/voice-live/status, nothing set: 200 mode chained, available false, model gpt-live-1, keys available, mode, model, ok, reason, voice
-10.9 POST /api/audio/voice-live/session with no OpenAI key: 503 GPT-Live needs an OpenAI API key (OPENAI_API_KEY or voice.gpt_live.api_key)
-10.10 the same status after voice.voice_chat_mode gpt-live, still no key: 200 mode gpt-live, available false, model gpt-live-1, keys available, mode, model, ok, reason, voice
-10.11 the same status with the profile's own OPENAI_API_KEY: 200 mode gpt-live, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.8 GET /api/audio/voice-live/status, nothing set: 200 mode chained, available false, model , keys auto_candidates, available, engines, greeting, mode, model, ok, reason, selected, voice
+10.9 POST /api/audio/voice-live/session with no OpenAI key: 503 GPT-Live needs a credential: Sign in to a paid Nous account (hermes auth add nous), sign in with ChatGPT, or add an OpenAI API key (hermes a
+10.10 the same status after voice.voice_chat_mode gpt-live, still no key: 200 mode gpt-live, available false, model gpt-live-1.1, keys auth, auto_candidates, available, credentials, engines, greeting, mode, model, nous_login, ok, reason, selected, source, voice
+10.11 the same status with the profile's own OPENAI_API_KEY: 200 mode gpt-live, available true, model gpt-live-1.1, keys auth, auto_candidates, available, credentials, engines, greeting, mode, model, nous_login, ok, reason, selected, source, voice
 10.12 POST /api/audio/voice-live/session, the OpenAI address the fake model's: 502 GPT-Live session creation failed (404):
-10.13 the same status after voice.voice_chat_mode chained: 200 mode chained, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
-10.14 POST /api/audio/transcribe, no speech-to-text provider: 400 No STT provider available. Install faster-whisper for free local transcription, configure HERMES_LOCAL_STT_COMMAND or install a local whispe
-10.15 POST /api/audio/speak: 400 TTS chunk 1 failed (edge): No TTS provider available. Enable Edge TTS with: hermes pm install --extra edge-tts or run 'hermes setup tts' and
+10.13 the same status after voice.voice_chat_mode chained: 200 mode chained, available false, model , keys auto_candidates, available, engines, greeting, mode, model, ok, reason, selected, voice
+10.14 POST /api/audio/transcribe, no speech-to-text provider: 400 Local transcription failed: Unable to download faster-whisper model 'base': Got: ConnectError: [Errno -3] Temporary failure in name resoluti
+10.15 POST /api/audio/speak: 400 TTS chunk 1 failed (edge): TTS generation failed (edge): Cannot connect to host speech.platform.bing.com:443 ssl:<truststore._api.SSLContext
 --- 11. a branch
 11.1 the parent's rows, as the messages route gives them: user, assistant(no words), tool(no words), assistant, user, assistant, user, assistant
 11.2 session.branch {session_id, count, name, idempotency_key} answers: session_id, stored_session_id, title, parent, message_count, info, messages; parent is the parent's stored id: true; title "Probe · branch"; message_count 4 (count 4)
@@ -626,22 +628,25 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 11.9 session.resume of the branch's stored id on another socket, then prompt.submit: "the branch again"
 11.10 session.branch of a session with no message: error 4008: nothing to branch — send a message first
 --- 12. wake word
-12.1 wake.status {surface: gui, client_capture: true}, the launch profile as the install makes it: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
-12.2 wake.start {surface: gui, client_capture: true, persist: true}: {"started":false,"reason":"unavailable","hint":"Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs.","capture":"client"}
-12.3 wake.status with {profile} named, the Agent's profile holding speech-to-text: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
-12.4 wake.feed with no listener armed: {"fed":false,"reason":"not_owner"}
-12.5 wake.stop with no listener armed: {"stopped":false,"reason":"not_owner","disabled_persisted":false}
-12.6 wake.status once the launch profile holds speech-to-text, the Engine still running: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
-12.7 wake.status after the Engine restarted: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: No module named 'numpy'"
-12.8 wake.start {persist: true} again, no route out for its first-use install: error 5026: venv: uv sync exited 2
+12.1 wake.status {surface: gui, client_capture: true}, the launch profile as the install makes it: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: Error querying device -1"
+12.2 wake.start {surface: gui, client_capture: true, persist: true}: {"started":true,"phrase":"hey hermes","provider":"openwakeword","owner_surface":"gui","capture":"client","enabled_persisted":true,"unheard":[],"sample_rate":16000,"frame_length":1280}
+12.3 wake.status with {profile} named, the Agent's profile holding speech-to-text: available true, enabled false, listening true, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint ""
+12.4 wake.feed with no listener armed: {"fed":true,"reason":null}
+12.5 wake.stop with no listener armed: {"stopped":true,"reason":null,"disabled_persisted":false}
+12.6 wake.status once the launch profile holds speech-to-text, the Engine still running: available true, enabled true, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: Error querying device -1"
+12.7 wake.status after the Engine restarted: available true, enabled true, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: Error querying device -1"
+12.8 wake.start {persist: true} again, no route out for its first-use install: {"started":true,"phrase":"hey hermes","provider":"openwakeword","owner_surface":"gui","capture":"client","enabled_persisted":false,"unheard":[],"sample_rate":16000,"frame_length":1280}
 12.9 the launch profile's wake_word.enabled after the gesture: true
+12.10 wake.start from a second socket while the first listens: {"started":false,"reason":"owned","owner_surface":"gui"}
+12.11 wake.feed of 80 ms of silence from the owner: {"fed":true,"reason":null}
+12.12 wake.stop from the owner: {"stopped":true,"reason":null,"disabled_persisted":false}
 --- 13. what a plugin adds around the box
 13.1 plugins.list answers: plugins; each row enabled, name, version
-13.2 plugins.manage {action: list} answers: bundled_count, plugins, user_count; each row description, has_desktop_half, install_dir, key, name, portable, servers, settings_schema, source, status, tools, version
+13.2 plugins.manage {action: list} answers: bundled_count, plugins, user_count; each row catalog_default, description, has_desktop_half, install_dir, key, name, portable, servers, settings_schema, source, status, tools, version
 13.3 GET /api/desktop-plugins/root on the management listener: 404
 --- 14. a session from another app
 14.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
-14.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
+14.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and $CODEX_HOME/sessions/**/rollout-*.jsonl
 14.3 /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers: ok true; the file is under the dashboard's HOME: true
 14.4 session.foreign.list then lists it, by sha256("<source>:<path>"): id, source, label, title, cwd, mtime, turn_count, excerpt; source claude, title "Pricing page review", turn_count 2
 14.5 session.foreign.preview {id, profile} answers: messages, total, truncated, already_imported, cwd; user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
@@ -652,13 +657,13 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 14.10 the same file imported again: already_imported true, the same session: true
 14.11 the same Claude Code session (its own sessionId) from another file, into the same profile: already_imported true, the same session: true
 14.12 the same file into another profile: already_imported false, another session: true
-14.13 a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
+14.13 a Codex log under $CODEX_HOME/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
 14.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
 14.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
 14.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
 --- 15. a rate limit's reset
 15.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
-15.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
+15.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "↻ Retry exhausted: provider retry wait (2 attempts, waited 7.2s)"; under a minute: true
 15.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
 15.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
 15.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
@@ -680,7 +685,7 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 18.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
 18.14 the turn whose text starts with its ref_text gives the model: its words, inlined
 18.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
-18.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
+18.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: Blocked: URL targets a private or internal network address
 18.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
 18.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
 18.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
@@ -933,14 +938,14 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 17.19 slash.exec {command: /suggestions} answers: output "No suggested automations right now. | Try `/suggestions catalog` to see the curated starter set, or install a blueprint skill to get one."
 17.20 slash.exec {command: /blueprint} answers: output "Automation Blueprints — `/blueprint <name>` and I'll ask you what I need: | • morning-brief — Morning briefing | A short daily briefing: today's calendar, weather, and anything urgent waiting on you. | • important-mail — Important-mail moni…"
 17.21 slash.exec {command: /whoami} answers: output "| You:            cli (local terminal) | User:           hermes | Tier:           unrestricted | Slash commands: all available"
-17.22 commands.catalog lists /pause: no
-17.23 slash.exec {command: /pause} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
-17.24 slash.exec {command: /pause off} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
+17.22 commands.catalog lists /pause: yes
+17.23 slash.exec {command: /pause} answers: output "⏸️ Paused. New cron/kanban/gateway work is on hold; in-flight work finishes normally. Use `/pause off` to resume."
+17.24 slash.exec {command: /pause off} answers: output "▶️ Resumed — new work is accepted again."
 17.25 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
 17.26 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | Pending skills writes (2): | <id>  create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | <id>  create 'probe-rejected-skill' — A second held Skill the probe rejects. (152 chars) | Ap…"
 17.27 slash.exec {command: /skills diff <id>} answers: output "⏳ Processing skills command... | # Pending skill write <id>: create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | --- | name: probe-held-skill | description: A Skill the probe held for approval. | --- | # probe-hel…"
 17.28 slash.exec {command: /skills approve <id>} answers: output "⏳ Processing skills command... | Approved 1 skills write(s)."
-17.29 the approved Skill afterwards: commands.catalog lists /probe-held-skill: yes; GET /api/skills lists it: yes
+17.29 the approved Skill afterwards: commands.catalog lists /probe-held-skill: no; GET /api/skills lists it: yes
 17.30 slash.exec {command: /skills reject <id>} answers: output "⏳ Processing skills command... | Rejected pending skills write '<id>'."
 17.31 the rejected Skill afterwards: GET /api/skills lists it: no
 17.32 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."

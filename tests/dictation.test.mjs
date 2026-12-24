@@ -106,3 +106,19 @@ test('the dictation_done line names the Company, the Agent, the recording\'s siz
  const odd=JSON.parse(dictationDoneLine({company:'nope',agent:'omar@example.com',bytes:-1,mimeType:'text/html',state:'words',ms:{}}));
  assert.deepEqual({company:odd.company,agent:odd.agent,bytes:odd.bytes,mimeType:odd.mimeType,state:odd.state,ms:odd.ms},{company:null,agent:null,bytes:null,mimeType:null,state:'failed',ms:{read:null,engine:null}});
 });
+
+// #4864: since Hermes v1 a key chooses no transcriber by itself: a profile that names none is heard by a small English Whisper
+// on the Company's own server. The one Hermes chose before is named the first time someone dictates, and never over a choice.
+test('a profile that names no transcriber keeps the one its key chose before, or none',async()=>{
+ for(const [env,stt,named] of /** @type {[Record<string,string>,any,string][]} */([[{GROQ_API_KEY:'g',OPENAI_API_KEY:'o'},{language:'ar-EG'},'groq'],[{OPENAI_API_KEY:'o'},{},'openai'],[{ANTHROPIC_API_KEY:'a'},{},'none'],[{GROQ_API_KEY:'g'},{provider:'deepgram'},'deepgram']])) {
+  const fake=await fakeHermes(); settings(fake);
+  try {
+   Object.assign(fake.settings.profiles.get(profile),{env,config:{stt}});
+   const engine=engineFor(connection(fake));
+   await engine.transcribe(audio);
+   assert.deepEqual(fake.settings.profiles.get(profile).config.stt,{...stt,provider:named});
+   await engine.transcribe(audio);
+   assert.equal(fake.settings.managementRequests.filter(request=>request.method==='PUT').length,stt.provider?0:1,'named once, never over a choice');
+  } finally { await fake.close(); }
+ }
+});
