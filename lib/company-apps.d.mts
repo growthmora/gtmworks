@@ -18,5 +18,6 @@ export function testAgentTool(db:SupabaseClient,request:{company:string,agent:st
 export const uuid:RegExp;
 export const callbackOf:(key:string)=>string;
 export const badToken:(token:unknown)=>boolean;
-export function changeCompanyApp(db:SupabaseClient,request:{company:string,agent?:unknown,agents?:unknown,person:string,app:unknown,action:unknown,fields?:unknown,token?:unknown,keys?:unknown}):Promise<{status:number,body:Record<string,unknown>}>;
-export function finishCompanyAppSignIn(db:SupabaseClient,request:{person:string,app:string,answer:Record<string,string>}):Promise<{slug:string|null,outcome:'connected'|'waiting'|'failed'}>;
+export function changeCompanyApp(db:SupabaseClient,request:{company:string,agent?:unknown,agents?:unknown,person:string,app:unknown,action:unknown,fields?:unknown,token?:unknown,keys?:unknown,address?:unknown}):Promise<{status:number,body:Record<string,unknown>}>;
+export function finishCompanyAppSignIn(db:SupabaseClient,request:{person:string,app:string,answer:Record<string,string>,company?:string}):Promise<{slug:string|null,outcome:'connected'|'waiting'|'failed',expired?:true}>;
+export const signInRefused:(asked:{company:string,agent:string,app:string,token?:unknown,client?:boolean,log?:(line:string)=>void})=>(started:{state:string,reason?:string,detail?:string})=>{status:number,body:{error:string}};
