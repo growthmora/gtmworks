@@ -28,5 +28,6 @@ provides_tools:
   - plan_attach_file_to_card
   - gtmworks_read_zip
   - gtmworks_voice_note
+  - gtmworks_listen
   - gtmworks_react
   - gtmworks_offer_skill
