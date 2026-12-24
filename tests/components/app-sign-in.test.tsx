@@ -245,3 +245,20 @@ test('a browser that blocks that late window is told so with the sign-in cancell
  expect(open).toHaveBeenCalledTimes(1);
  expect(fetch).not.toHaveBeenCalled();
 });
+
+// "The sign-in didn’t finish. Try again." was the answer in a chat and on an Agent's page for a vendor that registers no new
+// App, where no try can work; the App's own page has long said why.
+test('a vendor that would not start the sign-in is named with what it did; a failure of gtmworks’s own is not the vendor’s', async () => {
+ const opened = vendor();
+ const said = async (error: string) => {
+  vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => JSON.parse(String(init.body)).action === 'connect'
+   ? Promise.resolve({ ok: false, status: 502, json: async () => ({ error }) } as unknown as Response) : answer({ status: 'cancelled' })));
+  return signInToApp(given);
+ };
+ expect(await said('appsRegistrationUnsupported')).toEqual({ error: 'connectUnregistered' });
+ expect(await said('appsVendorApproves')).toEqual({ error: 'connectUnapproved' });
+ expect(await said('appsVendorSilent')).toEqual({ error: 'connectSilent' });
+ expect(await said('appsSignInRefused')).toEqual({ error: 'connectRefused' });
+ expect(await said('appsFailed')).toEqual({ error: 'connectFailed' });
+ expect(opened.close).toHaveBeenCalledTimes(5);
+});
