@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
+import {openedRow} from './opened-row';
 
 // #2518: Settings › Tools' keys is grouped by what the Agents can do, from the tools the Engine's own keys list says each
 // key is used by (lib/tool-key-groups.mjs). Each group says how many of its keys are set; each key reads as what it is
@@ -55,9 +56,14 @@ for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, the keys 
   // Firecrawl's row names no tool in this Engine, as Mistral's or GitHub's does in the pinned one.
   ['Other','0 of 2 set',['FIRECRAWL_API_KEY','GITHUB_TOKEN']],
  ]);
- // A keyless tier is said in the key's own row, in the Engine's words; a speech key stays Settings › Voice's.
- await expect(page.locator('#tk-keenable-api-key .panel-row__t')).toHaveText(rows[1].description);
- await expect(page.locator('#tk-browserbase-api-key .panel-row__t')).toContainText('local browser works without this');
+ // A closed row names the key's maker, never its variable or its tools (#4465).
+ expect(await page.locator('#tk-list').innerText()).not.toMatch(/[A-Z0-9]+_[A-Z_]+|web_search|image_generate/);
+ // A keyless tier is said in the key's own row once it is opened, in the Engine's words; a speech key stays Settings › Voice's.
+ await expect(page.locator('#tk-keenable-api-key .panel-row__t')).toHaveText('Keenable');
+ await openedRow(page.locator('#tk-keenable-api-key'));
+ await expect(page.locator('#tk-keenable-api-key').getByText(rows[1].description,{exact:true})).toBeVisible();
+ await openedRow(page.locator('#tk-browserbase-api-key'));
+ await expect(page.locator('#tk-browserbase-api-key-body')).toContainText('local browser works without this');
  await expect(page.locator('#tk-elevenlabs-api-key')).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
  await page.screenshot({path:test.info().outputPath(`tool-keys-en-${width}.png`)});
@@ -68,7 +74,7 @@ test('setting a key and clearing it work as before, and its group counts it',asy
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=tools');
  const row=page.locator('#tk-exa-api-key');
  await expect(async()=>{
-  if(!await row.locator('#tk-exa-api-key-value').count()) await row.getByRole('button',{name:'Give a key'}).click();
+  if(!await row.locator('#tk-exa-api-key-value').count()) await row.getByRole('button',{name:'Give a key · Exa'}).click();
   await expect(row.locator('#tk-exa-api-key-value')).toBeVisible({timeout:2000});
  }).toPass({timeout:30000});
  await row.locator('#tk-exa-api-key-value').fill('exa-playwright-never-drawn-0123456789');
@@ -78,8 +84,9 @@ test('setting a key and clearing it work as before, and its group counts it',asy
  expect(fake.settings.profiles.get(space)!.env?.EXA_API_KEY).toBe('exa-playwright-never-drawn-0123456789');
  expect(await page.content()).not.toContain('exa-playwright-never-drawn-0123456789');
 
- await row.getByRole('button',{name:'Remove the EXA_API_KEY key'}).click();
- await expect(row.locator('#tk-exa-api-key-state')).toHaveText('No key yet');
+ await row.getByRole('button',{name:'Remove the Exa key'}).click();
+ await expect(row.locator('#tk-exa-api-key-state')).toHaveCount(0);
+ await expect(row.getByRole('button',{name:'Give a key · Exa'})).toBeVisible();
  await expect(page.locator('#tk-group-web-set')).toHaveText('0 of 2 set');
  expect(fake.settings.profiles.get(space)!.env?.EXA_API_KEY).toBeUndefined();
 });

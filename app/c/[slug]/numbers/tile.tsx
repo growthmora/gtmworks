@@ -9,10 +9,11 @@ import { FigureCount, figureStart, forgetFigure } from './numbers-client';
 // before it and when it was read. An amount in another currency is an amount of its own.
 export type Value={currency?:string,value:number,digits:number};
 
-/** The whole days read, in the App's own days: "Dec 16 – Dec 22". */
+/** The whole days read, in the App's own days: "Dec 16 – 22". */
 export const dateRange=({since,until}:{since:string,until:string},locale:string)=>{
  const name=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',timeZone:'UTC'});
- return `${name.format(new Date(`${since}T00:00:00Z`))} – ${name.format(new Date(`${until}T00:00:00Z`))}`;
+ // One browser puts thin spaces round the dash and another plain ones.
+ return name.formatRange(new Date(`${since}T00:00:00Z`),new Date(`${until}T00:00:00Z`)).replace(/\s*–\s*/,' – ');
 };
 const written=({currency,value,digits}:Value,locale:string)=>`${currency?`${currency} `:''}${formatNumber(value,digits,locale)}`;
 
@@ -31,8 +32,8 @@ export function FigureTile({name,label,period,reading,first,values,note,alert=fa
    :<span className="kpi__val kpi__val--none" aria-label={t('unavailable')}>—</span>}
   {note&&<span className="kpi__delta" role={alert?'alert':undefined}>{note}</span>}
   {span&&<span className="kpi__delta">{t('numbersSource',app,dateRange(span,locale))}</span>}
-  {beforeSpan&&<span className="kpi__delta">{!before?t('numbersBeforeUnread',dateRange(beforeSpan,locale))
-   :before==='currencies'?t('numbersBeforeCurrencies',dateRange(beforeSpan,locale)):!before.length?t('numbersBeforeNone',dateRange(beforeSpan,locale)):t('numbersBefore',before.map(one=>written(one,locale)).join(', '),dateRange(beforeSpan,locale))}</span>}
+  {beforeSpan&&<span className="kpi__delta">{!before?t('numbersBeforeUnread',period)
+   :before==='currencies'?t('numbersBeforeCurrencies',period):!before.length?t('numbersBeforeNone',period):t('numbersBefore',period,before.map(one=>written(one,locale)).join(', '))}</span>}
   {typeof at==='number'&&<span className="kpi__delta">{t('numbersReadAt')} <FeedWhen value={new Date(at*1000).toISOString()} className="kpi__when"/></span>}
   {children}
  </div>;

@@ -66,7 +66,7 @@ test('Inbox has Done with its count and lists what the person decided', async ()
  const region = screen.getByRole('region', { name: 'Done' });
  await expect.element(region).toBeVisible();
  const words = region.element().textContent ?? '';
- for (const text of ['Which plan?', 'The annual one', 'Lead', 'Done']) expect(words).toContain(text);
+ for (const text of ['Which plan?', 'The annual one', 'Lead']) expect(words).toContain(text);
  await screen.unmount();
  const empty = await render(<InboxDone items={[]}/>);
  await expect.element(empty.getByText('Nothing done yet.')).toBeVisible();
@@ -89,7 +89,7 @@ test('the board draws the Engine\'s eight columns in its order and with its labe
 test('a waiting list the server could not read says so, never "Nothing waiting on you" (#4231)', async () => {
  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ cards: [], boards: [{ slug: 'default', name: 'Default' }], columns, manual }), { headers: { 'Content-Type': 'application/json' } }));
  const screen = await show('waiting', { items: [], unread: true });
- await expect.element(screen.getByText('What waits on you couldn’t be read in full. Reload the page to try again.')).toBeVisible();
+ await expect.element(screen.getByText('Some of what waits on you couldn’t be read. Reload the page.')).toBeVisible();
  await expect.poll(() => screen.container.querySelector('.waiting-view [role="status"]')).toBeNull();
  expect(screen.container.textContent).not.toContain('Nothing waiting on you');
 });

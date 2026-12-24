@@ -67,7 +67,8 @@ test('a ChatGPT account connected while the shared space\'s key pool fails shows
   await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toBeVisible({timeout:30000});
   // The account's details are inline with its row, without opening it.
   await expect(page.locator('#pv-d-sub-openai-codex-c0dex1')).toBeVisible();
-  await expect(page.locator('#sub-openai-codex-c0dex1-state')).toHaveText('Connected');
+  // Connected, so it draws no Status of its own (#4465).
+  await expect(page.locator('#sub-openai-codex-c0dex1-state')).toHaveCount(0);
   await expect(page.locator('#pv-read-again')).toBeVisible();
   // The pool answers again: the quota is read, and the list stops saying it is read again.
   fake.settings.poolFailAt.delete(space); fake.settings.poolFailAt.delete(co);
@@ -88,7 +89,7 @@ test('a stopped Engine\'s answer replaces the Providers list read before, and sa
  try {
   // The page draws at once with the list the web process kept, and the new read replaces it.
   await page.goto('/c/rs-learning/settings?section=models');
-  await expect(page.locator('#sub-no-engine')).toHaveText('This company’s agent engine isn’t running. Ask the install owner to start it.',{timeout:30000});
+  await expect(page.locator('#sub-no-engine')).toHaveText('The Agents’ Engine isn’t running. Ask the install owner to start it.',{timeout:30000});
   await expect(page.locator('#md-providers').getByRole('button')).toHaveCount(0);
   await expect(page.locator('#pv-read-again')).toHaveCount(0);
  } finally { await fake.start(); }

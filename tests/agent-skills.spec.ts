@@ -84,7 +84,7 @@ test('an Agent\'s page lists its own skills in the Engine\'s order, with the lea
  for(const heading of ['Company knowledge 1','Installed by the team 2','Learned by the agent itself 1','Built into gtmworks 1']) await expect(page.getByRole('heading',{name:heading})).toBeVisible();
  await page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'}).click();
  await expect(page.getByRole('heading',{name:'Installed by the team On 1 of 2'})).toBeVisible();
- await expect(page.getByRole('region',{name:/^Company knowledge/}).getByText('Shared with the team, so it can’t be switched for one agent')).toBeVisible();
+ await expect(page.getByRole('region',{name:/^Company knowledge/}).getByText('Shared by every agent, so there’s no switch.')).toBeVisible();
  await expect(page.getByRole('region',{name:/^Company knowledge/}).getByRole('switch')).toHaveCount(0);
  await page.goto(`/c/rs-learning/agents/${lead}/learning`);
 });

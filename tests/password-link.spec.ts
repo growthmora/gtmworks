@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { signIn, seededPassword } from './sign-in';
 import { createClient } from '@supabase/supabase-js';
 import { totp, wrongCode, codeAfter } from './totp';
+import {openedMember} from './opened-row';
 
 // #954, ADR 0019: a Member who forgot their password gets back in through a password link an Administrator or a
 // Manager of their Company makes from the Team page. Opening the link, as a chat app's preview does, uses nothing; its
@@ -63,6 +64,7 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
  const dialog=await openTeam(page);
  // A Manager gets no password link for an Administrator, nor for themself.
+ for(const name of ['مراجع','عمر','مدير','عضو','مشاهد']) await openedMember(dialog,name);
  await expect(dialog.getByRole('button',{name:'Make a password link for مراجع'})).toBeVisible();
  await expect(dialog.getByRole('button',{name:'Make a password link for عمر'})).toHaveCount(0);
  await expect(dialog.getByRole('button',{name:'Make a password link for مدير'})).toHaveCount(0);
@@ -139,6 +141,7 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
 test('an Administrator makes a password link for a Manager; an ended link and one replaced by a newer link are refused with the clear page',async({page,browser})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  const dialog=await openTeam(page);
+ await openedMember(dialog,'مدير');
  await dialog.getByRole('button',{name:'Make a password link for مدير'}).click();
  const first=await dialog.getByRole('textbox',{name:'Password link for مدير'}).inputValue();
  await dialog.locator('#pwl-h').getByRole('button',{name:'Done'}).click();
@@ -191,6 +194,7 @@ test('a password link for an account with a verified authenticator sets the pass
 
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  const dialog=await openTeam(page);
+ await openedMember(dialog,'Two-step Member');
  await dialog.getByRole('button',{name:'Make a password link for Two-step Member'}).click();
  const link=await dialog.getByRole('textbox',{name:'Password link for Two-step Member'}).inputValue();
  const secret=link.split('#code=')[1];

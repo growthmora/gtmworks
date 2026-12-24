@@ -126,9 +126,7 @@ export function drawMap() {
         el('button', { type: 'button', 'aria-label': t('mapZoomOut'), title: t('mapZoomOut'), onclick: () => map.zoom(-1) }, viewIcon('minus')))),
     held.mapAdding ? drawComposer() : null,
     el('p', { class: 'map-note' },
-      el('span', { class: 'map-count', text: t('mapCount', String(cards.length), String(all - held.board.lists.reduce((count, list) => count + list.cards.filter(card => card.location && !card.mirrorOf).length, 0))) }),
-      cards.length ? null : el('span', { class: 'map-empty', text: t('mapEmpty') }),
-      canChange ? el('span', { class: 'map-hint', text: t('mapAddHint') }) : null));
+      el('span', { class: 'map-count', text: t('mapCount', String(cards.length), String(all - held.board.lists.reduce((count, list) => count + list.cards.filter(card => card.location && !card.mirrorOf).length, 0))) })));
 }
 
 /** What the Map view lets go of when the person leaves it: full screen. */

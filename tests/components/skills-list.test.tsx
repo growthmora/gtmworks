@@ -86,7 +86,7 @@ test('a switch saved while open Conversations kept their skills says so, and kee
  await toggle.click();
  await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
  await expect.element(page.getByText('Saved', { exact: true })).toBeVisible();
- await expect.element(page.getByText('Write like a person turned off for Lead. Conversations already open keep the old skills until you start a new one.')).toBeVisible();
+ await expect.element(page.getByText('Write like a person turned off for Lead. Open conversations keep the old skills.')).toBeVisible();
  await expect.element(page.getByRole('button', { name: 'Undo' })).toBeVisible();
 });
 
@@ -127,7 +127,7 @@ test('all agents: each Skill shows who has it, and opens to its description and 
  await render(<Shown/>);
  const team = group('Installed by the team');
  await expect.element(team.getByText('On 1 of 2')).toBeVisible();
- await expect.element(group('Company knowledge').getByText('On all agents')).toBeVisible();
+ expect(group('Company knowledge').getByText(/On \d+ of/).elements(), 'a Skill every Agent has says nothing').toEqual([]);
  const row = team.getByRole('button', { name: /Write like a person/ });
  await expect.element(row).toHaveAttribute('aria-expanded', 'false');
  await row.click();
@@ -137,7 +137,7 @@ test('all agents: each Skill shows who has it, and opens to its description and 
  await expect.element(team.getByRole('switch', { name: 'Write like a person for Ads' })).toHaveAttribute('aria-checked', 'false');
  await team.getByRole('switch', { name: 'Write like a person for Ads' }).click();
  expect(posts).toEqual([{ company: 'co-1', agent: 'a-ads', changes: { 'skill:humanizer': 'on' } }]);
- await expect.element(team.getByText('On all agents')).toBeVisible();
+ await expect.poll(() => team.getByText(/On \d+ of/).elements().length).toBe(0);
  // A Skill nobody has on says so.
  await page.getByRole('button', { name: 'Built into gtmworks 1' }).click();
  await expect.element(group('Built into gtmworks').getByText('Off for everyone')).toBeVisible();
@@ -171,8 +171,7 @@ test('a Skill of the shared folder shows its state and why, with no switch', asy
  await chips().getByRole('button', { name: 'Lead' }).click();
  const shared = group('Company knowledge');
  await expect.element(shared.getByText('Brand voice')).toBeVisible();
- await expect.element(shared.getByText('On', { exact: true })).toBeVisible();
- await expect.element(shared.getByText('Shared with the team, so it can’t be switched for one agent')).toBeVisible();
+ await expect.element(shared.getByText('Shared by every agent, so there’s no switch.')).toBeVisible();
  expect(shared.getByRole('switch').elements()).toEqual([]);
 });
 

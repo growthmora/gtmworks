@@ -69,7 +69,7 @@ test('with no files the tab says what it lists', async () => {
  answer([]);
  const screen = await drawn();
  await expect.element(screen.getByRole('region', { name: 'Files 0' })).toBeVisible();
- await expect.element(screen.getByText('No files in this conversation yet. Files you or Lead send in it show up here.')).toBeVisible();
+ await expect.element(screen.getByText('No files in this conversation yet.')).toBeVisible();
 });
 
 test('an Engine that cannot be read says so', async () => {

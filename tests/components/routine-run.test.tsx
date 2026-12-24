@@ -1,11 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { RoutineRow } from '@/app/settings-routines';
 import { i18n } from '@/lib/i18n.mjs';
 import { RoutineRun, type RoutineRunData } from '@/app/c/[slug]/routines/[agent]/runs/[session]/routine-run';
 import { fakeClock, untilDrawn } from './fake-clock';
+import { openRows } from './open-rows';
 import type { Routine } from '@/lib/engine.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -29,6 +30,7 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:result(session)}),{status:200})));
  const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now={new Date().toISOString()}/></div></>);
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).not.toBeInTheDocument();
+ await openRows();
  await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  const open=screen.getByRole('link', { name: 'Open the run' });
@@ -38,6 +40,7 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  await screen.unmount();
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:result(null)}),{status:200})));
  const again = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now={new Date().toISOString()}/></div></>);
+ await openRows();
  await again.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(again.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  expect(again.getByRole('link', { name: 'Open the run' }).query()).toBeNull();
@@ -47,6 +50,7 @@ test('the last result of a Routine that ran offers Open the run, naming that run
 test('what a failed run wrote before it failed is never shown as its result', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:{...result(null),outcome:'failed',text:'Reading the ads'}}),{status:200})));
  const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={{...routine,lastStatus:'failed'}} canManage={false} now={new Date().toISOString()}/></div></>);
+ await openRows();
  await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(screen.getByText('The last run didn’t finish. This is what it wrote before that:')).toBeVisible();
  await expect.element(screen.getByText('Reading the ads')).toBeVisible();
@@ -61,8 +65,9 @@ test('a Routine that has made all its runs is done, not paused, and has no switc
  expect(screen.getByText(/Paused/).query()).toBeNull();
  expect(screen.getByRole('switch', { name: 'Weekly report', exact: true }).query()).toBeNull();
  await screen.rerender(row({...once,state:'paused'}));
- await expect.element(screen.getByText('Paused · won’t run until you turn it back on')).toBeVisible();
- await expect.element(screen.getByRole('switch', { name: 'Weekly report', exact: true })).toBeVisible();
+ // One switched off says so by its switch alone (#4465).
+ await expect.element(screen.getByRole('switch', { name: 'Weekly report', exact: true })).toHaveAttribute('aria-checked', 'false');
+ expect(document.querySelector('.rt-next')).toBeNull();
 });
 
 // #3996: the earlier runs of a Routine read from the Engine when asked: each with when it started, how long it took, how
@@ -74,6 +79,7 @@ test('the earlier runs of a Routine show their time, duration, outcome and resul
  const fetchMock=vi.fn(async (url:string)=>new Response(JSON.stringify(String(url).includes('runs=1')?{runs:[opened,finished]}:{result:result(opened.session)}),{status:200}));
  vi.stubGlobal('fetch', fetchMock);
  const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now="2026-12-14T12:00:00Z"/></div></>);
+ await openRows();
  await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
  await expect.element(screen.getByText('The model did not answer.')).toBeVisible();
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
@@ -88,6 +94,7 @@ test('the earlier runs of a Routine show their time, duration, outcome and resul
  await screen.unmount();
  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', {status:503})));
  const again = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now="2026-12-14T12:00:00Z"/></div></>);
+ await openRows();
  await again.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
  await expect.element(again.getByText('The earlier runs could not be read. Try again in a moment.')).toBeVisible();
 });
@@ -104,7 +111,7 @@ const drawn=(initial:RoutineRunData) => render(<><div className="gw"><RoutineRun
 test('a run that failed says so above what it wrote', async () => {
  const screen = await drawn({...ended,outcome:'failed',text:'Half of the report.'});
  await expect.element(screen.getByText('Half of the report.')).toBeVisible();
- expect([...document.querySelectorAll('.plan-run-note, .plan-run-text')].map(node => node.textContent)).toEqual(['Write the weekly report.', 'Failed', 'Half of the report.']);
+ expect([...document.querySelectorAll('.plan-run-note, .plan-run-text, .plan-run-reply')].map(node => node.textContent)).toEqual(['Write the weekly report.', 'Failed', 'Half of the report.']);
 });
 
 // #3996: a Routine's run page lists the earlier runs apart from the one shown, with time, duration, outcome and result.
@@ -120,6 +127,20 @@ test('a run page lists the earlier runs without repeating the run shown', async 
  await expect.element(screen.getByText('No result', { exact: true })).toBeVisible();
  const links = screen.getByRole('link', { name: 'Open the run' }).elements();
  expect(links.map(link => link.getAttribute('href'))).toEqual(earlier.map(run => `/c/rs-learning/routines/${agent}/runs/${run.session}?routine=${routine.id}`));
+});
+
+// Omar, 2026-12-23: a Routine's result is read as a chat's reply is: Markdown drawn, and its files under it.
+test('a run\'s result is drawn as a reply, with the files it handed over under it', async () => {
+ const asked: string[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => { asked.push(`${init?.method} ${url}`); return new Response(null, { headers: { 'X-File-Size': '2048' } }); }));
+ const screen = await drawn({...ended, text: '## This week\n\n| Ad | Leads |\n| --- | --- |\n| One | 22 |', files: [{ id: 0, key: '0', name: 'report.pdf' }], missed: ['draft.pdf']});
+ await expect.element(screen.getByRole('heading', { name: 'This week' })).toBeVisible();
+ await expect.element(screen.getByRole('cell', { name: '22' })).toBeVisible();
+ await expect.element(screen.getByText('2 KB')).toBeVisible();
+ const at = `/c/rs-learning/files/routine/${agent}/cron_aa000000a1_1765184400000/0?routine=${routine.id}`;
+ expect(screen.getByRole('link', { name: 'Open report.pdf' }).element().getAttribute('href')).toBe(at);
+ expect(asked).toEqual([`HEAD ${at}`]);
+ await expect.element(screen.getByText(/draft\.pdf.* couldn’t be attached/)).toBeVisible();
 });
 
 test('a run still going says Running with its steps so far, reads again after five seconds and shows what it ended with', async () => {
@@ -162,6 +183,8 @@ test('on a phone the switch stays beside the Routine when its time or how it run
  const screen = await render(<div className="gw"><div className="sov"><ul className="panel-card"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage now={new Date().toISOString()}/></ul></div></div>);
  const top = () => Math.round(document.querySelector('.rt-row > .switch')!.getBoundingClientRect().top - document.querySelector('.rt-row')!.getBoundingClientRect().top);
  const closed = top();
+ await openRows();
+ expect(top()).toBe(closed);
  await screen.getByRole('button', { name: 'Change when “Weekly report” runs' }).click();
  await expect.element(screen.getByRole('combobox').first()).toBeVisible();
  expect(top()).toBe(closed);
@@ -181,6 +204,7 @@ test('a Routine\'s text another person changed meanwhile is not written over wit
   held=body.prompt; return new Response(JSON.stringify({routine:{...routine,prompt:held},logged:true}),{status:200});
  }));
  const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage now={new Date().toISOString()} onChanged={()=>{}}/></div></>);
+ await openRows();
  await screen.getByRole('button', { name: 'Edit “Weekly report”' }).click();
  const box=screen.getByLabelText('What to do'); await box.fill('Mine'); held='Theirs, by campaign';
  await screen.getByRole('button', { name: 'Save', exact: true }).click();
@@ -188,4 +212,34 @@ test('a Routine\'s text another person changed meanwhile is not written over wit
  await expect.element(screen.getByText('Theirs, by campaign')).toBeVisible(); await expect.element(box).toHaveValue('Mine'); expect(held).toBe('Theirs, by campaign');
  await screen.getByRole('button', { name: 'Save', exact: true }).click();
  await expect.poll(()=>held).toBe('Mine'); expect(sent.map(one=>one.was)).toEqual(['Write the weekly report.','Theirs, by campaign']);
+});
+
+// #4465: a closed row is its name, when it runs, its next run, Run now and its switch, with a last run that didn't finish;
+// the other actions and what a result sent to the team chat costs wait in the row, opened with the keyboard as with a press.
+test('a Routine\'s row opens in place to its other actions and to what the team chat costs, and closes with an edit kept', async () => {
+ vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
+ const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={{...routine,lastStatus:'failed',nextRunAt:'2026-12-14T09:00:00Z'}} canManage now="2026-12-10T12:00:00Z"/></div></>);
+ const inside = ['Show the last result of “Weekly report”', 'Show the earlier runs of “Weekly report”', 'Edit “Weekly report”', 'Change when “Weekly report” runs', 'How Weekly report runs'];
+ const cost = screen.getByText('Meta Ads answers each result in the chat, one more reply for each run.');
+ await expect.element(screen.getByText(/didn’t finish/)).toBeVisible();
+ await expect.element(screen.getByText(/^Next run:/)).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Run “Weekly report” now' })).toBeVisible();
+ await expect.element(screen.getByRole('switch', { name: 'Weekly report', exact: true })).toBeVisible();
+ for (const name of inside) expect(screen.getByRole('button', { name }).query(), name).toBeNull();
+ await expect.element(cost).not.toBeVisible();
+ const opener = screen.getByRole('button', { name: 'Weekly report', exact: true });
+ (opener.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(opener).toHaveAttribute('aria-expanded', 'true');
+ for (const name of inside) await expect.element(screen.getByRole('button', { name })).toBeVisible();
+ const chat = screen.getByRole('switch', { name: 'Send the result of “Weekly report” to the team chat' });
+ await expect.element(chat).toBeVisible();
+ await expect.element(cost).toBeVisible();
+ expect(document.getElementById(chat.element().getAttribute('aria-describedby')!)?.textContent).toBe(cost.element().textContent);
+ await screen.getByRole('button', { name: 'Edit “Weekly report”' }).click();
+ await screen.getByLabelText('What to do').fill('Mine');
+ await opener.click();
+ await expect.element(screen.getByLabelText('What to do')).not.toBeVisible();
+ await opener.click();
+ await expect.element(screen.getByLabelText('What to do')).toHaveValue('Mine');
 });

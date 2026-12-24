@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 
 // Settings › Everything the Engine can do (#3707; design-reference-layout/app/r7-hermes.js): every capability of the
-// Engine with where it lives in gtmworks. A search narrows the list, a row opens its home, a held row names its decision
-// and a row shown in part names what finishes it. A Viewer, who works in no Settings page of the Company, has none.
+// Engine with where it lives in gtmworks. A search narrows the list, a row opens its home, a held row gives its
+// reason. A Viewer, who works in no Settings page of the Company, has none.
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 // The main Agent, on the Company's own profile, unless the lane already has one.
@@ -30,22 +30,22 @@ test('a Manager finds a capability, reads where it lives, and opens its home',as
  await expect(overlay.getByRole('status').filter({hasText:/of 102$/})).toHaveText('102 of 102');
  for(const heading of ['Memory and learning','Skills','Scheduled work','Conversations and in-chat controls','Models and providers','Tools','Voice','Surfaces and operations'])
   await expect(overlay.getByRole('heading',{level:4,name:heading})).toBeVisible();
- // A held row names its decision and points at the Agent's Tools tab, where every held row is listed.
+ // A held row gives its reason and points at the Agent's Tools tab, where every held row is listed.
  const browser=overlay.getByRole('listitem').filter({has:page.getByText('Browser toolset',{exact:true})});
  await expect(browser).toContainText('Held off');
- await expect(browser).toContainText('ADR 0042: Not offered: gtmworks has its own surface for it.');
+ await expect(browser).toContainText('gtmworks has its own instead.');
  await expect(browser.getByRole('link',{name:'See why Browser toolset is held'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/tools#held-browser`);
- // A row the closing slice held names its decision, and the newly shown rows open where they live.
+ // A row that waits on the Engine says so, and a shown row says where it lives and carries no state.
  const routing=overlay.getByRole('listitem').filter({has:page.getByText('Sub-agent backends and routing',{exact:true})});
  await expect(routing).toContainText('Held off');
- await expect(routing).toContainText('ADR 0076: Waiting on the Engine: no working management route in the pinned release yet.');
+ await expect(routing).toContainText('Waiting on the Engine.');
  await expect(routing.getByRole('link',{name:'See why Sub-agent backends and routing is held'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/tools#held-subAgentRouting`);
  const quick=overlay.getByRole('listitem').filter({has:page.getByText('Quick commands',{exact:true})});
- await expect(quick).toContainText('Shown');
+ await expect(quick.locator('.badge')).toHaveCount(0);
  await expect(quick.getByRole('link',{name:'Open Quick commands'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/settings#set-h-quick`);
  // The tools' keys are an Administrator's alone: a Manager reads where Web search lives, with no way in.
  const web=overlay.getByRole('listitem').filter({has:page.getByText('Web search and extract',{exact:true})});
- await expect(web).toContainText("Where: Tools' keys");
+ await expect(web).toContainText("Tools' keys");
  await expect(web.getByRole('link')).toHaveCount(0);
  // The search keeps the rows that hold every word typed.
  await overlay.getByRole('searchbox',{name:'Find a capability'}).fill('archive idle');

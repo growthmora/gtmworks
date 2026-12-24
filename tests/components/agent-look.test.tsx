@@ -51,7 +51,6 @@ test('the Owner opens the window from a made Agent\'s card; every press shows at
  await expect.element(dialog().getByRole('radio', { name: 'Circle' })).toHaveFocus();
  await expect.element(dialog().getByRole('button', { name: 'Reset to automatic' })).toBeDisabled();
  await expect.element(dialog().getByRole('radio', { name: 'Violet' })).toBeChecked();
- await expect.element(dialog().getByText('A little bounce, quick darting eyes.')).toBeVisible();
  await dialog().getByRole('radio', { name: 'Rose' }).click();
  // Before the database answers, every face of the Agent wears it, the card's, the sidebar's and the window's own.
  expect(colours('ag-card')).toEqual(['rose', 'rose', 'rose']);
@@ -61,7 +60,7 @@ test('the Owner opens the window from a made Agent\'s card; every press shows at
  await expect.element(dialog().getByRole('button', { name: 'Reset to automatic' })).toBeEnabled();
  change.mockResolvedValueOnce(answer({ colour: 'rose', temperament: 'dreamy' }, '2026-11-24T11:01:00Z'));
  await dialog().getByRole('radio', { name: 'Dreamy, creative' }).click();
- await expect.element(dialog().getByText('Drifts upward now and then; its colour flows.')).toBeVisible();
+ await expect.element(dialog().getByRole('radio', { name: 'Dreamy, creative' })).toBeChecked();
  expect(behind('ag-card').map(face => face.dataset.temperament)).toEqual(['dreamy', 'dreamy', 'dreamy']);
  reset.mockResolvedValueOnce(answer({}, '2026-11-24T11:02:00Z'));
  await dialog().getByRole('button', { name: 'Reset to automatic' }).click();

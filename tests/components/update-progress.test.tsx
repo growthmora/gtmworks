@@ -109,8 +109,9 @@ test('the host\'s stage shows in the window with a bar measured from its count, 
  answering([updating('backup')]);
  const unknown = await render(shown(1));
  const again = await openWindow(unknown, /^Updating gtmworks/);
- await expect.element(again.getByText('The server gives no total for this step, so no percentage is shown.')).toBeVisible();
  const band = again.getByRole('progressbar');
+ await expect.element(band).toBeVisible();
+ expect(again.element().textContent).not.toContain('%');
  expect(band.element().getAttribute('aria-valuenow')).toBeNull();
  await expect.element(band).toHaveAttribute('aria-valuetext', 'Backing up');
  expect(band.element().classList.contains('is-unknown')).toBe(true);
@@ -146,14 +147,14 @@ test('a failure keeps its dot until the window was opened, and says where it sto
  const failed = (fields: Partial<InstallUpdateState>): InstallUpdateState => ({ ...idle, state: 'failed', version: 'v1.3.1', changedAt: '2026-12-13T10:04:00Z', ...fields });
  const cases: [InstallUpdateState, string[]][] = [
   [failed({ stage: { name: 'backup', done: null, total: null, unit: null, at }, recovery: 'kept', reason: 'space' }),
-   ['It stopped at: Backing up.', 'The server did not have enough free space for the backup.', 'Nothing was switched: gtmworks v1.3.1 keeps running.', 'You can try Update now again in an hour.']],
+   ['It stopped at: Backing up.', 'The server did not have enough free space for the backup.', 'Nothing was switched: gtmworks v1.3.1 keeps running.', 'Try again in an hour.']],
   [failed({ stage: { name: 'start', done: null, total: null, unit: null, at }, recovery: 'restored' }),
    ['It stopped at: Starting services.', 'The new version\'s services did not start.', 'gtmworks v1.3.1 was put back and is running.']],
   [failed({ stage: { name: 'check', done: null, total: null, unit: null, at }, recovery: 'unconfirmed', reason: 'interrupted' }),
    ['It stopped at: Checking it is ready.', 'The update stopped before it finished', 'Whether gtmworks v1.3.1 is running again could not be confirmed.', 'then gtmworks install if gtmworks does not answer.']],
   // #3411: an update that stayed on its new release's files is finished by the updater, with no command on the server.
   [failed({ stage: { name: 'install', done: null, total: null, unit: null, at }, recovery: 'unconfirmed', reason: 'unfinished' }),
-   ['It stopped at: Installing.', 'The new version stayed half installed', 'gtmworks finishes this update by itself in the next quiet hour', 'Nobody needs to run a command on the server.']],
+   ['It stopped at: Installing.', 'The new version is half installed', 'it finishes by itself in the next quiet hour']],
   // An older host says nothing of how it ended: no stage, no reason, and no claim that the previous version is back.
   [{ button: true, state: 'failed', version: 'v1.3.1', changedAt: at },
    ['The server did not say why.', 'Whether gtmworks v1.3.1 is running again could not be confirmed.']],
@@ -172,7 +173,7 @@ test('a failure keeps its dot until the window was opened, and says where it sto
    // #3411: an update that did not finish keeps its item, with no newer version offered too, but its dot went when the
    // window was opened; the window still says it waits, with Update now to finish it at once (CodeRabbit, #3434).
    const again = await openWindow(screen, /^The update failed$/);
-   await expect.poll(textOf(again.getByRole('alert'))).toContain('The new version stayed half installed');
+   await expect.poll(textOf(again.getByRole('alert'))).toContain('The new version is half installed');
    await expect.element(again.getByRole('button', { name: 'Update now' })).toBeVisible();
    await again.getByRole('button', { name: 'Close' }).click();
   } else {
@@ -188,7 +189,7 @@ test('an older host\'s update reads without steps or a measure, and nobody else 
  const older = await render(shown());
  const window = await openWindow(older, /^Updating gtmworks/);
  await expect.element(window.getByRole('heading', { name: 'Updating gtmworks' })).toBeVisible();
- await expect.element(window.getByText('This server does not report the update\'s steps. This window follows it until it ends.')).toBeVisible();
+ await expect.element(window.getByText('This server doesn’t report the steps.')).toBeVisible();
  expect(window.element().querySelector('.update-steps')).toBeNull();
  expect(window.getByRole('progressbar').element().getAttribute('aria-valuenow')).toBeNull();
  await older.unmount();

@@ -68,3 +68,9 @@ Issue #708. An Agent made a PDF report in its work folder and could only quote i
   line stays as written, with no word of a file that could not be attached, since the Agent may only be talking about
   one. A listing that fails or takes over two seconds leaves the words. Such a file's number comes after those of the
   tags and full paths, so the address of a file already handed over does not move.
+- Since #4549 (Omar, 2026-12-23) a file is handed over in every way a model writes one: a Markdown or HTML picture, a link, the
+  tag in bold, in brackets or in small letters, a `file://` or `sandbox:` address, the Engine's own `/opt/data/work`, and a
+  code block that holds only paths. A tag beside a tool call hands its file over with the reply that ends the Turn (`earlierFiles`). A
+  Routine's run page hands files over too. What a file may be read from is unchanged. Its size, or why it cannot be opened,
+  is asked for when its chip is on the screen, by the folder's listing alone. As the next turn starts the plugin tells the Agent
+  which files did not arrive (`handed.py`), read from the reply and the folders again: nothing is kept.

@@ -1,11 +1,11 @@
 import 'server-only';
 import { replyFileTags } from './media-tags.mjs';
-import { ownReplyFile } from './reply-files.mjs';
 import { referenceValue } from './attachments.mjs';
 import { pictureType } from './file-preview.mjs';
 import { attachedFile } from './engine/handle.mjs';
 import type { MessageFile } from './conversations';
-import { filesNamed, heldFiles, listOnce, type FolderFiles, type Listings, type NamedFile } from './reply-message-files';
+import { inAttachments } from './reply-files.mjs';
+import { earlierFiles, filesNamed, heldFiles, listOnce, type FolderFiles, type Listings, type NamedFile } from './reply-message-files';
 
 // The files an Agent's message in a Team chat hands over (#4445), read as a private Conversation's are
 // (lib/reply-message-files.ts), each message with the profile of the Agent that wrote it: another Agent's message names files
@@ -38,10 +38,6 @@ export const attachedFiles=(sent:MessageFile[],id:number,files:TeamFiles):Messag
  return {...file,key,...(pictureType(file.name)?{image:true as const}:{})};
 });
 
-// An Agent's `attachments/` folder also holds the images its people sent it in private Conversations (#3558): nothing in it
-// is handed over in a chat the whole team reads.
-const inAttachments=(profile:string)=>(path:string)=>{ const at=ownReplyFile(path,profile); return at?.root==='work'&&!at.space&&at.folder.split('/')[0]==='attachments'; };
-
 /** An Agent's words without the files they name, and those files, for the message drawn as `id`. */
 export function handedOver(text:string,id:number,profile:string,files:TeamFiles):{body:string,files?:NamedFile[],missed?:string[]} {
  const held=files.held?.get(profile); const refuses=inAttachments(profile);
@@ -51,6 +47,12 @@ export function handedOver(text:string,id:number,profile:string,files:TeamFiles)
  [...paths,...beside].forEach((path,n)=>{ if(!refuses(path)) files.named.set(`f${id}-${n}`,{profile,path}); });
  if(beside.length) files.beside.set(profile,[...files.beside.get(profile)??[],...beside]);
  return {body,...(read.files.length?{files:read.files}:{}),...(read.missed.length?{missed:read.missed}:{})};
+}
+
+/** A reply with the files its Turn handed over beside a call before it (earlierFiles), each under its own message's key. */
+export function withEarlierFiles<Reply extends {files?:NamedFile[]}>(reply:Reply,calls:{id:number,text:string}[],files:TeamFiles,said:string):Reply {
+ const earlier=earlierFiles(calls.map(({id,text})=>({id,text:clean(text)})),clean(said),files.profile,({id,text})=>handedOver(text,id,files.profile,files).files??[]);
+ return earlier.length?{...reply,files:[...earlier,...reply.files??[]]}:reply;
 }
 
 /** Whether an Agent's message says anything: words, or a file it named. */

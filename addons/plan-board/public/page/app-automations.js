@@ -19,10 +19,9 @@ function art() {
   return svg;
 }
 
-/** The view: its title and lede, and the empty state with its way to Connect apps. */
+/** The view: its title, and the empty state with its way to Connect apps. */
 export function drawApps(main) {
   main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: t('appsTitle') })),
-    el('p', { class: 'st-lede', text: t('appsSaid') }),
     el('div', { class: 'au-empty', 'data-empty': 'apps' }, art(), el('div', {},
       el('strong', { text: t('appsNone') }),
       el('a', { class: 'au-link', id: 'automation-connect-apps', href: connectApps(), target: '_top' }, el('span', { text: t('appsConnect') }), icon('external')))));

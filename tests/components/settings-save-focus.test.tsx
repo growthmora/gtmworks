@@ -17,6 +17,7 @@ import { YourProfile } from '@/app/settings-profile';
 import { AgentAbout, AgentSaveBar } from '@/app/settings-agent-form';
 import { ToolKeys } from '@/app/settings-tool-keys';
 import type { Routine } from '@/lib/engine.mjs';
+import { openRows } from './open-rows';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/switch.css';
@@ -144,6 +145,7 @@ test('Routines: the team chat switch keeps the focus while it is saved and after
  const page = server(url => url.includes('/api/agent-routines'));
  const changed = vi.fn();
  const screen = await render(routineRow(changed));
+ await openRows();
  const toggle = screen.getByRole('switch', { name: 'Send the result of “Weekly report” to the team chat' });
  await pressedWhileSaving(toggle, ' ', () => page.saves.mock.calls.length);
  page.finish(json({ logged: true }));
@@ -155,6 +157,7 @@ test('Routines: the team chat switch keeps the focus while it is saved and after
 test('Routines: a schedule\'s Save keeps the focus while it is saved, then gives it to the row\'s Change', async () => {
  const page = server(url => url.includes('/api/agent-routines'));
  const screen = await render(routineRow());
+ await openRows();
  await screen.getByRole('button', { name: 'Change when “Weekly report” runs' }).click();
  const save = screen.getByRole('button', { name: 'Save', exact: true });
  await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
@@ -163,14 +166,14 @@ test('Routines: a schedule\'s Save keeps the focus while it is saved, then gives
  await expect.element(screen.getByRole('button', { name: 'Change when “Weekly report” runs' })).toHaveFocus();
 });
 
-test('Routines: Run now, which Running takes the place of, gives the focus to the row\'s Last result', async () => {
+test('Routines: Run now, which Running takes the place of, gives the focus to the row\'s opener', async () => {
  const page = server(url => url.includes('/api/agent-routines'));
  const screen = await render(routineRow());
  const run = screen.getByRole('button', { name: 'Run “Weekly report” now' });
  (run.element() as HTMLElement).focus();
  await userEvent.keyboard('{Enter}');
  await expect.element(run).not.toBeInTheDocument();
- await expect.element(screen.getByRole('button', { name: 'Show the last result of “Weekly report”' })).toHaveFocus();
+ await expect.element(screen.getByRole('button', { name: 'Weekly report', exact: true })).toHaveFocus();
  expect(page.saves).toHaveBeenCalledOnce();
  // An action left open would keep every later transition pending with it.
  page.finish(json({ error: 'routineFailed' }, 500));
@@ -273,11 +276,11 @@ test('Tools\' keys: Save key keeps the focus while it is sent, then gives it to 
  const fal = { name: 'FAL_KEY', description: 'FAL API key', url: null, tools: ['image_generate'], set: false, waiting: [], leftover: [] };
  const page = server((url, init) => init.method === 'POST', () => ({ data: { keys: [fal], unknown: [] }, readAt: Date.now() }));
  const screen = await render(en(<><PartsReader person={`p-${Math.random()}`}/><ToolKeys company={company} asked={Date.now()}/></>));
- await screen.getByRole('button', { name: 'Give a key' }).click();
+ await screen.getByRole('button', { name: 'Give a key · FAL' }).click();
  await screen.getByLabelText('Paste the key').fill('fal-1234567890');
  const save = screen.getByRole('button', { name: 'Save key' });
  await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
  page.finish(json({ name: 'FAL_KEY', agents: [] }));
  await expect.element(save).not.toBeInTheDocument();
- await expect.element(screen.getByRole('button', { name: 'Give a key' })).toHaveFocus();
+ await expect.element(screen.getByRole('button', { name: 'Give a key · FAL' })).toHaveFocus();
 });

@@ -35,7 +35,7 @@ test('a person saves, switches, renames, updates and deletes saved views of the 
   { id: 'three', title: 'Charlie plan', line: 'Third line preview', at: new Date(now - 3000).toISOString(), agent: 'lead' },
  ];
  const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { group: 'day', rows: 'one' } }, revision: 1 }} agents={[{ id: 'lead', name: 'Lead' }]} drawn={['conversations']}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats} lead="Lead"/>
+  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats}/>
  </SidebarViewProvider></div>);
  const rows = () => [...screen.container.querySelectorAll('#sb-conversations .thread-row .thread-item__txt > .od-truncate:not(.thread-item__line)')].map(node => node.textContent);
  const menu = async () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readReplyFile } from '../lib/reply-files.mjs';
-import { anyAgent, shownReply, takeFileTags } from '../lib/media-tags.mjs';
+import { anyAgent, replyFileTags, shownReply, takeFileTags } from '../lib/media-tags.mjs';
 import { agentFileAt } from '../lib/company-card.mjs';
 
 // #708, ADR 0028: an Agent hands a file it made in its own work folder by a `MEDIA:` line in its reply. gtmworks reads
@@ -223,4 +223,36 @@ test('a bare path in the shared folder is told by the file\'s name alone, never 
 test('a Card never hands over a file of the Company\'s shared folder: that is the Conversation\'s to hand over (#2481)',()=>{
  assert.deepEqual(agentFileAt({profile,path:`/work/${profile}/report/market.pdf`}),{root:'work',folder:'report',name:'market.pdf'});
  assert.equal(agentFileAt({profile,path:shared('marketing/clip.mp4')}),null);
+});
+
+// Omar, 2026-12-23: a file arrives whatever way the model wrote it. Each line is one a model writes: what it says, the
+// words left in the chat, and the files under them.
+test('a file is handed over whatever way its line is written, and nothing of the path is left in the words',()=>{
+ const p=at('a.png'), spaced=at('my report.pdf'), arabic=at('تقرير المبيعات.pdf');
+ for(const [said,body,...paths] of [
+  [`**MEDIA:${p}**`,'',p],[`MEDIA:**${p}**`,'',p],[`MEDIA:<${spaced}>`,'',spaced],[`[MEDIA:${p}]`,'',p],[`- MEDIA:${p}`,'',p],[`media:${p}`,'',p],[`MEDIA:file://${p}`,'',p],
+  [`MEDIA:${at("Omar's plan.pdf")}`,'',at("Omar's plan.pdf")],[`MEDIA:${arabic}`,'',arabic],
+  [`![Chart](${p})`,'',p],[`![Chart](<${spaced}>)`,'',spaced],[`![Chart](${p} "Sales")`,'',p],[`![Chart](${encodeURI(spaced)})`,'',spaced],[`![رسم](${arabic})`,'',arabic],['![Chart](./out/a.png)','','./out/a.png'],
+  [`<img src="${p}" alt="Chart">`,'',p],[`[![Chart](${p})](${p})`,'',p],
+  [`Here: [the report](${spaced})`,'Here: [the report](my%20report.pdf)',spaced],[`[Download](sandbox:${p})`,'[Download](a.png)',p],[`[Download](file://${p})`,'[Download](a.png)',p],[`[Download](MEDIA:${p})`,'[Download](a.png)',p],['[Report](report.pdf)','[Report](report.pdf)','report.pdf'],
+  [`file://${p}`,'',p],[`/opt/data${p}`,'',p],[`MEDIA:/opt/data${p}`,'',p],
+  [`\`\`\`\n${p}\n${spaced}\n\`\`\``,'',p,spaced],[`\`\`\`text\nMEDIA:${p}\n\`\`\``,'',p],
+  [at('sales, costs — 2026.pdf'),'',at('sales, costs — 2026.pdf')],
+  [`Made for you:\n1. MEDIA:${p}\n2. MEDIA:${spaced}\nTell me.`,'Made for you:\nTell me.',p,spaced],
+ ]) assert.deepEqual(replyFileTags(said,[own]),{body,paths,beside:[]},said);
+});
+
+test('a link to the web, a screen of gtmworks, code and plain words are no file',()=>{
+ for(const said of ['See [site](example.com), [app](/c/acme/settings.html) and [doc](https://x.com/a.pdf).','![web](https://x.com/a.png)','[q](//x.com/a.pdf)','Social MEDIA: tips','social media: خطة',
+  `\`\`\`sh\ncp ${at('a.png')} /tmp\n\`\`\``,`\`\`\`python\n${at('a.png')}\n\`\`\``,'<img src="https://x.com/a.png">'])
+  assert.deepEqual(replyFileTags(said,[own]),{body:said,paths:[],beside:[]},said);
+});
+
+test('a look asks whether the file is there and its size, and carries that alone to the folder\'s listing',async()=>{
+ const asked=[];
+ const agent={profile,files:{download:async file=>{ asked.push(file); return {state:'found',name:'a.pdf',size:250000,body:new Uint8Array(0)}; }}};
+ assert.deepEqual(await readReplyFile(agent,'a.pdf',null,{look:true}),{state:'found',name:'a.pdf',type:'application/octet-stream',body:new Uint8Array(0),size:250000});
+ assert.deepEqual(asked,[{root:'work',folder:'',name:'a.pdf',look:true}]);
+ assert.deepEqual(await readReplyFile(agent,'/etc/passwd.txt',null,{look:true}),{state:'missing'});
+ assert.equal(asked.length,1,'a path outside the Agent\'s folders is never asked for');
 });

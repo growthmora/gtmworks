@@ -2,7 +2,7 @@
 import './update-ready.css';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/paperclip/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/paperclip/ui/dialog';
 import { ShellIcon } from '@/components/shell-icon';
 import { unseenEntries, updateKey, type WhatsNewEntry } from '@/lib/updates.mjs';
 import { outcomeOf, running, turnOf, type InstallUpdateState } from '@/lib/update-progress.mjs';
@@ -154,10 +154,9 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
    <ShellIcon name="download"/><span className="od-fill">{label}</span>
    {something&&<span className="sb-update__dot"><span className="sr-only"> {t('updateDotNew')}</span></span>}</button>)}
   {opened&&<Dialog open onOpenChange={next=>{ if(!next) closeWindow(); }}>
-   <DialogContent showCloseButton={false} className="gw modal modal--upd">
+   <DialogContent showCloseButton={false} aria-describedby={undefined} className="gw modal modal--upd">
     <header className="modal__head">
-     <div className="modal__titles"><DialogTitle className="modal__title">{t('updatesTitle')}</DialogTitle>
-      <DialogDescription className="modal__sub">{t('updatesSub')}</DialogDescription></div>
+     <div className="modal__titles"><DialogTitle className="modal__title">{t('updatesTitle')}</DialogTitle></div>
      <button type="button" className="circle-btn" aria-label={t('close')} onClick={closeWindow}><ShellIcon name="x"/></button>
     </header>
     <div className="upd-body">
@@ -181,7 +180,6 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
       <p className="upd-run">{t('updateReadyRun')}</p>
       <div className="upd-actions"><code className="upd-cmd" dir="ltr" translate="no">{updateCommand}</code><CopyCommand command={updateCommand}/></div>
       <InstallUpdate initial={state}/>
-      <p className="upd-hint">{t('signInTerminalWho')}</p>
      </section>}
      {!update&&!progress&&!backup&&!opened.fresh.length&&<p className="upd-run">{t('updateNothingNew')}</p>}
     </div>

@@ -149,7 +149,7 @@ test('a Manager and a Contributor have no way in to ask for an agent; a Viewer h
  await expect(page.locator('.sidebar .agent-grid .agent-tile').first()).toBeVisible();
  await expect(page.locator('.sidebar .sb-newagent')).toHaveCount(0);
  await page.goto('/c/rs-learning/chat?new=agent');
- await expect(page.locator('.ro-line')).toHaveText('Your account is view-only: you read without writing or approving, and you can’t ask for a new agent.');
+ await expect(page.locator('.ro-line')).toHaveText('Your account is view-only.');
  await expect(page.locator('.new-hint')).toHaveCount(0);
  await expect(page.getByRole('textbox',{name:'Message'})).toHaveCount(0);
  await page.goto('/c/rs-learning/settings?section=agents');

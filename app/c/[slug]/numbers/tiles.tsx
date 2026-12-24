@@ -39,10 +39,9 @@ export function AppNumbers({company,period,owner,noApp,tiles=numbersTiles}:{comp
    className={`tile${isFigure(tile)?'':' tile--row'}${alone?' tile--alone':''}`}>{drawn(tile)}</div>)}</FigureRow></>;
 }
 
-/** The line above the tiles; it stands while they load too. */
+/** The place of Edit tiles above the tiles; it stands while they load too. */
 export function NumbersHead({children}:{children?:ReactNode}) {
- const {t}=useI18n();
- return <div className="tiles-head"><p className="page-sub">{t('numbersSub')}</p>{children}</div>;
+ return <div className="tiles-head">{children}</div>;
 }
 
 // What this tab knows, for each person and Company, of the layout past what the server drew: the newest one a change was answered, and the

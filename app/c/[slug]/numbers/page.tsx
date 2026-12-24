@@ -14,7 +14,7 @@ import { FeedText, WhoFace } from '../log/entries';
 import { logColumns, logPeople, whoOf } from '@/lib/activity-log-read';
 import { SystemMark } from '../log/icons';
 import { AgentFace } from '@/components/agent-face';
-import { NoApp, WaitingRow } from './parts';
+import { NoApp, WaitingItems } from './parts';
 import { DashPlace, NumbersPlaceholder, PeriodSwitch } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
 import { NumbersHead, NumbersTiles } from './tiles';
@@ -83,7 +83,7 @@ async function Figures({db,person,company,slug,period,writer,role,queue,t}:{db:D
   <AgentsFigures company={company} slug={slug} period={period} canUsage={seesMoney} asked={asked}/>
   <div className="dash-row">
    <AgentsWeek company={company} slug={slug} role={role} asked={asked} logUnread={!!logUnread} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
-   <WaitingPanel company={company} slug={slug} writer={writer} count={items.length} listUnread={!available}>{items.map(item=><WaitingRow key={`${item.kind}:${item.id}`} t={t} slug={slug} writer={writer} item={item} face={waitFace(item)}/>)}</WaitingPanel>
+   <WaitingPanel company={company} slug={slug} writer={writer} count={items.length} listUnread={!available}><WaitingItems t={t} slug={slug} items={items} face={waitFace}/></WaitingPanel>
   </div>
  </>;
  if(!kept) return <div className="dash__inner">{agents}</div>;

@@ -7,8 +7,8 @@ import { clockOf } from './settings-accounts';
 import { fallbackErrorKey, useFallbackApply, type AgentModels } from './settings-models';
 
 // Settings › Providers opens on whether the Agents can answer (#2705), from the Engine's own state (lib/agents-answering.mjs):
-// a heading with a coloured mark, the reason in one line, the one press that brings them back, and one row per Agent
-// with its face, the stopped ones first. All answer: when it was last checked, and Check now. Some only on the Fallback
+// a heading with a coloured mark, the reason in one line, the one press that brings them back, and the Agents the heading
+// does not speak for (#4465): each state once, with the faces of the Agents in it, the stopped ones first. All answer: when it was last checked, and Check now. Some only on the Fallback
 // model: how many, on which model, until when, and letting them wait without it. Some stopped: why (a limit and when it
 // is back, an account switched off, signed out or removed), continuing them on a working model until it is back (the Fallback
 // model, with Undo) and opening that account. Not sure: when the last answer came, and Try again. Only an Administrator
@@ -44,6 +44,13 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
   :answering.state==='fallback'?t(...counted(answering.until?'settingsStatusOnFallbackUntil':'settingsStatusOnFallback',answering.count,String(answering.count),modelText(answering.fallback),provider,at(answering.until)))
   :checkedAt?t(answering.state==='unknown'?'settingsStatusLastAnswer':'settingsStatusLastCheck',clockOf(checkedAt)):'';
  const suggestion=answering.suggestion;
+ // The Agents that answer are said by the heading, and so are the unsure ones it names; the rest are gathered by their
+ // state, which is said once for all of them. One state every Agent shares is the heading's own, so no Agent is listed.
+ const stateOf=(row:Answering['agents'][number])=>row.state==='fallback'?t('settingsStatusAgentForNow',modelText(row.model))
+  :row.state==='unsure'?t('settingsStatusAgentUnsure'):!row.model?t('settingsStatusAgentNoModel'):row.until?t('settingsStatusAgentStoppedUntil',at(row.until)):t('settingsStatusAgentStopped');
+ const apart=answering.agents.filter(row=>row.state!=='answering'&&!(answering.state==='unknown'&&row.state==='unsure'));
+ const states=[...new Set(apart.map(stateOf))].map(said=>({said,rows:apart.filter(row=>stateOf(row)===said)}));
+ const listed=states.length===1&&apart.length===answering.agents.length&&apart.length>1?[]:states;
  return <section className="dp-sec pvs" id="md-status" aria-labelledby="md-status-h">
   <div className="panel-card pvs-card" data-state={answering.state}>
    <h3 className="pvs-head" id="md-status-h"><span className={`pvs-mark pvs-mark--${answering.state}`} aria-hidden="true"/><span>{head}</span></h3>
@@ -62,11 +69,9 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
    {fallback.error&&<p className="set-err" role="alert">{t(fallbackErrorKey(fallback.error))}</p>}
    {/* Continue, Let them wait or Undo that reached some Agents only: the others are named, and Continue tries them again. */}
    {fallback.missed.length+fallback.missing.length>0&&<p className="set-err" role="alert" id="md-status-missed">{t('settingsApplyNotWritten',[...fallback.missed,...fallback.missing].join(', '))}</p>}
-   {answering.agents.length>0&&<ul className="pvs-agents" aria-label={t('settingsStatusAgents')}>{answering.agents.map(row=><li className="pvs-agent" key={row.id} id={`md-status-${row.id}`} data-state={row.state}>
-    <span className="pvs-face"><AgentFace agent={row.id} name={row.name} size={32}/><span className={`pvs-dot pvs-dot--${row.state}`} aria-hidden="true"/></span>
-    <span className="pvs-agent__t"><span className="pvs-agent__name"><bdi>{row.name}</bdi></span>
-     <span className="pvs-agent__s">{row.state==='answering'?t('settingsStatusAgentAnswering',modelText(row.model)):row.state==='fallback'?t('settingsStatusAgentForNow',modelText(row.model))
-      :row.state==='unsure'?t('settingsStatusAgentUnsure'):!row.model?t('settingsStatusAgentNoModel'):row.until?t('settingsStatusAgentStoppedUntil',at(row.until)):t('settingsStatusAgentStopped')}</span></span>
+   {listed.length>0&&<ul className="pvs-states" aria-label={t('settingsStatusAgents')}>{listed.map(({said,rows})=><li key={said} data-state={rows[0].state}>
+    <span className="pvs-state"><span className={`pvs-dot pvs-dot--${rows[0].state}`} aria-hidden="true"/>{said}</span>
+    <ul className="pvs-agents">{rows.map(row=><li className="pvs-agent" key={row.id} id={`md-status-${row.id}`} data-state={row.state}><AgentFace agent={row.id} name={row.name} size={20}/><span className="pvs-agent__name"><bdi>{row.name}</bdi></span></li>)}</ul>
    </li>)}</ul>}
   </div>
  </section>;

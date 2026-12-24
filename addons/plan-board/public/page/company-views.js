@@ -169,8 +169,7 @@ function drawCalendar() {
       el('span', { class: 'vsep' }),
       el('div', { class: 'calendar-modes', role: 'group', 'aria-label': t('calendarShows') }, ['month', 'week'].map(mode => el('button', { type: 'button', class: 'btn-line', id: `calendar-${mode}`,
         'aria-pressed': String(calendar.mode === mode), text: t(mode === 'month' ? 'calendarMonth' : 'calendarWeek'), onclick: () => { calendar.mode = mode; drawViews(); } })))),
-    !byDay.size ? el('div', { class: 'calendar-empty', role: 'status' }, el('p', { class: 'calendar-empty-title', text: t('calendarEmpty') }),
-      el('p', { class: 'note', text: t(read.picked.length ? 'companyViewsNoDates' : 'companyViewsPick') })) : null,
+    !byDay.size ? el('div', { class: 'calendar-empty', role: 'status' }, el('p', { class: 'calendar-empty-title', text: t(read.picked.length ? 'calendarEmpty' : 'companyViewsPick') })) : null,
     calendar.mode === 'month' ? el('div', { class: 'cal-weekdays', 'aria-hidden': 'true' }, days.slice(0, 7).map(at => el('span', { text: weekday.format(at) }))) : null,
     el('div', { class: `cal ${calendar.mode}`, role: 'grid', 'aria-label': t('viewCalendar') }, days.map(at => {
       const key = dayKey(at), cards = byDay.get(key) ?? [], weekend = at.getDay() === 0 || at.getDay() === 6;

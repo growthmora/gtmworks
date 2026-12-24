@@ -51,7 +51,7 @@ test('the charts stand under the figures, each with its app, its days and when i
  await expect.poll(() => cells('h-days').map(cell => bars(cell).length)).toEqual([7, 7, 7]);
  expect(cells('h-days').map(bars)).toEqual([[119, 0, 0, 4, 24, 0, 0], [79, 0, 'gap', 0, 99, 'gap', 0], [30, 0, 60, 0, 0, 89, 0]]);
  expect(cells('h-days').map(cell => cell.querySelector('.chart__y')!.textContent)).toEqual(['1,0005000', '630', '420']);
- for (const id of ['h-days', 'h-channels'] as const) expect(cells(id).map(cell => /From (Meta Ads|Odoo) · Dec 16 – Dec 22 · Read Today/.exec(cell.textContent!)?.[1])).toEqual(['Meta Ads', 'Odoo', 'Odoo']);
+ for (const id of ['h-days', 'h-channels'] as const) expect(cells(id).map(cell => /(Meta Ads|Odoo) · Dec 16 – 22 · Read Today/.exec(cell.textContent!)?.[1])).toEqual(['Meta Ads', 'Odoo', 'Odoo']);
  expect(screen.getByText('Striped days could not be read.').elements()).toHaveLength(1);
  expect(cells('h-days')[1].textContent).toContain('Striped days');
  expect(panel('h-days').getBoundingClientRect().top).toBeGreaterThan(Math.max(...[...document.querySelectorAll('.kpi')].map(tile => tile.getBoundingClientRect().bottom)));
@@ -71,7 +71,7 @@ test('every day\'s figure is in a table opened by keyboard, whose totals are the
  expect(rows()).toEqual([['Day', 'Spend EGP', 'Leads', 'Sales'], ['Dec 16', '1,000', '4', '1'], ['Dec 17', '0', '0', '0'], ['Dec 18', '0', 'Could not be read', '2'], ['Dec 19', '34.50', '0', '0'],
   ['Dec 20', '200', '5', '0'], ['Dec 21', '0', 'Could not be read', '3'], ['Dec 22', '0', '0', '0'], ['Total', '1,235', '—', '6']]);
  expect([document.querySelector('.kpi[data-figure="spend"] .kpi__final')!.textContent, document.querySelector('.kpi[data-figure="sales"] .kpi__final')!.textContent]).toEqual(['1,235', '6']);
- await expect.element(screen.getByRole('img', { name: 'Leads by day, Dec 16 – Dec 22. The table below has each day.' })).toBeVisible();
+ await expect.element(screen.getByRole('img', { name: 'Leads by day, Dec 16 – 22. The table below has each day.' })).toBeVisible();
 });
 
 test('the day under the pointer is written beside the chart\'s name', async () => {
@@ -97,7 +97,7 @@ test('each channel is written with its figure, and what has none recorded has it
 test('a chart whose days the ad account cuts elsewhere says in which time zone, and one whose days are the Company\'s says nothing', async () => {
  const notes = () => cells('h-days').map(cell => [...cell.querySelectorAll('.chart__note')].map(node => node.textContent));
  for (const [zones, says] of [[[], []], [['America/Los_Angeles'], ['Meta Ads counts these days in America/Los Angeles time.']],
-  [[null], ['Meta Ads counts these days in the ad account’s own time zone, which could not be read.']]] as const) {
+  [[null], ['Meta Ads’s time zone for these days could not be read.']]] as const) {
   stub({ ofSpend: [{ ...ofSpend(), spend: { ...chart([spend]), zones } }], ofSales: [ofSales({ leads: chart([sales]) })] });
   const screen = await figures();
   await expect.poll(() => cells('h-days').map(cell => bars(cell).length)).toEqual([7, 7, 7]);

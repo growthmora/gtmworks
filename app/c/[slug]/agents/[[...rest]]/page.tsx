@@ -84,7 +84,8 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
      <AgentFace agent={agent.id} size={40} state={state} dot/>
      <span className="ag-tile__t"><span className="ag-tile__name"><bdi>{agent.name}</bdi>{agent.is_default&&<span className="badge">{t('mainAgent')}</span>}</span>
       <span className="ag-tile__about"><AgentAboutLine agent={agent.id}/></span>
-      <AgentMissingMeta company={company.id} agent={agent.id} asked={readAt}><span className="ag-tile__state">{t(faceStateWords[state])}</span></AgentMissingMeta></span>
+      {/* Idle is what an Agent is when nothing is said (#4459): a tile names any other state. */}
+      <AgentMissingMeta company={company.id} agent={agent.id} asked={readAt}>{state!=='idle'&&<span className="ag-tile__state">{t(faceStateWords[state])}</span>}</AgentMissingMeta></span>
     </Link></li>};})}/>
   </div></main></Page>;
  }
@@ -98,13 +99,12 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  // An Administrator also exports the Agent as a file for another Company (#3998).
  const actions=owner||canWrite||canManage?<>{canWrite&&<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span>{t('agentsPlaceTalk')}</span></Link>}{owner&&<ExportAgent company={company.id} agent={{id:agent.id,name:agent.name}}/>}{canManage&&<AgentStop company={company.id} agent={agent.id} name={agent.name} state={state}/>}</>:undefined;
  const panel=await agentTab({t,tab,slug,company:company.id,companyName:company.name,agent,userId:user.id,personName:reader.person?.name||user.email||'',role,readAt,owner,canManage,canWrite,advanced:asked.view==='advanced'});
- // The head names the Agent with its face, its Main mark and its state, after a way back to all Agents (design-reference-layout: agents.js head).
+ // The head names the Agent with its face, after a way back to all Agents (design-reference-layout: agents.js head); its Main
+ // mark and its state are the hero's, once (#4459).
  const heading=<div className="heading m-0 min-w-0 ag-head">
   <Link className="ag-back" href={agentPageHref(slug)} aria-label={t('agentsPlaceAllAgents')}><SettingsIcon name="back"/></Link>
   <AgentFace agent={agent.id} size={20} state={state}/>
   <h1 className="page-title"><bdi>{agent.name}</bdi></h1>
-  {agent.is_default&&<span className="ag-head__tag">{t('mainAgent')}</span>}
-  <span className="ag-head__state">{t(faceStateWords[state])}</span>
  </div>;
  return <AgentDraftGuard><Page title={agent.name} agent={agent.id} heading={heading} actions={actions}><main className="content ag-page"><div className="ag-in">
   {isNewFor(agent,user.id)&&<OpenedMark company={company.id} agent={agent.id}/>}
@@ -114,7 +114,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
     <h2 className="ag-hero__name"><bdi>{agent.name}</bdi>{agent.is_default&&<span className="badge">{t('mainAgent')}</span>}</h2>
     {/* The Engine's one read fills it after the page is drawn (ADR 0030): its line is kept for it, so the tabs under it stay put. */}
     <p className="ag-hero__about"><AgentAboutText agent={agent.id}/></p>
-    <p className="ag-hero__state">{agent.is_default&&<>{t('agentsPlaceMainLine')} · </>}<span id="ag-state">{t(faceStateWords[state])}</span></p>
+    <p className="ag-hero__state" id="ag-state">{t(faceStateWords[state])}</p>
     {made&&<MadeLine made={made} where="sov"/>}
    </div>
   </div>
@@ -128,7 +128,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
 // The parts one tab shows. Activity, Tasks, Files, Memory, Routines and Log are the details panel's own parts
 // (app/agent-details-server.tsx); Tools gathers the Agent's Apps, the Engine's tools it runs with, its standing
 // permissions, how it asks first and what it keeps away from (app/agent-safety.tsx), and what is held for every Agent with
-// the decision that holds it; Learning is its Skills; Settings is the
+// why; Learning is its Skills; Settings is the
 // Settings page's own groups (app/agent-settings-groups.tsx), with the Engine's every setting for an Administrator.
 async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,role,readAt,owner,canManage,canWrite,advanced}:{t:T,tab:AgentPageTab,slug:string,company:string,companyName:string,agent:Agent,userId:string,personName:string,role:string,readAt:number,owner:boolean,canManage:boolean,canWrite:boolean,advanced:boolean}):Promise<ReactNode> {
  if(tab==='settings') {
@@ -163,15 +163,18 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   <AgentSafety company={company} agent={agent.id} name={agent.name} owner={owner}/>
   <AgentWebhooks company={company} agent={agent.id} owner={owner}/>
   <section className="dp-sec" aria-labelledby="ag-held-h"><h3 className="dp-label" id="ag-held-h"><span>{t('agentsPlaceToolsHeld')}</span></h3>
-   <div className="panel-card"><ul className="ag-held">
-    {heldRows.map(id=><li key={id} id={heldAnchor(id)} className="panel-row"><span className="panel-row__icon"><PageIcon name="lock"/></span><span className="panel-row__text"><span className="panel-row__t">{t(`agentsPlaceHeld.${id}`)}</span></span></li>)}
-   </ul></div></section>
+   <div className="panel-card">{heldList(t,heldRows.filter(row=>row.why!=='engine'))}</div>
+   <h4 className="dp-label" id="ag-waiting-h"><span>{t('agentsPlaceToolsWaiting')}</span></h4>
+   <div className="panel-card">{heldList(t,heldRows.filter(row=>row.why==='engine'),'ag-waiting-h')}</div></section>
  </div>;
  return <section className="dp-sec"><h3 className="dp-label"><span>{t('chatTabLog')} <span className="muted num">{parts.logCount}</span></span><Link className="link-btn" href={`/c/${slug}/log?who=t:${agent.id}`}>{t('agentOpenLog')}</Link></h3>
   {parts.log??<Empty text={t('agentLogEmpty')}/>}
   <p className="lg-forever"><PageIcon name="lock"/><span>{t('logForever')}</span></p></section>;
 }
 
-// What is held for every Agent, each with the decision that holds it: the held rows of Everything the Engine can do
-// (lib/engine-capabilities.mjs), whose "See why" opens this tab at the row.
-const heldRows=capabilities.filter(row=>row.state==='held').map(row=>row.id);
+// What is held for every Agent, each with why: the held rows of Everything the Engine can do (lib/engine-capabilities.mjs),
+// whose "See why" opens this tab at the row. What only waits on the Engine is a list of its own, so its reason is said once.
+const heldRows=capabilities.filter(row=>row.state==='held');
+const heldList=(t:T,rows:typeof heldRows,labelled='ag-held-h')=><ul className="ag-held" aria-labelledby={labelled}>
+ {rows.map(({id})=><li key={id} id={heldAnchor(id)} className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t(`agentsPlaceHeld.${id}`)}</span></span></li>)}
+</ul>;

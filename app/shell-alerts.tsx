@@ -60,7 +60,7 @@ export function BellAlerts({slug,alerts,onMark,onHandle,onOpen}:{slug:string,ale
    <span className="bell-note__face bell-note__face--alert" aria-hidden="true"><ShellIcon name="alert"/></span>
    <Link className="bell-note__t" href={place(slug,alert.subject)} onClick={()=>{ onOpen(); if(!alert.read) onMark(alert,true); }}>
     <span className="bell-note__said">{named(t,said,...alertSaid(alert))}</span>
-    <span className="bell-note__due">{t(fix)}</span>
+    {fix&&<span className="bell-note__due">{t(fix)}</span>}
     <time className="bell-note__at" dateTime={alert.raised_at}>{when(alert.raised_at,t)}</time>
    </Link>
    <button type="button" className="bell-icon-btn" aria-label={mark} title={mark} onClick={()=>onMark(alert,!alert.read)}><ShellIcon name={alert.read?'unread':'check'}/></button>

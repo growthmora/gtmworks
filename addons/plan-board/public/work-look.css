@@ -48,6 +48,8 @@ html:not([data-in-work]) .work-tabs { display: none; }
 .board-head .live[data-live="reconnecting"]::before { background: var(--pb-wait); }
 .board-head .live[data-live="closed"]::before { background: var(--pb-text-3); }
 .board-head .live:empty { display: none; }
+/* A board that is live says so to a screen reader alone: only a connection lost is worth a word in the head. */
+.board-head .live[data-live="open"] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 /* Create and the information menu end the row inside the Work page (board-menu.js). */
 .board-head > .tb-create { height: var(--pb-row); padding: 0 10px; margin-inline-start: 4px; border-radius: var(--pb-r-6); font: var(--pb-fw-semibold) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); }
 .board-head > .tb-icon { width: var(--pb-row); height: var(--pb-row); padding: 4px; border-radius: var(--pb-r-6); color: var(--pb-text-2); }
@@ -159,12 +161,17 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
   .board-head .work-tabs { gap: 0; margin-inline-end: 2px; padding-inline-end: 2px; }
   .board-head .work-tab { padding-inline: 4px; }
   .board-head .work-tab[aria-current="page"]::after { inset-inline: 4px; }
-  .board-head #board-name { flex: 1 1 0; min-width: 0; max-width: none; }
-  .board-head .board-name-button { padding-inline: 6px 0; }
+  .board-head #board-name { flex: 1 1 min(96px, 20vw); min-width: 0; max-width: none; }
+  .board-head .board-name-button { padding-inline: 6px 0; line-height: 18px; }
+  .board-head #board-name > bdi, .board-head .board-name-button > bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
   .board-head .views-button { width: 44px; padding: 0; justify-content: center; }
   .board-head .views-button > :not(:first-child) { display: none; }
   .board-head #star-button, .board-head .watch-eye, .board-head .live, .board-head .views-word { display: none; }
-  .board-head #board-tools { overflow: visible; }
+  .board-head #board-tools { display: contents; }
+  /* The board's own buttons, and Join or Ask to join where it finds no room, take a line under the head, so the
+     board's name is not cut to two letters (#4460). */
+  .board-head :is(#join-button, #ask-button) { order: 97; }
+  .board-head .board-buttons { order: 98; flex: 1 0 100%; max-inline-size: none; padding: 0 0 6px; }
   .board-head #board-tools > :is(#visibility-button, #visibility-text, #share-button, #power-ups-button, #automation-button) { display: none; }
   .board-head > .tb-create, .board-head > .tb-icon { display: none; }
   /* The next step takes its own line under the head, under Join board (CRITIQUE Fix 7). */

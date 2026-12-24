@@ -116,7 +116,6 @@ export default function UpdateProgress({update,lost,ended}:{update:InstallUpdate
    <span className="update-bar__fill" style={bar?{inlineSize:`${bar.percent}%`}:undefined}/>
   </div>}
   {update.state==='updating'&&!stage&&<p className="update-progress__note">{t('updateNoStages')}</p>}
-  {stage&&!bar&&<p className="update-progress__note">{t('updateUnmeasured')}</p>}
   {steps.length>0&&<ol className="update-steps">{steps.map(([name,step])=><li key={name} className={`update-steps__step is-${step}`} aria-current={step==='now'?'step':undefined}>
    <span className="update-steps__mark" aria-hidden="true">{step==='done'&&<ShellIcon name="check"/>}</span>
    <span>{t(stageWords[name])}</span><span className="sr-only"> ({t(stepWords[step])})</span></li>)}</ol>}

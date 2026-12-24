@@ -30,7 +30,7 @@ const metaAds = { id: 'ag-2', connection_id: 'c-2', name: 'Meta Ads', main: fals
 const made = { at: '2026-06-10T09:01:00Z', by: 'Omar', mine: false };
 const metaLine = 'Plans Facebook and Instagram campaigns, watches cost per lead every day, and proposes pausing ads that waste spend.';
 const metaRole: EmptyChat = { state: 'new', works: 'team', made, line: metaLine,
- handoff: 'It leaves the article as a draft, and you publish it.',
+ handoff: 'Leaves each article as a draft; you publish it.',
  example: 'Plan a Meta campaign for our next offer, with a budget you suggest' };
 
 // What the Engine's profile list holds as each Agent's description, the one About every screen reads (#2104).
@@ -182,7 +182,7 @@ test('a new Agent made from a role says whom it works with, when it was made, it
  expect(screen.container.querySelector('.born--empty')).not.toBeNull();
  expect(screen.container.querySelector('.born a'), 'no link in the made line').toBeNull();
  await expect.element(screen.getByText(metaLine, { exact: true })).toBeVisible();
- await expect.element(screen.getByText('It leaves the article as a draft, and you publish it.', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('Leaves each article as a draft; you publish it.', { exact: true })).toBeVisible();
  expect(screen.container.querySelector('.empty-chat__hand svg')).not.toBeNull();
  await expect.element(screen.getByText('Try starting with this sentence', { exact: true })).toBeVisible();
  await screen.getByRole('button', { name: 'Plan a Meta campaign for our next offer, with a budget you suggest' }).click();
@@ -196,7 +196,7 @@ test('a new Agent made from a role says whom it works with, when it was made, it
 test('a new Agent made without a role, working with you alone, has the generic line and the general sentence', async () => {
  const screen = await chat({ agent: metaAds, abouts: {}, empty: { state: 'new', works: 'you', line: null, handoff: null, made: null, example: 'Tell me how you’ll help me, and which tools you need' } });
  await expect.element(screen.getByText('Works with you', { exact: true })).toBeVisible();
- await expect.element(screen.getByText('Give it a first job. It’ll ask you for anything missing and get it done.', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('Give it a first job.', { exact: true })).toBeVisible();
  expect(screen.container.querySelector('.born')).toBeNull();
  expect(screen.container.querySelector('.empty-chat__hand')).toBeNull();
  await screen.getByRole('button', { name: 'Tell me how you’ll help me, and which tools you need' }).click();
@@ -453,7 +453,7 @@ test('a ready-made card opened from a new chat keeps the box’s words through t
  await userEvent.type(field, 'Plan launch with @ads');
  await screen.getByRole('option', { name: 'Meta ads manager' }).click();
  expect(push).toHaveBeenCalledWith('/c/rs-learning/chat?new=ready&role=meta&back=chat');
- await screen.rerender(tree({ company: 'RS Learning', person: 'p-1', alone: false, roles, marks: {}, picked: 'meta', back: true }, true));
+ await screen.rerender(tree({ company: 'RS Learning', person: 'p-1', roles, marks: {}, picked: 'meta', back: true }, true));
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Plan launch with @ads');
  await screen.rerender(tree(null));
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Plan launch with @ads');
@@ -539,7 +539,7 @@ test('a role opened over the chat after another Agent was picked is still asked 
  const screen = await render(shell(null));
  await screen.getByRole('button', { name: 'Meta Ads', exact: true }).click();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Write to Meta Ads…');
- await screen.rerender(shell({ company: 'RS Learning', person: 'p-1', alone: false, roles: readyRoles(false), marks: {}, picked: 'writer' }));
+ await screen.rerender(shell({ company: 'RS Learning', person: 'p-1', roles: readyRoles(false), marks: {}, picked: 'writer' }));
  await screen.getByRole('button', { name: 'Add SEO content writer' }).click();
  const asks = () => fetches.mock.calls.filter(([url]) => !String(url).startsWith('/api/company-apps'));
  await expect.poll(() => asks().length).toBe(1);

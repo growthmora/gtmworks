@@ -1,5 +1,4 @@
-import { test, expect } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -8,8 +7,6 @@ import { signIn } from './sign-in';
 // message in a Conversation stays in the box, not sent, with Try again: the Conversation is its Agent's Engine session
 // (#877, #883), whose message is a Turn on the Engine's chat socket (#1511). When the Engine answers again, Try again sends
 // the same message with no reload.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=<T>(sql:string):T[]=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as T[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const omar='20000000-0000-0000-0000-000000000001';
@@ -17,13 +14,13 @@ const omar='20000000-0000-0000-0000-000000000001';
 test('an Engine that is not running says so once in Settings, keeps a message in the box not sent without starting a Turn, and Try again sends it when it answers',async({page})=>{
  const fake=await laneHermes();
  const agent=randomUUID();
- const hadProfile=rows<{profile:string}>(`select profile from public.company_profiles where company_id='${company}'`).length>0;
+ const hadProfile=(await laneRowsAsync(`select profile from public.company_profiles where company_id='${company}'`)).length>0;
  try {
-  query(`update public.people set language='en' where id='${omar}'`);
-  query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
+  await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+  await laneRunAsync(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
   // The Company's own Engine profile and its main Agent, as the worker leaves them.
-  if(!hadProfile) query(`insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) select id,'${profile}',true,true from public.companies where id='${company}'`);
-  query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Lead',true,'${profile}')`);
+  if(!hadProfile) await laneRunAsync(`insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) select id,'${profile}',true,true from public.companies where id='${company}'`);
+  await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Lead',true,'${profile}')`);
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Lead',description:'Runs the team.',description_auto:false});
   await signIn(page,'omar@example.com','/c/rs-learning/home');
 
@@ -33,7 +30,7 @@ test('an Engine that is not running says so once in Settings, keeps a message in
   await fake.stop();
 
   await page.goto('/c/rs-learning/settings?section=models');
-  await expect(page.locator('#sub-no-engine')).toHaveText('This company’s agent engine isn’t running. Ask the install owner to start it.');
+  await expect(page.locator('#sub-no-engine')).toHaveText('The Agents’ Engine isn’t running. Ask the install owner to start it.');
   await expect(page.locator('#md-providers').getByRole('button')).toHaveCount(0);
   await expect(page.locator('#sub-openai-codex, #add-sub-openai-codex')).toHaveCount(0);
   await expect(page.locator('#md-providers code')).toHaveCount(0);
@@ -62,8 +59,8 @@ test('an Engine that is not running says so once in Settings, keeps a message in
   await expect(page.locator('.msg[data-author=person]').filter({hasText:'Are you there?'})).toHaveCount(1);
   await expect(composer.locator('.composer-error')).toHaveCount(0);
  } finally {
-  query(`delete from public.hermes_agents where id='${agent}'`);
-  if(!hadProfile) query(`delete from public.company_profiles where company_id='${company}'`);
+  await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`);
+  if(!hadProfile) await laneRunAsync(`delete from public.company_profiles where company_id='${company}'`);
   await fake.close();
  }
 });

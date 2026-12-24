@@ -68,7 +68,7 @@ test('an Administrator reads a hub Skill before installing it for every Agent, t
  await expect(page.locator('#skill-hub-text')).toHaveText(text('Write the problem, three options and one pick.'));
  await expect(page.locator('#skill-hub-open')).toContainText('Files it brings: SKILL.md, scripts/brief.sh');
  await expect(page.locator('#skill-hub-scan')).toHaveText('The check found nothing. The install check allows it.');
- await expect(page.locator('#skill-hub-open')).toContainText('Its scripts never run on the agent engine');
+ await expect(page.locator('#skill-hub-open')).toContainText('Agents run its scripts in the work sandbox only.');
  expect(await leadSkills()).not.toContain('one-three-one-rule');
  await page.screenshot({path:'test-results/screenshots/skill-hub-read-en.png',fullPage:true});
 
@@ -77,7 +77,10 @@ test('an Administrator reads a hub Skill before installing it for every Agent, t
  await hub.getByRole('button',{name:'Install',exact:true}).click();
  await expect(page.getByText('one-three-one-rule is installed.')).toBeVisible();
  const every=page.locator('#skill-hub-installed').getByRole('group',{name:'Every agent'});
- await expect(every.getByRole('listitem')).toHaveText([/^one-three-one-rule · Up to date\./]);
+ // An installed Skill says its state only when there is something to do (#4459).
+ await expect(every.getByRole('listitem')).toHaveCount(1);
+ await expect(every.getByRole('listitem')).toContainText('one-three-one-rule');
+ await expect(every.getByRole('listitem')).not.toContainText('An update is available.');
  expect(await leadSkills()).toContain('one-three-one-rule');
 
  // The hub's newer version shows as an update; taking it changes the Skill the Engine holds.
@@ -86,7 +89,7 @@ test('an Administrator reads a hub Skill before installing it for every Agent, t
  await expect(every.getByRole('listitem')).toContainText('An update is available.');
  await every.getByRole('button',{name:'Take the update of one-three-one-rule for Every agent'}).click();
  await expect(page.getByText('one-three-one-rule is updated.')).toBeVisible();
- await expect(every.getByRole('listitem')).toHaveText([/^one-three-one-rule · Up to date\./]);
+ await expect(every.getByRole('listitem')).not.toContainText('An update is available.');
  expect(fake.settings.skills.get(space)?.get('one-three-one-rule')).toBe(text('Version two.'));
 
  await every.getByRole('button',{name:'Remove one-three-one-rule from Every agent'}).click();

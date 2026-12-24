@@ -140,5 +140,5 @@
   "settingsSubagentRoutingUnread": "Couldn’t read sub-agent routing.",
   "settingsSubagentBackendAvailable": "Available",
   "settingsSubagentBackendUnavailable": "Unavailable",
-  "settingsSubagentRoutingHeld": "Routing sub-tasks to another model or profile is held (ADR 0076)."
+  "settingsSubagentRoutingHeld": "Routing sub-tasks to another model or profile is held."
 }
