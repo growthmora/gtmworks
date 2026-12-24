@@ -374,9 +374,63 @@ test('gtmworks restore --version goes back: backs up the current data, makes the
  assert.ok(validated>=0&&validated<firstChange,'settings validated by the target release before anything stops');
  assert.ok(docker.some(line=>/ down$/.test(line)),'the stack goes down, its volumes kept by compose');
  assert.equal(docker.filter(line=>/ down /.test(line)||/-v$/.test(line)).length,0);
- assert.ok(docker.includes('volume rm gtmworks-install_database gtmworks-install_database-config gtmworks-install_files'),'the agent engine volume is kept');
+ assert.ok(docker.includes('volume rm -f gtmworks-install_database gtmworks-install_database-config gtmworks-install_files'),'the agent engine volume is kept');
  assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
  assert.match(back.stdout,/The data from before is in .*gtmworks-test\.tgz\./);
+});
+
+// A power cut between the old data going and the archive's coming back left an empty install, and "run gtmworks install to
+// finish it" would have opened it as a new one. What goes back is written down first, and the updater finishes it.
+test('a restore to a release that was cut off is finished by the updater, and nothing else touches the install until then', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.10.0']));
+ m.setRow('button=t auto=f state=idle used=');
+ const archive=join(m.dir,'backups/gtmworks-it\'s mine.tgz');
+ mkdirSync(join(m.dir,'backups')); writeFileSync(archive,'archive');
+ m.freeze();
+ // Cut off: the installer of the release it goes back to never puts the archive back.
+ const cut=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes','--no-backup'],{extra:{RESTORE_FAILS:'1'}});
+ assert.notEqual(cut.status,0);
+ assert.equal(m.file('.gtmworks-restoring'),`${archive}\nv1.2.3\n\n`);
+ const command=`gtmworks restore '${archive.replace("'","'\\''")}' --version v1.2.3 --yes --no-backup`;
+ for(const args of [['install'],['update'],['restore',archive]]) {
+  m.clear();
+  const refused=m.gtmworks(args);
+  assert.equal(refused.status,1,args.join(' '));
+  assert.ok(refused.stderr.includes(`its data is not back yet. The updater finishes it, or run: ${command}. Nothing was changed.`),refused.stderr);
+  assert.deepEqual(m.steps(),[],args.join(' '));
+ }
+ const status=m.gtmworks(['status']).stdout;
+ assert.ok(status.includes(`A restore stopped in the middle, and its data is not back yet. The updater finishes it, or run: ${command}\n`),status);
+ assert.doesNotMatch(status,/did not finish: run gtmworks install/);
+ // The updater tries, and one that fails waits an hour.
+ m.clear();
+ assert.equal(m.gtmworks(['updater'],{extra:{RESTORE_FAILS:'1'}}).status,0);
+ assert.deepEqual(m.steps(),['restore']);
+ m.clear(); ok(m.gtmworks(['updater'])); assert.deepEqual(m.steps(),[]);
+ m.tick(3600); m.clear();
+ const done=m.gtmworks(['updater']);
+ ok(done);
+ assert.match(done.stdout,/^The restore is finished\.$/m);
+ assert.ok(m.installer().includes(`${hex('a')} restore ${archive}`),m.installer().join());
+ assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
+ for(const file of ['.gtmworks-restoring','.gtmworks-restore-tried','.gtmworks-pending']) assert.equal(existsSync(join(m.dir,file)),false,file);
+ m.clear(); ok(m.gtmworks(['updater'])); assert.deepEqual(m.steps(),[]);
+});
+
+test('a plain restore that was cut off is run again, or only started when its data is back', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ m.setRow('button=t auto=f state=idle used=');
+ const archive=join(m.root,'copy.tgz'); writeFileSync(archive,'archive');
+ for(const [note,step,words] of [[archive,'restore',/only a part of its data is back\. The updater finishes it, or run: gtmworks restore '.*copy\.tgz'$/m],['restored','install',/The data of a restore is back, and starting it did not finish\. The updater finishes it, or run: gtmworks install$/m]]) {
+  writeFileSync(join(m.dir,'.install-restoring'),`${note}\n`);
+  assert.match(m.gtmworks(['status']).stdout,words);
+  m.clear();
+  ok(m.gtmworks(['updater']));
+  assert.ok(m.installer().some(line=>step==='restore'?line.endsWith(` restore ${archive}`):line===`${hex('a')} `),m.installer().join());
+  rmSync(join(m.dir,'.install-restoring'));
+ }
 });
 
 // #3168: the generation a restore publishes is greater than both the number this host reached and the restored row's
