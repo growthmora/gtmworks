@@ -15,11 +15,18 @@ the environment the install gives it (scripts/engine-template.yml, scripts/engin
   second time answers 400 and leaves the one there.
 
 What it leans on is listed in docs/engine-probes/team-routine.md.
+
+A Team chat a person opens is read here too (#4510, dashboard/plugin_api.py GET /bot-chat): `chat_in` finds one profile's Bot
+Chat in its own store, by the title that is its identity (methods_profiles.py ``_canonical_session_row``), and `name_in`
+the name its marking holds. ``profiles.list`` answers the same after reading every profile the Engine has, which each open
+and each read of a chat waited for. A chat this does not answer (none, one archived, one of an internal source) is left to
+``profiles.list``, which says what the Engine makes of it.
 """
 from __future__ import annotations
 
 import json
 import os
+import pathlib
 import time
 import urllib.error
 import urllib.parse
@@ -28,6 +35,25 @@ import urllib.request
 TITLE = "Bot Chat"
 # One call: the time any other Engine call gets (lib/engine/wire.mjs requestTime), and the create's own 15 s.
 CALL_TIME = 15
+
+
+def chat_in(db, internal=()):
+    """The id of the Bot Chat in a profile's own store, or None when the Engine's roster is to say."""
+    row = db.get_session_by_title(TITLE) or {}
+    if row.get("archived") or str(row.get("source") or "").strip().lower() in internal:
+        return None
+    return str(row.get("id") or "") or None
+
+
+def name_in(home):
+    """The name a profile is marked a Bot with (its profile.yaml, as profiles.configure writes it), or None."""
+    import hermes_yaml as yaml
+    try:
+        kept = yaml.safe_load((pathlib.Path(home) / "profile.yaml").read_text(encoding="utf-8"))
+        title = kept["ui_meta"]["hermes-bots"]["title"]
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
+        return None
+    return title if isinstance(title, str) else None
 
 
 def _host(name: str) -> str:

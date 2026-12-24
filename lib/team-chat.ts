@@ -323,8 +323,8 @@ export function runEndOf(held:{state:string,delivery?:string,noModel?:boolean,mo
 
 /** The chat on the Agent's profile, marked with its name, found or made, through the one way a team chat comes to be
  * (lib/team-chat-open.mjs). */
-async function openChat(engine:AgentEngine,{company,name}:{company:string,name:string}) {
- return openAgentTeamChat(engine,{company,name});
+async function openChat(engine:AgentEngine,{company,name,limit}:{company:string,name:string,limit?:number}) {
+ return openAgentTeamChat(engine,{company,name,limit});
 }
 
 /** The team chat of an Agent the reader may see, made when it is first needed: a Member opening it. An Agent that is not
@@ -336,22 +336,25 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  if(target.state==='profileMissing') return {state:'missing'};
  if(target.state!=='found'&&target.state!=='noEngine') return {state:target.state==='failed'?'failed':'missing'};
  const row={id:target.agent.agent,name:target.agent.name};
- // A Member who may not write (a Viewer) reads the chat and has no composer.
- const writable=await db.rpc('conversation_can_write',{c:company});
  if(target.state==='noEngine') return {state:'unread',agent:row};
  // A page opened makes the chat the first time; a read while it is being written finds the one it has.
- const opened=make?await openChat(target.engine,{company,name:row.name}):await target.engine.botChat.find();
+ // Its newest page comes with it, unless a Run is read between the two (below) or an older page is asked for.
+ const limit=offset===0&&typeof run!=='string'?50:undefined;
+ let readAt=new Date().toISOString();
+ // Asked with it: whether the reader may write (a Viewer reads the chat and has no composer), and the Agents they are shown,
+ // by profile: the other side of a message between Agents is drawn with its face and name only when the reader may see it,
+ // and as a plain line naming its profile otherwise.
+ const [opened,writable,agentsShown]=await Promise.all([make?openChat(target.engine,{company,name:row.name,limit}):target.engine.botChat.find({limit}),db.rpc('conversation_can_write',{c:company}),seenAgents(db,company)]);
+ const shown=agentsShown??[];
  if(opened.state!=='found') return opened.state==='missing'?{state:'missing'}:{state:'unread',agent:row};
  // The Run the sender names is read before the chat (#3250): a Run read as ended then has its message in the read that follows,
  // so the failed turn is never missed for a read of the chat made just before the message was stored.
  const held=offset===0&&typeof run==='string'?await target.engine.runs.read(run).catch(()=>null):null;
- const readAt=new Date().toISOString();
- const read=await target.engine.botChat.read(opened.session,{offset,limit:50});
+ const first=opened.page;
+ if(!first) readAt=new Date().toISOString();
+ const read=await target.engine.botChat.read(opened.session,{offset,limit:50,first});
  if(read.state!=='found') return {state:'unread',agent:row};
  const deliveries=[...new Set(read.messages.flatMap(message=>{ const delivery=deliveryOf(message); return delivery?[delivery]:[]; }))];
- // The Agents the reader is shown, by profile: the other side of a message between Agents is drawn with its face and
- // name only when the reader may see it, and as a plain line naming its profile otherwise.
- const shown=await seenAgents(db,company)??[];
  const {engine}=target; const names=await writerNames(db,{company,agent,deliveries});
  const waits=new Map<number,CardWait>();
  const draw=(has?:HeldByProfile)=>{
@@ -359,11 +362,11 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
   return {files,thread:drawn({messages:read.messages,context:[...read.prefix,...read.messages,...read.suffix],from:read.prefix.length,newest:offset===0,names,agentName:row.name,agents:otherAgents(shown,row.id),waits,files})};
  };
  // A page that names files alone, beside a full path, is drawn again once their folders say which they hold.
- const first=draw();
- const has=await heldBesideIn(first.files,company,async profile=>{ const one=profile===engine.profile?target:await targetOfProfile(db,company,shown,profile); return one.state==='found'?one.engine:null; });
+ const drawnOnce=draw();
+ const has=await heldBesideIn(drawnOnce.files,company,async profile=>{ const one=profile===engine.profile?target:await targetOfProfile(db,company,shown,profile); return one.state==='found'?one.engine:null; });
  // shortcut: each read of the chat asks the work sandbox while the page names a work folder's file; upgrade if an open Team
  // chat's polls are seen to load it.
- const thread=await withSandboxState((has?draw(has):first).thread,engine.files);
+ const thread=await withSandboxState((has?draw(has):drawnOnce).thread,engine.files);
  const session=opened.session;
  const messages=await answeredNames(db,{company,agent,session,messages:await stoppedNames(db,{company,agent,session,messages:thread,older:read.more,newer:offset>0}),waits,older:read.more,newer:offset>0});
  // A page before the newest is history: the writing line belongs to the chat's newest turn only. A Run the sender names
