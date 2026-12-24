@@ -1,3 +1,4 @@
+import { pageBeingOpened } from './page-opening';
 import { lastBoardOf, lastBoardPath, lastBoardPatience, planAddress } from './plan-board-last.mjs';
 
 // Work opens the board the person viewed last (#4547). A press asks which one it is as it is made: the router keeps the
@@ -8,7 +9,7 @@ import { lastBoardOf, lastBoardPath, lastBoardPatience, planAddress } from './pl
  * Where Work opens now: the person's last board in the Company, or `otherwise` while the Add-on cannot say one in time or
  * there is none to say it (the Plan board's Home).
  */
-export async function workAddress(slug: string, otherwise = planAddress(slug, null)) {
+async function workAddress(slug: string, otherwise = planAddress(slug, null)) {
   try {
     const answer = await fetch(`/c/${slug}/plan/addon${lastBoardPath}`, { cache: 'no-store', signal: AbortSignal.timeout(lastBoardPatience) });
     return answer.ok ? planAddress(slug, lastBoardOf(await answer.json())) : otherwise;
@@ -22,8 +23,19 @@ export const planOpenEvent = 'planboard:open';
  * A press of Work or the Plan tab (lib/link `open`): where to go, or null when the Plan board on screen went there itself,
  * or when the person has gone elsewhere while it was asked.
  */
-export const openWork = (slug: string) => async (wanted: () => boolean) => {
-  const address = await workAddress(slug);
+export const openWork = (slug: string, otherwise?: string) => async (wanted: () => boolean) => {
+  const address = await workAddress(slug, otherwise);
   if (!wanted()) return null;
   return window.dispatchEvent(new CustomEvent(planOpenEvent, { cancelable: true, detail: address })) ? address : null;
 };
+
+let asks = 0;
+/**
+ * Work opened from a control that is no link (the search box, the Company menu): it goes where a press of Work goes, unless
+ * the person has gone or is going elsewhere, or asked again, while the board was asked.
+ */
+export async function goToWork(slug: string, push: (address: string) => void, otherwise?: string) {
+  const ask = ++asks, at = location.href, opening = pageBeingOpened();
+  const address = await openWork(slug, otherwise)(() => ask === asks && location.href === at && pageBeingOpened() === opening);
+  if (address) push(address);
+}

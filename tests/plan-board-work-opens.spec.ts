@@ -116,6 +116,15 @@ for(const width of sizes) {
    // So does the Plan tab the Plan board's own pages draw.
    await inner.getByRole('navigation',{name:en.workTabsName}).getByRole('link',{name:en.workTabPlan}).click();
    await expect(page).toHaveURL(`${frame}/b/${b}`);
+   // And Work in the search box, whichever board an address led to before.
+   await view(request,a);
+   await page.goto(`/c/${slug}/numbers`);
+   const box=page.getByRole('dialog',{name:'Search'});
+   // The key is heard once the page is hydrated (command-search.spec.ts pressSearchKey).
+   await expect.poll(async()=>{ if(!await box.isVisible()) await page.keyboard.press('Control+k'); return box.isVisible(); }).toBe(true);
+   await box.getByRole('combobox',{name:'Search'}).fill('work');
+   await box.getByRole('option',{name:'Work',exact:true}).click();
+   await expect(page).toHaveURL(`${frame}/b/${a}`);
    // A last board that cannot be read opens Home, and says nothing of its own.
    await page.goto(`/c/${slug}/numbers`);
    await page.route('**/api/me/last-board',route=>route.abort());
@@ -142,7 +151,7 @@ for(const width of sizes) {
    // What it held, it holds: the boards by section, their stars, and the ways to all of them and to a new one.
    await expect(switcher.getByText(en.switchRecent)).toBeVisible();
    await expect(switcher.getByText(en.yourWorkspaces)).toBeVisible();
-   await switcher.getByRole('button',{name:en.starBoard}).first().click();
+   await switcher.getByRole('button',{name:en.starBoard,exact:true}).first().click();
    await expect(switcher.getByText(en.starredBoards)).toBeVisible();
    await expect(switcher.getByRole('link',{name:en.allBoards})).toHaveAttribute('href','./');
    await expect(switcher.getByRole('button',{name:en.createBoard})).toBeVisible();
@@ -166,6 +175,11 @@ for(const width of sizes) {
    await expect(search).toBeFocused();
    await page.keyboard.press('Escape');
    await expect(switcher).toBeHidden();
+   // And again from the name, which has the focus now.
+   await expect(button).toBeFocused();
+   await page.keyboard.press('b');
+   await expect(search).toBeFocused();
+   await page.keyboard.press('Escape');
 
    // Rename board, in the menu: Escape keeps the name, Enter saves it.
    const menu=inner.getByRole('dialog',{name:en.boardMenu}), rename=menu.getByRole('button',{name:en.renameBoard,exact:true}), field=inner.getByRole('textbox',{name:en.boardName});

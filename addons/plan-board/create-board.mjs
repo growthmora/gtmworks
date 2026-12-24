@@ -21,7 +21,7 @@ export function createBoardForm(at,templates) {
   +`<label for="board-template">${escape(t('startFrom'))}</label><select id="board-template" name="template"><option value="">${escape(t('blankBoard'))}</option>`
   +templates.map(one=>`<option value="${escape(one.id)}">${escape(one.name)}</option>`).join('')+'</select>'
   +`<label class="toggle"><input type="checkbox" name="cards" value="1" checked> <span>${escape(t('keepCards'))}</span></label></details>`:'';
- return `<div class="pop create-pop" id="create-board" data-photos="${at.photos===true}" role="dialog" aria-modal="false" aria-labelledby="create-board-title" hidden>`
+ return `<div class="pop create-pop" id="create-board" data-photos="${at.photos===true}" role="dialog" aria-modal="false" aria-labelledby="create-board-title" tabindex="-1" hidden>`
   +`<header class="pop-h"><h2 id="create-board-title">${escape(t('copyBoardButton'))}</h2><button type="button" class="ibtn" id="create-board-close" aria-label="${escape(t('close'))}">${homeIcons.close}</button></header>`
   +`<form class="pop-body make" method="post" action="boards"><div class="field"><span class="field-label">${escape(t('backgroundLabel'))}</span>`
   +`<div class="create-preview" id="create-preview" aria-hidden="true"></div><div class="bg-swatches" role="radiogroup" aria-label="${escape(t('backgroundLabel'))}">`

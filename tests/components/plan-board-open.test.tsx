@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { WorkTabs } from '@/app/work-tabs';
 import { PlanBoardFrame } from '@/app/c/[slug]/plan/[[...path]]/plan-frame';
+import { goToWork } from '@/lib/plan-board-open';
 import { pageBeingOpened, setPageBeingOpened } from '@/lib/page-opening';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
@@ -50,10 +51,29 @@ test('a person who opened another page while it was asked stays there', async ()
  await plan.click();
  expect(pageBeingOpened()).toBe('/c/acme/plan');
  setPageBeingOpened('/c/acme/numbers');
- answer(Response.json({ board: boardA }));
- // The next press is the only one that goes anywhere: the first one's answer opened nothing.
+ // Pressed again while the first is still asked: the later press counts, and the first one's answer opens nothing.
  says(boardB);
- await expect.poll(async () => { await plan.click(); return router.push.mock.calls; }).toEqual([[`/c/acme/plan/b/${boardB}`]]);
+ await plan.click();
+ await expect.poll(() => router.push.mock.calls).toEqual([[`/c/acme/plan/b/${boardB}`]]);
+ answer(Response.json({ board: boardA }));
+ await expect.poll(pageBeingOpened).toBeNull();
+ expect(router.push).toHaveBeenCalledTimes(1);
+});
+
+test('Work from the search box or the Company menu opens the last board there, and nothing once the person goes elsewhere', async () => {
+ const push = vi.fn();
+ says(boardA);
+ await goToWork('birch', push, '/c/birch/work');
+ expect(last.mock.lastCall?.[0]).toBe('/c/birch/plan/addon/api/me/last-board');
+ // That Company has no Plan board to say one: the server sends its Work on.
+ last.mockResolvedValueOnce(new Response('', { status: 404 }));
+ await goToWork('birch', push, '/c/birch/work');
+ expect(push.mock.calls).toEqual([[`/c/birch/plan/b/${boardA}`], ['/c/birch/work']]);
+ says(boardB);
+ const late = goToWork('birch', push);
+ setPageBeingOpened('/c/acme/numbers');
+ await late;
+ expect(push).toHaveBeenCalledTimes(2);
 });
 
 test('with the Plan board on screen, its own page goes to the board and the router stays', async () => {

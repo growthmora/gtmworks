@@ -240,7 +240,9 @@ export function start() {
     if (key === 'z' && canChange) { event.preventDefault(); undoAct(event.shiftKey ? 'redo' : 'undo'); return; }
     // `]` closes the board menu from inside it too.
     if (key === ']' && !event.shiftKey && !held.opened) { event.preventDefault(); if (held.menuOpen) closeBoardMenu(); else showPanel('menu'); return; }
-    if (held.opened || event.target instanceof HTMLElement && event.target.closest('button, .popover, #board-menu, .switcher')) return;
+    // On the board's name, where the focus is once the switcher is closed, they work too; Enter and Space press it (#4547).
+    const onName = event.target instanceof HTMLElement && event.target.closest('#switcher-button') && event.key !== 'Enter' && event.key !== ' ';
+    if (held.opened || !onName && event.target instanceof HTMLElement && event.target.closest('button, .popover, #board-menu, .switcher')) return;
     const front = event.target.closest?.('[data-card]');
     const here = cardOf(front?.dataset.card ?? hovered);
     if (here && cardShortcut(event, here.card, here.list)) { event.preventDefault(); return; }

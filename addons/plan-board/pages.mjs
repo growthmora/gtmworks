@@ -267,7 +267,7 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
   +`${boardsBar}${heading}${list}${createPop}</section>`;
  const guestBlock=at.role!==guest?'':`<section class="hm-sec hm-ws-block" id="company-boards" aria-labelledby="guest-boards-title"><div class="hm-sec-h">${icon('board')}<h2 id="guest-boards-title">${escape(t('guestBoards'))}</h2></div>${boardsBar}${heading}${list}</section>`;
  const pageName=t(view==='templates'?'templates':view==='export'?'exportNav':collection?'navBoards':'homeTab');
- return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${sideOf(at,collection?'collection':view)}<div class="hm-content">`
+ return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}">${sideOf(at,collection?'collection':view)}<div class="hm-content">`
   +(view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed,workspace:at.companyName??''})
    :view==='export'?workspaceExport(t,exports,{icon})
    // Home (#3798, design-reference-layout: Home), the one page /plan opens: Popular templates, Up next, the starred and

@@ -75,7 +75,8 @@ function wire(drawn) {
   // The browser's own bubble would say an empty name outside the form, in the browser's words.
   form.noValidate = true;
   document.getElementById('create-board-close')?.addEventListener('click', () => close());
-  // A key pressed in the form is the form's: a board's shortcuts and menus behind it hear none.
+  // A key pressed in the form is the form's: a board's shortcuts and menus behind it hear none. (A press between its
+  // fields puts the focus on the form itself, its `tabindex`, never on the page behind.)
   pop.addEventListener('keydown', event => event.stopPropagation());
   // Escape closes the form alone, before anything open behind it hears the key.
   document.addEventListener('keydown', event => {

@@ -114,6 +114,7 @@ type Asked = { open?: (wanted: () => boolean) => Promise<string | null>, opening
 export default function Link({ children, open, opening, ...props }: ComponentProps<typeof NextLink> & Asked) {
   const router = useRouter();
   const [asking, ask] = useTransition();
+  const presses = useRef(0);
   const target = props.as || props.href;
   const href = typeof target === 'string' ? target : target.pathname || '';
   const intent = () => { if (open) return; try { if (!isShown(href) && navigator.onLine !== false) router.prefetch(href, { kind: 'full' } as Parameters<typeof router.prefetch>[1]); } catch { /* A prefetch never stands in the way of a press. */ } };
@@ -125,9 +126,10 @@ export default function Link({ children, open, opening, ...props }: ComponentPro
     const path = new URL(opening ?? href, location.href).pathname;
     if (!open) return setPageBeingOpened(path);
     event.preventDefault();
-    if (asking) return;
+    // A later press asks again, and its answer is the one that counts: the person may have pressed another page in between.
+    const press = ++presses.current;
     setPageBeingOpened(path);
-    const wanted = () => pageBeingOpened() === path;
+    const wanted = () => press === presses.current && pageBeingOpened() === path;
     ask(async () => {
       const address = await open(wanted);
       if (address && wanted()) startTransition(() => router.push(address));

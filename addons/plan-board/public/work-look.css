@@ -183,7 +183,9 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
   .board .list-name, .board .list-menu-button, .board .list-foot .add-card, .board .add-template, .board .template-pick, .list-chip, .board .add-list-button {
     min-width: 44px; min-height: 44px; }
   .board-head #board-tools > .board-menu-button { width: 44px; height: 44px; }
-  .switcher .switch-link { min-height: 44px; }
+  .switcher :is(.switch-link, #switch-q) { min-height: 44px; }
+  .switcher .switch-head { grid-template-columns: 44px minmax(0, 1fr) 44px; padding-block: 2px; }
+  .switcher :is(.switch-close, .switch-star) { min-width: 44px; min-height: 44px; }
   .board-head .facepile .face { width: 44px; height: 44px; box-shadow: none; }
   .board-head .facepile > * + * { margin-inline-start: 0; }
   .board .list-head { padding-block-start: 0; }
