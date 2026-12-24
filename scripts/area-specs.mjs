@@ -240,6 +240,7 @@ export const NO_BROWSER_SPECS = [
   'lib/file-preview.mjs',
   'lib/foreign-log.mjs',
   'lib/former-members.ts',
+  'lib/same-name.mjs',
   'lib/graceful-close.mjs',
   'lib/held-sockets.mjs',
   'lib/html-words.mjs',
