@@ -240,6 +240,24 @@ test('when the Run\'s events end, the session is read at once, and the line hold
  await expect.poll(()=>liveLine()).toBeNull();
 });
 
+// #4775: an answer of words alone, with no Step, blinked as it ended: its stored copy rose in from nothing where the live
+// words stood. A reply no live words stood for keeps its rise.
+test.each([['read word by word', [{ delta: 'I read the last ' }, { delta: 'three campaigns.' }], false], ['no live words stood for', [], true]] as const)('a reply %s, with no Step, lands as it should', async (_, words, rises) => {
+ let land: () => void = () => {};
+ const landing = new Promise<void>(resolve => { land = resolve; });
+ const runs = [lines({ run: 'run_1', steps: [], now: null }, ...words, { end: 'ended', run: 'run_1' })];
+ const reply = { ...landed.messages[1], steps: undefined };
+ const fake = onPage(async () => runs.shift() ?? lines({ end: 'none' }),
+  [messages([asked]), async () => { await landing; return messages([asked, reply])(); }]);
+ const screen = await render(fake.page);
+ await expect.poll(() => fake.sessions.mock.calls.length).toBe(2);
+ if (words.length) await expect.poll(() => live()?.textContent).toContain('I read the last three campaigns.');
+ land();
+ await expect.poll(live).toBeNull();
+ await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
+ expect(document.querySelector('.turn--agent')?.classList.contains('msg-in')).toBe(rises);
+});
+
 // #1077: the main Agent's tool made an Agent, so the live read says `made` and the page is drawn again (router.refresh);
 // the Run had already ended, so the page drawn again holds no open Run. The read that follows the end is the page's own
 // and still lets the live turn go once the session holds the reply, rather than leave an empty one working for ever.

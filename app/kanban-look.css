@@ -117,7 +117,9 @@
 .gw .kt-pri { display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 5px; border: 1px solid var(--gw-line-2); border-radius: var(--gw-r-xs); background: transparent; color: var(--gw-text-2); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); }
 .gw .kt-pri.is-high { border-color: var(--gw-text-3); color: var(--gw-text-1); }
 .gw .kcard > .kcard__foot { gap: 4px 8px; padding: 0; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-.gw .board-view .kcard:has(.kt-pick) > :nth-last-child(2) { padding-inline-end: 24px; }
+/* The last line of a tile keeps clear of its tick box. It is named: a rule from `:has()` to "any child" makes the browser
+   style a whole page again at each change that any `:has()` rule looks at, on every page (tests/motion-tokens.test.mjs, #4510). */
+.gw .board-view .kcard > :is(.kcard__foot, .kt-progress):has(+ .kt-pick-hit) { padding-inline-end: 24px; }
 .gw .kt-agent { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .gw .kt-who { flex: 0 1 auto; min-width: 0; color: var(--gw-text-2); overflow-wrap: anywhere; }
 .gw .kt-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-medium); white-space: nowrap; }
@@ -145,7 +147,7 @@
   .gw .board-view .col { scroll-snap-align: start; }
   .gw .kcard .kt-pick-hit { opacity: 1; width: 44px; height: 44px; inset-inline-end: 0; bottom: 0; }
   .gw .board-view .col__head .col__act { width: 44px; height: 44px; }
-  .gw .board-view .kcard:has(.kt-pick) > :nth-last-child(2) { padding-inline-end: 36px; }
+  .gw .board-view .kcard > :is(.kcard__foot, .kt-progress):has(+ .kt-pick-hit) { padding-inline-end: 36px; }
 }
 
 /* ---------- the strip of what waits on the reader, and the Engine's warnings (design-reference-layout: .attn) ---------- */
