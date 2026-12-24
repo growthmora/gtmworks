@@ -29,7 +29,8 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
-test.afterEach(()=>{ fake.settings.profiles.get(profile)!.config.mcp_servers={}; fake.settings.boxes=()=>[]; });
+// An App one test signed in to is new to the next: its sign-in goes with it, or a press would connect it with no window.
+test.afterEach(()=>{ fake.settings.profiles.get(profile)!.config.mcp_servers={}; fake.settings.appTokens.clear(); fake.settings.appSharers.clear(); fake.settings.boxes=()=>[]; });
 
 const box=(page:Page,app:string)=>page.locator(`.app-box[data-box=${app}]`);
 const send=async(page:Page,text:string)=>{ const words=page.getByLabel('Message',{exact:true}); await words.fill(text); await words.press('Enter'); };
@@ -171,8 +172,10 @@ test('an App whose sign-in ends on a page that does not open is finished on its 
   await signIn(page,'omar@example.com',chats.private);
   await send(page,enable('canva'));
   await box(page,'canva').getByRole('button',{name:'Connect Canva for Mona'}).click({timeout:20000});
-  const sheet=page.getByRole('dialog'); await expect(sheet.getByRole('heading',{name:'Connect Canva'})).toBeVisible({timeout:20000});
-  const [vendor]=await Promise.all([page.waitForEvent('popup'),sheet.getByRole('button',{name:'Connect',exact:true}).click()]);
+  // The box's press turned the App on, so its page, once read again, has it waiting for its sign-in.
+  const sheet=page.getByRole('dialog'); const signInTo=sheet.getByRole('button',{name:'Sign in',exact:true}).first();
+  await expect(signInTo).toBeVisible({timeout:20000});
+  const [vendor]=await Promise.all([page.waitForEvent('popup'),signInTo.click()]);
   const last=await vendor.waitForEvent('requestfailed',{predicate:request=>request.url().startsWith('http://127.0.0.1:47613/callback?'),timeout:15000}).then(request=>request.url());
   await page.bringToFront();
   await sheet.getByRole('textbox',{name:'Address of the last page'}).fill(last);
