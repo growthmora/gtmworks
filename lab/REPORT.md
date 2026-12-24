@@ -55,7 +55,7 @@
 | **A long Screen note could not be sent back as "Still not fixed".** | Fixed, #4654 |
 | An Agent's voice sample played after its page was left, with nothing to stop it. | Written |
 | A Screen note said "Speech-to-text is off for this Company" when only its check had been lost, and its microphone stayed off. | Written |
-| Settings › Members, when its read failed, listed nobody, or Members who see no Agent. | #4661, being merged |
+| Settings › Members took a failed read of which Agents each Member sees as none; its lists of Members and Agents did the same (read, not driven). | #4661, being merged |
 | Parts of Settings said "Try again" with nothing to press (Add-ons, Outside assistants, the Company's details). | #4661, being merged |
 
 ## Left, and why
