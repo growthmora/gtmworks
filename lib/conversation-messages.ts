@@ -526,7 +526,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
 
 // The Agents the main Agent made in this page's Steps (#1548), by profile, as the reader's session reads their rows: an
 // Agent hidden from the reader, or gone, has no card. It is new to the person who asked for it until they open it.
-async function madeAgents(db:Database,company:string,profiles:string[],person:string|null):Promise<Map<string,Omit<MadeAgent,'apps'>>> {
+export async function madeAgents(db:Database,company:string,profiles:string[],person:string|null):Promise<Map<string,Omit<MadeAgent,'apps'>>> {
  if(!profiles.length) return new Map();
  const {data,error}=await db.from('hermes_agents').select('id,connection_id,name,created_at,profile,requested_by,requester_opened_at').eq('company_id',company).in('profile',profiles);
  if(error||!data) return new Map();
