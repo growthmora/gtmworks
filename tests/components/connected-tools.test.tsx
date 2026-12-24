@@ -87,7 +87,7 @@ test('drawn with no tools, the section reads this Agent\'s tools from the apps r
  try {
   const screen = await drawn({ tools: undefined, owner: true });
   await expect.element(screen.getByRole('heading', { name: 'Connected tools' })).toBeVisible();
-  expect(fetch).toHaveBeenCalledWith('/api/company-apps?company=co-1&agent=ag-1', { cache: 'no-store' });
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/company-apps?company=co-1&agent=ag-1', expect.objectContaining({ cache: 'no-store' })));
   expect(screen.container.querySelectorAll('button, .panel-row, .panel-empty')).toHaveLength(0);
   answer(new Response(JSON.stringify({ tools }), { headers: { 'Content-Type': 'application/json' } }));
   await expect.element(screen.getByRole('button', { name: 'Manage' })).toBeVisible();
@@ -166,6 +166,8 @@ test('after a sign-in from a waiting row, the row reads the sheet\'s answer and 
   await expect.element(screen.getByTestId('sheet-meta-ads')).toHaveTextContent('waiting');
   expect(rowTests(), 'the row\'s own test, from before the sheet opened').toBe(1);
   // Another App's result on the sheet moves its row, not this Agent's read.
+  // A read waits a moment for others asked with it (#4510): those of the sign-in are out by then.
+  await new Promise(done => setTimeout(done, 50));
   const before = reads();
   await retestApp(reader, 'canva');
   await expect.element(screen.getByTestId('sheet-canva')).toHaveTextContent('connected');

@@ -160,7 +160,7 @@ export function FloatingBox({person,className,children}:{person:string,className
     onPointerDown={event=>down(event,'dock')} onClick={()=>{ if(skipClick.current) { skipClick.current=false; return; } float(); }}><span className="fgrip__bar" aria-hidden="true"/></button>
   :<div className="fbar">
     <button ref={moveGrip} type="button" className="fbar__grip" aria-label={t('boxMove')} aria-describedby={tip} title={t('boxMoveTitle')} onPointerDown={event=>down(event,'float')} onKeyDown={nudge}><ShellIcon name="grip"/></button>
-    <span className="fbar__t">{mode==='drag'?t(near?'boxReleaseToDock':'boxMoving'):t('boxFloating')}</span>
+    <span className="fbar__t">{mode==='drag'&&t(near?'boxReleaseToDock':'boxMoving')}</span>
     <button type="button" className="link-btn fbar__dock" onClick={dock}><ShellIcon name="dock"/>{t('boxDock')}</button>
    </div>;
  const value:BoxFloat={className:mode==='dock'?'':` is-float${mode==='drag'?' is-drag':''}${near?' is-near':''}`,head,attach};

@@ -77,7 +77,7 @@ test('the Administrator\'s Arrow keys move from Attach a file to Connect apps, t
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a9' }; engine(place.company);
  const screen = await composer(place);
  await screen.getByRole('button', { name: 'More: attach, connect apps, call someone, commands' }).click();
- const [attach, apps, lead, command] = [screen.getByRole('menuitem', { name: 'Attach a file' }), screen.getByRole('menu').getByRole('menuitem', { name: /^Connect apps/ }), screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Make a new agent /agent' })];
+ const [attach, apps, lead, command] = [screen.getByRole('menuitem', { name: 'Attach a file' }), screen.getByRole('menu').getByRole('menuitem', { name: /^Connect apps/ }), screen.getByRole('menuitem', { name: 'Lead', exact: true }), screen.getByRole('menuitem', { name: 'Make a new agent /agent' })];
  await expect.element(attach).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}'); await expect.element(apps).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}'); await expect.element(lead).toHaveFocus();

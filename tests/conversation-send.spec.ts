@@ -143,7 +143,7 @@ test('Try again reads past a page of tool calls with no reply, and answers the m
   {role:'tool',tool_call_id:`call_${n}`,tool_name:'web_search',content:'{"results":[]}',timestamp:3+n*2});
  await openConversation(page,messages);
  const line=page.locator('[data-outcome=cut]');
- await expect(line).toHaveText(/Cut off\./,{timeout:20000});
+ await expect(line).toHaveText(/was cut off/,{timeout:20000});
  await expect(page.locator('[data-outcome=no-reply]')).toHaveCount(0);
  await line.getByRole('button',{name:'Try again'}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Plan the quarter/,{timeout:30000});
@@ -225,7 +225,7 @@ test('with the Engine stopped, the text stays in the box and nothing is drawn as
  await stopFake();
  await send(page,'Still there?');
  const line=page.locator('.composer-error');
- await expect(line).toHaveText(/could not be reached\. Your message was not sent/,{timeout:30000});
+ await expect(line).toHaveText(/^Not sent: the agent engine didn’t answer/,{timeout:30000});
  await expect(line.getByRole('button',{name:'Try again'})).toBeVisible();
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('Still there?');
  await expect(person(page)).toHaveCount(1);

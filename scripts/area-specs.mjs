@@ -271,6 +271,7 @@ export const NO_BROWSER_SPECS = [
   'lib/served-models.mjs',
   'lib/setup-code.mjs',
   'lib/setup-link.mjs',
+  'lib/shared-reads.mjs',
   'lib/shared-skills.mjs',
   'lib/side-job-names.mjs',
   'lib/side-jobs.mjs',
@@ -379,12 +380,15 @@ const SPEC_NAMES = {
   // The browsers a person's notifications go to (#4439).
   'lib/push-devices.mjs': 'plan-board-notifications',
   'lib/session-words.ts': 'sidebar',
+  'lib/together.mjs': 'connected-tools',
   'lib/session-word-reads.ts': 'sidebar',
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.
   'lib/engine/turns': 'conversation',
   'lib/engine/sessions.mjs': 'conversation',
   // A sent image on the sender's screen and on another Member's (#4534).
   'lib/sent-images.ts': 'team-chat',
+  // A compaction's summary folded into a message, drawn by a Team chat and a private Conversation (#4624).
+  'lib/compaction-carrier.mjs': 'team-chat',
   // The door every send and live read passes (#4494); the takeover itself is measured alone (tests/takeover.spec.ts).
   'lib/holding': 'conversation',
   'lib/takeover.mjs': 'conversation',

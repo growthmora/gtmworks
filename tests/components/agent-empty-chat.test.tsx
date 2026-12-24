@@ -47,11 +47,10 @@ const suggestions = (screen: Awaited<ReturnType<typeof chat>>) => [...screen.con
 const chips = (screen: Awaited<ReturnType<typeof chat>>) => [...screen.container.querySelectorAll<HTMLButtonElement>('.agent-picker .chip')];
 const box = (button: Element) => button.getBoundingClientRect();
 
-const paragraphs: [EmptyChat, string][] = [
- [{ state: 'main', reader: 'alone', owners: [] }, 'Your main point of contact. Need a new agent? Tell it in your own words and it makes it.'],
- [{ state: 'main', reader: 'owner', owners: [] }, 'The team’s main point of contact. Need a new agent? Tell it in your own words and it makes it.'],
- [{ state: 'main', reader: 'member', owners: ['Omar'] }, 'The team’s main point of contact. Need a new agent? Tell Omar.'],
- [{ state: 'main', reader: 'member', owners: [] }, 'The team’s main point of contact. Need a new agent? Tell an Administrator.'],
+const paragraphs: [EmptyChat, string | null][] = [
+ [{ state: 'main', reader: 'owner', owners: [] }, null],
+ [{ state: 'main', reader: 'member', owners: ['Omar'] }, 'Need a new agent? Ask Omar.'],
+ [{ state: 'main', reader: 'member', owners: [] }, 'Need a new agent? Ask an Administrator.'],
 ];
 // Only an Administrator adds an Agent (decision 0074, point 8): a Manager or a Contributor is told whom to ask, and gets
 // no suggestion to ask Lead for one (#1202).
@@ -59,9 +58,11 @@ for (const [empty, paragraph] of paragraphs) test(`the main Agent's empty chat s
   const wide = await chat({ empty });
   const member = empty.state === 'main' && empty.reader === 'member';
   await expect.element(wide.getByRole('heading', { level: 2 })).toHaveTextContent('LeadMain');
-  await expect.element(wide.getByText(paragraph, { exact: true })).toBeVisible();
-  expect(suggestions(wide).map(button => button.textContent)).toEqual(['A new SEO articleOn what your customers search for',
-   ...member ? [] : ['Make a new agentIn your words: one for social'], 'Who is waiting on what?What is stuck today']);
+  // Whoever can ask Lead for an Agent has "Make a new agent" under this, so only a Member told whom to ask gets a line.
+ if (paragraph) await expect.element(wide.getByText(paragraph, { exact: true })).toBeVisible();
+ else expect(wide.container.querySelector('.empty-chat > p:not(.empty-chat__role)')).toBeNull();
+  expect(suggestions(wide).map(button => button.textContent)).toEqual(['A new SEO article',
+   ...member ? [] : ['Make a new agent'], 'Who is waiting on what?']);
   const [first, second, third] = suggestions(wide);
   expect(box(first).top).toBe(box(second).top);
   for (const button of suggestions(wide)) for (const line of button.querySelectorAll('b, span')) expect(box(line).left - box(button).left, 'each line starts at the button\'s start padding').toBe(16);
@@ -105,13 +106,13 @@ const freshChatFor = (askOf: string[] | null) => page.viewport(1440, 900).then((
 </></div>));
 test('with no Owner to name, the first-run line says to tell an Administrator, and offers no sentence asking Lead for an Agent', async () => {
  const welcome = await freshChatFor([]);
- await expect.element(welcome.getByText('I’m Lead and I run your marketing work with you. Need a new agent? Tell an Administrator, who adds agents to the team.', { exact: true })).toBeVisible();
+ await expect.element(welcome.getByText('I’m Lead. Need a new agent? Ask an Administrator.', { exact: true })).toBeVisible();
  expect(welcome.container.querySelector('.try-one')).toBeNull();
 });
 
 test('a Manager or a Contributor told which Administrator to ask gets no sentence asking Lead for an Agent', async () => {
  const welcome = await freshChatFor(['Omar']);
- await expect.element(welcome.getByText('I’m Lead and I run your marketing work with you. Need a new agent? Tell Omar, who adds agents to the team.', { exact: true })).toBeVisible();
+ await expect.element(welcome.getByText('I’m Lead. Need a new agent? Ask Omar.', { exact: true })).toBeVisible();
  expect(welcome.container.querySelector('.try-one')).toBeNull();
 });
 
@@ -241,22 +242,20 @@ const seen = [
 ];
 const seenKnown = [{ agent: lead, empty: mainMember, details: detailsOf('Lead') }, { agent: seo, empty: knownSeo, details: detailsOf('SEO') }, { agent: metaAds, empty: knownMeta, details: detailsOf('Meta Ads') }];
 
-test('an Agent the Member already writes to shows the faces of every Agent they see, what this chat asks, and one chip each, the main Agent first and its own chip pressed', async () => {
+test('an Agent the Member already writes to shows its own face, what this chat asks, and one chip for every Agent they see, the main Agent first and its own chip pressed', async () => {
  const screen = await chat({ agent: metaAds, empty: knownMeta, agents: seen, details: detailsOf('Meta Ads') });
  await expect.element(screen.getByRole('heading', { level: 2 })).toHaveTextContent('What should we work on today?');
- const line = screen.container.querySelector('.empty-chat p')!;
- expect(line.textContent).toBe('Pick the agent you want to talk to, or type @ in your message to call any of them.');
- expect(line.querySelector('bdi')?.textContent).toBe('@');
- expect(screen.container.querySelectorAll('.empty-chat__faces .face')).toHaveLength(3);
+ // Each Agent's face is on its chip, so the head draws the picked one's alone.
+ expect(screen.container.querySelectorAll('.empty-chat__faces .face')).toHaveLength(1);
  expect(chips(screen).map(chip => chip.textContent)).toEqual(['Lead', 'SEO', 'Meta Ads']);
  expect(chips(screen).map(chip => chip.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
  expect(screen.container.querySelector('.agent-picker')?.getAttribute('aria-label')).toBe('Pick an agent');
- expect(suggestions(screen).map(button => button.textContent)).toEqual(['Tell me what you can doand the tools you need', 'Start with a first jobPlan a Meta campaign for our next offer, with a budget you suggest']);
+ expect(suggestions(screen).map(button => button.textContent)).toEqual(['What can you do, and which tools do you need?', 'Start with a first jobPlan a Meta campaign for our next offer, with a budget you suggest']);
  // A chip carries a face of its own, hidden from the reader who hears the Agent's name beside it.
  expect(chips(screen).every(chip => chip.querySelector('.chip__face[aria-hidden="true"] .face'))).toBe(true);
 });
 
-test('a Viewer sees the faces, the line and the picker of the known empty chat, and no suggestions', async () => {
+test('a Viewer sees the face and the picker of the known empty chat, and no suggestions', async () => {
  const screen = await chat({ agent: metaAds, empty: knownMeta, agents: seen, details: detailsOf('Meta Ads'), writer: false });
  expect(screen.container.querySelector('.suggest')).toBeNull();
  expect(chips(screen)).toHaveLength(3);
@@ -311,7 +310,7 @@ test('a picked Agent\'s panel is drawn at once, its details as they arrive; one 
 test('picking the main Agent shows its own empty chat, and picking an Agent not written to yet shows the new Agent\'s', async () => {
  const screen = await chat({ agent: metaAds, empty: knownMeta, agents: seen, details: detailsOf('Meta Ads') });
  await screen.getByRole('button', { name: 'Lead', exact: true }).click();
- await expect.element(screen.getByText('The team’s main point of contact. Need a new agent? Tell Omar.', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('Need a new agent? Ask Omar.', { exact: true })).toBeVisible();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Write to Lead…');
  await expect.element(screen.getByRole('heading', { level: 2 }), { message: 'the focus moves into the empty chat the pick opened' }).toHaveFocus();
  expect(screen.container.querySelector('.agent-picker'), 'the main Agent draws no picker').toBeNull();
@@ -326,23 +325,23 @@ test('picking the main Agent shows its own empty chat, and picking an Agent not 
  expect(other.container.querySelector('.agent-picker')).toBeNull();
 });
 
-test('the two general suggestions fill the composer with the title, a colon and the second line, and send nothing', async () => {
+test('the two general suggestions fill the composer and send nothing, the second with its own example', async () => {
  const screen = await chat({ agent: metaAds, empty: knownMeta, agents: seen, details: detailsOf('Meta Ads') });
  const field = screen.getByRole('textbox', { name: 'Message' });
- await screen.getByRole('button', { name: 'Tell me what you can do', exact: false }).click();
- await expect.element(field).toHaveValue('Tell me what you can do: and the tools you need');
+ await screen.getByRole('button', { name: 'What can you do', exact: false }).click();
+ await expect.element(field).toHaveValue('What can you do, and which tools do you need?');
  await expect.element(field).toHaveFocus();
  await screen.getByRole('button', { name: 'Start with a first job', exact: false }).click();
- await expect.element(field).toHaveValue('Tell me what you can do: and the tools you need\nStart with a first job: Plan a Meta campaign for our next offer, with a budget you suggest');
+ await expect.element(field).toHaveValue('What can you do, and which tools do you need?\nStart with a first job: Plan a Meta campaign for our next offer, with a budget you suggest');
  expect(fetches).not.toHaveBeenCalled();
  expect(push).not.toHaveBeenCalled();
 });
 
-test('an Agent with no first sentence of its own says what to write, and a Viewer is offered neither suggestion', async () => {
+test('an Agent with no first sentence of its own leaves the job to write, and a Viewer is offered neither suggestion', async () => {
  const screen = await chat({ agent: metaAds, empty: { state: 'known', example: null }, agents: seen, details: detailsOf('Meta Ads') });
- expect(suggestions(screen).map(button => button.textContent)).toEqual(['Tell me what you can doand the tools you need', 'Start with a first jobWrite it what you need']);
+ expect(suggestions(screen).map(button => button.textContent)).toEqual(['What can you do, and which tools do you need?', 'Start with a first job']);
  await screen.getByRole('button', { name: 'Start with a first job', exact: false }).click();
- await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Start with a first job: Write it what you need');
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Start with a first job: ');
  screen.unmount();
  const viewer = await chat({ agent: metaAds, empty: knownMeta, agents: seen, details: detailsOf('Meta Ads'), writer: false });
  expect(viewer.container.querySelector('.suggest')).toBeNull();
@@ -440,17 +439,17 @@ test('a new chat that calls another Agent names it before Send, and Lead again o
  </AgentAboutsValue></></div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  const line = () => screen.container.querySelector('.priv-line')?.textContent;
- await expect.poll(line).toBe('This chat is just between you and Lead');
+ await expect.poll(line).toBe('Just you and Lead');
  await expect.element(field).toHaveAttribute('placeholder', 'Write to Lead…');
  await userEvent.type(field, '@Meta');
  await screen.getByRole('option', { name: /Meta Ads/ }).click();
  await expect.element(field).toHaveValue('@Meta Ads ');
  await userEvent.type(field, 'Plan the launch');
  await expect.element(field).toHaveValue('@Meta Ads Plan the launch');
- await expect.poll(line).toBe('This chat is just between you and Meta Ads');
+ await expect.poll(line).toBe('Just you and Meta Ads');
  await expect.element(field).toHaveAttribute('placeholder', 'Write to Meta Ads…');
  await userEvent.clear(field);
- await expect.poll(line).toBe('This chat is just between you and Lead');
+ await expect.poll(line).toBe('Just you and Lead');
  await expect.element(field).toHaveAttribute('placeholder', 'Write to Lead…');
 });
 
@@ -500,7 +499,7 @@ test('the new-agent box names the Agent a mention calls', async () => {
  await userEvent.type(field, '@Meta');
  await screen.getByRole('option', { name: /Meta Ads/ }).click();
  await expect.element(field).toHaveAttribute('placeholder', 'Write to Meta Ads…');
- await expect.poll(() => screen.container.querySelector('.priv-line')?.textContent).toBe('This chat is just between you and Meta Ads');
+ await expect.poll(() => screen.container.querySelector('.priv-line')?.textContent).toBe('Just you and Meta Ads');
  await userEvent.clear(field);
  await expect.element(field).toHaveAttribute('placeholder', 'e.g. I want someone to follow up on WhatsApp leads');
 });
@@ -516,12 +515,12 @@ test('a mention added after a send that may have gone keeps naming the Agent the
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, 'Plan the launch');
  await userEvent.keyboard('{Enter}');
- await expect.element(screen.getByRole('alert'), { timeout: 8000 }).toHaveTextContent('The answer was lost, so your message may be in the chat already. Send it again as it is to check: it never goes twice.');
+ await expect.element(screen.getByRole('alert'), { timeout: 8000 }).toHaveTextContent('Maybe sent: the answer was lost. Send it again as it is; it never goes twice.');
  await userEvent.type(field, ' @Meta');
  await screen.getByRole('option', { name: /Meta Ads/ }).click();
  await userEvent.type(field, 'help');
  await expect.element(field).toHaveValue('Plan the launch @Meta Ads help');
- await expect.poll(() => screen.container.querySelector('.priv-line')?.textContent).toBe('This chat is just between you and Lead');
+ await expect.poll(() => screen.container.querySelector('.priv-line')?.textContent).toBe('Just you and Lead');
  await expect.element(field).toHaveAttribute('placeholder', 'Write to Lead…');
 });
 

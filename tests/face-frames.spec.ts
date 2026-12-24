@@ -1,8 +1,10 @@
+import type { Request } from '@playwright/test';
 import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { settled } from './settled';
+import { readsIn } from './reads-in';
 
 // #697 (spec #694): the faces' cost, measured as the spec says, with the machine to itself (project `alone`): sixteen
 // Agents in the sidebar, each a 56px face moving, two of them working, on a CPU slowed four times, the pointer resting
@@ -62,9 +64,12 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  // nothing, and none that tells the chats the page was drawn with reads the projects again (#3860: that second read fell
  // inside the faces' window, and on a slow runner made its one long task; #4510).
  const pathOf=(url:string)=>new URL(url).pathname;
- let firstPollAnswered=false; const projectsReads:Promise<unknown>[]=[];
+ let firstPollAnswered=false; let projectsAsked=0,projectsEnded=0;
+ const asksProjects=(request:Request)=>request.method()==='GET'&&readsIn(request.url()).some(read=>read.pathname==='/api/projects');
  page.on('response',response=>{ if(pathOf(response.url())==='/api/sidebar') firstPollAnswered=true; });
- page.on('request',request=>{ if(request.method()==='GET'&&pathOf(request.url())==='/api/projects') projectsReads.push(request.response()); });
+ page.on('request',request=>{ if(asksProjects(request)) projectsAsked++; });
+ // Reads answered together are drawn as each lands: Chromium says such an answer, read to its end, `failed`, never `finished`.
+ for(const ended of ['requestfinished','requestfailed'] as const) page.on(ended as 'requestfinished',request=>{ if(asksProjects(request)) projectsEnded++; });
  await page.goto('/c/rs-learning/home');
  const faces=page.locator('.sidebar .agent-tile .face--live');
  // Six of sixteen show until the rest is asked for (#4436).
@@ -81,9 +86,8 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  // The page settles first: what it does once, as it opens, is not the faces' cost. Its sidebar's first poll is answered and
  // drawn, its projects' read has landed, and the page has had an idle moment: its opening work is done.
  // (A load state such as `networkidle` is reached once, at the page's load, so it would answer at once here: #810.)
- await expect.poll(()=>firstPollAnswered&&projectsReads.length>0,{timeout:20000,message:'the sidebar\'s first poll and the page\'s projects read'}).toBe(true);
+ await expect.poll(()=>firstPollAnswered&&projectsAsked>0&&projectsEnded===projectsAsked,{timeout:20000,message:'the sidebar\'s first poll and the page\'s projects read'}).toBe(true);
  await settled(page.locator('#sb-recent'),'the sidebar\'s recent chats');
- await Promise.all(projectsReads);
  await page.evaluate(()=>new Promise(idle=>requestIdleCallback(()=>idle(0))));
  // Frames drawn and long tasks over one window.
  // Each window starts from a heap just collected: a major collection is a long task, and the first window would
@@ -128,6 +132,6 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  console.log(`Face frames (CPU slowed 4x, ${seconds}s a window):\n${numbers}`);
  expect(fps(pairs.map(pair=>pair.moving)),`frames a second over every window with the faces\n${numbers}`).toBeGreaterThanOrEqual(50);
  expect(added(),`pairs where the faces added a long task\n${numbers}`).toBeLessThan(most);
- expect(projectsReads,'one read of the projects for the page, whatever its polls tell').toHaveLength(1);
+ expect(projectsAsked,'one read of the projects for the page, whatever its polls tell').toBe(1);
  // The next file starts from the seed again (tests/fresh-seed.ts), so nothing is taken away here.
 });

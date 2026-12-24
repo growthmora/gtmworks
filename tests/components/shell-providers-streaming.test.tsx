@@ -19,6 +19,7 @@ import { LooksProvider } from '@/lib/agent-looks-client';
 import { boundaryOf } from './streaming-boundary';
 import shell from '@/app/shell.tsx?raw';
 import layout from '@/app/c/[slug]/layout.tsx?raw';
+import { readsApart } from './reads-apart';
 
 // #4182: what a Company's layout and its Shell draw around every page hands contexts down to it. A context that changes
 // while a part of the page is still streaming in, as the page hydrates or once a read lands, makes React draw that part
@@ -69,13 +70,13 @@ const page = (content: ReactNode) => Object.values(around).reduceRight<ReactNode
 
 test('nothing the layout and the Shell draw around a page draws a part still streaming in a second time, as the page hydrates or as their reads land (#4182)', async () => {
  const asked: string[] = [];
- vi.stubGlobal('fetch', async (url: string) => {
+ vi.stubGlobal('fetch', readsApart(async (url: string) => {
   const found = answers.find(([part]) => String(url).includes(part));
   if (!found) return new Promise<Response>(() => {});
   asked.push(found[0]);
   await new Promise(done => setTimeout(done, 50));
   return Response.json(found[1]);
- });
+ }));
  const box = document.createElement('div'); box.dataset.streaming = '';
  box.innerHTML = renderToString(page(<Streamed waiting={new Promise<string>(() => {})}/>));
  document.body.append(box);

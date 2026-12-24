@@ -83,6 +83,20 @@ test('the model is the provider\'s own list, the vocabulary is saved with its ow
  await expect.element(screen.getByText('Sent with each recording to OpenAI and Groq.')).toBeVisible();
 });
 
+test('vocabulary whose save fails stays in its box, with Save beside it', async () => {
+ engine(voice({ prompt: 'old words' }));
+ const page = await voicePage();
+ await page.getByRole('textbox', { name: 'Vocabulary' }).fill('ROAS, landing page, رمضان');
+ const answering = window.fetch; vi.stubGlobal('fetch', (url: string, init?: RequestInit) => init?.method ? Promise.reject(new TypeError('Failed to fetch')) : answering(url, init));
+ await page.getByRole('button', { name: 'Save' }).click();
+ await expect.element(page.getByRole('alert')).toBeVisible();
+ await expect.element(page.getByRole('textbox', { name: 'Vocabulary' })).toHaveValue('ROAS, landing page, رمضان');
+ vi.stubGlobal('fetch', answering);
+ await page.getByRole('button', { name: 'Save' }).click();
+ await expect.element(page.getByText('Voice settings saved.')).toBeVisible();
+ await expect.element(page.getByRole('textbox', { name: 'Vocabulary' })).toHaveValue('ROAS, landing page, رمضان');
+});
+
 test('Transcribe with offers only the providers with a key, and a switch reads the new provider\'s models', async () => {
  const sent = engine(voice());
  const screen = await voicePage();

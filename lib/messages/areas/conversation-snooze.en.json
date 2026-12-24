@@ -5,7 +5,7 @@
   "conversationUnsnoozedToast": "Unsnoozed",
   "conversationSnoozeFailed": "The snooze didn’t save. Try again.",
   "conversationSnoozeTitle": "Snooze conversation",
-  "conversationSnoozeSub": "It leaves your list and comes back then, or sooner when its Agent replies.",
+  "conversationSnoozeSub": "Back sooner if its Agent replies.",
   "conversationSnoozeLaterToday": "Later today",
   "conversationSnoozeLaterTodayNote": "In 3 hours",
   "conversationSnoozeTomorrow": "Tomorrow at 9:00",

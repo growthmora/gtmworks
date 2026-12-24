@@ -3,16 +3,22 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { supabaseConfig } from './supabase-config';
 import { tokenClaims } from './session-token.mjs';
+import { oneClient } from './one-request.mjs';
+import { once } from './shared-reads.mjs';
 
 // One client per request (#771): React's cache keeps it for one server render, so a page and the helpers it calls share
-// it; a route handler makes one per call, as before.
-export const supabase=cache(async function supabase() {
+// it; a route handler makes one per call, as before, but for the reads answered in one request (app/api/reads, #4510), which
+// share it and what the auth server says of its session.
+export const supabase=cache(()=>oneClient(async()=>{
   const jar = await cookies();
-  return createServerClient(supabaseConfig.url, supabaseConfig.anonKey, {
+  const client = createServerClient(supabaseConfig.url, supabaseConfig.anonKey, {
     cookieOptions: supabaseConfig.cookieOptions,
     cookies: { getAll: () => jar.getAll(), setAll: (items) => { try { items.forEach(({ name, value, options }) => jar.set(name, value, options)); } catch { /* Server components cannot write cookies. */ } } }
   });
-});
+  const asked = client.auth.getUser.bind(client.auth);
+  client.auth.getUser = token => token ? asked(token) : once(client, 'signedIn', () => asked());
+  return client;
+}));
 // The signed-in person, read once per request (#771): every part of one page asks this. Checked by the database rather
 // than the auth server (#3672, ADR 0069): the session's token, refreshed by the proxy when it had run out, is read for
 // who it names (lib/session-token), and public.session_person is asked with it, which the database's API answers only

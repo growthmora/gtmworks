@@ -77,7 +77,7 @@ test('another person\'s Conversation opens for an Administrator with its compose
 // names the part read from the cache, so a long Conversation that mostly read its cache does not look cheap.
 test('a Conversation whose session read its input from the cache shows the full total, and its detail names the cached part', async () => {
  const screen = await render(<div className="gw">{view(talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: 'Here is the week.', created_at: at }], { usage: { input: 33878975, output: 626363, cached: 30514502 } }))}</div>);
- await expect.poll(() => screen.container.querySelector('[data-usage]')?.textContent).toBe('34,505,338 tokens used (33,878,975 in, 626,363 out)');
+ await expect.poll(() => screen.container.querySelector('[data-usage]')?.textContent).toBe('34,505,338 tokens (33,878,975 in, 626,363 out)');
  expect(screen.container.querySelector('[data-usage]')?.getAttribute('title')).toBe('Read from cache: 30,514,502 input tokens');
 });
 
@@ -200,7 +200,7 @@ test('Lead\'s sentence to try in a new workspace keeps the text already typed an
 // Lead is told to ask an Administrator, and offered no sentence asking Lead for one (#1317).
 test('a Manager or a Contributor in an empty Conversation with Lead is told to ask an Administrator, with no sentence asking Lead for an Agent', async () => {
  const screen = await render(<div className="gw">{view(lead, { agent: leadAgent })}</div>);
- await expect.element(screen.getByText('I’m Lead and I run your marketing work with you. Need a new agent? Tell an Administrator, who adds agents to the team.', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('I’m Lead. Need a new agent? Ask an Administrator.', { exact: true })).toBeVisible();
  expect(screen.container.querySelector('.try-one')).toBeNull();
 });
 
@@ -210,7 +210,7 @@ const asking = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'P
 // #422: a reply that failed because the Company has no model at all says so instead of offering a retry: the Owner
 // gets the way to Settings, Subscription and models; a Member is told to ask the Owner.
 const words = {
- en: { line: 'This company has no AI subscription or model key connected yet, so its agents can’t reply.', connect: 'Connect one in Providers', ask: 'Ask an Administrator of the company to connect one in Settings.', retry: 'Send the message again to retry.' }
+ en: { line: 'This company has no AI subscription or model key connected yet, so its agents can’t reply.', connect: 'Connect one in Providers', ask: 'Ask an Administrator of the company to connect one in Settings.', retry: 'Send the message again.' }
 } as const;
 for (const owner of [true, false]) test(`a reply that failed for want of a model tells ${owner ? 'the Owner where to connect one' : 'a Member to ask the Owner'}`, async () => {
  const said = words.en;
@@ -230,7 +230,7 @@ for (const owner of [true, false]) test(`a reply that failed for want of a model
 // #457: a model error a retry cannot fix names its cause, with no retry: the Owner gets the way to the Agent's model in
 // Subscription and models, a Member is told to ask the Owner, in English and Arabic.
 const refusedWords = {
- en: { credit: 'Mona could not reply: the company’s model key has no credit left.', key: 'Mona could not reply: the model provider refused the company’s key or sign-in.', model: 'Mona could not reply: its model is not available from the provider.', fix: 'Check the agent’s model in Providers', ask: 'Ask an Administrator of the company to check it in Settings.', retry: 'Send the message again to retry.' }
+ en: { credit: 'Mona could not reply: the company’s model key has no credit left.', key: 'Mona could not reply: the model provider refused the company’s key or sign-in.', model: 'Mona could not reply: its model is not available from the provider.', fix: 'Check the agent’s model in Providers', ask: 'Ask an Administrator of the company to check it in Settings.', retry: 'Send the message again.' }
 } as const;
 const refusedOutcome = { credit: 'no-credit', key: 'key-refused', model: 'model-missing' } as const;
 for (const reason of ['credit', 'key', 'model'] as const) for (const owner of [true, false]) test(`a reply that failed for ${reason === 'credit' ? 'no credit' : reason === 'key' ? 'a refused key' : 'a missing model'} tells ${owner ? 'the Owner where to check it' : 'a Member to ask the Owner'}`, async () => {
@@ -453,7 +453,7 @@ for (const [waits, works, signIn] of [['Notion waits for your sign-in for Analys
 
 // #2737: the line reads the Agent's Apps as its profile holds them now: an App taken from it since (Undo on the made
 // Agent's card) offers no sign-in, which would give it again, and says a new connection is the person's own.
-for (const [taken] of [['Analyst no longer has Notion. Giving it again is a new connection, made by you, not the one the main Agent gave.']] as const) test(`an App taken from the Agent since the reply offers no sign-in there`, async () => {
+for (const [taken] of [['Analyst no longer has Notion. Giving it again makes a new connection, yours, not the main Agent’s.']] as const) test(`an App taken from the Agent since the reply offers no sign-in there`, async () => {
  const asked: string[] = [];
  vi.stubGlobal('fetch', async (url: string) => {
   asked.push(url);
@@ -533,9 +533,9 @@ test('a stopped turn keeps its name, its steps, its words and the stop note, and
  const screen = await render(transcript(talk([sent, stopped])));
  const turn = screen.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'Here is the plan so' });
  await expect.element(turn.getByRole('button', { name: 'Used 2 tools · 6 min 12 sec' })).toBeVisible();
- await expect.element(turn.getByText('Stopped. Mona stopped mid-reply')).toBeVisible();
+ await expect.element(turn.getByText('Mona was stopped mid-reply')).toBeVisible();
  const before = await render(transcript(talk([sent, { ...stopped, id: 3, body: '' }])));
- expect(before.container.querySelector('[data-outcome=stopped]')?.textContent).toBe('Stopped. Mona stopped before replying');
+ expect(before.container.querySelector('[data-outcome=stopped]')?.textContent).toBe('Mona was stopped before replying');
  expect(before.container.querySelectorAll('.bubble--agent')).toHaveLength(0);
  // The Run just stopped here: its turn's note is the only one, with Try again.
  const again = vi.fn();
@@ -554,7 +554,7 @@ test('a stopped turn that made a Card still shows the Card\'s row and the way to
  const screen = await render(transcript(talk([sent, stopped])));
  await expect.element(screen.getByText('Task made for Ads · Plan the March ads')).toBeVisible();
  await expect.element(screen.getByRole('link', { name: 'Open the task' })).toHaveAttribute('href', '/c/rs-learning/work/kanban?card=t_f39fce89');
- await expect.element(screen.getByText('Stopped. Mona stopped before replying')).toBeVisible();
+ await expect.element(screen.getByText('Mona was stopped before replying')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Used 2 tools · 9 min' })).toBeVisible();
 });
 
@@ -579,9 +579,9 @@ test('a cut-off turn keeps its steps and the Routine it made, says it was cut of
  const retry = vi.fn();
  const screen = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut])} writer asked={() => {}}
   live={{ view: null, reply: '', working: false, retry }}/></div></>);
- const turn = screen.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'Cut off.' });
+ const turn = screen.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'was cut off' });
  await expect.element(turn.getByRole('button', { name: 'Used 2 tools · 7 sec' })).toBeVisible();
- await expect.element(turn.getByText(/^Cut off. Mona was cut off before replying/)).toBeVisible();
+ await expect.element(turn.getByText(/^Mona was cut off before replying/)).toBeVisible();
  await expect.element(screen.getByText(/^Routine created: Lead Sorter/)).toBeVisible();
  expect(screen.container.querySelectorAll('.bubble--agent')).toHaveLength(0);
  await turn.getByRole('button', { name: 'Try again' }).click();
@@ -606,7 +606,7 @@ test('a background task whose end is not known says so, and offers no Try again'
  const screen = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent], { failed: true })} writer asked={() => {}}
   live={{ view: null, reply: '', working: false, ending: 'unfinished', unfollowed: true }}/></div></>);
  const note = screen.container.querySelector('[data-outcome=background-lost]');
- expect(note?.textContent).toBe('The end of this task is not known yet. Its reply will show here once it is stored.');
+ expect(note?.textContent).toBe('This task may not have ended. Its reply will show here.');
  expect(note?.querySelector('button')).toBeNull();
 });
 
@@ -687,7 +687,7 @@ test('a typed /retry waits while the Turn runs, even before its live stream is f
  const field = screen.getByRole('textbox', { name: 'Message' });
  await field.fill('/retry');
  await userEvent.keyboard('{Enter}');
- await expect.poll(() => screen.container.querySelector('li.turn--note[data-command="/retry"]')?.textContent).toContain('waits for the reply to end');
+ await expect.poll(() => screen.container.querySelector('li.turn--note[data-command="/retry"]')?.textContent).toContain('Stop the reply first');
 });
 
 // #2215: the transcript feeds the frame's live store in a layout effect. A function rebuilt each render made the value
@@ -740,6 +740,6 @@ test('a name saved in this tab reaches an open Conversation, its sender line and
  agentRenamed('ag-rename', 'Docs Desk');
  await expect.poll(() => screen.container.querySelector('.turn--agent .sender bdi')?.textContent).toBe('Docs Desk');
  await expect.poll(() => screen.container.querySelector('.composer__input')?.getAttribute('placeholder')).toBe('Write to Docs Desk…');
- await expect.poll(() => screen.container.querySelector('.chat__sub')?.textContent).toBe('Private · with Docs Desk');
+ await expect.poll(() => screen.container.querySelector('.chat__sub')?.textContent).toBe('Private');
  await screen.unmount();
 });

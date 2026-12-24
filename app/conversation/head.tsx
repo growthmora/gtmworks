@@ -42,8 +42,7 @@ function useShownTitle(title:string,unnamed:boolean) {
  return (unnamed&&held)||title;
 }
 
-// The chat's head, as the loaded transcript keeps it (#297; design-reference-layout, #3706: back, the title, "Private ·
-// with {Agent}", the ear and the menu `more` in one row): it subscribes to the frame's store, so the record
+// The chat's head, as the loaded transcript keeps it (#297; design-reference-layout, #3706: back, the title, "Private", the ear and the menu `more` in one row): it subscribes to the frame's store, so the record
 // arriving redraws it and never the page around the transcript. The reference's corner pill named the chat's Card on the
 // old board, which is switched off (#846); a Card an Agent makes from a chat is its own row in the transcript (#844).
 // `titled`: the title is the session's own (#881, renamed or titled by the Engine), which the record's first words never replace.
@@ -55,7 +54,7 @@ export function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed,mo
  const state=useAgentState(conversation.agent_id??'');
  // The Engine's messages are a page of the end, not the Conversation's first words: its title stays the database's.
  const named=record&&!live?.engine&&!titled;
- return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} back={<HeadBack href={`/c/${slug}/conversations`} label={t('conversationBackToAll')}/>} sub={t('conversationPrivateWith',conversation.agent_name)} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={24} state={state} live/></span>} before={<ProjectTitle conversation={conversation.id}/>} corner={<><ProjectHead conversation={conversation.id}/><WakeEar/>{more}</>} title={named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title} titleDir="auto"/></>;
+ return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} back={<HeadBack href={`/c/${slug}/conversations`} label={t('conversationBackToAll')}/>} sub={t('conversationPrivateHead')} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={24} state={state} live/></span>} before={<ProjectTitle conversation={conversation.id}/>} corner={<><ProjectHead conversation={conversation.id}/><WakeEar/>{more}</>} title={named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title} titleDir="auto"/></>;
 }
 
 // The chat head's own menu (#674; design-reference-card: #chat-more, popHTML 'chat'): rename the Conversation (#881),

@@ -175,7 +175,7 @@ test('a second right-click moves the menu, a press outside closes it, and an act
  await expect(chatRow(page,3)).toBeVisible({timeout:20000});
  // Rename from right-click opens the same dialog as from ⋯.
  await chatRow(page,3).click({button:'right'});
- await page.getByRole('menuitem',{name:'Rename the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Rename'}).click();
  await expect(page.getByRole('dialog',{name:'Rename the conversation'})).toBeVisible();
  await page.keyboard.press('Escape');
 });

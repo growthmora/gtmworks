@@ -21,6 +21,7 @@ import { voicePreferencesRead } from '@/lib/voice-preferences.mjs';
 import { OwnVoice, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-page-client';
 import { CompanyName } from './settings-company-name';
 import { CompanyProfile, type CompanyDetails } from './settings-company-profile';
+import { SettingsReadAgain } from './settings-read-again';
 import { CompanyArchive } from './settings-company-archive';
 import { LeaveCompany } from './settings-leave-company';
 import { EndedInvitations, type TeamEndedInvitation } from './team-table';
@@ -64,6 +65,7 @@ import { photoHref } from '@/lib/person-profile.mjs';
 import { engineOf } from '@/lib/company-engine.mjs';
 import { companyProfile } from '@/lib/agent-toolsets.mjs';
 import { companyLogoHref } from '@/lib/company-logo-href';
+import { mustRead } from '@/lib/read-failed';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null,last_active_at?:string|null,boards?:number|null};
@@ -84,6 +86,9 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  const section=pickSection(query.section,role,installOwner);
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
  const needAgents=['members','agents','capabilities'].includes(section);
+ // The Members and Agents their own pages list: a read of them that failed is the error page with Try again, never a team
+ // of nobody or Agents nobody sees (lib/read-failed.ts, #777).
+ const listed=section==='members'||section==='agents';
  // A read that fails leaves its part of Settings empty, and says so in the server's log.
  const failed=<T,>(what:string,fallback:T)=>(failure:unknown):T=>{ console.error(`Settings: ${what} not read:`,company.id,(failure as {message?:string})?.message||'unknown error'); return fallback; };
  // Every read this page awaits is the database's (ADR 0030), and none of them needs another's answer: they all start
@@ -91,12 +96,12 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second). The install
  // owner's flag is the reader's own read (lib/company-reader, #915, #917).
  const [agentRows,memberRows,memberCount,accessRows,ended,links,joinedLinks,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage,ownProfile,planBoardOn,lastActive,boardCounts,companyDetails,ownChoices,defaultEffort,engineRead]=await Promise.all([
-  needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
-  section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
+  needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(read=>(listed?mustRead(read,'the Agents'):read.data)||[]):[],
+  section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(read=>mustRead(read,'the Members')||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
   section==='company'&&workMode!=='alone'?db.from('members').select('person_id',{count:'exact',head:true}).eq('company_id',company.id).is('removed_at',null).then(({count})=>count??0):0,
   // Which Agents each Member sees (#15): every Member's switches, read by an Owner or a Manager.
-  section==='members'&&canManage?db.from('member_agent_access').select('person_id,agent_id').eq('company_id',company.id).then(({data})=>data||[]):[],
+  section==='members'&&canManage?db.from('member_agent_access').select('person_id,agent_id').eq('company_id',company.id).then(read=>mustRead(read,'the Agents each Member sees')||[]):[],
   // Email invitations ended by the Invite link release (#953): listed as ended, never claimed, for an Administrator or a
   // Manager to read and make a link for that person instead.
   section==='members'&&canManage?db.from('member_invitations').select('id,email,role').eq('company_id',company.id).is('claimed_at',null).not('ended_at','is',null).order('created_at').then(({data})=>(data||[]) as TeamEndedInvitation[]):[],
@@ -120,8 +125,9 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   // A Member's own voice preferences (#1481): their own row's three overrides, none until they choose.
   // A read that fails draws no choices: a save sends all three, so one made over values never read would clear the others.
   section==='your-voice'?db.from('people').select('voice_longest_recording,voice_turn_end,voice_thinking_sound').eq('id',userId).maybeSingle().then(read=>read):null,
-  // The person's own note for the Agents in this Company (RLS: nobody else reads it).
-  section==='account'?db.from('member_notes').select('note').eq('company_id',company.id).eq('person_id',userId).maybeSingle().then(({data})=>data?.note||''):'',
+  // The person's own note for the Agents in this Company (RLS: nobody else reads it). Unread is null, never an empty note
+  // whose save would replace the one they wrote.
+  section==='account'?db.from('member_notes').select('note').eq('company_id',company.id).eq('person_id',userId).maybeSingle().then(({data,error})=>error?null:String(data?.note||'')):'',
   // Each Agent's state for this reader, read in one call as the sidebar reads it (#699).
   section==='agents'?headers().then(given=>agentFaceStates(db,company.id,undefined,renderOf(given))):null,
   // The People an Administrator may add from another Company they administer (#952), for the Team table's add section.
@@ -240,7 +246,7 @@ function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,comp
   <SandboxNote company={company.id} asked={readAt}/>
  </section>;
  // The Company's details and its AI switch (#3704): every Member reads them, only the Administrator changes them.
- const detailed=details?<CompanyProfile key={company.id} company={company.id} companyName={company.name} details={details} owner={owner}/>:<section className="dp-sec" aria-labelledby="co-h-details"><Label id="co-h-details">{t('companyDetails')}</Label><div className="panel-card"><p className="panel-empty" role="alert">{t('companyDetailsUnread')}</p></div></section>;
+ const detailed=details?<CompanyProfile key={company.id} company={company.id} companyName={company.name} details={details} owner={owner}/>:<section className="dp-sec" aria-labelledby="co-h-details"><Label id="co-h-details">{t('companyDetails')}</Label><div className="panel-card"><p className="panel-empty" role="alert">{t('companyDetailsUnread')} <SettingsReadAgain/></p></div></section>;
  return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{detailed}<CompanyArchive company={company.id} owner={owner} asked={readAt}/>{mode}{tools}</>;
 }
 
@@ -285,7 +291,7 @@ function AgentsSection({t,slug,company,agents,stateOf,readAt,canManage,owner}:{t
    <span className="panel-row__icon sov-chev"><SettingsIcon name="forward"/></span></Link>}))}/><FocusReturn/></>;
 }
 
-function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleName,companyName,company,memberNote,assistants,assistantsUsesUnread,canWrite}:{t:T,slug:string,userId:string,choices:OwnChoices|null,planBoard:boolean,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string,assistants:OutsideAssistant[]|null,assistantsUsesUnread:boolean,canWrite:boolean}) {
+function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleName,companyName,company,memberNote,assistants,assistantsUsesUnread,canWrite}:{t:T,slug:string,userId:string,choices:OwnChoices|null,planBoard:boolean,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string|null,assistants:OutsideAssistant[]|null,assistantsUsesUnread:boolean,canWrite:boolean}) {
  const administrator=roleAtLeast(role,'owner');
  return <><Head title={t('settingsAccount')} info={t('settingsAccountSub')}/>
   <div className="panel-card">
@@ -293,7 +299,7 @@ function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleNam
    <div className="panel-row"><span className="panel-row__icon"><SettingsIcon name="shield"/></span><span className="panel-row__text"><span className="panel-row__t">{t('settingsYourRole',roleName)}</span>{roleDescription[role]&&<span className="panel-row__d">{t(roleDescription[role])}</span>}</span></div>
   </div>
   {assistants===null
-   ?canWrite&&<section className="dp-sec" aria-labelledby="sov-assistants"><h4 className="dp-label" id="sov-assistants">{t('settingsAssistants')}</h4><div className="panel-card"><p className="panel-empty" role="alert">{t('settingsAssistantsUnread')}</p></div></section>
+   ?canWrite&&<section className="dp-sec" aria-labelledby="sov-assistants"><h4 className="dp-label" id="sov-assistants">{t('settingsAssistants')}</h4><div className="panel-card"><p className="panel-empty" role="alert">{t('settingsAssistantsUnread')} <SettingsReadAgain/></p></div></section>
    :<AssistantsWithAccess assistants={assistants} usesUnread={assistantsUsesUnread} canSetUp={canWrite}/>}
   <DensityChoice/>
   <BehaviourChoices person={userId} initial={choices}/>

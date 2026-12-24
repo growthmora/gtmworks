@@ -199,7 +199,7 @@ test('the ear is each person\'s own, and stops when the page closes',async({page
  await openConversation(other,{as:'manager',person:manager});
  await expect(ear(other)).toHaveAttribute('aria-pressed','false');
  await ear(other).click();
- await expect(other.getByText('Someone else is using the wake word on this Company’s Engine. Only one person can at a time.').first()).toBeVisible({timeout:20000});
+ await expect(other.getByText('Someone else is using the wake word. Only one person can at a time.').first()).toBeVisible({timeout:20000});
  await expect(ear(other)).toHaveAttribute('aria-pressed','false');
  await other.context().close();
 
@@ -222,7 +222,7 @@ test('a microphone that goes away turns the ear off with a line that says so, an
 test('a browser that refuses the microphone gets a line that says so, and the Engine is never asked',async({page})=>{
  await openConversation(page,{refuse:true});
  await ear(page).click();
- await expect(page.getByText('The microphone could not be opened. Allow it in the browser and try again.').first()).toBeVisible({timeout:20000});
+ await expect(page.getByText('Allow the microphone in the browser, then try again.').first()).toBeVisible({timeout:20000});
  await expect(ear(page)).toHaveAttribute('aria-pressed','false');
  expect(fake.settings.wake.starts).toBe(0);
 });

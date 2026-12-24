@@ -12,7 +12,7 @@ const handle=new URL('lib/engine/handle.mjs',root).href;
 registerHooks({resolve(specifier,context,next) {
  if(specifier==='server-only') return {url:'data:text/javascript,export {};',shortCircuit:true};
  const base=specifier.startsWith('@/')?new URL(specifier.slice(2),root):/^\.\.?\//.test(specifier)&&context.parentURL?.startsWith('file:')?new URL(specifier,context.parentURL):null;
- if(base?.href===handle&&/\/lib\/team-chat\.ts$/.test(context.parentURL)) return {shortCircuit:true,url:`data:text/javascript,${encodeURIComponent(`export * from ${JSON.stringify(handle)}; export const agentEngine=(db,target)=>globalThis.teamStepsWorld.agentEngine(db,target); export const seenAgents=async()=>[];`)}`};
+ if(base?.href===handle&&/\/lib\/team-chat(-made)?\.ts$/.test(context.parentURL)) return {shortCircuit:true,url:`data:text/javascript,${encodeURIComponent(`export * from ${JSON.stringify(handle)}; export const agentEngine=(db,target)=>globalThis.teamStepsWorld.agentEngine(db,target); export const seenAgents=async()=>globalThis.teamStepsWorld.seen??[]; export const companyEngine=(...asked)=>globalThis.teamStepsWorld.companyEngine(...asked);`)}`};
  if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(file(url)) return {url:url.href,shortCircuit:true}; }
  return next(specifier,context);
 }});
@@ -68,18 +68,6 @@ test('the question tool\'s call is no Step, its card stays, and the call after i
  assert.deepEqual(thread.map(message=>[message.kind??null,message.steps?.list.map(each=>each.tool)??null]),[[null,null],['asked',null],[null,['web_search']]]);
 });
 
-test('a Step carries only its line: no Routine, Task, sign-in, Agent made or sandbox line, and no profile',()=>{
- const profile=`ag-${'0'.repeat(32)}`;
- const [message]=draw([person('set up',0),
-  ...step('g1','cronjob_manage',1,{success:true,job_id:'j1',name:'Weekly',schedule:'every week'},{action:'create'}),
-  ...step('g2','kanban_create',3,{ok:true,task_id:'t_1'},{title:'Draft',assignee:profile}),
-  ...step('g3','gtmworks_make_agent',5,{success:true,profile,apps:[{app:'gmail',state:'sign_in'}]}),
-  reply('Set up.',9)]).filter(each=>each.author==='agent');
- assert.equal(message.steps.list.length,3);
- for(const each of message.steps.list) assert.deepEqual(Object.keys(each).filter(key=>!['tool','preview','state','label','error'].includes(key)),[]);
- assert.ok(!JSON.stringify(message).includes(profile));
-});
-
 test('a stopped Turn keeps the Steps made before the stop, on the Engine\'s line and on the empty row it hides',()=>{
  const line=draw([person('go',0),...step('h1','skills_list',1),stop('Operation interrupted: waiting for model response (0.4s elapsed).',4)]);
  assert.deepEqual([line[1].stoppedBy,line[1].steps.list.map(each=>each.tool)],['',['skills_list']]);
@@ -91,15 +79,16 @@ test('a stopped Turn keeps the Steps made before the stop, on the Engine\'s line
 
 const company='10000000-0000-4000-8000-000000000001'; const lead='30000000-0000-4000-8000-000000000001';
 /** A Team chat whose session is `session`, read by someone the Agent is shown to unless `shown` says not; every read is kept. */
-function world(session,{shown=true,stops=[],found}={}) {
+function world(session,{shown=true,stops=[],found,seen=[],rows=[],profiles=[],admin=false,writes=true}={}) {
  const reads=[];
  const engine={profile:'co-test',files:{},
   runs:{read:async()=>null},
   botChat:{find:async()=>({state:'found',session:'bot-1'}),held:async()=>{ reads.push('held'); return {state:'found',session:'bot-1'}; },
    read:async(_session,{offset,limit})=>{ reads.push('page'); const end=session.length-offset; const from=Math.max(0,end-limit); return {state:'found',messages:session.slice(from,end),prefix:session.slice(0,from),suffix:session.slice(end),more:from>0}; }},
   sessions:{find:async(_session,match)=>{ reads.push('find'); if(found) return found; const n=session.findIndex(match); return n<0?{state:'missing'}:{state:'found',message:session[n],offset:session.length-1-n}; }}};
- globalThis.teamStepsWorld={agentEngine:async()=>shown?{state:'found',agent:{agent:lead,name:'Lead',profile:'co-test'},engine}:{state:'missing',agent:null,engine:null}};
- const db={rpc:async name=>name==='team_chat_stops_since'?{data:stops,error:null}:{data:name==='conversation_can_write'?true:[],error:null}};
+ globalThis.teamStepsWorld={seen,companyEngine:async()=>{ reads.push('profiles'); return profiles?{profiles}:null; },agentEngine:async()=>shown?{state:'found',agent:{agent:lead,name:'Lead',profile:'co-test'},engine}:{state:'missing',agent:null,engine:null}};
+ const db={from:table=>({select:()=>({eq:()=>({in:async(_column,named)=>{ reads.push(table); return {data:rows.filter(one=>named.includes(one.profile)),error:null}; }})})}),
+  rpc:async name=>name==='is_company_owner'?(reads.push('owner'),{data:admin,error:null}):name==='team_chat_stops_since'?{data:stops,error:null}:{data:name==='conversation_can_write'?writes:[],error:null}};
  return {db,reads,page:(offset=0)=>teamChatPage(db,{company,agent:lead,make:false,offset}),open:(reply,step,agent=lead)=>teamChatStep(db,{company,agent,reply,step})};
 }
 
@@ -150,4 +139,54 @@ test('a Step no reply holds, an Agent the reader is not shown and an Engine that
  assert.deepEqual(await hidden.open(thread[1].id,0),{state:'missing'});
  assert.deepEqual(hidden.reads,[],'nothing is read from the Engine');
  assert.deepEqual(await world(session,{found:{state:'unreachable'}}).open(thread[1].id,0),{state:'notNow'});
+});
+
+// #4651: what a Turn's calls made is drawn under its reply for whoever reads the page, as they may see it. The same session is
+// read by each of them: the profile of the Agent a Task, a Routine or an App was given to is in it, and reaches nobody.
+const other=`ag-${'0'.repeat(32)}`; const otherId='30000000-0000-4000-8000-000000000002';
+const madeSession=()=>[person('set up',0),
+ ...step('g1','cronjob_manage',1,{success:true,job_id:'j1',name:'Weekly',schedule:'0 9 * * 1'},{action:'create'}),
+ ...step('g2','kanban_create',3,{ok:true,task_id:'t_1'},{title:'Draft the ad',assignee:other}),
+ ...step('g3','gtmworks_make_agent',5,{success:true,profile:other,name:'Reach',apps:[{app:'gmail',state:'sign_in'}]}),
+ ...step('g4','gtmworks_add_routine',7,{success:true,routine:{id:'j2',name:'Reach daily',schedule:'0 8 * * *'},profile:other}),
+ reply('Set up.',9)];
+const seesOther={seen:[{profile:other,agent:otherId,name:'Reach',connection:null}],rows:[{id:otherId,connection_id:null,name:'Reach',profile:other,created_at:'2026-12-23T10:00:00Z',requested_by:null,requester_opened_at:null}],profiles:['co-test',other]};
+const madeOf=async given=>{
+ const chat=world(madeSession(),given); const page=await chat.page(); const said=page.record.messages.at(-1);
+ assert.ok(!JSON.stringify(page).includes(other),'no profile leaves the server');
+ assert.equal(said.steps.list.length,4,'every Step stays, whoever reads it');
+ const all=key=>said.steps.list.flatMap(each=>each[key]??[]);
+ return {reads:chat.reads,cards:(said.cards??[]).map(card=>[card.kind,card.agent.name,card.agent.fresh]),
+  routines:all('routine').map(one=>[one.name,one.agent?.name??null]),tasks:all('card').map(one=>[one.title,one.agent?.name??null]),signIns:all('signIns').map(one=>[one.app,one.agent.name])};
+};
+
+test('what a Turn made is under its reply, named for its reader: an Administrator, a Member and a Viewer',async()=>{
+ const owner=await madeOf({...seesOther,admin:true});
+ assert.deepEqual(owner,{reads:owner.reads,cards:[['made','Reach',false]],routines:[['Weekly',null],['Reach daily','Reach']],tasks:[['Draft the ad','Reach']],signIns:[['gmail','Reach']]});
+ // A Member who is shown both Agents sees the same, and no sign-in: only an Administrator may press it.
+ const member=await madeOf(seesOther);
+ assert.deepEqual({...member,reads:null},{...owner,reads:null,signIns:[]});
+ // A Viewer cannot open Settings › Recurring tasks, where another Agent's Routine is, so that line has nowhere to take them.
+ const viewer=await madeOf({...seesOther,writes:false});
+ assert.deepEqual(viewer.routines,[['Weekly',null]]);
+ assert.deepEqual(viewer.signIns,[]);
+});
+
+test('an Agent the reader is not shown has no card and names no Task, no Routine and no App',async()=>{
+ const hidden=await madeOf({profiles:['co-test',other],admin:true});
+ assert.deepEqual({...hidden,reads:null},{reads:null,cards:[],routines:[['Weekly',null]],tasks:[],signIns:[]});
+ // The Company's profiles could not be read: who the Task was given to is unknown, so it is left out, never named to someone
+ // it is hidden from.
+ assert.deepEqual((await madeOf({profiles:null})).tasks,[]);
+ // Given to a profile that is no Agent of the Company's, it is a Task with no Agent, as in a private Conversation.
+ assert.deepEqual((await madeOf({profiles:['co-test']})).tasks,[['Draft the ad',null]]);
+});
+
+test('a page whose Turns made nothing asks the Engine and the database for nothing more',async()=>{
+ const plain=world([person('look',0),...step('n1','web_search',1),reply('Here.',4)],{admin:true}); await plain.page();
+ assert.deepEqual(plain.reads,['page']);
+ // A Routine of the chat's own Agent needs no name, so it is read from the session alone.
+ const own=world([person('weekly',0),...step('n2','cronjob_manage',1,{success:true,job_id:'j1',name:'Weekly',schedule:'0 9 * * 1'},{action:'create'}),reply('Done.',4)]);
+ assert.equal((await own.page()).record.messages.at(-1).steps.list[0].routine.name,'Weekly');
+ assert.deepEqual(own.reads,['page']);
 });

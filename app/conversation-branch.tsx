@@ -1,5 +1,6 @@
 'use client';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import { useRouter } from 'next/navigation';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
@@ -26,7 +27,7 @@ export function useConversationBranches(company:string,conversation:string) {
  const read=async()=>{
   if(asked.current) return; asked.current=true;
   try {
-   const response=await fetch(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=branches`,{cache:'no-store'});
+   const response=await readRoute(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=branches`);
    if(!response.ok) { asked.current=false; await response.arrayBuffer().catch(()=>{}); return; }
    const body=await response.json() as Partial<ConversationBranches>;
    setLines({...empty,...body,may:body.may===true});
@@ -80,7 +81,7 @@ export function BranchConfirm({company,slug,conversation,asked,agent,close}:{com
   onClose={close}>
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="branch-title">{own('conversationBranchAsk')}</h2></div></header>
-   <div className="modal__body" id="branch-body"><p>{own('conversationBranchBody',agent)}</p>
+   <div className="modal__body" id="branch-body"><p>{own('conversationBranchBody')}</p>
     <ul className="branch-dlg__list">
      <li><ShellIcon name="chat"/><span>{asked.count===1?own('conversationBranchOneMessage',agent,at):asked.count===null?own('conversationBranchAllMessages',agent,at):own('conversationBranchMessages',asked.count,agent,at)}</span></li>
      {asked.files.map(file=><li key={file}><ShellIcon name="file"/><span>{own('conversationBranchFile',file,agent)}</span></li>)}
@@ -104,7 +105,7 @@ export function BranchConfirm({company,slug,conversation,asked,agent,close}:{com
 // a long press on it and Shift+F10 on its focus, at the pointer, through the one opener (#2534; app/more-menu.tsx,
 // ADR 0053), and there on a phone too.
 const phone='(max-width: 767px)';
-export function ReplyMore({label,item,note,run}:{label:string,item:string,note:string,run:()=>void}) {
+export function ReplyMore({label,item,run}:{label:string,item:string,run:()=>void}) {
  const id=useId(); const [sheeted,setSheeted]=useState(false);
  const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area:'.turn--agent',keep:'.bubble--agent a[href], .pv-fig img'});
  const sheet=useRef<HTMLDialogElement>(null);
@@ -115,7 +116,7 @@ export function ReplyMore({label,item,note,run}:{label:string,item:string,note:s
  },[sheeted]);
  const closeSheet=()=>{ if(sheet.current?.open) sheet.current.close(); setSheeted(false); button.current?.focus(); };
  const choose=()=>{ if(sheeted) closeSheet(); else close(); run(); };
- const choice=<button type="button" className="menu__item" role="menuitem" onClick={choose}><ShellIcon name="branch"/><span className="menu__t"><span>{item}</span><span className="menu__d">{note}</span></span></button>;
+ const choice=<button type="button" className="menu__item" role="menuitem" onClick={choose}><ShellIcon name="branch"/><span className="menu__t">{item}</span></button>;
  return <div ref={box} className="more-menu mact-more">
   <button ref={button} type="button" className="mact" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={under||sheeted} aria-controls={under||sheeted?id:undefined}
    onClick={()=>{ if(sheeted) closeSheet(); else if(window.matchMedia(phone).matches) { if(open) close(); setSheeted(true); } else toggle(); }}><ShellIcon name="dots"/></button>

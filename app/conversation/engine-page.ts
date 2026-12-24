@@ -1,5 +1,6 @@
 'use client';
 import { createContext, use, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import { useHydrated } from '@/lib/hydrated';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere } from '@/lib/sending';
@@ -113,7 +114,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // The token use is the session detail's, on a request of its own, so a slow detail never holds the messages (ADR 0030).
  const readUsage=async()=>{
   try {
-   const response=await fetch(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=usage`,{cache:'no-store'});
+   const response=await readRoute(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=usage`);
    if(!response.ok) { await response.arrayBuffer().catch(()=>{}); return; }
    const body=await response.json() as {usage?:ConversationRecord['usage']};
    if(body.usage) setUsage(body.usage);
