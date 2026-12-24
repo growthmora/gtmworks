@@ -4562,6 +4562,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
       runs:whole.runs.map((/** @type {any} */ run)=>Object.fromEntries(['id','profile','status','outcome','started_at','ended_at'].map(name=>[name,run[name]])))}]]; }))});
    }
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,state.workflow);
+   // A test's own: an answer with the archive that is no board, as one gtmworks cannot read.
+   if(url.pathname==='/api/plugins/kanban/board'&&settings.kanban.archiveUnread&&url.searchParams.get('include_archived')==='true') return send(response,200,{});
    if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,state.board({archived:url.searchParams.get('include_archived')==='true'}));
    // A Card made (create_task: an empty title is a 400) and its Agent changed (update_task's assign_task: "" clears it,
    // and a Card running under a claim is refused 409), and one dispatcher tick asked for now (#836).
