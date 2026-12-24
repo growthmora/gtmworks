@@ -7,8 +7,9 @@ import { useEffect } from 'react';
 const againAfter=[1000,3000,10000,30000];
 export default function PageOpen() {
  useEffect(()=>{
-  // The build's own name, which Next writes on the page (lib/build-identity.mjs); a development server has none.
-  const build=document.documentElement.dataset.dplId;
+  // The build that drew this page (lib/build-identity.mjs), as Next tells the page's own code: it takes the attribute it wrote
+  // off the document as it starts. A development server has none.
+  const build=process.env.NEXT_DEPLOYMENT_ID;
   if(!build) return;
   let socket:WebSocket|null=null, timer:ReturnType<typeof setTimeout>|undefined, tries=0, over=false;
   const open=()=>{

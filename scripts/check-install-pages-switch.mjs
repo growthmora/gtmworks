@@ -86,7 +86,8 @@ if(mode==='model') {
  const browser=await chromium.launch({args:['--no-sandbox']});
  const contextOf=async who=>{ const context=await browser.newContext({baseURL:origin}); await context.addCookies([{name:cookieName,value:who.cookie.slice(cookieName.length+1),url:origin}]); return context; };
  const context=await contextOf(admin);
- const buildOf=page=>page.evaluate(()=>document.documentElement.dataset.dplId??null);
+ // The build a page's own files are of (`?dpl=`), as Next takes its attribute off the document.
+ const buildOf=page=>page.evaluate(()=>{ const own=document.querySelector('script[src*="dpl="]'); return own?new URL(own.src).searchParams.get('dpl'):null; });
  /** A Conversation of the Administrator's, opened in a tab of its own once its first message is sent. */
  const conversation=async message=>{
   const id=randomUUID();
@@ -94,6 +95,8 @@ if(mode==='model') {
   const page=await context.newPage(); let loads=0; page.on('load',()=>{ loads++; });
   await page.goto(`/c/${slug}/conversations/${id}`);
   await page.getByLabel('Message',{exact:true}).waitFor({timeout:30000});
+  // What is typed before the page's code runs is no draft yet (lib/wired.tsx).
+  await page.locator('html[data-wired="true"]').waitFor({state:'attached',timeout:30000});
   await page.evaluate(()=>{ window.sameDocument=true; });
   return {id,page,loads:()=>loads,build:await buildOf(page),text:()=>page.locator('.transcript').innerText()};
  };
@@ -103,7 +106,8 @@ if(mode==='model') {
  await until('the first words',60,async()=>(await writing.text()).includes(`w${tag}-3 `));
  const asking=await conversation(`RUN mkdir -p a-${tag} && rm -r a-${tag} && printf 'ran-${tag}\\n'\nREPLY approved-${tag}`);
  const allow=asking.page.getByRole('button',{name:'Allow once'}); await allow.waitFor({timeout:120000});
- await asking.page.getByLabel('Message',{exact:true}).fill(`half a thought ${tag}`);
+ const draft=asking.page.getByLabel('Message',{exact:true}); await draft.fill(`half a thought ${tag}`);
+ await sleep(1500); assert.equal(await draft.inputValue(),`half a thought ${tag}`,'the draft is kept before the switch');
  // The Member's tab on the board, whose live changes come on its socket.
  const watching=await (await contextOf(member)).newPage(); let boardLoads=0; watching.on('load',()=>{ boardLoads++; });
  await watching.goto(`/c/${slug}/plan/b/${board}`);
@@ -128,8 +132,9 @@ if(mode==='model') {
  journey('opening the Company',500,async()=>(await call('GET',`/c/${slug}/home`,{cookie:member.cookie})).status);
  journey('reading the board',300,async()=>(await call('GET',`${plan}/boards/${board}`,{cookie:member.cookie})).status);
  journey('writing a comment',400,async n=>{ const text=`comment-${tag}-${n}`; const answer=await call('POST',`${plan}/cards/${card}/comments`,{cookie:member.cookie,body:{body:text}}); comments.push({text,status:answer.status}); return answer.status; });
- // A page of the build from before asks it for a page's parts, as a press of a link does.
- journey('a link in an old tab',700,async()=>(await call('GET',`/c/${slug}/home?_rsc=1`,{cookie:admin.cookie,headers:{rsc:'1','x-deployment-id':writing.build}})).status);
+ // A page of the build from before asks it for a page's parts, as a press of a link does, at the address Next gives such a read.
+ const partsOf=(await fetch(`${origin}/c/${slug}/home?_rsc=1`,{redirect:'manual',headers:{cookie:admin.cookie,rsc:'1','x-deployment-id':writing.build}})).headers.get('location')?.replace(origin,'')??`/c/${slug}/home?_rsc=1`;
+ journey('a link in an old tab',700,async()=>(await call('GET',partsOf,{cookie:admin.cookie,headers:{rsc:'1','x-deployment-id':writing.build}})).status);
 
  // ---- Done at the very moment something moves -----------------------------------------------------------------------------
  const sends=[];
@@ -164,7 +169,7 @@ if(mode==='model') {
   // The request still waits on its page, with what was being typed, and its command runs once.
   await judge('the request that waited',async()=>{
    assert.equal(await allow.count(),1,'the request is on the page');
-   assert.equal(await asking.page.getByLabel('Message',{exact:true}).inputValue(),`half a thought ${tag}`);
+   assert.equal(await draft.inputValue(),`half a thought ${tag}`);
    const pressed=performance.now(); await allow.click({timeout:10000}); await allow.waitFor({state:'hidden',timeout:10000}); found.allowMs=Math.round(performance.now()-pressed);
    await until('the reply after the request',120,async()=>(await asking.text()).includes(`approved-${tag}`));
    const model=await asked();
@@ -194,8 +199,8 @@ if(mode==='model') {
    assert.ok(files.length&&files.every(status=>status===200),`${files}`);
   });
   await judge('an old tab moves to another page by itself',async()=>{
-   await writing.page.getByRole('link',{name:'Home',exact:true}).first().click({timeout:5000}).catch(()=>writing.page.locator('a[href$="/home"]').first().click({timeout:5000}));
-   await until('its address',20,async()=>new URL(writing.page.url()).pathname.endsWith('/home'));
+   await writing.page.locator(`a[href="/c/${slug}/numbers"]`).first().click({timeout:5000});
+   await until('its address',20,async()=>new URL(writing.page.url()).pathname.endsWith('/numbers'));
    assert.deepEqual([await writing.page.evaluate(()=>window.sameDocument),await buildOf(writing.page)],[true,writing.build],'with no load');
   });
   await judge('a new tab is of the new version',async()=>{ const visit=await context.newPage(); await visit.goto(`/c/${slug}/home`); assert.equal(await buildOf(visit),build); await visit.close(); });
@@ -208,7 +213,7 @@ if(mode==='model') {
  }
  /** What a person taken off the board and the Company may still do with the tab and the sign-in they had. */
  async function remove() {
-  const reads=async()=>Promise.all([{},{'x-deployment-id':writing.build}].flatMap(headers=>[`${plan}/boards/${board}`,`/c/${slug}/home?_rsc=1`].map(path=>call('GET',path,{cookie:member.cookie,headers:path.includes('_rsc')?{...headers,rsc:'1'}:headers}).then(answer=>`${answer.status} ${answer.text.includes('Moved in the switch')||answer.text.includes('Switch proof')}`))));
+  const reads=async()=>Promise.all([{},{'x-deployment-id':writing.build}].flatMap(headers=>[`${plan}/boards/${board}`,partsOf].map(path=>call('GET',path,{cookie:member.cookie,headers:path.includes('_rsc')?{...headers,rsc:'1'}:headers}).then(answer=>`${answer.status} ${answer.text.includes('Moved in the switch')||answer.text.includes('Switch proof')}`))));
   const before=await reads();
   await made('off the board',call('DELETE',`${plan}/boards/${board}/members/${member.person}`,{cookie:admin.cookie}));
   await made('off the Company',call('PATCH',`/rest/v1/members?company_id=eq.${company}&person_id=eq.${member.person}`,{headers:asService,body:{removed_at:new Date().toISOString()}}));

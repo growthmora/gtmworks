@@ -4623,7 +4623,7 @@ switch_to() {
   GTMWORKS_AUTOMATIC_UPDATE=$(date +%s) GTMWORKS_PAGES_ALONE=yes GTMWORKS_PAGES_SWITCH=yes GTMWORKS_SWITCH_SEEN=$(date +%s) \
     GTMWORKS_SWITCH_WATCH="${watch_for:-6}" GTMWORKS_SWITCH_PROBE_TRIES="${probe_tries:-20}" gtmworks update --version "$1"
 }
-state_of() { sed -n "s/^$1=//p" .gtmworks-switch/state 2> /dev/null | tail -n 1; }
+state_of() { sed -n "s/^$1=//p" .gtmworks-switch/state 2> /dev/null | tail -n 1 || true; }
 catcher() {
   docker run -d --name "$1" --network "container:$2" -v "$workspace/tests/smtp-catcher.mjs:/sink/smtp-catcher.mjs:ro" "$node_image" node --input-type=module -e "
 import { createServer } from 'node:http'; import { smtpCatcher } from '/sink/smtp-catcher.mjs';
@@ -4667,7 +4667,7 @@ agents_containers > "$RUNNER_TEMP/switch-agents-before" || fail 'read the Agents
 # Beside the switch: how many workers run at any look, and a catcher in the new Plan board as soon as there is one.
 ( most=0; while [[ ! -f "$RUNNER_TEMP/switch-watched" ]]; do
     now=$(serving worker | grep -c . || true); (( now > most )) && most=$now && echo "$most" > "$RUNNER_TEMP/switch-workers"
-    board=$(state_of new_board); if [[ -n $board && ! -f "$RUNNER_TEMP/switch-mail" ]] && catcher switch-mail-new "$board" 2> /dev/null; then : > "$RUNNER_TEMP/switch-mail"; fi
+    board=$(state_of new_board); if [[ -n $board && ! -f "$RUNNER_TEMP/switch-mail" && $(docker inspect -f '{{.State.Running}}' "$board" 2> /dev/null) == true ]] && catcher switch-mail-new "$board" 2> /dev/null; then : > "$RUNNER_TEMP/switch-mail"; fi
     sleep 0.2; done ) &
 watching=$!
 
@@ -4691,7 +4691,7 @@ card=$(field ids.card) member=$(field ids.member) tag=$(field ids.tag)
 sleep 45
 told=$(admin_db -c "select count(*) from plan_board.notifications where kind='dueSoon' and person_id='$member' and card_id in ($(field ids.reminders | sed "s/.*/'&'/" | paste -sd, -))")
 [[ $told == $(field ids.reminders | wc -l) ]] || miss "each reminder is told once: $told of $(field ids.reminders | wc -l)"
-{ caught switch-mail-old; caught switch-mail-new; } > "$RUNNER_TEMP/switch-mails" || fail 'read the mails'
+{ caught switch-mail-old; caught switch-mail-new; } > "$RUNNER_TEMP/switch-mails" || miss 'read the mails'
 for number in $(seq 0 $(( $(field ids.reminders | wc -l) - 1 ))); do
   [[ $(grep -o "Due $number $tag" "$RUNNER_TEMP/switch-mails" | wc -l) == 1 ]] || { cat "$RUNNER_TEMP/switch-mails"; miss "the reminder $number is mailed once"; }
 done
