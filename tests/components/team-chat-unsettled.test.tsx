@@ -19,7 +19,7 @@ const asking: Asking = { card: { kind: 'question', run: 'turn-1', id: 'p-1', tex
 const declined = async () => ({ ok: false, body: { error: 'teamChatUnsettled' } });
 
 test('a declined answer says so and the picked answer stays to send again', async () => {
- const screen = await render(<><AskingCard company="co-1" conversation="ag-1" asking={asking} writer chips={false} settle={() => {}} post={declined}/></>);
+ const screen = await render(<><AskingCard company="co-1" conversation="ag-1" agent={{ id: 'ag-1', name: 'Mona' }} asking={asking} writer chips={false} settle={() => {}} post={declined}/></>);
  const pick = screen.getByRole('button', { name: 'Starter' });
  await pick.click();
  await screen.getByRole('button', { name: words.en.confirm }).click();

@@ -1,4 +1,5 @@
 import { approvalDenied, approvalWithdrawn, approvalTimedOut, failedTurnText, rateLimited, hex, pythonJson, safeRoot } from './words.mjs';
+import { appsNamed, openBox } from './cards.mjs';
 import { inlineDiff, previewOf, labelsOf, planOf } from './model.mjs';
 
 // How long until a usage limit resets, in seconds, as the Engine's words name it: "(in 120h 58m)", else "resets in ~121h".
@@ -143,6 +144,13 @@ export function turnsOf(ctx) {
   }
   const tool=state.tools.get(name);
   // gtmworks's plugin's own tools, gated by the Owner mark on the session's stored id as on a Run (#1485).
+  // The box that connects an App (#4561), opened by the Engine's own connections tool unless a test plays the tool itself.
+  if(!tool&&name==='manage_connections'&&args?.action==='enable') {
+   const box=openBox({settings,profile:chat.profile,apps:appsNamed(args),timeout:state.cardTimeout,publish:(type,payload)=>emit(chat,type,payload)});
+   state.cards.set(box.op,{chat,settle:(/** @type {any} */ answer)=>box.settle(answer.settled_by??'continue')});
+   const answer=await box.answer; state.cards.delete(box.op);
+   return chat.interrupted?{stopped:true}:{answer};
+  }
   if(!tool) { const answer=engine.pluginTool?.(name,args,{profile:chat.profile,stored:chat.stored}); return {answer:answer??{success:true}}; }
   // A tool that opens a connection card, as `manage_connections` does on every socket session (#1511; the pinned
   // Engine's tui_gateway/agent_callbacks.py connection_callback, tools/connectors/run.py): the card is an event, not a

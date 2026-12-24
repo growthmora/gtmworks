@@ -104,8 +104,20 @@ async def approve(client: Any, session: str, params: dict) -> dict:
     return reply if isinstance(reply, dict) else {}
 
 
+async def connection(client: Any, session: str, params: dict) -> dict:
+    """Close the connection box the turn waits on (#4561): the Engine's `connection.respond` with Continue, by the card's own id.
+    It can only close it: an App is connected by the press, checked in gtmworks, and seen here by the plugin (app_box.py)."""
+    op = params.get("op_id")
+    if not isinstance(op, str) or not PROMPT.match(op):
+        raise Refused("prompt")
+    reply = await client.rpc("connection.respond", owner={"type": "session", "session_id": session}, op_id=op,
+                             result={"settled_by": "continue"})
+    return reply if isinstance(reply, dict) else {}
+
+
 # The methods a caller may call, each the name the caller uses mapped to the function that runs it.
-METHODS: dict[str, Callable[..., Awaitable[Any]]] = {"interrupt": interrupt, "clarify": clarify, "approve": approve}
+METHODS: dict[str, Callable[..., Awaitable[Any]]] = {"interrupt": interrupt, "clarify": clarify, "approve": approve,
+                                                      "connection": connection}
 
 
 def event(type_: str, payload: Optional[dict] = None, **more) -> str:

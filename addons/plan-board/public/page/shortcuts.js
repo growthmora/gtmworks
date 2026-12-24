@@ -11,6 +11,7 @@ import { held } from './state.js';
 import { clearFilter, filterMine, openFilter, shown } from './filter.js';
 import { focusSearch } from './search.js';
 import { keyOf } from '../key-of.mjs';
+import { holds } from '../folded.mjs';
 
 /** When this area starts: with the board's own parts, after the card keys, which take theirs first (../../areas.mjs pageAreas). */
 export const starts = { when: 'board', after: ['card-keys'] };
@@ -164,7 +165,7 @@ const search = el('input', { type: 'search', dir: 'auto', role: 'combobox', 'ari
 const found = el('ul', { class: 'picks', id: 'board-finder-list', role: 'listbox', 'aria-label': t('planBoards') });
 const finder = el('div', { class: 'board-finder', role: 'dialog', 'aria-label': t('findBoard'), hidden: true }, search, found);
 let boards = [], active = 0, kept = null;
-const shownBoards = () => boards.filter(board => board.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()));
+const shownBoards = () => boards.filter(board => holds(board.name, search.value));
 function drawFinder() {
   const shown = shownBoards();
   active = Math.min(active, Math.max(shown.length - 1, 0));

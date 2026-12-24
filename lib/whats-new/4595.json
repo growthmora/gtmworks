@@ -1,0 +1,5 @@
+{
+ "issue": 4595,
+ "date": "2026-12-24",
+ "en": { "title": "A stopped reply says who stopped it, on a busy server too", "body": "When someone presses Stop in a Team chat, everyone reading it now sees who stopped it even when the server is slow to answer at that moment." }
+}

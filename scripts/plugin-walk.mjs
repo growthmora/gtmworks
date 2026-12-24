@@ -52,7 +52,7 @@ export const steps={
  'an Administrator\'s session is marked, and the mark taken off':{routes:['POST /owner-sessions','GET /owner-sessions','DELETE /owner-sessions'],
   does:async({on})=>{
    const {plugin}=on(main); const session=`s-${hex()}`, person=randomUUID();
-   const mark={session,person,tools:['make','connections'],access:[{provider:'openrouter',models:null}],members:[{name:'Mona',role:'owner',agents:['Sara']}],effort:'high'};
+   const mark={session,person,tools:['make'],access:[{provider:'openrouter',models:null}],members:[{name:'Mona',role:'owner',agents:['Sara']}],effort:'high'};
    const marked=await plugin.markOwner(mark), held=await plugin.ownerSessions(), cleared=await plugin.forgetOwnerSession({session}), after=await plugin.ownerSessions();
    await plugin.markOwner(mark);
    const all=await plugin.forgetOwner({person});
@@ -132,8 +132,6 @@ export const steps={
   works:said=>Array.isArray(said)&&said.every(one=>one.state==='disconnected')},
  'an Agent is deleted':{routes:['POST /app-sign-ins/prune'],
   does:async({engine,kept})=>{ const name=`ag-${hex()}`; await kept.make(name); return engine.agents.remove(name); },works:said=>said.state==='removed'},
- // The plugin's answer for a sign-in nobody started: the receiver is not there.
- 'a sign-in\'s answer is handed on':{routes:['GET /oauth-relay/{server}'],does:({on})=>on().plugin.relaySignIn({server:'notes',answer:{code:'c',state:'s'}}),works:said=>said.state==='missing'},
  'a Team chat is watched':{routes:['WEBSOCKET /team-chat-watch'],
   does:async({on})=>{ const chat=await on().botChat.open({name:'Sara'}); const watch=on().teamChat.watch({agent:agentId,company}); try { return [chat,await on().teamChat.stop(agentId)]; } finally { watch.leave(); } },
   works:([chat,stopped])=>chat.state==='found'&&stopped.state==='none'},

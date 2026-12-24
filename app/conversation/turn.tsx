@@ -16,6 +16,7 @@ import { leadingReferences } from '@/lib/reference-text.mjs';
 import { SentFiles } from '@/app/conversation/sent-files';
 import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
+import { AppBoxes } from '@/app/conversation/app-box';
 import { StepsList } from '@/app/run-steps';
 import { ThinkingBlock } from '@/app/thinking-block';
 import { MadeCard } from '@/app/agent-card';
@@ -77,7 +78,7 @@ const stepLoader=(company:string,chat:'conversation'|'team',id:string,reply:numb
 export type TurnProps={
  message:ConversationMessage,
  slug:string,company:string,writer:boolean,details:boolean,names:boolean,showNames:boolean,
- agentName:string,face:string,conversationId:string,zone:string|undefined,
+ agentName:string,agentId?:string|null,face:string,conversationId:string,zone:string|undefined,
  drawnKey:string,rise:string,open:boolean,editing:boolean,setEditing:(id:number|null)=>void,
  latest:boolean,stepsOpened:boolean,regenerateFrom?:ConversationMessage,later:boolean,
  reaction:MessageReaction|undefined,artifactKey?:string,knowledge:string,relay:SubagentViews,drawnCards:ReadonlySet<number>,
@@ -99,7 +100,7 @@ const fileHrefOf=(slug:string,chat:'conversation'|'team',id:string)=>(file:{id:n
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export { queuedBehind };
 
-export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
+export const Turn=memo(function Turn({message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,latest,stepsOpened,regenerateFrom,later,reaction,artifactKey,knowledge,relay,drawnCards,canBranch,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}:TurnProps) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
  const before=useMemo(()=>artifactKey?new Map(JSON.parse(artifactKey) as [string,number][]):undefined,[artifactKey]);
  const fileHref=fileHrefOf(slug,names?'team':'conversation',conversationId);
@@ -196,6 +197,8 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
    {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
     :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={lead} may={permit}/>)}
+   {/* The Apps the reply asked to connect (#4561): each in its box, to press now or later. */}
+   {agentId&&message.steps?.list.some(step=>step.apps)&&<AppBoxes steps={message.steps.list} company={company} agent={{id:agentId,name:agentName}} writer={writer}/>}
    {/* Who answered a Team chat's past question or Permission request (#2834), as the live card says it (#2083). */}
    {message.answeredBy&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',message.answeredBy)}</p>}
    {/* A turn its person stopped (#1330) keeps the stop note under what it did, read from the Engine's session on every
