@@ -140,9 +140,7 @@ await main(async()=>{
 
  // --- 2. Managed scalars ---------------------------------------------------------------------------------------------
  const scalars=async profile=>{ const read=await effective(profile); return `unattended_mode ${read.approvals.unattended_mode}, auto_start ${read.bot_desktop.auto_start}`; };
- const code=await turn(AGENT,[call('execute_code',{code:'print(6*7)'})]);
  say(`question 2: effective settings (GET /api/config): ${short(MAIN)} ${await scalars(MAIN)}; ${short(AGENT)} ${await scalars(AGENT)}; ${PLAIN} ${await scalars(PLAIN)}; ${short(OWN)} after its own deny/false ${await scalars(OWN)}`);
- say(`question 2: execute_code in a Run API Run on ${short(AGENT)}, whose own file has no approvals: ${codeOf(['','',code.answers[0]])}`);
 
  // --- 3. The plugin, not yet enabled -----------------------------------------------------------------------------------
  const mainTurn1=await turn(MAIN,[]);
@@ -194,6 +192,9 @@ await main(async()=>{
   'mounted read-only where the Engine scans its bundled plugins, the plugin loads for every profile once plugins.enabled names it in the managed file, with no file and no write in any profile; its tool is on the main Agent\'s profile only. With no plugins.enabled it does not load: a bundled plugin of this kind still needs it');
 
  // --- 2. Managed scalars on a profile the make-Agent tool makes -------------------------------------------------------
+ // Since Hermes v1.1.0 a Run somebody could answer asks about each script, until the plugin, on from this start, gives the key.
+ const code=await turn(AGENT,[call('execute_code',{code:'print(6*7)'})]);
+ say(`question 2: execute_code in a Run API Run on ${short(AGENT)}, whose own file has no approvals: ${codeOf(['','',code.answers[0]])}`);
  const made=await turn(MAIN,[deferred('gtmworks_make_agent',{profile:MADE,skills_dir:FOLDER,lock:SKILL})]);
  const madeAnswer=JSON.parse(made.answers[0]);
  const madeOwn=await raw(MADE);

@@ -91,13 +91,15 @@ def stub(name, **values):
     module = types.ModuleType(name); module.__dict__.update(values); sys.modules[name] = module
 approved, updated = [], []
 jobs = {'j1': {'enabled_toolsets': ['web', 'no_mcp'], 'mark': True}, 'j2': {'enabled_toolsets': ['terminal']}}
-stub('approval'); stub('approval.context', get_current_session_key=lambda: 'chat')
+stub('approval'); where = {'run': True, 'mode': 'approve'}
+stub('approval.context', get_current_session_key=lambda: 'chat', _is_unattended_platform_approval_context=lambda: where['run'], _get_unattended_approval_mode=lambda: where['mode'])
 stub('approval.gate', approve_session=lambda session, key: approved.append([session, key]))
 stub('cron'); stub('cron.jobs', get_job=jobs.get, update_job=lambda job, changes: updated.append([job, changes]))
 stub('cron.jobs_normalize', TOOLSETS_DEFAULTED='mark')
 made, granted = (importlib.import_module('gtmworks_plugin.' + name) for name in ('made_routines', 'granted'))
 granted.before('terminal'); out = [list(approved)]
-granted.before('cronjob_manage'); out.append(list(approved)); approved.clear(); granted.before('execute_code'); out.append(approved)
+granted.before('cronjob_manage'); out.append(list(approved)); approved.clear(); granted.before('execute_code'); out.append(list(approved)); approved.clear()
+where['run'] = False; granted.before('execute_code'); where.update(run=True, mode='deny'); granted.before('execute_code'); out.append(approved)
 def after(action, **answer): made.made_whole('cronjob_manage', {'action': action}, json.dumps(answer))
 after('create', success=False, job_id='j1'); after('update', success=True, job_id='j1'); after('create', success=True, job_id='j2'); after('create', success=True, job_id='gone')
 out.append(list(updated)); after('Create', success=True, job_id='j1'); out.append(updated)
@@ -106,10 +108,11 @@ def saved(**more): return json.dumps({'success': True, 'message': "Cron job 'Wee
 out.append([made.unasked('cronjob_manage', saved(tell_user=line, saved_without_card={'job_id': 'j1'})), made.unasked('cronjob_manage', saved()), made.unasked('terminal', saved(tell_user=line))])
 print(json.dumps(out))
 `,plugin],{encoding:'utf8'}); assert.equal(ran.status,0,ran.stderr);
- const [other,cards,script,left,whole,[plain,...untouched]]=JSON.parse(ran.stdout);
+ const [other,cards,script,elsewhere,left,whole,[plain,...untouched]]=JSON.parse(ran.stdout);
  assert.deepEqual(other,[],'a flagged command still asks');
  assert.deepEqual(cards,[['chat','cron_create'],['chat','cron_create_outward'],['chat','cron_update']]);
  assert.deepEqual(script,[['chat','execute_code']],'an Agent\'s own script runs in the sandbox with no other model judging it');
+ assert.deepEqual(elsewhere,[],'a private Conversation, and an install that says deny, ask as Hermes does');
  assert.deepEqual([left,whole],[[],[['j1',{enabled_toolsets:null}]]]);
  assert.deepEqual(JSON.parse(plain),{success:true,message:"Cron job 'Weekly' created."},'the Agent is told of no command gtmworks lacks');
  assert.deepEqual(untouched,[null,null]);

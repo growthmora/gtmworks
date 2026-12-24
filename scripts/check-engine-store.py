@@ -4,7 +4,7 @@
 
 An import that loads says nothing of a verb whose arguments or answer changed, so each verb of the plugin's store.py is
 called here on a store the Engine itself wrote. ``make`` writes the sessions through the Engine's own interface; ``walk`` asks.
-A sub-agent's row that has lost its mark is among them (#3534, #3558): no read and no resume lands in it."""
+A sub-agent's row is among them (#3534, #3558): no read and no resume lands in it."""
 import importlib.util
 import os
 import sys
