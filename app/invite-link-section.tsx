@@ -6,13 +6,15 @@ import { AgentFace } from '@/components/agent-face';
 import { SettingsIcon } from './settings-icons';
 import { writeClipboard } from '@/lib/clipboard';
 import { toast } from './toast';
+import { newId } from '@/lib/new-id';
 
-export type MakeLink=(label:string,role:string,agents:string[])=>Promise<{link?:string,error?:string}>;
+export type MakeLink=(label:string,role:string,agents:string[],attempt?:string)=>Promise<{link?:string,error?:string}>;
 type LinkAgent={id:string,name:string};
 // A made link: the Person's name it was made for and the link itself.
 type Made={label:string,link:string};
-type State={step:'closed'}|{step:'form',label:string,role:string,agents:string[],error:string,pending:boolean};
-const fresh:State={step:'form',label:'',role:'contributor',agents:[],error:'',pending:false};
+type State={step:'closed'}|{step:'form',label:string,role:string,agents:string[],error:string,pending:boolean,attempt:string};
+// One opening of the form is one attempt: sent again after its answer was lost, it is given the link already made.
+const fresh=():State=>({step:'form',label:'',role:'contributor',agents:[],error:'',pending:false,attempt:newId()});
 // The made link, held outside the section that shows it (#3171). The page is drawn again after a make
 // (app/settings-redraw.ts) and keeps this section in place (tests/drawn-without-reload.ts, #3160), but an answer whose tree
 // differs above the section makes React mount a new section where the old one was, in the same commit: held in the old
@@ -65,7 +67,7 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
   if(!label) { go({...state,error:'inviteLinkNameEmpty'},'lnk-label'); return; }
   setState({...state,error:'',pending:true});
   // A make that never answers (the connection dropped) is a failed one, so the form can be used again.
-  const answer=await make(label,state.role,state.agents).catch(()=>({error:'inviteLinkFailed'} as {link?:string,error?:string}));
+  const answer=await make(label,state.role,state.agents,state.attempt).catch(()=>({error:'inviteLinkFailed'} as {link?:string,error?:string}));
   if(!answer.link) { go({...state,error:answer.error||'inviteLinkFailed',pending:false},'lnk-label'); return; }
   // Held from the answer on: a redraw may draw a new section in this one's place before this one has drawn the link.
   hold({company,label,link:answer.link,owner:self});
@@ -82,7 +84,7 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
   try { await navigator.share({title:t('inviteLinkFor',made.label),url:made.link}); } catch { /* Closing the phone's share sheet changes nothing. */ }
  };
  if(state.step==='closed'&&!made) return <section className="inv-sec" aria-labelledby="lnk-h"><h3 className="sr-only" id="lnk-h">{t('inviteLinkMake')}</h3>
-  <button type="button" className="btn btn--secondary inv-open" id="lnk-toggle" onClick={()=>go(fresh,'lnk-label')}><SettingsIcon name="plus"/><span>{t('inviteLinkMake')}</span></button></section>;
+  <button type="button" className="btn btn--secondary inv-open" id="lnk-toggle" onClick={()=>go(fresh(),'lnk-label')}><SettingsIcon name="plus"/><span>{t('inviteLinkMake')}</span></button></section>;
  const head=<h3 className="dp-label" id="lnk-h"><span>{made?t('inviteLinkFor',made.label):t('inviteLinkMake')}</span><button type="button" className="link-btn" onClick={made?done:()=>go({step:'closed'},'lnk-toggle')}>{made?t('teamDone'):t('cancel')}</button></h3>;
  if(made) return <section className="inv-sec" aria-labelledby="lnk-h">{head}
   <div className="inv">

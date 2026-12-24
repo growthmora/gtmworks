@@ -5,6 +5,7 @@ import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
+import { mustRead } from '@/lib/read-failed';
 import Page from '@/app/page-frame';
 import { actionsOfKind, logEmptyNote, parseBefore, parseKind, parseLogPeriod, parseWho, whoValue, type LogRow } from '@/lib/activity-log.mjs';
 import { logPeople, readKnowledgeEdits, readLogPage, type LiveRoutines } from '@/lib/activity-log-read';
@@ -46,10 +47,12 @@ type Db=Awaited<ReturnType<typeof supabase>>;
 type I18n=import('@/lib/i18n.mjs').I18n;
 async function LogBody({db,slug,company:companyId,me,role,who,before,kind,span,t}:{db:Db,slug:string,company:string,me:string,role:string,who:ReturnType<typeof parseWho>,before:ReturnType<typeof parseBefore>,kind:string,span:ReturnType<typeof parseLogPeriod>,t:I18n['t']}) {
  const spanFilter=span.key==='all'?{}:{from:span.from,to:span.to};
- const [{entries:rows,count:n,total,older,next:olderCursor},people]=await Promise.all([
+ const [{error,entries:rows,count:n,total,older,next:olderCursor},people]=await Promise.all([
   readLogPage(db,companyId,who,before,{...spanFilter,actions:actionsOfKind(kind)}),
   logPeople(db,companyId),
  ]);
+ // A log that could not be read is the error page with Try again, never one with nothing in it.
+ mustRead({data:null,error},'the Activity log');
  // A Routine's line opens the Routine the Engine holds for its Agent (#3384): its ids are read once, and only when the
  // page names a Routine. An Engine that does not answer leaves every link the row already carries, and it may not hold
  // the log for longer than `routinesWait`: a link is no reason to wait on the Engine.
