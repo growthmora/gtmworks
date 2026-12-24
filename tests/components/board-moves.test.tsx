@@ -6,7 +6,7 @@ import { BulkBar } from '@/app/board-bulk';
 import { useEscapeClears } from '@/app/escape-clears';
 import { NewTaskKey } from '@/app/new-chat-key';
 import { onNewTask } from '@/lib/new-task-key';
-import { KanbanBoard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
+import { KanbanBoard, KanbanCard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
 import { handMoves } from '@/lib/board-columns.mjs';
 import type { BoardCard } from '@/app/board-read';
 import '@/app/tokens.css';
@@ -79,6 +79,23 @@ test('a column\'s name says what it means and collapses it to a strip with its n
  // It keeps the column's place for a carried Task to be dropped on.
  expect(document.querySelector('#board-cols .col[data-column="ready"]')).not.toBeNull();
  await strip.click(); expect(flip).toHaveBeenCalledTimes(2);
+});
+
+test('a collapsed column still takes a Task carried onto it, and stays collapsed', async () => {
+ const move = vi.fn(() => true), flip = vi.fn();
+ await render(<div className="gw"><div className="board-view"><KanbanBoard label="Board" busy={false} cards={[{ id: 't_00000001', title: 'Copy', column: 'ready' }]} columnName={names} onMove={move} renderOverlay={() => null}>
+  <KanbanColumn column="ready" name="Ready" count={1}><KanbanCard id="t_00000001" column="ready">Copy</KanbanCard></KanbanColumn>
+  <KanbanColumn column="blocked" name="Blocked" count={0} collapsed onCollapse={flip}><p>Tiles</p></KanbanColumn></KanbanBoard></div></div>);
+ const tile = document.querySelector('[data-card-id="t_00000001"]')!, strip = document.querySelector('.col[data-column="blocked"]')!;
+ const at = (node: Element) => { const box = node.getBoundingClientRect(); return { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, bubbles: true, cancelable: true, button: 0, buttons: 1 }; };
+ const from = at(tile), to = at(strip);
+ tile.dispatchEvent(new MouseEvent('mousedown', from));
+ document.dispatchEvent(new MouseEvent('mousemove', { ...from, clientX: from.clientX + 12 }));
+ await expect.poll(() => { document.dispatchEvent(new MouseEvent('mousemove', to)); return strip.classList.contains('is-over'); }).toBe(true);
+ document.dispatchEvent(new MouseEvent('mouseup', to));
+ await expect.poll(() => move.mock.calls.length).toBe(1);
+ expect(move.mock.calls[0]).toEqual(expect.arrayContaining(['t_00000001', 'blocked']));
+ expect(flip).not.toHaveBeenCalled();
 });
 
 test('Escape lets the chosen Tasks go, once no field, menu or window is there to take it', async () => {
