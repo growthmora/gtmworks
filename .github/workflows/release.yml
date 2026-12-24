@@ -740,7 +740,7 @@ jobs:
 
   # The revisions of gtmworks's plugin this release's app works with (#4491): its own, and the ones main held before it, which
   # an install's Engines run until their Agents are updated. The newest of those is the published build's, and an install that
-  # skipped a build still runs an older one (#4544), so a few are proven (`earlier`, scripts/plugin-before.mjs), each on its
+  # skipped a build still runs an older one (#4544), so a few are proven (`earlierPlugins`, scripts/plugin-before.mjs), each on its
   # own with the proof of CI's required check, one after another: how many, and what it takes, is in docs/testing.md. A plugin it
   # does not work with, or that a change says it cannot (lib/engine/plugin-breaks), is not named, and never holds the release
   # back: an install on it updates its pages with its Agents.

@@ -2816,18 +2816,13 @@ warm_recover_route() {
   return 0
 }
 # The candidate probed at an address until it passes, $2 more tries a second apart, as a signed-in Administrator who is there
-# already: the new release's own pages switch opens their two-minute session and deletes it (scripts/pages-switch.sh sw_sign,
+# already: the new release's own pages switch opens their two-minute session and deletes it (scripts/pages-switch.sh sw_signed,
 # sw_unsign), so an update makes no person or Member (#4544). In a subshell, which keeps what that script names.
 warm_probed() (
   . "$dir/$warm_dir_name/pages-switch.sh"
-  wp_tries=$2 wp_signed= wp_status=1
+  wp_tries=$2 wp_status=1
   while :; do
-    if [ -z "$wp_signed" ] || [ $(( $(date +%s) - sp_at )) -gt 60 ]; then
-      sw_unsign
-      wp_signed=
-      ! sw_sign "$release_ref" || wp_signed=yes
-    fi
-    if [ -n "$wp_signed" ] && printf '%s' "$sp_cookie" | docker exec -i "$warm_candidate_name" node /app/scripts/update-warmup-probe.mjs "$1" "$warm_s_candidate_build" "$sp_slug" "${sp_board:-false}"; then wp_status=0; break; fi
+    if sw_signed "$release_ref" && printf '%s' "$sp_cookie" | docker exec -i "$warm_candidate_name" node /app/scripts/update-warmup-probe.mjs "$1" "$warm_s_candidate_build" "$sp_slug" "${sp_board:-false}"; then wp_status=0; break; fi
     [ "$wp_tries" -gt 0 ] || break
     wp_tries=$((wp_tries - 1))
     sleep 1

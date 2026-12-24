@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { earlier, example, judge, pluginRoutes, withoutRoute } from '../scripts/plugin-before.mjs';
+import { earlierPlugins, example, judge, pluginRoutes, withoutRoute } from '../scripts/plugin-before.mjs';
 import { partPaths, saysOlder, steps } from '../scripts/plugin-walk.mjs';
 import { readPath } from '../lib/engine/read-paths.mjs';
 
@@ -102,7 +102,7 @@ test('a release names its own plugin and the ones before it, and none from befor
  writeFileSync(join(dir,'app.txt'),'another'); commit(); assert.deepEqual(named(),three.map(([revision])=>revision));
  writeFileSync(join(plugin,'lines.py'),'two\n'); commit(); assert.deepEqual(named(),[both[0],three[0][0],first]);
  for(const text of ['a','b','c']) { writeFileSync(join(plugin,'lines.py'),text); commit(); }
- assert.equal(named().length,earlier+1,'a fixed number of them');
+ assert.equal(named().length,earlierPlugins+1,'a fixed number of them');
  // A statement already there says nothing of a later change; one the change adds does.
  mkdirSync(join(dir,'lib/engine/plugin-breaks')); writeFileSync(join(dir,'lib/engine/plugin-breaks/1.json'),'{"issue":1,"why":"It cannot."}'); writeFileSync(join(plugin,'lines.py'),'three\n'); commit();
  assert.equal(named().length,1,'the change says it cannot work with the plugins before it');

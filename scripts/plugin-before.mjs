@@ -18,7 +18,7 @@
 // before that file, so an install whose Engines run one gets the pages only with their Agents.
 //
 // An install does not run every main build (#4544): one update that takes the full backup lasts longer than the time between
-// two of them, and the next goes straight to the newest. So `builds` names the `earlier` plugins before this one, not the last
+// two of them, and the next goes straight to the newest. So `builds` names the last `earlierPlugins` before this one, not the last
 // alone. They are read from main's own history: <base> holds the newest, and the parent of each commit that changed the plugin
 // held the one before it. The release proves each on its own (.github/workflows/release.yml plugin-proven).
 import { spawn, spawnSync } from 'node:child_process';
@@ -33,7 +33,7 @@ const breaks='lib/engine/plugin-breaks/';
 /** How many plugins before its own a release is proven with (#4544): a proof takes about a minute and a half on a runner, so
  * three add four and a half minutes to a release, one after another; side by side on one machine they save a seventh of that
  * and slow each other's walks. */
-export const earlier=3;
+export const earlierPlugins=3;
 // What a commit's app and its Engine are started from.
 const parts=['lib','addons/plan-board','scripts','docs/engine-probes/engine-stack','package.json'];
 /** The route the second Engine lacks, and the step that must fail for it. */
@@ -140,7 +140,7 @@ async function prove(base) {
  } finally { rmSync(work,{recursive:true,force:true}); }
 }
 
-/** This commit's plugin, and the `earlier` different ones main held before it, up to the first a change since says it cannot
+/** This commit's plugin, and the last `earlierPlugins` different ones main held before it, up to the first a change since says it cannot
  * work with: what each one's revision is, and the newest commit of main that holds it.
  * @param {string} base @returns {Promise<{revision:string,commit:string}[]>} */
 export async function builds(base) {
@@ -150,7 +150,7 @@ export async function builds(base) {
  const work=mkdtempSync(join(tmpdir(),'plugin-revision-'));
  try {
   for(const commit of held) {
-   if(found.length>earlier||saidBreaks(commit).length) break;
+   if(found.length>earlierPlugins||saidBreaks(commit).length) break;
    const revision=pluginRevision(await pluginFiles(join(treeOf(commit,join(work,commit)),source)));
    if(!found.some(one=>one.revision===revision)) found.push({revision,commit});
   }
