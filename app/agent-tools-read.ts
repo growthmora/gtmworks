@@ -5,6 +5,7 @@
 // page in Settings (app/settings-agent-tools.tsx) both read through here, so the states are the one Connect apps computes
 // (lib/company-apps.mjs) and never a second classification.
 import { useCallback, useEffect, useState } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import { useReadOpen } from './settled';
 import type { AgentTool } from '@/lib/company-apps.mjs';
 
@@ -41,7 +42,7 @@ export function useAgentToolsRead({company,agent,given,only,tests=true}:{company
  useEffect(()=>{
   if(given!==undefined) return;
   let live=true; let timer:ReturnType<typeof setTimeout>|undefined; let failures=0;
-  const ask=()=>{ setOut(true); void fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
+  const ask=()=>{ setOut(true); void readRoute(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`)
    .then(response=>response.ok?response.json():null).then(body=>Array.isArray(body?.tools)?body.tools as AgentToolItem[]:null).catch(()=>null)
    .then(tools=>{
     if(!live) return;

@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import { noChange, readStore } from '@/lib/hydrated';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { partUrl } from './settings-part-read';
@@ -52,7 +53,7 @@ export function AgentAboutsProvider({company,person='',children}:{company:string
   last.current?.stop.abort();
   const mine={of,at:0 as number|null,stop:new AbortController()}; last.current=mine;
   const land=(abouts:Record<string,string>|null)=>{ if(last.current!==mine) return; mine.at=abouts?Date.now():null; setHeld({reader,abouts:abouts??none}); };
-  void settingsReads(()=>fetch(partUrl(company,'abouts'),{cache:'no-store',signal:mine.stop.signal})
+  void settingsReads(()=>readRoute(partUrl(company,'abouts'),{signal:mine.stop.signal})
    .then(async response=>response.ok?await response.json() as {data?:Answer}:null),mine.stop.signal)
    .then(body=>land(body?.data?.state==='found'?body.data.abouts:null)).catch(()=>land(null));
  },[company,reader,pathname,search,asked]);

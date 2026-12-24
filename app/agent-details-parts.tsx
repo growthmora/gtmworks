@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { read as readRoute } from '@/lib/together.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { useReadOpen } from '@/app/settled';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
@@ -29,7 +30,7 @@ export function usePart<T>(url:string,parse:(body:unknown)=>T|null,shared?:()=>P
  const [out,setOut]=useState(false);
  useEffect(()=>{
   const stopped=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined; let tries=0;
-  const asked=async()=>{ const response=await settingsReads(()=>fetch(url,{cache:'no-store',signal:stopped.signal}),stopped.signal);
+  const asked=async()=>{ const response=await settingsReads(()=>readRoute(url,{signal:stopped.signal}),stopped.signal);
    if(response.ok) return await response.json() as unknown;
    await response.arrayBuffer().catch(()=>{}); return null; };
   const ask=()=>{ if(stopped.signal.aborted) return; setOut(true); void (shared??asked)().then(body=>{

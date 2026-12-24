@@ -10,6 +10,7 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
+import { readsApart } from './reads-apart';
 // The line under the transcript (#646); the box's own status line, which says a linked chat (#1505), is another.
 const liveLine=()=>document.querySelector('.convo-status[role="status"]');
 
@@ -539,13 +540,13 @@ test('a first read that fails while the page follows a Turn draws the message se
 // retry is for one that may answer later.
 test('a first read that never will answer while a Turn is followed is not read again', async () => {
  let reads = 0;
- vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+ vi.stubGlobal('fetch', readsApart((url: string, init?: RequestInit) => {
   if (String(url).includes('&intent=usage') || String(url).includes('&intent=branches')) return Promise.resolve(Response.json({}));
   if (String(url).startsWith('/api/conversation-options?')) return Promise.resolve(Response.json({ state: 'notOpen' }));
   if (init?.method === 'POST') return Promise.resolve(Response.json({ conversation: 'cv-2', run: 't-1', engine: true }));
   if (String(url).startsWith('/api/conversation-live?')) return never();
   reads++; return Promise.resolve(Response.json({ state: 'missing' }));
- });
+ }));
  const { opened, arrive } = arriving(talk([]));
  const screen = await opened;
  const box = screen.getByRole('textbox', { name: 'Message', exact: true });

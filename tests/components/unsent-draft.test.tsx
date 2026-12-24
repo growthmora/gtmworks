@@ -1,10 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { act, type ComponentProps } from 'react';
+import { act, useRef, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
 import { userEvent } from 'vitest/browser';
-import { MessageBox } from '@/app/conversation-composer';
+import { MessageBox, type MessageBoxHandle } from '@/app/conversation-composer';
+import { useSaidCommand } from '@/app/said-command';
 import { ComposerPlaceProvider } from '@/app/composer-place';
 import { keepDraft, keepDraftFiles, pageDrafts, readDraft } from '@/lib/unsent-draft';
 import '@/app/tokens.css';
@@ -536,3 +537,49 @@ test('a message on its way as the page closes comes back with its file and key, 
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
  expect(lines(screen)).toBe('');
 });
+
+test('a command a chat is opened with waits for the unsent message, sets it aside, and gives it back once sent or with Undo', async () => {
+ const said: string[] = []; const send: Send = async text => { said.push(text); return null; };
+ const opened = async (say: string) => {
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}?say=${say}`);
+  const Chat = () => { const handle = useRef<MessageBoxHandle>(null); useSaidCommand(command => handle.current?.start(command)); return <MessageBox ref={handle} placeholder="Write" draft="c1" send={send}/>; };
+  const screen = await render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}><Chat/></ComposerPlaceProvider></div>); drawn.push(screen);
+  return screen;
+ };
+ const plain = await box({ place: 'c1' });
+ await userEvent.type(plain.getByRole('textbox', { name: 'Message' }), 'A long message for the Agent');
+ await leave();
+ let screen = await opened('refine'); const field = () => screen.getByRole('textbox', { name: 'Message' });
+ await expect.element(field()).toHaveValue('/refine');
+ await expect.poll(() => lines(screen)).toContain('Your unsent message comes back once this is sent.');
+ await screen.getByRole('button', { name: 'Undo' }).click();
+ await expect.element(field()).toHaveValue('A long message for the Agent');
+ await leave();
+ screen = await opened('refine');
+ await expect.element(field()).toHaveValue('/refine');
+ // Left or reloaded before it is sent: both are still there.
+ await leave(); screen = await box({ place: 'c1', send });
+ await expect.element(field()).toHaveValue('/refine');
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await expect.element(field()).toHaveValue('A long message for the Agent');
+ expect(said).toEqual(['/refine']);
+ expect(lines(screen)).toBe('');
+});
+
+// #1490: a command the Role may not run comes back as it was typed; one the Engine answers with words puts them in the box.
+for (const [what, answer, left] of [['the Role may not run', { blocked: 'Managers and Administrators can run it.', name: '/refine' }, '/refine'], ['answers with words for the box', { fill: 'Words from the command' }, 'Words from the command']] as const) {
+ test(`the unsent message waits on behind a command that ${what}, also after the chat is left`, async () => {
+  keepDraft('p1', 'c1', '/refine', [], undefined, 'A long message for the Agent');
+  const answers: unknown[] = [answer, null];
+  const send = (async () => answers.shift() ?? null) as unknown as Send;
+  let screen = await box({ place: 'c1', send }); const field = () => screen.getByRole('textbox', { name: 'Message' });
+  await expect.element(field()).toHaveValue('/refine');
+  await screen.getByRole('button', { name: 'Send' }).click();
+  await expect.element(field()).toHaveValue(left);
+  await expect.poll(() => lines(screen)).toContain('Your unsent message comes back once this is sent.');
+  await leave(); screen = await box({ place: 'c1', send });
+  await expect.element(field()).toHaveValue(left);
+  await screen.getByRole('button', { name: 'Send' }).click();
+  await expect.element(field()).toHaveValue('A long message for the Agent');
+ });
+}
