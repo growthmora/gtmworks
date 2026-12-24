@@ -6,18 +6,18 @@ import { mountScreenNotes } from '@/app/screen-notes-layer';
 type Note = { id: string; session: string; words: string; state: string; question?: string | null; answer?: string | null };
 const person = 'p';
 let layer: ReturnType<typeof mountScreenNotes>;
-let notes: Note[], posts: { path: string; body: Record<string, unknown> }[], hold: Promise<void> | null, holdSession: Promise<void> | null, lost: boolean;
+let notes: Note[], posts: { path: string; body: Record<string, unknown> }[], hold: Promise<void> | null, holdSession: Promise<void> | null, lost: boolean, checked: () => Response;
 const noteRow = (note: Note) => ({ company: 'c', person: { id: person, name: null }, picked: { kind: 'page', name: 'x', role: null, markup: null, box: null }, pagePath: '/', viewport: null, version: 't', errors: [], picture: null, hasPicture: false, pictureFailed: false, pictureDeletedAt: null, voiceError: null, link: null, question: null, answer: null, reason: null, approvedBy: null, madeAt: new Date().toISOString(), sentAt: null, ...note });
 
 beforeEach(() => {
- notes = []; posts = []; hold = null; holdSession = null; lost = false;
+ notes = []; posts = []; hold = null; holdSession = null; lost = false; checked = () => Response.json({ language: null, limit: 120 });
  document.body.innerHTML = '<main style="padding:90px 16px 0"><h2 id="one" style="height:40px">First part</h2><h2 id="two" style="height:40px">Second part</h2></main>';
  const real = window.fetch;
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   const path = String(url).split('?')[0];
   if (!path.startsWith('/api/')) return real(url, init);
   const method = init?.method ?? 'GET';
-  if (path === '/api/dictation') return Response.json(method === 'POST' ? { text: 'spoken words' } : { state: 'available' });
+  if (path === '/api/dictation') return method === 'POST' ? Response.json({ text: 'spoken words' }) : checked();
   if (method === 'GET') {
    const session = new URLSearchParams(String(url).split('?')[1]).get('session');
    if (session && holdSession) await holdSession;
@@ -148,6 +148,26 @@ test('spoken words are added to the typed ones, and two presses open the microph
  button('recstop').click();
  await expect.poll(() => box()?.value).toBe('Typed first. spoken words');
  expect(tracks.map(track => track.readyState)).toEqual(['ended']);
+});
+
+const answers = { 'was lost': () => { throw new TypeError('Failed to fetch'); }, 'failed on the server': () => Response.json({ error: 'dictationFailed' }, { status: 502 }) };
+for (const [how, answer] of Object.entries(answers)) test(`a check of the microphone that ${how} never says it is off, and the note can still be spoken`, async () => {
+ checked = answer; microphone();
+ await pick('one', 'Typed first.');
+ await new Promise(resolve => setTimeout(resolve, 200));
+ expect(document.querySelector('.sn-mic-off')).toBeNull();
+ button('rec').click();
+ await expect.poll(() => button('recstop')).not.toBeNull();
+ await new Promise(resolve => setTimeout(resolve, 300));
+ button('recstop').click();
+ await expect.poll(() => box()?.value).toBe('Typed first. spoken words');
+});
+
+test('a check of the microphone that was refused says it is off', async () => {
+ checked = () => Response.json({ error: 'dictationNotFound' }, { status: 404 });
+ await pick('one');
+ await expect.poll(() => document.querySelector('.sn-mic-off')).not.toBeNull();
+ expect(button('rec').disabled).toBe(true);
 });
 
 test('a microphone unplugged in the middle of a recording still writes what it heard', async () => {
