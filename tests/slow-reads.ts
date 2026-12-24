@@ -23,12 +23,6 @@ export const slowReads = (table: string, waits: string, only?: string) => ({
   unset: `drop policy if exists test_slow_read on public.${table};`,
 });
 
-export async function whileSlow(table: string, seconds: number, run: () => Promise<void>, only?: string) {
-  const { set, unset } = slowReads(table, `pg_sleep(${seconds})`, only);
-  await asAdmin(`${unset}\n${set}`);
-  try { await run(); } finally { await asAdmin(unset); }
-}
-
 // Holds every read of `table` by a signed-in person until `letGo` (#305): the same policy as slowReads, waiting instead
 // on an advisory lock the test takes in a session of its own. So the part of a page that reads the table waits for the
 // test, which lets it go when its assertions are done, and no clock decides when it arrives. `hold` takes the lock
@@ -155,7 +149,7 @@ export async function watchPlaceholders(page: Page) {
 }
 
 // Takes away every slowing policy a test added (slowReads, holdReads), as the seed is put back: a run stopped inside
-// whileSlow or holdReads leaves its policy behind, and the restored data does not hold policies.
+// holdReads leaves its policy behind, and the restored data does not hold policies.
 export const noSlowReads = `do $$ declare found record; begin
   for found in select tablename from pg_policies where schemaname = 'public' and policyname = 'test_slow_read' loop
     execute format('drop policy test_slow_read on public.%I', found.tablename);

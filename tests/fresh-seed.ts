@@ -7,6 +7,9 @@ import { noSlowReads } from './slow-reads';
 import { restoreSeed } from './seed-restore';
 
 export * from './offline-browser';
+// A lock or a row one session holds while the test does something else: held until that is done, or until what was asked
+// waits for it, never for a time (tests/lane-db.mjs, #4772).
+export { laneHeld, laneWaits } from './lane-db.mjs';
 
 // Every functional spec file starts from the database exactly as the seed builds it (#69): before its first test, or in
 // its own beforeAll when it prepares data there, the lane's data is put back from the snapshot scripts/local-db.sh took.
