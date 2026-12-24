@@ -74,6 +74,9 @@ async function LogBody({db,slug,company:companyId,me,role,who,before,kind,span,t
  }):rows;
  const live=people.members.filter(member=>!member.removed_at);
  const peopleOptions=live.map(member=>({value:`p:${member.person_id}`,label:member.people?.name||t('logSomeone')}));
+ // Those who left did what the log says of them, so it is filtered by them too, apart from the Members of now.
+ const now=new Set(live.map(member=>member.person_id));
+ const formerOptions=[...new Map(people.members.filter(member=>!now.has(member.person_id)).map(member=>[member.person_id,{value:`p:${member.person_id}`,label:member.people?.name||t('logSomeone')}])).values()];
  const agentOptions=people.agents.map(agent=>({value:`a:${agent.id}`,label:agent.name}));
  // Everything about each Agent, what anyone did to it too (#3284), as its details panel lists it and opens here.
  const aboutOptions=people.agents.map(agent=>({value:`t:${agent.id}`,label:t('logAboutAgent',agent.name)}));
@@ -84,7 +87,7 @@ async function LogBody({db,slug,company:companyId,me,role,who,before,kind,span,t
   if(span.key==='range'){next.set('from',span.fromDay);next.set('to',span.toDay);next.set('tz',span.zone);} else if(span.key!=='all'){next.set('period',span.key);next.set('tz',span.zone);}
   if(cursor) next.set('before',cursor); return `/c/${slug}/log${next.size?`?${next}`:''}`; };
  return <>
-  <LogFilters slug={slug} filters={filterState} people={peopleOptions} agents={agentOptions} about={aboutOptions} count={n}/>
+  <LogFilters slug={slug} filters={filterState} people={peopleOptions} former={formerOptions} agents={agentOptions} about={aboutOptions} count={n}/>
   <div className="lgp-body">
    {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row as LogRow} people={people} me={me} t={t} slug={slug} role={role} routines={routines}/>}))}/>
     :<LogEmpty t={t} slug={slug} note={logEmptyNote({companyRows:total})}/>}
