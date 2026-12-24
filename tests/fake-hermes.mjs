@@ -3327,10 +3327,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(profile!=='default'&&!settings.profiles.has(profile)) return send(response,404,{detail:`Profile '${profile}' does not exist.`});
     const session=settings.botChats.get(profile)?.id??null; const limit=Number(url.searchParams.get('limit')??0);
     const page=session&&limit?await fetch(`http://${request.headers.host}/api/plugins/gtmworks/session-messages?${new URLSearchParams({profile,session,limit:String(limit),offset:'0',include_compacted:'true'})}`,{headers:{authorization:request.headers.authorization??''}})
+     .then(async answer=>({ok:answer.ok,status:answer.status,body:await answer.json()}))
      // The fake closed by its test while this read is out (#4572): an answer nobody reads, not an error thrown into the next run.
-     .catch(()=>Response.json({detail:'The session could not be read.'},{status:502})):null;
-    if(page&&!page.ok) return send(response,page.status,await page.json());
-    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?await page.json():null});
+     .catch(()=>({ok:false,status:502,body:{detail:'The session could not be read.'}})):null;
+    if(page&&!page.ok) return send(response,page.status,page.body);
+    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?.body??null});
    }
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;

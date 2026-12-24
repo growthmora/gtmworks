@@ -578,7 +578,12 @@ for(const [role,email] of roles) for(const size of sizes){
     if(['','home','templates','cards','activity','export'].includes(path)) await expect(page.locator('.top-bell .bell-count')).toBeVisible();
     if(path==='cards') await expect(inner.locator('.my-card-name',{hasText:'Brief the next reel'})).toBeVisible();
     // The two entries seeded for them and no more: rows left by an earlier group of this file would be counted here.
-    if(path==='activity') await expect(inner.locator('#my-activity a',{hasText:'Walked board'})).toHaveCount(2);
+    if(path==='activity'){
+     const entries=inner.locator('#my-activity a',{hasText:'Walked board'});
+     await expect(entries).toHaveCount(2);
+     await expect(entries.first()).toBeVisible();
+     await expect(entries.last()).toBeVisible();
+    }
    }
    await walk(`/${path}`);
   }
