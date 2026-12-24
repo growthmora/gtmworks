@@ -6,11 +6,11 @@ import { mountScreenNotes } from '@/app/screen-notes-layer';
 type Note = { id: string; session: string; words: string; state: string; question?: string | null; answer?: string | null };
 const person = 'p';
 let layer: ReturnType<typeof mountScreenNotes>;
-let notes: Note[], posts: { path: string; body: Record<string, unknown> }[], hold: Promise<void> | null, lost: boolean;
+let notes: Note[], posts: { path: string; body: Record<string, unknown> }[], hold: Promise<void> | null, holdSession: Promise<void> | null, lost: boolean;
 const noteRow = (note: Note) => ({ company: 'c', person: { id: person, name: null }, picked: { kind: 'page', name: 'x', role: null, markup: null, box: null }, pagePath: '/', viewport: null, version: 't', errors: [], picture: null, hasPicture: false, pictureFailed: false, pictureDeletedAt: null, voiceError: null, link: null, question: null, answer: null, reason: null, approvedBy: null, madeAt: new Date().toISOString(), sentAt: null, ...note });
 
 beforeEach(() => {
- notes = []; posts = []; hold = null; lost = false;
+ notes = []; posts = []; hold = null; holdSession = null; lost = false;
  document.body.innerHTML = '<main style="padding:90px 16px 0"><h2 id="one" style="height:40px">First part</h2><h2 id="two" style="height:40px">Second part</h2></main>';
  const real = window.fetch;
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -18,7 +18,11 @@ beforeEach(() => {
   if (!path.startsWith('/api/')) return real(url, init);
   const method = init?.method ?? 'GET';
   if (path === '/api/dictation') return Response.json(method === 'POST' ? { text: 'spoken words' } : { state: 'available' });
-  if (method === 'GET') return Response.json({ notes: notes.map(noteRow) });
+  if (method === 'GET') {
+   const session = new URLSearchParams(String(url).split('?')[1]).get('session');
+   if (session && holdSession) await holdSession;
+   return Response.json({ notes: notes.filter(note => !session || note.session === session).map(noteRow) });
+  }
   if (lost) throw new TypeError('Failed to fetch');
   const body = init?.body ? JSON.parse(String(init.body)) : {};
   posts.push({ path, body });
@@ -213,6 +217,52 @@ test('a note sent on its own while its edit is open still shows the changed word
  button('unediting').click();
  expect(area('edit')).toBeNull();
  expect(leave()).toBe(false);
+});
+
+test('changed words of a note deleted in another tab stay at the top of the list, to copy or drop', async () => {
+ await editing('First, changed');
+ // Its only note is gone: the words are all the list has.
+ notes = [];
+ await comeBack();
+ await expect.poll(() => document.querySelector('.sn-item')).toBeNull();
+ expect(button('keep')).toBeNull();
+ expect(area('edit')?.value).toBe('First, changed'); expect(area('edit').readOnly).toBe(true);
+ expect(leave()).toBe(true);
+ // Another note in the list stands under them.
+ notes = [{ id: 'z', session: 's', words: 'Another', state: 'sent' }];
+ await comeBack();
+ await expect.poll(() => document.querySelector('.sn-item')).not.toBeNull();
+ expect(area('edit').compareDocumentPosition(document.querySelector('.sn-item')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ button('unediting').click();
+ expect(area('edit')).toBeNull();
+ expect(leave()).toBe(false);
+});
+
+test('an edit with nothing changed goes with its note when it is deleted in another tab', async () => {
+ await editing('First');
+ const [note] = notes, other = { id: 'z', session: 's', words: 'Another', state: 'sent' }; notes = [other];
+ await comeBack();
+ await expect.poll(() => document.querySelector('[data-note="z"]')).not.toBeNull();
+ expect(area('edit')).toBeNull();
+ // Back in the list, the note opens with no box.
+ notes = [note, other];
+ await comeBack();
+ await expect.poll(() => button('edit')).not.toBeNull();
+ expect(area('edit')).toBeNull();
+});
+
+test('the late answer of this session\'s notes leaves the whole list and the words in it alone', async () => {
+ await editing('First, changed');
+ notes = [{ id: 'z', session: 'another', words: 'Another', state: 'live' }];
+ button('close').click();
+ let answer = () => {}; holdSession = new Promise(resolve => { answer = resolve; });
+ layer.open(); button('list').click();
+ await expect.poll(() => button('still')).not.toBeNull();
+ expect(area('edit').value).toBe('First, changed');
+ answer(); holdSession = null;
+ await new Promise(resolve => setTimeout(resolve, 100));
+ button('still').click();
+ expect(area('edit')?.value).toBe('First, changed'); expect(area('still')).not.toBeNull();
 });
 
 test('an edit with nothing changed goes with its note when it is sent', async () => {
