@@ -53,7 +53,7 @@
 | **A page opened with no connection was the browser's error page**, with no way on in the installed app. | Fixed, #4602 |
 | **A long Project or label name pushed the row's buttons off the screen.** | Fixed, #4612 |
 | **A long Screen note could not be sent back as "Still not fixed".** | Fixed, #4654 |
-| An Agent's voice sample played after its page was left, with nothing to stop it. | Fixed, #4671 |
+| An Agent's voice sample played after its page was left, with nothing to stop it. | Fixed, #4671. It also shows no Stop when the browser refuses to play the sample; that broke `tests/agent-voice.spec.ts` on `main` (#4698), whose fake sample could not be played. Another session gave the test a real one in #4689 |
 | A Screen note said "Speech-to-text is off for this Company" when only its check had been lost, and its microphone stayed off. | Fixed, #4670 |
 | Settings › Members took a failed read of which Agents each Member sees as none; its lists of Members and Agents did the same (read, not driven). | Fixed, #4661 |
 | Parts of Settings said "Try again" with nothing to press (Add-ons, Outside assistants, the Company's details). | Fixed, #4661 |
