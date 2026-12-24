@@ -21,6 +21,10 @@ import { originOf, readLaneClock } from './lane.mjs';
 // The pinned Engine's Kanban wake text (locales/en.yaml gateway.kanban.wake, gateway/kanban_watchers_notifier.py build_wake_text).
 const kanbanWakeStatus={completed:'completed',crashed:'crashed (worker exited); dispatcher will retry',blocked:'blocked; needs attention'};
 export const kanbanWake=(task,kind,summary)=>`[kanban] Task ${task.id} ${kanbanWakeStatus[kind]??kind}.\nTitle: ${task.title}\nAssignee: @${task.assignee}\nBoard: default\n\nCheck the result or decide the next step.${summary?`\nResult: ${summary}`:''}\n\nThis is an automatic task-status notification, not a request to decompose the task again. Inspect the current board before creating follow-up tasks; do not recreate tasks or graphs that already exist.`;
+// The same news as a private Conversation's session gets it, from the chat socket's own poller (tui_gateway/session_notifications.py
+// _format_kanban_event_text; docs/engine-probes/ask-a-colleague.md): other words, and no mark on the row.
+const kanbanToldEnd={completed:(task,summary)=>`done — ${task.title}${summary?`\n${summary}`:''}`,crashed:()=>'worker crashed (pid gone); dispatcher will retry',blocked:(_task,summary)=>`blocked${summary?`: ${summary}`:''}`};
+export const kanbanTold=(task,kind,summary)=>`${{completed:'✔',crashed:'✖',blocked:'⏸'}[kind]} [default] @${task.assignee} Kanban ${task.id} ${kanbanToldEnd[kind](task,summary)}`;
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
 export const noProviderError='⚠️ Provider authentication failed: Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, or add a key with `hermes auth add <provider>`. (Advanced: put an API key such as OPENROUTER_API_KEY in /opt/data/.env.)';
@@ -1969,7 +1973,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  settings.kanban.told=(task,session,summary)=>{
   const found=settings.sessions.get(session); if(!found) return;
   const at=Date.now()/1000;
-  found.messages.push({role:'user',content:kanbanWake(task,'completed',summary),timestamp:at,display_kind:'internal_notification'},
+  found.messages.push({role:'user',content:kanbanTold(task,'completed',summary),timestamp:at},
    {role:'assistant',content:'Noted.',timestamp:at+0.5});
  };
  // A cron job as the pinned release stores and lists it (cron/jobs.py create_job, web_server_cron.py

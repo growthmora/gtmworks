@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import './command-search.css';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -74,7 +75,7 @@ export function CommandSearch(who:Who) {
  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
  // Which opening the box is in: a read started by an earlier opening that comes back late is not this opening's.
- const openings=useRef(0); const searches=useRef(0);
+ const [reads]=useState(()=>({conversations:readOrder(),work:readOrder(),people:readOrder(),messages:readOrder(),plan:readOrder()}));
  const [open,setOpen]=useState(false); const [query,setQuery]=useState('');
  // The row a person moved to, by its id: rows that come in above it (a slower read's) never put another under Enter.
  const [selected,setSelected]=useState<string|null>(null);
@@ -100,20 +101,13 @@ export function CommandSearch(who:Who) {
   try { setKept(JSON.parse(localStorage.getItem(recentKey)||'[]')); } catch { setKept([]); }
   setOpen(true);
   // Read every time it opens, so a Conversation renamed or started a moment ago is found.
-  const opening=++openings.current;
-  readConversations(company).then(found=>{ if(opening===openings.current) setConversations(found); },()=>{ if(opening===openings.current) setConversations(null); });
+  reads.conversations.fence(); reads.work.fence(); reads.people.fence();
+  reads.conversations.ask(()=>readConversations(company),setConversations,{failed:()=>setConversations(null)});
   setWork({kanban:[],tasks:[],people:[]}); setWorkRead({board:'reading',people:readPeople?'reading':'read'}); setPlanFound(null);
-  fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(async answer=>answer.ok?await answer.json() as {cards?:Work['tasks'],boards?:Work['kanban']}:null).catch(()=>null).then(read=>{
-   if(opening!==openings.current) return;
-   if(read) setWork(now=>({...now,kanban:read.boards??[],tasks:read.cards??[]}));
-   setWorkRead(now=>({...now,board:read?'read':'failed'}));
-  });
-  readPeople?.(company).catch(()=>null).then(people=>{
-   if(opening!==openings.current) return;
-   if(people) setWork(now=>({...now,people}));
-   setWorkRead(now=>({...now,people:people?'read':'failed'}));
-  });
- },[company,open,recentKey,readConversations,readPeople]);
+  reads.work.ask(signal=>fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store',signal}).then(async answer=>answer.ok?await answer.json() as {cards?:Work['tasks'],boards?:Work['kanban']}:null),
+   read=>{ setWork(now=>({...now,kanban:read.boards??[],tasks:read.cards??[]})); setWorkRead(now=>({...now,board:'read'})); },{failed:()=>setWorkRead(now=>({...now,board:'failed'}))});
+  if(readPeople) reads.people.ask(()=>readPeople(company),people=>{ setWork(now=>({...now,people})); setWorkRead(now=>({...now,people:'read'})); },{failed:()=>setWorkRead(now=>({...now,people:'failed'}))});
+ },[company,open,recentKey,readConversations,readPeople,reads]);
  const hide=useCallback(()=>{ const dialog=box.current; if(dialog?.open) dialog.close(); else setOpen(false); },[]);
 
  useEffect(()=>{
@@ -148,26 +142,23 @@ export function CommandSearch(who:Who) {
  // profiles the person's Conversations are on (the Shell's action). A read that comes back for other words is not shown.
  const notice=[...wanted].length>=2?wanted:null;
  useEffect(()=>{
-  const run=++searches.current;
   if(!open||!notice) return;
-  const timer=setTimeout(()=>{
-   readMessages(company,notice).then(found=>{ if(run===searches.current) setMessages({q:notice,items:found?.items??[],failed:found?found.failed:true}); },
-    ()=>{ if(run===searches.current) setMessages({q:notice,items:[],failed:true}); });
-  },250);
-  return ()=>clearTimeout(timer);
- },[open,notice,company,readMessages]);
+  let leave=()=>{};
+  const timer=setTimeout(()=>{ leave=reads.messages.ask(()=>readMessages(company,notice),found=>setMessages({q:notice,items:found.items??[],failed:found.failed}),{failed:()=>setMessages({q:notice,items:[],failed:true})}); },250);
+  return ()=>{ leave(); clearTimeout(timer); };
+ },[open,notice,company,readMessages,reads]);
  // The Plan board's own search (#1390), through its gate as the person, from the first letter typed, after a pause.
  const planQuery=plan&&wanted?wanted:null;
  useEffect(()=>{
   if(!open||!planQuery) return;
-  let live=true;
+  let leave=()=>{};
   const timer=setTimeout(()=>{
-   fetch(`/c/${slug}/plan/addon/api/search?${new URLSearchParams({q:planQuery,limit:String(perGroup)})}`,{credentials:'same-origin',cache:'no-store'})
-    .then(async answer=>answer.ok?await answer.json() as Omit<PlanFound,'q'>:null,()=>null)
-    .then(found=>{ if(live) setPlanFound(found?{q:planQuery,boards:found.boards??[],cards:found.cards??[]}:{q:planQuery,failed:true,boards:[],cards:[]}); });
+   leave=reads.plan.ask(signal=>fetch(`/c/${slug}/plan/addon/api/search?${new URLSearchParams({q:planQuery,limit:String(perGroup)})}`,{credentials:'same-origin',cache:'no-store',signal})
+    .then(async answer=>answer.ok?await answer.json() as Omit<PlanFound,'q'>:null),
+    found=>setPlanFound({q:planQuery,boards:found.boards??[],cards:found.cards??[]}),{failed:()=>setPlanFound({q:planQuery,failed:true,boards:[],cards:[]})});
   },250);
-  return ()=>{ live=false; clearTimeout(timer); };
- },[open,planQuery,slug]);
+  return ()=>{ leave(); clearTimeout(timer); };
+ },[open,planQuery,slug,reads]);
  const answered=messages&&messages.q===notice?messages:null;
  // Until this opening's read is back, a search that finds nothing else is not yet "nothing": it says it is still looking.
  const reading=conversations===undefined||(!!notice&&!answered)||workRead.board==='reading'||workRead.people==='reading'||(!!planQuery&&planFound?.q!==planQuery);

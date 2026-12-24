@@ -29,6 +29,14 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   session is no step of an open since #766: a Conversation's messages and their steps are their own request after the page is drawn (#875), and nothing of the old record is read since #883. A step that did not run is left out. Never a body or a key. `render` (#762) says
   what the render was: `open` (a person opened the page), `prefetch` (a link drew it ahead of a press) or `refresh` (the
   page the browser already showed, drawn again); only `open` lines measure what a person waited for.
+- `"event":"new_chat_opened"`: one line per new chat opened (`/c/<slug>/chat`, an Agent's or the main Agent's), written once
+  its response has gone (#4909), in the shape of `chat_opened` with no `conversation`, since none is made yet. Fields:
+  `company`, `render` (as for `chat_opened`) and `ms`: `frame` (sign-in, the Company and its Agents), `opening` (an Owner's
+  visit to the main Agent only: whether Lead's opening takes it, #434), `reads` (the page's own database reads), `details`
+  (the Agent's details, which the page does not wait for), `sidebar`, `firstByte` and `done`. `opening` is the one step that
+  may ask the Engine, for a model, and only while nothing was ever written in the Company; a visit it takes to the opened
+  Conversation has no `reads` and no `firstByte`. The provider's limit and the no-model line are the browser's own requests
+  afterwards (`settings_part_read`, parts `providerLimits` and `hasModel`, ADR 0030).
 - `"event":"plan_opened"`, `"event":"card_opened"` and `"event":"plan_wrote"` (#3419): the Plan board's speed, measured in
   the person's browser and written by the Add-on, so they are read with `docker compose --env-file .env.install -f
   docker-compose.install.yml logs plan-board`, not `logs web`. The page sends what it measured to the Add-on's `POST

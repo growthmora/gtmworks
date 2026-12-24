@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useRef, useState } from 'react';
+import { readOrder } from '@/lib/read-order';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -17,6 +18,7 @@ import { noteWhen as when } from './plan-notes';
 // has the words of its reasons and the place that puts it right, found from its `subject` (lib/company-alert-words.mjs),
 // which the push to the Administrators' phones says too (#4439); one with no device turned on is told so here.
 export type CompanyAlert={id:string,kind:string,subject:string,reason:string,names:string[],raised_at:string,read:boolean};
+type Alerts={alerts:CompanyAlert[],device:boolean|null};
 
 /** The open alerts of the Company named, read when asked and marked for this Administrator; null before the first answer,
  * and always null for a reader who is no Administrator (no `company`), for whom nothing is asked. `device`: whether a
@@ -24,18 +26,13 @@ export type CompanyAlert={id:string,kind:string,subject:string,reason:string,nam
 export function useCompanyAlerts(slug:string,company:string|undefined) {
  const [alerts,setAlerts]=useState<CompanyAlert[]|null>(null);
  const [device,setDevice]=useState<boolean|null>(null);
- const asks=useRef(0);
- const ask=useCallback(async(init?:RequestInit)=>{
-  const mine=++asks.current;
-  const response=await (init?fetch('/api/company-alerts',{cache:'no-store',...init}):readRoute(`/api/company-alerts?company=${company}`));
-  if(!response.ok) throw new Error('alerts');
-  const answered=await response.json() as {alerts:CompanyAlert[],device:boolean|null};
-  // An answer asked before a later one never takes its place: a slow read does not undo a mark.
-  if(mine!==asks.current) return;
+ // An answer asked before a later one never takes its place: a slow read does not undo a mark (lib/read-order.ts).
+ const [reads]=useState(readOrder);
+ const lay=useCallback((answered:Alerts)=>{
   // An alert this page has no words for (a newer release's, before the page is loaded again) is not drawn or counted.
   setAlerts(answered.alerts.filter(alert=>kinds[alert.kind]?.reasons[alert.reason]));
   setDevice(answered.device);
- },[company]);
+ },[]);
  // A read that failed leaves what is shown: an alert is taken away only by an answer that lacks it.
  // The first read in each Company also renews this browser when it has notifications on, as a page of the Plan board does: a Company
  // without the Plan board opens none.
@@ -43,9 +40,18 @@ export function useCompanyAlerts(slug:string,company:string|undefined) {
  const read=useCallback(()=>{
   if(!company) return;
   if(renewed.current!==slug) { renewed.current=slug; void refreshPush(`/c/${slug}/plan/addon/`); }
-  void ask().catch(()=>{});
- },[ask,company,slug]);
- const act=(body:{alert:string|null,read?:boolean,handled?:true})=>ask({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})});
+  reads.ask(async signal=>{ const response=await readRoute(`/api/company-alerts?company=${company}`,{signal}); return response.ok?await response.json() as Alerts:null; },lay);
+ },[reads,lay,company,slug]);
+ // The alerts of a Company left, or of a reader who is no Administrator any more, are not drawn.
+ useEffect(()=>()=>{ reads.fence(); },[reads,company]);
+ const act=async(body:{alert:string|null,read?:boolean,handled?:true})=>{
+  const drawn=await reads.change(async()=>{
+   const response=await fetch('/api/company-alerts',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})});
+   if(!response.ok) throw new Error('alerts');
+   return await response.json() as Alerts;
+  },lay);
+  if(!drawn) read();
+ };
  /** One alert, or every one (null), marked read or unread. */
  const mark=(alert:string|null,to:boolean)=>act({alert,read:to});
  /** A request's alert ended by hand. */

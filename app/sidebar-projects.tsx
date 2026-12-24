@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
@@ -248,7 +249,7 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
  const agents=(projects?.read?.agents??[]).filter(agent=>!agent.unreachable);
  const [agent,setAgent]=useState(agents[0]?.agent??'');
  const [at,setAt]=useState('');
- const [read,setRead]=useState<{key:string,folders?:Folder[],error?:string}|null>(null);
+ const [read,setRead]=useState<{key:string,folders?:Folder[],error?:string}|null>(null); const [reads]=useState(readOrder);
  const [made,setMade]=useState<string|null>(null);
  const [chosen,setChosen]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
@@ -261,15 +262,13 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
  const go=(nextAgent:string,nextAt:string)=>{ setAgent(nextAgent); setAt(nextAt); setChosen(null); setMade(null); };
  useEffect(()=>{
   if(!agent||!company) return;
-  let gone=false;
-  const query=new URLSearchParams({company,intent:'folders',agent,folder:at});
-  void fetch(`/api/projects?${query}`,{cache:'no-store'}).then(async answer=>{
+  const query=new URLSearchParams({company,intent:'folders',agent,folder:at}), key=`${agent} ${at}`;
+  return reads.ask(async signal=>{
+   const answer=await fetch(`/api/projects?${query}`,{cache:'no-store',signal});
    const data=await answer.json().catch(()=>null) as {folders?:Folder[],error?:string}|null;
-   if(gone) return;
-   setRead(answer.ok&&Array.isArray(data?.folders)?{key:`${agent} ${at}`,folders:data.folders}:{key:`${agent} ${at}`,error:data?.error??'projectUnavailable'});
-  }).catch(()=>{ if(!gone) setRead({key:`${agent} ${at}`,error:'projectUnavailable'}); });
-  return ()=>{ gone=true; };
- },[agent,at,company]);
+   return answer.ok&&Array.isArray(data?.folders)?{key,folders:data.folders}:{key,error:data?.error??'projectUnavailable'};
+  },setRead,{failed:()=>setRead({key,error:'projectUnavailable'})});
+ },[agent,at,company,reads]);
  const shown=read?.key===place?read:null;
  const folders=shown?.folders??null; const error=made??shown?.error??null;
  const path=(folder:string)=>at?`${at}/${folder}`:folder;

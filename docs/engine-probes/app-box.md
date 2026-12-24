@@ -33,6 +33,10 @@ B13 was added on 2026-12-24. B1 to B6 and B13 were asked twice, in a private Con
 - `manage_connections` opens a card for a session with a page on it (`tools/connectors/turn.py` `connection_surface`), and holds
   the turn for ten minutes at most (`tools/connectors/run.py`, `operation.py`). Its wait reads `deadline_at` at each look, so
   the plugin shortens it to ninety seconds and gives it back once a sign-in or a key begins (#4665).
+- A press gives the profile links to the Company's shared sign-in before there is one ([shared-app-sign-in.md](shared-app-sign-in.md)),
+  so most lead nowhere until it finishes. The watch of #4665 stopped at the first such link, and the press was never seen:
+  `deadline`, `not_connected`. The probe signed in on Hermes's own route, which makes no link, and did not see it. Since
+  2026-12-24 it presses as gtmworks does (#4927).
 - Of its actions, `enable` alone waits for a press and contacts nobody before it. The plugin writes each call that names an App
   so (`gtmworks-plugin/app_box.py`).
 - `validate_mcp_names` refuses a name the profile does not have. So an App that is not there yet is written, switched off and at
