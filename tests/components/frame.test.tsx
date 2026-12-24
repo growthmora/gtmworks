@@ -161,6 +161,33 @@ test('a press whose page is on its way draws its loading frame in the page\'s pl
  await expect.poll(() => document.querySelector('.app-content[aria-busy]'), { message: 'Settings landed' }).toBeNull();
 });
 
+// #4909: a page on its way shows something to see where its content will be, never an empty area: a chat's placeholder for a
+// chat, plain lines for any other page. It is drawn as the frame is, 100ms after the press, and stands still for a person who
+// asked for less motion.
+test('the loading frame of a chat draws the chat placeholder, and that of another page its own lines', async () => {
+ await show(1440);
+ onTestFinished(() => setPageBeingOpened(null));
+ const loading = () => document.querySelector<HTMLElement>('.app-content[aria-busy="true"] > .page-loading');
+ for (const address of ['chat/nour', 'team/lead', 'conversations/7', 'chat']) {
+  setPageBeingOpened(`/c/rs-learning/${address}`);
+  await expect.poll(() => loading()?.querySelectorAll('.transcript .sk-msg').length, { message: address }).toBe(3);
+  await expect.element(page.elementLocator(loading()!.querySelector<HTMLElement>('.sk')!)).toBeVisible();
+  expect(loading()!.querySelector('.transcript')!.getBoundingClientRect().height, address).toBeGreaterThan(200);
+  expect(document.querySelectorAll('.topbar').length, 'one top bar').toBe(1);
+  setPageBeingOpened(null);
+  await expect.poll(loading).toBeNull();
+ }
+ for (const address of ['log', 'numbers', 'settings']) {
+  setPageBeingOpened(`/c/rs-learning/${address}`);
+  await expect.poll(() => loading()?.querySelectorAll('.sk').length ?? 0, { message: address }).toBeGreaterThan(3);
+  expect(loading()!.querySelector('.transcript'), address).toBeNull();
+  await expect.element(page.elementLocator(loading()!.querySelector<HTMLElement>('.sk')!)).toBeVisible();
+  await expect.element(page.getByRole('status')).toHaveTextContent('Opening page');
+  setPageBeingOpened(null);
+  await expect.poll(loading).toBeNull();
+ }
+});
+
 // A new chat whose first message starts its Conversation goes on as the same page (lib/page-fade), as the reference's
 // send() draws the thread without setView; the next page fades again.
 test('a new chat going on as its Conversation does not fade again, in its frame or a new one; the next page does', async () => {
