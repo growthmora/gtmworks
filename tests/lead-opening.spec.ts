@@ -113,3 +113,18 @@ test('an Owner whose stored language was Arabic finds the opening in English, in
  await expect(leadTurns(page)).toContainText('What does R&S Consultations sell?');
  expect(await openings(id)).toHaveLength(1);
 });
+
+// #4942: the Conversation first run makes is opened by its own address, not from Lead's chat.
+test('an Owner\'s empty Conversation with Lead, opened by its address in a Company nothing was written in, is where Lead opens, and first run says all is set',async({page})=>{
+ const {id,slug,lead}=companies.ar; const empty='e4340000-0000-0000-0000-0000000000f1';
+ await query(`do $$ begin
+  delete from public.conversations where company_id='${id}';
+  insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${empty}','${id}','${omar}','${lead}','Lead');
+ end $$;`);
+ await signIn(page,'omar@example.com',`/c/${slug}/conversations/${empty}?first=alone`);
+ await expect(leadTurns(page)).toHaveCount(1);
+ await expect(leadTurns(page)).toContainText('What does R&S Consultations sell?');
+ await expect(page.getByText(/All set\./)).toBeVisible();
+ await expect(page.locator('.composer-area [data-no-model]')).toHaveCount(0);
+ expect(await openings(id)).toEqual([{id:empty,person_id:omar}]);
+});
