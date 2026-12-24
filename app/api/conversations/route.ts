@@ -22,7 +22,7 @@ import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
 import { linkable } from '@/lib/conversation-links.mjs';
 import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
-import { pressedPage, pressRefusal } from '@/lib/page-press.mjs';
+import { drawnWords, pressedPage, pressRefusal } from '@/lib/page-press.mjs';
 import { readableConversation } from '@/lib/conversation-access';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -91,6 +91,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
   if(typeof body.pressed!=='string'||rerun||chosen.length||links.length||chats.length) return refuse('conversationFailed',400);
   const why=pressRefusal(body.message);
   if(why) return refuse(why,400);
+  Object.assign(body,{message:drawnWords(body.message)});
  }
  const pressed=typeof body.pressed==='string'?pressedPage(body.pressed):undefined;
  const company=body.company as string;

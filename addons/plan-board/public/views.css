@@ -90,7 +90,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .table-cell .dates-badge { height: 24px; padding: 0 4px; border-radius: var(--pb-r-4); font-size: var(--pb-fs-12); color: var(--pb-list-fg-subtle); }
 .table-cell .dates-badge .clock { width: 16px; height: 16px; }
 .labels-cell { gap: 4px; }
-.labels-cell .chip.label { min-width: 0; max-width: 88px; height: 20px; line-height: 20px; padding: 0 6px; flex: 0 1 auto; }
+.labels-cell .chip.label { min-width: 0; min-height: 0; max-width: 88px; height: 20px; line-height: 20px; padding: 0 6px; flex: 0 1 auto; }
 .faces.row-faces { gap: 2px; overflow: hidden; }
 .row-faces .face { width: 24px; height: 24px; }
 .row-faces .face::before, .cal-faces .face::before, .cal-item > .face::before, .timeline-faces .face::before { content: attr(data-initials); }

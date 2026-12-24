@@ -425,6 +425,17 @@ test('a key inside any file of a Skill is masked in the file and the rest of tha
  });
 });
 
+test('a file of a Skill that is there to hold keys is left out by its name, and its example and every other file travel', () => {
+ const kept = ['SKILL.md', '.env.example', 'environment.md', 'deck.key', 'ca.pem', 'scripts/send.rb'];
+ const left = ['.env.local', '.env.production', 'smtp.env', 'scripts/.npmrc', '.netrc', '.pgpass', 'sign.p12', 'store.JKS'];
+ return copied({ files: [...kept, ...left].map(name => /** @type {[string, string]} */ ([`skills/kit/${name}`, `of ${name}`])) }, ({ exported, files }) => {
+  assert.equal(exported.state, 'exported');
+  assert.deepEqual([...files.keys()].filter(path => path.startsWith('skills/kit/')).sort(), kept.map(name => `skills/kit/${name}`).sort());
+  const sent = filesOf(exported.body);
+  for (const name of left) assert.equal(contains(sent, `of ${name}`), false, name);
+ });
+});
+
 test('an archive read as it arrives passes over what is not wanted whatever its name, holds what is to every rule, and never answers half of itself', async () => {
  const soul = path => path.endsWith('SOUL.md');
  const from = (bytes, size = 700) => new ReadableStream({ start(out) { for (let at = 0; at < bytes.length; at += size) out.enqueue(new Uint8Array(bytes.subarray(at, at + size))); out.close(); } });

@@ -192,7 +192,8 @@ test('with 15 Agents "Attach a file" is the "+" menu\'s first item and in view w
   await plus.click();
   await expect(page.locator('.menu__item--agent')).toHaveCount(15);
   const first=page.getByRole('menuitem').first();
-  await expect(first).toHaveText('Attach a file');
+  // A new chat's box takes any file (#4894), so the item says the limits under its name.
+  await expect(first).toHaveText('Attach a fileUp to 5 files, 20 MB each');
   await expect(first).toBeFocused();
   await expect(first).toBeInViewport();
   const opened=await page.getByRole('menu').evaluate(menu=>{

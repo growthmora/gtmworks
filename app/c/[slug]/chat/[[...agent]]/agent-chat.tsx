@@ -36,12 +36,14 @@ import type { ProviderLimits } from '@/lib/provider-limit';
 
 const ReadyMade=lazy(()=>import('@/app/ready-made'));
 
+// An Agent's details, or their read on its way: the panel is drawn at once and takes them as they land (decision 0042).
+type Details=AgentDetailsView|Promise<AgentDetailsView>;
 // An Agent's details while they are read.
 const reading:AgentDetailsView={status:'idle',tab:'activity',tabs:{activity:null,tasks:null,files:null,memory:null,log:null}};
 
 // An Agent the picker can open, with everything its empty chat and its details draw: read on the server for every Agent
 // this reader sees while the opened chat shows the picker (#171).
-export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:AgentDetailsView|null};
+export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:Details|null};
 
 // An Agent's empty chat (design-reference: emptyChatHTML): what `empty` says the Agent shows its reader
 // (app/agent-empty-chat.tsx), and the composer, with the Agent's details beside it; a suggestion fills the composer. A
@@ -65,7 +67,7 @@ export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:AgentDetailsV
 // `roles` (#3238): the ready-made roles the Owner may add, as the gallery names them, so a new chat's "@" that names no
 // Agent can point at the one the word answers to; a mention of another Agent names it in the private line and the box
 // before Send, since the first message goes to it.
-export default function AgentChat({project:projectId=null,lead:mainId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false,providerLimit=null}:{lead?:string|null,project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,roles:ReadyRole[],marks:RoleMarks,picked?:string|null,back?:boolean,query?:string|null,category?:string|null}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean,providerLimit?:{limits:ProviderLimits,owner:boolean}|null}) {
+export default function AgentChat({project:projectId=null,lead:mainId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false,providerLimit=null}:{lead?:string|null,project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:Details|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,roles:ReadyRole[],marks:RoleMarks|Promise<RoleMarks>,picked?:string|null,back?:boolean,query?:string|null,category?:string|null}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean,providerLimit?:{limits:ProviderLimits,owner:boolean}|null}) {
  const {t}=useI18n(); const router=useRouter();
  // One Conversation per Agent, made the first time it is needed: coming back to an Agent whose send failed keeps the
  // Conversation and its send key, so a retry is the same send and the Engine starts nothing twice (#355 review).

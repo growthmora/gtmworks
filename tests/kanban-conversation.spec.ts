@@ -1,9 +1,8 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
-import { kanbanWake } from './fake-hermes.mjs';
+import { kanbanTold, kanbanWake } from './fake-hermes.mjs';
 
 // Spec #831 (#844, covering #470): an Agent in a Conversation makes Cards with the Engine's own Kanban tool, for another
 // Agent of its Company. Since #883 a Conversation is its Agent's Engine session, and since #1511 its message is a Turn on
@@ -15,8 +14,6 @@ import { kanbanWake } from './fake-hermes.mjs';
 // the Engine wakes the session that made it with the result, so the Conversation's next Turn, on that same session, holds it.
 // RS Learning: Lead, the main Agent, and Ads, made from the meta role on a profile of its own, seen by the Contributor,
 // the Manager and the Viewer as well as the Owner.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const id=(n:number)=>`6b000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
@@ -40,11 +37,11 @@ test.beforeAll(async({browser},testInfo)=>{
   kanban.subscribe(task.id,stored);
   return {ok:true,task_id:task.id,status:task.status,workspace_kind:'scratch',workspace_path:null,project_id:null,gated:false,subscribed:true};
  }});
- query(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','${manager}','${contributor}','${viewer}')`);
+ await laneRunAsync(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','${manager}','${contributor}','${viewer}')`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile,template) values
     ('${lead}','${company}','${id(4)}','Lead',true,'${profile}',null),
@@ -67,10 +64,10 @@ const send=async(page:Page,text:string)=>{
 };
 const cardRow=(page:Page)=>page.locator('.turns [data-kind="card"]');
 const madeBy=(title:string)=>fake.settings.kanban.tasks.filter(task=>task.title===title);
-const handovers=()=>rows(`select count(*)::int as n from public.agent_handovers where company_id='${company}'`)[0].n;
+const handovers=async()=>(await laneRowsAsync<{n:number}>(`select count(*)::int as n from public.agent_handovers where company_id='${company}'`))[0].n;
 // The person's ask, with the fake model's call of kanban_create for Ads' profile and its reply (#1511).
 const giveAds=(words:string)=>`${words}\nCALL kanban_create ${JSON.stringify({title:'Plan the March ads',body:words,assignee:adsProfile})}\nREPLY Ads has the March plan.`;
-const storedOf=(conversation:string)=>String(rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
 
 test('asked to give Ads a job, the main Agent makes a Card for Ads; the Conversation shows one row that opens it, and every Member sees the Card on the board',async({page,browser})=>{
  test.setTimeout(120000);
@@ -84,7 +81,7 @@ test('asked to give Ads a job, the main Agent makes a Card for Ads; the Conversa
  // One row under the reply, from the step the Engine reported: the Card and its Agent, and no Handover.
  await expect(cardRow(page)).toHaveText('Task made for Ads · Plan the March adsOpen the task',{timeout:15000});
  await expect(page.locator('.turns [data-handover]')).toHaveCount(0);
- expect(handovers()).toBe(0);
+ expect(await handovers()).toBe(0);
  // Nothing the browser holds names a profile, but for the person's own words, whose call names it.
  expect(await page.evaluate(()=>{ const copy=document.documentElement.cloneNode(true) as HTMLElement; copy.querySelectorAll('.msg[data-author=person]').forEach(each=>each.remove()); return copy.outerHTML; })).not.toContain(adsProfile);
  await page.screenshot({path:test.info().outputPath('card-row.png')});
@@ -109,7 +106,7 @@ test('when the Card is done, the Engine tells the session that made it, and the 
  await send(page,giveAds('Give Ads the March plan, part two'));
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Ads has the March plan.',{timeout:30000});
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
- const stored=storedOf(page.url().split('/').at(-1)!);
+ const stored=await storedOf(page.url().split('/').at(-1)!);
  const made=madeBy('Plan the March ads').at(-1)!;
  expect(made.session_id,'the Card was made from the Conversation\'s session').toBe(stored);
  // Ads works the Card and ends it with its summary, as the Engine's worker does.
@@ -122,7 +119,7 @@ test('when the Card is done, the Engine tells the session that made it, and the 
  const live=[...fake.settings.chat.live.values()].filter(chat=>chat.stored===stored);
  expect(live.find(chat=>chat.prompt==='What came of the March plan?')?.profile).toBe(profile);
  const said=(fake.settings.sessions.get(stored)?.messages??[]).filter(row=>row.role==='user').map(row=>String(row.content));
- const told=said.findIndex(content=>content.startsWith('[kanban]')&&content.includes('Result: Three ads for March, EGP 9,000 in all.'));
+ const told=said.findIndex(content=>content.startsWith('✔ [default]')&&content.includes('\nThree ads for March, EGP 9,000 in all.'));
  expect(told).toBeGreaterThanOrEqual(0);
  expect(said.indexOf('What came of the March plan?')).toBeGreaterThan(told);
  // The Engine's own turn is not the person's: the Conversation draws their two messages only, also read again whole.
@@ -130,7 +127,7 @@ test('when the Card is done, the Engine tells the session that made it, and the 
  // the Task on the board, with Lead's answer to it under it, so that answer has its cause on the screen.
  const drawsNotice=async()=>{
   await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
-  await expect(page.getByText(/\[kanban\]/)).toHaveCount(0);
+  await expect(page.getByText(/\[kanban\]|Kanban t_/)).toHaveCount(0);
   const notice=page.locator('li[data-kind=notice]');
   await expect(notice).toHaveText(/The task “Plan the March ads” is done · The Kanban board told Lead/);
   await expect(notice.getByRole('link',{name:'Plan the March ads'})).toHaveAttribute('href',`/c/rs-learning/work/kanban?card=${made.id}`);
@@ -153,7 +150,7 @@ test('a message sent while the Engine answers a Task\'s notice waits behind it u
  await send(page,giveAds('Give Ads the April plan'));
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Ads has the March plan.',{timeout:30000});
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
- const stored=storedOf(page.url().split('/').at(-1)!);
+ const stored=await storedOf(page.url().split('/').at(-1)!);
  const made=madeBy('Plan the March ads').at(-1)!;
  // The Task's worker stops; the Engine writes its notice and runs Lead's answer in its gateway, not on the socket.
  fake.settings.chat.wake(stored,kanbanWake(made,'crashed'));
@@ -176,7 +173,7 @@ test('a message sent while the Engine answers a Task\'s notice waits behind it u
  await page.reload();
  await expect(replies.last()).toContainText(`Reply to: ${asked}`,{timeout:30000});
  await expect(mine).toHaveCount(1);
- await expect(page.getByText(/\[kanban\]/)).toHaveCount(0);
+ await expect(page.getByText(/\[kanban\]|Kanban t_/)).toHaveCount(0);
 });
 
 // #3028: a Conversation's session is the dashboard's own (`tui`), so its Task's notice wakes it from the dashboard's poller
@@ -190,7 +187,7 @@ test('a Task\'s notice the Engine answers on its own shows the Agent at work, an
  await send(page,giveAds('Give Ads the May plan'));
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Ads has the March plan.',{timeout:30000});
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
- const stored=storedOf(page.url().split('/').at(-1)!);
+ const stored=await storedOf(page.url().split('/').at(-1)!);
  const made=madeBy('Plan the March ads').at(-1)!;
  const stop=page.getByRole('button',{name:'Stop Lead'});
  const working=page.locator('.activity');
@@ -204,13 +201,13 @@ test('a Task\'s notice the Engine answers on its own shows the Agent at work, an
   await expect.poll(()=>[...fake.settings.chat.live.values()].some(chat=>chat.stored===stored&&chat.running),{timeout:20000}).toBe(false);
  };
  // The Engine wakes the session while gtmworks's socket holds it.
- expect(fake.settings.chat.notify(stored,kanbanWake(made,'completed'),'DELAY 60\nREPLY Read the notice.')).toBe(true);
+ expect(fake.settings.chat.notify(stored,kanbanTold(made,'completed'),'DELAY 60\nREPLY Read the notice.')).toBe(true);
  await stops();
  await page.screenshot({path:test.info().outputPath('wake-stopped.png')});
  // The socket is cut while the session is idle, and the Engine wakes it again: the page opened again shows it and stops it.
  for(const ws of fake.settings.chat.sockets) ws.terminate();
  await page.goto('/c/rs-learning/home');
- expect(fake.settings.chat.notify(stored,kanbanWake(made,'completed'),'DELAY 60\nREPLY Read the notice again.')).toBe(true);
+ expect(fake.settings.chat.notify(stored,kanbanTold(made,'completed'),'DELAY 60\nREPLY Read the notice again.')).toBe(true);
  await page.goBack();
  await stops();
  await expect(page.getByText('Read the notice')).toHaveCount(0);

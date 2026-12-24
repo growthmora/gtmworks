@@ -7,7 +7,6 @@
  "tests/home-agents.spec.ts",
  "tests/install-quiet.spec.ts",
  "tests/kanban-card-files.spec.ts",
- "tests/kanban-conversation.spec.ts",
  "tests/member-load/workload.ts",
  "tests/message-sending.spec.ts",
  "tests/offline.spec.ts",

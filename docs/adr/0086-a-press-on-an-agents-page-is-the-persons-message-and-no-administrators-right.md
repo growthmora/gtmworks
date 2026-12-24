@@ -31,7 +31,8 @@ Agent. It is now drawn live in the reply, and a person can mark a spot on it.
    leaves no Administrator's mark for that Turn and takes off one that is there. gtmworks's plugin reads the line as each Turn
    begins and finds no mark until the next Turn, so one written meanwhile for the Administrator's own next message does not
    reach it (`gtmworks-plugin/presses.py`). The line is in the message, so Try again, Regenerate and a rate limit's retry keep it.
-   Words a person edited are their own.
+   Words a person edited are their own. The news of a Task made in a private Conversation starts a Turn of its own too, and its
+   words are a worker's, so the plugin gives that Turn no right either (#4787).
 5. **A press starts nothing where the person could not write**: an archived or deleted chat, one whose Agent is gone, and a
    Viewer's press send nothing and say why. A press does not bring an archived chat back, as writing does.
 6. **While a Turn runs, a press waits in the queue above the box**, and is never sent into that Turn as a steer.

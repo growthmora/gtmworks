@@ -1,0 +1,5 @@
+{
+ "issue": 4909,
+ "date": "2026-12-24",
+ "en": { "title": "A new chat opens at once", "body": "An Agent’s new chat is ready to write in without waiting for the Engine, and a page on its way shows its outline instead of an empty area." }
+}

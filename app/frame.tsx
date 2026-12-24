@@ -17,6 +17,7 @@ import { PanelEdge } from './panel-edge';
 import { UnreadTitle, useStandingCount } from './unread-count';
 import { openSearchBox } from './command-search';
 import { useOverlayBack } from './overlay-back';
+import { ChatLines, SkeletonLine } from './conversation/placeholder-lines';
 
 const narrowQuery='(max-width: 767px)';
 const subscribe=(notify:()=>void)=>{const media=window.matchMedia(narrowQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
@@ -217,7 +218,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
 // A page inside the frame: its top bar (the menu button that opens the drawer, and the page's title or its trail) and
 // its content. While a press's page is on its way (Frame) the same top bar and content area show that page's loading
 // frame: the top bar names it when its title is known before its data (a chat's, a section's), the content area is
-// busy and says the page is opening, and the page's own content stays mounted out of sight (app/shell.css), so the
+// busy, draws that page's placeholder and says the page is opening, and the page's own content stays mounted out of sight (app/shell.css), so the
 // frame adds no second top bar and no page is drawn again. The page that lands fades in as any new page does.
 // `actions`: the page's own controls at the top bar's end (the Skills page's Add a skill, #2039). `back`: a phone's head
 // row Back button (Settings, #3950), hidden on a computer.
@@ -260,9 +261,21 @@ export function PageFrame({title,breadcrumb,actions,back,children}:{title:string
     {actions&&loading===null&&<div className="topbar__actions ms-auto flex items-center gap-2">{actions}</div>}</div>
   </header>
   <div ref={content} className={`app-content${enters?' view-enter':''} flex-1 min-h-0 overflow-auto`} inert={covered} aria-busy={loading!==null||undefined} data-page-opening={loading!==null||undefined}>
-   {loading!==null&&<main className="content page-loading"><span className="sr-only" role="status">{t('openingPage')}</span></main>}{children}
+   {opening!==null&&<LoadingPage path={opening}/>}{children}
   </div>
  </>;
+}
+
+// What a page on its way shows in the content area (#4909): a chat's placeholder for a chat, plain lines for any other page,
+// so it never reads as an empty page. It is due only after `frameAfter`, so it is drawn at once.
+function LoadingPage({path}:{path:string}) {
+ const {t}=useI18n();
+ const said=<span className="sr-only" role="status">{t('openingPage')}</span>;
+ const {section}=placeOf(path.split('/'));
+ if(chatSections.has(section)||section==='team') return <main className="convo-page h-full page-loading">{said}<div className="chat"><div className="transcript"><ChatLines/></div></div></main>;
+ return <main className="content page-loading">{said}<div className="page-loading__sk" aria-hidden="true">
+  {[0,1,2].map(part=><div key={part} className="sk-msg"><SkeletonLine width={30}/><div className="sk" style={{height:96,borderRadius:'var(--gw-r-card)'}}/></div>)}
+ </div></main>;
 }
 
 // A phone's top bar ends with search, Lead and, while the Company has the Plan board on or the reader is an

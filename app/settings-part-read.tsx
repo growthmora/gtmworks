@@ -98,19 +98,22 @@ const first=<T,>(url:string|null,drawn?:{data:unknown,readAt:number}):PartRead<T
 // asked again on the failed-read pause while the part is open, until a read says nothing is missing. `after` says a part
 // is only a secondary answer whose read is not needed to draw the screen's controls (#3884, the keys' quota): it is
 // asked behind the screen's other parts, once those have read, so it never holds up the controls or competes with them
-// for the Engine.
-export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>boolean,waiting:(data:T)=>boolean=()=>false,after=false):PartRead<T> {
+// for the Engine. `own` says a part speaks only from this page's own read (#4909, a provider's limit that may have lifted
+// since): nothing kept of it is asked for, shown or kept on, so its read never goes behind another as a refresh does.
+export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>boolean,waiting:(data:T)=>boolean=()=>false,after=false,own=false):PartRead<T> {
  // Each read belongs to its reader and its address: a part drawn again for another person, Agent or period never shows
  // the one before's.
  const id=`${readerOf}|${url}`;
  // The page drew this part with the last good read the web process kept of it, when it kept one: shown at once, in the
  // first bytes, still saying it is being read again.
- const given=drawnRead(useContext(DrawnWith),url);
+ const drawnWith=useContext(DrawnWith);
+ const given=own?null:drawnRead(drawnWith,url);
+ const keptUrl=own?null:url;
  const drawn=given&&good(given.data as T)?given:undefined;
  // The page was drawn for this part's section with nothing kept of it: its first read goes to the Engine at once.
  const noneKept=given===null;
- const [held,setHeld]=useState<{id:string,read:PartRead<T>}>(()=>({id,read:first<T>(url,drawn)}));
- const read=held.id===id?held.read:first<T>(url,drawn);
+ const [held,setHeld]=useState<{id:string,read:PartRead<T>}>(()=>({id,read:first<T>(keptUrl,drawn)}));
+ const read=held.id===id?held.read:first<T>(keptUrl,drawn);
  // What the part shows now, for an answer that lands later to weigh itself against.
  const latest=useRef(read);
  // Whether a request of this part is out, for its region's `aria-busy` (#2752): a read that failed and is asked again stays
@@ -120,7 +123,7 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
  // a read open, so the part is busy from the moment its address or drawing changes.
  const [answeredFor,setAnsweredFor]=useState('');
  useEffect(()=>{ latest.current=read; });
- const setRead=(next:PartRead<T>|((was:PartRead<T>)=>PartRead<T>))=>setHeld(was=>({id,read:typeof next==='function'?next(was.id===id?was.read:first<T>(url,drawn)):next}));
+ const setRead=(next:PartRead<T>|((was:PartRead<T>)=>PartRead<T>))=>setHeld(was=>({id,read:typeof next==='function'?next(was.id===id?was.read:first<T>(keptUrl,drawn)):next}));
  useEffect(()=>{
   if(url===null) return;
   // The reader this read is made for, fixed when it is asked (PartsReader names the reader before any part draws).
@@ -133,7 +136,7 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
   // kept; with none, the part shows what the Engine answered (its own unread line).
   const again=()=>{ timer=setTimeout(()=>ask(`${asked}:${tries}`),againAfter[Math.min(tries++,againAfter.length-1)]); };
   const fail=(answered:T|undefined)=>{
-   const entry=keptOf(url);
+   const entry=own?undefined:keptOf(url);
    setRead(was=>was.kept?{...was,state:'failed'}:entry?{data:entry.data as T,readAt:entry.readAt,asked:0,state:'failed',kept:true}:{data:answered,readAt:was.readAt,asked:was.asked,state:'failed',kept:false});
    again();
   };
@@ -150,7 +153,7 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
     // (#2997): the whole read replaces it, and another partial one leaves it shown as a failed read.
     const partial=body?.partial===true&&(latest.current.kept||!!keptOf(url));
     if(body&&!partial&&good(body.data as T)) {
-     if(readerOf===reader&&body.partial!==true) kept.set(`${reader}|${url}`,{data:body.data,readAt:body.readAt,at:Date.now()});
+     if(!own&&readerOf===reader&&body.partial!==true) kept.set(`${reader}|${url}`,{data:body.data,readAt:body.readAt,at:Date.now()});
      setRead({data:body.data as T,readAt:body.readAt,asked,state:'read',kept:true});
      if(body.partial===true||waiting(body.data as T)) again();
      return;
