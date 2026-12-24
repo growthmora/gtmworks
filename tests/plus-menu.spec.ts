@@ -128,7 +128,7 @@ test('in a Conversation the Administrator\'s Commands are /agent alone, after "/
  await page.getByRole('textbox',{name:'Message'}).fill('/');
  const options=page.getByRole('listbox',{name:'Suggestions'}).getByRole('option');
  await expect(options).toHaveCount(1);
- expect(await options.allTextContents()).toEqual(['Make a new agent/agent']);
+ await expect.poll(()=>options.allTextContents()).toEqual(['Make a new agent/agent']);
  await expect(page.getByRole('menu')).toHaveCount(0);
 });
 

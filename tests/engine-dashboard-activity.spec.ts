@@ -76,7 +76,7 @@ test('the lines read in words in the Activity log',async({page})=>{
   'saved a setting on the Engine dashboard’s Config page','installed a plugin on the Engine dashboard’s Plugins page',
   'saved a key on the Engine dashboard’s Keys page','opened the Engine dashboard'];
  await expect(acts.first()).toBeVisible();
- expect((await acts.allInnerTexts()).slice(0,english.length)).toEqual(english);
+ await expect.poll(async()=>(await acts.allInnerTexts()).slice(0,english.length)).toEqual(english);
 });
 
 test('a Manager reads none of the dashboard\'s lines',async({page})=>{

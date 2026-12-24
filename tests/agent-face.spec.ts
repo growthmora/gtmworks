@@ -25,7 +25,7 @@ test('a log row keeps its writer\'s name and letter after the writer\'s membersh
   const row=page.locator('.lgp-body .lg-row').filter({hasText:`Face history ${stamp}`});
   await expect(row.locator('.lg-name')).toHaveText(name);
   const before=await faceMarkup(row.locator('.lg-av'),null);
-  expect(await row.locator('.lg-av').textContent()).toBe('و');
+  await expect.poll(()=>row.locator('.lg-av').textContent()).toBe('و');
   query(`update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000001' and person_id='${writer}'`);
   await page.reload();
   await expect(row.locator('.lg-name')).toHaveText(name);

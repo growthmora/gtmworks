@@ -167,7 +167,7 @@ test('a press on an old page in an archived chat, or in one deleted elsewhere, s
  await inside(card(page,'Pick a plan')).getByRole('button',{name:'Choose Team'}).click();
  await expect(page.locator('.toast-host')).toContainText('This conversation is archived, so nothing was sent.');
  const id=page.url().split('/conversations/')[1].split(/[?#]/)[0];
- expect(await page.locator('.msg[data-author=person]').count()).toBe(1);
+ await expect.poll(()=>page.locator('.msg[data-author=person]').count()).toBe(1);
  // Deleted elsewhere: never made again by a press.
  await laneRunAsync(`delete from public.conversations where id='${id}'`);
  const gone=await page.evaluate(async([company,conversation])=>{ const answer=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation,sendKey:crypto.randomUUID(),message:'Go',pressed:'plans.html'})}); return [answer.status,(await answer.json()).error]; },[company,id]);

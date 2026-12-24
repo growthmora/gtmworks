@@ -199,7 +199,7 @@ test('drawer targets are at least 44px and do not overlap', async ({ page }) => 
       const targets = drawer.locator(':is(.sb-item, .switch, .circle-btn, .me, .agent-tile)');
       const count = await targets.count();
       expect(count, `${language}: drawer has targets`).toBeGreaterThan(0);
-      expect(await drawer.locator('.switch').count(), `${language}: .switch is measured`).toBe(1);
+      await expect.poll(()=>drawer.locator('.switch').count(),`${language}: .switch is measured`).toBe(1);
       for (let index = 0; index < count; index++) {
         const box = (await targets.nth(index).boundingBox())!;
         expect.soft(box.height, `${language} target ${index}: height`).toBeGreaterThanOrEqual(44);
