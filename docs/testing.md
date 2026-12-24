@@ -140,7 +140,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   beside its other steps. Its failing tests are kept as the `node-tests-<n>` artifact, which names them in `Full suite after
   merge`'s tickets.
 - `fast` runs on every change, as one job (#258): lint, types, the unused-code check (`knip`,
-  `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, the `temporary` check (a line of `ci.sh` or
+  `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, the `stale-words` check
+  (a browser spec that still asserts words the change took out of the catalogues, #4675), the `temporary` check (a line of `ci.sh` or
   `ci.yml` marked `TEMPORARY` fails it, so a proof hack never reaches `main`, #2566), a `node --check` of every `.mjs` under
   `docs/engine-probes/` (#2209), and the screens as components in headless
   Chromium (Vitest browser mode, `vitest.config.mts`, `tests/components/`, in one run, no shards). The files share one

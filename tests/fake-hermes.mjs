@@ -816,7 +816,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // (tools/mcp_tool_handlers.py _ask_for_call). Always keeps the command's keys, or mcp:<server>/<tool>,
   // in the run's profile's command_allowlist (#166), and a later request whose kept key is there is not asked: it reads
   // as allowed (`standing`), as tools/approval.py _approval_scope does, at once after the list changes.
-  // The Apps a Team chat's Turn asks to be connected, by its input (#4561, tests/fake-hermes-socket/cards.mjs).
+  // The Apps a Team chat's Turn asks to be connected, by its input, or the one Skill it offers, by its id in the hub (#4561,
+  // #4563, tests/fake-hermes-socket/cards.mjs).
   boxes:/** @type {(input:string)=>string[]} */(()=>[]),
   approvals:/** @type {(input:string)=>{description?:string,command?:string,choices?:string[],keys?:string[],app?:{server:string,tool:string},said?:string}[]} */(()=>[]),
   // `permits` keeps every approval request's status and body; with `flatPermitErrors` the route answers a refusal's code
@@ -1770,16 +1771,18 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
   }
-  // The box that connects an App (#4561), which the Turn waits on until its App is there or a viewer closes it.
+  // The box that connects an App (#4561) or offers a Skill (#4563), which the Turn waits on until it is there or a viewer
+  // closes the box.
   const boxed=run.stopped||!watched?[]:settings.boxes(inputText(run.input));
   if(boxed.length) {
-   const box=watched.box(boxed); const args={action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
-   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:'manage_connections',arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
+   const box=watched.box(boxed); const offers=boxed[0].includes('/'); const tool=offers?'gtmworks_offer_skill':'manage_connections';
+   const args=offers?{id:boxed[0]}:{action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
+   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:tool,arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
    let answer=null; void box.answer.then(said=>{ answer=said; });
    while(!answer&&!run.stopped) await wait(20);
    if(!answer) box.settle('interrupt');
    settings.chat.cards.delete(box.op);
-   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:'manage_connections',content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
+   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:tool,content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
   }
   // A Bot Chat turn's Steps are the session's own event stream, sent to its viewers, and never the Run's (#2079).
   for(const step of run.stopped?[]:settings.liveSteps(inputText(run.input))) {
@@ -3347,9 +3350,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.botChatGone) return send(response,404,{detail:'Not Found'});
     if(profile!=='default'&&!settings.profiles.has(profile)) return send(response,404,{detail:`Profile '${profile}' does not exist.`});
     const session=settings.botChats.get(profile)?.id??null; const limit=Number(url.searchParams.get('limit')??0);
-    const page=session&&limit?await fetch(`http://${request.headers.host}/api/plugins/gtmworks/session-messages?${new URLSearchParams({profile,session,limit:String(limit),offset:'0',include_compacted:'true'})}`,{headers:{authorization:request.headers.authorization??''}}):null;
-    if(page&&!page.ok) return send(response,page.status,await page.json());
-    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?await page.json():null});
+    // Closed with this read on its way, as a spec's end closes it, the fake has nobody left to answer: the read is let go (#4567).
+    const read=async()=>{
+     const answer=await fetch(`http://${request.headers.host}/api/plugins/gtmworks/session-messages?${new URLSearchParams({profile,session:session??'',limit:String(limit),offset:'0',include_compacted:'true'})}`,{headers:{authorization:request.headers.authorization??''}});
+     return {ok:answer.ok,status:answer.status,body:await answer.json()};
+    };
+    const page=session&&limit?await read().catch(error=>{ if(request.socket.destroyed) return null; throw error; }):null;
+    if(request.socket.destroyed) return;
+    if(page&&!page.ok) return send(response,page.status,page.body);
+    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?page.body:null});
    }
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;

@@ -118,6 +118,7 @@
   "agentRoutineEmpty": "Write the routine first, even a short sentence.",
   "agentRoutineSave": "Add",
   "agentRoutineIsOn": "“{0}” is on",
+  "agentRoutinesNoneRead": "No routines yet.",
   "agentRoutinesNone": "No routines yet. Write what you want repeated in the chat, and {0} sets it up on its own.",
   "agentRoutineTry": "Try writing",
   "routineExample": "Send me a summary of what you did every Thursday at 4 in the afternoon",

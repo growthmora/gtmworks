@@ -134,3 +134,20 @@ test('an image, a video or a sound the route will not give (too large, gone) is 
  expect([...screen.container.querySelectorAll('.file-chip.is-off')].map(chip => chip.textContent)).toEqual(['big.mp4', 'gone.png', 'long.mp3']);
  expect(screen.container.querySelectorAll('video, audio, img')).toHaveLength(0);
 });
+
+// #4567: a voice note is a player with its words folded under it, and never Hermes's own name for its file.
+test('a voice note plays, its words open under it in their own direction, and stay to be read when its sound cannot be played', async () => {
+ const words = 'صباح الخير، عندنا تلات حاجات النهارده';
+ const screen = await drawn([{ id: 0, name: 'tts_20261224_1.mp3', media: 'audio', said: words, key: 'v9-0' }], [], () => 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=');
+ const player = screen.container.querySelector('audio') as HTMLAudioElement;
+ expect([player.controls, player.getAttribute('aria-label')]).toEqual([true, 'Voice note']);
+ const said = screen.container.querySelector('.reply-media__said p') as HTMLElement;
+ expect([said.textContent, said.getAttribute('dir'), said.checkVisibility()]).toEqual([words, 'rtl', false]);
+ await screen.getByText('Read the words').click();
+ expect(said.checkVisibility()).toBe(true);
+ expect(screen.container.textContent).not.toContain('tts_');
+ player.dispatchEvent(new Event('error'));
+ await expect.poll(() => screen.container.querySelector('audio')).toBeNull();
+ await expect.element(screen.getByText('Voice note.mp3')).toBeVisible();
+ expect((screen.container.querySelector('.reply-media__said p') as HTMLElement).checkVisibility()).toBe(true);
+});

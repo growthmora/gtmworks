@@ -5,6 +5,7 @@ import { ownReplyFile, readReplyFile } from '../reply-files.mjs';
 import { listOnce } from '../reply-message-files';
 import { diffFiles } from '../turn-cards.mjs';
 import { sharedSpace } from '../shared-skills.mjs';
+import { readVoiceNote } from '../reply-voice-notes.mjs';
 import { fileKey, heldBeside, idOf, messageParts, pageMessages, personImageTrust, type Database } from '../conversation-messages';
 import { readableConversation } from '../conversation-access';
 
@@ -48,6 +49,8 @@ export async function readConversationFile(db:Database,{company,person,conversat
   if(changed.state!=='found') return {state:changed.state==='missing'?'missing':'notNow'};
   return readReplyFile(target.engine,diffFiles(changed.message)[n].path,company,{look});
  }
+ const note=await readVoiceNote(target.engine,session,file,{company,idOf,look});
+ if(note) return note;
  const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id,{message:id});
  if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};
  const {paths,beside}=messageParts(reply.message,target.engine.profile);
@@ -118,7 +121,8 @@ export async function conversationFiles(db:Database,{company,person,conversation
  // A person's images are numbered through the whole Conversation, oldest first, so no two rows share a name.
  let images=0;
  const files=shown.flatMap(message=>(message.files??[]).flatMap((file):ConversationFile[]=>{
-  if(!file.key||refused.has(file.key)) return [];
+  // A voice note is part of what the reply says (#4567), never a file of the Conversation.
+  if(!file.key||refused.has(file.key)||file.said!==undefined) return [];
   if(message.author==='person') return [{key:file.key,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
   const at=placeOf.get(file.key); const list=at?folders.get(at.place):undefined;
   const entry=list?.state==='found'?(list.entries as {name:string,isFolder:boolean,size:number|null}[]).find(each=>!each.isFolder&&each.name===at?.name):undefined;

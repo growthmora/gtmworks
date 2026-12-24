@@ -31,14 +31,14 @@ test('the managed configuration replaces the Engine\'s words on a terminal with 
 
 test('a chat is told of files, pages and choices; a Card, a Routine and the Run API of what is true there; no other session is told anything', () => {
  assert.equal(said.tui,said.cli,'a private Conversation and a Team chat are drawn alike');
- for(const held of [/Markdown is drawn/,/MEDIA:\/work\//,/html, svg or mermaid/,/data-hermes-send=/,/clarify/,/a path is never an answer/,new RegExp(`an issue in ${repository} with your github App`),new RegExp(`${repositoryUrl}/issues/new\\?title=`)]) assert.match(said.tui,held);
+ for(const held of [/Markdown is drawn/,/MEDIA:\/work\//,/html, svg or mermaid/,/data-hermes-send=/,/clarify/,/gtmworks_voice_note/,/gtmworks_react/,/a path is never an answer/,new RegExp(`an issue in ${repository} with your github App`),new RegExp(`${repositoryUrl}/issues/new\\?title=`)]) assert.match(said.tui,held);
  assert.match(said.kanban,/artifacts of kanban_complete/);
  assert.doesNotMatch(said.kanban,/shared folder/,'a Card never hands over a file of the shared folder (company-card.mjs)');
  assert.doesNotMatch(said.cron,/clarify/,'nobody is there to answer a Routine');
  assert.match(said.api_server,/no file is attached/);
  assert.deepEqual([said.subagent,said.webhook,said['']],['','','']);
  // Paid for on every turn, and read from the 8,000 characters all of a plugin's sections share.
- assert.ok(said.tui.length<2050,`${said.tui.length} characters`);
+ assert.ok(said.tui.length<2150,`${said.tui.length} characters`);
 });
 
 test('what the Agent is told to write is what the chat reads: the file line and the named page', () => {

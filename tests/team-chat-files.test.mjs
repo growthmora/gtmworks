@@ -296,3 +296,37 @@ test('an Engine that cannot be read now answers a Member\'s image 503, never gon
  const asked=sent([staged(lead,'mine.png')],'Look');
  for(const [state,status] of [['unreachable',503],['refused',503],['tooLarge',413],['missing',404]]) assert.equal((await world([asked],{files:{attached:async()=>({state})}}).get(people.member,keyOf(asked,0))).status,status,state);
 });
+
+// #4567: a voice note is drawn from the row of the tool that recorded it, with the words its call carried, and its sound is
+// read by a key that names that row alone.
+const note=(text,names,{answer={success:true,voice_note:names},bridge=true}={})=>{
+ const id=`v${row}`; const call=bridge?{name:'tool_call',arguments:JSON.stringify({name:'gtmworks_voice_note',arguments:{text}})}:{name:'gtmworks_voice_note',arguments:JSON.stringify({text})};
+ return [{role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id,type:'function',function:call}],...at()},{role:'tool',tool_call_id:id,tool_name:'gtmworks_voice_note',content:JSON.stringify(answer),...at()}];
+};
+test('a voice note is drawn once with its reply, playable and with its words, and one that was not recorded is not',()=>{
+ const failed=note('Never said',[],{answer:{success:false,error:'The voice did not answer.'}});
+ const session=[person('by voice please'),...note('صباح الخير يا منى',['tts_1.mp3']),reply(`Here it is.\nMEDIA:/opt/data/profiles/${lead.profile}/cache/audio/tts_1.mp3`),
+  person('and in English'),...failed,...note('Good morning',['tts_2.part01.mp3','tts_2.part02.mp3'],{bridge:false}),reply('Done.')];
+ const {thread}=draw(session);
+ const notes=message=>(message.files??[]).map(({name,media,said,key})=>[name,media,said,key]);
+ assert.deepEqual(notes(thread[1]),[['tts_1.mp3','audio','صباح الخير يا منى',`v${draw([{...session[2],role:'user',content:'Message from Mona: x'}]).thread[0].id}-0`]]);
+ assert.deepEqual(notes(thread[3]).map(each=>each.slice(0,3)),[['tts_2.part01.mp3','audio','Good morning'],['tts_2.part02.mp3','audio','']]);
+ assert.ok(!JSON.stringify(thread).includes('/opt/data'));
+});
+test('its sound opens for whoever may read the chat, from the Agent\'s own audio folder, and for nobody else; no other name opens',async()=>{
+ const own=note('Hello',['tts_1.mp3']); const outside=note('x',['../../auth.json','voice_a_person_sent.ogg','tts_/x.mp3']);
+ const session=[person('by voice'),...own,...outside,reply('Here.')];
+ const key=draw(session).thread[1].files[0].key;
+ assert.equal(draw(session).thread[1].files.length,1);
+ const {get,downloads}=world(session,{held:{[`${lead.profile}/tts_1.mp3`]:bytes('ID3')}});
+ for(const who of [people.member,people.viewer]) { const sound=await get(who,key); assert.deepEqual([sound.status,sound.body,sound.headers['content-type'],sound.headers['content-disposition'].slice(0,6)],[200,'ID3','audio/mpeg','inline']); }
+ downloads.length=0;
+ const other=draw([{...outside[1],role:'user',content:'Message from Mona: x'}]).thread[0].id;
+ for(const [who,asked] of [[people.outsider,key],[null,key],[people.hidden,key],[people.member,key.replace(/0$/,'1')],[people.member,`v${other}-0`],[people.member,`v${other}-1`],[people.member,'v1-0']]) assert.equal((await get(who,asked)).status,404);
+ assert.deepEqual(downloads,[]);
+});
+test('an Agent\'s reaction is drawn on the Member\'s message it is kept on, one of the six alone',()=>{
+ const marked=(message,emoji)=>({...message,display_metadata:{reactions:[{emoji,author:'agent'}]}});
+ const {thread}=draw([marked(person('thanks'),'❤️'),marked(person('again'),'🎉'),person('and this')]);
+ assert.deepEqual(thread.map(each=>each.reaction??null),[{mine:null,agent:'love'},null,null]);
+});

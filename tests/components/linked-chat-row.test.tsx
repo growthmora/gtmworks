@@ -3,13 +3,16 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { ChatRowLink, chatLinkStore } from '@/app/conversation/linked-chat-row';
+import { LinkChatPicker } from '@/app/conversation/linked-chat';
+import { SidebarLive } from '@/app/sidebar-live';
+import { fakeClock, untilDrawn } from './fake-clock';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 // #2827: a row of the person's list follows the link store on every draw, as the React Compiler builds it: it can be
 // dragged once a box that takes a link opens after the row was drawn, and is faded while it is the row dragged.
-afterEach(() => { chatLinkStore.set({ dragged: null, target: null }); });
+afterEach(() => { chatLinkStore.set({ dragged: null, target: null }); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const launch = { id: 'launch', title: 'Our launch subject line' };
 const row = () => page.getByRole('link', { name: launch.title });
@@ -23,4 +26,15 @@ test('a row drawn before the box opens becomes draggable, is faded while it is d
  await expect.element(row()).toHaveClass('is-dragged');
  chatLinkStore.set({ dragged: null });
  await expect.element(row()).not.toHaveClass('is-dragged');
+});
+
+// #3943 let an Administrator's list hold other people's Conversations, and "Link a conversation" named them "Your
+// conversations"; the server refuses a message that links one.
+test('the box offers to link only the reader\'s own Conversations, whoever else\'s their list holds', async () => {
+ const chats = [{ id: '11111111-1111-4111-8111-111111111111', at: '2026-12-22T09:00:00Z', title: 'Autumn budget' }, { id: '22222222-2222-4222-8222-222222222222', at: '2026-12-22T10:00:00Z', title: 'Salary questions', owner: 'p-2', ownerName: 'Jonah Reed' }, { id: '33333333-3333-4333-8333-333333333333', at: '2026-12-22T10:00:00Z', title: 'No name kept', owner: 'p-3', ownerName: '' }];
+ vi.stubGlobal('fetch', async () => Response.json({ agents: {}, chats })); fakeClock();
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><LinkChatPicker conversation="here" agents={[]} close={() => {}}/></SidebarLive>);
+ await vi.advanceTimersByTimeAsync(5000);
+ await untilDrawn(() => !!document.querySelector('.link-pick .menu__item bdi'), 'the list read');
+ expect(page.getByRole('menuitem').elements().map(each => each.textContent)).toEqual(['Autumn budget', 'Cancel']);
 });

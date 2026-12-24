@@ -252,6 +252,21 @@ test('Connect opens the vendor\'s window at the click, points it at the sign-in 
   expect(toast.mock.calls).toEqual([['Canva connected · Lead']]);
 });
 
+// A phone back from the vendor's window, or the pages switching to a new release: the sign-in goes on at the vendor, so the page
+// goes on following it, where it said "The engine didn't answer" of one that then connected.
+test('one lost ask about a sign-in ends nothing on the page: it goes on being followed until it is connected', async () => {
+  const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
+  vi.stubGlobal('open', vi.fn(() => opened));
+  const sent = answers([200, { url: 'https://auth.canva.example/authorize?state=s' }], [503, { error: 'appsFailed' }], [200, { status: 'connected' }]);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect.poll(() => sent.length, { timeout: 8000 }).toBe(2);
+  await expect.element(screen.getByRole('status')).toHaveTextContent('Finish signing in to Canva in its window.');
+  expect(screen.getByRole('alert').elements().filter(alert => alert.textContent)).toHaveLength(0);
+  await expect.poll(() => toast.mock.calls, { timeout: 8000 }).toEqual([['Canva connected · Lead']]);
+  expect(opened.close.mock.calls.length).toBe(0);
+});
+
 test('a refused connect closes the window it opened and says why, in the reader\'s words', async () => {
   const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));

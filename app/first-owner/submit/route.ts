@@ -10,6 +10,7 @@ import { appUrl } from '@/lib/app-origin.mjs';
 import { holdFirstZone } from '@/lib/first-zone.mjs';
 import { cappedForm } from '@/lib/request-body.mjs';
 import { linkRefusal } from '@/app/join/link-refusal';
+import { authTrouble, typedFragment } from '@/lib/first-run-answer.mjs';
 
 // Sending a first-Owner link (#383, ADR 0019) makes the Company waiting behind it on that link's Engine record, with the
 // person sending the form as its Owner, and signs them in. The link is spent by this request, never by opening the page;
@@ -29,8 +30,13 @@ export async function POST(request:NextRequest) {
  }
  const admin=setupAdmin(), hash=ownerSecretHash(secret);
  const {data:link,error}=await admin.from('company_owner_links').select('company_name,claimed_at').eq('secret_hash',hash).maybeSingle();
+ // Back to the form with the secret in the fragment, as the link carries it, so the next request does not, and the name
+ // and email typed with it (#3466). A password problem gets its own message; the password itself never leaves this
+ // request except to the auth service.
+ const again=(problem:string)=>appUrl(`/first-owner?invalid=${problem}#${typedFragment(secret,form)}`);
  if(error) {
   logActionFailure('first_owner_link_read',error);
+  if(form.get('check')!=='1') return NextResponse.redirect(again('failed'),303);
   throw new Error('The first-Owner link could not be read');
  }
  if(!link || link.claimed_at) {
@@ -40,9 +46,6 @@ export async function POST(request:NextRequest) {
  // The page asks which Company waits behind its link before it shows the form; the answer creates nothing.
  if(form.get('check')==='1') return NextResponse.json({company:link.company_name});
  const input=ownerLinkInput(form);
- // Back to the form with the secret in the fragment, as the link carries it, so the next request does not. A password
- // problem gets its own message; the password itself never leaves this request except to the auth service.
- const again=(problem:string)=>appUrl(`/first-owner?invalid=${problem}#code=${secret}`);
  if(!input) {
   logActionFailure('first_owner_invalid_input',new Error('Invalid first-Owner input'));
   return NextResponse.redirect(again(passwordProblem(form.get('password'),form.get('confirm') ?? '') ?? '1'),303);
@@ -51,7 +54,7 @@ export async function POST(request:NextRequest) {
  if(createError || !created.user) {
   logActionFailure('first_owner_createUser',createError?{name:createError.name,code:createError.code,status:createError.status,message:createError.message.replace(/\S+@\S+/g,'[redacted]')}:new Error('Auth returned no user'));
   const exists=createError && (createError.code==='email_exists' || /already (been )?registered|already exists/i.test(createError.message));
-  return NextResponse.redirect(again(exists?'emailTaken':'1'),303);
+  return NextResponse.redirect(again(exists?'emailTaken':!createError||authTrouble(createError)?'failed':'1'),303);
  }
  const person=created.user.id;
  const {data:slug,error:failure}=await admin.rpc('claim_company_owner_link',{link_hash:hash,person,person_name:input.name,language:'en'});
@@ -65,7 +68,7 @@ export async function POST(request:NextRequest) {
   }
   // A link spent by another send at the same moment is refused in plain words; anything else goes back to the form.
   if(failure?.code==='55000' || /ownerLinkUsed/.test(failure?.message ?? '')) return refused();
-  return NextResponse.redirect(again('1'),303);
+  return NextResponse.redirect(again('failed'),303);
  }
  await holdFirstZone(admin,{slug,zone:form.get('timezone')});
  // The Owner is signed in with the password just chosen, so no email step is needed. Should that fail, the Company is

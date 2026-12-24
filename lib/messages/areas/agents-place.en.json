@@ -1,5 +1,4 @@
 {
-  "agentsPlaceNone": "No agent yet.",
   "agentsPlaceAllAgents": "All agents",
   "agentsPlaceTabs": "{0}’s page",
   "agentsPlaceTabActivity": "Activity",
@@ -33,6 +32,7 @@
   "agentsPlaceHeld.writeApproval": "Ask before saving memory or Skills: off. Every Agent learns by itself.",
   "agentsPlaceHeld.plugins": "Installing plugins: off. Only gtmworks’s own runs.",
   "agentsPlaceHeld.gateways": "Messaging channels (WhatsApp, Telegram): off. People reach Agents in gtmworks.",
+  "agentsPlaceFilesNot": "Managers and Administrators see {0}’s own files. The files of your chats and of the Company’s tasks are in the Library.",
   "agentsPlaceOpenLibrary": "Open the Library",
   "agentsPlaceHeld.emergencyStop": "Emergency stop of all work",
   "agentsPlaceHeld.egress": "Egress and network policy",
