@@ -385,6 +385,12 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
   .card-back .card-body { grid-template-columns: minmax(0, 1fr) minmax(300px, 38%); }
 }
 
+/* On a phone, upright or on its side, an attachment's tools take the line under its name: beside it they left the name some 45px. */
+@media (max-width: 1079px) {
+  .card-back .attachment { grid-template-columns: 64px minmax(0, 1fr); row-gap: 4px; }
+  .card-back .attachment-acts { grid-column: 1 / -1; flex-wrap: wrap; }
+}
+
 /* ── under 750 px: the card is the screen, its comments below its parts ── */
 @media (max-width: 749px) {
   .card-backdrop { padding: 0; }
