@@ -64,7 +64,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const reading=useMemo(()=>writer&&agentId&&person?{company,conversation:shownConversation.id,person,slug,agent:{id:agentId,name:agentName,face:agentFace}}:null,[writer,agentId,agentName,agentFace,company,shownConversation.id,person,slug]);
  const shownTitle=unnamed?conversationTitle({agent:shownConversation.agent_name}):title;
  if(lost) return <div className="convo"><AgentNoAccess name={agentName}/></div>;
- return <ReadAloudPlace where={reading}><ChatView value={view}><PageTalkPlace value={pageTalk}><ChatSay value={writer&&own?say:null}>{first&&!noModel&&<FirstRunToast mode={first} agent={shownConversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
+ return <ReadAloudPlace where={reading}><ChatView value={view}><PageTalkPlace value={pageTalk}><ChatSay value={writer&&own?say:null}>{first&&<FirstRunToast mode={first} agent={shownConversation.agent_name} invites={invites} noModel={noModel}/>}<div className="convo"><div className="chat">
   <ChatHead panel={panel} agent={shownAgent} conversation={shownConversation} title={shownTitle} titled={titled} unnamed={unnamed} more={own?<ChatMore slug={slug} company={company} conversation={shownConversation} title={shownTitle} unnamed={unnamed} archived={isArchived} changed={setArchived}/>:undefined}/>
   <Transcript ask={heldAsk(engineKey(company,shownConversation.id))}>{children}</Transcript>
   {own&&<ChatComposer company={company} conversation={shownConversation} writer={writer} person={person} box={composer} press={pressNow} archived={isArchived} restored={()=>setArchived(false)} noModel={noModel}/>}

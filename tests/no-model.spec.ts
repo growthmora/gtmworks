@@ -69,6 +69,8 @@ test('the empty Conversation first run opens says so too, and is not called all 
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${first}?first=alone`);
  await expect(notice(page)).toContainText(line);
  await expect(notice(page).getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
+ // Its flag leaves the address, so nothing says it on a later visit either.
+ await expect(page).toHaveURL(`/c/rs-learning/conversations/${first}`);
  await expect(page.getByText(/All set\./)).toHaveCount(0);
  await page.getByLabel('Message',{exact:true}).fill('Plan the first week');
  await page.getByRole('button',{name:'Send',exact:true}).click();
