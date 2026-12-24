@@ -5,6 +5,7 @@
 // The time chosen is the person's wall time (the Routine is given their clock's zone), and its result goes to the Agent's
 // team chat when asked, as an add's does; the Engine's other delivery choices are the row's to change afterwards. The
 // Engine's suggested automations have no form: "Ask for suggestions" opens the Agent's chat with /suggestions in its box.
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useState, useTransition } from 'react';
 import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
@@ -27,18 +28,16 @@ export function BlueprintPicker({t,company,agents,agent,onClose,onAdded}:{t:T,co
  const [pending,startTransition]=useTransition();
  const [who,setWho]=useState(agent);
  const [read,setRead]=useState<Read>({state:'loading'});
+ const [reads]=useState(readOrder);
  const [key,setKey]=useState('');
  const [values,setValues]=useState<Record<string,string>>({});
  const [toChat,setToChat]=useState(true);
  const [failed,setFailed]=useState<{key:string,reason?:string}|null>(null);
  useEffect(()=>{
-  let live=true;
-  void fetch(`/api/agent-routines/blueprints?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(who)}`,{cache:'no-store'})
+  return reads.ask(()=>fetch(`/api/agent-routines/blueprints?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(who)}`,{cache:'no-store'})
    .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.blueprints)?{state:'found' as const,blueprints:body.blueprints as RoutineBlueprint[]}:{state:'unread' as const}; })
-   .catch(()=>({state:'unread' as const}))
-   .then(found=>{ if(live) setRead(found); });
-  return ()=>{ live=false; };
- },[company,who]);
+   .catch(()=>({state:'unread' as const})),setRead);
+ },[company,who,reads]);
  useEffect(()=>{ document.getElementById('rt-bp-pick')?.focus(); },[read.state]);
  const chosen=read.state==='found'?read.blueprints.find(each=>each.key===key)??null:null;
  // The delivery slot is the team chat's switch here; every other slot is the person's.

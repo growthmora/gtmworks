@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { SettingRow } from './settings-models-rows';
@@ -12,15 +13,12 @@ type Read={state:'reading'|'found'|'failed',configured:string,blockedReason:stri
 
 export function SubagentRouting({company}:{company:string}) {
  const {t}=useI18n();
- const [read,setRead]=useState<Read>({state:'reading',configured:'',blockedReason:null,backends:[]});
- useEffect(()=>{ let live=true;
-  void fetch(`/api/subagent-routing?company=${encodeURIComponent(company)}`,{cache:'no-store'})
+ const [read,setRead]=useState<Read>({state:'reading',configured:'',blockedReason:null,backends:[]}); const [reads]=useState(readOrder);
+ useEffect(()=>reads.ask(signal=>fetch(`/api/subagent-routing?company=${encodeURIComponent(company)}`,{cache:'no-store',signal})
    .then(async response=>{ const body=await response.json().catch(()=>({})) as {configured?:string,blockedReason?:string|null,backends?:Backend[]};
-    if(!response.ok||!Array.isArray(body.backends)) return {state:'failed' as const,configured:'',blockedReason:null,backends:[]};
-    return {state:'found' as const,configured:body.configured??'default',blockedReason:body.blockedReason??null,backends:body.backends}; })
-   .then(found=>{ if(live) setRead(found); }).catch(()=>{ if(live) setRead({state:'failed',configured:'',blockedReason:null,backends:[]}); });
-  return ()=>{ live=false; };
- },[company]);
+    if(!response.ok||!Array.isArray(body.backends)) return null;
+    return {state:'found' as const,configured:body.configured??'default',blockedReason:body.blockedReason??null,backends:body.backends}; }),
+  setRead,{failed:()=>setRead({state:'failed',configured:'',blockedReason:null,backends:[]})}),[company,reads]);
  const chosen=read.backends.find(backend=>backend.name===read.configured);
  return <SettingRow id="md-routing" title={t('settingsSubagentRouting')} value={read.state==='found'?chosen?.label??read.configured:read.state==='failed'?t('settingsSubagentRoutingUnread'):'—'}>
   {read.state==='found'?<ul className="panel-card" aria-label={t('settingsSubagentRoutingList')}>
