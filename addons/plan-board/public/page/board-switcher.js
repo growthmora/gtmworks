@@ -3,23 +3,23 @@ import { boardId } from './board.js';
 import { held } from './state.js';
 import { visibilityWord } from './activity-words.js';
 import { icon } from './plan-icons.js';
+import { makesBoards, openCreateBoard } from './create-board.js';
 import { drawHead } from './board-menu.js';
 import { holds } from '../folded.mjs';
 
 /** The board's star beside its name and the Switch boards popover (#2359), split from the board menu (#2354): the menu draws its Star row with `toggleStar`. */
 
-// The star beside its name, and the Boards switcher: the person's boards, their starred ones first.
+// The star beside its name, and the Boards switcher: the person's boards.
 export const starButton = el('button', { type: 'button', class: 'star-button', id: 'star-button', 'aria-pressed': 'false', onclick: () => toggleStar() });
-export const switcherButton = el('button', { type: 'button', class: 'switcher-button', id: 'switcher-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'switcher',
-  'aria-label': t('boardsSwitcher'), title: t('boardsSwitcher'),
-  onclick: () => toggleSwitcher() }, icon('chevDown'));
 // Trello's Switch boards (#2359): its search, its starred boards, its Recent boards (the boards the person viewed lately,
 // as Home reads them) and Your Workspaces (#2598: a Workspace is a Company in gtmworks, so the person's Company and its
-// boards), each with its background, its name and its own star, and the ways to all the boards and to a new one. Every
+// boards), each with its background, its name and its own star, and the ways to all the boards and to a new one, which opens
+// the Create board form over the board (#4547). The board's name opens it (board-name.js), and B. Every
 // board listed is one the person may see: the store reads them so (store/boards.mjs, store/home.mjs recent).
 export const switcher = el('div', { class: 'switcher', id: 'switcher', role: 'dialog', 'aria-label': t('switchBoards'), hidden: true });
-/** The boards the switcher draws, the word typed in it, and the control that opened it. */
-let switcherBoards = [], switcherQuery = '', switcherOpener = null;
+/** The boards the switcher draws (null while they are read, false when they could not be) and what had the focus as it opened. */
+let switcherBoards = null, switcherOpener = null;
+const nameButton = () => document.getElementById('switcher-button');
 /** The boards the person viewed lately, and their Company's name, read with the boards (#2598). */
 let switcherRecent = [], switcherCompany = '';
 // The star's own save, which the switcher waits for: the star is drawn at the press, and a boards read made before its
@@ -38,37 +38,70 @@ export async function toggleStar() {
     });
   await starSave;
 }
-async function toggleSwitcher() {
-  const open = switcher.hidden;
-  if (!open) { closeSwitcher(); return; }
-  switcherOpener = switcherButton;
+/**
+ * The switcher opened, or closed when it is open. Its search has the focus at once, so what is typed while the boards are
+ * read is a search and no shortcut of the board's. @param {HTMLElement|null} [from] what the focus goes back to
+ */
+export async function toggleSwitcher(from = nameButton()) {
+  if (!switcher.hidden) { closeSwitcher({ focus: true }); return; }
+  switcherOpener = from;
   switcher.hidden = false;
-  switcherButton.setAttribute('aria-expanded', 'true');
-  switcher.replaceChildren(el('p', { class: 'empty', text: '…' }));
+  nameButton()?.setAttribute('aria-expanded', 'true');
+  switcherBoards = null;
+  drawSwitcher();
   positionSwitcher();
+  search.focus();
   try {
     await starSave;
     const [boards, recent] = await Promise.all([api('GET', 'boards'), api('GET', 'me/recent-boards').catch(() => ({ company: '', boards: [] }))]);
+    // An answer cut on its way holds no list: said as one that could not be read.
+    if (!Array.isArray(boards)) throw new Error('no boards');
     switcherBoards = boards;
     switcherRecent = recent.boards.map(one => one.id);
     switcherCompany = recent.company;
-    drawSwitcher();
-    positionSwitcher();
-    switcher.querySelector('.switch-search input')?.focus();
-  } catch { switcher.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') })); positionSwitcher(); }
+  } catch { switcherBoards = false; }
+  drawBoards();
+  positionSwitcher();
 }
-/** Closes the switcher, its button saying so; Escape puts the keyboard back on the control that opened it. */
+/** Closes the switcher, its button saying so; Escape puts the keyboard back on what opened it. */
 export function closeSwitcher({ focus = false } = {}) {
   switcher.hidden = true;
-  switcherButton.setAttribute('aria-expanded', 'false');
-  if (focus) (switcherOpener?.isConnected ? switcherOpener : switcherButton).focus();
+  nameButton()?.setAttribute('aria-expanded', 'false');
+  if (focus) (switcherOpener?.isConnected ? switcherOpener : nameButton())?.focus();
+}
+// The search keeps its place while the boards under it are drawn again. Down goes from it to the first board and on
+// through them, Up back, and Enter opens the first board a search found.
+const search = el('input', { id: 'switch-q', type: 'search', dir: 'auto', autocomplete: 'off', placeholder: t('switchSearch'), oninput: () => drawBoards() });
+const list = el('div', { class: 'switch-body' });
+const boardLinks = () => [...list.querySelectorAll('.switch-board')];
+switcher.addEventListener('keydown', event => {
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key === 'Enter' && event.target === search) { event.preventDefault(); if (search.value.trim()) boardLinks()[0]?.click(); return; }
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  const stops = [search, ...boardLinks()], at = stops.indexOf(event.target.closest('.switch-row')?.querySelector('.switch-board') ?? event.target);
+  if (at < 0) return;
+  event.preventDefault();
+  stops[Math.max(0, Math.min(stops.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))].focus();
+});
+/** The switcher as it opens: its head, its empty search, the boards, and the ways to all of them and to a new one. */
+function drawSwitcher() {
+  search.value = '';
+  drawBoards();
+  switcher.replaceChildren(
+    el('div', { class: 'switch-head' }, el('h2', { text: t('switchBoards') }), el('button', { type: 'button', class: 'switch-close', 'aria-label': t('close'), onclick: () => closeSwitcher({ focus: true }) }, icon('close'))),
+    el('div', { class: 'switch-search' }, el('label', { class: 'visually-hidden', for: 'switch-q', text: t('switchSearch') }), search),
+    list,
+    el('div', { class: 'switch-foot' },
+      el('a', { href: './', class: 'switch-link' }, icon('boards'), t('allBoards')),
+      makesBoards ? el('button', { type: 'button', class: 'switch-link', id: 'switch-create-board', 'aria-haspopup': 'dialog', onclick: () => { closeSwitcher({ focus: true }); openCreateBoard(nameButton()); } }, icon('plus'), t('createBoard')) : null));
 }
 /**
- * The switcher's body: its search, its starred boards, then the rest, each a row with its background, its name and its
- * visibility (or that it is the board open), and its star. The word typed keeps the list to the boards it names.
+ * The switcher's boards: the starred ones, the recent ones, then the Company's, each a row with its background, its name and
+ * its visibility (or that it is the board open), and its star. The word typed keeps the list to the boards it names.
  */
-function drawSwitcher() {
-  const found = switcherBoards.filter(one => holds(one.name, switcherQuery));
+function drawBoards() {
+  if (!switcherBoards) { list.replaceChildren(el('p', { class: 'empty', text: switcherBoards === false ? t('loadFailed') : '…' })); return; }
+  const found = switcherBoards.filter(one => holds(one.name, search.value));
   const starred = found.filter(one => one.starred);
   // Recent boards in the order they were viewed, each of them a board the list read now holds (so its star is current).
   const recent = switcherRecent.map(id => found.find(one => one.id === id)).filter(Boolean);
@@ -92,15 +125,7 @@ function drawSwitcher() {
       el('div', { class: 'switch-ws' }, el('span', { class: 'switch-ws-tile', 'aria-hidden': 'true', text: [...name][0]?.toLocaleUpperCase() ?? '' }), el('span', { dir: 'auto', text: name })),
       ...found.map(row));
   }
-  switcher.replaceChildren(
-    el('div', { class: 'switch-head' }, el('h2', { text: t('switchBoards') }), el('button', { type: 'button', class: 'switch-close', 'aria-label': t('close'), onclick: () => closeSwitcher({ focus: true }) }, icon('close'))),
-    el('div', { class: 'switch-search' }, el('label', { class: 'visually-hidden', for: 'switch-q', text: t('switchSearch') }),
-      el('input', { id: 'switch-q', type: 'search', dir: 'auto', autocomplete: 'off', placeholder: t('switchSearch'), value: switcherQuery,
-        oninput: event => { switcherQuery = event.target.value; drawSwitcher(); switcher.querySelector('.switch-search input')?.focus(); } })),
-    el('div', { class: 'switch-body' }, body),
-    el('div', { class: 'switch-foot' },
-      el('a', { href: './', class: 'switch-link' }, icon('boards'), t('allBoards')),
-      el('a', { href: './', class: 'switch-link' }, icon('plus'), t('makeBoard'))));
+  list.replaceChildren(...body);
 }
 /** A board's background as a small tile: its colour, its image, its photo, or the board's own blue. */
 function thumbOf(board) {
@@ -118,7 +143,7 @@ async function toggleSwitcherStar(board) {
   const before = current ? held.board.you.starred : null;
   board.starred = starred;
   if (current) { held.board.you.starred = starred; drawHead(); }
-  drawSwitcher();
+  drawBoards();
   const save = starSave.then(() => api('PUT', `boards/${board.id}/star`, { starred }));
   starSave = save.catch(() => {});
   try { await save; }
@@ -127,18 +152,18 @@ async function toggleSwitcherStar(board) {
     if (board.starred === starred) {
       board.starred = was;
       if (current) { held.board.you.starred = before; drawHead(); }
-      drawSwitcher();
+      drawBoards();
     }
     notice(failedWith(error));
     return;
   }
   try { switcherBoards = await api('GET', 'boards'); } catch { /* the boards shown stay */ }
-  drawSwitcher();
+  drawBoards();
   switcher.querySelector(`.switch-star[data-board="${board.id}"]`)?.focus();
 }
-/** The switcher under the board's head, with room for its own height there. */
+/** The switcher under the board's name, with room for its own height there. */
 function positionSwitcher() {
-  const at = switcherButton.getBoundingClientRect();
+  const at = (nameButton() ?? document.querySelector('.board-head')).getBoundingClientRect();
   switcher.style.insetBlockStart = switcher.style.insetBlockEnd = '';
   switcher.style.left = `${Math.max(8, Math.min(window.innerWidth - switcher.offsetWidth - 8, at.left))}px`;
   const room = window.innerHeight - at.bottom - 12;

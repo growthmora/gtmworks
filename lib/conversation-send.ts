@@ -21,7 +21,7 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
  // The last message the Conversation draws must be the person's, with these words: another message, a reply or a fresh
  // read that moved on means this press no longer answers the unanswered message. The newest page may be tool calls and
  // results alone (a Turn that failed after more than a page of them), so read older pages until one message is drawn.
- let refs:string[]=[];
+ let refs:string[]=[]; let paths:string[]=[];
  // A new message whose last line would read back as an image the person attached is refused here, as the browser's route
  // refuses its own words (#1632): /mcp sends reach the same rule, so an assistant cannot forge an image marker and no new
  // caller can skip it. A row sent again, or a hand-off asked again, is the Engine's own words and keeps them.
@@ -53,7 +53,7 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
   if(said?.author!=='person'||said.id!==messageId||said.body!==message) return {state:'nothing'};
   provenance=said.via;
   // Its files and links (#1494) are the Engine's already: their references go again as they were, read from its row.
-  refs=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]);
+  refs=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]); paths=(said.files??[]).flatMap(file=>file.copy?[file.copy]:[]);
   if(!message.trim()&&!images.length&&!refs.length) return {state:'nothing'};
   // The Conversations it linked (#1505) are checked again, as a new link would be: one no longer the sender's to link
   // refuses the send.
@@ -68,5 +68,5 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
  const linked=await linkedChatLines(db,{company,person,conversation,chats});
  if(linked.state!=='ok') return {state:'refused',error:'conversationLinkRefused',status:403};
  const keep=mark??provenance;
- return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,refs:[...refs,...linked.lines],project,kept:rerun,...(idle?{idle:true}:{}),...(again?{again:true}:{}),...(via?{via}:{}),...(keep?{mark:keep}:{})});
+ return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,refs:[...refs,...linked.lines],...(paths.length?{paths}:{}),project,kept:rerun,...(idle?{idle:true}:{}),...(again?{again:true}:{}),...(via?{via}:{}),...(keep?{mark:keep}:{})});
 }

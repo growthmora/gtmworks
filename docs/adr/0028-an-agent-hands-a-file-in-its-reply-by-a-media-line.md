@@ -60,7 +60,8 @@ Issue #708. An Agent made a PDF report in its work folder and could only quote i
   (`lib/reply-message-files.ts`), each message read with the folder of the Agent that wrote it, and one route by the
   file's key under its message, open to whoever may read that chat, a Viewer included, and checked on every request. The
   chat's readers are more than one person, so a file of the Agent's `attachments/` folder, where its people's private
-  images lie too, is named as not attached there and never served.
+  images (and since #4633 every file they send) lie too, is named as not attached there and never served; the Agent is told
+  why with the next message, and to copy it out of that folder first.
 - Since #4445 a line that is only a file's name (a list mark, bold or backticks round it allowed) names a file too, in
   both kinds of chat, when the reply gives a full path above it in the Agent's own or the Company's shared folder: a
   model that wrote one path names the next files alone, "in the same folder". It is looked for in the folder of the

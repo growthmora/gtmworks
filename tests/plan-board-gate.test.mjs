@@ -22,7 +22,7 @@ const supabase=createServer((request,answer)=>{
 // The contract the fake Add-on says it was built with (#3429): the gate's own, unless a test says another; and every
 // request passed on to it besides that question.
 const { contractHash }=await import('../addons/plan-board/contract-hash.mjs');
-const said={contract:contractHash,passed:0};
+const said={contract:contractHash,passed:0,/** The answer to the person's last board (#4547), and who asked. */last:[200,'{"board":null}'],asked:[]};
 const addon=createServer((request,answer)=>{
  request.resume();
  if(request.url==='/contract') {
@@ -31,6 +31,11 @@ const addon=createServer((request,answer)=>{
   return;
  }
  said.passed+=1;
+ if(request.url==='/api/me/last-board') {
+  said.asked.push([request.headers['x-gtmworks-person'],request.headers['x-gtmworks-company'],request.headers['x-gtmworks-role']]);
+  if(said.last===null) return;
+  answer.writeHead(said.last[0],{'content-type':'application/json'}); answer.end(said.last[1]); return;
+ }
  // Who the gate said is asking, for the Member's test (#2801).
  answer.writeHead(200,{'content-type':'text/javascript; charset=utf-8','x-seen-role':String(request.headers['x-gtmworks-role']??'')});
  answer.end(request.method==='HEAD'?undefined:'// page file');
@@ -42,7 +47,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY='service-role-test';
 process.env.PLAN_BOARD_ADDRESS=`http://127.0.0.1:${addon.address().port}`;
 process.env.PLAN_BOARD_KEY=randomBytes(32).toString('hex');
 // The gate is loaded after its server's own address is known, since it reads that address on first use.
-const { forgetKeptFiles, planBoardAnswer, planBoardKeptFile, planBoardPublic }=await import('../lib/plan-board-gate.mjs');
+const { forgetKeptFiles, planBoardAnswer, planBoardKeptFile, planBoardLast, planBoardPublic }=await import('../lib/plan-board-gate.mjs');
 const { forgetContractAnswer }=await import('../lib/plan-board-contract.mjs');
 after(()=>{ supabase.closeAllConnections(); supabase.close(); addon.closeAllConnections(); addon.close(); });
 
@@ -239,4 +244,31 @@ test('an open page hears that its session ended, or that it could not be checked
  }
  // One the Company is not open to is told nothing more, whoever asks.
  for(const open of [true,false]) assert.equal((await asks({person,db:answered(none,none),open})).status,404);
+});
+
+// #4547: /c/<slug>/work asks the Add-on, as the person, which board they viewed last, and gets nothing at all rather than
+// an error when it cannot be told: Work then opens the Plan board's Home.
+test('the board a person viewed last is asked of the Add-on as them, and is nothing when it cannot be told',async()=>{
+ forgetContractAnswer();
+ const last=(options={})=>planBoardLast(db,{slug:'gamma',person,...options});
+ member.removed=false; said.asked=[];
+ said.last=[200,JSON.stringify({board})];
+ assert.equal(await last(),board);
+ assert.deepEqual(said.asked,[[person,company,'member']]);
+ for(const [what,answer] of [['none left',[200,'{"board":null}']],['an error',[500,'{"error":"failed"}']],['no JSON',[200,'<html>']],['not a board',[200,'{"board":"../../sign-out"}']]]) {
+  said.last=answer;
+  assert.equal(await last(),null,what);
+ }
+ // An Add-on that never answers is given up on.
+ said.last=null;
+ assert.equal(await last({patience:60}),null,'too slow');
+ // Nobody who is not in the Company is asked about.
+ said.last=[200,JSON.stringify({board})]; said.asked=[]; member.removed=true;
+ assert.equal(await last(),null);
+ assert.deepEqual(said.asked,[]);
+ member.removed=false;
+ said.contract='0'.repeat(64); forgetContractAnswer();
+ assert.equal(await last(),null,'an Add-on of another contract is passed nothing');
+ assert.deepEqual(said.asked,[]);
+ said.contract=contractHash; forgetContractAnswer();
 });

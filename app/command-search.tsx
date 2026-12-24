@@ -12,6 +12,7 @@ import { shownName, useAgentRenames } from './agent-renames';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { askComposerFocus } from '@/lib/composer-focus';
+import { goToWork } from '@/lib/plan-board-open';
 import { boxEntries, findInBox, keepRecent, matchSpan, perGroup, recentEntries, workEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
 import { PersonFace } from './person-face';
 // The person's own Conversations, read by the Shell's server action (app/all-conversations-actions searchBoxConversations)
@@ -208,6 +209,8 @@ export function CommandSearch(who:Who) {
   // An App opens Connect apps on its own page, over the page that is open (#3075).
   if(entry.app) { openApps?.(null,entry.app); return; }
   if(entry.id==='action:new-chat') askComposerFocus(entry.href);
+  // Work opens the board the person viewed last, asked now as the rail's own does (#4547).
+  if(entry.id==='view:work'&&plan) { void goToWork(slug,address=>router.push(address)); return; }
   router.push(entry.href);
  };
  // No result: "Ask … about …" puts the words, unsent, in the Message box on the page and names its Agent (a

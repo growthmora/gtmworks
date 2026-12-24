@@ -786,3 +786,15 @@ test('a line written before instances reads with none, keeps none when the list 
   assert.equal((await removeBusinessLine(db,{company:rs,slug:'courses'})).outcome,'businessLineRemoved');
  } finally { await fake.close(); }
 });
+
+// The database not saying which Engine profile is the Company's is a read that failed: the Company is never said to have
+// no line, and none is made over the ones it has.
+test('lines whose Engine could not be looked up are unread, never none', async () => {
+ const fake=await withSpace();
+ try {
+  const db=session();
+  assert.equal((await makeBusinessLine(db,{company:rs,name:'Courses',description:'The courses.'})).outcome,'businessLineMade');
+  const lost={...db,rpc:async(name,args)=>name==='company_engine_target'?{data:null,error:{message:'lost'}}:db.rpc(name,args)};
+  assert.deepEqual(await readBusinessLines(lost,rs),{state:'unreachable',lines:null});
+ } finally { await fake.close(); }
+});

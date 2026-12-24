@@ -1,9 +1,10 @@
 import { createAiPanel, mayAskBoard } from './create-ai.js';
+import { makesBoards, openCreateBoard, toggleCreateBoard } from './create-board.js';
 import { el, inWork, notice, t, toggleShortcuts } from './shared.js';
 
 // The top bar's menus (#2353, spec #2350 A5): the Create menu, the information menu and the account menu, each drawn as
 // Trello draws it and anchored under its button, on every page of a person's. Behaviour already built is kept: Create
-// goes to the boards home's own board form or its templates, the information menu opens the keyboard shortcuts or the
+// opens the Create board form over the page (create-board.js) or goes to the templates, the information menu opens the keyboard shortcuts or the
 // templates, and the account menu opens the person's cards, activity and settings. There is no Theme sub-menu: the
 // Plan board is dark, as gtmworks is (ADR 0070). The header's states that had nothing behind them (#2451) are drawn here too: Create board
 // with AI (page/create-ai.js), What's new from gtmworks's own entries, the apps switcher, the information menu's tips
@@ -116,7 +117,10 @@ const createPanel = () => ({
   kind: 'create', title: t('createBtn'), label: t('createBtn'),
   render: () => el('div', {},
     mayAskBoard() ? el('button', { type: 'button', class: 'menu-item', id: 'menu-create-ai', onclick: () => push(aiPanel()) }, icon('sparkle'), stackOf(t('createBoardAI'))) : null,
-    link('./#board-name', 'board', t('createBoard')), link('./templates', 'template', t('startTemplate'))),
+    // The form opens over the page the person is on (#4547), and gives the focus back to the menu's button.
+    makesBoards ? el('button', { type: 'button', class: 'menu-item', id: 'menu-create-board', 'aria-haspopup': 'dialog', onclick: () => { const { anchor } = here; closeMenu(); openCreateBoard(anchor); } },
+      icon('board'), stackOf(t('createBoard'))) : null,
+    link('./templates', 'template', t('startTemplate'))),
 });
 const aiPanel = () => {
   const made = createAiPanel({
@@ -256,7 +260,7 @@ for (const [name, [anchor, make]] of Object.entries(buttonFor)) {
 // Inside gtmworks's Work page the Add-on's own top bar is not drawn (#3702, #3704): the page's one head row, a board's or
 // any other page's (pages.mjs page), ends with what the top bar holds that gtmworks's frame does not: Create and
 // the information menu. On the boards home Create is the layout's two buttons instead, Create a board with AI and Create
-// board (design-reference-layout: Home), the second opening the page's own Create board dialog (page/home.js).
+// board (design-reference-layout: Home), the second opening the Create board form (create-board.js).
 if (inWork) {
   const boardHead = document.querySelector('.board-head'), row = boardHead ?? document.getElementById('work-head-acts');
   const createsHere = !boardHead && document.getElementById('create-board-button');
@@ -265,7 +269,7 @@ if (inWork) {
   ai?.addEventListener('click', () => openMenu(ai, aiPanel()));
   const board = createsHere ? el('button', { type: 'button', class: 'wh-btn wh-primary', id: 'head-create-board', 'aria-haspopup': 'dialog', 'aria-controls': 'create-board' },
     el('span', { class: 'wh-plus', 'aria-hidden': 'true', text: '+' }), el('span', { text: t('createBoard') })) : null;
-  board?.addEventListener('click', () => document.dispatchEvent(new CustomEvent('planboard:create-board', { detail: board })));
+  board?.addEventListener('click', () => toggleCreateBoard(board));
   row?.append(...(createsHere ? [ai, board] : [createButton]).filter(Boolean), infoButton);
 }
 document.addEventListener('pointerdown', event => {

@@ -80,13 +80,13 @@ test('a PDF and a spreadsheet go with the message: each previews first, the Agen
  const pdfAttached=fake.settings.chat.attached.find(each=>each.name==='brief.pdf');
  expect(pdfAttached).toMatchObject({kind:'file',bytes:brief.length});
  // Each is named by the path the Engine staged it at, in the profile's own attachments (probe lines 18.5, 18.7).
- expect((await personRows(conversation)).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/brief(-\d+)?\.pdf\n@file:\/opt\/data\/profiles\/co-\w+\/attachments\/week1(-\d+)?\.csv\n\nWhich shop sold the most\?$/);
+ expect((await personRows(conversation)).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/brief(-\d+)?\.pdf\n@file:\/opt\/data\/profiles\/co-\w+\/attachments\/week1(-\d+)?\.csv\n\nWhich shop sold the most\?\n\n--- Your copies of the attached files ---\n[^\n]+\n- \/work\/co-\w+\/attachments\/brief(-\d+)?\.pdf\n- \/work\/co-\w+\/attachments\/week1(-\d+)?\.csv\n\n--- Attached Context ---\n/);
  // Sent, they are named under the message; after a reload too.
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
  await expect(sent.locator('.bubble--user')).toHaveText('Which shop sold the most?',{timeout:20000});
  await expect(sent.locator('.msg-files .file-chip')).toHaveText(['brief.pdf','week1.csv']);
- expect(await sent.innerHTML()).not.toMatch(/@file:|attachments\//);
+ expect(await sent.innerHTML()).not.toMatch(/@file:|attachments\/|Attached Context|Your copies|Harbour Deli/);
  // The recent chats never name it by its attachment lines: the Engine's preview is cut short inside the first one (a
  // staged file's whole path), so it is named as an untitled Conversation is, by its Agent.
  await expect(page.locator('#sb-recent .thread-row').first()).toContainText('Mira');
@@ -114,10 +114,11 @@ test('a pasted image is attached, and a 4,000-character paste becomes one attach
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Three posts from the pasted plan\./,{timeout:30000});
  // The paste went as a file the Engine inlined for its model, the picture as the Engine's own image of the message, and
  // the picture's copy in the Agent's work folder is named for its tools (#3558).
- expect((await personRows(conversation)).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/pasted_content_\d{8}_\d{6}_[0-9a-f]{4}\.txt\n\nTurn this into three posts\.\n\n--- Your copies of the attached files ---\n[^\n]+\n- \/work\/co-\w+\/attachments\/Pasted image [^\n/]+\.png\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
+ expect((await personRows(conversation)).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/pasted_content_\d{8}_\d{6}_[0-9a-f]{4}\.txt\n\nTurn this into three posts\.\n\n--- Your copies of the attached files ---\n[^\n]+\n- \/work\/co-\w+\/attachments\/Pasted image [^\n/]+\.png\n\n--- Attached Context ---\n\n📄 @file:[\s\S]+Line 90 of the launch plan[^\n]+\n```\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
  await expect(sent.locator('.msg-files .file-chip')).toHaveText(['Pasted content'],{timeout:20000});
+ await expect(sent.locator('.bubble--user')).toHaveText('Turn this into three posts.');
  // The picture is read back from the Engine's session, through gtmworks's own address.
  await expect(sent.locator('.msg-files .file-thumb img')).toHaveJSProperty('complete',true);
  expect(await sent.locator('.msg-files .file-thumb img').evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
@@ -151,10 +152,12 @@ test('a link is attached and the Agent has its page',async({page})=>{
  const box=page.getByLabel('Message',{exact:true});
  await box.fill('When is the drop?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/the drop is on May 12\./,{timeout:30000});
- expect((await personRows(conversation)).at(-1)).toBe('@url:https://tidewater.example/launch\n\nWhen is the drop?');
+ expect((await personRows(conversation)).at(-1)).toMatch(/^@url:https:\/\/tidewater\.example\/launch\n\nWhen is the drop\?\n\n--- Attached Context ---\n\n🌐 @url:https:\/\/tidewater\.example\/launch /);
  await page.reload();
  const chip=page.locator('.msg[data-author=person]').last().locator('.msg-files a.file-chip--ref');
  await expect(chip).toHaveText('tidewater.example/launch',{timeout:20000});
+ // The page the Engine read into the row for its model is not drawn as the person's words (#4633).
+ await expect(page.locator('.msg[data-author=person]').last().locator('.bubble--user')).toHaveText('When is the drop?');
  await expect(chip).toHaveAttribute('href','https://tidewater.example/launch');
 });
 
