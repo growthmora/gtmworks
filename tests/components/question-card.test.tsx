@@ -1,9 +1,12 @@
+import '@/app/tokens.css';
+import '@/app/shell.css';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ConversationTurns } from '@/app/conversation-thread';
+import { QuestionPartsCard } from '@/app/question-parts-card';
 import { ReplyCard } from '@/app/reply-card';
 import { ShellIcon } from '@/components/shell-icon';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -420,4 +423,12 @@ test('a short chip beside a two-line chip on the same row stays 34px', async () 
  expect(tall!.getBoundingClientRect().top, 'both on one row').toBe(short!.getBoundingClientRect().top);
  expect(tall!.getBoundingClientRect().height).toBeGreaterThan(34);
  expect(short!.getBoundingClientRect().height).toBe(34);
+});
+
+test('each part of a question has a Skip a finger can hit', async () => {
+ const parts = [{ text: 'ننشر بوست رمضان الساعة كام؟', choices: ['الساعة 5:30', 'نأجلها'], multiple: false }, { text: 'ميزانية الحملة كام؟', choices: [], multiple: false }];
+ const screen = await render(<div className="gw"><div className="chat"><QuestionPartsCard parts={parts} state={{ kind: 'open' }} answer={async () => null} fresh={false}/></div></div>);
+ const skip = screen.getByRole('button', { name: 'Skip' }).first().element().getBoundingClientRect();
+ expect(skip.height).toBeGreaterThanOrEqual(36);
+ expect(skip.width).toBeGreaterThanOrEqual(44);
 });

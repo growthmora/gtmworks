@@ -1,6 +1,7 @@
 'use client';
 import { toast } from '@/app/toast';
 import { boardChoice } from '@/app/board-read';
+import { movedByHand } from '@/lib/task-news';
 import { canMove, undoTarget } from '@/lib/board-columns.mjs';
 import type { BoardColumn, BoardLine } from './board-read';
 
@@ -8,11 +9,12 @@ import type { BoardColumn, BoardLine } from './board-read';
 // (app/api/board/card/edit): the answer, not the request, says whether it was taken, and carries the board as it now
 // reads, so the Task is drawn where the Engine put it. A refusal says why in the board's words; nothing is changed in the
 // browser before the answer.
-export type CardChange={title:string,was:string}|{description:string,was:string}|{tick:{index:number,text:string,done:boolean}}|{column:string,summary?:string,fromWindow?:boolean}|{waitFor:string}|{stopWaitingFor:string}|{child:string}|{stopChild:string}|{priority:number}|{model:{provider:string,model:string}|null}|{line:string|null};
+export type CardChange={title:string,was:string}|{description:string,was:string}|{tick:{index:number,text:string,done:boolean}}|{column:string,summary?:string,fromWindow?:boolean}|{waitFor:string}|{stopWaitingFor:string}|{child:string}|{stopChild:string}|{priority:number}|{model:{provider:string,model:string}|null}|{effort:string|null}|{line:string|null};
 export type ChangeAnswer={changed?:string,cards?:unknown[],main?:{id:string,name:string}|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>,error?:string};
 
 /** Sends one change; answers the route's body with `ok`, or `ok:false` with its error (or none when nothing answered). */
 export async function changeCard(company:string,card:string,change:CardChange,board=boardChoice(company)):Promise<ChangeAnswer&{ok:boolean}> {
+ if('column' in change) movedByHand([card],change.column);
  let response:Response|null=null;
  try { response=await fetch(`/api/board/card/edit?board=${encodeURIComponent(board)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,card,change})}); } catch { response=null; }
  const body=await response?.json().catch(()=>null) as ChangeAnswer|null;

@@ -6,6 +6,7 @@ import { BoardIcon } from '@/components/board-icon';
 import { ShellIcon } from '@/components/shell-icon';
 import { prefersReducedMotion, reflow } from '@/lib/motion';
 import { inEdgeBand, placeChanges, scrollAxes } from '@/lib/board-columns.mjs';
+import { menuPlace } from '@/lib/menu-place.mjs';
 import '@/app/board.css';
 import { counted } from '@/lib/i18n.mjs';
 
@@ -24,15 +25,39 @@ const DropMark=createContext<{place:DropPlace,carrying:boolean,returning:Id|null
 // The approved design's board (design-reference: #board-cols, .col, .kcard). A card is carried anywhere with the mouse or
 // a finger, and lands above the Card it is dropped on, or at the column's end; the keyboard places it with Shift and the
 // arrows (handled by the card's page).
-export function KanbanColumn({column,name,count,waiting=false,lead,head,children,...props}:{column:string,name:string,count:number|string,waiting?:boolean,lead?:ReactNode,head?:ReactNode,children:ReactNode}&ComponentProps<'section'>) {
+// `about` is what the column means and its Collapse (#4908): the name says it in its tooltip, and a press on the name, which a
+// finger and the keyboard have too, opens it with Collapse. `collapsed` draws the column as a strip with its name and count
+// that opens on a press and still takes a Task dropped on it.
+export function KanbanColumn({column,name,count,waiting=false,lead,head,about,collapsed=false,onCollapse,children,...props}:{column:string,name:string,count:number|string,waiting?:boolean,lead?:ReactNode,head?:ReactNode,
+ about?:string,collapsed?:boolean,onCollapse?:()=>void,children:ReactNode}&Omit<ComponentProps<'section'>,'about'>) {
+ const {t}=useI18n();
  const {setNodeRef,isOver,active}=useDroppable({id:`column:${column}`});
  const {place,carrying}=useContext(DropMark);
  const blocked=isOver&&active?.data.current?.blocked?.(column);
  const dropEnd=carrying&&place.column===column&&place.before===null&&!blocked;
- return <section ref={setNodeRef} {...props} data-column={column} aria-labelledby={`col-${column}`} className={`col${waiting?' col--waiting':''}${isOver?(blocked?' is-blocked':' is-over'):''}`}>
-  <div className="col__head">{lead}{waiting&&<span className="dot dot--waiting" aria-hidden="true"/>}<h2 className="col__name" id={`col-${column}`}>{name}</h2><span className={`col__count num${waiting?' approval-count':''}`}>{count}</span>{head}</div>
+ const drop=isOver?(blocked?' is-blocked':' is-over'):'';
+ // The keyboard stays on the column's name when a press turns it into a strip, or back.
+ const flip=()=>{ onCollapse?.(); requestAnimationFrame(()=>document.getElementById(`col-${column}`)?.querySelector('button')?.focus()); };
+ if(collapsed) return <section ref={setNodeRef} {...props} data-column={column} aria-labelledby={`col-${column}`} className={`col is-collapsed${drop}`}>
+  <h2 className="col__name" id={`col-${column}`}><button type="button" className="col__strip" aria-expanded={false} aria-label={t('boardColumnOpen',name,count)} title={[t('boardColumnOpen',name,count),about].filter(Boolean).join('\n')} onClick={flip}>
+   <ShellIcon name="chevron"/><span className="col__count num">{count}</span><span className="col__side">{name}</span></button></h2>
+ </section>;
+ return <section ref={setNodeRef} {...props} data-column={column} aria-labelledby={`col-${column}`} className={`col${waiting?' col--waiting':''}${drop}`}>
+  <div className="col__head">{lead}{waiting&&<span className="dot dot--waiting" aria-hidden="true"/>}{onCollapse?<ColumnName column={column} name={name} about={about} collapse={flip}/>:<h2 className="col__name" id={`col-${column}`}>{name}</h2>}<span className={`col__count num${waiting?' approval-count':''}`}>{count}</span>{head}</div>
   <div className={`col__body${dropEnd?' is-drop-end':''}`}>{children}</div>
  </section>;
+}
+
+// The browser's own popover: it opens over everything, a press elsewhere or Escape closes it, and the focus goes back.
+function ColumnName({column,name,about,collapse}:{column:string,name:string,about?:string,collapse:()=>void}) {
+ const {t}=useI18n(); const button=useRef<HTMLButtonElement>(null); const pop=useRef<HTMLDivElement>(null); const id=`col-about-${column}`;
+ const place=()=>{ const from=button.current,box=pop.current; if(!from||!box) return;
+  const at=menuPlace(from.getBoundingClientRect(),{width:box.offsetWidth,height:box.offsetHeight},{width:innerWidth,height:innerHeight}); box.style.top=`${at.top}px`; box.style.left=`${at.left}px`; };
+ return <><h2 className="col__name" id={`col-${column}`}><button ref={button} type="button" className="col__about" title={about} popoverTarget={id}><span>{name}</span><ShellIcon name="chevronDown"/></button></h2>
+  <div ref={pop} id={id} popover="auto" className="menu col__pop" role="group" aria-label={name} onToggle={event=>{ if(event.newState==='open') place(); }}>
+   {about&&<p>{about}</p>}
+   <button type="button" className="menu__item" onClick={()=>{ pop.current?.hidePopover(); collapse(); }}><ShellIcon name="collapse"/><span className="menu__t">{t('boardColumnCollapse')}</span></button>
+  </div></>;
 }
 
 export function KanbanCard({children,id,column,isOverlay=false,disabled=false,blocked,className='',...props}:Omit<ComponentProps<'div'>,'id'>&{id:Id,column:string,isOverlay?:boolean,disabled?:boolean,blocked?:(to:string)=>boolean}) {

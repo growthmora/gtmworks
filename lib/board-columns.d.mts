@@ -7,6 +7,8 @@ export declare function canDrop(workflow: Workflow | null, from: string, to: str
 /** The column a Task is on, from its Engine status: its status when the workflow has such a column, else null. */
 export declare function columnOfCard(workflow: Workflow | null, task: {status:string}): string | null;
 export declare function moveTarget(workflow: Workflow | null, column: string, key: string): string | null;
+/** The moves the Engine takes by hand for Tasks on `columns`, each with the name it goes by (#4908). */
+export declare function handMoves(workflow: Workflow | null, columns: string[]): {to:string, act:'block'|'complete'|'unblock'|'move'}[];
 /** Why a move the board does not take is refused, in the board's words. */
 export declare function refusalKey(workflow: Workflow | null, from: string, to: string): string;
 // 'sentBack' and 'passed' are a review's outcome, which only a Task's own read knows (lib/company-card.mjs, #839).

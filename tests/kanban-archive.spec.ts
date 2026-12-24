@@ -145,8 +145,10 @@ test('a Viewer reads the archived list and an archived Card with no control to a
  await expect(page.getByRole('button',{name:/^Archive everything/})).toHaveCount(0);
  await page.locator(`#board-cols .kcard[data-card="${cards.email}"] a`).click();
  await expect(windowOf(page).getByRole('heading',{level:2})).toHaveText('Email to old subscribers');
- await expect(windowOf(page).getByRole('button',{name:'More',exact:true})).toHaveCount(0);
- await page.keyboard.press('Escape');
+ // Its More menu holds the copies alone (#4908).
+ await windowOf(page).getByRole('button',{name:'More',exact:true}).click();
+ await expect(page.getByRole('menuitem')).toHaveText(['Copy the id','Copy the title']);
+ await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
  await page.getByRole('checkbox',{name:/Show archived/}).check();
  const row=page.getByRole('list',{name:'Archived tasks'}).getByRole('listitem').filter({hasText:'Old webinar'});
  await expect(row).toBeVisible();
@@ -155,7 +157,8 @@ test('a Viewer reads the archived list and an archived Card with no control to a
  const sheet=windowOf(page);
  await expect(sheet.getByRole('region',{name:'Archived'})).toBeVisible();
  await expect(sheet.getByRole('region',{name:'Archived'}).getByRole('button')).toHaveCount(0);
- await expect(sheet.getByRole('button',{name:'More',exact:true})).toHaveCount(0);
+ await sheet.getByRole('button',{name:'More',exact:true}).click();
+ await expect(page.getByRole('menuitem',{name:/Restore|Archive/})).toHaveCount(0);
  const archived=await page.request.post('/api/board/archive',{data:{company:rs,cards:[cards.email]}});
  expect(archived.status()).toBe(403);
  const restored=await page.request.patch('/api/board/archive',{data:{company:rs,cards:[cards.old]}});

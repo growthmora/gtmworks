@@ -78,7 +78,7 @@ test('the board offers every line, Whole company and a name that is not a line, 
  const dialog=page.getByRole('dialog',{name:'New task'});
  await expect(dialog.getByRole('button',{name:'Business line: RS Learning'})).toBeVisible();
  await expect(dialog).not.toContainText('Project');
- await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(2);
+ await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(3);
  await dialog.getByLabel('Title').fill('Platform reel');
  await dialog.getByRole('button',{name:'Add task'}).click();
  await expect(dialog).toHaveCount(0);
@@ -154,7 +154,7 @@ test('a Company with no lines shows no line filter and no line on its Cards',asy
   const dialog=page.getByRole('dialog',{name:'New task'});
   await expect(dialog.getByRole('button',{name:/^Agent/})).toBeVisible();
   await expect(dialog.locator('#nc-line')).toHaveCount(0);
-  await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(2);
+  await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(3);
   await page.keyboard.press('Escape');
   await page.goto(`${board}?card=${cards.old}`);
   const details=page.getByRole('dialog').getByRole('complementary',{name:'Task details'});

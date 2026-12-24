@@ -8,6 +8,7 @@ import { recordActivity } from './activity.mjs';
 import { takeFile } from './copies.mjs';
 import { guestInvited } from './guests.mjs';
 import { origin, step } from './positions.mjs';
+import { nameOrder } from '../public/folded.mjs';
 
 // A board brought in from another product's export (#1398, spec #1365 stories 99 to 101), by a Company Administrator
 // alone: its people matched before anything is written, the board written whole as a new Plan board in one transaction,
@@ -38,7 +39,7 @@ async function insertRows(db,table,rows) {
  }
 }
 /** The Company's people an export's people are matched to: its Members and its Guests, by name. @param {Connection} db @param {string} company */
-const companyPeople=(db,company)=>db.query(`select p.person_id as id,p.name,p.role,${sharedUsername} as username from plan_board.people p where p.company_id=$1 order by p.name,p.person_id`,[company]).then(rows=>rows.map(withUsername));
+const companyPeople=(db,company)=>db.query(`select p.person_id as id,p.name,p.role,${sharedUsername} as username from plan_board.people p where p.company_id=$1 order by ${nameOrder('p.name')},p.person_id`,[company]).then(rows=>rows.map(withUsername));
 
 /**
  * Each of the export's people matched as the Administrator chose, every one of them, before anything is written: a

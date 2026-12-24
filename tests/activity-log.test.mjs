@@ -594,7 +594,7 @@ test('a Business line removed names the line as it was and the slug its archived
 });
 
 test('a board made, renamed, deleted, exported or imported names the board, and a rename shows both its names (#2162)', () => {
- const cases={board_made:'logActBoardMade',board_renamed:'logActBoardRenamed',board_deleted:'logActBoardDeleted',board_exported:'logActBoardExported',board_imported:'logActBoardImported'};
+ const cases={board_made:'logActBoardMade',board_renamed:'logActBoardRenamed',board_deleted:'logActBoardDeleted',board_archived:'logActBoardArchived',board_edited:'logActBoardEdited',board_exported:'logActBoardExported',board_imported:'logActBoardImported'};
  for(const [action,key] of Object.entries(cases)) {
   const entry=describeEntry({ subject: 'company', action, details: { slug: 'launch', name: 'Launch', ...action==='board_renamed'?{old_name:'Launch one'}:{} } });
   assert.deepEqual(entry.act,[key],action);

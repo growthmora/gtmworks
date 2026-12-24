@@ -1,7 +1,7 @@
 import { api, notice, t } from './shared.js';
 import { openCreateBoard, toggleCreateBoard } from './create-board.js';
 import './workspace.js';
-import { holds } from '../folded.mjs';
+import { holds, compareNames } from '../folded.mjs';
 
 // The boards home's own page script (#2360): Trello's Create new board popover, opened beside its tile
 // (create-board.js), and the star on a board's tile, the person's own (store/board-menu.mjs). The page itself is drawn by the server (pages.mjs homePage).
@@ -27,15 +27,14 @@ const boardList = document.querySelector('#company-boards ul.boards');
 const search = /** @type {HTMLInputElement|null} */ (document.getElementById('board-search'));
 const sort = /** @type {HTMLSelectElement|null} */ (document.getElementById('board-sort'));
 const none = document.getElementById('board-search-none');
-const byName = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 function arrange() {
   if (!boardList) return;
   const cells = [...boardList.querySelectorAll(':scope > li.btile-cell')];
   const order = sort?.value ?? 'active';
   cells.sort((one, other) => {
     const [a, b] = [one.dataset, other.dataset];
-    if (order === 'az') return byName.compare(a.name ?? '', b.name ?? '');
-    if (order === 'za') return byName.compare(b.name ?? '', a.name ?? '');
+    if (order === 'az') return compareNames(a.name ?? '', b.name ?? '');
+    if (order === 'za') return compareNames(b.name ?? '', a.name ?? '');
     const when = (b.active ?? '').localeCompare(a.active ?? '');
     return order === 'inactive' ? -when : when;
   });

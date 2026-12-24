@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, leavingSections, agentsMainFirst, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
+import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, leavingSections, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
@@ -147,11 +147,6 @@ test('every overlay state has one address', () => {
   assert.equal(settingsHref('rs', 'usage', { period: '30' }), '/c/rs/settings?section=usage&period=30');
   assert.equal(settingsHref('rs', 'account'), '/c/rs/settings?section=account');
   assert.equal(settingsHref('rs', 'members'), '/c/rs/settings?section=members');
-});
-
-test('the Agents list puts the main Agent first and keeps the others in order', () => {
-  const agents = [{ id: 'a', is_default: false }, { id: 'b', is_default: true }, { id: 'c', is_default: false }];
-  assert.deepEqual(agentsMainFirst(agents).map(agent => agent.id), ['b', 'a', 'c']);
 });
 
 // #193, #2067: Company knowledge links to the memory of the main Agent the reader sees, or to the first Agent they see

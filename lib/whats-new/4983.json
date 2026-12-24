@@ -1,0 +1,5 @@
+{
+ "issue": 4983,
+ "date": "2026-12-24",
+ "en": { "title": "An “n” in your message no longer opens a new chat", "body": "When a chat’s page redraws as you type, in Lead’s dock too, the N key no longer takes you to a new chat and away from what you were writing." }
+}

@@ -15,5 +15,6 @@
   "quickHelpPick": "Pick from a list",
   "quickHelpEsc": "Close, or stop the reply",
   "quickHelpMac": "On a Mac, ⌘ replaces Ctrl.",
-  "quickHelpPhone": "The + button has these too."
+  "quickHelpPhone": "The + button has these too.",
+  "quickHelpNewTask": "New task, outside chats"
 }

@@ -241,10 +241,10 @@ test('a Viewer opens the window and is offered nothing that writes; a Card of an
  await expect(sheet.getByRole('img',{name:'Read only'})).toBeVisible();
  await expect(sheet.locator('.ro-line')).toHaveText('Read only');
  await expect(sheet.getByRole('textbox')).toHaveCount(0);
- // Its only buttons widen the side peek (#3705), close the window and pick a tab; nothing else is a control.
+ // Its only buttons widen the side peek (#3705), open the copies (#4908), close the window and pick a tab; nothing else is a control.
  const names=await sheet.getByRole('button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label')??button.textContent?.trim()));
- expect(names.slice(0,2)).toEqual(['Open full','Close the task']);
- expect(names.slice(2).every(name=>/^(Comments|Activity|Runs) \d+$/.test(name??''))).toBe(true);
+ expect(names.slice(0,3)).toEqual(['Open full','More','Close the task']);
+ expect(names.slice(3).every(name=>/^(Comments|Activity|Runs) \d+$/.test(name??''))).toBe(true);
  await expect(sheet.locator('input, textarea, select, [contenteditable="true"], form')).toHaveCount(0);
  await expect(sheet.getByRole('checkbox')).toHaveCount(0);
  // A Card given to an Agent hidden from the Viewer is not on their board, on the page or on the route.
@@ -321,13 +321,19 @@ test('a Member who may write gives an open Task to an Agent or to nobody from it
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
  await expect(sheet).toBeVisible();
- // A Task an Agent is working now keeps its Agent, and the window says why.
+ // A Task an Agent is working now asks first (#4908): Cancel keeps its Agent, and a yes stops it and gives the Task away.
  Object.assign(task,{status:'running',claim_lock:'host:1'});
  await sheet.getByRole('button',{name:'Assignee: Ads'}).click();
  await menu.getByRole('menuitemradio',{name:'No one'}).click();
- await expect(sheet.getByRole('alert')).toHaveText('An Agent is working on it. Stop it first, then reassign.');
- await expect(sheet.getByRole('button',{name:'Assignee: Ads'})).toBeVisible();
- expect(task.assignee).toBe(adsProfile);
+ const question=sheet.getByRole('group',{name:'An Agent is working on it. Stop it and leave the task to no one?'});
+ await question.getByRole('button',{name:'Cancel'}).click();
+ await expect(question).toHaveCount(0);
+ expect([task.assignee,task.status]).toEqual([adsProfile,'running']);
+ await sheet.getByRole('button',{name:'Assignee: Ads'}).click();
+ await menu.getByRole('menuitemradio',{name:'No one'}).click();
+ await question.getByRole('button',{name:'Stop and reassign'}).click();
+ await expect(sheet.getByRole('button',{name:'Assignee: No one'})).toBeVisible();
+ await expect.poll(()=>[task.assignee,task.status]).toEqual([null,'ready']);
 });
 
 test('an open Card follows the Engine live: a comment added there shows in its window, with no reload',async({page})=>{
