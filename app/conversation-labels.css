@@ -5,7 +5,7 @@
 .gw .sb-label-mark { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: var(--gw-r-xs); background: linear-gradient(135deg, var(--m1), var(--m2)); box-shadow: var(--gw-block-ring); }
 .gw.modal.lb-dlg .modal__body { display: grid; gap: 12px; }
 .gw .lb-chat { overflow-wrap: anywhere; }
-.gw .lb-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; max-height: 240px; overflow-y: auto; }
+.gw .lb-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; max-height: 240px; overflow-y: auto; }
 .gw .lb-row { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 2px 4px; border-radius: var(--gw-r-sm); }
 .gw .lb-check { display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; padding-inline-start: 4px; cursor: pointer; }
 .gw .lb-check input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--gw-primary); }
