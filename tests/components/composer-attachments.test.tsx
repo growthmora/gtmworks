@@ -92,7 +92,7 @@ test('a file past 20 MB is left out and named with the limit, and Add a link to 
 
 // #1586: an empty file is named as empty, whichever way it came in, and the typed words stay. Each way starts from a box
 // of its own, so no line is left over from another.
-const emptyLine = 'A file is empty. If it is still downloading, wait for it to finish, then pick it again.';
+const emptyLine = 'A file is empty. If it is still downloading, wait, then pick it again.';
 const intoBox: Record<string, (files: File[], field: HTMLTextAreaElement) => Promise<void>> = {
  picked: async files => picked(files),
  dropped: async files => { await act(async () => { document.querySelector('.chat')!.dispatchEvent(new DragEvent('drop', { dataTransfer: carrying(files), bubbles: true, cancelable: true })); }); },
@@ -148,7 +148,7 @@ test('Add a link takes a link, says when something is not one, and the message g
  await screen.getByRole('menuitem', { name: 'Add a link' }).click();
  const field = screen.getByRole('textbox', { name: 'Add a link' });
  await expect.element(field).toHaveFocus();
- await expect.element(screen.getByText('Mira reads the page when you send. Nothing loads from it here.')).toBeVisible();
+ await expect.element(screen.getByText('Mira reads the page when you send.')).toBeVisible();
  // Enter adds, as Add does.
  await userEvent.type(field, 'not a link{Enter}');
  await expect.element(screen.getByRole('alert')).toHaveTextContent('That doesn’t look like a link.');
@@ -157,7 +157,7 @@ test('Add a link takes a link, says when something is not one, and the message g
  await vi.waitFor(() => expect(tiles()).toEqual(['tidewater.example/launchLink · tidewater.example']));
  await screen.getByRole('button', { name: /^Preview tidewater/ }).click();
  const preview = screen.getByRole('region', { name: 'Preview of tidewater.example/launch' });
- await vi.waitFor(() => expect(preview.element().textContent).toContain('Nothing loads from tidewater.example until you open it. Mira reads the page when you send.'));
+ await vi.waitFor(() => expect(preview.element().textContent).toContain('Mira reads tidewater.example when you send. Nothing loads here first.'));
  await expect.element(preview.getByRole('link', { name: 'Open link' })).toHaveAttribute('href', 'https://tidewater.example/launch');
  // Send is on with a link alone.
  await screen.getByRole('button', { name: 'Send' }).click();

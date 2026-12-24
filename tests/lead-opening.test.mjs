@@ -21,7 +21,7 @@ test('with a model, Lead\'s opening is written, greeting them by first name, and
  const [[name,args]]=db.calls;
  assert.equal(name,'open_lead_conversation');
  assert.deepEqual({c:args.c,person:args.person,conversation:args.conversation},{c:visit.company,person:visit.person,conversation:visit.conversation});
- assert.match(args.body,/^Hi Omar, I’m Lead, and I manage RS Learning’s team of agents\./);
+ assert.match(args.body,/^Hi Omar, I’m Lead\. I run RS Learning’s team of agents,/);
  assert.match(args.body,/1\. What does RS Learning sell\?\n2\. Who buys it\?\n3\. What’s the goal right now\?$/);
  assert.equal(await openOnVisit(service({data:null,error:null}),{...visit,model:true}),null,'a Company not to be opened answers null');
  await assert.rejects(openOnVisit(service({data:null,error:{message:'refused'}}),{...visit,model:true}),/refused/);

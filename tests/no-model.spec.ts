@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { noProviderError as noProvider, noProviderCopy, creditExhaustedError, apiKeyRefusedError, signInRefusedError, modelMissingError } from './fake-hermes.mjs';
@@ -11,7 +10,6 @@ import { signIn } from './sign-in';
 // Member is told to ask the Owner. Once a key is given, the notice is gone. A Conversation's message is a Turn on the
 // Engine's chat socket (#1511): the Turn's end names the cause, read from the Engine's words; nothing of it is stored in
 // gtmworks.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const space=`cs-${hex}`; const co=`co-${hex}`;
@@ -31,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  await giveSharedSpace(fake,company,{env:{}});
  fake.settings.profiles.set(co,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},env:{}});
  failWith(noProvider);
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('e4220000-0000-0000-0000-000000000001','${company}','e4220000-0000-0000-0000-000000000011','Lead',true,'${co}');
@@ -60,7 +58,7 @@ test('the Owner sees the notice before writing, and the failed reply links to Su
  const failed=page.locator('[data-outcome=no-model]');
  await expect(failed).toContainText(line);
  await expect(failed.getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
- await expect(page.getByText('Send the message again to retry.')).toHaveCount(0);
+ await expect(page.getByText('Send the message again.')).toHaveCount(0);
 });
 
 test('a Member sees the same notice and line, telling them to ask the Owner, with no link',async({page})=>{
@@ -164,7 +162,7 @@ test('a reply the Engine fails for no credit, a refused key or sign-in, or a mis
   const failed=page.locator(`[data-outcome="${outcome.replace('_','-')}"]`);
   await expect(failed).toContainText(line);
   await expect(failed.getByRole('link',{name:refusedFix})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
-  await expect(page.getByText('Send the message again to retry.')).toHaveCount(0);
+  await expect(page.getByText('Send the message again.')).toHaveCount(0);
  }
 });
 

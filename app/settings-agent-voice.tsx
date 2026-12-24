@@ -44,8 +44,8 @@ export function AgentVoice({company,agent,personName,voice}:{company:string,agen
  // reads Listen again in the same render, and the sound itself is paused once the change is drawn.
  if(dirty&&playing) setPlaying(false);
  useEffect(()=>{ if(dirty) { epoch.current+=1; sound.current?.pause(); sound.current=null; } },[dirty]);
- // The sound stops when the section leaves the page.
- useEffect(()=>()=>{ sound.current?.pause(); sound.current=null; },[]);
+ // The sound stops when the section leaves the page, and one still being made then is never played: nothing is left to stop it.
+ useEffect(()=>()=>{ epoch.current+=1; sound.current?.pause(); sound.current=null; },[]);
  const listen=async()=>{
   if(playing) { stop(); return; }
   setMissing(''); setLoading(true);
@@ -58,7 +58,8 @@ export function AgentVoice({company,agent,personName,voice}:{company:string,agen
    const audio=new Audio(answer.dataUrl);
    audio.addEventListener('ended',()=>{ if(sound.current===audio) { sound.current=null; setPlaying(false); } });
    sound.current=audio; setPlaying(true);
-   await audio.play?.()?.catch?.(()=>{});
+   // A browser that refuses to play it leaves no Stop over silence.
+   await audio.play?.()?.catch?.(()=>{ if(sound.current===audio) stop(); });
   } catch { setMissing('noSpeech'); } finally { setLoading(false); }
  };
  const nameOfVoice=(id:string)=>choices?.find(choice=>choice.id===id)?.name||choices?.find(choice=>choice.id===id)?.label||id;

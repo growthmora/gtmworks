@@ -140,7 +140,7 @@ test('a run\'s result is drawn as a reply, with the files it handed over under i
  const at = `/c/rs-learning/files/routine/${agent}/cron_aa000000a1_1765184400000/0?routine=${routine.id}`;
  expect(screen.getByRole('link', { name: 'Open report.pdf' }).element().getAttribute('href')).toBe(at);
  expect(asked).toEqual([`HEAD ${at}`]);
- await expect.element(screen.getByText(/draft\.pdf.* couldn’t be attached/)).toBeVisible();
+ await expect.element(screen.getByText(/draft\.pdf.* is outside the folders/)).toBeVisible();
 });
 
 test('a run still going says Running with its steps so far, reads again after five seconds and shows what it ended with', async () => {

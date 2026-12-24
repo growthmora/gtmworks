@@ -57,7 +57,7 @@ function ImportDialog({slug,company,agent,done}:{slug:string,company:string,agen
   router.push(`/c/${slug}/conversations/${to}`);
  };
  const app=(value:Source,label:string)=><button type="button" role="radio" aria-checked={source===value} onClick={()=>{ if(value!==source) fresh(); setSource(value); setProblem(''); }}><span>{label}</span></button>;
- return <dialog ref={box} className="gw modal modal--sm cf-dlg import-dlg" aria-labelledby="im-title" aria-describedby="im-lead"
+ return <dialog ref={box} className="gw modal modal--sm cf-dlg import-dlg" aria-labelledby="im-title"
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const onSurface=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(onSurface&&!busy) box.current?.close(); }}
   onCancel={event=>{ if(busy) event.preventDefault(); }}
@@ -65,13 +65,12 @@ function ImportDialog({slug,company,agent,done}:{slug:string,company:string,agen
   <form className="modal__inner" onSubmit={event=>{ event.preventDefault(); void submit(); }}>
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="im-title">{t('conversationImportTitle')}</h2></div></header>
    <div className="modal__body">
-    <p className="import-dlg__lead" id="im-lead">{t('conversationImportLead',agent.name)}</p>
     <span className="set-label" id="im-from">{t('conversationImportFrom')}</span>
     <div className="segmented import-dlg__apps" role="radiogroup" aria-labelledby="im-from">{app('claude',t('conversationImportClaude'))}{app('codex',t('conversationImportCodex'))}</div>
     <label className="set-label" htmlFor="im-file">{t('conversationImportFile')}</label>
     <input type="file" className="set-input" id="im-file" accept=".jsonl,.json,application/x-ndjson,application/json,text/plain" aria-describedby="im-where im-err" aria-invalid={!!problem||undefined}
      disabled={busy} onChange={event=>choose(event.target.files?.[0]??null)}/>
-    <span className="set-hint" id="im-where" dir="auto">{t('conversationImportWhere')}</span>
+    <span className="set-hint" id="im-where" dir="auto">{t(source==='codex'?'conversationImportWhereCodex':'conversationImportWhereClaude')}</span>
     <span className="set-err" id="im-err" role="alert" hidden={!problem}>{problem}</span>
    </div>
    <footer className="modal__foot modal__foot--end">

@@ -17,7 +17,7 @@ vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
 const record: ConversationRecord = { conversation: { id: 'cv-1', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
 const chat = (writer: boolean, owner = false) => render(<ComposerPlaceProvider place={{ company: 'co-1', owner }}><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer={writer} writing={false} more={false} nextOffset={0}/></ComposerPlaceProvider>);
 
-for (const [pen, line] of [['New private conversation with Mona', 'Everyone who works with Mona reads this chat.']] as const) test(`a writer's Team chat has a pen beside the Agent's name, and says the team reads it,`, async () => {
+for (const [pen, line] of [['New private conversation with Mona', 'Everyone who works with Mona can read this']] as const) test(`a writer's Team chat has a pen beside the Agent's name, and says the team reads it,`, async () => {
  const screen = await chat(true);
  const link = screen.getByRole('link', { name: pen });
  await expect.element(link).toBeVisible();
@@ -31,14 +31,14 @@ for (const [pen, line] of [['New private conversation with Mona', 'Everyone who 
 
 test('a Viewer\'s Team chat has no pen', async () => {
  const screen = await chat(false);
- await expect.element(screen.getByText('Everyone who works with Mona reads this chat.')).toBeVisible();
+ await expect.element(screen.getByText('Everyone who works with Mona can read this')).toBeVisible();
  expect(document.querySelector('.head-pen')).toBeNull();
  expect(document.querySelector('a[href="/c/rs-learning/chat/ag-1"][aria-label^="New private"]')).toBeNull();
 });
 
 test.each([true, false])('the Team chat draws no live line and no Stop when nothing runs (writer = %s)', async writer => {
  const screen = await chat(writer);
- await expect.element(screen.getByText('Everyone who works with Mona reads this chat.')).toBeVisible();
+ await expect.element(screen.getByText('Everyone who works with Mona can read this')).toBeVisible();
  expect(screen.container.querySelector('.activity, .composer__send.is-stop')).toBeNull();
 });
 

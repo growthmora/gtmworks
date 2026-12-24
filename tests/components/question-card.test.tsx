@@ -20,7 +20,7 @@ type Question = Extract<Card, { kind: 'question' }>;
 const angles = ['من خريج لمحاسب شغال', 'Excel وOdoo في كورس واحد', 'شهادة معتمدة وتدريب عملي', 'فيديو قصير من طالب اتوظف'];
 const asked = (choices: string[], more: Partial<Question> = {}): Question => ({ id: 42, kind: 'question', title: 'اختار زاوية الإعلان', question: 'اختار زاوية الإعلان', choices, multiple: false, state: 'open', ...more } as Question);
 const words = {
- en: { letters: ['A', 'B', 'C', 'D'], hint: 'Pick one, or write your answer in the message', answered: 'Answered', closed: 'This question can no longer be answered', inWords: 'Write your answer in the message', orType: 'or type the answer below' }
+ en: { letters: ['A', 'B', 'C', 'D'], hint: 'Pick one, or type an answer below', answered: 'Answered', closed: 'Can no longer be answered', inWords: 'Type your answer below', orType: 'or type the answer below' }
 };
 const drawn = (card: Card, answer?: (card: number, choice: number | number[], key: string) => Promise<string | null>, chips = false) =>
  render(<><div><ReplyCard card={card} fresh={false} answer={answer} chips={chips}/>
@@ -136,7 +136,7 @@ test('an open-ended question is answered in words: no lettered buttons and the h
 // #648: a question where several may be picked draws every choice on the lettered card (design-reference: cardHTML's
 // choice branch), each a toggle, and a Send that sends the picks as one answer; it can still be answered in words. The
 // main Agent's asks it on the same card, since a chip is one pick.
-const picks = { en: { hint: 'Pick one or more, then send, or write your answer in the message', send: 'Send picks' } };
+const picks = { en: { hint: 'Pick one or more, or type an answer below', send: 'Send picks' } };
 test.each([['en', false], ['en', true]] as const)('in the %s interface (main Agent: %s), a several-pick question draws every choice as a lettered toggle and a Send that waits for a pick', async (language, chips) => {
  const card = asked(angles, { multiple: true });
  const screen = await drawn(card, async () => null, chips);
@@ -174,7 +174,7 @@ test('two of four picked and sent close the card with both picks, each with its 
 
 // A several-pick question the reader may not answer shows its choices under the team's wait line, and nothing to
 // press. A Channel's card, which took no typed words (#651), left with Channels (#923).
-const waitTeam = { en: 'Waiting for someone on the team to pick', ar: 'مستني حد من الفريق يختار' };
+const waitTeam = { en: 'Waiting for someone on the team', ar: 'مستني حد من الفريق يختار' };
 test.each([['en', false], ['en', true]] as const)('in the %s interface (main Agent: %s), a several-pick question for someone else shows its choices under the wait line', async (language, chips) => {
  const card = asked(angles, { multiple: true });
  const screen = await render(<><div><ReplyCard card={card} fresh={false} chips={chips}/></div></>);
@@ -319,7 +319,7 @@ test.each([[true, '.ask1__opts .chip', '.ask1__or'], [false, '.opt__key', '.qcar
  expect(group.element().querySelector(lead ? '.opt__key' : '.ask1__opts')).toBeNull();
 });
 
-test.each([['en', 'Not delivered: the agent had stopped waiting for this answer. Send it again as a new message.']] as const)('in the %s interface, an answer the Engine no longer waited for is the person\'s turn with a note that it was not delivered', async (language, note) => {
+test.each([['en', 'Not delivered: the agent stopped waiting. Send it as a new message.']] as const)('in the %s interface, an answer the Engine no longer waited for is the person\'s turn with a note that it was not delivered', async (language, note) => {
  const closed = asked(angles.slice(0, 3), { state: 'closed' });
  const base = record(closed, angles[0]);
  const failed = { ...base, messages: base.messages.map(message => message.kind === 'answer' ? { ...message, failed: true } : message) };

@@ -54,7 +54,7 @@ test('a send no answer ever comes to says it may have been sent, and keeps its w
  server({ read: () => page({ messages: [] }), send: lost });
  const screen = await shown([]);
  await write(screen, 'Plan the launch');
- await expect.poll(() => screen.container.querySelector('.composer-error')?.textContent, { timeout: 5000 }).toContain('This message may have been sent already.');
+ await expect.poll(() => screen.container.querySelector('.composer-error')?.textContent, { timeout: 5000 }).toContain('Maybe sent already.');
  expect((screen.getByRole('textbox', { name: 'Message' }).element() as HTMLTextAreaElement).value).toBe('Plan the launch');
 });
 
@@ -96,10 +96,10 @@ test('a refused send leaves the turn before it as not answered, with nobody writ
  await expect.poll(() => screen.container.querySelector('.composer__input')?.getAttribute('aria-busy')).toBe('false');
  await expect.poll(() => screen.container.querySelector('.activity'), { message: 'the Agent writing' }).not.toBeNull();
  ended = true;
- await expect.poll(seen, { timeout: 8000 }).toContain('did not answer this turn');
+ await expect.poll(seen, { timeout: 8000 }).toContain('The Agent did not answer');
  await write(screen, 'A third one');
  await expect.poll(() => screen.container.querySelector('.composer-error')?.textContent).toContain('The message was not sent.');
- expect(seen()).toContain('did not answer this turn');
+ expect(seen()).toContain('The Agent did not answer');
  await expect.poll(() => screen.container.querySelector('.activity'), { timeout: 5000 }).toBeNull();
  // Nor is it taken for open again by the next reads.
  await new Promise(resolve => setTimeout(resolve, 6000));
@@ -159,7 +159,7 @@ test('a message never stored keeps its place above a newer one, also when the pa
  server({ read: run => page({ messages: now, writing: !run && now.length > 1, runEnd: run && ended ? { unstored: true } : null }), send: () => started('run-1') });
  const first = await shown(before);
  await write(first, 'Lost words'); now = [...before, { ...person(2, 'Newer words', 0), author_name: 'Nour' }]; ended = true;
- const marked = (screen: typeof first) => async () => { await expect.poll(() => rows(screen).length, { timeout: 8000 }).toBe(3); await expect.poll(() => rows(screen)[1]).toContain('did not answer this turn'); };
+ const marked = (screen: typeof first) => async () => { await expect.poll(() => rows(screen).length, { timeout: 8000 }).toBe(3); await expect.poll(() => rows(screen)[1]).toContain('The Agent did not answer'); };
  await marked(first)();
  expect(rows(first)[1]).toContain('Lost words'); expect(rows(first)[2]).toContain('Newer words'); expect(rows(first)[2]).not.toContain('did not answer');
  await expect.poll(() => working(first), { message: 'the newer message goes on being answered', timeout: 8000 }).not.toBeNull();
@@ -292,7 +292,7 @@ test('the Run of an answered message is not kept, and that of an older send is l
  const screen = await shown([]);
  await write(screen, 'First words'); await expect.poll(() => runs).toBe(1);
  messages = [person(1, 'First words', 0)];
- await expect.poll(() => rows(screen)[0], { timeout: 8000 }).toContain('did not answer this turn');
+ await expect.poll(() => rows(screen)[0], { timeout: 8000 }).toContain('The Agent did not answer');
  await write(screen, 'Second words'); await expect.poll(() => runs).toBe(2);
  messages = [...messages, person(2, 'Second words', 0), agent(3, 'Answered', 0)];
  await expect.poll(() => rows(screen).at(-1), { timeout: 8000 }).toContain('Answered');
