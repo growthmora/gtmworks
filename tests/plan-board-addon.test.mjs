@@ -1217,11 +1217,11 @@ test('every answer of the Add-on refuses to be framed by another site: a page, t
 test('Create new board offers library photos only while the install\'s photo key is set, and only to whoever makes boards; Create Workspace only to the install owner (#2458)',async()=>{
  const {homePage}=await import('../addons/plan-board/pages.mjs');
  const at={prefix:'/c/rs-learning/plan/addon',role:'contributor',person,company,companyName:'RS Learning',photos:false,makesCompanies:false};
- assert.match(homePage(at,[]),/id="hm-main" data-view="boards" data-photos="false"/);
- assert.match(homePage({...at,photos:true},[]),/id="hm-main" data-view="boards" data-photos="true"/);
+ assert.match(homePage(at,[]),/id="create-board" data-photos="false"/);
+ assert.match(homePage({...at,photos:true},[]),/id="create-board" data-photos="true"/);
  // A Viewer makes no board, so is offered neither the popover nor its photos.
  const viewing=homePage({...at,role:'viewer',photos:true},[]);
- assert.match(viewing,/data-photos="false"/);
+ assert.doesNotMatch(viewing,/data-photos="true"/);
  assert.doesNotMatch(viewing,/id="create-board"/);
  assert.doesNotMatch(homePage(at,[]),/id="create-workspace"/);
  assert.match(homePage({...at,role:'owner',makesCompanies:true},[]),/id="create-workspace"[^]*gtmworks company add/);

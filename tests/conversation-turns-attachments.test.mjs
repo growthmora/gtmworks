@@ -30,6 +30,11 @@ const tooLarge={name:'huge.png',type:'image/png',body:Buffer.alloc(25*1024*1024+
 
 onTheFakeEngine();
 
+// The same rows without what the Engine wrote after the words as the Turn began (docs/engine-probes/zip-read.md, line 6):
+// what it read of each reference, before the images it took.
+const engineBlocks=/\n\n--- (?:Context Warnings|Attached Context) ---\n[\s\S]*?(?=(?:\n@image:\S+)*$)/;
+const sentRows=session=>userRows(session).map(row=>row.replace(engineBlocks,''));
+
 test('a message\'s files and link go with its Turn: any file named by its reference, the link by its own, an image staged',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
@@ -41,9 +46,11 @@ test('a message\'s files and link go with its Turn: any file named by its refere
  assert.deepEqual(read(conversation).filter(each=>!each.startsWith('end')&&each!=='turn').join(''),'Harbour Deli sold 41 cans');
  // A PDF is not inlined: the model is told where it is, for its tools (18.6).
  assert.match(fake.settings.chat.prompts.at(-1),/brief(-\d+)?\.pdf — binary file, not inlined as text/);
- // The row keeps the message as it was sent: the references at its head, the words, then the image the Engine took.
+ // The row keeps the message as it was sent: the references at its head, the words, then the image the Engine took, with
+ // what the Engine read of them between (the words of a text file, the place of any other).
+ assert.match(userRows(session)[0],/What sold best\?\n\n--- Context Warnings ---\n- @url:[^\n]+\n\n--- Attached Context ---\n\n📄 @file:[^\n]+week1[^\n]*\n```\nShop,Cans\n/);
  const [sheetName,briefName]=filesOn(session);
- assert.deepEqual(userRows(session),[`@file:${stagedAt}/${sheetName}\n@file:${stagedAt}/${briefName}\n@url:https://tidewater.example/launch\n\nWhat sold best?\n${userRows(session)[0].split('\n').at(-1)}`]);
+ assert.deepEqual(sentRows(session),[`@file:${stagedAt}/${sheetName}\n@file:${stagedAt}/${briefName}\n@url:https://tidewater.example/launch\n\nWhat sold best?\n${userRows(session)[0].split('\n').at(-1)}`]);
  assert.match(userRows(session)[0].split('\n').at(-1),new RegExp(`^@image:/opt/data/profiles/${PROFILE}/images/upload_\\w+\\.png$`));
  assert.match(sheetName,/^week1(-\d+)?\.csv$/); assert.match(briefName,/^brief(-\d+)?\.pdf$/);
  assert.deepEqual(fake.settings.chat.attached.filter(each=>each.live===liveOf(session).live).map(each=>each.kind),['file','file','image']);
@@ -55,7 +62,7 @@ test('a linked Conversation heads the message as Hermes Desktop\'s own @session 
  const {session}=await openTurns(connection,{conversation,session:null});
  await sendWith(conversation,{text:'Use the same subject lines.',links:['https://tidewater.example/launch'],refs:['@session:juno/20261206_101500_ab12cd']});
  await ended(conversation);
- assert.deepEqual(userRows(session),['@session:juno/20261206_101500_ab12cd\n@url:https://tidewater.example/launch\n\nUse the same subject lines.']);
+ assert.deepEqual(sentRows(session),['@session:juno/20261206_101500_ab12cd\n@url:https://tidewater.example/launch\n\nUse the same subject lines.']);
 });
 
 test('images alone go with the Engine\'s own words for them, and a file alone with its reference',async()=>{
@@ -65,7 +72,7 @@ test('images alone go with the Engine\'s own words for them, and a file alone wi
  await ended(conversation);
  await sendWith(conversation,{text:'',files:[fileOf('plan.txt','text/plain','REPLY read the plan')]});
  await ended(conversation,2);
- assert.deepEqual(userRows(session).map(row=>row.replace(/upload_\w+/,'upload')),[`What do you see in this image?\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,`@file:${stagedAt}/${filesOn(session)[0]}`]);
+ assert.deepEqual(sentRows(session).map(row=>row.replace(/upload_\w+/,'upload')),[`What do you see in this image?\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,`@file:${stagedAt}/${filesOn(session)[0]}`]);
 });
 
 test('a file the Engine refuses sends nothing, and the images staged for that message are let go',async()=>{
@@ -92,7 +99,7 @@ test('a file written for a message that was not sent is named again when that me
  await ended(conversation);
  const [written]=filesOn(session);
  assert.equal(filesOn(session).length,1);
- assert.deepEqual(userRows(session),[`@file:${stagedAt}/${written}\n\nthe sheet`]);
+ assert.deepEqual(sentRows(session),[`@file:${stagedAt}/${written}\n\nthe sheet`]);
  // Once sent, the same file in a later message is that message's own copy.
  await sendWith(conversation,{text:'again',files:[sheet]});
  await ended(conversation,2);
@@ -131,7 +138,7 @@ test('a message sent while a Turn runs keeps its own images: the Engine takes th
  fake.settings.chat.release(liveOf(session).live);
  // The reader's events hold the newest Turns; the session holds all three replies once the last has ended.
  await until(()=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='assistant').length===3,'the three replies');
- assert.deepEqual(userRows(session).map(row=>row.replace(/upload_\w+/,'upload')),['DELAY 1\nREPLY first',`DELAY 1\nREPLY second\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,'REPLY third']);
+ assert.deepEqual(sentRows(session).map(row=>row.replace(/upload_\w+/,'upload')),['DELAY 1\nREPLY first',`DELAY 1\nREPLY second\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,'REPLY third']);
 });
 
 // #1589: the line another page draws the message by names the images staged with it, from the Engine's own name for each
@@ -180,9 +187,9 @@ test('a file, a folder and an image referenced with "@" are read in the sandbox 
  // The image went with this Turn.
  assert.deepEqual(fake.settings.chat.turnImages.at(-1),[shot]);
  assert.equal(read(conversation).filter(word=>!['turn','end done'].includes(word)).join(''),'The brief asks for spring.');
- // The session keeps the message as it was sent, the references in it, and the line the Engine writes for the image it
- // took (probe line 18.18).
- assert.equal(fake.settings.sessions.get(opened.session)?.messages.find(row=>row.role==='user')?.content,`${text}\n@image:${shot}`);
+ // The session keeps the message as it was sent, the references in it, what the Engine read of them, and the line it
+ // writes for the image it took (probe line 18.18).
+ assert.equal(sentRows(opened.session)[0],`${text}\n@image:${shot}`);
  // The toolsets "@" offers are the session's own.
  const toolsets=await readToolsets({conversation});
  assert.equal(toolsets.state,'read');
@@ -375,7 +382,7 @@ test('an image whose copy cannot be made still goes for the model to see, with n
  const sent=await sendStaged(/** @type {any} */(failing),{conversation,message:'',files:[pixel],links:[],refs:[]});
  assert.equal(sent.state,'started');
  await ended(conversation);
- assert.deepEqual(userRows(session).map(row=>row.replace(/upload_\w+/,'upload')),[`What do you see in this image?\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`]);
+ assert.deepEqual(sentRows(session).map(row=>row.replace(/upload_\w+/,'upload')),[`What do you see in this image?\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`]);
 });
 
 // #3611's review: a message whose images include some staged with "@" (which have no copy) names fewer copies than it has

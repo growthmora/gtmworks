@@ -17,6 +17,8 @@ export const homeRoutes=[
  // Home reads them (store/home.mjs recent), and their Company's name as the gate names it, for its Workspace's heading.
  ['GET',/^\/api\/me\/recent-boards$/,async(store,by,_,request)=>[200,{
   company:companyNameOf(String(request.headers[gateHeaders.companyName]??'')),boards:await store.recent(by)}]],
+ // The board Work opens (#4547): the one they viewed last that is still theirs to open, or null (store/home.mjs lastBoard).
+ ['GET',/^\/api\/me\/last-board$/,async(store,by)=>[200,{board:await store.lastBoard(by)}]],
  // The person's own name, username and whether they have a photo, for the header's account menu (#2451, #3420).
  ['GET',/^\/api\/me\/profile$/,async(store,by)=>[200,await store.myProfile(by)]],
 ];

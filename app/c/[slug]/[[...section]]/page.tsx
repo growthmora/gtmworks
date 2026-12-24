@@ -20,7 +20,8 @@ import { InboxHead, InboxMarkAll, InboxNotes, InboxDone } from '@/app/inbox';
 import { settingsHref } from '@/lib/settings-sections.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
-import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
+import { planBoardLast, planBoardRuns } from '@/lib/plan-board-gate.mjs';
+import { planAddress } from '@/lib/plan-board-last.mjs';
 
 export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string,add?:string,routine?:string,app?:string,tab?:string,view?:string}>}) { const {t}=i18n();
  const {slug,section:parts}=await params; const asked=await searchParams;
@@ -49,9 +50,11 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  if(section==='chats') { const {data:agents}=await db.from('hermes_agents').select('id,is_default').eq('company_id',company.id).order('name');
   const main=(agents??[]).find(agent=>agent.is_default)??agents?.[0];
   redirect(main?`/c/${slug}/team/${main.id}`:`/c/${slug}/chat`); }
- // Work (#3701): the Plan board where the Company has its Add-on on, else the Kanban board, its two tabs.
+ // Work (#3701): the Plan board where the Company has its Add-on on, on the board this person viewed last or on its Home
+ // while they have none (#4547), else the Kanban board, its two tabs.
  if(section==='work') { const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board'),()=>false);
-  redirect(plan&&planBoardRuns()?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:`/c/${slug}/work/kanban`); }
+  if(!plan||!planBoardRuns()) redirect(`/c/${slug}/work/kanban`);
+  redirect(planAddress(slug,await planBoardLast(db,{slug,person:user.id}))); }
  if(!Object.hasOwn(sections,section)) notFound(); const title=t(sections[section]);
  const canCreate=canCreateCard({role:role});
  // The Kanban board (spec #2118, #2154): the Company's Engine's own Kanban board at work/kanban. Its frame is drawn here

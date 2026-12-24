@@ -14,3 +14,10 @@ export function setPageBeingOpened(path: string | null) {
 /** Told as a page starts to open and as it has landed or was given up; answers how to stop. */
 export const onPageOpening = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 export const usePageBeingOpened = () => useSyncExternalStore(onPageOpening, pageBeingOpened, () => null);
+
+let asks = 0;
+/**
+ * A press whose page is asked for before it opens (Work, #4547), from whichever control: answers whether it is still the
+ * last such press, so an answer that comes after a later press, of the same control or another, opens nothing.
+ */
+export const askedToOpen = () => { const ask = ++asks; return () => ask === asks; };

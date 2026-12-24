@@ -64,7 +64,7 @@ export async function rerunConversation(db:Database,service:Service,{company,per
   if(read.state!=='found') return {state:'refused',error:'conversationRerunFailed',status:502};
   files.push({name:read.name,type:read.type,body:read.body});
  }
- const kept=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]);
+ const kept=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]); const paths=(said.files??[]).flatMap(file=>file.copy?[file.copy]:[]);
  // The Conversations and Team chats it linked are checked again as Try again checks them (CodeRabbit on #3726): one the
  // sender may no longer link refuses the run, and nothing goes to the Engine.
  const again=await linkedAgain(db,{company,person,conversation,refs:kept});
@@ -77,7 +77,7 @@ export async function rerunConversation(db:Database,service:Service,{company,per
  const references=said.body.slice(0,said.body.length-leading.words.length).trim();
  const words=message===undefined?said.body:references?`${references} ${message.trim()}`:message;
  if(!words.trim()&&!refs.length&&!files.length) return {state:'refused',error:'conversationFailed',status:400};
- const sent=await startConversationTurn(db,service,{company,person,conversation,message:words,sendKey,refs,files,kept:message===undefined?true:stagedReferences(said.body),from,latest:message===undefined,...(message===undefined&&said.via?{mark:said.via}:{})});
+ const sent=await startConversationTurn(db,service,{company,person,conversation,message:words,sendKey,refs,...(paths.length?{paths}:{}),files,kept:message===undefined?true:stagedReferences(said.body),from,latest:message===undefined,...(message===undefined&&said.via?{mark:said.via}:{})});
  if(sent.state==='refused'&&sent.error==='conversationHermesFailed') return {...sent,error:'conversationRerunFailed'};
  if(sent.state==='refused'&&sent.error==='conversationEngineBusy') return {...sent,error:'conversationRerunBusy'};
  return sent;
