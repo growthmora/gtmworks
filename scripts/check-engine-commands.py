@@ -86,7 +86,9 @@ def code_in_the_chats_folder() -> None:
 
 def a_skills_script() -> None:
     """An Agent runs a Skill's script at the path Hermes gave it, on the Engine's disk (gtmworks-plugin/told_files.py). Asked
-    of the first Agent there is, through Hermes's own dispatch of a tool call, with a Skill made for it and removed."""
+    of the first Agent there is, through Hermes's own dispatch of a tool call, with a Skill made for it and removed: from the
+    Engine, and from the sandbox the plugin copied it to, where the install job later counts that no file of the Engine's is
+    (check-install-profiles.mjs, sandbox-sync)."""
     import shutil
     import subprocess
     agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
@@ -104,6 +106,10 @@ def a_skills_script() -> None:
         told("a Skill's script runs at the path the Agent was given", "ran 42" in ran.stdout, ran.stdout[-300:].strip() or ran.stderr[-300:])
     finally:
         shutil.rmtree(skill, ignore_errors=True)
+        # The copy, and the mark the plugin keeps of it.
+        copies = "find ~/.hermes -name check-engine-commands"
+        left = terminal("skill").execute(f"{copies} -prune -exec rm -r {{}} +; {copies}")
+        told("and nothing of it stays in the sandbox", left["returncode"] == 0 and not left["output"].strip(), left)
 
 
 def an_arabic_invoice() -> None:
