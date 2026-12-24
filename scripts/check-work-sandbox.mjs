@@ -21,6 +21,8 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 //     Engine's command needs it (#393);
 //   - a command server whose ssh session ends is ended with it, child processes included, and a terminal command's
 //     background job keeps running (sandbox/work-shell);
+//   - thirty commands at once over the one connection the Engine shares between a Company's Agents, forty connections
+//     opened together, and a connection after thirty that were given up half way, are each taken (sandbox/sshd_config);
 //   - the image's size on disk is printed, for the README's Install section.
 // The install job calls this after it builds the image. Nothing of the image's is left behind, unless --keep is given.
 //   node scripts/check-work-sandbox.mjs --image <name:tag>
@@ -266,6 +268,32 @@ echo "running $running server $(count 901) background $(count 902) job $(cat /tm
     throw new Failed(`a command server outlives its ssh session, or a terminal command's background job does not: ${orphan}`);
   }
   say('ended session', 'its command server ends with it, a child that ignores TERM included; a terminal command\'s background job keeps running');
+
+  // Criterion: the Agents of a Company work at the same time (sandbox/sshd_config). The Engine runs every command of theirs
+  // over one shared connection; one that sshd refuses runs all the same, on a connection of its own, but ssh writes what
+  // happened into the command's own output, where the Engine's file tools read a file's contents. Each command starts on
+  // its file and ends only when every one of them has, so all are open at once whatever the machine's speed.
+  inside('cat > /tmp/check/many.sh', { input: `#!/bin/bash
+o="-i /tmp/check/id -p ${sshPort} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+at=${user}@127.0.0.1
+mkdir -p /tmp/check/open /tmp/check/said
+ssh $o -o ControlPath=/tmp/check/shared -o ControlMaster=yes -o ControlPersist=60 $at true
+for n in $(seq 30); do
+  ssh $o -o ControlPath=/tmp/check/shared -o ControlMaster=auto $at "touch /tmp/check/open/$n; for wait in \\$(seq 300); do [ \\$(ls /tmp/check/open | wc -l) -ge 30 ] && break; sleep 0.1; done; echo word" > /tmp/check/said/$n 2>&1 < /dev/null &
+done
+wait $(jobs -p)
+shared=$(cat /tmp/check/said/* | grep -cx word) other=$(cat /tmp/check/said/* | grep -vcx word)
+ssh $o -o ControlPath=/tmp/check/shared -O exit $at 2> /dev/null
+for n in $(seq 40); do ssh $o $at 'echo word' > /tmp/check/said/$n 2>&1 < /dev/null & done
+wait $(jobs -p)
+together=$(cat /tmp/check/said/* | grep -cx word)
+for n in $(seq 30); do exec 3<> /dev/tcp/127.0.0.1/${sshPort}; read -r -u 3 banner; exec 3>&-; done
+sleep 1
+echo "shared $shared other $other together $together after $(ssh $o $at 'echo word' 2>&1 < /dev/null)"
+` });
+  const many = inside('bash /tmp/check/many.sh 2> /dev/null', { allowFailure: true }).stdout.trim();
+  if (many !== 'shared 30 other 0 together 40 after word') throw new Failed(`the sandbox refuses the Engine when its Agents work at the same time: ${many}`);
+  say('at once', '30 commands on one connection, each answering its own words alone, 40 connections opened together, and none refused after 30 given up');
 
   // Criterion: the size on disk, printed for the README.
   const bytes = Number(docker(['image', 'inspect', '--format', '{{.Size}}', image]).stdout.trim());

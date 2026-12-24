@@ -16,6 +16,18 @@ UsePAM no
 AllowUsers pn
 AuthorizedKeysFile .ssh/authorized_keys
 
+# How many commands and connections it takes at once. sshd's defaults are for a server the internet reaches: ten commands on
+# one connection, and new connections refused by chance from ten on. Here the one client is the Company's own Engine, whose
+# Agents share one connection, so the eleventh command at once (a Company of a few Agents, their sub-agents, and a poll
+# every two seconds for each command left in the background) was refused, and what ssh says of it came back to the Agent
+# in the middle of its own file: a file read as empty, a file written and told it was not. The sandbox's process limit
+# (scripts/engine-template.yml) is what bounds it.
+MaxSessions 1000
+MaxStartups 1000
+# Nor is the Engine shut out for minutes because some of its connections were given up before they had logged in, as they
+# are while the sandbox is busy. No password is taken here, so there is nothing for anyone to guess.
+PerSourcePenalties no
+
 PrintMotd no
 PrintLastLog no
 AcceptEnv LANG LC_*
