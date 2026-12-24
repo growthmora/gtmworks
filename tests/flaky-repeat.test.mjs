@@ -213,6 +213,11 @@ test('an edit that lands before the code run said what it repeats waits for it, 
   const skipped = checkRun(1, 10, 'flaky-repeat${{ needs.changes.outputs.flaky-marks }}', 'completed', 'skipped');
   assert.deepEqual((await after(quiet, [...quiet, skipped])).repeat, [first]);
   assert.deepEqual((await after(quiet)).repeat, [first]);
+  // A pull request reopened after a failed repeat repeats the tests again: the edit takes that run's answer, not the old one.
+  const failed = repeatOf(3, 5, [first], 'completed', 'failure');
+  let polled = 0;
+  const reopened = await splitOnHead([first], { runId: EDIT, fetchRuns: () => runs, fetchChecks: () => (++polled < 3 ? [failed, ...quiet] : [failed, ...quiet, repeatOf(1, 10, [first], 'queued')]), ...clock() });
+  assert.deepEqual([reopened.repeat, polled], [[], 3]);
 });
 
 test('an edit repeats the tests no run on the head has passed: a closing line added later, and a repeat a newer edit cancelled', async () => {
@@ -252,6 +257,8 @@ test('a test keeps its mark whichever issue names it, and a mark is read whole',
   const head = [repeatOf(1, 10, [first, second])];
   assert.equal(resultOnHead(head, markOf(second), EDIT).id, 10);
   assert.equal(resultOnHead([{ ...head[0], name: head[0].name.slice(0, -4) }], markOf(second), EDIT), null, 'a name cut short proves nothing');
+  const cut = { ...head[0], conclusion: 'failure', name: `${head[0].name.slice(0, -4)}...` };
+  assert.equal(resultOnHead([cut], markOf(second), EDIT)?.conclusion, 'failure', 'and hides no failure');
 });
 
 // The command lines, with a stand-in `gh` and `npx` first on the PATH: the plan reads each closed issue once and writes

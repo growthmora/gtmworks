@@ -275,7 +275,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   For the others `edit-code-result` judges the newest result the head has, and waits for one still running, so a bot that
   rewrites the summary repeats nothing, and a failed repeat keeps `check` red after any number of edits; a push, or a
   re-run of the failed job and then of the edit's run, answers it. A failed repeat of a test the body no longer closes
-  holds nothing. The job's name carries a mark for each test it repeats (`flaky-repeat (1a2b3c4d)`, `markOf` in
+  holds nothing; the tests one job repeated share its result. The job's name carries a mark for each test it repeats (`flaky-repeat (1a2b3c4d)`, `markOf` in
   `scripts/flaky-repeat.mjs`), which is how an edit reads them from the commit's check runs. An edit that arrives before the code
   run has registered its `flaky-repeat` job waits for it in `changes`, 15 minutes at most, and then repeats the tests
   itself. It is a job of its own because

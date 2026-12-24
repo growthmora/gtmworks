@@ -371,7 +371,7 @@ test('the edit runs in its own job that reads this commit\'s check runs, and the
   assert.equal(edit.permissions.checks, 'read');
   assert.equal(step.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
   assert.equal(step.env.RUN_ID, '${{ github.run_id }}');
-  assert.match(readFileSync('scripts/pr-edit-code-result.mjs', 'utf8'), /check-runs\?per_page=100&filter=all/);
+  assert.match(readFileSync('scripts/flaky-repeat.mjs', 'utf8'), /check-runs\?per_page=100&filter=all/, 'the read both scripts share');
   assert.match(readFileSync('scripts/pr-edit-code-result.mjs', 'utf8'), /actions\/runs\?head_sha=/, 'the head\'s cancelled workflow runs are read too');
   assert.equal(edit.permissions.actions, 'read');
   const wait = Number(step.env.EDIT_WAIT_SECONDS);

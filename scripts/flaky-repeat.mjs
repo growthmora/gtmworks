@@ -117,21 +117,25 @@ const identity = test => `${test.title}\n${test.cut}`;
 export const markOf = test => createHash('sha256').update(identity(test)).digest('hex').slice(0, 8);
 
 const isRepeat = check => check.name.startsWith('flaky-repeat');
-const inRun = (check, run) => Boolean(run) && Boolean(check.details_url?.includes(`/runs/${run}/`));
+/** Whether a check run is a job of this workflow run, read from its link. */
+export const inRun = (check, run) => Boolean(run) && Boolean(check.details_url?.includes(`/runs/${run}/`));
 
 /** What the head's other runs say of the test with this mark: the newest `flaky-repeat` check run that names it, finished
- * or still running, or null. A skipped or cancelled one repeated nothing to the end, so it says nothing. */
+ * or still running, or null. A skipped or cancelled one repeated nothing to the end, so it says nothing. A failed one whose
+ * name was cut short may have named any test, so it answers for each: a cut name never hides a failure. */
 export function resultOnHead(checks, mark, runId) {
+  const cutFailure = check => check.conclusion && check.conclusion !== 'success' && check.name.startsWith('flaky-repeat (') && !check.name.endsWith(')');
   return checks
     .filter(check => isRepeat(check) && !inRun(check, runId) && !['skipped', 'cancelled'].includes(check.conclusion)
-      && check.name.match(/\b[0-9a-f]{8}\b/g)?.includes(mark))
+      && (check.name.match(/\b[0-9a-f]{8}\b/g)?.includes(mark) || cutFailure(check)))
     .sort((a, b) => b.id - a.id)[0] ?? null;
 }
 
 /** Which of an edit's tests to repeat, and which the head's runs answer for (#4674): passed, failed or being repeated
  * there. An edit often lands seconds after the push it follows, while that push's code run has not registered its
  * `flaky-repeat` job, not even as skipped, and so has not said what it repeats: it is waited for, bounded. When the bound
- * runs out the edit repeats the tests itself, so none passes unproven. `fetchRuns` gives the head's CI runs of a pull
+ * runs out the edit repeats the tests nothing answers for itself, so none passes unproven. It is waited for with an older
+ * answer at hand too: a pull request reopened or retargeted after a failed repeat repeats the tests again. `fetchRuns` gives the head's CI runs of a pull
  * request (`{ id, status }`), read before the check runs so a run that ends in between is never missed. */
 export async function splitOnHead(tests, { runId, fetchChecks, fetchRuns, waitSeconds = 900, everySeconds = 30, now = Date.now, sleep: pause = sleep }) {
   const deadline = now() + waitSeconds * 1000;
@@ -141,7 +145,7 @@ export async function splitOnHead(tests, { runId, fetchChecks, fetchRuns, waitSe
     const onHead = tests.filter(item => resultOnHead(checks, markOf(item), runId));
     const repeat = tests.filter(item => !onHead.includes(item));
     const silent = running.filter(run => !checks.some(check => isRepeat(check) && inRun(check, run.id)));
-    if (repeat.length === 0 || silent.length === 0 || now() >= deadline) return { repeat, onHead };
+    if (silent.length === 0 || now() >= deadline) return { repeat, onHead };
     console.log(`Waiting for run ${silent.map(run => run.id).join(', ')} on the same head to say which flaky tests it repeats.`);
     await pause(Math.max(0, Math.min(everySeconds * 1000, deadline - now())));
   }
@@ -184,12 +188,16 @@ function readIssue(repo, number) {
   return JSON.parse(read.stdout);
 }
 
-function readLines(path, jq) {
+/** Every line `gh api` answers for a list, read page by page, as objects. A read is cut at two minutes, so a stalled call
+ * cannot hold a job to its own ceiling without a verdict. */
+export function readLines(path, jq) {
   const read = spawnSync('gh', ['api', path, '--paginate', '--jq', jq], { encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
-  // A read that fails fails the plan: a test the head failed is never repeated in its place.
   if (read.status !== 0) throw new Error(`reading ${path} failed: ${(read.stderr || read.error?.message || '').trim()}`);
   return read.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line));
 }
+
+/** Every check run on a commit, each job's older attempts included. */
+export const readChecks = (repo, sha) => readLines(`repos/${repo}/commits/${sha}/check-runs?per_page=100&filter=all`, '.check_runs[] | {id, name, status, conclusion, details_url}');
 
 async function plan(env) {
   const repo = env.REPO;
@@ -205,7 +213,8 @@ async function plan(env) {
   const edit = env.EVENT_ACTION === 'edited' && !env.BASE_FROM;
   const { repeat, onHead } = edit && tests.length > 0 ? await splitOnHead(tests, {
     runId: env.RUN_ID,
-    fetchChecks: () => readLines(`repos/${repo}/commits/${env.HEAD_SHA}/check-runs?per_page=100&filter=all`, '.check_runs[] | {id, name, status, conclusion, details_url}'),
+    // A read that fails fails the plan: a test the head failed is never repeated in its place.
+    fetchChecks: () => readChecks(repo, env.HEAD_SHA),
     fetchRuns: () => readLines(`repos/${repo}/actions/workflows/ci.yml/runs?event=pull_request&head_sha=${env.HEAD_SHA}&per_page=100`, '.workflow_runs[] | {id, status}'),
   }) : { repeat: tests, onHead: [] };
   for (const item of onHead) console.log(`#${item.issue}: ${item.title}: a run on this head answers for it, so this edit does not repeat it.`);

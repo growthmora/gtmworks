@@ -26,7 +26,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { resultOnHead } from './flaky-repeat.mjs';
+import { inRun, readChecks, readLines, resultOnHead } from './flaky-repeat.mjs';
 
 // The name `ci.yml`'s `run-name` gives a manual run that repeats chosen browser tests (#3662).
 export const REPEAT_BY_HAND = 'CI, repeat by hand';
@@ -69,7 +69,7 @@ const newest = checks => {
 export function judge(checks, runId, workflowRuns = [], flakyMarks = []) {
   const byRun = new Map();
   for (const check of checks) {
-    if (runId && check.details_url?.includes(`/runs/${runId}/`)) continue;
+    if (inRun(check, runId)) continue;
     byRun.set(runOf(check), [...(byRun.get(runOf(check)) ?? []), check]);
   }
   // An edit's run tested no code (#2881): it registers `edit-code-result`, which a code run skips, or its `changes` passed
@@ -192,17 +192,9 @@ export async function waitFor(fetchChecks, { runId, headSha, flakyMarks = [], fe
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // A read is cut at two minutes, so a stalled call cannot hold the job to its own ceiling without a verdict.
-  const read = (path, jq, what) => {
-    const run = spawnSync('gh', ['api', path, '--paginate', '--jq', jq], { encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
-    if (run.status !== 0) {
-      console.error(`Reading the commit's ${what} failed: ${(run.stderr || run.error?.message || '').trim()}`);
-      process.exit(1);
-    }
-    return run.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line));
-  };
-  const readChecks = () => read(`repos/${process.env.REPO}/commits/${process.env.HEAD_SHA}/check-runs?per_page=100&filter=all`, '.check_runs[] | {id, name, status, conclusion, details_url}', 'check runs');
-  const readRuns = () => read(`repos/${process.env.REPO}/actions/runs?head_sha=${process.env.HEAD_SHA}&per_page=100`, '.workflow_runs[] | {id, conclusion, display_title, event}', 'workflow runs');
+  // A read that fails ends the job red, naming what was read.
+  const fetchChecks = () => readChecks(process.env.REPO, process.env.HEAD_SHA);
+  const readRuns = () => readLines(`repos/${process.env.REPO}/actions/runs?head_sha=${process.env.HEAD_SHA}&per_page=100`, '.workflow_runs[] | {id, conclusion, display_title, event}');
   // The pull request's head (#3540). A read that fails proves no newer head, so it is named and the wait goes on as before.
   const readHead = () => {
     if (!process.env.PR_NUMBER) return '';
@@ -212,7 +204,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   };
   const asked = Number(process.env.EDIT_WAIT_SECONDS ?? 0);
   const waitSeconds = Number.isFinite(asked) && asked > 0 ? asked : 0;
-  const verdict = await waitFor(readChecks, { runId: process.env.RUN_ID, headSha: process.env.HEAD_SHA, flakyMarks: (process.env.FLAKY_ON_HEAD ?? '').split(' ').filter(Boolean), fetchHead: readHead, fetchRuns: readRuns, waitSeconds });
+  const verdict = await waitFor(fetchChecks, { runId: process.env.RUN_ID, headSha: process.env.HEAD_SHA, flakyMarks: (process.env.FLAKY_ON_HEAD ?? '').split(' ').filter(Boolean), fetchHead: readHead, fetchRuns: readRuns, waitSeconds });
   for (const [stream, line] of report(verdict, waitSeconds)) console[stream](line);
   // `check` reads the newer head from here and judges nothing of this run's (scripts/ci-verdict.mjs superseded).
   if (verdict.state === 'superseded' && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `superseded-by=${verdict.by}\n`);
