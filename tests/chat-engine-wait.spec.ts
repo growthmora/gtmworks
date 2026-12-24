@@ -115,6 +115,14 @@ test('an Engine that never answers leaves the chat open and typed in, with neith
  await expect(noModel(page)).toHaveCount(0); await expect(limitLine(page,'composer')).toHaveCount(0);
 });
 
+test('a new chat\'s address opens the details on the tab it names, whose reads the page does not wait for',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+ await page.goto(`/c/rs-learning/chat/${other}?tab=memory`);
+ await expect(box(page)).toBeVisible();
+ await expect(page.locator('#dp-tab-memory')).toHaveAttribute('aria-selected','true');
+ await expect(page.locator('#dp-tab-activity')).toHaveAttribute('aria-selected','false');
+});
+
 test('a new chat\'s opening writes its step times to the web log',async({page})=>{
  const from=(await readFile(serverLogOf(),'utf8').catch(()=>'')).length;
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
