@@ -60,7 +60,8 @@
   .gw .agent-cell .agent-cell__pen { position: static; width: 44px; height: 44px; transform: none; opacity: 1; background: none; box-shadow: none; }
   .gw .agent-cell:has(.agent-cell__pen) .agent-tile { padding-inline-end: 8px; }
   .gw .agent-more .thread-showmore { padding-inline-start: 40px; }
-  .gw .agent-grid.is-faces { gap: 4px; padding-inline: 0; }
+  /* From one top: a name of two lines is taller than a name of one, and centred it would lift its face over the others'. */
+  .gw .agent-grid.is-faces { align-items: flex-start; gap: 4px; padding-inline: 0; }
   .gw .is-faces .agent-cell { flex: none; }
   .gw .is-faces .face { --s: 40px !important; }
   .gw .is-faces .agent-cell .agent-tile { flex: none; flex-direction: column; justify-content: flex-start; gap: 6px; width: 72px; min-height: 88px; padding: 6px 0 4px; }

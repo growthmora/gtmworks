@@ -89,6 +89,10 @@ const withAgentStates=(item:AppItem,states:AgentStates):AppItem=>{
  const agents=item.agents.map(agent=>{ const given=states.get(agent.id); return given?{...agent,state:given.state as typeof agent.state,reason:given.reason}:agent; });
  return {...item,agents,state:mergedState(agents)};
 };
+// An App waits for its test while one of its Agents reads `checking`, whatever the App's own state (#4455): the server keeps
+// each Agent's verdict as its test ends (#2612), so a list read halfway names some Agents connected, and the App with them,
+// while the rest are still checking.
+const awaited=(item:AppItem)=>item.state==='checking'||item.agents.some(agent=>agent.state==='checking');
 // A plain read again (a page drawn after the last read went stale, the sheet opening) keeps what the last tests said
 // (#1948): each Agent the new list reads `checking` keeps the state its app's last test gave it, and the app the state
 // those make, until its new test answers, so a connected app is never shown as checking again nor dropped from the count
@@ -99,8 +103,9 @@ const keepTestedStates=(last:Held|undefined,apps:AppItem[]|null)=>{
  if(!apps||!last?.apps||last.changed) return apps;
  const before=new Map(last.apps.map(item=>[item.key,item]));
  return apps.map(item=>{
-  const old=item.state==='checking'?before.get(item.key):undefined;
-  return old?withAgentStates(item,new Map(old.agents.filter(agent=>agent.state!=='checking').map(agent=>[agent.id,agent]))):item;
+  const old=awaited(item)?before.get(item.key):undefined;
+  const checking=new Set(item.agents.filter(agent=>agent.state==='checking').map(agent=>agent.id));
+  return old?withAgentStates(item,new Map(old.agents.filter(agent=>agent.state!=='checking'&&checking.has(agent.id)).map(agent=>[agent.id,agent]))):item;
  });
 };
 // The list the web process last read for this reader (#2498), which answers with no call to the Engine: null when it kept
@@ -198,11 +203,11 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  const apps=read??last?.apps??null;
  const list=++lists;
  const wantsTests=control.tests;
- const checking=(apps??[]).filter(app=>app.state==='checking').map(app=>[app.key,app] as const);
+ const checking=(apps??[]).filter(awaited).map(app=>[app.key,app] as const);
  const testing=wantsTests?new Map(checking):new Map<string,AppItem>();
  held.set(key,{apps:keepTestedStates(last,apps),at:read?Date.now():0,list,testing,fresh:!!read,tested:wantsTests||(!read&&!!last?.tested)});
  listeners.forEach(listener=>listener());
- // Each app that is on reads `checking` until its own test answers (#898, ADR 0030): the list is drawn at once, each
+ // Each app that is on reads `checking`, on one Agent or on all, until its own test answers (#898, ADR 0030): the list is drawn at once, each
  // test is its own request, in Settings' queue of four, and no row waits for another to be drawn; the Engine still
  // answers one Company's tests one after another (#1363). A list a part saw without asking for tests asks none (#3892).
  if(wantsTests) for(const app of testing.keys()) void testApp(reader,key,app,asked,list);
