@@ -14,11 +14,11 @@ A fault is written here only as what is now checked, and an install has a check 
 | The answers of Auth, REST and Storage, served at gtmworks's own address, carry the headers of the app's own files. | #4859, merged |
 | A page draws its pictures, fonts and stylesheets from gtmworks alone. | #4905, merged |
 | A Company Viewer comments on no Plan card, whichever way the comment comes. | #4876, merged |
-| A write from a page of another site is refused once, for every route. | #4906, open |
-| The pages' switch takes a build's name only in a build's own letters. | #4950, open |
+| A write from a page of another site is refused once, for every route. | #4906, merged |
+| The pages' switch takes a build's name only in a build's own letters. | #4950, merged |
 | The gateway runs nginx's current stable release, 1.30.9. | #4954, open |
-| The threat model and the production log page say what the code does today. | #4955, open |
-| The database runs PostgreSQL's current minor release, 17.12. | branch `claude/database-17-12`, its pull request waits for a free place among three |
+| The threat model and the production log page say what the code does today. | #4955, in the merge queue |
+| The database runs PostgreSQL's current minor release, 17.12. | #4961, open; its whole-suite run is being read |
 
 **One thing a person may notice.** In a Team chat, a Routine or a Task, an Agent no longer brings up words from a private Conversation, since everybody there reads the answer (#4873). A Member who is also a Guest of another Company needs someone with a place in both to make their password link (#4869).
 
