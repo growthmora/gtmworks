@@ -18,8 +18,10 @@
 | **A copied Agent changed its model without a word** when the key came later, and its switched-off Skills came on. | Fixed, #4603 |
 | **A saved view of the sidebar stored what the person's other device had chosen**, not what was on this screen. | Fixed, #4636 |
 | **Vocabulary whose save failed was gone from its box** (Settings › Voice). | Written |
-| **Refine and Learn threw away a message half written** in the chat they open. | #4653, being merged |
-| **Words dictated into a Plan board card's description were lost** when Save was pressed before they were written. | #4652, being merged |
+| **A person's own note for the Agents was replaced** when one read of it had failed: Your account drew an empty box over it, and saving one new line said "Note saved." | #4661, being merged |
+| **The older note came back over the newer one** after leaving Settings and pressing Back. Reduce motion showed off while it was on, the same way. | Written |
+| **Refine and Learn threw away a message half written** in the chat they open. | Fixed, #4653 |
+| **Words dictated into a Plan board card's description were lost** when Save was pressed before they were written. | Fixed, #4652 |
 
 ### Seen or changed by someone it is not for
 
@@ -40,9 +42,9 @@
 | **A file or folder an Agent named with a colon was not listed**, so it could not be seen, downloaded or deleted. | Fixed, #4620 |
 | **Downloading a file over 25 MB said it had started**, and nothing came. | Fixed, #4635 |
 | **Business lines that could not be read were drawn as "none"**, and open chats kept the old Company knowledge after a save whose log was refused. | Fixed, #4643 |
-| **A label deleted on a person's phone stayed on their laptop** and answered "Try again" for ever; a new one never appeared. | Written |
+| **A label deleted on a person's phone stayed on their laptop** and answered "Try again" for ever; a new one never appeared. | #4662, being merged |
 | **A Skill switched off showed as on again** when the person came back to the Skills page within five minutes, and one just installed from the hub was missing from the list. | Fixed, #4642 |
-| **The Plan board was "Page not found"** when the database was slow for a moment. | Written |
+| **The Plan board was "Page not found"** when the database was slow for a moment. | #4659, being merged |
 
 ### Stuck
 
@@ -50,10 +52,11 @@
 |---|---|
 | **A page opened with no connection was the browser's error page**, with no way on in the installed app. | Fixed, #4602 |
 | **A long Project or label name pushed the row's buttons off the screen.** | Fixed, #4612 |
-| **A long Screen note could not be sent back as "Still not fixed".** | #4654, being merged |
+| **A long Screen note could not be sent back as "Still not fixed".** | Fixed, #4654 |
 | An Agent's voice sample played after its page was left, with nothing to stop it. | Written |
 | A Screen note said "Speech-to-text is off for this Company" when only its check had been lost, and its microphone stayed off. | Written |
-| Parts of Settings said "Try again" with nothing to press (Add-ons, Outside assistants, the Company's details). | Written |
+| Settings › Members, when its read failed, listed nobody, or Members who see no Agent. | #4661, being merged |
+| Parts of Settings said "Try again" with nothing to press (Add-ons, Outside assistants, the Company's details). | #4661, being merged |
 
 ## Left, and why
 
