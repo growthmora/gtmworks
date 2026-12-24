@@ -316,3 +316,12 @@ test('the Activity log loading frame is busy, labelled and decorative', async ()
  expect(frame.textContent?.trim()).toBe('Loading the activity log');
  await expect.element(screen.getByText('Loading the activity log')).toBeInTheDocument();
 });
+
+test('those who left are offered apart from the Members, and picking one filters the log by them', async () => {
+ const former = [{ value: 'p:20000000-0000-0000-0000-000000000009', label: 'Mona' }];
+ const screen = await render(<LogFilters slug="rs-learning" filters={{ who: 'all', kind: 'all', period: 'all' }} people={people} former={former} agents={agents} count={3}/>);
+ const who = screen.getByLabelText('Who');
+ expect([...(who.element() as HTMLSelectElement).querySelectorAll('optgroup')].map(group => group.label)).toEqual(['People', 'Left the Company', 'Agents']);
+ await who.selectOptions('Mona');
+ expect(push).toHaveBeenLastCalledWith(`/c/rs-learning/log?who=${encodeURIComponent(former[0].value)}`);
+});

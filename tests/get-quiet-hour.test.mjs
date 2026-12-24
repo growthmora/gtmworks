@@ -547,7 +547,7 @@ test('a failed update shows the version still running: put back by the update, o
  // The update's own backup is the data from before; the half-started install is not backed up again (it cannot be).
  assert.equal(m.installer().filter(line=>/ backup /.test(line)).length,1,m.installer().join('\n'));
  assert.match(restored.stdout,/gtmworks v1\.2\.3 is back, with the data from before the update\./);
- assert.deepEqual(m.updates(),['read ','updating ','read ','generation ','failed v1.2.3'],'the restore is a new generation before the result is written');
+ assert.deepEqual(m.updates(),['read ','updating ','restored ','read ','generation ','failed v1.2.3'],'the restore is a new generation before the result is written');
  assert.deepEqual(m.outcomes(),['install restored '],'the backup put back restored it (#3098)');
  assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
  assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
