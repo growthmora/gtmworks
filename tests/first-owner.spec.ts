@@ -74,12 +74,12 @@ test('a first-owner link makes the Company with its sender as Owner, signed in; 
  expect(requests.filter(url=>url.includes(secret))).toEqual([]);
  // Opening the used link again says so in the page's own words, and shows no form.
  await page.goto(`/first-owner#code=${secret}`);
- await expect(page.getByRole('main').getByRole('alert')).toHaveText('This link was used or replaced. Ask the install owner for a new one.');
+ await expect(page.getByRole('main').getByRole('alert')).toHaveText('This link was used or replaced. If you used it, sign in. If not, ask the install owner for a new one.');
  await expect(page.getByLabel('Your name')).toHaveCount(0);
  // A second send of the same link is refused and creates no second account, person or Company.
  const again=await page.request.post('/first-owner/submit',{form:{...input,email:'late@example.test',code:secret},maxRedirects:0});
  expect(again.status()).toBe(410);
- expect(await again.text()).toContain('This link was used or replaced. Ask the install owner for a new one.');
+ expect(await again.text()).toContain('This link was used or replaced. If you used it, sign in. If not, ask the install owner for a new one.');
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});
 });
 
