@@ -383,6 +383,8 @@ const SPEC_NAMES = {
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.
   'lib/engine/turns': 'conversation',
   'lib/engine/sessions.mjs': 'conversation',
+  // A sent image on the sender's screen and on another Member's (#4534).
+  'lib/sent-images.ts': 'team-chat',
   // The door every send and live read passes (#4494); the takeover itself is measured alone (tests/takeover.spec.ts).
   'lib/holding': 'conversation',
   'lib/takeover.mjs': 'conversation',

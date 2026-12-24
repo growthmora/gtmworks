@@ -111,18 +111,36 @@ test('a deleted file is gone; a folder is deleted only when empty; a name gone i
  } finally { await fake.close(); }
 });
 
+test('a file and a folder an Agent named with a colon are deleted, and the deletion is logged with their names (#4615)', async () => {
+ const {fake,at}=await engine();
+ try {
+  fake.settings.files.set(work,[{name:'Q1: launch',isFolder:true}]);
+  fake.settings.files.set(`${work}/Q1: launch`,[{name:'Report 10:30.md',size:3,mtime}]);
+  assert.deepEqual(await names(at),['Q1: launch']);
+  assert.deepEqual(await names(at,'Q1: launch'),['Report 10:30.md'],'the folder is not empty, and says what it holds');
+  const given=database();
+  assert.deepEqual(await service.agentFileDelete(given.db,{company,agent,folder:'Q1: launch',name:'Report 10:30.md',root:'work'}),{state:'deleted'});
+  assert.deepEqual(given.logged.map(row=>row.path),['Q1: launch/Report 10:30.md']);
+  assert.deepEqual(await deleteAgentFile(at,{name:'Q1: launch',root:'work'}),{state:'deleted'});
+  assert.deepEqual(await names(at),[]);
+ } finally { await fake.close(); }
+});
+
 test('a path or a name that leaves the Agent\'s folder is refused for upload, new folder and delete before the Engine is asked', async () => {
  const {fake,at}=await engine();
  try {
   const before=fake.settings.managementRequests.length;
   const out=[{folder:'..',name:'x'},{folder:'../ag-other',name:'x'},{name:'../x'},{name:'..'},{name:'drafts/x'},{name:'/etc/hostname'},
-   {folder:'/opt/data',name:'config.yaml'},{name:'.env'},{folder:'.ssh',name:'x'},{name:''},{name:'a\\b'},{name:'a:b'},{name:'x\u0000y'},{name:'x'.repeat(129)},
+   {folder:'/opt/data',name:'config.yaml'},{name:'.env'},{folder:'.ssh',name:'x'},{name:''},{name:'a\\b'},{name:'x\u0000y'},{name:'x'.repeat(129)},
    {folder:Array(9).fill('a').join('/'),name:'x'}];
   for(const place of out) {
    assert.deepEqual(await uploadAgentFile(at,{...place,body:bytes}),{state:'invalid'},`upload ${JSON.stringify(place)}`);
    assert.deepEqual(await makeAgentFolder(at,place),{state:'invalid'},`new folder ${JSON.stringify(place)}`);
    assert.deepEqual(await deleteAgentFile(at,{...place,root:'work'}),{state:'invalid'},`delete ${JSON.stringify(place)}`);
   }
+  // A person never gives a new name a colon; a file already there may have one (#4615).
+  assert.deepEqual(await uploadAgentFile(at,{name:'a:b',body:bytes}),{state:'invalid'});
+  assert.deepEqual(await makeAgentFolder(at,{name:'a:b'}),{state:'invalid'});
   // A new folder the Library could not open (a ninth name) is refused too.
   assert.deepEqual(await makeAgentFolder(at,{folder:Array(8).fill('a').join('/'),name:'x'}),{state:'invalid'});
   // Nor one whose whole path is longer than the Library opens, though its parent and its name each pass (Codex, #1283).
@@ -318,11 +336,17 @@ async def main():
     wide = '\U0001F600' * 60 + '.txt'
     said.append('wide: ' + str((await L.upload(T, '', wide, 2, chunks(b'ok'), command=cmd, work=work))['size']))
     os.remove(work + '/' + T + '/' + wide)
+    # A name an Agent gave with a colon is deleted; a new one is refused (#4615), with the others below.
+    os.makedirs(work + '/' + T + '/Q1: launch'); open(work + '/' + T + '/Q1: launch/Report 10:30.md', 'w').close()
+    said.append('colon: ' + ' '.join([(await L.remove(T, 'Q1: launch', 'Report 10:30.md', command=cmd, work=work))['kind'], (await L.remove(T, '', 'Q1: launch', command=cmd, work=work))['kind']]))
     refused = 0
-    for folder, name in [('..', 'x'), ('', '..'), ('', '.env'), ('a/../..', 'x'), ('', 'a/b'), ('', 'x\\y'), ('', 'x:y'), ('/etc', 'x'), ('', '')]:
+    for folder, name in [('..', 'x'), ('', '..'), ('', '.env'), ('a/../..', 'x'), ('', 'a/b'), ('', 'x\\y'), ('/etc', 'x'), ('', '')]:
         for call in (lambda: L.upload(T, folder, name, 1, chunks(b'x'), command=['false'], work=work), lambda: L.make(T, folder, name, command=['false'], work=work), lambda: L.remove(T, folder, name, command=['false'], work=work)):
             try: await call()
             except ValueError: refused += 1
+    for call in (lambda: L.upload(T, '', 'x:y', 1, chunks(b'x'), command=['false'], work=work), lambda: L.make(T, '', 'x:y', command=['false'], work=work)):
+        try: await call()
+        except ValueError: refused += 1
     said.append('refused ' + str(refused))
     await attempt('another target', lambda: L.make('../ag', '', 'x', command=['false'], work=work), ValueError)
     said.append(open(other + '/MEMORY.md').read())
@@ -341,6 +365,6 @@ test('the plugin writes, makes a folder and deletes only inside the Agent\'s fol
    'generated meanwhile: Changed',"{'path': 'idea.md', 'size': 5}",'saved','cut: Cut','more: Cut','over: TooLarge',
    "{'path': 'made'}","{'path': 'made/x.bin', 'size': 3}",'full: NotEmpty',"{'path': 'made/x.bin', 'kind': 'file'}","{'path': 'made', 'kind': 'folder'}",
    'upload behind a link: Missing','folder behind a link: Missing','delete behind a link: Missing','delete a link: Missing','upload over a link: Exists','replace a link: Exists',
-   'a folder made meanwhile: Exists','in it: ','replace a folder: Exists','wide: 2','refused 27','another target: ValueError','theirs','a.txt alias away race.txt']);
+   'a folder made meanwhile: Exists','in it: ','replace a folder: Exists','wide: 2','colon: file folder','refused 26','another target: ValueError','theirs','a.txt alias away race.txt']);
  } finally { rmSync(work,{recursive:true,force:true}); }
 });

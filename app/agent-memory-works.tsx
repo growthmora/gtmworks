@@ -125,7 +125,7 @@ function Providers({company,agent,provider,canChange,toolKeysHref,reread}:{compa
    })}
   </div>
   {error&&<p className="set-err" role="alert">{error}</p>}
-  {open&&canChange&&<ProviderSetup company={company} agent={agent} name={open} busy={busy} toolKeysHref={toolKeysHref} onUse={values=>choose(open,values)} onCancel={()=>{ setOpen(null); setError(''); }}/>}
+  {open&&canChange&&<ProviderSetup key={open} company={company} agent={agent} name={open} busy={busy} toolKeysHref={toolKeysHref} onUse={values=>choose(open,values)} onCancel={()=>{ setOpen(null); setError(''); }}/>}
  </>;
 }
 
