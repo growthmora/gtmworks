@@ -1,4 +1,5 @@
 import { adminsAlone, uuid, visitor } from '../contract.mjs';
+import { folded, foldedSql } from '../public/folded.mjs';
 import { Refused } from '../refused.mjs';
 import { askerReads, notFound } from './access.mjs';
 import { entryColumns, entryNames } from './activity.mjs';
@@ -60,8 +61,8 @@ function cardFiltersOf(asked) {
  if([...q].length>longestKeyword) throw new Refused(400,'filterInvalid');
  return {q,board:board?board.toLowerCase():null,due:one('due',dueFilters),complete:one('complete',completeFilters),active:one('active',activeFilters),sort:one('sort',cardSorts)??'due'};
 }
-/** A keyword as an SQL `like` pattern that finds it anywhere: its %, _ and \ only themselves. @param {string} q */
-const anywhere=q=>`%${q.replace(/[%_\\]/g,mark=>`\\${mark}`)}%`;
+/** A keyword, folded, as an SQL `like` pattern that finds it anywhere: its %, _ and \ only themselves. @param {string} q */
+const anywhere=q=>`%${folded(q).replace(/[%_\\]/g,mark=>`\\${mark}`)}%`;
 
 /** @param {StoreFrame} frame */
 export const homeStore=({inCompany})=>({
@@ -113,7 +114,7 @@ export const homeStore=({inCompany})=>({
     where c.company_id=$1 and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.mirror_of is null
     and exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2) and ${askerReads('c.board_id')}`;
    const boards=await db.query(`select distinct b.id,b.name ${mine} order by b.name,b.id`,values);
-   const where=[filters.q?`and c.name ilike $${values.push(anywhere(filters.q))}`:'',filters.board?`and b.id=$${values.push(filters.board)}`:'',
+   const where=[filters.q?`and ${foldedSql('c.name')} like $${values.push(anywhere(filters.q))}`:'',filters.board?`and b.id=$${values.push(filters.board)}`:'',
     filters.due?`and ${dueSql[filters.due]}`:'',filters.complete?`and c.complete=${filters.complete==='complete'}`:'',
     filters.active?`and ${touched}>=now()-interval '1 ${filters.active}'`:''].join(' ');
    const cards=await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,

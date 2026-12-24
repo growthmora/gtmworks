@@ -1,6 +1,7 @@
 'use client';
 import { Suspense, memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AgentDetails, useDetailsPanel, type DetailsAgent } from '@/app/agent-details';
+import { AgentDetails, type DetailsAgent } from '@/app/agent-details';
+import { useDetailsPanel } from '@/app/details-panel';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import type { DetailsTab } from '@/lib/agent-details.mjs';
 import type { MessageBoxHandle } from '@/app/conversation-composer';
@@ -10,6 +11,7 @@ import { ReadAloudPlace } from '@/app/read-aloud';
 import { FirstRunToast } from '@/app/first-run-toast';
 import { ChatComposer } from '@/app/conversation/chat-composer';
 import { ChatView } from '@/app/conversation/chat-view';
+import { ChatSay } from '@/app/conversation/app-box';
 import { ChatHead, ChatMore } from '@/app/conversation/head';
 import { newChatRead } from '@/app/details-after';
 import { newLive } from '@/app/conversation/live-store';
@@ -31,8 +33,7 @@ import { conversationTitle } from '@/lib/conversation-title.mjs';
 // over the composer says so, and that writing in it brings it back. `unnamed`: the page's read of the Engine held
 // nothing of the session yet, so `title` is its Agent's name (#1228). `own`: the reader owns the Conversation; another
 // person's (an Administrator's read, #3902) draws no composer and no acts.
-export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,own=true,person='',personName='',first,invites,archived=false,detailsOpen=true,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,own?:boolean,person?:string,personName?:string,first?:'alone'|'team',invites?:number,archived?:boolean,detailsOpen?:boolean,children:ReactNode}) {
- const panel=useDetailsPanel(detailsOpen);
+export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,own=true,person='',personName='',first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,own?:boolean,person?:string,personName?:string,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
  const renamed=useAgentRenames();
  const shownConversation=useMemo(()=>conversation.agent_id?{...conversation,agent_name:shownName(renamed,conversation.agent_id,conversation.agent_name)}:conversation,[conversation,renamed]);
  const shownAgent=useMemo(()=>agent?{...agent,name:shownName(renamed,agent.id,agent.name)}:agent,[agent,renamed]);
@@ -45,6 +46,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  // The same object for the page's life: a new context value reaching a transcript that still streams in would make React
  // draw it again in the browser and leave the streamed copy hidden in the page (#172, #253).
  const view=useMemo(()=>({slug,agent:shownAgent,company,conversation:shownConversation,writer,person,personName,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),live,store,chatRead}),[slug,shownAgent,company,shownConversation,writer,person,personName,live,store,chatRead]);
+ const say=useCallback((text:string)=>composer.current?.say(text),[]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
  // A chat opened from its Agent's Learning tab with /refine written in its box (#3707).
  useSaidCommand(fill,writer);
@@ -52,14 +54,15 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  // page's life, as `view` is.
  const agentId=shownConversation.agent_id; const agentName=shownConversation.agent_name; const agentFace=shownConversation.face;
  const lost=useAgentLost(agentId);
+ const panel=useDetailsPanel(!lost&&details&&agent?agent.id:null);
  const reading=useMemo(()=>writer&&agentId&&person?{company,conversation:shownConversation.id,person,slug,agent:{id:agentId,name:agentName,face:agentFace}}:null,[writer,agentId,agentName,agentFace,company,shownConversation.id,person,slug]);
  const shownTitle=unnamed?conversationTitle({agent:shownConversation.agent_name}):title;
  if(lost) return <div className="convo"><AgentNoAccess name={agentName}/></div>;
- return <ReadAloudPlace where={reading}><ChatView value={view}>{first&&<FirstRunToast mode={first} agent={shownConversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
+ return <ReadAloudPlace where={reading}><ChatView value={view}><ChatSay value={writer&&own?say:null}>{first&&<FirstRunToast mode={first} agent={shownConversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
   <ChatHead panel={panel} agent={shownAgent} conversation={shownConversation} title={shownTitle} titled={titled} unnamed={unnamed} more={own?<ChatMore slug={slug} company={company} conversation={shownConversation} title={shownTitle} unnamed={unnamed} archived={isArchived} changed={setArchived}/>:undefined}/>
   <Transcript ask={heldAsk(engineKey(company,shownConversation.id))}>{children}</Transcript>
   {own&&<ChatComposer company={company} conversation={shownConversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>}
- </div>{shownAgent&&details&&<AgentDetails panel={panel} agent={shownAgent} details={details} tab={tab} slug={slug} chat={chatRead} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;
+ </div>{shownAgent&&details&&<AgentDetails panel={panel} agent={shownAgent} details={details} tab={tab} slug={slug} chat={chatRead} suggest={writer?fill:undefined} pen={writer}/>}</div></ChatSay></ChatView></ReadAloudPlace>;
 }
 
 // The transcript's boundary renders only when the transcript itself changes. This frame renders again while it

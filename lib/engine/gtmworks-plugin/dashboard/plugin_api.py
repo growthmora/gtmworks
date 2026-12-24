@@ -5,9 +5,7 @@ marks off again when they stop being an Owner (#886); it reads what the team too
 profile, that its MCP servers reload from their saved entries, a server added, removed or changed included, once no Run
 of it is in progress (#2253, #1108, servers.py); a Card's Business line changed by a person, with the comment that counts
 it (#1156, lines.py), a Card's title or description edited by a person with an event naming them
-(#2977, edits.py), and a removed line's own Skill deleted from the Company's shared space (#1160, lines.py); and a
-person's answer to a sign-in Hermes's own connections tool started (#1133, connections.py), which the
-Engine's own callback route does not know; and an App's one sign-in given to, and taken from, the Agents an Administrator
+(#2977, edits.py), and a removed line's own Skill deleted from the Company's shared space (#1160, lines.py); and an App's one sign-in given to, and taken from, the Agents an Administrator
 picked (#4449, app_sign_ins.py), which the Engine keeps per profile; and, for one profile, its hub Skills with whether each has an update, and the
 update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer, and how far its Skill locks got as
 the Engine's own lock record keeps them (#2983, skill_locks.py), which its own Skill routes do not say, and its own
@@ -62,7 +60,6 @@ def _beside(name: str):
 
 
 app_sign_ins = _beside("app_sign_ins")
-connections = _beside("connections")
 marks = _beside("marks")
 servers = _beside("servers")
 acts = _beside("acts")
@@ -108,7 +105,7 @@ class Mark(BaseModel):
     session_id: str = Field(min_length=1, max_length=200)
     person: str = Field(min_length=1, max_length=200)
     seconds: Optional[int] = None
-    # The tools this mark lets the session use (#1133): `make`, `connections`, or none for both (an earlier release's).
+    # The tools this mark lets the session use (#1133, marks.py TOOLS), or none for every one (an earlier release's).
     tools: Optional[list[str]] = None
     # The Company's providers and the models each offers, as gtmworks's screens read them (#1134); a Provider the
     # Administrators switched off is not here. `unread` says the list could not be read, which is not the same as a
@@ -851,16 +848,6 @@ class Restart(BaseModel):
 @router.post("/server-restarts")
 def restart(body: Restart):
     return {"ok": True, "server": body.server, "asked": servers.ask(body.server)}
-
-
-@router.get("/oauth-relay/{server}")
-def oauth_relay(server: str, code: Optional[str] = None, state: Optional[str] = None,
-                error: Optional[str] = None, iss: Optional[str] = None):
-    """A person's answer to a sign-in Hermes's connections tool started (#1133): the flow waits in the gateway's own
-    process, on a loopback receiver of its own, which the Engine's callback route does not know and cannot reach from the
-    dashboard's process. The port the plugin kept after the tool ran is the way in; the receiver checks the state itself.
-    Answers whether a flow was found and what the receiver said, never the flow, its state or the person's code."""
-    return connections.relay(server, {"code": code, "state": state, "error": error, "iss": iss})
 
 
 class AppSignIn(BaseModel):

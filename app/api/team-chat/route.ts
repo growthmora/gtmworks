@@ -89,6 +89,6 @@ export async function POST(request:NextRequest) {
   const token=session?.access_token;
   const writer=token?createClient(supabaseConfig.url,supabaseConfig.anonKey,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:`Bearer ${token}`}}}):db;
   if(engine) after(()=>recordTeamChatWriter(writer,engine,{company,agent,run:sent.run}).catch(()=>{}));
-  return reply({state:'started',run:sent.run},202);
+  return reply({state:'started',run:sent.run,...(sent.refs?{refs:sent.refs}:{})},202);
  } catch { return refuse('teamChatFailed',500); }
 }

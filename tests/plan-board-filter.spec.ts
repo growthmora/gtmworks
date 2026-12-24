@@ -578,3 +578,33 @@ test(`a Member's filter keeps a dropped card's place, finds a mirror by its titl
   await context.close();
  }
 });
+
+test('a person, a board and an archived card are found however their Arabic was typed',async({browser})=>{
+ await query(`update public.people set name='أحمد على' where id='${people.reviewer}'`);
+ const {context,page,request}=await signedIn(browser,email);
+ try {
+  const board=(await call(request,'POST','boards',{name:'خطة إعلانات أكتوبر'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  expect((await call(request,'POST',`boards/${board}/members`,{person:people.reviewer,role:'member'})).status).toBe(201);
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'صورة الإعلان'})).body.id as string;
+  expect((await call(request,'POST',`cards/${card}/members`,{person})).status).toBe(200);
+  const old=(await call(request,'POST',`lists/${list}/cards`,{name:'مسودة أولى'})).body.id as string;
+  expect((await call(request,'PATCH',`cards/${old}`,{archived:true})).status).toBe(200);
+  // Read by the server: My cards, and a board's archived items.
+  const named=async(path:string)=>((await call(request,'GET',path)).body.cards as Array<{name:string}>).map(one=>one.name);
+  expect(await named(`me/cards?q=${encodeURIComponent('صوره الاعلان')}`)).toEqual(['صورة الإعلان']);
+  expect(await named(`boards/${board}/archived?q=${encodeURIComponent('مسوده اولي')}`)).toEqual(['مسودة أولى']);
+  // Read by the page: the @ of a comment, and the box that finds a board.
+  await page.goto(`${frame}/c/${card}`);
+  const inner=inside(page);
+  await inner.getByRole('button',{name:t.writeComment}).click();
+  await inner.getByRole('textbox',{name:t.writeComment}).pressSequentially('@احمد علي');
+  await expect(inner.locator('.mention-list [data-person]')).toHaveText([/أحمد على/]);
+  await page.goto(`${frame}/b/${board}`);
+  await settled(inner.locator('#canvas'),'the board');
+  await inner.locator('body').press('b');
+  // B's box is the board's switcher (#4547), which lists a board under Recent and under its Company: each found is this one.
+  await inner.getByRole('dialog',{name:t.switchBoards}).getByRole('searchbox',{name:t.switchSearch}).fill('خطه اعلانات');
+  await expect.poll(async()=>[...new Set(await inner.locator('#switcher .switch-name').allTextContents())]).toEqual(['خطة إعلانات أكتوبر']);
+ } finally { await context.close(); }
+});

@@ -55,8 +55,9 @@ export function unguarded(files, read) {
       else if (levels.has('inviteLink') || levels.has('passwordLink')) { if (!/linkSecretHash\(/.test(source)) problems.push(file); }
       // A Plan card Run's grant (#1384) is read by its hash, through lib/plan-board-agent.mjs, and answers nothing else.
       else if (levels.has('runGrant')) { if (!/planBoardAgentAnswer\(/.test(source)) problems.push(file); }
-      // A Company's Engine key with a member Agent's profile (#3421) is checked by lib/plan-board-member-agent.mjs alone.
-      else if (levels.has('companyKey')) { if (!/planBoardMemberAnswer\(/.test(source)) problems.push(file); }
+      // A Company's Engine key with an Agent's profile is checked by lib/plan-board-member-agent.mjs (#3421) or, for a report's
+      // words, lib/agent-reports.mjs (#4561), through lib/engine-caller.mjs in both.
+      else if (levels.has('companyKey')) { if (!/(?:planBoardMemberAnswer|agentReportAnswer)\(/.test(source)) problems.push(file); }
       // A route may pass the entry's level to a gate in lib (requiredFor with the table and its own file) that reads it.
       else if (![...levels].every(level => level === 'public') && !((/\b(routeAllowed|routePermission)\(/.test(source) || /requiredFor\(routePermissions\s*,/.test(source)) && source.includes(`'${file}'`))) problems.push(file);
     } else for (const action of exportedActions(source)) if (requiredFor(actionPermissions, action) !== 'public' && !source.includes(`actionAllowed(db,'${action}'`) && !source.includes(`actionPermission(db,'${action}'`)) problems.push(`${file} ${action}`);

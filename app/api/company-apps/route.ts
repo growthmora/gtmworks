@@ -11,6 +11,7 @@ import { engineOf } from '@/lib/company-engine.mjs';
 import { appsWithin, keepRead, keptKey, keptRead, measuredRead } from '@/lib/settings-part-kept.mjs';
 import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { ownerNames } from '@/lib/company-owners.mjs';
 import { readAppHistory } from '@/lib/app-history.mjs';
 
 // The Company's apps (#30): any Member reads them, each with every Agent's state, in the reader's words (null when the
@@ -40,6 +41,11 @@ export async function GET(request:NextRequest) {
   if(agent!==null&&!isUuid(agent)) return reply({error:'appsInvalid'},400);
   // The refusal names whom it refused (#3262), so a tab showing another person does not take it as theirs.
   if(!await routeAllowed(db,'app/api/company-apps/route.ts','GET',company,user.id)) return reply({error:'appsNotAllowed',person:user.id},403);
+  // Who may connect one (#4561), for the box a chat shows: whether the reader is an Administrator, and the Administrators' names.
+  if(request.nextUrl.searchParams.get('who')==='1') {
+   const [{data:may,error},who]=await Promise.all([db.rpc('is_company_owner',{c:company}),ownerNames(db,company)]);
+   return error?reply({error:'appsFailed'},503):reply({may:may===true,who});
+  }
   // One connected app's own test, of one Agent (#770) or of the Company's every Agent (#898): the list reads `checking`
   // until it answers.
   const test=request.nextUrl.searchParams.get('test');

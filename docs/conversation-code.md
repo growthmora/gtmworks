@@ -24,7 +24,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The served model: which provider and model answered a finished Turn | `served.mjs` |
 | The Turns passed from one web process to another while they run (#4494, ADR 0081): what a Conversation's record carries, taken into the process that takes over, and what one that only follows lets go of. Which process may act is `lib/holding.mjs`, the asking between the two `lib/takeover.mjs`, and the web server's door that passes requests on `lib/holding-door.mjs`; a read here that ends with `{moved:true}` is asked again at once (`app/conversation/engine-run.ts`) | `handover.mjs` |
 | The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `turns/requests.mjs` |
-| A connection card a Turn's tool opens, answered with Continue at once since gtmworks draws none (#1511) | `turns/connections.mjs` |
+| The box that connects an App: the Engine's connection card as a request the Turn waits on, and "Not now" (#4561) | `turns/connections.mjs` |
 | Sub-agents (#1488) | `subagents.mjs` |
 | The beat the live read writes while a Turn is silent, so the gateway's 60 s read timeout never cuts it (#2512; the page skips it in `app/conversation/engine-run.ts`) | `lib/live-beat.mjs` |
 | An Outside assistant's acts on a Turn through `/mcp`: wait, steer, stop, answer a question or a Permission request, get a file, over the browser's modules (`lib/conversation-steer.ts`, `lib/conversation-live.mjs`); its shared gate is `lib/outside-assistant-gate.ts` (#2136) | `lib/outside-assistant-turn-tools.ts`, `lib/outside-assistant-reply.mjs` (the reply of one Turn from a page of messages) |
@@ -41,6 +41,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A Team chat's sent messages until the session holds them, and one whose Run failed before the Engine stored it: how the Run ended (`runEndOf` in `lib/team-chat.ts`), the page's own copy marked with the cause and kept in the tab (#4397); and the Run of the reader's latest send once the session holds its message, so a reload reads its end (#4414) | `app/c/[slug]/team/[agent]/team-sent.ts` |
 | A Team chat's one watch: the Agent's Bot Chat attached through the plugin's `team-chat-watch` route while a Member has it open, its frames read as a Turn's own (#2081) | `turns/watch.mjs` |
 | A Team chat's Stop: the watch's `interrupt` call on the plugin's route with the followed Turn's execution generation (`stopTeamChatTurn`), the route that checks the Member and keeps who stopped it (`app/api/team-chat-stop/route.ts`, `lib/team-chat.ts`), and the name joined to the Engine's own line for the stopped Turn (`lib/team-chat-stops.mjs`) (#2082) | `turns/watch.mjs` |
+| The Engine's row of the message a Team chat's Turn answers, which its Stop's mark is bound to (#3225): read before the Stop is sent, and waited for by the mark alone when the Engine is slow to answer (#4595) | `turns/asked-row.mjs` |
 | A Team chat's question and Permission request: the prompt the watch reads from the stream or the attach, drawn as the Conversation's card, and answered with the watch's `clarify` or `approve` call on the plugin's route (`answerTeamChatPrompt`), the first answer counting; the route that checks the Member and keeps who answered (`app/api/team-chat-answer/route.ts`, `lib/team-chat.ts`) (#2083) | `turns/watch.mjs` |
 | A Team chat's past question and Permission request: drawn from the Bot Chat's session as settled cards once the Turn moved on (`lib/team-chat-cards.ts`), each named for who answered it, joined by the moment to the rows kept (`lib/team-chat-answers.mjs`, the join a stop's name shares in `lib/team-chat-moments.mjs`) (#2834) | `lib/team-chat-cards.ts` |
 | A Team chat's watch where the Agent is now: one held on a profile or Engine the Agent left opened again there, its readers with it (#2844), and a call made while the watch attaches waiting for its attach (#2838); a move hands the old chat's readers to the new one from where they were, a place read before the watch's own never moves it back, a call on its way keeps the old connection until answered (#2957), and a Stop or an answer whose place read overlaps the watch's own latest read is declined (#3156) | `turns/watch.mjs` |
@@ -61,7 +62,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Whether two readings name one message of the person's: by its uid, else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |
 | The Steps a Team chat's reply keeps once it lands, and a stopped Turn's (`replySteps`), read from the page's own rows; one opened is `teamChatStep` in `lib/team-chat.ts`, behind `app/api/team-chat-step/route.ts` (#4530) | `lib/team-chat-steps.ts` |
 | The files an Agent's message hands over, for a private Conversation and a Team chat: their numbers and kinds, the folders listed for a name written alone, and what a stopped work sandbox says of them (#4445) | `lib/reply-message-files.ts` |
-| A Team chat's files: each message read with the folder of the Agent that wrote it, and nothing of `attachments/` (#4445); one read by its key is `readTeamChatFile` in `lib/team-chat.ts`, its message found by its number however old (`findSessionMessage`, `gtmworks-plugin/session_reads.py` `find`, #4414), behind `app/c/[slug]/files/team/[agent]/[file]/route.ts` | `lib/team-chat-files.ts` |
+| A Team chat's files: each message read with the folder of the Agent that wrote it, and nothing of `attachments/` (#4445); each file a Member sent, by the `@file:` line of its stored message, the one way to a file of `attachments/` (`attachedFiles`, #4534); one read by its key is `readTeamChatFile` in `lib/team-chat.ts`, its message found by its number however old (`findSessionMessage`, `gtmworks-plugin/session_reads.py` `find`, #4414), behind `app/c/[slug]/files/team/[agent]/[file]/route.ts` | `lib/team-chat-files.ts` |
 | The answer of both file routes: headers, `Range`, the ETag and the refusals | `lib/reply-file-answer.mjs` |
 | A reply read aloud | `lib/conversation-messages/speak.ts` |
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
@@ -100,9 +101,11 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A step and the Agent's thinking (`app/run-steps.tsx`, `app/thinking-block.tsx`); the Company knowledge line, the first row of the newest reply's steps fold (`StepsList`'s `knowledge`, passed by `turns.tsx`, #2476) | | `steps.css` |
 | How long a running Turn and its Step have run, on the live line and the Step (`app/running-time.tsx`, #1549) | | `notes.css`, `steps.css` |
 | A card in a reply: a question or a request to act, a made Agent's | `asking-card.tsx` | `cards.css` |
+| The box that connects an App, while its Turn waits and in the reply it was left in (#4561); its press is `app/app-sign-in.ts` | `app-box.tsx` | `cards.css` |
 | The Apps a made Agent's card names (`app/agent-card-apps.tsx`): each App the make tool gave it with its state read now, and the Owner's Undo through the one remove the App's page makes (`app/agent-app-remove.ts`, #2517) | | `cards.css` |
 | The cards a reply leaves (`app/turn-cards.tsx`) and a line for a routine, a Card or a sign-in | `card-lines.tsx` | `turn-cards.css` |
 | The files a message carries (`app/reply-files.tsx`), each with its size or why it cannot be opened (`app/reply-file-chip.tsx`, #4549); the ways a reply may write one (`lib/media-tags.mjs`); what the Agent is told of one that did not arrive (`gtmworks-plugin/handed.py`) | | `files.css` |
+| The files under a person's message in both kinds of chat: an image as a thumbnail of itself from the press of Send, first from the browser's own copy (`lib/sent-images.ts`), then the stored one, by its name when neither can be drawn (#4534) | `sent-files.tsx` | `files.css` |
 | The images, videos and sounds an Agent made, drawn in its reply itself, from its own or the Company's shared folder; read by the Conversation's file route, which answers a `Range` (`app/reply-media.tsx`, #2481) | | `files.css` |
 | The lines in the thread: stopped, a rate limit and its retry (the day it resets, #2520), cut, no connection, and the Engine's compaction summary folded (#2142); a turn queued | `notes.tsx` | `notes.css` |
 | A message not sent, its answer lost and its Turn never begun, and its "Send again" (#1940) | `unsent.tsx` | |
@@ -156,10 +159,10 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A Team chat send with files tried again, at once or after its staging was lost (#2084) | `team-chat-sends.test.mjs` |
 | A Team chat message's words drawn without the Engine's blocks (#2084) | `team-chat-words.test.mjs` |
 | A Team chat Run that ended with no reply tied to the message it delivered, never the chat's newest (#3250) | `team-chat-failed-turn.test.mjs` |
-| The files a Team chat's messages name, drawn and served to whoever may read it (#4445) | `team-chat-files.test.mjs` |
+| The files a Team chat's messages name and the ones a Member sent with them, drawn and served to whoever may read it (#4445, #4534) | `team-chat-files.test.mjs` |
 | A file named alone on its line, looked for in the folder of the full path above it, in both kinds of chat (#4445) | `reply-bare-names.test.mjs` |
 | A background delegation's result row kept out of the Team chat thread on every page, and the writing line kept while the Agent works on it (#3332) | `team-chat-delegation.test.mjs` |
-| A connection card answered with Continue | `conversation-turns-connection-card.test.mjs` |
+| The box that connects an App, and any other connection card answered with Continue (#4561) | `conversation-turns-connection-card.test.mjs`, `app-box.spec.ts` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |
 | A provider's usage limit: the Engine's wait line, and a reset a day or more away armed by a press (#2520) | `conversation-turns-provider-wait.test.mjs` |
@@ -184,6 +187,7 @@ The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a m
 | Sessions: the state, events, rows and requests; create, resume, list, missed events, usage, history | `sessions.mjs` |
 | Turns: a turn played, its tools and its rate limit; submit, steer, interrupt | `fake-hermes-socket/turns.mjs` |
 | The Engine's requests answered | `fake-hermes-socket/requests.mjs` |
+| The card that connects an App (#4561) | `fake-hermes-socket/cards.mjs` |
 | Commands | `fake-hermes-socket/commands.mjs` |
 | Side tasks | `side-tasks.mjs` |
 | Attachments | `attachments.mjs` |

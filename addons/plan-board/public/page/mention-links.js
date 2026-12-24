@@ -1,4 +1,5 @@
 import { api, el, t } from './shared.js';
+import { holds } from '../folded.mjs';
 
 // A Plan card or a board mentioned in a comment or a description (#2455): offered in the @ list beside the board's
 // people and the person's Agents, found by the board's search among the cards and boards the person reads, and drawn as
@@ -68,10 +69,9 @@ export async function linksFound(typed) {
   const asked = ++searched;
   const found = await api('GET', `search?q=${encodeURIComponent(query)}&limit=20`).catch(() => null);
   if (!found || asked !== searched) return null;
-  const holds = name => (name ?? '').toLocaleLowerCase().includes(query.toLocaleLowerCase());
-  const cards = found.cards.filter(card => !card.archived && !card.board.closed && holds(card.name)).slice(0, 4)
+  const cards = found.cards.filter(card => !card.archived && !card.board.closed && holds(card.name, query)).slice(0, 4)
     .map(card => ({ kind: 'card', id: card.id, name: card.name ?? '', sub: t('mentionCardOn', card.board.name) }));
-  const boards = found.boards.filter(board => !board.closed && holds(board.name)).slice(0, 3)
+  const boards = found.boards.filter(board => !board.closed && holds(board.name, query)).slice(0, 3)
     .map(board => ({ kind: 'board', id: board.id, name: board.name, sub: t('mentionBoardKind') }));
   for (const one of [...cards, ...boards]) named[one.kind].set(one.id, { id: one.id, name: one.name });
   return [...cards, ...boards];

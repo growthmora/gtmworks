@@ -53,7 +53,7 @@ test('every button on the Conversation, the board and the Settings page is a lis
  end $$;`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
-  await expect(page.locator('#btn-details')).toHaveAttribute('aria-expanded','true');
+  await expect(page.locator('#btn-details')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('.details .dp-tabs')).toBeVisible();
   await sweep('the Conversation');
   await page.goto('/c/rs-learning/work/kanban');

@@ -1,4 +1,5 @@
 import { hex } from './words.mjs';
+import { openBox } from './cards.mjs';
 import { labelsOf } from './model.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs), a file per concern since #1753: the watch of a
@@ -80,6 +81,12 @@ export function watchOf(ctx) {
    return {
     // A prompt the turn now waits on; a viewer holding `session:respond` answers it.
     prompt:(/** @type {'clarify'|'approval'} */ kind,/** @type {any} */ asking)=>publish(chat,`${kind}.request`,promptOf(chat,kind,asking)),
+    // The box that connects an App (#4561), opened and closed on the session's own stream (./cards.mjs).
+    box:(/** @type {string[]} */ apps)=>{
+     const box=openBox({settings,profile:run.profile,apps,timeout:settings.chat.cardTimeout,publish:(type,payload)=>publish(chat,type,payload)});
+     settings.chat.cards.set(box.op,{chat:{live:chat.id},settle:(/** @type {any} */ answer)=>box.settle(answer.settled_by??'continue')});
+     return box;
+    },
     step:(/** @type {{tool:string,said?:string,args?:object}} */ step,/** @type {string} */ call)=>{
      tools++;
      publish(chat,'tool.generating',{name:step.tool});
@@ -150,6 +157,14 @@ export function watchOf(ctx) {
     if(!asked||asked.settled) return ok({status:'expired'}),true;
     asked.settled='answered'; asked.answer=String(params.answer??'');
     return ok({status:'resolved',prompt_id:asked.prompt_id}),true;
+   }],
+   // The box closed by a viewer (tui_gateway/methods_connectors.py connection.respond): by the card's own id, for the session
+   // that opened it.
+   [['connection.respond'],({params,ok,fail})=>{
+    const card=settings.chat.cards.get(String(params.op_id??''));
+    if(!card||params.owner?.type!=='session'||params.owner.session_id!==card.chat.live) return fail(4004,'No open connection operation for this session.'),true;
+    card.settle(params.result??{});
+    return ok({status:'ok',settled:true}),true;
    }],
    [['approval.respond'],({params,ok,fail})=>{
     const chat=chatFor(params.session_id);

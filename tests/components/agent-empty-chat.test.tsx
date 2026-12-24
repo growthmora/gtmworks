@@ -18,6 +18,10 @@ const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat', 'ag-2'] }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
+// The read of a picked Agent's details, for one the page did not hand over.
+const readPicked = vi.hoisted(() => vi.fn());
+vi.mock('@/app/agent-details-actions', () => ({ pickedAgentDetails: readPicked }));
+
 // The sends the page makes. The Company knowledge the drawn turns read once a message is drawn (#2784) is answered
 // apart, and is no send.
 const fetches = vi.fn();
@@ -276,6 +280,32 @@ test('picking an Agent the Member writes to turns the page into that Agent\'s em
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Write to Meta Ads…');
  await expect.element(screen.getByRole('heading', { level: 2 })).toHaveTextContent('What should we work on today?');
  expect(suggestions(screen)[1].textContent).toBe('Start with a first jobPlan a Meta campaign for our next offer, with a budget you suggest');
+});
+
+test('a picked Agent\'s panel is drawn at once, its details as they arrive; one that cannot be read leaves no panel and no button for it until it is picked again', async () => {
+ let arrive: (view: AgentDetailsView | null) => void = () => {};
+ readPicked.mockImplementation(() => new Promise<AgentDetailsView | null>(resolve => { arrive = resolve; }));
+ const screen = await chat({ agent: seo, empty: knownSeo, details: detailsOf('SEO'), agents: seenKnown.map(one => one.agent === seo ? one : { ...one, details: null }) });
+ const meta = screen.getByRole('button', { name: 'Meta Ads', exact: true });
+ const title = screen.getByRole('button', { name: 'New chat · Details: Meta Ads' });
+ const panel = screen.getByRole('complementary', { name: 'Details: Meta Ads' });
+ await meta.click();
+ await expect.element(panel).toBeVisible();
+ await expect.element(title).toHaveAttribute('aria-expanded', 'true');
+ expect(screen.container.querySelector('.dp-sections')?.textContent).toBe('');
+ await vi.waitFor(() => expect(readPicked).toHaveBeenCalledTimes(1));
+ arrive(null);
+ await expect.element(panel).not.toBeInTheDocument();
+ await expect.element(title).not.toBeInTheDocument();
+ expect(screen.container.querySelector('.dp-toggle')).toBeNull();
+ await screen.getByRole('button', { name: 'SEO', exact: true }).click();
+ await expect.element(screen.getByRole('complementary', { name: 'Details: SEO' })).toBeVisible();
+ await meta.click();
+ await expect.element(panel).toBeVisible();
+ await vi.waitFor(() => expect(readPicked).toHaveBeenCalledTimes(2));
+ arrive(detailsOf('Meta Ads'));
+ await expect.element(screen.getByText('Activity of Meta Ads')).toBeVisible();
+ await expect.element(title).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('picking the main Agent shows its own empty chat, and picking an Agent not written to yet shows the new Agent\'s', async () => {

@@ -1,10 +1,11 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { FileName } from '@/components/file-name';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
 import { fileSize } from '@/lib/agent-details.mjs';
+import { libraryUploadLimit } from '@/lib/library-rules.mjs';
 import { csvTable } from '@/lib/file-preview.mjs';
 import { directionOf } from '@/lib/bidi';
 import { PreviewDialog } from '@/app/preview-dialog';
@@ -27,6 +28,15 @@ export type PreviewFile={name:string,folder:string,size:number|null,time:string|
 type Sheet={head:string[]|null,rows:string[][],total:number,sheets:number};
 type Body={kind:'image'|'text'|'table'|'sheet'|'none',type:string,byteSize:number,truncated:boolean,text:string|null,sheet?:Sheet};
 type Read={state:'loading'}|{state:'failed',stopped?:boolean}|{state:'found',body:Body};
+
+/** A file over the size gtmworks serves (an Agent makes one, no person uploads it) is never asked for: its route refuses it. */
+export const tooLargeToDownload=(size:number|null)=>size!==null&&size>libraryUploadLimit;
+/** What pressing a file's Download says: that it is on its way, or that it is too large, and then nothing is asked for. */
+export function downloadPressed(event:MouseEvent,file:{name:string,size:number|null},t:ReturnType<typeof useI18n>['t']) {
+ if(!tooLargeToDownload(file.size)) { toast(t('agentLibraryDownloading',file.name),{icon:'download'}); return; }
+ event.preventDefault();
+ toast(t('agentLibraryDownloadTooLarge',file.name,fileSize(libraryUploadLimit)));
+}
 
 export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{company:string,slug:string;agent:string;agentName:string;file:PreviewFile;onClosed:()=>void}) {
  const {t}=useI18n();
@@ -85,7 +95,7 @@ export function FilePreview({name,read:address,download,sub,readOnly,onClosed}:{
   sub={sub}
   foot={<footer className="modal__foot">
    <span className="modal__foot-t">{readOnly}</span>
-   <a ref={downloadButton} className="btn btn--primary" href={download} download onClick={()=>toast(t('agentLibraryDownloading',file.name),{icon:'download'})}><ShellIcon name="download"/><span>{t('agentFilePreviewDownload')}</span></a>
+   <a ref={downloadButton} className="btn btn--primary" href={download} download onClick={event=>downloadPressed(event,{name,size:body?.byteSize??null},t)}><ShellIcon name="download"/><span>{t('agentFilePreviewDownload')}</span></a>
   </footer>}>
   {content}{body?.truncated?<p className="pv-more">{t('agentFilePreviewMore',fileSize(body.byteSize))}</p>:more?<p className="pv-more">{more}</p>:null}
  </PreviewDialog>;

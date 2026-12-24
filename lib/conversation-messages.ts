@@ -4,7 +4,6 @@ import type { supabase } from './supabase';
 import { type ChangedFile, type ConversationMessage, type MadeAgent, type Thought } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
 import { agentEngine, companyEngine, heldSession, stopMarked, profileGone, seenAgents, stepsBetween, thoughtTime } from './engine/handle.mjs';
-import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { logActionFailure } from './diagnostics.mjs';
 import { fileTagName, replyFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
@@ -22,7 +21,7 @@ import { linkedChatsOf, linkedSession, linkedTeamChats } from './conversation-li
 import { skillInvocationText } from './skill-invocation.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 import { isKanbanNotice, kanbanNotice } from './kanban-notice.mjs';
-import { conversationWriterAt, conversationWriters } from './conversation-writers.mjs';
+import { conversationWriters } from './conversation-writers.mjs';
 import { engineNote } from './engine-notes.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
@@ -443,13 +442,6 @@ export async function personImageTrust(engine:ImageTrustEngine,session:string,me
  const staged=await engine.files.socketUploads(record.startedAt*1000).catch(()=>null);
  return staged?.state==='found'?new Set<string>(staged.paths):null;
 }
-// Only a connections tool's answer in the newest Turn holds a sign-in, and the page with the reads back to its Turn's start
-// (`prefix`) holds that Turn whole: one with no such answer keeps nothing, so the newest messages are not held by asking
-// (#3078). Reads back that failed or ran out before the Turn's start may leave the answer unseen, and that page still asks.
-export function newestTurnMaySignIn(prefix:SessionMessage[],page:SessionMessage[]) {
- const seen=[...prefix,...page];
- return seen.some(message=>message.tool_name===connectionsTool)||(seen.length>0&&!startsTurn(seen[0]));
-}
 // One page of a Conversation's messages from its Agent's Engine session (#875), read through the Engine handle on the
 // profile the reader sees the Agent on. None when the Conversation has no session yet or its Company no Engine; notSeen
 // when the Agent is hidden from the reader; agentMissing when the Engine no longer holds the Agent's profile (#1058),
@@ -499,15 +491,6 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // beside what the page asks next. A Conversation with one writer draws its messages the same.
   const persons=read.messages.flatMap(message=>message?.role==='user'?[{row:rowOf(message)??undefined,uid:uidOf(message)}]:[]);
   const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id,messages:persons}).catch(()=>()=>null):null;
-  // A Run this person never watched finish (the worker let it go) still holds the sign-in its Agent started: it is kept on
-  // the page's own read, as the person comes back to the link, so the vendor's way back finds it (#1133). A sign-in already
-  // kept is never opened again, and nothing here fails the page. It is kept before the page answers, so the link it draws
-  // always finds its sign-in; a page that cannot hold one asks the Engine nothing more (newestTurnMaySignIn, #3078).
-  if(offset===0&&newestTurnMaySignIn(read.prefix,read.messages)) {
-   const newest=read.messages.findLast(message=>message?.role==='user'&&!engineNote(message)&&message.id!==undefined&&Number.isSafeInteger(message.id)&&message.id>0);
-   const writer=await conversationWriterAt(db,{company,conversation:found.id,row:newest?.id,uid:uidOf(newest),fallback:found.person_id??''});
-   await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:writer,on:target.engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
-  }
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
   const held=await heldBeside([...read.prefix,...read.messages,...read.suffix],target.engine,company);
   const messages=await withSandboxState(pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust,held},offset===0,(row,uid)=>thoughtTime(found.id,row,uid)),target.engine.files);

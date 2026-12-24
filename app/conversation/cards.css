@@ -158,3 +158,23 @@
 .gw .reply-card .pcmd__more { display: inline-flex; align-items: center; min-height: 28px; margin-top: 4px; padding: 0 6px; border: 0; border-radius: var(--gw-r-xs); background: none; font: inherit; font-size: var(--gw-fs-xs); color: var(--gw-text-2); cursor: pointer; }
 @media (hover: hover) { .gw .reply-card .pcmd__more:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 @media (max-width: 599px) { .gw .reply-card .pcmd__more { min-height: 44px; } }
+/* The box that connects an App (#4561, app/conversation/app-box.tsx): the App's logo and name for its Agent, what it does, a
+   key's field when it needs one, and its button. Connected, it is one row. */
+.gw .app-box__head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.gw .app-box .card__sub { margin: 0; }
+.gw .app-box .tool-tile { flex: none; }
+.gw .app-box__done { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw .app-box__done .gw-icon { width: 14px; height: 14px; }
+.gw .app-box__line, .gw .app-box__hint { margin: 0; padding: 0 16px 14px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+.gw .app-box__hint { padding: 6px 16px 0; color: var(--gw-text-3); }
+.gw .app-box :is(.app-box__hint, .app-box__line) .link-btn { color: var(--gw-text-1); text-decoration: underline; text-underline-offset: 3px; }
+.gw .app-box__error { margin: 0; padding: 0 16px 14px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-danger-text); overflow-wrap: anywhere; }
+.gw .app-box__field { display: flex; flex-direction: column; gap: 6px; padding: 0 16px; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw .app-box__field + .app-box__field { padding-top: 10px; }
+.gw .app-box__field .set-input { width: 100%; }
+.gw .app-box .card__actions { padding-top: 2px; }
+.gw .app-box__field ~ .card__actions { padding-top: 14px; }
+.gw .app-box .card__actions .btn { flex: 0 1 auto; min-width: 96px; padding: 0 20px; }
+.gw .app-box .card__actions .btn[aria-disabled="true"] { opacity: .6; }
+.gw .turn > .app-box { margin-top: 4px; }
+@media (max-width: 640px) { .gw .app-box .card__actions .btn { flex: 1 1 0; min-height: 44px; } .gw .app-box__field .set-input { min-height: 44px; font-size: var(--gw-fs-lg); } }

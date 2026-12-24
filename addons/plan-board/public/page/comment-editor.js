@@ -6,6 +6,7 @@ import { held, personNamed } from './state.js';
 import { icon } from '../card-icons.js';
 import { linkName, linkOption, linksFound } from './mention-links.js';
 import { showShare } from './sharing.js';
+import { folded, holds } from '../folded.mjs';
 import { finishDictation, micFor, recordingIn, writingIn } from './dictation.js';
 
 // A comment's box (#1376, #1384), split from comments.js (#3703): its formatting bar, its @ list (the board's people, the
@@ -50,7 +51,7 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
     const before = area.value.slice(0, area.selectionStart);
     const at = /(?:^|\s)@([^@\n]{0,40})$/.exec(before);
     const query = at?.[1].toLocaleLowerCase() ?? null;
-    const named = one => one.name !== '?' && one.name.toLocaleLowerCase().includes(query.trim());
+    const named = one => one.name !== '?' && holds(one.name, query);
     if (query !== null && query.trim() && links.query !== query.trim()) {
       links = { query: query.trim(), found: [] };
       const asking = links;
@@ -63,7 +64,7 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
       ...offeredAgents.filter(named).slice(0, 4).map(agent => ({ ...agent, agent: true })),
       ...links.query === query.trim() ? links.found.filter(named) : []];
     // A space after a name closes the list once nothing longer is named so: the person or Agent was picked or typed whole.
-    if (query !== null && /\s$/.test(query) && !offered.some(person => person.name.toLocaleLowerCase().startsWith(query) || (person.name.toLocaleLowerCase().startsWith(query.trim()) && query.trim() && person.name.toLocaleLowerCase() !== query.trim()))) offered = [];
+    if (query !== null && /\s$/.test(query) && !offered.some(person => { const name = folded(person.name), said = folded(query); return name.startsWith(said) || (name.startsWith(said.trim()) && said.trim() && name !== said.trim()); })) offered = [];
     // The list ends with one line that opens the board's Share (#2940), to bring in a Company Member who is not on the
     // board: an option like the others, so the keyboard reaches it. A visitor's board has no Share.
     else if (query !== null && !visiting) offered.push({ share: true, id: 'share', name: t('mentionNotOnBoard') });

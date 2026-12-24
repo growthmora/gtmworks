@@ -5,6 +5,7 @@ import { visibilityWord } from './activity-words.js';
 import { icon } from './plan-icons.js';
 import { makesBoards, openCreateBoard } from './create-board.js';
 import { drawHead } from './board-menu.js';
+import { holds } from '../folded.mjs';
 
 /** The board's star beside its name and the Switch boards popover (#2359), split from the board menu (#2354): the menu draws its Star row with `toggleStar`. */
 
@@ -100,8 +101,7 @@ function drawSwitcher() {
  */
 function drawBoards() {
   if (!switcherBoards) { list.replaceChildren(el('p', { class: 'empty', text: switcherBoards === false ? t('loadFailed') : '…' })); return; }
-  const asked = search.value.trim().toLocaleLowerCase();
-  const found = switcherBoards.filter(one => !asked || one.name.toLocaleLowerCase().includes(asked));
+  const found = switcherBoards.filter(one => holds(one.name, search.value));
   const starred = found.filter(one => one.starred);
   // Recent boards in the order they were viewed, each of them a board the list read now holds (so its star is current).
   const recent = switcherRecent.map(id => found.find(one => one.id === id)).filter(Boolean);
