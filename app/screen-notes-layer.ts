@@ -117,7 +117,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  // The boxes whose words are on their way: read only until the answer, so nothing typed meanwhile is lost with them.
  const onTheWay = new Set<string>();
  const unsavedIn = (key: string) => { const kept = written.get(key); return !!kept && !!kept.words.trim() && kept.words !== kept.was; };
- let listRead = false, sending = false;
+ // `listReads` counts the whole lists that arrived, so a session's own notes asked for before one never take its place.
+ let listRead = false, listReads = 0, sending = false;
  let snapLoaded = false;
  const views = new Map<Window, View>();
  const shieldsByFrame = new Map<HTMLIFrameElement, HTMLDivElement>();
@@ -650,7 +651,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  };
  const readSession = async () => {
   if (!sessionId) return;
-  try { const answer = await api<{ notes?: Note[] }>(`/api/screen-notes?${new URLSearchParams({ company: config.company, session: sessionId })}`); if (answer.notes) { notes = answer.notes; listRead = false; } renderChrome(); }
+  const before = listReads;
+  try { const answer = await api<{ notes?: Note[] }>(`/api/screen-notes?${new URLSearchParams({ company: config.company, session: sessionId })}`); if (answer.notes && listReads === before) { notes = answer.notes; listRead = false; } renderChrome(); }
   catch { /* the bar's count holds until the list is opened */ }
  };
  /** The list's boxes: the states of a note that take their words, whether the note holds words that were sent, and the
@@ -670,7 +672,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   listReading = true; listFailed = false; renderList();
   try {
    const answer = await api<{ notes?: Note[] }>(`/api/screen-notes?${new URLSearchParams({ company: config.company })}`);
-   notes = answer.notes ?? []; listRead = true;
+   notes = answer.notes ?? []; listRead = true; listReads++;
    // A box of a note that moved on meanwhile, or is no longer in the list, is kept only for words that are saved nowhere.
    for (const [key, kept] of written) {
     const { kind, note } = boxOf(key);
@@ -860,12 +862,12 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    // Closed by an assistant; an Administrator's Drop closes a note at the moment it is decided.
    || (note.state === 'closed' && note.closedAt !== note.approvedAt));
   // Words whose note the list no longer has: deleted in another tab, or older than the newest the list reads.
-  const noteless = listRead ? [...written.keys()].map(boxOf).filter(({ note }) => !note).map(({ kind, id }) => noteBox(kind, id)).join('') : '';
+  const notelessBoxes = listRead ? [...written.keys()].map(boxOf).filter(({ note }) => !note).map(({ kind, id }) => noteBox(kind, id)).join('') : '';
   let body = '';
   if (listReading && !listRead) body = `<p class="sn-empty" role="status">…</p>`;
   else if (listFailed && !listRead) body = `<p class="sn-empty" role="alert">${esc(say('screenNotesLoadFailed'))}</p>`;
-  else if (!sorted.length && !noteless) body = `<p class="sn-empty">${esc(say('screenNotesListEmpty'))}</p>`;
-  else body = `${listFailed ? `<p class="sn-flag" role="alert">${esc(say('screenNotesLoadFailed'))}</p>` : ''}${unread ? `<p class="sn-no-assistant" role="status">${esc(say('screenNotesNoAssistant'))}</p>` : ''}<div class="sn-items">${noteless}${sorted.map(noteItem).join('')}</div>`;
+  else if (!sorted.length && !notelessBoxes) body = `<p class="sn-empty">${esc(say('screenNotesListEmpty'))}</p>`;
+  else body = `${listFailed ? `<p class="sn-flag" role="alert">${esc(say('screenNotesLoadFailed'))}</p>` : ''}${unread ? `<p class="sn-no-assistant" role="status">${esc(say('screenNotesNoAssistant'))}</p>` : ''}<div class="sn-items">${notelessBoxes}${sorted.map(noteItem).join('')}</div>`;
   const typing = list.contains(document.activeElement) && document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : null;
   const at = typing && { box: typing.dataset.snBox, from: typing.selectionStart, to: typing.selectionEnd, scroll: list.scrollTop };
   list.innerHTML = `<div class="sn-list-head"><h2>${esc(say('screenNotesListTitle'))}</h2><button type="button" class="sn-ic" data-sn="closelist" aria-label="${esc(say('screenNotesClose'))}">${closeIcon}</button></div>${body}`;
