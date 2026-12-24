@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { supabaseConfig } from '@/lib/supabase-config';
+import { logActionFailure } from '@/lib/diagnostics.mjs';
+import { actsDue, adoptAgentActs } from '@/lib/agent-acts.mjs';
+import type { LiveMade } from '@/lib/made-agents.mjs';
 import { agentEngine } from '@/lib/engine/handle.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -17,6 +22,7 @@ import { teamChatChoices } from '@/lib/team-chat';
 // after the last goes (lib/engine/turns/watch.mjs). The page never opens the Engine's socket; no frame, method or session
 // name comes from it. A Turn's end is a line, after which the page reads the session, which holds the reply. Nothing is kept.
 // A beat is written every 20 s with nothing else written (#2512).
+// In the main Agent's chat a `{made}` line says one of its team tools made or removed an Agent (#4607).
 // `{moved:true}` ends the stream when another web process holds the watch from here on (#4494): the page reads again, and says
 // with `following=1` that it draws an open Turn, whose end it is told if it ended meanwhile.
 // no-transform: the server's compression would hold the lines back until enough of them came.
@@ -24,6 +30,25 @@ const headers={'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Contr
 const refuse=(error:string,status:number)=>NextResponse.json({error},{status,headers:{'Cache-Control':'no-store'}});
 const encoder=new TextEncoder();
 const line=(value:object)=>encoder.encode(`${JSON.stringify(value)}\n`);
+
+// What the main Agent's team tools did in a Turn an Administrator's message started (#4607), kept as a private Conversation's is
+// (lib/agent-acts.mjs): written into the Activity log under the person each act names, and an Agent made or removed told to the
+// page at once (`{made}`). Read when a line calls for it (actsDue), and each time the watch attaches: a Turn that ended
+// before then is in no line of it.
+type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
+function teamActs(engine:Engine,company:string) {
+ const read=async():Promise<LiveMade|null>=>{
+  try {
+   const chat=await engine.botChat.held(); if(!('session' in chat)) return null;
+   const service=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+   const {added,removed}=await adoptAgentActs(service,{company,from:{on:engine,session:chat.session}});
+   return added.length||removed.length?{made:added,...(removed.length?{removed}:{})}:null;
+  } catch { logActionFailure('conversation',new Error('Main Agent act not logged')); return null; }
+ };
+ const due=actsDue();
+ const after=async(value:object):Promise<LiveMade|null>=>due(value)?read():null;
+ return {read,after};
+}
 
 export async function GET(request:NextRequest) {
  try {
@@ -44,7 +69,9 @@ export async function GET(request:NextRequest) {
   // A read that failed is a reader not made, so the page asks again, never cards drawn with no choice to press.
   const {data:may,error:mayFailed}=await db.rpc('permission_choices',{c:company});
   if(mayFailed) return new Response(line({end:'unreachable'}),{headers});
-  const watch=target.engine.teamChat.watch({agent,company});
+  const acts=target.agent.main===true?teamActs(target.engine,company):null;
+  let tell=(_:LiveMade)=>{};
+  const watch=target.engine.teamChat.watch({agent,company},acts?()=>void acts.read().then(made=>{ if(made) tell(made); }):undefined);
   const ended=new AbortController();
   const finish=()=>{ ended.abort(); watch.leave(); };
   // The reader is let go if the stream cannot be made, so a failure here never leaves a reader on the watch.
@@ -68,10 +95,12 @@ export async function GET(request:NextRequest) {
    lines=untilMoved(whileAllowed(withBeat(teamChatLines(agent,ended.signal,((may as PermissionChoice[]|null)??[]).filter(choice=>teamChatChoices.includes(choice)),params.get('following')==='1')),allowed,{refused:finish}));
   } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
+   start(controller) { tell=made=>{ if(!ended.signal.aborted) controller.enqueue(line(made)); }; },
    async pull(controller) {
     try {
      const next=await lines.next();
      if(next.done) { controller.close(); finish(); return; }
+     const made=await acts?.after(next.value as object); if(made) controller.enqueue(line(made));
      controller.enqueue(line(next.value as object|LiveBeat));
     } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); finish(); }
    },

@@ -18,6 +18,9 @@ export async function register() {
       const { resumeTurnsAtStart } = await import('./lib/conversation-turns-resume.mjs');
       resumeTurnsAtStart();
     }
+    // What every page's sidebar shows of the Agents' Conversations is read now, not by the first page someone opens (#4510).
+    const { readListsAtStart } = await import('./lib/lists-at-start');
+    readListsAtStart();
   }
 }
 

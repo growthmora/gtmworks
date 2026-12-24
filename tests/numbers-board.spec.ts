@@ -51,7 +51,7 @@ test('with no Task an Agent finished or stopped on, the agents\' week says so',a
  await page.setViewportSize({width:1440,height:900});
  const main=await open(page);
  const week=main.locator('section[aria-labelledby="h-feed"]');
- await expect(week.locator('.wait-empty')).toHaveText('Nothing yet this week.');
+ await expect(week.locator('.wait-empty')).toHaveText('No task or routine yet this week.');
 });
 
 test('a Task an Agent finished two days ago and one it stopped on are its week, and the stopped one waits on the reader, counted as the sidebar counts it',async({page})=>{
@@ -161,7 +161,7 @@ test('a board never read says so in both panels, and neither claims nothing is t
   await expect(main.locator('section[aria-labelledby="h-feed"]').getByRole('status')).toHaveText(unread);
   await expect(main.locator('.panel--wait .panel__h .muted')).toHaveText('');
   await expect(main.getByText('Nothing waiting on you')).toHaveCount(0);
-  await expect(main.getByText('Nothing yet this week.')).toHaveCount(0);
+  await expect(main.getByText('No task or routine yet this week.')).toHaveCount(0);
  } finally { fake.settings.managedFail=null; }
 });
 

@@ -15,7 +15,7 @@ let bad=0;
 /** @param {string} id @param {unknown} got @param {unknown} want */
 const answer=(id,got,want)=>{ const said=JSON.stringify(got), same=said===JSON.stringify(want); if(!same) bad++; console.log(`${same?'':'ANSWER CHANGED '}${id}: ${said}${same?'':` (recorded: ${JSON.stringify(want)})`}`); };
 // What the Engine's own test says of an App, with none of gtmworks's reading of it.
-const raw=async app=>{ const said=await fetch(`${engine.manage}/api/mcp/servers/${app}/test?profile=${A}`,{method:'POST',headers:{Authorization:`Bearer ${engine.key}`}}).then(response=>response.json()); return String(said.error??'ok').replace(/\s+/g,' ').slice(0,70); };
+const raw=async app=>{ const said=await fetch(`${engine.manage}/api/mcp/servers/${app}/test?profile=${A}`,{method:'POST',headers:{Authorization:`Bearer ${engine.key}`}}).then(response=>response.json()); return String(said.error??'ok').replace(/\s+/g,' ').slice(0,200); };
 const add=async(profile,app,mode)=>{ const stopped=await prepareServer(conn(profile),{key:app,url:`${VENDOR}/${mode}/mcp`,auth:'oauth',redirectUri:back(app)}); if(stopped) fail(`add ${app}`,stopped); };
 const start=(app,way,mode)=>startAppSignIn(conn(A),app,way,{url:`${VENDOR}/${mode}/mcp`,auth:'oauth',prepared:true});
 const refusal=started=>[started.state,started.reason,/invalid_redirect_uri/.test(started.detail??'')];
@@ -25,7 +25,7 @@ await main(async()=>{
  for(const profile of [A,B]) await add(profile,'probe-loop','loop');
  await joinSignIn(conn(A),{app:'probe-loop',profiles:[A,B]});
  answer('L1 gtmworks\'s own way back',refusal(await start('probe-loop',back('probe-loop'),'loop')),['vendorRefused','redirect',true]);
- answer('L1 the Engine\'s own test after it',/registration failed: 400/i.test(await raw('probe-loop')),true);
+ answer('L1 the Engine\'s own test after it',/no cached tokens found|no token found/i.test(await raw('probe-loop')),true);
  answer('L1 as gtmworks reads it',await testServer(conn(A),'probe-loop'),{state:'waiting',tools:[]});
  for(const profile of [A,B]) await writeWayBack(conn(profile),'probe-loop',loopbackBack);
  const started=await start('probe-loop',await readWayBack(conn(A),'probe-loop'),'loop');

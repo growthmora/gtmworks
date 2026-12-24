@@ -82,6 +82,10 @@ whole stack, every Engine and every work sandbox, wrote and compressed the archi
   made after it restores with releases before it.
 - `GTMWORKS_BACKUP_SLOW_PREPARE` and `GTMWORKS_BACKUP_SLOW_COMPRESS` (seconds, tests only) slow the live copy and the
   compression, so a proof can read the app while a backup runs.
+- The copy and the archive are written while gtmworks serves, often on the disk the database is on, so neither may fill it:
+  a copy that would leave less than 1 GB free there is not begun, and the archive stops before the last 1 GB
+  (`GTMWORKS_BACKUP_SPARE`, in MB, tests only). The helper that compresses keeps no log: Docker wrote all it printed there
+  too, as text, over four times the archive's size.
 - The held copy copies again whole every file that changed while the live copy ran, a database relation segment of up
   to 1 GB included, so a busy database holds the install longer. The backup says how long it held, and the every-Engine
   install area measures the longest wait a Member meets.

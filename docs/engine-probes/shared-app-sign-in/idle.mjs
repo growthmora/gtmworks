@@ -4,7 +4,7 @@
 // heard from for 90 s whether it is there, and so renews its sign-in when its access token has ended. Then a token left
 // astray by an Engine from before the fix is brought back at the next start.
 import {randomUUID} from 'node:crypto';
-import {engine,main,fail,makeProfile,startRun,waitRun,sleep,docker,restartEngine} from '../engine-stack/engine.mjs';
+import {engine,main,fail,must,manage,makeProfile,startRun,waitRun,sleep,docker,restartEngine} from '../engine-stack/engine.mjs';
 import {prepareServer,startAppSignIn,finishAppSignIn,testServer} from '../../../lib/engine/apps.mjs';
 import {joinSignIn,shareSignIn} from '../../../lib/engine/app-sign-ins.mjs';
 import {readWorkFaults} from '../../../lib/engine/work-faults.mjs';
@@ -26,8 +26,10 @@ const log=()=>fetch(`${VENDOR}/log`).then(response=>response.json());
 const counts=async()=>{ const rows=await log(); const of=kind=>rows.filter(row=>row.kind===kind).length; return {renewals:of('refresh'),refused:of('refresh-refused')}; };
 const each=async of=>Object.fromEntries(await Promise.all(Object.entries(agents).map(async([letter,[profile,app]])=>[letter,await of(profile,app)])));
 const add=async(profile,app)=>{ const stopped=await prepareServer(conn(profile),{key:app,url:`${VENDOR}/rot/mcp`,auth:'oauth',redirectUri:back(app)}); if(stopped) fail(`add ${app}`,stopped); };
+// An Agent signed in on its own, as every one was before #4449: by the Engine's own route, in its own profile.
+const beginAlone=async(profile,app)=>{ const said=await must(`start the sign-in of ${app}`,manage(`/api/mcp/servers/${app}/auth?profile=${profile}`,{method:'POST',timeout:40000})); return {flow:said.flow_id,url:said.authorization_url}; };
 const signIn=async(profile,app)=>{
- const started=await startAppSignIn(conn(profile),app,back(app),{url:`${VENDOR}/rot/mcp`,auth:'oauth'}); if(started.state!=='started') fail(`start the sign-in of ${app}`,JSON.stringify(started));
+ const started=app===own?{state:'started',...await beginAlone(profile,app)}:await startAppSignIn(conn(profile),app,back(app),{url:`${VENDOR}/rot/mcp`,auth:'oauth'}); if(started.state!=='started') fail(`start the sign-in of ${app}`,JSON.stringify(started));
  const to=new URL((await fetch(started.url,{redirect:'manual'})).headers.get('location'));
  const finished=await finishAppSignIn(conn(profile),{key:app,flow:started.flow,answer:Object.fromEntries(to.searchParams)});
  if(finished.state!=='approved') fail(`finish the sign-in of ${app}`,finished.state);

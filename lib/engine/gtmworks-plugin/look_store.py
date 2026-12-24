@@ -139,16 +139,9 @@ def ended_as(run: str) -> str | None:
     return row[0] if row else None
 
 
-def runs(rows: list[dict], sessions: list[dict], limit: int) -> list[dict]:
-    """A Routine's run history without the looks that woke nobody. Hermes lists one row for every fire of a job: for a
-    fire its script stopped, an empty session or, once that is gone, the fire's own note (``cron_output:``). `rows` is
-    that list, `sessions` the job's sessions alone, which reach further back than a list crowded by looks."""
-    def ran(row: dict) -> bool:
-        if str(row.get("id") or "").startswith("cron_output:"):
-            return str(row.get("title") or "").startswith(("FAILED ·", "CANCELLED ·", "MISSED ·"))
-        return bool(row.get("message_count")) or row.get("scheduler_owned") is True
-
-    kept = [row for row in rows if ran(row)]
-    known = {row.get("id") for row in rows}
-    kept += [{**row, "is_active": False, "scheduler_owned": False} for row in sessions if row.get("id") not in known and row.get("message_count")]
-    return sorted(kept, key=lambda row: float(row.get("started_at") or 0), reverse=True)[:limit]
+def ran(row: dict) -> bool:
+    """Whether a row of a Routine's run history is a run, and no look that woke nobody. Hermes lists one row for every fire of a
+    job: for a fire its script stopped, an empty session or, once that is gone, the fire's own note (``cron_output:``)."""
+    if str(row.get("id") or "").startswith("cron_output:"):
+        return str(row.get("title") or "").startswith(("FAILED ·", "CANCELLED ·", "MISSED ·"))
+    return bool(row.get("message_count")) or row.get("scheduler_owned") is True

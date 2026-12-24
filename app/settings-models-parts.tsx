@@ -6,7 +6,7 @@ import { MixtureOfAgents } from './settings-moa';
 import { useZone } from './agent-made';
 import { SubagentRouting } from './settings-subagent-routing';
 import { AgentsStatus } from './settings-providers-status';
-import { SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort, fallbackKey, type GroupOf } from './settings-models';
+import { SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort, fallbackKey, type CompanyImages, type GroupOf } from './settings-models';
 import type { CompanyKeysOut, CompanySignIns } from '@/lib/company-sign-in.mjs';
 import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 import { agentsAnswering } from '@/lib/agents-answering.mjs';
@@ -19,12 +19,12 @@ import { useSavedEach } from './settings-saved';
 import { useVisitState } from './visit-state';
 import { useSettingsRedraw } from './settings-redraw';
 
-type Part='signIns'|'keysOut'|'models'|'keys'|'providers'|'speech';
+type Part='signIns'|'keysOut'|'models'|'images'|'keys'|'providers'|'speech';
 type Read<T>=PartRead<T>;
 // What each part reads. Whether a read of it is good is asked of the one definition the web process asks too
 // (lib/settings-part-good.mjs, #2997): the shape a part comes back in when the Engine did not answer is a failed read,
 // never a value to keep.
-type Parts={signIns:CompanySignIns,keysOut:CompanyKeysOut,models:{models:ModelsData|null},keys:ProviderKeysData|null,providers:ProviderModelsData|null,speech:SpeechData};
+type Parts={signIns:CompanySignIns,keysOut:CompanyKeysOut,models:{models:ModelsData|null},images:CompanyImages,keys:ProviderKeysData|null,providers:ProviderModelsData|null,speech:SpeechData};
 const good=<P extends Part>(part:P)=>(data:Parts[P])=>goodInShape(part,data);
 // A good read that says the Engine is stopped or the choices are unread is asked again while the tab is open (#3109).
 const waiting=<P extends Part>(part:P)=>(data:Parts[P])=>waitingInShape(part,data);
@@ -80,6 +80,8 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  };
  const speech=usePart(company,'speech',asked);
  const providers=usePart(company,'providers',asked);
+ // What the Agents make images with fills one row, so it is asked behind the screen's controls too (#4510).
+ const images=useSettingsPart<CompanyImages>(partUrl(company,'images'),asked,good('images'),waiting('images'),true);
  // The keys' quota is its own read, asked behind the screen's controls (#3884): the sign-ins and keys draw the accounts and
  // the status, while each Agent's pool and model list fill the quota in afterwards. A sign-in read that carries the quota
  // (the kept read of an older page) uses it as before; a sign-in read whose pool could not be read is still a whole read,
@@ -180,7 +182,7 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
     {choices?<>
      <SideJobs company={company} owner={owner} agents={agents} jobs={choices.sideJobs?.jobs??null} options={choices.default.options} readAt={models.readAt}/>
      <MixtureOfAgents company={company} owner={owner} options={choices.default.options} asked={asked}/>
-     <ImagesMadeWith company={company} owner={owner} agents={agents} options={choices.images?.options??null} readAt={models.readAt}/>
+     <ImagesMadeWith company={company} owner={owner} agents={agents} images={images.data??null} reading={images.data===undefined&&images.state!=='failed'} readAt={images.readAt}/>
      <EachAgent company={company} owner={owner} models={choices} readAt={models.readAt} asked={asked}/>
      <SubagentRouting company={company}/>
     </>:null}

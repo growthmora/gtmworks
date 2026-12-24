@@ -12,6 +12,8 @@ import { alpineImage, copyRepository, withoutFilesRevision, fromOwnRelease } fro
 // The backup's round trip and the archives of earlier installs, by scripts/install.sh with Docker replaced. The rest of the
 // installer is in install.test.mjs and install-restore.test.mjs, beside this one, so they run side by side.
 
+const plainNames=[['How to link to your shop.md','a guide'],['Lead -> Sale.png','a picture'],['to be continued../part 2.md','a chapter'],['عربي -> إنجليزي.md','a list']];
+
 // Every Company's Engine is in one archive (#386): each Engine's data volume, under the Engine's own folder name, and
 // its key folder. A restore puts each Engine's data back into its own volume, starts every Engine and joins the app and
 // the worker to each Engine's network; a failed extraction stays offline.
@@ -86,6 +88,9 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  writeFileSync(join(directory,'volumes',firstVolume,'agents/x1'),'kept');
  // Each Company's work folder (#399), with a file its Agent made and the tool caches its commands left.
  writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/brief.md'),'the first brief',{mode:0o644});
+ // Names a listing also uses to show a link, or a folder above, are names like any other: the check once refused the whole
+ // backup for one, so no backup of such an install was ever kept.
+ for(const [name,text] of plainNames) { mkdirSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second',name,'..'),{recursive:true}); writeFileSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second',name),text); }
  // The links an Agent can make in it: a restore refuses a link member, so the backup leaves them out and keeps the file.
  symlinkSync('brief.md',join(directory,'volumes/gtmworks-folder-first/co-first/latest.md'));
  linkSync(join(directory,'volumes/gtmworks-folder-first/co-first/brief.md'),join(directory,'volumes/gtmworks-folder-first/co-first/brief-again.md'));
@@ -276,6 +281,16 @@ exit $status
  assert.deepEqual(readdirSync(join(directory,'backups')),[archive.slice('backups/'.length)],'no second archive');
  assert.equal(existsSync(join(directory,'paused'))?readFileSync(join(directory,'paused'),'utf8').trim():'','','nothing stays paused after a failed walk');
  assert.equal(existsSync(join(directory,'volumes/staging')),false,'the staging volume is removed after a failed walk');
+ // The copy is as large as the data. One the disk has no room for, with what gtmworks goes on writing, is refused before
+ // anything is copied or held, and never fills the disk the database is on.
+ const pausesBefore=readFileSync(join(directory,'commands'),'utf8').split('"pause"').length;
+ const noRoom=spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,env:{...env,GTMWORKS_BACKUP_SPARE:'999999999'},encoding:'utf8'});
+ assert.notEqual(noRoom.status,0);
+ assert.match(noRoom.stderr,/^Not enough free space in the folder Docker keeps its data in for the backup: its copy takes about [1-9][0-9]* MB, and [0-9]+ MB are free there, of which 999999999 MB stay for gtmworks itself\. Free space, then run this again\.$/m);
+ assert.match(noRoom.stderr,/so nothing was archived and nothing was held\.$/m);
+ assert.equal(readFileSync(join(directory,'commands'),'utf8').split('"pause"').length,pausesBefore,'nothing is held');
+ assert.deepEqual(readdirSync(join(directory,'backups')),[archive.slice('backups/'.length)]);
+ assert.equal(existsSync(join(directory,'volumes/staging')),false,'the staging volume is removed');
  // Both Engine volumes are in the archive, each under its own folder, their files under their own names and modes.
  const listed=spawnSync('tar',['-tzf',join(directory,archive)],{encoding:'utf8'});
  assert.equal(listed.status,0,listed.stderr);
@@ -300,7 +315,8 @@ exit $status
  for(const socket of ['engines/first/gateway.sock','engines/first/agents/loop.sock']) assert.ok(!entries.includes(socket),`the archive names no socket: ${socket}`);
  const members=spawnSync('tar',['-tvzf',join(directory,archive)],{encoding:'utf8'});
  assert.equal(members.status,0,members.stderr);
- assert.deepEqual(members.stdout.split('\n').filter(line=>/^[lh]| -> | link to /.test(line)),[],'the archive holds no link member');
+ assert.deepEqual(members.stdout.split('\n').filter(line=>/^[lh]/.test(line)),[],'the archive holds no link member');
+ for(const [name,text] of plainNames) assert.equal(spawnSync('tar',['-xzOf',join(directory,archive),`work/second-company/ag-second/${name}`],{encoding:'utf8'}).stdout,text,`the archive holds ${name}`);
  // The archive names the Engines its Companies name, so a restore knows every one it must hold (#378, C4).
  assert.ok(entries.includes('engines.list'),'the archive holds the Engines manifest');
  const manifest=spawnSync('tar',['-xzOf',join(directory,archive),'engines.list'],{encoding:'utf8'});
@@ -654,4 +670,31 @@ ${archiveReadHere}
  assert.equal(unread.status,1);
  assert.match(unread.stderr,/^Could not read the backup\.$/m);
  assert.equal(existsSync(join(directory,'.install-lock')),false);
+});
+
+// The archive is written while gtmworks serves, often on the same disk: it stops before the last of it, and its helper
+// keeps no log, as Docker wrote the whole archive there a second time, as text over four times its size.
+test('the archive never takes the last of the disk, and is written once', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-archive-room-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['bin','.install-lock']) mkdirSync(join(directory,folder));
+ const install=readFileSync('scripts/install.sh','utf8'),start=install.indexOf('backup_helper='),script=install.slice(start,install.indexOf('\n}\n',start)+3);
+ writeFileSync(join(directory,'bin/docker'),'#!/bin/sh\nprintf "%s\\n" "$1 $2 $3 $4 $5 $6" >> commands\n[ "$1" = run ] || exit 0\nhead -c 3000000 /dev/zero; exit "${HELPER_EXIT:-0}"\n',{mode:0o755});
+ writeFileSync(join(directory,'bin/df'),'#!/bin/sh\nprintf "Filesystem 1M-blocks Used Available\\n/dev/x 100000 1 %s 1%% /\\n" "$FREE"\n',{mode:0o755});
+ const run=(/** @type {Record<string,string>} */ extra)=>{ writeFileSync(join(directory,'commands'),'');
+  return spawnSync('sh',['-c',`set -eu\nbackup_staging=staging alpine_image=alpine backup_spare=1024\n${script}backup_compress && echo archived`],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,...extra}}); };
+ const whole=run({FREE:'2000'});
+ assert.equal(whole.stdout,'archived\n',whole.stderr);
+ assert.equal(statSync(join(directory,'.install-lock/backup.tgz')).size,3000000);
+ assert.match(readFileSync(join(directory,'commands'),'utf8'),/^run --rm --name gtmworks-install-backup-archive --log-driver none$/m);
+ for(const free of ['1026','1024','3']) {
+  const short=run({FREE:free});
+  assert.equal(short.status,1,free);
+  assert.match(short.stderr,/^Not enough free space in .* for the backup: its archive needs more than the [12] MB it may take there, as 1024 MB stay for gtmworks itself\./m);
+  assert.ok(statSync(join(directory,'.install-lock/backup.tgz')).size<=2*1048576);
+  assert.match(readFileSync(join(directory,'commands'),'utf8').trimEnd(),/\nrm -f gtmworks-install-backup-archive$/,'the helper that still reads is ended');
+ }
+ const failed=run({FREE:'2000',HELPER_EXIT:'1'});
+ assert.equal(failed.status,1);
+ assert.match(failed.stderr,/^The backup could not compress the archive \(is the disk full\?\), so nothing was archived\.$/m);
 });

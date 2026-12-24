@@ -253,11 +253,13 @@ test('a release install pulls the image by digest, takes its install files from 
  assert.equal(result.status,0,result.stderr);
  const commands=release.commands().split('\n');
  const index=pattern=>commands.findIndex(line=>pattern.test(line));
- // The one look before it is read-only: whether a previous release's Engine container runs here (#378).
- assert.equal(commands[0],'ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=hermes');
+ // The two looks before it are read-only: the Docker here is one the install's containers start on (#4071), and whether a
+ // previous release's Engine container runs here (#378).
+ assert.equal(commands[0],'version --format {{.Server.APIVersion}}');
+ assert.equal(commands[1],'ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=hermes');
  // Docker is asked whether it already holds the image the release pins, and lacking it pulls it (#3195).
- assert.equal(commands[1],`image inspect --format {{.Os}}/{{.Architecture}} ${app}`);
- assert.equal(commands[2],`pull ${app}`);
+ assert.equal(commands[2],`image inspect --format {{.Os}}/{{.Architecture}} ${app}`);
+ assert.equal(commands[3],`pull ${app}`);
  assert.match(result.stdout,/Digest: sha256:a{64}/);
  // The work sandbox image of the release is pulled the same way and recorded as the one every Company's sandbox runs.
  const sandboxPull=index(new RegExp(`^pull ${sandbox.replace(/[.]/g,'\\.')}$`));
