@@ -108,12 +108,15 @@ test('a paragraph keeps the Agent\'s line breaks, and inline code is not read fo
  assert.equal(plainOf(parseReply('a\\*b\\* snake_case_name')[0].inline), 'a*b* snake_case_name');
 });
 
+// The milliseconds of processor the reading itself took: a runner busy with other work makes it wait, never cost more.
+const spent = started => { const { user, system } = process.cpuUsage(started); return (user + system) / 1000; };
+
 test('a reply full of marks left open is read in time', () => {
  const long = '`' + '*a _b [d '.repeat(20000).trimEnd();
- const started = performance.now();
+ const started = process.cpuUsage();
  assert.ok(plainOf(parseReply(long)[0].inline) === long, 'the words stay as they were written');
  // Quadratic reading took minutes here; a slow runner still reads it well within this.
- assert.ok(performance.now() - started < 5000);
+ assert.ok(spent(started) < 5000);
 });
 
 // CodeRabbit on #1573.
@@ -128,9 +131,9 @@ test('a shorter fence inside a longer code block is no heading baseline', () => 
 });
 
 test('an address followed by many closing brackets is read in time, and a balanced one keeps its own', () => {
- const started = performance.now();
+ const started = process.cpuUsage();
  const [part] = parseReply(`https://example.com/x${')'.repeat(30000)}`);
- assert.ok(performance.now() - started < 5000);
+ assert.ok(spent(started) < 5000);
  assert.equal(part.inline[0].href, 'https://example.com/x');
  assert.equal(parseReply('see https://en.wikipedia.org/wiki/Foo_(bar).')[0].inline[1].href, 'https://en.wikipedia.org/wiki/Foo_(bar)');
 });
@@ -212,9 +215,9 @@ test('words between two ~~ are struck out, and a ~~ that never closes stays word
 });
 
 test('a reply of many quote marks or open ~~ is read in time', () => {
- const started = performance.now();
+ const started = process.cpuUsage();
  assert.equal(parseReply('>'.repeat(20000) + ' deep')[0].kind, 'quote');
  const long = '~~a '.repeat(20000).trimEnd();
  assert.equal(plainOf(parseReply(long)[0].inline), long);
- assert.ok(performance.now() - started < 5000);
+ assert.ok(spent(started) < 5000);
 });
