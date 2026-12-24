@@ -95,7 +95,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, plan, prompts, removals, reports, routine_looks, routines, sales, saves, servers, surface, teamchat, webhooks, work_faults, zips
+from . import acts, ad_spend, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, plan, prompts, removals, reports, results, routine_looks, routines, sales, saves, servers, surface, teamchat, webhooks, work_faults, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -577,6 +577,12 @@ def make_agent(args: dict, **kwargs) -> str:
                    **({"apps_error": "The main Agent's Apps could not be given just now; ask again with gtmworks_give_apps."}
                       if unread else {}),
                    **unlogged, note=RELOAD_FAILED_NOTE if reload_failed else GIVEN_NOTE)
+
+
+def _shown() -> str:
+    """The name this profile's Agent is shown under, or the profile's own for one that has none."""
+    from hermes_cli import profiles
+    return profiles.read_profile_meta(Path(_home())).get("display_name") or _profile()
 
 
 def _profile() -> str:
@@ -1218,8 +1224,10 @@ def _turn_started(**kwargs) -> None:
     servers.turn_started(_home(), _turn(kwargs))
 
 
-def _handed_over(conversation_history=None, platform="", **_kwargs):
-    """The Agent is told of a file its last reply named that the chat could not hand over (handed.py)."""
+def _handed_over(conversation_history=None, platform="", session_id="", **_kwargs):
+    """The Agent is told of a file its last reply named that the chat could not hand over (handed.py). The chat this turn is in
+    is kept for the Routine it may set up (results.py)."""
+    results.began(str(session_id or ""), str(platform or ""))
     told = handed.note(conversation_history, str(platform or ""), str(_home()))
     return {"context": told} if told else None
 
@@ -1232,7 +1240,8 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     """Hermes's connections tool becomes the box in the chat that connects an App (#4561, app_box.opened), whoever's Turn it
     is: nothing is connected until an Administrator presses it, which gtmworks's server checks. It starts nothing on the
     Nous portal, whoever asks (#1361, connections.py). Hermes's scheduling tool is refused a script, a command or a folder
-    of the Engine's, whoever asks (#4204, routine_looks.refusal). A message to the Engine itself, which no Agent reads, is
+    of the Engine's, whoever asks (#4204, routine_looks.refusal), and one made in a Team chat answers there (#4658,
+    results.sent_to). A message to the Engine itself, which no Agent reads, is
     refused with what to do instead (surface.nobody). What an App's tool writes on gtmworks's own public repository is
     checked for private details first (reports.checked)."""
     if tool_name == routine_looks.SCHEDULER:
@@ -1240,7 +1249,16 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
             refused = routine_looks.refusal(args)
         except Exception:  # noqa: BLE001 - a call that cannot be read is refused: the Engine goes on after a hook's fault
             refused = routine_looks.NO_SCRIPT
-        return {"action": "block", "message": refused} if refused else None
+        if refused:
+            return {"action": "block", "message": refused}
+        try:
+            absent = results.not_there(tool_name, args, str(session_id or ""), _profile(), _shown)
+            target = None if absent else results.sent_to(tool_name, args, str(session_id or ""))
+        except Exception:  # noqa: BLE001 - the Routine is made as it was asked for: Hermes stops a call whose hook fails
+            return None
+        if absent:
+            return {"action": "block", "message": absent}
+        return {"action": "modify", "args": target} if target else None
     if tool_name == surface.MESSAGE_TOOL:
         refused = surface.nobody(args)
         return {"action": "block", "message": refused} if refused else None
@@ -1275,13 +1293,18 @@ def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwarg
             pass
 
 
-def _transform_tool_result(tool_name="", result=None, **kwargs):
-    """The connections tool's answer, with what the Agent does next (#4561, app_box.told). An image or video the Agent
+def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
+    """The scheduling tool's answer, with where the Routine's results really go (#4658, results.told). The connections tool's answer, with what the Agent does next (#4561, app_box.told). An image or video the Agent
     generated, copied into its own work folder and given that path as `agent_visible_image` (#2396, generated.py); Hermes's `post_tool_call` is
     observer-only, so this is the hook that may replace the result. Any other answer is left as it is."""
     if tool_name in generated.TOOLS:
         try:
             return generated.filled(tool_name, result, _profile(), _home())
+        except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
+            return None
+    if tool_name == results.SCHEDULER:
+        try:
+            return results.told(tool_name, result, str(session_id or ""))
         except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
             return None
     if tool_name != HANDLED_TOOL:
