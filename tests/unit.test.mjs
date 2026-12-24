@@ -328,6 +328,13 @@ test('a chat open writes one line of each step\'s whole milliseconds, with ids o
  assert.equal(JSON.parse(chatOpenLine({company:'x',conversation:'y',steps:{},render:'<script>'})).render,'open');
 });
 
+test('a new chat\'s open writes one line of its steps in the chat_opened shape, with the Company\'s id alone (#4909)',async()=>{
+ const {newChatOpenLine}=await import('../lib/diagnostics.mjs');
+ const line=(more={})=>JSON.parse(newChatOpenLine({company:'0B7E3A52-1c4d-4f6a-9b8e-2d5c7f1a3e90',agent:'x',steps:{frame:12.4,opening:20.2,reads:31,firstByte:31.6,body:5,done:301},...more},{now:new Date('2026-12-24T10:00:00Z')}));
+ assert.deepEqual(line(),{event:'new_chat_opened',at:'2026-12-24T10:00:00.000Z',company:'0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90',render:'open',ms:{frame:12,opening:20,reads:31,firstByte:32,done:301}});
+ assert.deepEqual([line({render:'prefetch'}).render,line({render:'<script>'}).render],['prefetch','open']);
+});
+
 test('a Settings open writes one line in the chat_opened shape, with its section and its kind of render (#898)',async()=>{
  const {settingsOpenLine,settingsRenderKind}=await import('../lib/diagnostics.mjs');
  const entry=JSON.parse(settingsOpenLine({company:'0B7E3A52-1c4d-4f6a-9b8e-2d5c7f1a3e90',section:'agents',steps:{frame:20.4,reads:61.5,firstByte:63.2,done:140,body:7}},{now:new Date('2026-11-26T19:00:00Z')}));
