@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useState, useSyncExternalStore, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { noChange } from '@/lib/hydrated';
@@ -79,11 +80,8 @@ export function NoteChoices({slug}:{slug:string}) {
  const [email,setEmail]=useState<EmailChoices|null>(null);
  const [unread,setUnread]=useState(false); const [failed,setFailed]=useState(false);
  const [pending,startTransition]=useTransition();
- useEffect(()=>{
-  let live=true;
-  void addon<EmailChoices>(slug,'GET','email').then(read=>{ if(live) setEmail(read); },()=>{ if(live) setUnread(true); });
-  return ()=>{ live=false; };
- },[slug]);
+ const [reads]=useState(readOrder);
+ useEffect(()=>reads.ask(()=>addon<EmailChoices>(slug,'GET','email'),setEmail,{failed:()=>setUnread(true)}),[slug,reads]);
  const change=(change:Partial<EmailChoices>)=>{ if(!pending) startTransition(async()=>{
   const before=email; setEmail(now=>now&&{...now,...change}); setFailed(false);
   try { setEmail(await addon<EmailChoices>(slug,'PUT','email',change)); }

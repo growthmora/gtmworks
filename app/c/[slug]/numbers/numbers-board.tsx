@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
@@ -102,15 +103,13 @@ const weekLineKey={finished:'numbersAgentFinished',failed:'numbersAgentGaveUp',a
 // week again.
 type RoutineRead={agents:RoutineWeek[],partial:boolean,older?:boolean}|null;
 function useRoutineWeek(company:string,asked:number) {
- const [read,setRead]=useState<{key:string,week:RoutineRead}>();
+ const [read,setRead]=useState<{key:string,week:RoutineRead}>(); const [reads]=useState(readOrder);
  const key=`${company}:${asked}`;
  useEffect(()=>{
-  let gone=false;
-  fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&week=7`,{cache:'no-store'})
-   .then(async answer=>{ const body=answer.ok?await answer.json():null; return Array.isArray(body?.agents)?{agents:body.agents as RoutineWeek[],partial:body.partial===true,older:body.older===true}:null; })
-   .catch(()=>null).then(week=>{ if(!gone) setRead(previous=>({key,week:week??(previous?.week?{...previous.week,partial:true}:null)})); });
-  return ()=>{ gone=true; };
- },[company,key]);
+  const lay=(week:RoutineRead)=>setRead(previous=>({key,week:week??(previous?.week?{...previous.week,partial:true}:null)}));
+  return reads.ask(signal=>fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&week=7`,{cache:'no-store',signal})
+   .then(async answer=>{ const body=answer.ok?await answer.json():null; return Array.isArray(body?.agents)?{agents:body.agents as RoutineWeek[],partial:body.partial===true,older:body.older===true}:null; }),lay,{failed:()=>lay(null)});
+ },[company,key,reads]);
  // The last answer stays on screen while a refresh reads the week again.
  return read===undefined||!read.key.startsWith(`${company}:`)?undefined:read.week;
 }
