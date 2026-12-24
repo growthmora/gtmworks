@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { isolated } from '../addons/plan-board/public/page/note-words.js';
 import { mailHostOf, portOf, receivingDomain, receivingSecret } from './lane.mjs';
 import { smtpCatcher } from './smtp-catcher.mjs';
 import { resolve } from 'node:path';
@@ -120,7 +121,7 @@ test('through the gate, notifications are emailed as each person chose and only 
   expect(sent).toContain(`/c/rs-learning/plan/c/${brief}`);
   expect(sent).toContain('Draft by Friday');
   expect((await laneRowsAsync(`select kind from plan_board.notifications where person_id='${people.manager}' order by id`)).map(row=>row.kind)).toContain('cardMoved');
-  expect(sent).not.toContain(fill(en.noteCardMoved,'مراجع','Brief','Doing'));
+  expect(sent).not.toContain(fill(en.noteCardMoved,isolated('مراجع'),'Brief','Doing'));
   for(const mail of mailsTo('manager@example.com')) expect(mail.raw).toMatch(/^Content-Language: en$/m);
 
   // Only to people who may still see the card: the Observer watches the card and is told of a comment, then is taken

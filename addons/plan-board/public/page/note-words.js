@@ -15,6 +15,14 @@ export const noteSentences = Object.freeze({
   boardClosed: 'noteBoardClosed', boardReopened: 'noteBoardReopened', boardVisibility: 'noteBoardVisibility',
   agentAnswered: 'noteAgentAnswered',
 });
+/**
+ * A name put into an English sentence: one in Arabic is kept apart in it (Unicode's own marks, which show as nothing), so a
+ * sentence that starts with it is still read as English wherever it is shown. A phone's notification, a mail app and a
+ * subject take their direction from the first letter: without the marks «منى moved تقرير to جاهز» was laid out from the right,
+ * and read "جاهز to تقرير moved منى". @param {string} name
+ */
+export const isolated = name => /[\u0590-\u08ff\ufb1d-\ufefc]/.test(name) ? `\u2068${name}\u2069` : name;
+
 const roleWords = Object.freeze({ admin: 'roleAdmin', member: 'roleMember', observer: 'roleObserver' });
 const visibilityWords = Object.freeze({ private: 'visibilityPrivate', company: 'visibilityCompany', public: 'visibilityPublic' });
 
@@ -26,9 +34,9 @@ const visibilityWords = Object.freeze({ private: 'visibilityPrivate', company: '
 export function noteSaid(note, t) {
   const about = note.about ?? {};
   // An Agent is named with the Member it acted for, as its comment shows it (#1846); to that Member, by its name alone.
-  const actorName = note.actor ? note.actor.name || (note.actor.agent ? t('anAgent') : t('noteSomeone')) : '';
+  const actorName = note.actor ? isolated(note.actor.name || (note.actor.agent ? t('anAgent') : t('noteSomeone'))) : '';
   // A member Agent acting as itself (#3421) did it for nobody: its name alone.
-  const who = note.actor?.agent && !note.actor.itself && note.kind !== 'agentAnswered' ? t('noteAgentFor', actorName, note.actor.for || t('noteSomeone')) : actorName;
+  const who = note.actor?.agent && !note.actor.itself && note.kind !== 'agentAnswered' ? t('noteAgentFor', actorName, isolated(note.actor.for || t('noteSomeone'))) : actorName;
   // A mirror has no name of its own: it is said as one, whatever card it shows.
   const card = note.card ? note.card.name || t('mirrorOf') : note.board.name;
   const more = {
@@ -43,7 +51,7 @@ export function noteSaid(note, t) {
   const sentence = note.kind === 'addedToBoard' && about.role && about.role !== 'member' ? 'noteAddedToBoardAs' : noteSentences[note.kind] ?? 'noteSomething';
   // A rename says the name it was given then, not the card's name now.
   return {
-    text: t(sentence, who, note.kind === 'cardRenamed' && about.into ? about.into : card, ...more),
+    text: t(sentence, who, isolated(note.kind === 'cardRenamed' && about.into ? about.into : card), ...more.map(isolated)),
     path: note.card ? `c/${note.card.id}` : `b/${note.board.id}`,
   };
 }

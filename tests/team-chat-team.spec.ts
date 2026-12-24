@@ -4,6 +4,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { moveServerClockOn } from './server-time';
 import { framesDrawn } from './page-quiet';
+import { kanbanWake } from './fake-hermes.mjs';
 
 // #1028 (spec #1017, ADR 0037): the team chat for a whole team. Who reads and writes in it follows the Role and whether
 // the Member is shown the Agent; two people's messages sent at the same moment are answered one after the other, each
@@ -208,11 +209,15 @@ test('what the Agent made in the chat is under its reply for each reader as they
   ...call('m1','cronjob_manage',{action:'create',name:'Monday numbers',schedule:'0 9 * * 1',prompt:'Send the numbers'},{success:true,job_id:'cc00000000c1',name:'Monday numbers',schedule:'0 9 * * 1'},1),
   ...call('m2','gtmworks_make_agent',{name:'Sami',speciality:'Ads'},{success:true,profile:made,name:'Sami',apps:[]},3),
   ...call('m3','kanban_create',{title:'Draft the ad',assignee:made},{ok:true,task_id:'t_4651'},5),
-  {role:'assistant',content:'Both are set up.',finish_reason:'stop',timestamp:at+8});
+  {role:'assistant',content:'Both are set up.',finish_reason:'stop',timestamp:at+8},
+  {role:'user',content:kanbanWake({id:'t_4651',title:'Draft the ad',assignee:made},'completed'),display_kind:'internal_notification',timestamp:at+60},
+  {role:'assistant',content:'The ad is ready.',finish_reason:'stop',timestamp:at+64});
  const read=async(each:Page,email:string)=>{
   const answers:string[]=[]; each.on('response',async answer=>{ if(answer.url().includes('/team/')||answer.url().includes('/api/team-chat')) answers.push(await answer.text().catch(()=>'')); });
   await signIn(each,email,`/c/rs-learning/team/${lead}`);
   await expect(each.locator('.msg[data-author=agent] .bubble').filter({hasText:'Both are set up.'})).toBeVisible({timeout:20000});
+  await expect(each.locator('.msg[data-author=agent] .bubble').filter({hasText:'The ad is ready.'})).toBeVisible();
+  await expect(each.locator('.turns')).not.toContainText('[kanban]');
   // The Routine is this Agent's own, so everyone who reads the chat sees it.
   await expect(each.locator('.turns .note[data-kind=routine]')).toContainText('Routine created: Monday numbers');
   return answers;
@@ -228,8 +233,13 @@ test('what the Agent made in the chat is under its reply for each reader as they
  const task=page.locator('.turns .note[data-kind=card]');
  await expect(task).toContainText('Draft the ad');
  await expect(task.getByRole('link')).toHaveAttribute('href','/c/rs-learning/work/kanban?card=t_4651');
+ // What became of the Task is one line, with the way to it (#4787).
+ const news=page.locator('.turns [data-kind=notice]');
+ await expect(news).toContainText('Draft the ad'); await expect(news).toContainText('is done');
+ await expect(news.getByRole('link',{name:'Draft the ad'})).toHaveAttribute('href','/c/rs-learning/work/kanban?card=t_4651');
  for(const email of ['manager@example.com','viewer@example.com']) {
   const reader=await browser.newPage(); const answers=await read(reader,email);
+  await expect(reader.locator('.turns [data-kind=notice]')).toHaveCount(0);
   await expect(reader.locator('.turns .ac-card')).toHaveCount(0);
   await expect(reader.locator('.turns .note[data-kind=card]')).toHaveCount(0);
   // Nothing they were not shown is in what the server sent, either: not the Task given to Sami, nor whose profile it is.

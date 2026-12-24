@@ -15,7 +15,7 @@ import json
 import logging
 import re
 
-from . import surface
+from . import presses, surface
 from .session_reads import RESTATED, SUMMARY_END
 
 logger = logging.getLogger(__name__)
@@ -54,7 +54,7 @@ HEAD = re.compile(r"\A(?:(?:@file:[^\n]+\n)+\n)?Message from (?!🤖)[^:\n]+: ?"
 # In a private Conversation, the marks a person's own message may carry (session_reads.py LAST), and what the Engine writes
 # with no mark in the person's place. A Team chat's rows all carry the Engine's mark of a delivered message: the head tells.
 PERSON = ("", "steer", "skill_invocation")
-ENGINE = ("[CONTEXT COMPACTION", "[kanban] ", RESTATED)
+ENGINE = ("[CONTEXT COMPACTION", RESTATED)
 
 
 def _refused(error: str) -> str:
@@ -77,7 +77,7 @@ def _of_person(row, platform: str) -> bool:
         said = said.split(SUMMARY_END, 1)[1].lstrip()
     if platform == "cli":
         return row.get("display_kind") != "hidden" and bool(HEAD.match(said))
-    return (row.get("display_kind") or "") in PERSON and bool(said.strip()) and not said.startswith(ENGINE)
+    return (row.get("display_kind") or "") in PERSON and bool(said.strip()) and not said.startswith(ENGINE) and not presses.TASK_NEWS.match(said)
 
 
 def _engine():
