@@ -177,4 +177,15 @@
 .gw .app-box .card__actions .btn { flex: 0 1 auto; min-width: 96px; padding: 0 20px; }
 .gw .app-box .card__actions .btn[aria-disabled="true"] { opacity: .6; }
 .gw .turn > .app-box { margin-top: 4px; }
-@media (max-width: 640px) { .gw .app-box .card__actions .btn { flex: 1 1 0; min-height: 44px; } .gw .app-box__field .set-input { min-height: 44px; font-size: var(--gw-fs-lg); } }
+/* What a Skill's box adds (#4563, app/conversation/skill-box.tsx): where it is from and what the check found, and for whom. */
+.gw .app-box .tool-tile .gw-icon { width: 16px; height: 16px; }
+.gw .app-box__facts { display: grid; gap: 4px; padding: 0 16px 14px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); overflow-wrap: anywhere; }
+.gw .app-box__facts :is(p, ul) { margin: 0; }
+.gw .app-box__facts ul { padding: 4px 0 0 18px; color: var(--gw-text-3); }
+.gw .app-box__facts summary { cursor: pointer; }
+.gw .app-box__for { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 0 16px 14px; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw .app-box__for .segmented { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
+.gw .app-box__for button { border: 0; background: transparent; padding: 4px 10px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); line-height: 18px; color: var(--gw-text-2); overflow-wrap: anywhere; }
+.gw .app-box__for button[aria-pressed="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
+.gw .app-box__for button[aria-disabled="true"] { opacity: .6; }
+@media (max-width: 640px) { .gw .app-box .card__actions .btn { flex: 1 1 0; min-height: 44px; } .gw .app-box__for button { min-height: 44px; } .gw .app-box__field .set-input { min-height: 44px; font-size: var(--gw-fs-lg); } }

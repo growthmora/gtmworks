@@ -12,7 +12,7 @@ import { useTeamLive } from './team-live';
 import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
-import { ChatSay } from '@/app/conversation/app-box';
+import { ChatSay } from '@/app/conversation/request-box';
 import { PageTalkPlace, type PageTalk } from '@/app/agent-made-page';
 import { referenceText } from '@/lib/reference-text.mjs';
 import { MessageBox, type MessageBoxHandle } from '@/app/conversation-composer';

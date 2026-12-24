@@ -18,6 +18,7 @@ import { SentFiles } from '@/app/conversation/sent-files';
 import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
 import { AppBoxes } from '@/app/conversation/app-box';
+import { SkillBoxes } from '@/app/conversation/skill-box';
 import { StepsList } from '@/app/run-steps';
 import { ThinkingBlock } from '@/app/thinking-block';
 import { MadeCard } from '@/app/agent-card';
@@ -203,6 +204,8 @@ export const Turn=memo(function Turn({message,slug,company,writer,details,names,
     :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={lead} may={permit}/>)}
    {/* The Apps the reply asked to connect (#4561): each in its box, to press now or later. */}
    {agentId&&message.steps?.list.some(step=>step.apps)&&<AppBoxes steps={message.steps.list} company={company} agent={{id:agentId,name:agentName}} writer={writer}/>}
+   {/* The Skills it offered (#4563), the same way. */}
+   {agentId&&message.steps?.list.some(step=>step.skills)&&<SkillBoxes skills={message.steps.list.flatMap(step=>step.skills??[])} company={company} agent={{id:agentId,name:agentName}} writer={writer}/>}
    {/* Who answered a Team chat's past question or Permission request (#2834), as the live card says it (#2083). */}
    {message.answeredBy&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',message.answeredBy)}</p>}
    {/* A turn its person stopped (#1330) keeps the stop note under what it did, read from the Engine's session on every
