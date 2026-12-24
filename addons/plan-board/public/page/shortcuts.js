@@ -3,7 +3,7 @@ import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
 import { mentionFromKey, watchCard } from './comments.js';
-import { openComposer } from './list-menu.js';
+import { closeOpenMenu, openComposer } from './list-menu.js';
 import { closeBoardMenu, showPanel } from './board-menu.js';
 import { toggleSwitcher } from './board-switcher.js';
 import { visiting } from './who.js';
@@ -250,8 +250,9 @@ export function start() {
     // A visitor's page has no search box (pages.mjs).
     if (key === '/' && !visitor) { event.preventDefault(); focusSearch(); return; }
     if (event.shiftKey) return;
-    if (key === 'b' && !visitor) { event.preventDefault(); toggleSwitcher(document.activeElement === document.body ? undefined : document.activeElement); return; }
-    if (key === 'f') { event.preventDefault(); openFilter(); return; }
+    // A menu open at a list goes away as these open, as a press on their buttons closes it (#4790).
+    if (key === 'b' && !visitor) { event.preventDefault(); closeOpenMenu(); toggleSwitcher(document.activeElement === document.body ? undefined : document.activeElement); return; }
+    if (key === 'f') { event.preventDefault(); closeOpenMenu(); openFilter(); return; }
     if (key === 'q' && !visitor) { event.preventDefault(); filterMine(); return; }
     if (key === 'x') { event.preventDefault(); clearFilter(); return; }
     // N on an empty list under the pointer adds a card to it.

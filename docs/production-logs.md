@@ -4,6 +4,10 @@ A symptom that appears only on the live site is read from its container log, not
 in `docker compose --env-file .env.install -f docker-compose.install.yml logs web`, run from the install directory. Secret-looking values (the exact value of any setting named like a key, secret, token or
 password, anything shaped like a token, and short digit runs such as authenticator codes) are replaced by `[redacted]`.
 
+Docker keeps the newest 100 MB of each container's log (five files of 20 MB, `x-logs` in `docker-compose.install.yml` and
+`scripts/engine-template.yml`) and drops what is older, so a line is there for as long as that takes to fill: on the
+gateway, which logs every request, about a day.
+
 When the install sets `SENTRY_DSN` in its `.env.install` (the web app and the worker both read it, ADR 0052), the
 failures below also become Sentry events: every `server_action_failed` that threw (`outcome":"threw"`), every
 `client_error` the browser reported through `POST /api/client-errors` within its limit, each request Next could not
