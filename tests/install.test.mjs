@@ -2080,7 +2080,7 @@ esac
   `${app}:0.0.9-ci ${images.usedApp}`,
   `${sandbox}:0.0.0-ci ${images.oldSandbox}`, `${sandboxRefs.oldSandbox} ${images.oldSandbox}`,
   `${sandboxRefs.previousSandbox} ${images.previousSandbox}`, `${sandboxRefs.currentSandbox} ${images.currentSandbox}`,
-  `nousresearch/hermes-agent:v0.23.0 ${images.hermes}`,
+  `nousresearch/hermes-agent:v1.1.0 ${images.hermes}`,
   // A repository whose path only ends with the app's, which a substring match would take for it.
   `mirror.example/${app}:customer ${images.foreign}`,
   // An image of the app repository that another repository also names: left whole, so that tag is never touched.
@@ -2178,7 +2178,7 @@ esac
   // Only the moving tag's own image, the sandbox, Hermes and the shared image keep a reference: the installed and previous
   // downloads, the pending ones the tag moved past, and an untracked build with the app's source label have none.
   writeFileSync(join(fixture,'refs'),[`${app}:main ${images.pending}`, `${app}-sandbox@sha256:${'a'.repeat(64)} ${images.sandbox}`,
-   `nousresearch/hermes-agent:v0.23.0 ${images.hermes}`, `${app}@sha256:${'7'.repeat(64)} ${images.shared}`,
+   `nousresearch/hermes-agent:v1.1.0 ${images.hermes}`, `${app}@sha256:${'7'.repeat(64)} ${images.shared}`,
    `mirror.example/customer/gtmworks:latest ${images.shared}`,
    // A download someone tagged again in the app's own repository: theirs to keep.
    `${app}:keep ${images.retagged}`].join('\n')+'\n');

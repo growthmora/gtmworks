@@ -17,7 +17,7 @@ services:
   engine:
     # The one place the Engine release is pinned, by tag and digest; every Engine of an install runs it, and nothing
     # overrides it.
-    image: nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+    image: nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
     restart: unless-stopped
     logging: *logs
     container_name: ${ENGINE_NAME:?Run scripts/install.sh}
