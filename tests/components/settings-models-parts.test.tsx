@@ -21,6 +21,7 @@ const read = {
   keys: { keys: [{ provider: 'anthropic', label: 'Anthropic', set: true }], waiting: null, leftover: null, unknown: null },
   providers: { anthropic: [{ model: 'claude-opus-4-6', enabled: true }] },
   speech: { provider: null, missing: [] },
+  images: { options: [], agents: { a1: { name: null } } },
 } as Record<string, unknown>;
 // Each part answers as `answer` says: a body, a failure, or never. `asks` counts each part's requests, so a test can wait
 // for a read to be asked and answered before it checks what that read did.
@@ -41,6 +42,24 @@ const stub = (answer: (part: string) => object | Promise<object> | 'fail' | 'nev
 const draw = (company: string, asked = 1) => render(<>
   <ModelsParts company={company} companyName="RS Learning" owner names={{}} order={{}} defaultEffort="medium" asked={asked}/>
 </>);
+
+// #4510: what the Agents make images with takes the Engine a second or more for a Company of 18 Agents. It fills one row, so
+// the models draw without it, and it is asked only once the screen's other parts have answered.
+test('the models draw while what makes images is still being read, and that read waits for the others', async () => {
+  let answerSpeech = (_: object) => {}; const speech = new Promise<object>(done => { answerSpeech = done; });
+  let answerImages = (_: object) => {}; const images = new Promise<object>(done => { answerImages = done; });
+  stub(part => part === 'speech' ? speech : part === 'images' ? images : read[part] as object);
+  await draw('10000000-0000-0000-0000-000000004510');
+  const value = () => document.querySelector('#md-images-value')?.textContent;
+  await expect.poll(value).toBe(en.settingsPartReading);
+  expect(asks.images).toBeUndefined();
+  answerSpeech(read.speech as object);
+  await settled('images', 1);
+  expect(value()).toBe(en.settingsPartReading);
+  answerImages(read.images as object);
+  await expect.poll(value).toBe(en.settingsImagesNone);
+  expect(asks.images).toBe(1);
+});
 
 // #3884: the quota is read apart from the sign-ins and asked behind the screen's controls, never as a reason to wait
 // before the accounts and the status draw; it fills the key states in when it answers. #4660: until it does, the page says
