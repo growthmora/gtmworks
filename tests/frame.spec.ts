@@ -145,8 +145,8 @@ test('Home has three parts in order and every figure shows its number or why it 
  const missing=figures.locator('strong');
  await expect(missing).toHaveCount(3);
  await expect(missing).toHaveText(['—','—','Unavailable']);
- await expect(figures.nth(0)).toContainText('Not counted yet: nothing records a published post');
- await expect(figures.nth(1)).toContainText('Not counted yet: no connected app reports bookings');
+ await expect(figures.nth(0)).toContainText('Nothing records published posts yet');
+ await expect(figures.nth(1)).toContainText('No connected app reports bookings');
  for(const item of await missing.all()) await expect(item).not.toHaveText(/^0(?:%|\s*)$/);
  // Aleem's Engine does not answer here, so what waits on the reader is not known: its figure says so too, never a zero
  // its rows alone would claim (#3338).

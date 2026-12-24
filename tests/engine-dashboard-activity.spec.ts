@@ -71,10 +71,10 @@ test('each change is one line with the page and the kind, one the Engine did not
 test('the lines read in words in the Activity log',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/log?who=p:${owner}`);
  const acts=page.locator('.lgp-body .lg-row .lg-act');
- const english=['tried to add something new on the Webhooks page of the Engine dashboard, and it was not taken',
-  'tried to update the Engine on the System page of the Engine dashboard and was refused','set up a messaging platform on the Channels page of the Engine dashboard',
-  'saved a setting on the Config page of the Engine dashboard','installed a plugin on the Plugins page of the Engine dashboard',
-  'saved a key on the Keys page of the Engine dashboard','opened the Engine dashboard'];
+ const english=['tried to add something new on the Engine dashboard’s Webhooks page, and it was not taken',
+  'tried to update the Engine on the Engine dashboard’s System page and was refused','set up a messaging platform on the Engine dashboard’s Channels page',
+  'saved a setting on the Engine dashboard’s Config page','installed a plugin on the Engine dashboard’s Plugins page',
+  'saved a key on the Engine dashboard’s Keys page','opened the Engine dashboard'];
  await expect(acts.first()).toBeVisible();
  expect((await acts.allInnerTexts()).slice(0,english.length)).toEqual(english);
 });

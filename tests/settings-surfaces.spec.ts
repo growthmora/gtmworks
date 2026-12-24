@@ -106,31 +106,27 @@ test('Settings › Apps has the editor, API and MCP rows with Copy buttons and t
  }
 });
 
-test('Settings › Usage shows Insights from the Engine\'s analytics for the Roles that open it, and says when there is none', async ({ page }) => {
+test('Settings › Usage shows the tools, Skills and busiest hours of the Engine\'s analytics for the Roles that open it, each once, and no table when there is none', async ({ page }) => {
  for (const [role, email] of [['Administrator', 'omar@example.com'], ['Manager', 'manager@example.com']] as const) {
   await page.context().clearCookies();
   await signIn(page, email, '/c/rs-learning/settings?section=usage');
-  const insights = main(page).getByRole('region', { name: 'Insights' });
-  await expect(insights.getByRole('heading', { name: /Insights/ }), role).toBeVisible({ timeout: 30000 });
-  const tools = insights.getByRole('group', { name: 'Tool use' });
-  await expect(tools.getByRole('listitem'), role).toContainText([/web_search[\s\S]*12 calls/, /skill_view[\s\S]*5 calls/, /kanban[\s\S]*4 calls/, /skill_manage[\s\S]*1 calls/]);
-  const skills = insights.getByRole('group', { name: 'Skills used' });
-  await expect(skills.getByRole('listitem'), role).toContainText([/weekly-report[\s\S]*3 views · 1 changes/, /brand-voice[\s\S]*2 views · 0 changes/]);
-  await expect(insights.getByRole('group', { name: 'Runs by hour of the day' }).locator('.st-hour'), role).toHaveCount(24);
-  await expect(insights.getByText('Busiest hours'), role).toBeVisible();
-  await expect(insights.getByText(/busiest \d{2}:00–\d{2}:00/), role).toBeVisible();
-  const hourTitles = await insights.locator('.st-hours .st-hour').evaluateAll(elements => elements.map(element => element.getAttribute('title')));
+  const hours = main(page).getByRole('region', { name: 'Busiest hours' });
+  await expect(hours.getByRole('group', { name: 'Runs by hour of the day' }).locator('.st-hour'), role).toHaveCount(24, { timeout: 30000 });
+  await expect(hours.getByText(/^\d{2}:00–\d{2}:00$/), role).toBeVisible();
+  const hourTitles = await hours.locator('.st-hour').evaluateAll(elements => elements.map(element => element.getAttribute('title')));
   expect(hourTitles.some(title => title?.endsWith('· 1 runs')), role).toBe(true);
-  await expect(insights.getByText('10 days without a failed run'), role).toBeVisible();
-  await expect(insights.locator('.st-bar-t').first(), role).toHaveCSS('background-color', 'rgb(90, 88, 222)');
-  await expect(insights.locator('.st-hour').first(), role).toHaveCSS('background-color', 'rgb(90, 88, 222)');
+  await expect(hours.locator('.st-hour').first(), role).toHaveCSS('background-color', 'rgb(90, 88, 222)');
+  await expect(main(page).locator('.usage-tools tbody tr'), role).toContainText([/web_search\s*12/, /skill_view\s*5/, /kanban\s*4/, /skill_manage\s*1/]);
+  await expect(main(page).locator('.usage-skills tbody tr'), role).toContainText([/weekly-report\s*3\s*1/, /brand-voice\s*2\s*0/]);
+  await expect(main(page).locator('.use-kpis').getByText('10 days without a failed run'), role).toBeVisible();
  }
  const session = fake.settings.sessions.get('insight-1')!;
  const originalMessages = session.messages;
  session.messages = [];
  try {
   await page.reload();
-  await expect(main(page).getByRole('region', { name: 'Insights' }).getByText('No tool or skill use in this period.'), 'Administrator sees the empty insights').toBeVisible({ timeout: 30000 });
+  await expect(main(page).locator('.use-kpis')).toBeVisible({ timeout: 30000 });
+  await expect(main(page).locator('.usage-tools, .usage-skills')).toHaveCount(0);
  } finally {
   session.messages = originalMessages;
  }
@@ -186,9 +182,9 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
   const page = await context.newPage();
   await signIn(page, email, '/c/rs-learning/settings?section=usage');
-  const insights = main(page).getByRole('region', { name: 'Insights' });
-  await expect(insights.getByRole('heading', { name: /Insights/ })).toBeVisible({ timeout: 30000 });
-  await insights.scrollIntoViewIfNeeded();
+  const hours = main(page).getByRole('region', { name: 'Busiest hours' });
+  await expect(hours).toBeVisible({ timeout: 30000 });
+  await hours.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.screenshot({ path: `design/compare/3707/settings-usage-insights-${role}-${width}.png` });
   await context.close();

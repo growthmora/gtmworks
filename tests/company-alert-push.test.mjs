@@ -65,7 +65,7 @@ test('it says what the bell says and opens the page that puts it right, with no 
  const db=aDatabase([anAlert([phone],{error:'401 invalid_grant',token:'sk-secret'})]), {pushes,send}=aService();
  await pushCompanyAlerts(db,{install,send,now:()=>raised});
  const said=read(pushes[0].message.body,phone);
- assert.deepEqual(said,{title:'Acme',body:'Signed out: ChatGPT\nNo other account can take over, so Agents have stopped. Sign in again in Settings › Providers.',open:'/c/acme/settings?section=models#md-providers',tag:`alert-${anAlert([]).id}`,lang:'en',
+ assert.deepEqual(said,{title:'Acme',body:'Signed out: ChatGPT\nAgents have stopped. Sign in again in Settings › Providers.',open:'/c/acme/settings?section=models#md-providers',tag:`alert-${anAlert([]).id}`,lang:'en',
   for:sara,neutral:'An alert for an Administrator is waiting in gtmworks',endpoint:phone.endpoint,made:phone.made,mark:install.mark(company,sara,phone.endpoint,phone.made)});
  // Every kind and reason has its words here, and a long name is cut to one push record.
  for(const [kind,{reasons}] of Object.entries(alertKinds)) for(const reason of Object.keys(reasons)) assert.ok(JSON.parse(alertMessage(anAlert([],{kind,reason}),phone,install)).body.includes('ChatGPT'),`${kind} ${reason}`);
@@ -74,7 +74,7 @@ test('it says what the bell says and opens the page that puts it right, with no 
  const work=(kind,subject,reason,names)=>{ const {body,open}=JSON.parse(alertMessage(anAlert([],{kind,subject,reason,names}),phone,install)); return [body.split('\n')[0],open]; };
  assert.deepEqual(work('app','notion','disconnected',['Notion']),['Disconnected: Notion','/c/acme/settings?section=apps&app=notion']);
  assert.deepEqual(work('routine','a1/r1','failed',['Weekly report','Lead']),['Routine failed: Weekly report (Lead)','/c/acme/settings?section=routines&agent=a1&routine=r1']);
- assert.deepEqual(work('request','a1/new-leads/4f','failed',['new-leads','Lead']),['Request from outside failed: new-leads (Lead)','/c/acme/agents/a1/tools#ag-wh-new-leads']);
+ assert.deepEqual(work('request','a1/new-leads/4f','failed',['new-leads','Lead']),['Request from outside failed, not tried again: new-leads (Lead)','/c/acme/agents/a1/tools#ag-wh-new-leads']);
  // One this version has no words for is not sent as something else, and is not asked about for ever.
  const strange=aDatabase([anAlert([phone],{kind:'something_new'})]);
  assert.equal(await pushCompanyAlerts(strange,{install,send,now:()=>raised}),0);

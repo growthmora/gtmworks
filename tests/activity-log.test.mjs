@@ -673,13 +673,13 @@ test('a visit to the Engine dashboard, a change made there and a refused action 
  const saved = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: 'keys', change: 'keySaved' } });
  // The page is a name: English keeps its capital inside the sentence.
  assert.deepEqual(saved.act, ['logActDashboardChanged', { key: 'logDashboardChangeKeySaved' }, { key: 'logDashboardPageKeys', proper: true }]);
- assert.equal(say(saved), 'saved a key on the Keys page of the Engine dashboard');
+ assert.equal(say(saved), 'saved a key on the Engine dashboard’s Keys page');
  const installed = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: 'plugins', change: 'pluginInstalled' } });
- assert.equal(say(installed), 'installed a plugin on the Plugins page of the Engine dashboard');
+ assert.equal(say(installed), 'installed a plugin on the Engine dashboard’s Plugins page');
  const connected = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: 'channels', change: 'platformConnected' } });
- assert.equal(say(connected), 'connected a messaging platform on the Channels page of the Engine dashboard');
+ assert.equal(say(connected), 'connected a messaging platform on the Engine dashboard’s Channels page');
  const setting = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: 'config', change: 'settingSaved' } });
- assert.equal(say(setting), 'saved a setting on the Config page of the Engine dashboard');
+ assert.equal(say(setting), 'saved a setting on the Engine dashboard’s Config page');
  // A change on a route no page is known for names no page; a page or kind this version has no words for reads plainly.
  const elsewhere = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: null, change: 'changed' } });
  assert.equal(say(elsewhere), 'made a change on the Engine dashboard');
@@ -696,9 +696,9 @@ test('a visit to the Engine dashboard, a change made there and a refused action 
  // From the review of #889: a refused action names its page when the line has one, and a change the Engine did not take
  // reads as a change that was not taken.
  const refusedOn = describeEntry({ subject: 'company', action: 'engine_dashboard_refused', details: { page: 'profiles', refused: 'agentProfile' } });
- assert.equal(say(refusedOn), 'tried to make, rename or delete an Agent on the Profiles page of the Engine dashboard and was refused');
+ assert.equal(say(refusedOn), 'tried to make, rename or delete an Agent on the Engine dashboard’s Profiles page and was refused');
  const notTaken = describeEntry({ subject: 'company', action: 'engine_dashboard_rejected', details: { page: 'webhooks', change: 'added' } });
- assert.equal(say(notTaken), 'tried to add something new on the Webhooks page of the Engine dashboard, and it was not taken');
+ assert.equal(say(notTaken), 'tried to add something new on the Engine dashboard’s Webhooks page, and it was not taken');
  const notTakenElsewhere = describeEntry({ subject: 'company', action: 'engine_dashboard_rejected', details: { change: 'changed' } });
  assert.equal(say(notTakenElsewhere), 'tried to make a change on the Engine dashboard, and it was not taken');
  // Whatever else a row's details held, the line names none of it.
@@ -767,15 +767,15 @@ test('the main Agent\'s Routine sent to the team chat reads the same line as Set
  // A setting, not a send (#3384): turning the switch on says the Routine was set to send its results, and never that
  // results went anywhere.
  const on = i18n('en').t('logActRoutineTeamChatOn', 'Reels Ideas');
- assert.equal(on, 'set a routine of Reels Ideas to send its results to the team chat');
+ assert.equal(on, 'turned on Team chat results for a routine of Reels Ideas');
  assert.doesNotMatch(on, /sent the results/);
- assert.equal(i18n('en').t('logActRoutineTeamChatOff', 'Reels Ideas'), 'set a routine of Reels Ideas to stop sending its results to the team chat');
+ assert.equal(i18n('en').t('logActRoutineTeamChatOff', 'Reels Ideas'), 'turned off Team chat results for a routine of Reels Ideas');
  const made = describeEntry({ subject: 'agent', action: 'routine_created', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', routine: 'Reels ideas', schedule: '0 10 * * 2', act: '0123456789abcdef0123456789a01547' } });
  assert.deepEqual([made.act, made.obj], [['logActRoutineCreated', { text: 'Reels Ideas' }], 'Reels ideas']);
  // A title the row left out because it matches what public.secret_like refuses: the Agent is named and no Routine (#2020).
  const withheld = describeEntry({ subject: 'agent', action: 'routine_paused', agent_id: agent, source: 'hermes_agent_audit', details: { agent_name: 'Reels Ideas', withheld: true, change: '7a000000-0000-0000-0000-000000002020' } });
  assert.deepEqual([withheld.act, withheld.obj], [['logActRoutinePaused', { text: 'Reels Ideas' }], undefined]);
- assert.deepEqual(i18n().t('logActRoutineTeamChatOn', 'Reels Ideas'), 'set a routine of Reels Ideas to send its results to the team chat');
+ assert.deepEqual(i18n().t('logActRoutineTeamChatOn', 'Reels Ideas'), 'turned on Team chat results for a routine of Reels Ideas');
 });
 
 test('a Task taken back, handed over or a Run ended from the Task window says so (#2159)', () => {
@@ -854,7 +854,7 @@ test('a Skill renamed off a reserved name says whose it was, why, and its two na
  const spaceRow = describeEntry(row('company', { skill: 'task-drafts', renamed_to: 'task-drafts-own', private: 'owners' }));
  assert.deepEqual([spaceRow.act, spaceRow.from, spaceRow.to], [['logActReservedSharedSkillRenamed'], { text: 'task-drafts' }, { text: 'task-drafts-own' }]);
  for (const words of ['logActReservedSkillRenamed', 'logActReservedSharedSkillRenamed']) assert.ok(i18n().t(words, 'Faye').trim() && i18n().t(words, 'Faye') !== words, `${words}`);
- assert.match(i18n('en').t('logActReservedSkillRenamed', 'Faye'), /^renamed a skill of Faye so the company’s shared skill can be used by every agent:$/);
+ assert.match(i18n('en').t('logActReservedSkillRenamed', 'Faye'), /^renamed a skill of Faye, since a shared skill has its name:$/);
 });
 
 // #4203: an outside system's event that started a Run names the Agent and the webhook it came through.
@@ -930,18 +930,12 @@ test('an App, a Routine, an Agent setting or a Member line says what it opens, a
  assert.equal(describeEntry({ subject: 'member', action: 'member_removed', person_id: member, details: { person_name: 'Nour' } }).link, undefined, 'a removed Member');
 });
 
-test('an automatic line says in plain words whether the reader must act (#3370)', () => {
- assert.equal(automaticLineKey('reserved_skill_renamed'), 'logAutoSkillRenamed');
- assert.equal(automaticLineKey('provider_switched'), 'logAutoProviderSwitched');
+test('an automatic line says more only where the reader may act (#3370, #4463)', () => {
  assert.equal(automaticLineKey('fallback_model_used'), 'logAutoFallbackUsed');
- assert.equal(automaticLineKey('channel_card_added'), 'logAutoChannelCardAdded');
  assert.equal(automaticLineKey('password_link_made'), 'logAutoPasswordLinkMade');
- assert.equal(automaticLineKey('app_connected'), 'logAutoNothingNeeded');
- assert.deepEqual(i18n().t('logAutoSkillRenamed'), 'Nothing broke: the skill is still there under its new name, and nothing is needed from you.');
- assert.deepEqual(i18n().t('logAutoNothingNeeded'), 'gtmworks did this on its own, and nothing is needed from you.');
- // The Fallback line names the model whose accounts ran out, and a password link's line keeps the record rather than
- // claiming the link still works (review of #3370).
- assert.match(i18n('en').t('logAutoFallbackUsed'), /usual model ran out/);
- assert.match(i18n('en').t('logAutoPasswordLinkMade'), /record of the link being made; it does not say whether the link still works/);
- for (const key of ['logAutoFallbackUsed', 'logAutoPasswordLinkMade']) assert.notEqual(i18n().t(key), key, `${key}`);
+ for (const action of ['reserved_skill_renamed', 'provider_switched', 'channel_card_added', 'app_connected']) assert.equal(automaticLineKey(action), undefined, action);
+ // The Fallback line names the model whose accounts ran out and what to do, and a password link's line never claims the
+ // link still works (review of #3370).
+ assert.match(i18n('en').t('logAutoFallbackUsed'), /usual model’s accounts ran out\. To keep using that model, add another/);
+ assert.match(i18n('en').t('logAutoPasswordLinkMade'), /may have ended/);
 });

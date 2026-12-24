@@ -319,7 +319,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
      Team, close), over the page's top bars and its tab bar, inside the safe area. Its note is one line under that head,
      above the chat and its composer, never under them; the page behind does not scroll. */
   .gw .lead-dock, .gw.has-rail > .lead-dock {
-    position: fixed; inset: 0; margin: 0; z-index: 60; width: auto; border: 0; box-shadow: none;
+    position: fixed; inset: 0; justify-self: stretch; margin: 0; z-index: 60; width: auto; border: 0; box-shadow: none;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   .gw .dock-head { min-height: 52px; }

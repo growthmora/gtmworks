@@ -71,7 +71,7 @@ test('a request from outside that failed is in the bell within five minutes, ope
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const bell=page.getByRole('button',{name:/^Notifications/}); const panel=page.getByRole('dialog',{name:'Notifications'});
  await bell.click({timeout:30000});
- const alert=panel.getByRole('link',{name:/Request from outside failed: new-leads \(Lead\)/});
+ const alert=panel.getByRole('link',{name:/Request from outside failed, not tried again: new-leads \(Lead\)/});
  const answered=await page.request.get(`/api/company-alerts?company=${company}`);
  expect(await answered.text(),'nothing of the event, the run or a key').not.toMatch(/private words|token|someone@example\.com/);
  await alert.click();

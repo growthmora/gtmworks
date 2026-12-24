@@ -31,7 +31,7 @@
   "dark": "Dark",
   "device": "System",
   "pageNotFound": "Page not found",
-  "pageNotFoundDescription": "This page is unavailable or you do not have access.",
+  "pageNotFoundDescription": "It doesn’t exist, or you don’t have access to it.",
   "couldNotLoadPage": "Could not load this page",
   "tryAgain": "Try again",
   "moreThan99": "99+",
@@ -42,9 +42,8 @@
   "today": "Today",
   "yesterday": "Yesterday",
   "earlier": "Earlier",
-  "viewOnly": "Your account is view-only: you can read everything you’re allowed to, without writing, approving or changing anything.",
-  "viewOnlyLead": "Your account is view-only: you read without writing or approving, and you can’t ask for a new agent.",
+  "viewOnly": "Your account is view-only.",
   "soon": "Soon",
   "sheetClose": "Close",
-  "updating": "Updating gtmworks… It stops for about a minute and comes back by itself."
+  "updating": "Updating gtmworks… It comes back by itself in about a minute."
 }

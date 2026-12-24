@@ -20,7 +20,7 @@ export function SpendTile({company,period,owner,spend:{read,reading,again}}:{com
  const shown=current?.state==='read'?current:null, before=previous?.state==='read'?previous:null;
  const unread=read!==null&&(read.state==='unread'||current?.state==='unread');
  return <><FigureTile name="spend" label={t('numbersSpend')} period={period} reading={reading} first={read===null} values={shown&&shown.spend.map(money)}
-   note={read?.state==='older'?<AgentsOlder company={company} onUpdated={()=>again(false)}/>:read?.state==='no_app'?t('numbersNoSource'):read?.state==='pick'?t(owner?'numbersSpendPick':'numbersSpendPickAsk'):unread?t('numbersUnread'):null} alert={unread}
+   note={read?.state==='older'?<AgentsOlder company={company} onUpdated={()=>again(false)}/>:read?.state==='no_app'?t('numbersNoSource'):read?.state==='pick'?t(owner?'numbersNotChosen':'numbersSpendPickAsk'):unread?t('numbersUnread'):null} alert={unread}
    app={metaAds} span={current} before={before&&before.spend.map(money)} beforeSpan={previous} at={oldest(shown?.at,before?.at)}>
    {read?.state==='pick'&&owner&&<button type="button" className="btn btn--secondary btn--sm kpi__act" onClick={()=>setChoosing(true)}>{t('numbersAdAccountsChoose')}</button>}
    {(unread||shown)&&<span className="kpi__acts">
@@ -56,7 +56,7 @@ function AdAccountsDialog({company,saved,closed}:{company:string,saved:()=>void,
  };
  return <dialog ref={box} className="gw modal modal--sm cf-dlg ad-dlg" aria-labelledby={`${id}-title`} onClose={closed}>
   <form className="modal__inner" onSubmit={event=>{ event.preventDefault(); void save(); }}>
-   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id={`${id}-title`}>{t('numbersAdAccounts')}</h2><p className="modal__sub">{t('numbersAdAccountsSub')}</p></div>
+   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id={`${id}-title`}>{t('numbersAdAccountsTitle')}</h2></div>
     <button type="button" className="ibtn" aria-label={t('close')} onClick={()=>box.current?.close()}><ShellIcon name="x"/></button></header>
    <div className="modal__body" aria-busy={read===null}>
     {read===null?<p className="ad-note" role="status">{t('numbersAdAccountsReading')}</p>

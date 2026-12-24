@@ -38,24 +38,23 @@ export function WaitingPanel({company,slug,writer,count,listUnread=false,childre
  return <section className="panel panel--wait" aria-labelledby="h-wait"><div className="panel__h"><h2 id="h-wait">{t(writer?'numbersWaitingYou':'numbersWaitingTeam')}</h2><span className="muted num">{total}</span></div>
   {unread&&<p className="wait-empty" role="status"><span>{t('numbersBoardUnread')}</span></p>}
   {listUnread&&<p className="wait-empty" role="status"><span>{t('numbersWaitingUnread')}</span></p>}
-  {cards?.length||count?<div className="panel-card">{cards?.map(card=><WaitingCard key={`${card.board?.slug??''}:${card.id}`} card={card} slug={slug} writer={writer}/>)}{children}</div>
+  {cards?.length||count?<div className="panel-card">{cards?.map(card=><WaitingCard key={`${card.board?.slug??''}:${card.id}`} card={card} slug={slug}/>)}{children}</div>
    :unread||listUnread?null:cards===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>
-   :<div className="wait-empty"><b>{t('numbersNothingWaiting')}</b><span>{t('numbersNothingWaitingNote')}</span></div>}
+   :<div className="wait-empty"><b>{t('numbersNothingWaiting')}</b></div>}
  </section>;
 }
 
-function WaitingCard({card,slug,writer}:{card:BoardCard,slug:string,writer:boolean}) {
- const {t}=useI18n();
+// The panel's heading says that they wait, so no row says it again.
+function WaitingCard({card,slug}:{card:BoardCard,slug:string}) {
  const href=`/c/${slug}/approvals?card=${encodeURIComponent(card.id)}${card.board?`&board=${encodeURIComponent(card.board.slug)}`:''}`;
  return <Link className="panel-row" data-card={card.id} href={href}>{face(card.agent)}
-  <span className="panel-row__text"><bdi className="panel-row__t">{card.title}</bdi>{card.agent&&<bdi className="panel-row__d">{card.agent.name}</bdi>}{card.board&&<span className="panel-row__d"><bdi>{card.board.name}</bdi></span>}</span>
-  <span className="panel-row__meta panel-row__meta--wait"><span className="dot dot--waiting" aria-hidden="true"/>{t(writer?'numbersWaitingOnYou':'numbersWaiting')}</span></Link>;
+  <span className="panel-row__text"><bdi className="panel-row__t">{card.title}</bdi>{card.agent&&<bdi className="panel-row__d">{card.agent.name}</bdi>}{card.board&&<span className="panel-row__d"><bdi>{card.board.name}</bdi></span>}</span></Link>;
 }
 
 // The Agents' own figures for the page's period (#3369, decision 0199 س4): the Tasks they finished and stopped on from
 // the board's one week read (lib/numbers.mjs agentCounts), and the runs and chats, tokens and the Engine's estimated cost
 // from the same usage read Settings' Usage makes (the Engine's `total_sessions` counts every session of the profile, a
-// Task's or a Routine's Run as well as a Conversation, so it is never called Conversations, and the note says so) (app/settings-part-read.tsx, the `usage` part). A reader who may not open
+// Task's or a Routine's Run as well as a Conversation, so it is never called Conversations) (app/settings-part-read.tsx, the `usage` part). A reader who may not open
 // Usage is shown none of it, as #32 keeps that screen to the Owner and the Managers; every figure unknown to its read is
 // drawn as unavailable, never as a zero. The link opens Usage for the same period.
 export function AgentsFigures({company,slug,period,canUsage,asked=0}:{company:string,slug:string,period:'7'|'30',canUsage:boolean,asked?:number}) {
@@ -79,7 +78,6 @@ export function AgentsFigures({company,slug,period,canUsage,asked=0}:{company:st
  return <section className="panel agent-work" aria-labelledby="h-agents-work">
   <div className="panel__h"><h2 id="h-agents-work">{t('numbersAgentsWork')}</h2>
    <Link className="agents-link" href={settingsHref(slug,'usage',period==='30'?{period:'30'}:{})}>{t('numbersUsageLink')}</Link></div>
-  <p className="agent-work__sub">{t('numbersAgentsWorkSub')}</p>
   <dl className="agent-work__figures">
    {figure('finished',t('numbersTasksFinished'),counts?counts.finished:boardFailed?null:undefined)}
    {figure('stopped',t('numbersTasksStopped'),counts?counts.stopped:boardFailed?null:undefined)}
@@ -87,7 +85,6 @@ export function AgentsFigures({company,slug,period,canUsage,asked=0}:{company:st
    {figure('tokens',t('numbersTokens'),usage?usage.tokens:totals?null:usageWaiting?undefined:null)}
    {figure('cost',t('numbersCost'),usage&&usage.cost!==null?usage.cost:usage?null:totals?null:usageWaiting?undefined:null,true)}
   </dl>
-  <p className="agent-work__note">{t('numbersCostNote')}</p>
  </section>;
 }
 
