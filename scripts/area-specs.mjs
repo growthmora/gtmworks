@@ -144,6 +144,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/app_sign_ins.py',
   'lib/engine/gtmworks-plugin/app_box.py',
   'lib/engine/gtmworks-plugin/apps.py',
+  'lib/engine/gtmworks-plugin/arabic_pdfs.py',
   'lib/engine/gtmworks-plugin/auto_load.py',
   'lib/engine/gtmworks-plugin/board.py',
   'lib/engine/gtmworks-plugin/connections.py',
