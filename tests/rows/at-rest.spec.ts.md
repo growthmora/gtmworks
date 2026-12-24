@@ -6,6 +6,7 @@ decision: new (#4772)
 | `at-rest.spec.ts` "a box is measured once what moves it has ended, on the element and on what holds it, and an endless motion is none" | stays | New (#4772): the motion of an element and of what holds it. |
 | `at-rest.spec.ts` "an element drawn anew between finding it and measuring it is found again" | stays | New (#4772): an element replaced between the two steps. |
 | `at-rest.spec.ts` "a size is given to a hundredth of a pixel, in the page and in a frame of it that slides in" | stays | New (#4772): 43.99998 px of a 44 px control (#4362), in a frame that moves. |
+| `at-rest.spec.ts` "the frame a measure waits on is kept once, though its set-up runs again in the same window" | stays | New (#4772): the set-up ran twice in the window a popup opened its image in, and the second time was an error of the page (`team-chat.spec.ts`, #4534). |
 | `at-rest.spec.ts` "a hidden element has no box, and one that never rests fails the measure, saying what moves it" | stays | New (#4772): a hidden element, and a motion that never ends. |
 | `at-rest.spec.ts` "a measure under a clock the test holds still reads the page's own frames" | stays | New (#4772): `page.clock` held. |
 | `at-rest.spec.ts` "one step that follows what moves measures it at once, and the next measure waits again" | stays | New (#4772): `midway`, for a finger that follows a card while the board scrolls. |

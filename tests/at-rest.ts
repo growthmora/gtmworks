@@ -125,9 +125,16 @@ function waitOnLocators(page: Page) {
   prototype[installed] = true;
 }
 
+/** Keeps the browser's own frame in the window, run there before any script of the page. It can run twice in one window (a
+ * popup's image, opened from the browser's own copy: `team-chat.spec.ts`), and the first one kept stays. */
+export const keepOwnFrame = () => {
+  const kept = window as unknown as { [kept: symbol]: typeof requestAnimationFrame };
+  kept[Symbol.for('gtmworks: the browser\'s own frame')] ??= requestAnimationFrame.bind(window);
+};
+
 /** Makes every measure on the context's pages wait until what it measures is at rest (tests/offline-browser.ts calls it for each context). */
 export function measureAtRest(context: BrowserContext) {
-  void context.addInitScript(() => { Object.defineProperty(window, Symbol.for('gtmworks: the browser\'s own frame'), { value: requestAnimationFrame.bind(window) }); });
+  void context.addInitScript(keepOwnFrame);
   context.on('page', waitOnLocators);
   context.pages().forEach(waitOnLocators);
 }
