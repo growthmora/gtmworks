@@ -251,6 +251,7 @@ export const NO_BROWSER_SPECS = [
   'lib/failure-notice.tsx',
   'lib/fetch-retry.mjs',
   'lib/file-preview.mjs',
+  'lib/fit-box.ts',
   'lib/foreign-log.mjs',
   'lib/former-members.ts',
   'lib/same-name.mjs',
