@@ -169,10 +169,9 @@ export const pageFiles = () => texts(list('addons/plan-board/public/page').filte
 /** Every read of the tree that reaches a screen outside an order. @returns {Found[]} */
 export const treeReads = () => [...unorderedReads(appFiles()), ...unorderedReads(pageFiles(), { page: true })];
 
-/** The reads of before this check, how many each file still holds. It only shrinks: a file moved to an order leaves it. @returns {Record<string, number>} */
+/** The files whose reads of before this check still wait to be moved to an order. It only shrinks. It names files and never
+ * counts reads: two pull requests that each change a waiting file would else meet in the merge queue. @returns {string[]} */
 export const waiting = () => JSON.parse(readFileSync('scripts/ordered-reads-waiting.json', 'utf8'));
-/** How many reads outside an order each file holds. @param {Found[]} found @returns {Record<string, number>} */
-export const counted = found => found.reduce((files, { file }) => ({ ...files, [file]: (files[file] ?? 0) + 1 }), /** @type {Record<string, number>} */ ({}));
 
 if (process.argv[1] && import.meta.url === new URL(process.argv[1], 'file://').href) for (const { file, line, reads } of treeReads()) console.log(`${file}:${line}: ${reads.slice(0, 110)}`);
 // Usage: node scripts/ordered-reads.mjs   prints each read of the tree outside an order; tests/ordered-reads.test.mjs judges them
