@@ -1,13 +1,13 @@
 """The words of a person's own Conversations, found however many others' sessions on their Agent hold the same words.
 
-The Engine's search route (GET /api/sessions/search, v0.23.0 hermes_cli/web_routers/sessions.py `search_sessions`) searches
+The Engine's search route (GET /api/sessions/search, hermes_cli/web_routers/sessions.py `search_sessions`) searches
 every session of the profile and answers its 100 best, with no pager and no way to name sessions. A Company's people share
 its Agents, so a common word's 100 best were other people's and Routines' within weeks, and a person's own Conversation that
 said it was told as not found. This is the same search, by the Engine's own `search_messages` with the words made prefixes
 as the route makes them, walked on until enough of the sessions asked for are found or there are no more hits. A tool's
 output is not searched: gtmworks lists only what was said (lib/conversation-search.mjs).
 
-A hit in a segment a compression left behind belongs to the session its chain now runs on (`get_compression_tip`), as the
+A hit in a segment a compression left behind belongs to the session its chain now runs on (session_store.py `tip`), as the
 route's own answer names it.
 
 This module needs no web framework: `find` is given the Engine's store, so it is tested alone."""
@@ -25,7 +25,6 @@ HITS_OF_ONE = 3
 PAGE = 1000
 MOST_WALKED = 20000
 SAID = ["user", "assistant"]
-FIELDS = ("session_id", "role", "snippet")
 
 
 # The Engine's index keeps an Arabic word as it was written, joined to its article and to what stands before it, and a
@@ -94,7 +93,7 @@ def find(db, text: str, sessions: list, *, limit: int, page: int = PAGE, walked:
 
     def tip(session_id: str) -> str:
         if session_id not in tips:
-            tips[session_id] = db.get_compression_tip(session_id) or session_id
+            tips[session_id] = db.tip(session_id)
         return tips[session_id]
 
     asked = set(sessions)
@@ -104,7 +103,7 @@ def find(db, text: str, sessions: list, *, limit: int, page: int = PAGE, walked:
         nonlocal by_tip
         told, hits, offset = {}, [], 0
         while offset < walked:
-            read = db.search_messages(query=query, role_filter=SAID, limit=page, offset=offset, fields=FIELDS)
+            read = db.search(query, roles=SAID, limit=page, offset=offset)
             for row in read:
                 held = row["session_id"]
                 if held not in asked:

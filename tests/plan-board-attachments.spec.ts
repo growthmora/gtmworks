@@ -679,6 +679,32 @@ test('a tall image\'s thumbnail opens the viewer, which shows it whole above its
  } finally { await context.close(); }
 });
 
+// On a phone the five tools beside a file left its name some 45px, so every file read as its first letters. A name that fits
+// the card's width is whole, with its tools under it and inside the screen, upright, small and on its side.
+test('on a phone an attachment\'s name is read whole, its tools under it',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:360,height:640});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Ramadan'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Launch'})).body.id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Story design'})).body.id as string;
+  const name='صورة المنتج النهائية ٢.png';
+  expect((await send(page.request,`cards/${card}/attachments`,name,'image/png',png)).status).toBe(201);
+  await page.goto(`${frame}/c/${card}`);
+  const row=inside(page).getByRole('dialog',{name:'Story design'}).locator('.attachments .attachment');
+  const said=row.locator('.attachment-name');
+  await expect(said).toHaveText(name);
+  // The widths of a small phone, a phone, a phone on its side, and the card's two columns at their narrowest.
+  for(const size of [{width:360,height:640},{width:390,height:844},{width:844,height:390},{width:1000,height:700}]) {
+   await page.setViewportSize(size);
+   await expect.poll(()=>said.evaluate(one=>one.scrollWidth-one.clientWidth),`the name at ${size.width}`).toBeLessThanOrEqual(0);
+   const last=await row.locator('.act').last().boundingBox(), text=await row.locator('.attachment-text').boundingBox();
+   if(!last||!text) throw new Error('the row is not drawn');
+   expect(last.y).toBeGreaterThanOrEqual(text.y+text.height);
+   expect(last.x+last.width).toBeLessThanOrEqual(size.width);
+  }
+ } finally { await context.close(); }
+});
+
 // #3916: a board of 20 covered cards, each cover a ~1 MB PNG, opens with the small WebP front copies, under 1 MB of
 // cover bytes in all, and the browser's copy of each answers on a reload with nothing transferred.
 test('a board of 20 covered cards transfers only small WebP cover copies on open, and nothing on a reload (#3916)',async({browser})=>{

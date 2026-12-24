@@ -801,8 +801,8 @@ test('the pen opens the Member\'s private Conversation with the Agent, which sti
 // draws the chat in the line's place with no reload.
 test('a team chat whose first read fails draws itself when the next read lands, with no reload',async({page})=>{
  test.setTimeout(60000);
- // Every read fails until the server's page is in: the worker's "Agent replies" pass and an earlier test's page read too, and
- // one of theirs would take a failure kept for the first read alone.
+ // Every read fails until the server's page is in: an earlier test's page reads too, and
+ // one of its own would take a failure kept for the first read alone.
  let failing=true; let reads=0;
  fake.settings.messagesFail=()=>{ reads++; return failing; };
  try {

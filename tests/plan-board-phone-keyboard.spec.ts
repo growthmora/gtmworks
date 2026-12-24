@@ -49,3 +49,40 @@ test('a word written with a phone\'s keyboard is whole in every search box of a 
   await inner.locator('.board-menu').getByRole('button',{name:t.labels}).tap(); await whole(inner.locator('#board-labels-search'));
  } finally { await context.close(); }
 });
+
+test('over a phone\'s keyboard the people an @ offers are seen, and once one is picked the list is gone: Enter starts a line',async({browser})=>{
+ const context=await browser.newContext(phone), page=await context.newPage();
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/plan');
+  const board=(await call(page.request,'POST','boards',{name:'حملة العيد',visibility:'company'})).id as string;
+  await call(page.request,'POST',`boards/${board}/members`,{person:'20000000-0000-0000-0000-000000000002',role:'member'});
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'أفكار'})).id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'بوست العيد'})).id as string;
+  await page.goto(`/c/rs-learning/plan/c/${card}`);
+  const inner=page.frameLocator('iframe'), cdp=await context.newCDPSession(page);
+  await inner.getByRole('button',{name:t.writeComment,exact:true}).tap();
+  const comment=inner.locator('.comment-input'), option=inner.locator('.mention-list').getByRole('option',{name:'مدير'});
+  await expect(comment).toBeFocused();
+  // The keyboard opens: what is left of the page is a little over half its height.
+  const {width,height}=page.viewportSize()!;
+  await page.setViewportSize({width,height:Math.round(height*0.55)});
+  // The box stands on the keyboard, as Safari puts a field it is typed in: the list under it is out of sight.
+  await comment.evaluate(box=>box.scrollIntoView({block:'end'}));
+  await compose(page,cdp,'@مد');
+  await expect(option).toBeInViewport({ratio:1});
+  await option.tap();
+  await expect(comment).toHaveValue('@مدير ');
+  await compose(page,cdp,'ممكن تراجع السعر؟');
+  await expect(inner.locator('.mention-list')).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(comment).toHaveValue('@مدير ممكن تراجع السعر؟\n');
+  // A description's own list opens in sight too.
+  await page.setViewportSize({width,height});
+  await inner.getByRole('button',{name:t.addDescription}).tap();
+  await expect(inner.locator('.description-input')).toBeFocused();
+  await page.setViewportSize({width,height:Math.round(height*0.55)});
+  await inner.locator('.description-input').evaluate(box=>box.scrollIntoView({block:'end'}));
+  await compose(page,cdp,'@مد');
+  await expect(inner.locator('#description-suggestions').getByRole('option',{name:'مدير'})).toBeInViewport({ratio:1});
+ } finally { await context.close(); }
+});

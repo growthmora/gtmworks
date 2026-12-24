@@ -244,7 +244,7 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
  const arabic='اكتب منشور الإطلاق للأسبوع ده';
  const reply='The launch post for this week is ready.';
  // The Agent's profile listens in Arabic, and the Engine's speech-to-text hears these words.
- fake.settings.profiles.get(profile)!.config={stt:{language:'ar'}};
+ fake.settings.profiles.get(profile)!.config={stt:{language:'ar',provider:'groq'}};
  fake.settings.transcriptionTranscript=arabic;
  const conversation=await fresh();
  await page.addInitScript(soundsStub);

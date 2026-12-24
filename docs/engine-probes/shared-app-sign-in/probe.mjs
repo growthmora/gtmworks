@@ -82,14 +82,14 @@ await main(async()=>{
  // 4. A fourth Agent, later: no sign-in.
  const signed=(await counts()).signIns;
  answer('S4 a fourth Agent picked later',{shared:await join(key,D),...await states([D]),call:await call(D),signIns:(await counts()).signIns-signed},{shared:true,D:'connected',call:true,signIns:0});
- answer('S4 files kept, not links',realFiles(key),'4','the token, the client, the vendor\'s addresses and the lock');
+ answer('S4 files kept, not links',realFiles(key),'5','the token, the client, the vendor\'s addresses, the lock and, since v1, the lock of the client\'s vendor');
  // 5. A sign-in begun again in one Agent and cancelled, with the others renewing meanwhile.
  const left=await begin(A,key);
  await ended();
  const others=await states([B,C]);
  await cancelAppSignIn(conn(A),left.flow);
  await join(key,A);
- answer('S5 a cancelled sign-in in A',{others,after:await states([A,B,C,D]),files:realFiles(key),refused:(await counts()).refused},{others:all([B,C],'connected'),after:all([A,B,C,D],'connected'),files:'4',refused:0});
+ answer('S5 a cancelled sign-in in A',{others,after:await states([A,B,C,D]),files:realFiles(key),refused:(await counts()).refused},{others:all([B,C],'connected'),after:all([A,B,C,D],'connected'),files:'5',refused:0});
  await ended();
  answer('S5 and at the next renewals',{...await states([A,B]),refused:(await counts()).refused},{A:'connected',B:'connected',refused:0});
  // 6. One Agent signs in again: every Agent is on the new sign-in.

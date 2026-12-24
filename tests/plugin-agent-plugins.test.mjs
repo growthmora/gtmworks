@@ -149,7 +149,10 @@ def run_operation(targets, kind, *, session_key, tool_call_id, connection_callba
     return json.dumps(kind.result(operation))
 stub('tools.connectors.run', Kind=lambda **hooks: Row(**hooks), run_operation=run_operation)
 rows = []
-agent = Row(session_id='s1', connection_callback=drawn.append, _session_db=Row(get_messages=lambda session, **_: rows))
+agent = Row(session_id='s1', connection_callback=drawn.append, kept=Row(messages=Row(read_transcript=lambda session, asked: [Row(as_wire_row=lambda row=row: row) for row in rows])))
+stub('agent.agent_init_session', agent_interface=lambda agent: agent.kept)
+stub('persistence'); stub('persistence.conversation')
+stub('persistence.conversation.messages', TranscriptRead=lambda **asked: asked, TranscriptView=Row(DISPLAY='display', ACTIVE='active'))
 stub('agent.subagent_lifecycle', get_active_subagent_parent=lambda: agent)
 def ask(**args):
     before = len(drawn)

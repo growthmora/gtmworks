@@ -6,6 +6,7 @@ import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
 import { dropKept } from './drop-kept';
 import { serverLogOf } from './lane.mjs';
+import { apps } from '../lib/app-catalogue.mjs';
 
 // #2498 (ADR 0030 point 4, #2477): Settings › Apps shows the list the web process last read of the Company's apps at
 // once, whatever its age, and reads the Engine again behind it; each read of the list writes a settings_part_read line
@@ -17,8 +18,8 @@ const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 // A server as gtmworks leaves it after a sign-in: installed, its read tools and its way back written.
 const installed=(key:string)=>({url:`https://mcp.${key}.example/mcp`,auth:'oauth',enabled:true});
-// The cards Settings, Apps draws on the seeded install, as the first run of this file counted them (the Connect apps sheet in settings-apps.spec.ts counts 37).
-const listed=39;
+// The cards Settings, Apps draws: every app of gtmworks's own list.
+const listed=apps.length;
 const cards=(page:import('@playwright/test').Page)=>page.locator('.sov .app-card');
 // The heading of the group Canva is listed under, which says whether it is connected (#4458: its card does not repeat it).
 const canva=(page:import('@playwright/test').Page)=>page.locator('.sov .apps-sec').filter({has:page.getByRole('heading',{name:'Canva',exact:true})}).locator('.apps-sec__h');

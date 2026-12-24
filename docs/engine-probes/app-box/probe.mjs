@@ -51,7 +51,8 @@ const signIn=async(key,kind='keep')=>{
 const giveKey=async key=>{ const stopped=await prepareServer(conn(MAIN),{key,url:`${VENDOR}/header/mcp`,auth:'header',token:'probe-header-key',redirectUri:null}); if(stopped) fail(`give ${key} its key`,stopped); };
 // What the session holds: a refused call sends no tool.complete to a page, only its Agent reads why.
 const stored=async session=>JSON.stringify(await must('read the session',manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${MAIN}&order=latest&limit=20`,{key:engine.key})));
-const requests=async()=>(await fetch(`${VENDOR}/log`).then(response=>response.json())).length;
+// The renewals of an App connected before are no question about this one.
+const requests=async()=>(await fetch(`${VENDOR}/log`).then(response=>response.json())).filter(one=>one.kind!=='refresh').length;
 
 await main(async()=>{
  console.log(`engine ${engine.image}`);
@@ -80,7 +81,7 @@ await main(async()=>{
   if(await signIn(app)!=='approved') fail('sign in',app); const pressed=Date.now();
   await until('the turn ends',()=>ends(now()),90);
   const done=results(now())[0];
-  answer('B2 the same turn after the press',{settled:done?.settled_by,state:done?.targets?.[0]?.state,tools:done?.targets?.[0]?.tools},{settled:'all_resolved',state:'connected',tools:[`mcp__${app}__echo`]},`${Date.now()-pressed} ms after the sign-in ended`);
+  answer('B2 the same turn after the press',{settled:done?.settled_by,state:done?.targets?.[0]?.state,named:done?.targets?.[0]?.tools_listing?.includes(`mcp__${app}__echo`)??false},{settled:'all_resolved',state:'connected',named:true},`${Date.now()-pressed} ms after the sign-in ended`);
   answer('B2 its next call uses the App',JSON.stringify(now()).includes(`echo keep: hello ${app}`),true);
   // 2. An App with a key.
   from=place.events.length; await place.send(`${enable(keyed)}\n${echo(keyed)}\nREPLY all done`);

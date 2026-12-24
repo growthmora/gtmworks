@@ -41,9 +41,9 @@ test('an Agent Lead made is new for the person who asked for it until they open 
  assert.equal(isNewFor({ is_default: false, requested_by: null, requester_opened_at: null }, 'omar'), false, 'an attached Agent was asked for by nobody');
 });
 
-test('the main Agent, Lead, comes first and the rest keep their name order', () => {
- const agents = [{ id: 'a', name: 'Ads', is_default: false }, { id: 'l', name: 'Lead', is_default: true }, { id: 'c', name: 'Critic', is_default: false }];
- assert.deepEqual(orderAgents(agents).map(agent => agent.id), ['l', 'a', 'c']);
+test('the main Agent, Lead, comes first and the rest are by name, an Arabic one as it is read', () => {
+ const agents = [{ id: 'e', name: 'إسراء', is_default: false }, { id: 'c', name: 'Critic', is_default: false }, { id: 'l', name: 'Lead', is_default: true }, { id: 'h', name: 'احمد', is_default: false }, { id: 'a', name: 'Ads', is_default: false }];
+ assert.deepEqual(orderAgents(agents).map(agent => agent.id), ['l', 'a', 'c', 'h', 'e']);
  assert.deepEqual(orderAgents([]), []);
 });
 

@@ -19,7 +19,6 @@ PLUGIN_PACKAGE=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/gtmworks-team-chat-viewer-plug
 node "$REPO/lib/engine/plugin-package-write.mjs" write "$REPO/lib/engine/gtmworks-plugin" "$PLUGIN_PACKAGE" > /dev/null
 export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
-$REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro
 $PLUGIN_PACKAGE:/opt/hermes/plugins/gtmworks:ro"
 # As scripts/engine-template.yml: a failing cont-init hook stops the Engine, and the workers' scratch is the root's.
 export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2

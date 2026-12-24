@@ -221,8 +221,8 @@ await main(async()=>{
   const socketKey=dial(engine.key); const socketStored=dial(stored);
   say(`question 4: with webapp.enabled on a wildcard bind the gateway's listener is ${bound}; GET /api/profiles there with the Engine's key answered ${withKey.status} ${withKey.body}; with the Webapp's own stored browser credential ${withStored.status}`);
   say(`question 4: /api/ws?token= on that listener: the Engine's key ${socketKey}, the stored browser credential ${socketStored}`);
-  record('4-webapp-gate',before.some(one=>one.startsWith('127.0.0.1:'))&&withKey.status===401&&withStored.status===401&&socketKey==='refused'&&socketStored==='refused',
-   'the gateway\'s own listener is on loopback unless Hermes\'s Webapp is turned on, and a Webapp bound where another container reaches it is behind the dashboard\'s sign-in: it refuses the Engine\'s key and its own stored browser credential on REST and on /api/ws, so a server has no standing credential for it');
+  record('4-webapp-gate',before.some(one=>one.startsWith('127.0.0.1:'))&&withKey.status===200&&withStored.status===401&&socketKey==='opened'&&socketStored==='refused',
+   'the gateway\'s own listener is on loopback unless Hermes\'s Webapp is turned on, and a Webapp bound where another container reaches it takes the Engine\'s own key on REST and on /api/ws, as the management listener does (since v1.1.0; v0.23.0 refused it), and refuses its own stored browser credential on both. No Engine of an install turns it on');
  }
 
  say('');

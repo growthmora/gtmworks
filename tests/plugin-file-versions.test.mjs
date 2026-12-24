@@ -33,9 +33,10 @@ terminal = Terminal()
 profile = 'ag-' + 'a' * 32
 stub('hermes_cli', profiles=stub('hermes_cli.profiles')); stub('hermes_cli.config', read_user_config_raw=lambda path: {}, load_config_readonly=lambda: {})
 stub('hermes_constants', get_hermes_home=lambda: work / profile); stub('utils')
-stub('tools', file_tools_paths=stub('tools.file_tools_paths', _resolve_path_for_task=lambda path, chat: work / path),
-     terminal_tool_lifecycle=stub('tools.terminal_tool_lifecycle', ensure_task_env=lambda chat: terminal),
-     file_tools_write_guards=stub('tools.file_tools_write_guards', _stale_write_refusal=lambda path, why, at: {'error': f'Refusing to overwrite {path}: {why}'}))
+stub('terminal_backends', workspace_paths=stub('terminal_backends.workspace_paths', _resolve_path_for_task=lambda path, chat: work / path),
+     lifecycle=stub('terminal_backends.lifecycle', ensure_task_env=lambda chat: terminal))
+stub('tools', builtin=stub('tools.builtin', files=stub('tools.builtin.files', guards=stub('tools.builtin.files.guards',
+     _stale_write_refusal=lambda path, why, at: {'error': f'Refusing to overwrite {path}: {why}'}))))
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
 module = importlib.util.module_from_spec(spec); sys.modules['gtmworks'] = module; spec.loader.exec_module(module)
 

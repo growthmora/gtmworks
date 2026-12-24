@@ -3,11 +3,14 @@
 # and mounts the result read-only where the install mounts its managed configuration. Not part of the product.
 #
 # The fixed list of tools (lib/agent-toolsets.mjs everyAgentGets), with `delegation` and the plugin's `gtmworks`, for the
-# Run API's platform and for `cli`, the platform a board worker and a team chat turn use (#1055).
+# Run API's platform, for `cli`, the platform a board worker uses (#1055), and for `cron`. A team chat, `desktop` since
+# Hermes v1, is a Run API Run and gets that list, so none is named for it.
 platform_toolsets:
   api_server: [web, vision, image_gen, skills, todo, memory, session_search, clarify, cronjob, terminal, file,
     code_execution, computer_use, kanban, delegation, gtmworks]
   cli: [web, vision, image_gen, skills, todo, memory, session_search, clarify, cronjob, terminal, file,
+    code_execution, computer_use, kanban, delegation, gtmworks]
+  cron: [web, vision, image_gen, skills, todo, memory, session_search, clarify, cronjob, terminal, file,
     code_execution, computer_use, kanban, delegation, gtmworks]
 approvals:
   unattended_mode: approve
@@ -21,5 +24,6 @@ skills:
 platform_hints:
   api_server: {append: "## RULE-HINT-api_server\nPublish or spend only when a member asks for that exact thing with its amount."}
   cli: {append: "## RULE-HINT-cli\nPublish or spend only when a member asks for that exact thing with its amount."}
+  desktop: {append: "## RULE-HINT-desktop\nPublish or spend only when a member asks for that exact thing with its amount."}
   cron: {append: "## RULE-HINT-cron\nPublish or spend only when a member asks for that exact thing with its amount."}
   kanban: {append: "## RULE-HINT-kanban\nPublish or spend only when a member asks for that exact thing with its amount."}
