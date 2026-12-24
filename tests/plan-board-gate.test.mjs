@@ -47,7 +47,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY='service-role-test';
 process.env.PLAN_BOARD_ADDRESS=`http://127.0.0.1:${addon.address().port}`;
 process.env.PLAN_BOARD_KEY=randomBytes(32).toString('hex');
 // The gate is loaded after its server's own address is known, since it reads that address on first use.
-const { forgetKeptFiles, planBoardAnswer, planBoardKeptFile, planBoardLast, planBoardPublic }=await import('../lib/plan-board-gate.mjs');
+const { forgetKeptFiles, planBoardAnswer, planBoardKeptFile, planBoardLast, planBoardOn, planBoardPublic }=await import('../lib/plan-board-gate.mjs');
 const { forgetContractAnswer }=await import('../lib/plan-board-contract.mjs');
 after(()=>{ supabase.closeAllConnections(); supabase.close(); addon.closeAllConnections(); addon.close(); });
 
@@ -271,4 +271,11 @@ test('the board a person viewed last is asked of the Add-on as them, and is noth
  assert.equal(await last(),null,'an Add-on of another contract is passed nothing');
  assert.deepEqual(said.asked,[]);
  said.contract=contractHash; forgetContractAnswer();
+});
+
+test('whether the Plan board is on that could not be read is never told as off: the page says it could not load', async()=>{
+ const asked=(/** @type {any} */ answer)=>planBoardOn({rpc:async()=>answer},'10000000-0000-0000-0000-000000000001');
+ assert.equal(await asked({data:['plan-board'],error:null}),true);
+ assert.equal(await asked({data:[],error:null}),false);
+ await assert.rejects(asked({data:null,error:{code:'57014'}}),/could not be read/);
 });

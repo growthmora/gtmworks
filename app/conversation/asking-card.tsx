@@ -41,7 +41,7 @@ export function AskingCard({company,conversation,agent,asking,writer,chips,settl
    settle({kind:'box',id,connected:[]}); return null;
   };
   return <>{asking.card.apps.map(app=><AppBox key={`${id}:${app}`} company={company} agent={agent} app={app} live waits={!settled} connected={connected.includes(app)} writer={writer} leave={settled?undefined:leave}/>)}
-   {asking.card.skills.map(skill=><SkillBox key={`${id}:${skill.id}`} company={company} agent={agent} skill={skill} live waits={!settled} installed={connected.includes(skill.id)} writer={writer} leave={settled?undefined:leave}/>)}</>;
+   {asking.card.skills.map(skill=><SkillBox key={`${id}:${skill.id}`} company={company} agent={agent} card={id} skill={skill} live waits={!settled} installed={connected.includes(skill.id)} writer={writer} leave={settled?undefined:leave}/>)}</>;
  }
  const card=askingCard({...asking,card:asking.card});
  // A question of several parts on a Turn on the Engine's socket (#1484) is answered part by part and confirmed once.

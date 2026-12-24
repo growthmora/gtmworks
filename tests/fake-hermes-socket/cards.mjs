@@ -69,7 +69,7 @@ function openCard({timeout,publish,rows}) {
   if(over) return;
   over=true; clearInterval(look); clearTimeout(end);
   const last=card(by); publish('connection.update',last);
-  done({status:'settled',settled_by:by,targets:last.targets});
+  done({status:'settled',op_id:op,settled_by:by,targets:last.targets});
  }
  if(settled()) settle('all_resolved'); else publish('connection.request',card(null));
  return {op,call,settle,answer};

@@ -14,7 +14,7 @@
   "installed": "Installed",
   "already": "It is installed already.",
   "blocked": "The install check blocks it, so it can’t be installed.",
-  "shared": "A skill shared with the team has its name, so it can’t be installed.",
+  "shared": "One of the company’s shared skills has its name, so it can’t be installed.",
   "who": "{0} can install it.",
   "carryOn": "The skill {0} is installed. Carry on with what I asked.",
   "refusedNow": "The install check or the hub refused it. It is not installed.",

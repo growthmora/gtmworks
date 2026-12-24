@@ -11,7 +11,7 @@ import { ReadAloudPlace } from '@/app/read-aloud';
 import { FirstRunToast } from '@/app/first-run-toast';
 import { ChatComposer } from '@/app/conversation/chat-composer';
 import { ChatView } from '@/app/conversation/chat-view';
-import { ChatSay } from '@/app/conversation/app-box';
+import { ChatSay } from '@/app/conversation/request-box';
 import { ChatHead, ChatMore } from '@/app/conversation/head';
 import { newChatRead } from '@/app/details-after';
 import { newLive } from '@/app/conversation/live-store';

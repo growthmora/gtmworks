@@ -123,7 +123,7 @@ test('a Skill the check blocks, one installed already and one whose name a share
  test.setTimeout(120000);
  fake.settings.hubInstalled.set(profile,new Map([['launch-brief',{identifier:brief,source:'official',trust_level:'builtin',version:1,edited:false}]]));
  await signIn(page,'omar@example.com',chats.private);
- for(const [id,line] of [['skills-sh/someone/tools/leak','The install check blocks it, so it can’t be installed.'],['skills-sh/someone/tools/line-shoes','A skill shared with the team has its name, so it can’t be installed.'],[brief,'It is installed already.']] as const) {
+ for(const [id,line] of [['skills-sh/someone/tools/leak','The install check blocks it, so it can’t be installed.'],['skills-sh/someone/tools/line-shoes','One of the company’s shared skills has its name, so it can’t be installed.'],[brief,'It is installed already.']] as const) {
   await offered(page,'private',id,`Answered ${id.split('/').at(-1)}.`);
   await expect(box(page,id)).toContainText(line,{timeout:20000}); await expect(box(page,id).getByRole('button')).toHaveCount(0);
   await expect(reply(page,`Answered ${id.split('/').at(-1)}.`)).toBeVisible();

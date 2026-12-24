@@ -5,7 +5,7 @@ import { useAppsReader } from '@/app/apps-sheet-open';
 import { ShellIcon } from '@/components/shell-icon';
 import { named } from '@/lib/bidi';
 import type { SkillOffer, SkillOffered } from '@/lib/engine/skill-offers.mjs';
-import { ChatSay, letGo, presses, RequestBox, setPress, usePress, usePressers } from '@/app/conversation/app-box';
+import { ChatSay, letGo, presses, RequestBox, setPress, usePress, usePressers } from '@/app/conversation/request-box';
 import en from '@/lib/messages/skill-box.en.json';
 
 // The box an Agent puts in its reply when a Skill of the hub would do what was asked (#4563, ADR 0083): the App's box with a
@@ -18,7 +18,8 @@ const say=(key:string,...values:unknown[])=>(en as Record<string,string>)[key].r
 // What a refused press says; anything else is the Engine's own failure.
 const refusals:Record<string,string>={skillHubRefused:'refusedNow',skillHubShared:'shared',skillHubNotOwn:'notOwn',skillHubNotAllowed:'notAllowed'};
 
-type Box={company:string,agent:{id:string,name:string},skill:SkillOffer&Partial<SkillOffered>,live?:boolean,waits?:boolean,writer:boolean,leave?:()=>Promise<string|null>};
+// `card`: the Engine's own id of the card, the same while the Turn waits and in the session after it.
+type Box={company:string,agent:{id:string,name:string},card:string,skill:SkillOffer&Partial<SkillOffered>,live?:boolean,waits?:boolean,writer:boolean,leave?:()=>Promise<string|null>};
 export function SkillBox({installed=false,...box}:Box&{installed?:boolean}) {
  const {skill}=box;
  if(installed&&!skill.already) return <Frame skill={skill} done/>;
@@ -34,9 +35,10 @@ function Frame({skill,...box}:{skill:SkillOffer}&Omit<Parameters<typeof RequestB
     :<p>{say(check?.status==='passed'?'passed':'unchecked')}</p>}
   </div>}/>;
 }
-function SkillPress({company,agent,skill,live=false,waits=false,writer,leave}:Box) {
+function SkillPress({company,agent,card,skill,live=false,waits=false,writer,leave}:Box) {
  const {t}=useI18n(); const chatSay=useContext(ChatSay); const {person}=useAppsReader(company); const forWhom=useId();
- const key=`${company}:${agent.id}:${skill.id}`; const press=usePress(key);
+ // A press is its own box's: another box of the same Skill neither shows it nor tells the Agent of it.
+ const key=`${card}:${skill.id}`; const press=usePress(key);
  const [here,setHere]=useState(false); const [everyone,setEveryone]=useState(false);
  const [leaving,setLeaving]=useState(false); const [refused,setRefused]=useState('');
  // A box its reply left may have been pressed since, by anyone, here or on the Skills screen: it is asked for before a button is
@@ -49,8 +51,7 @@ function SkillPress({company,agent,skill,live=false,waits=false,writer,leave}:Bo
    .then(answer=>{ if(gone) return; if(answer?.installed) setHere(true); setRead(true); });
   return ()=>{ gone=true; };
  },[waits,company,agent.id,skill.id]);
- // A press told to its Agent before this box was drawn was another box's: a Skill removed since is asked for anew.
- const done=here||press?.at==='connected'&&!(waits&&press.told);
+ const done=here||press?.at==='connected';
  const pressable=usePressers(company,person); const pressers=read?pressable:null;
  // A press that installed it after its Turn went on tells the Agent once, from whichever box shows it then.
  const tell=press?.at==='connected'&&!press.told&&!live&&writer;
@@ -69,7 +70,7 @@ function SkillPress({company,agent,skill,live=false,waits=false,writer,leave}:Bo
    const answer=await fetch('/api/skill-hub',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,action:'install',agent:everyone?'company':agent.id,identifier:skill.id})});
    // One that is there already is what was asked for.
    const body=answer.ok?null:await answer.json() as {error?:string};
-   if(!body||body.error==='skillHubExists') { setHere(true); setPress(key,{at:'connected'}); return; }
+   if(!body||body.error==='skillHubExists') { setPress(key,{at:'connected'}); return; }
    error=body.error??error;
   } catch { /* said below */ }
   setPress(key,{at:'failed',error});
@@ -93,5 +94,5 @@ function SkillPress({company,agent,skill,live=false,waits=false,writer,leave}:Bo
 export function SkillBoxes({skills,...box}:{skills:SkillOffered[],company:string,agent:{id:string,name:string},writer:boolean}) {
  const offered=new Map<string,SkillOffered>();
  for(const skill of skills) if(!offered.get(skill.id)?.installed) offered.set(skill.id,skill);
- return [...offered.values()].map(skill=><SkillBox key={skill.id} {...box} skill={skill} installed={skill.installed}/>);
+ return [...offered.values()].map(skill=><SkillBox key={skill.id} {...box} card={skill.card} skill={skill} installed={skill.installed}/>);
 }
