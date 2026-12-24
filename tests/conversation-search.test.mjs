@@ -64,6 +64,22 @@ test('a Conversation of another person on the same Agent is never listed, even w
  } finally { await fake.close(); }
 });
 
+test('on an Agent many people talk to, a person\'s own Conversation is found past the hundred best of everyone\'s', async () => {
+ const fake = await fakeHermes();
+ try {
+  for (let n = 0; n < 101; n++) fake.settings.sessions.set(`other-${n}`, session(['Reels Ideas another person asked for']));
+  fake.settings.sessions.set('session-mine', { profile, started_at: started, messages: [{ role: 'tool', content: '{"file":"Reels"}', timestamp: started }, { role: 'user', content: 'Three Reels Ideas', timestamp: started }] });
+  const read = await searchSessions(connection(fake), 'Reels', ['session-mine']);
+  assert.deepEqual(ownMessageHits([read], [mine]), { items: [{ id: 'mine', snippet: 'Three Reels Ideas' }], failed: false });
+  // A plugin of before this route: the Engine's own hundred best, as before.
+  fake.settings.earlierPlugin = { revision: '0123456789ab', lacks: ['POST /session-search'] };
+  const before = await searchSessions(connection(fake), 'Reels', ['session-mine']);
+  assert.equal(before.state, 'found'); assert.equal(before.hits.length, 100);
+  // No session to search: the Engine is asked nothing.
+  assert.deepEqual(await searchSessions(connection(fake), 'Reels', []), { state: 'found', hits: [] });
+ } finally { await fake.close(); }
+});
+
 test('one hit for each Conversation, an archived one left out, and each lineage root naming the Conversation it belongs to (#1551)', () => {
  const kept = ownMessageHits(
   [{ state: 'found', hits: [

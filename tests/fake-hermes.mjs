@@ -3132,11 +3132,16 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // >>> <<< marks around the matched word in its snippet, `limit` sessions at most. The first matching message names its
    // session, as the Engine's first hit does. A status in `sessionSearchStatus` answers instead (an Engine busy or
    // stopped); no `q` finds nothing.
-   if(url.pathname==='/api/sessions/search'&&request.method==='GET') {
+   // gtmworks's plugin's search of named sessions (gtmworks-plugin/session_search.py) is the same, in those alone and in what
+   // was said, each named as it was asked for.
+   const forSearch=url.pathname==='/api/plugins/gtmworks/session-search'&&request.method==='POST';
+   if(forSearch&&(settings.pluginRouteGone||!pluginLoaded(settings,String(body?.profile??'')))) return send(response,404,{detail:'Plugin not found'});
+   if(forSearch&&!(Array.isArray(body?.sessions)&&body.sessions.length)) return send(response,422,{detail:'sessions'});
+   if(url.pathname==='/api/sessions/search'&&request.method==='GET'||forSearch) {
     if(settings.sessionSearchStatus) return send(response,settings.sessionSearchStatus,{detail:'Search failed'});
-    const profile=url.searchParams.get('profile')||'default';
-    const q=(url.searchParams.get('q')||'').trim();
-    const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit')||20),100));
+    const profile=(forSearch?body.profile:url.searchParams.get('profile'))||'default';
+    const q=((forSearch?body.q:url.searchParams.get('q'))||'').trim();
+    const limit=forSearch?Infinity:Math.max(1,Math.min(Number(url.searchParams.get('limit')||20),100));
     const words=q?[...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))]:[];
     const wordAt=(text,word)=>{ const folded=text.toLowerCase(); for(let at=folded.indexOf(word);at>=0;at=folded.indexOf(word,at+1)) if(at===0||!/[\p{L}\p{N}]/u.test(folded[at-1])) return at; return -1; };
     const textOf=content=>typeof content==='string'?content:Array.isArray(content)?content.flatMap(part=>part?.type==='text'?[part.text]:[]).join(''):'';
@@ -3163,8 +3168,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      return columns[held.indexOf(Math.max(...held))]; };
     const results=[];
     for(const [id,session] of settings.sessions) {
-     if(session.profile!==profile||results.length>=limit) continue;
-     const messages=Array.isArray(session.messages)?session.messages:[];
+     if(session.profile!==profile||results.length>=limit||forSearch&&!body.sessions.includes(id)) continue;
+     const messages=(Array.isArray(session.messages)?session.messages:[]).filter(message=>!forSearch||['user','assistant'].includes(message.role??'user'));
      const hit=words.length?messages.find(message=>matched(message)!==undefined):null;
      if(!hit) continue;
      const times=messages.map(message=>Number(message.timestamp)).filter(Number.isFinite);
@@ -3175,7 +3180,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
       last_active:Math.max(session.started_at??times[0]??0,...times),session_started:session.started_at??times[0]??0,
       archived:settings.archivedSessions.has(`${profile}:${id}`),profile});
     }
-    return send(response,200,{results});
+    return send(response,200,forSearch?{hits:results.map(({session_id,snippet,role})=>({session:session_id,snippet,role}))}:{results});
    }
    // The list of a profile's sessions (#881; hermes_cli/web_routers/sessions.py get_sessions): newest activity first
    // with `order=recent`, `archived` exclude (the default), only or include, at most 100 a page from `offset`, with the
