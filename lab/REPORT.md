@@ -4,7 +4,7 @@
 
 A Company of a year was built on the local app and used: 60 people in every Role and 30 who left, 40 Agents, 3,000 chats, a Team chat of 15,000 messages, a private one of 5,000, 25 Plan boards with 4,000 cards (one of 1,200), 1,210 Kanban Tasks, 300 Routines with a year of runs (about 50,000 sessions in the Engine), 200 Skills and 40,000 Activity log rows, in Arabic and English, over 14 months.
 
-**Twenty-five faults were found and repaired, each reproduced first and held by a test that failed before.** They come from three causes, and each cause has one shared answer now:
+**Thirty faults were found and repaired, each reproduced first and held by a test that failed before.** They come from three causes, and each cause has one shared answer now:
 
 - **A read that stops and does not say so.** The database's REST layer answers 1,000 rows and no error. `lib/read-whole.mjs` is the one way to read a list to its end, and `tests/read-whole.test.mjs` refuses a new read that has no end.
 - **A look at the newest N of what an Agent did.** A Routine that runs each hour makes 8,760 sessions a year, so "the newest 1,000" stops holding a person's own chat within weeks. gtmworks's plugin now asks for the sessions by name.
@@ -22,7 +22,7 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 | The Activity log answered "Could not load this page" to every Role but the Administrator at 40,000 rows | Merged, #4811 |
 | Archive 700 chats: refused, nothing changed, and the message blamed the Engine. "Archive all" on a Kanban column of more than 200 Tasks: the same, always | Merged, #4734 |
 | A Team chat's history could not be read back: "Load earlier messages", or anyone else's message, threw the reader to the end | Merged, #4804 |
-| Ten people sending at once in one Team chat: some pages said "Thinking…" for ever and kept a reply that was already in off the page until a reload | Open, #4827 |
+| Ten people sending at once in one Team chat: some pages said "Thinking…" for ever and kept a reply that was already in off the page until a reload | Merged, #4827 |
 | Search "In messages" found nothing for a person's own words on an Agent many people talk to | Merged, #4780 |
 | A Routine's earlier runs ended at ten, so the one failed run of last month could not be opened from anywhere | Merged, #4743 |
 | Z after "Archive all" or "Move all" on a list of more than 500 cards said "Nothing to undo." | Merged, #4745 |
@@ -32,6 +32,7 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 | "Link a conversation" offered 12 chats and no way to the rest; the sidebar's filter by Agent looked in the newest 20 | Merged, #4767 |
 | "Mark board read" marked only the notifications the panel had loaded | Merged, #4748 |
 | Restoring one archived Task threw the reader from 193 rows back to 50, and "Show more" skipped one when someone else restored meanwhile | Merged, #4816 |
+| All conversations fell back from 199 rows to 50 after one archive, and lost its place on Back | Open, #4850 |
 | On a busy Plan board any change by anyone dropped the older activity a person had loaded | Merged, #4794 |
 
 ### 2. A number, a total or an empty result that is not so
@@ -42,14 +43,15 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 | An Agent's cost, kinds of work and hours went "unknown" for good after 2,000 sessions, whatever period was asked | Merged, #4735 |
 | A card's front showed no badge though it had unread mentions | Merged, #4748 |
 | "Cards found: 50" with 2,143 there | Merged, #4759 |
-| Numbers' "more this week" counted the newest 500 log lines only: 812 instead of 1,418 | Ready, waits for a free place among the three open |
-| The list of past exports, an Agent's learning and the Screen notes each ended at a number unsaid; the skills hub shows 30 and now says so | Open, #4823 |
+| Numbers' "more this week" counted the newest 500 log lines only: 812 instead of 1,418 | Merged, #4838 |
+| The list of past exports, an Agent's learning and the Screen notes each ended at a number unsaid; the skills hub shows 30 and now says so | Merged, #4823 |
 
 ### 3. Something that breaks, times out or freezes
 
 | What a person met | State |
 |---|---|
-| Copying a board of 1,200 cards said nothing for 11 seconds, and a second press made a second board of 1,200 | Open, #4829 |
+| Copying a board of 1,200 cards said nothing for 11 seconds, and a second press made a second board of 1,200 | Merged, #4829 |
+| A Company's day with sixty pages open: one change of a Task made each page read the whole board, the last answer came after 14 s and 11 of the 60 failed. Now 3 s, and none fails | Merged, #4855 |
 
 (The Kanban board and the Activity log, in the first table, are of this kind too.)
 
@@ -59,7 +61,10 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 |---|---|
 | A Member who left had no name on their chats, and neither the log nor All conversations could be asked for theirs | Merged, #4777 |
 | "@" did not offer the card named exactly that; "Invite" offered 10 of 28 people and did not say so | Merged, #4759 |
-| Past 99 notifications the bell's count covered the button beside it, and ran off a phone's screen | Ready, waits for a free place among the three open |
+| Past 99 notifications the bell's count covered the button beside it, and ran off a phone's screen | Merged, #4849 |
+| Two people of one name were the same line in every list one is chosen from, Settings › Members, where one is removed, among them. Each now has their username beside the name, when they chose one | Open, #4872; the Plan board's lists are ready and wait for a free place among the three open |
+| Nine of 25 Kanban boards were never live: past sixteen, the server read a Company's others only when a page asked again, up to 30 s late, and nothing said so | Open, #4870 |
+| In All conversations one long name pushed every count of the Filter panel out of sight, and "12 of 700 shown" stood below 130 choices | Merged, #4842 |
 
 ### 5. Something slow because of the size
 
@@ -78,13 +83,14 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 
 ## Questions for Omar
 
-1. **Two people of the same name.** Two Administrators called "Ahmed Hassan" cannot be told apart in the pickers: they show the name and the Role, and an email is not shown on purpose. Should a picker show the email when, and only when, two names are the same?
+1. **Two people of the same name, one with no username.** They are told apart by the username each may choose in Settings › Your profile. A person who chose none still looks like their namesake: an email is shown to nobody, by decision, and a Member's joining date is not kept. Should an Administrator see the email when, and only when, two names are the same and a username is missing?
 2. **"Failed only" for a Routine's runs.** Every run can be reached now, twenty at a press. For an hourly Routine the one failed run of last spring is still many presses away. A filter is a new feature.
 3. **A failed run older than 90 days reads "Finished".** The Engine's plugin keeps how a run ended for 90 days (`look_store.ENDS_FOR`). Keep it for a year?
 4. **Ctrl+K shows four of each kind and never archived chats** (settled in #1476). With 3,000 chats, a person who knows a chat's name does not see that there were more than four. A last line "All 37 in All conversations" would need the decision changed.
 5. **The Plan board's JSON export holds how many comments a card has, not their words.** The panel says it holds what you can see. Should the words be in it?
 6. **"Waits for" in a new Kanban Task is a plain menu of every Task**, 1,210 of them. It can be typed into by the first letters only. A search field there is a new control.
 7. **The sidebar draws every waiting chat**, however many (300 here). It is meant so that none is missed; at 300 the list is the whole sidebar.
+8. **A new Kanban Task's "Skills" is a line to type in**, with no list of the 200 there are. A name typed wrong is found out only later. A picker there is a new control.
 
 ## For Hermes: what could not be judged here
 
@@ -98,6 +104,8 @@ The pages here ran on a development server with a stand-in Engine, so times on a
 6. **The Library.** Time it from the press to the list. More than 5 seconds is #4814.
 7. **Kanban.** Open the board of the busiest Company. If it says it cannot be read, note how many Tasks it has.
 8. **Two or three people write in the same Team chat in the same few seconds.** Each sees every message and every reply once, and "Thinking…" goes when the last reply is in.
+9. **Many pages at once.** At a busy hour, with several people on the Kanban, watch a Task move while an Agent works. It moves on every page within some seconds, and none says the board couldn't be read.
+10. **The seventeenth board.** In a Company with more than sixteen Kanban boards, open the newest in two windows and add a Task in one. It shows in the other in a second or two, not in thirty.
 
 ## Tried and found sound
 
@@ -105,10 +113,13 @@ The pages here ran on a development server with a stand-in Engine, so times on a
 - **Acts on many.** Mark everything read; move 300 cards (1.7 s for a list of 353); archive every card of a list (1.2 s); sort it (0.2 s); drag it; delete a board of 1,200 cards (0.2 s); select 20 cards, which is a recorded limit and says so.
 - **The longest private chat.** All 5,000 messages reach the first one, each once. It is whole in its export.
 - **Ten people in one Team chat of 15,000 messages** see every message and reply once within some seconds, with the repair in the first table.
+- **Many pages left open.** Sixty sidebars asking for news every few seconds: half are answered within 49 ms, 95 of 100 within 66 ms, and the machine is at rest between.
+- **Back to where one was.** Every column of the Kanban at 722 Tasks, on a computer and a phone, Waiting on you and the Activity log open where they were left. The Agents page opens at its top, which is one screen long. The Library was not judged: see #4814.
 - **The Library** is complete: its count is the Engine's own for an Administrator and a Contributor.
 - **Settings › Routines** lists 304 of 304, **Usage** 40 of 40 Agents.
+- **Menus and pickers**, by keyboard, mouse and thumb, at 1,280 and 390 px: the Kanban's Specifier, sort and card menus; sort and filter in Settings › Members and in Routines (304 rows); "@" and "+" in a chat; the Activity log's Who (172 names); the sidebar's view menu (124 choices); Skills (203); the Plan board's own. Each opens on its present choice, reaches its last line and stays on the screen.
 - **At 390 px**, as a Manager, a Contributor and a Viewer: Home, Kanban, Plan board, Agents, Library, Activity log, All conversations, Settings › Members, Skills. No page is wider than the screen.
-- **The server starts** with all of this in it, and every page answers.
+- **The server starts** with all of this in it: every page answers, and all 25 boards are read and live within seconds.
 - **The database's access rules.** Only the Activity log's asked too much for each row. The others were measured: 0.2 s or less.
 
 ## Every cut in the code
@@ -146,7 +157,7 @@ What each place cuts, whether the screen says so, and what was done. "Right" is 
 | app/conversation-composer.tsx:848 | files per message | toast on overflow | Right |
 | lib/conversation-filter.mjs:21 ; app/all-conversations-actions.ts:53 ; app/c/[slug]/chat/[[...agent]]/page.tsx:97 | 100 chosen; query 200 chars | n/a | Right |
 | All conversations rows | 50 a page, "Show more", counts over all | yes | Right |
-| Board bulk (lib/task-id.mjs bulkLimit=200; app/board-bulk.tsx:129,163; board-menu.tsx:53) | 200 cards | yes, bulkTooMany | Right, and said (300 cards take two goes; drag of over 200 selected unverified) |
+| Board bulk (lib/task-id.mjs bulkLimit=200; app/board-bulk.tsx:129,163; board-menu.tsx:53) | 200 cards | yes, bulkTooMany | Fixed, #4734: any number, 200 at a time |
 | app/board-archive.tsx, lib/company-board-archive.mjs | 50 a page with total | yes | Counted right; its place was lost on a restore: fixed, #4816 |
 | Library (lib/library.ts, library.tsx) | none; archived boards left out; `partial` | libraryPartial | Right (speed only) |
 | app/c/[slug]/[[...section]]/library.tsx:137 | preview 200,000 chars | Download stays | Not a list (a text's or a file's size) |
@@ -266,6 +277,7 @@ What each place cuts, whether the screen says so, and what was done. "Right" is 
 | lib/all-conversations.ts conversationPageSize=50 | list page with `next` and total counts | yes | Right, and said |
 | lib/conversation-filter.mjs:20-22 | 100 agents / owners chosen, 200 chars of query | no | Right (under the sizes given) |
 | routines/runs/sessions/secret/speech/soul text `.slice` (routines.mjs:339-346,628,658; runs.mjs:91-235; bot-chat.mjs:301; speech.mjs:174,205; models.mjs:165; curator/engine text) | text length | n/a | Not a list (a text's or a file's size) |
+| lib/board-stream.mjs (`mostRelays`) | Kanban boards of a Company followed live, 16 | no | Fixed, #4870: every board the Company has is followed |
 
 ## Building the Company again
 

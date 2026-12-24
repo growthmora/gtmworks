@@ -27,6 +27,9 @@ await sql.query(`insert into auth.users(instance_id,id,aud,role,email,encrypted_
 await sql.query(`insert into auth.identities(id,user_id,provider_id,provider,identity_data,created_at,updated_at) select gen_random_uuid(),x.id,x.id::text,'email',jsonb_build_object('sub',x.id::text,'email',x.email),now(),now()
  from jsonb_to_recordset($1::jsonb) as x(id uuid,email text) on conflict do nothing`, [JSON.stringify(people)]);
 await insert('public.people', ['id uuid', 'name text', 'language text'], people.map(({ id, name }) => ({ id, name, language: 'en' })));
+// Those of one name have a username, but for the last of three, as in a real Company where not everyone chose one.
+for (const [at, one] of people.entries()) { const before = people.slice(0, at).filter(each => each.name === one.name).length, after = people.slice(at + 1).some(each => each.name === one.name);
+ if (after || before === 1) await sql.query('update public.people set username=$2 where id=$1', [one.id, `year_${at}`]); }
 await insert('public.members', ['company_id uuid', 'person_id uuid', 'role public.member_role'], people.map(({ id, role }) => ({ company_id: company, person_id: id, role })));
 for (const one of people.filter(one => one.left)) await sql.query('update public.members set removed_at=$3 where company_id=$1 and person_id=$2 and removed_at is null', [company, one.id, at(one.left)]);
 
