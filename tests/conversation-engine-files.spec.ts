@@ -78,7 +78,7 @@ test('an image a person attaches reaches the Agent\'s Turn and is drawn in the C
  // Drawn from the browser's own copy as it was sent (#4534), so what the reload draws below came from the Engine.
  const drawn=page.locator('.msg[data-author=person]').last().locator('.msg-files .file-thumb img');
  await expect.poll(()=>drawn.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
- expect(await drawn.getAttribute('src')).toMatch(/^blob:/);
+ await expect.poll(()=>drawn.getAttribute('src')).toMatch(/^blob:/);
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
  await expect(sent.locator('.bubble--user')).toHaveText('Our logo',{timeout:20000});
@@ -271,7 +271,7 @@ test('a file named alone on its line opens from the folder of the path above it,
  await expect(reply.locator('[data-outcome=file-missed]')).toHaveCount(0);
  const cover=reply.locator('.reply-media__image');
  await expect.poll(()=>cover.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
- expect(await cover.getAttribute('src')).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-1$`));
+ await expect.poll(()=>cover.getAttribute('src')).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-1$`));
 });
 
 test('with the work sandbox stopped the Agent\'s file is listed and says it cannot be read now',async({page})=>{
@@ -453,7 +453,7 @@ test('the Files tab of a Conversation lists its files newest first, each opening
  await expect(rows.nth(2).locator('.panel-row__d')).toHaveText('gone.txt is no longer in the agent’s folder.');
  await expect(rows.nth(2).getByRole('link')).toHaveCount(0);
  await expect(rows.nth(3).locator('.panel-row__d')).toHaveText(/^Image · \w{3}, Jan 1$/);
- expect(await page.locator('.msg [data-file]').count(),'the thread came with the page, its read still held').toBe(4);
+ await expect.poll(()=>page.locator('.msg [data-file]').count(),'the thread came with the page, its read still held').toBe(4);
  releaseThread();
  expect(await section.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|secrets|co-/);
  // Each row is the thread's own address for the same file, with the same bytes. The panel and the thread are read apart,

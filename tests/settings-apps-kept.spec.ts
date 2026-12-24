@@ -70,7 +70,7 @@ test('Apps opened a second time after a reload shows the list the web process ke
  await expect(cards(page)).toHaveCount(listed,{timeout:5000});
  await expect(canva(page)).toHaveText(notConnected);
  await expect.poll(()=>engine.held(),'the Engine\'s own read was asked for and is held').toBeGreaterThan(0);
- expect(await canva(page).innerText(),'the held read has not replaced it').toMatch(notConnected);
+ await expect.poll(()=>canva(page).innerText(),'the held read has not replaced it').toMatch(notConnected);
  // The Engine answers: the new read replaces what was kept.
  engine.release();
  await expect(canva(page)).not.toHaveText(notConnected,{timeout:60000});

@@ -93,7 +93,7 @@ test('after Always allow, the Agent\'s settings and its Activity tab show one ro
  await expect(section.locator('.panel-row__d')).toHaveText(/^Allowed by عمر · Today · /);
  await expect(section.getByRole('button',{name:'Revoke: Meta Ads · create_campaign',exact:true})).toBeVisible();
  await section.scrollIntoViewIfNeeded(); await shot(page,'1-activity-tab');
- expect(await panel.locator('.dp-sec').last().getAttribute('class'),'it closes the Activity tab').toContain('sp');
+ await expect.poll(()=>panel.locator('.dp-sec').last().getAttribute('class'),'it closes the Activity tab').toContain('sp');
 
  const page2=await settings(page,ads);
  const inSettings=page2.getByRole('region',{name:'Standing permissions',exact:true});

@@ -704,8 +704,8 @@ test('a board of 20 covered cards transfers only small WebP cover copies on open
   await expect(covers.first()).toBeVisible();
   await settle();
   await expect.poll(()=>covers.first().evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth)).toBe(480);
-  expect([await covers.first().getAttribute('loading'),await covers.first().getAttribute('decoding')]).toEqual(['lazy','async']);
-  expect(await covers.first().getAttribute('src')).toMatch(/\?front$/);
+  await expect.poll(async()=>[await covers.first().getAttribute('loading'),await covers.first().getAttribute('decoding')]).toEqual(['lazy','async']);
+  await expect.poll(()=>covers.first().getAttribute('src')).toMatch(/\?front$/);
   const frontEntries=()=>inner.locator('html').evaluate(()=>performance.getEntriesByType('resource')
    .filter(entry=>new URL(entry.name).pathname.includes('/api/files/'))
    .map(entry=>({url:new URL(entry.name).pathname+new URL(entry.name).search,transfer:(entry as PerformanceResourceTiming).transferSize})));

@@ -103,6 +103,19 @@ test('a component test may move a fake clock, so its timer sleeps are no fixed w
   assert.deepEqual(fixedWaits(text), ['setTimeout(resolve, 50)', 'page.waitForTimeout(500)']);
 });
 
+test('one look at the page that expects something there is refused, and one that waits, or expects nothing, is not (#4772)', () => {
+  const once = text => fixedWaits(`async function look(){ ${text} }`);
+  assert.deepEqual(once(`expect(await row.textContent()).toBe('Launch');`), [`expect(await row.textContent()).toBe('Launch')`]);
+  assert.deepEqual(once(`expect((await rows.allTextContents()).slice(0,2), 'the newest two').toEqual(['A','B']);`), [`expect((await rows.allTextContents()).slice(0,2), 'the newest two').toEqual(['A','B'])`]);
+  assert.deepEqual(once(`expect(Number(await badge.textContent())).toBe(3);`).length, 1);
+  assert.deepEqual(once(`expect([await a.count(), await b.count()]).toEqual([1, 2]);`).length, 1);
+  assert.deepEqual(once(`await expect(row).toHaveText('Launch'); await expect.poll(() => row.textContent()).toBe('Launch');`), []);
+  assert.deepEqual(once(`expect(await row.count()).toBe(0); expect(await row.innerHTML()).not.toMatch(/co-/); expect(await row.getAttribute('dir')).toBeNull();`), []);
+  // What a look gives a request is no comparison, and a component test's page is the test's own.
+  assert.deepEqual(once(`expect((await send(await address.inputValue())).status).toBe(201);`), []);
+  assert.deepEqual(fixedWaits(`expect(await row.textContent()).toBe('Launch');`, 'a.test.tsx', { timers: false }), []);
+});
+
 test('the browser tests are every .ts file under tests/ but the component tests, which run on fake timers', () => {
   const files = browserTestFiles();
   for (const file of ['tests/sign-in.ts', 'tests/board-live.spec.ts', 'tests/proxy/production-shape.spec.ts']) assert.ok(files.includes(file), file);
@@ -117,6 +130,6 @@ test('no browser test or component test waits a fixed time or a fixed count of s
   // The list of exceptions emptied with #2753 (spec #2749) and is gone: a test waits for what it needs, a region's
   // `settled`, a locator, `expect.poll`, a response, the page's own clock (`page.clock`), the lane's server clock or a pass
   // of its worker (tests/server-time.ts).
-  const found = [...treeWaits()].flatMap(([file, waits]) => waits.map(wait => `${file}: ${wait}: wait for what the test needs (a locator, expect.poll, a response, tests/server-time.ts) instead of a fixed time or count`));
+  const found = [...treeWaits()].flatMap(([file, waits]) => waits.map(wait => `${file}: ${wait}: wait for what the test needs (a locator, expect.poll, a response, tests/server-time.ts) instead of a fixed time, a count or one look`));
   assert.deepEqual(found, []);
 });

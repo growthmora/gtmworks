@@ -529,7 +529,7 @@ test('Cancel says the sign-in was cancelled and names its window, and the page i
   await page.bringToFront();
   await page.locator('#app-wait-cancel').click();
   await expect(page.locator('.toast-host')).toHaveText('The sign-in to Vercel was cancelled. You can close its window.');
-  expect(await page.locator('#app-connect').textContent(),'nothing is connecting any more').toBe('Connect');
+  await expect.poll(()=>page.locator('#app-connect').textContent(),'nothing is connecting any more').toBe('Connect');
   await page.screenshot({path:test.info().outputPath('cancelled.png')});
   await expect(page.locator('#app-wait-cancel')).toHaveCount(0);
   expect(first.isClosed(),'the window is the person\'s to close').toBe(false);

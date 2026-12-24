@@ -301,7 +301,7 @@ test('an Administrator reads the campaigns beside their sales, orders them and o
   const main=await open(page); const table=main.getByRole('table'),line=(name:string)=>table.getByRole('row').filter({has:page.getByRole('rowheader',{name})});
   await expect(line('Total').getByRole('cell')).toHaveText([/1,500/,'100','16',/38,000/,/93\.75/]);
   // Under the figures the charts by day and by channel, then the campaigns.
-  expect((await main.getByRole('heading',{level:2}).allTextContents()).slice(0,3)).toEqual(['By day','By channel','Campaigns']);
+  await expect.poll(async()=>(await main.getByRole('heading',{level:2}).allTextContents()).slice(0,3)).toEqual(['By day','By channel','Campaigns']);
   await expect(line('Summer').getByRole('cell')).toHaveText(['EGP 500','Not in Odoo']);
   await table.getByRole('button',{name:'Sales'}).press('Enter');
   await expect(table.getByRole('rowheader').first()).toHaveText('No campaign in Odoo');
