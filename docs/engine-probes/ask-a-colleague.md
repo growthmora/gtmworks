@@ -19,6 +19,7 @@ private Conversation the way is a Card (ADR 0037). `kanban_create` subscribes th
 | A4 | What does the page draw? | One line saying the Task is done, with the Agent's answer under it, and no message of the person's. |
 | A5 | A result that has the main Agent call a team tool, while the Administrator's mark is live? | Refused: the Turn is nobody's message (`presses.py`). |
 | A6 | The same call in the Administrator's next message? | It reads the team. |
+| A7 | A Card made in the Team chat? | Its news comes back there too, and the Agent answers it, in the gateway's own words with no writer: `[kanban] Task <card> completed.`, its title, and its assignee by profile. |
 
 What the change leans on: the `pre_tool_call` hook's `modify` and `block`, `hermes_cli.profiles` `list_profiles` with each
 one's `display_name`, the `user_message` of `pre_llm_call`, and the words of `_format_kanban_event_text`, which

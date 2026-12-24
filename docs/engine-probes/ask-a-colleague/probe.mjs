@@ -7,6 +7,9 @@ import {registerHooks} from 'node:module';
 import {existsSync} from 'node:fs';
 import {engine,main,fail,must,manage,makeProfile,sleep} from '../engine-stack/engine.mjs';
 import {engineSocket} from '../../../lib/engine/transport.mjs';
+import {openBotChat,sendBotChat} from '../../../lib/engine/bot-chat.mjs';
+import {isKanbanNotice,kanbanNotices} from '../../../lib/kanban-notice.mjs';
+import {asWords} from '../../../lib/reference-text.mjs';
 import {markOwnerSession,renameAgentProfile} from '../../../lib/engine/plugin.mjs';
 import {profileConfig} from '../../../lib/agent-toolsets.mjs';
 
@@ -61,6 +64,13 @@ await main(async()=>{
  await mark(); const id=`m-${randomUUID().slice(0,8)}`;
  await rpc('prompt.submit',{session_id:own.session_id,text:`${id}\n${READ}\nREPLY read`});
  answer('A6','the same tool in the Administrator\'s next message',read(await until('the read',async()=>{ const got=await rows(session); const at=got.findIndex(row=>String(row.content).startsWith(id)); return at>=0&&String(got.slice(at).find(row=>row.role==='tool')?.content??''); })),'read');
+ // The same Card asked for in the Team chat: its news comes there in the gateway's words, naming its profile.
+ const team=(await openBotChat(conn,{name:'Lead'})).session, teamMark=`m-${randomUUID().slice(0,8)}`;
+ const run=await sendBotChat(conn,{session:team,input:`${asWords(`Message from Mona: ${teamMark}`)}\nCALL kanban_create ${JSON.stringify({title:'Team',assignee:'مصمم الهوية',body:`CALL kanban_complete ${JSON.stringify({summary:'the team result'})}\nREPLY ok`})}\nREPLY asked`,idempotencyKey:randomUUID()});
+ if(typeof run!=='string') fail('send to the Team chat',JSON.stringify(run));
+ const made=JSON.parse(await until('the Card of the Team chat',async()=>{ const read=await rows(team); const at=read.findIndex(row=>String(row.content).includes(teamMark)); return at>=0&&String(read.slice(at).find(row=>row.role==='tool')?.content??''); }));
+ const told=await until('the news in the Team chat',async()=>{ const read=await rows(team); const at=read.findIndex(row=>row.role==='user'&&isKanbanNotice(String(row.content))); return at>=0&&read.slice(at).some(row=>row.role==='assistant')&&String(read[at].content); });
+ answer('A7','a Card made in the Team chat',`${made.task_id&&told.includes(made.task_id)?'its news comes back there':'something else came'}: ${JSON.stringify(kanbanNotices(told).map(({title,state})=>[title,state]))}, its assignee ${/^Assignee: @ag-/m.test(told)?'named by profile':'not named'}`,'its news comes back there: [["Team","completed"]], its assignee named by profile');
  if(bad) fail('the answers of docs/engine-probes/ask-a-colleague.md',`${bad} differ`);
  console.log('every answer is as recorded');
 });

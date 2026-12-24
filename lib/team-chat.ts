@@ -20,6 +20,7 @@ import { companyPageReads } from './company-page-reads';
 import { teamChatNews } from './team-chat-news.mjs';
 import { isUuid } from './uuid.mjs';
 import { teamChatHead, teamChatHeadLimit, teamChatHeadOf } from './outside-assistant-mark.mjs';
+import { kanbanNotices } from './kanban-notice.mjs';
 import { pressMark, pressOf } from './page-press.mjs';
 import { asTyped, asWords } from './reference-text.mjs';
 import { isCutRow, isStopRow } from './stopped-turn';
@@ -197,6 +198,9 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
  });
 }
 
+// Whether a Task's news is of one given to an Agent the reader is not shown: the Engine names the profile, which no page is given.
+const hiddenAssignee=(news:string,agents:Agents,own:string)=>{ const profile=/^Assignee: @((?:ag|co)-\S+)$/m.exec(news)?.[1]; return !!profile&&profile!==own&&!agents.has(profile); };
+
 // `context` is the page with the messages read beside it (an ask's answer from the tool may be on the newer page), which
 // are read only to resolve an ask and a Turn's Steps, and never drawn; the page starts at `from` in it. `newest`: the page is the chat's newest.
 // `files`: whose folders the files an Agent names are read in, and what the page learns of them (TeamFiles).
@@ -249,6 +253,10 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
     // The Agent's own reaction to it (#4567), as the Engine keeps it on the message's row.
     return [{id,author:'person' as const,author_name:(delivery&&names.get(delivery))||'',body:words,created_at:atOf(message),...(files.length?{files}:{}),...(assistant?{via:assistant}:{}),...(press?{pressed:press.page}:{}),...agentReaction(message.display_metadata)}];
    }
+   // The news of a Task made in this chat (#4787): a line of what became of it, as in a private Conversation. One given to an
+   // Agent the reader is not shown is left out, as the Task itself is (lib/team-chat-made.ts).
+   const [notice]=kanbanNotices(raw);
+   if(notice) return hiddenAssignee(raw,agents,handed.profile)?[]:[{id:idOf(message),author:'engine' as const,author_name:'',body:notice.title,created_at:atOf(message),kind:'notice' as const,notice}];
    const body=clean(raw);
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
   }

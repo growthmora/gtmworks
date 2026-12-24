@@ -1,5 +1,5 @@
 {
  "issue": 4787,
  "date": "2026-12-24",
- "en": { "title": "Ask one agent to get something from another", "body": "In a private chat, ask an agent to have another one do something, by its name. It gives that agent a task, and the answer comes back to the same chat." }
+ "en": { "title": "Ask one agent to get something from another", "body": "Ask an agent to have another one do something, by its name. It gives that agent a task, and the answer comes back to the same chat, private or team." }
 }
