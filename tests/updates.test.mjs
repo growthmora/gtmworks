@@ -7,6 +7,7 @@ import path from 'node:path';
 import { checkUpdate, latestStableRelease, unseenEntries, updateSource, installedVersion, ordered, updateKey } from '../lib/updates.mjs';
 import { readWhatsNew } from '../lib/whats-new.mjs';
 import { repository } from '../lib/repository.mjs';
+import { decisionNumber } from '../scripts/check-i18n.mjs';
 
 // The files as written, before the app leaves out an entry it cannot show: each entry's own file (#1231) and the closed
 // list from before them.
@@ -49,6 +50,8 @@ test('every what\'s-new entry has an issue, a date, and a title and one sentence
   assert.ok(item.en?.body?.trim(), `#${item.issue} sentence`);
  }
  for (const { name, item } of own) assert.equal(name, `${item.issue}.json`, `${name} is named after its issue`);
+ // A decision's number means nothing to the install owner who reads the entry, as in the interface's words (#4555, #4586).
+ assert.deepEqual(own.filter(({ item }) => decisionNumber.test(`${item.en.title} ${item.en.body}`)).map(({ name }) => name), [], 'an entry names an ADR: say the fact');
  // Newest first: the closed list as written (the next test); an entry's own file has no place to keep, the list orders
  // the files by date and issue (the test after).
 });

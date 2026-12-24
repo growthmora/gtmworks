@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { lockedSkills } from '../lib/shared-skills.mjs';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
+import { doingWorkRule, publishingRule, reviewRule } from '../lib/agent-toolsets.mjs';
 
 // #1884: a Routine's run is given the Skills every session auto-loads, the Company knowledge and the Business lines. The
 // pinned Engine builds a Routine's run (platform `cron`) with skip_context_files when its job has no workdir, which leaves
@@ -34,7 +35,12 @@ def stub(name, **values):
     sys.modules[name] = module
     return module
 
-stub('hermes_constants', get_hermes_home=lambda: home, get_config_path=lambda: home / 'config.yaml')
+bound = {'home': None}
+def set_home(path):
+    before, bound['home'] = bound['home'], path
+    return (before,)
+stub('hermes_constants', get_hermes_home=lambda: home, get_config_path=lambda: home / 'config.yaml',
+     set_hermes_home_override=set_home, reset_hermes_home_override=lambda token: bound.update(home=token[0]))
 stub('hermes_cli')
 stub('hermes_cli.profiles', get_profile_dir=lambda name: root / 'profiles' / name)
 START, END = '<!-- hermes-plugin-sections:start -->', '<!-- hermes-plugin-sections:end -->'
@@ -43,19 +49,28 @@ def frame(section_id, content):
 stub('hermes_cli.plugins_dispatch', MAX_SYSTEM_PROMPT_SECTION_CHARS=4000, MAX_SYSTEM_PROMPT_SECTIONS_TOTAL_CHARS=8000,
      PLUGIN_SECTIONS_START=START, PLUGIN_SECTIONS_END=END, format_system_prompt_section=frame)
 
-# The Skills' blocks as the Engine's builder renders them, of the length the case asks for.
-built = []
-size = {'knowledge': 600, 'shared': False}
-def build_auto_load_prompt(task_id=None, user_config=None, home_override=None):
-    built.append({'task_id': task_id, 'home': str(home_override) if home_override else None})
+# The Skills' blocks as the Engine's builder renders them, of the length the case asks for: those the configuration names,
+# or those of the configuration it is handed.
+built, asked = [], []
+size = {'knowledge': 600, 'shared': None}
+def blocks():
     if size['shared']:
-        return '\n\n'.join(one['block'] for one in shared), [one['name'] for one in shared], []
-    blocks = ['[IMPORTANT: The "company-knowledge" skill is auto-loaded via config (skills.auto_load).]\n\nBanned claims: '
-              + 'x' * size['knowledge'],
-              '[IMPORTANT: The "business-lines" skill is auto-loaded via config (skills.auto_load).]\n\nThe lines.']
-    return '\n\n'.join(blocks), ['company-knowledge', 'business-lines'], []
+        return {one['name']: one['block'] for one in shared[size['shared']]}
+    return {'company-knowledge': '[IMPORTANT: The "company-knowledge" skill is auto-loaded via config (skills.auto_load).]\n\nBanned claims: '
+            + 'x' * size['knowledge'],
+            'business-lines': '[IMPORTANT: The "business-lines" skill is auto-loaded via config (skills.auto_load).]\n\nThe lines.'}
+def resolve_auto_load_skills(user_config=None):
+    if user_config is not None:
+        return list(user_config['skills']['auto_load'])
+    asked.append(bound['home'])
+    return [*blocks(), 'no-such-skill']
+def build_auto_load_prompt(task_id=None, user_config=None, home_override=None):
+    names = resolve_auto_load_skills(user_config)
+    built.append({'names': names, 'task_id': task_id, 'home': str(home_override) if home_override else None})
+    held = [name for name in names if name in blocks()]
+    return '\n\n'.join(blocks()[name] for name in held), held, [name for name in names if name not in held]
 stub('agent')
-stub('agent.skill_commands', build_auto_load_prompt=build_auto_load_prompt)
+stub('agent.skill_commands', build_auto_load_prompt=build_auto_load_prompt, resolve_auto_load_skills=resolve_auto_load_skills)
 jobs = {'old': {'id': 'old', 'workdir': None}, 'own': {'id': 'own', 'workdir': str(root / 'routine-folder')},
         'gone': {'id': 'gone', 'workdir': str(root / 'no-such-folder')}}
 stub('cron')
@@ -101,9 +116,9 @@ def prompt(info):
 def session(platform, session_id):
     return {'platform': platform, 'session_id': session_id, 'profile_name': profile, 'model': 'm', 'provider': 'p', 'cwd': '/'}
 
-out = {'ids': sorted(sections), 'section': module.auto_load.SECTION, 'rule': module.RULE, 'team': module.TEAM_RULE}
+out = {'ids': sorted(sections), 'sections': list(module.auto_load.SECTIONS), 'rule': module.RULE, 'routine_rule': module.ROUTINE_RULE, 'team': module.TEAM_RULE}
 out['routine'] = prompt(session('cron', 'cron_old_20261207_231708'))
-out['built'] = list(built)
+out['built'], out['asked'], out['bound'] = list(built), list(asked), bound['home']
 # The Run API, a board worker or Team chat turn, and a channel's chat: never the blocks a second time.
 out['others'] = {platform: prompt(session(platform, 's1')) for platform in ('api_server', 'cli', 'telegram', '')}
 # A job whose workdir the Engine takes: the Engine renders the blocks itself.
@@ -115,21 +130,24 @@ out['gone_workdir'] = prompt(session('cron', 'cron_gone_20261207_231708'))
 # Blocks longer than the room the rules leave: the Skills are named, never dropped, and the rules stay.
 size['knowledge'] = 9000
 out['long'] = prompt(session('cron', 'cron_old_20261207_231709'))
-# The three Skills a Company's shared space really holds, as long as the pinned Engine renders them (#4581).
-size['shared'] = True
-out['shared'] = prompt(session('cron', 'cron_old_20261207_231710'))
+# The three Skills a Company's shared space really holds, as long as the pinned Engine renders them (#4581), with more and
+# more Company knowledge written (#4586).
+for at, one in enumerate(shared):
+    size['shared'] = one
+    out[one] = prompt(session('cron', f'cron_old_20261207_23171{at}'))
 print(json.dumps(out))
 `;
 
 // Each locked shared Skill as the pinned Engine's builder renders it (agent/skill_commands.py), read from the Company's
-// shared space, with one line of Company knowledge written, as the install check writes one.
+// shared space, with the Company knowledge written: one line, as the install check writes one, and pages of it.
 const folderOf=`/opt/data/profiles/cs-${'b'.repeat(32)}/skills`;
-const shared=lockedSkills.map(({name,content})=>({name,block:`[IMPORTANT: The "${name}" skill is auto-loaded via config (skills.auto_load). Treat its instructions as active guidance for the duration of this session unless the user overrides them.]
+const sharedWith=voice=>lockedSkills.map(({name,content})=>({name,block:`[IMPORTANT: The "${name}" skill is auto-loaded via config (skills.auto_load). Treat its instructions as active guidance for the duration of this session unless the user overrides them.]
 
-${(name==='company-knowledge'?knowledgeSkill({voice:'Sign every post as team 12345678.'}):content).trim()}
+${(name==='company-knowledge'?knowledgeSkill({voice}):content).trim()}
 
 [Skill directory: ${folderOf}/${name}]
 Resolve any relative paths in this skill (e.g. \`scripts/foo.js\`, \`templates/config.yaml\`) against that directory, then run them with the terminal tool using the absolute path.`}));
+const shared={line:sharedWith('Sign every post as team 12345678.'),page:sharedWith('k'.repeat(1500)),pages:sharedWith('k'.repeat(9000))};
 
 const run=profile=>{
  const folder=mkdtempSync(join(tmpdir(),'plugin-auto-load-'));
@@ -145,34 +163,49 @@ const count=(text,part)=>text.split(part).length-1;
 
 for(const [who,profile] of [['another Agent',`ag-${'a'.repeat(32)}`],['the main Agent',`co-${'b'.repeat(32)}`]]) test(`a Routine's run of ${who} is given the auto-loaded Skills once, after the rules, and no other session is`, () => {
  const out=run(profile);
- // The section's id sorts after the rules', so the Engine renders and counts it last.
- assert.equal(out.ids.at(-1),out.section);
+ // The sections' ids sort after the rules', so the Engine renders and counts them last, in their own order.
+ assert.deepEqual(out.ids.slice(-out.sections.length),out.sections);
  // Every section but the team's, whose tools refuse in a Routine's run (#4581).
- assert.deepEqual(out.routine.ids,out.ids.filter(id=>id!=='gtmworks-team'));
+ assert.deepEqual(out.routine.ids,[...out.ids.filter(id=>id!=='gtmworks-team'&&!out.sections.includes(id)),...out.sections.slice(0,2)],'a section for each Skill');
  assert.equal(count(out.routine.text,knowledge),1,'the Company knowledge is in the Routine\'s prompt once');
  assert.equal(count(out.routine.text,lines),1,'the Business lines are in the Routine\'s prompt once');
- assert.ok(out.routine.text.includes(out.rule),'the rules stay');
+ assert.ok(out.routine.text.includes(out.routine_rule),'the rules stay');
+ // #4586: an App's box and an attached ZIP are a chat's: their tools refuse in a Routine's run, so their two rules, and no
+ // other, are left out of it, and stand in every other session.
+ assert.equal(out.routine_rule,`## Publishing and spending\n${publishingRule}\n\n## Doing the work\n${doingWorkRule}\n\n## Handing work in for review\n${reviewRule}`);
+ assert.doesNotMatch(out.routine.text,/manage_connections|gtmworks_read_zip/);
+ for(const [platform,other] of Object.entries(out.others)) assert.ok(other.text.includes(out.rule),`every rule on platform "${platform}"`);
  // #4581: the team tools answer an Administrator's private conversation alone, so their rule takes no room from the
  // Skills in a Routine's run, and stays in every other session of the main Agent, and of no other Agent.
  assert.ok(!out.routine.text.includes(out.team),'a Routine\'s run is told of no tool that refuses in it');
  for(const [platform,other] of Object.entries(out.others)) assert.equal(other.text.includes(out.team),profile.startsWith('co-'),`the team rule on platform "${platform}"`);
  // #4581: the shared Skills as gtmworks writes them fit beside this release's rules, each block whole and once.
- for(const {name,block} of shared) assert.equal(count(out.shared.text,block),1,`${name} is in the Routine's prompt once, whole`);
- assert.ok(out.shared.text.includes(out.rule),'the rules stay beside the shared Skills');
+ // #4586: and so they do with 1,500 characters of Company knowledge, more than one section holds with the other two.
+ for(const written of ['line','page']) {
+  for(const {name,block} of shared[written]) assert.equal(count(out[written].text,block),1,`${name} is in the Routine's prompt once, whole (${written})`);
+  assert.ok(out[written].text.includes(out.routine_rule),'the rules stay beside the shared Skills');
+  assert.doesNotMatch(out[written].text,/## Skills of every session/,'none is only named');
+ }
+ // Knowledge longer than any section: the other two whole, and it alone named, to be read with skill_view.
+ for(const {name,block} of shared.pages) assert.equal(count(out.pages.text,block),name==='company-knowledge'?0:1,`${name} beside knowledge too long for a section`);
+ assert.match(out.pages.text,/The skill "company-knowledge" is auto-loaded[^]*skill_view/);
+ assert.ok(out.pages.text.includes(out.routine_rule),'the rules stay beside the long knowledge');
  // The Engine's own builder, for the session's own profile home and the run's session.
- assert.deepEqual(out.built,[{task_id:'cron_old_20261207_231708',home:`${out.folder}/profiles/${profile}`}]);
+ const home=`${out.folder}/profiles/${profile}`;
+ assert.deepEqual(out.built,['company-knowledge','business-lines','no-such-skill'].map(name=>({names:[name],task_id:'cron_old_20261207_231708',home})),'each Skill read once');
+ assert.deepEqual([out.asked,out.bound],[[home],null],'the list is the session\'s own profile\'s, and the home is handed back');
  for(const [platform,other] of Object.entries(out.others)) {
-  assert.ok(!other.ids.includes(out.section),`no section on platform "${platform}"`);
+  assert.ok(!other.ids.some(id=>out.sections.includes(id)),`no section on platform "${platform}"`);
   assert.equal(count(other.text,knowledge),0,`the Engine alone gives a "${platform}" session its blocks`);
  }
  // A Routine whose workdir the Engine takes is built with context files, its blocks included: none here.
- assert.ok(!out.own_workdir.ids.includes(out.section));
- assert.ok(!out.own_workdir_owner.ids.includes(out.section),'the job read from the run\'s own execution');
+ assert.ok(!out.own_workdir.ids.some(id=>out.sections.includes(id)));
+ assert.ok(!out.own_workdir_owner.ids.some(id=>out.sections.includes(id)),'the job read from the run\'s own execution');
  // A workdir that is no folder on the Engine's disk is dropped by the Engine, which then skips the blocks: given here.
  assert.equal(count(out.gone_workdir.text,knowledge),1);
- // Too long for the Engine's sections: the Skills named, to be read with skill_view, and the rules kept.
+ // One too long for the Engine's sections: it is named, to be read with skill_view, the other is whole, the rules kept.
  assert.equal(count(out.long.text,knowledge),0);
- assert.match(out.long.text,/"company-knowledge", "business-lines"/);
- assert.match(out.long.text,/skill_view/);
- assert.ok(out.long.text.includes(out.rule),'the rules stay beside the long Skills');
+ assert.equal(count(out.long.text,lines),1);
+ assert.match(out.long.text,/The skill "company-knowledge" is auto-loaded[^]*skill_view/);
+ assert.ok(out.long.text.includes(out.routine_rule),'the rules stay beside the long Skills');
 });

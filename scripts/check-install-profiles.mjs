@@ -499,7 +499,8 @@ try {
   const sent=await runRoutine(profile,job);
   for(const skill of sharedSkillNames) assert.equal(times(sent.text,autoLoaded(skill)),1,`the Routine's prompt on ${profile} holds ${skill} once`);
   assert.ok(sent.text.includes(lesson),`the Routine's prompt on ${profile} holds the Company knowledge`);
-  assert.ok(rules.every(rule=>sent.text.includes(rule)),`both rules stay beside the Skills in the Routine's prompt on ${profile}`);
+  // An App's box and an attached ZIP are a chat's: their rules are left out of a Routine's run, where their tools refuse (#4586).
+  assert.deepEqual(rules.filter(rule=>sent.text.includes(rule)),[publishingRule,doingWorkRule,reviewRule],`a Routine's own rules stay beside the Skills in its prompt on ${profile}`);
   await manage(firstEngine,`/api/cron/jobs/${encodeURIComponent(job.id)}?profile=${encodeURIComponent(profile)}`,{method:'DELETE'});
  }
 
