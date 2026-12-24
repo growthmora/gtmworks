@@ -594,7 +594,7 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   matched by its name, whatever job listed it and wherever a fix moved its line: it comments there and is left out of the
   incident (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held). A job that names no
   test is held back the same way by the fault its log names: the sentence of the line an install area's `fail` ends it
-  with (`install check failed: …`), with the checks it missed (`MISSED: …`) and the message of the assertion above it, the ids a run makes anew masked. The
+  with (`install check failed: …`), with the checks it missed (`MISSED: …`) and the message of the assertion above it, the ids and times a run makes anew masked. The
   incident lists it under the job's line, and only a closed incident that held the same fault of the same job holds
   the job back (#4902: #4898 opened for the fault #4866 held). Another fault of the job, a log that cannot be read, or
   one that names no such line opens the incident; so does the next run, which has the fix, when a second fault was
