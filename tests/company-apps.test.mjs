@@ -1753,11 +1753,13 @@ test('a sign-in that could not start says who did not answer: the vendor, or the
  const lines=[]; const error=console.error; console.error=line=>{ lines.push(JSON.parse(line)); };
  try {
   for(const [words,said] of [['Timed out waiting for MCP authorization URL','appsVendorSilent'],['CancelledError','appsFailed'],
-   ["'klaviyo' does not support automatic client registration — the registration request returned 404",'appsRegistrationUnsupported']]) {
+   ["'klaviyo' does not support automatic client registration — the registration request returned 404",'appsRegistrationUnsupported'],
+   // #4791: the server answered and asked for no sign-in, so trying again can never work.
+   ['The server responded, but no OAuth token was obtained — this provider may require a manually-registered OAuth client.','appsRegistrationUnsupported']]) {
    fake.settings.appAuthError.klaviyo=words;
    assert.deepEqual(await change('connect',{agent:lead}),{status:502,body:{error:said}},words);
   }
-  assert.deepEqual(lines.map(line=>line.reason),['silent','engine','registration']);
+  assert.deepEqual(lines.map(line=>line.reason),['silent','engine','registration','registration']);
   delete fake.settings.appAuthError.klaviyo;
   // Cancelled, then pressed again with no wait: the new sign-in is the one that is followed.
   await change('connect',{agent:lead}); assert.deepEqual(await change('cancel',{agent:lead}),{status:200,body:{status:'cancelled'}});
