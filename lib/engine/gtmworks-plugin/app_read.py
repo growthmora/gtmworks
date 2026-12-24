@@ -271,7 +271,7 @@ def days_of(body: dict) -> int:
 def serve(ctx, kind, routes: dict[str, str], answer) -> None:
     """Adds `routes` (path to act) to the gateway's listener for the App of `kind`, a Company class. `answer(body, act,
     company_of)` gives a route's answer, or raises ValueError when the request is not one it answers."""
-    from . import apps
+    from . import apps, engine_moved
 
     def company_of(main: str, profiles: list[str], until: float, reader_zone: ZoneInfo | None):
         from gateway.run import _profile_runtime_scope
@@ -280,7 +280,7 @@ def serve(ctx, kind, routes: dict[str, str], answer) -> None:
         if not homes[main].is_dir():
             raise ValueError("company")
         holders = [name for name, home in homes.items() if home.is_dir() and kind.APP in apps.held(home)]
-        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), ctx.call_mcp, now=lambda: now(reader_zone),
+        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), engine_moved.app_call(ctx), now=lambda: now(reader_zone),
                     seconds=until - time.monotonic())
 
     def wire(app, adapter) -> None:

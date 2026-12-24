@@ -33,7 +33,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import look_store, odoo_records
+from . import engine_moved, look_store, odoo_records
 from .app_read import Refused, Unread
 
 # What a Routine may look at, in the order the person's list shows. Each is a module with the functions of odoo_records.py.
@@ -254,7 +254,6 @@ class _Engine:
 
     def refuses(self, text: str) -> bool:
         """Whether Hermes would stop a Run told this (cron/scheduler_prompt.py ``_scan_assembled_cron_prompt``)."""
-        from . import engine_moved
         return bool(engine_moved.name("_scan_cron_skill_assembled", "cron.prompt_scan", "tools.cronjob_prompt_scan")(text)[1])
 
     def sweep(self, job: str) -> None:
@@ -326,7 +325,7 @@ def register(ctx) -> None:
         if not home.is_dir():
             raise ValueError("profile")
         with _profile_runtime_scope(home):
-            yield Look(home, ctx.call_mcp, lambda: apps.held(home), _Engine(home), seconds)
+            yield Look(home, engine_moved.app_call(ctx), lambda: apps.held(home), _Engine(home), seconds)
 
     def swept(profile: str, job: str) -> None:
         try:

@@ -70,3 +70,16 @@ def prompt_room() -> tuple[int, int]:
         most = plugins_dispatch.system_prompt_sections_limit(None)
         return most, most
     return plugins_dispatch.MAX_SYSTEM_PROMPT_SECTION_CHARS, plugins_dispatch.MAX_SYSTEM_PROMPT_SECTIONS_TOTAL_CHARS
+
+
+def app_call(ctx):
+    """The Engine's ``call_mcp`` for the profile the caller is in. v1 makes a plugin's call in the home its context was made
+    for, whichever profile's scope it is called in (hermes_cli/plugins_context.py ``call_mcp``), and the routes and looks of
+    this plugin run in the one gateway for every profile, on the context of the Engine's own."""
+    if not hasattr(ctx, "_manager"):
+        return ctx.call_mcp
+
+    def call(*args, **kwargs):
+        from hermes_cli.plugins import get_plugin_manager
+        return type(ctx)(ctx.manifest, get_plugin_manager()).call_mcp(*args, **kwargs)
+    return call
