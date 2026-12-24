@@ -153,13 +153,14 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await expect(page.getByRole('dialog')).toContainText('June campaign');
 });
 
-test('a Viewer\'s panel has only the gear and Close as actions, and no other person\'s request',async({page})=>{
+test('a Viewer\'s panel has only the gear and the Agent\'s page as actions, and no other person\'s request',async({page})=>{
  const details=await openDetails(page,'viewer@example.com',ads,'Meta Ads');
  await expect(details.locator('.dp-id__role')).toHaveText('Runs the Meta ads. · Working');
- await expect(details.locator('.dp-top a')).toHaveCount(1);
+ await expect(details.locator('.dp-top a')).toHaveCount(2);
+ await expect(details.getByRole('link',{name:'Open its page',exact:true})).toHaveAttribute('href',`/c/rs-learning/agents/${ads}`);
  await expect(details.getByRole('link',{name:'Settings for Meta Ads',exact:true})).toHaveAttribute('href',`/c/rs-learning/agents/${ads}/settings`);
- await expect(details.locator('button:not([role=tab])')).toHaveCount(1);
- await expect(details.getByRole('button',{name:'Close details',exact:true})).toBeVisible();
+ // Beside the chat the panel has no Close (#4548): the top bar's button hides it.
+ await expect(details.locator('button:not([role=tab])').filter({visible:true})).toHaveCount(0);
  const panel=details.getByRole('tabpanel');
  await expect(panel.locator('.panel-row').first().locator('.panel-row__d').first()).toHaveText('On a teammate’s request');
  await expect(details).not.toContainText('Plan the June campaign');

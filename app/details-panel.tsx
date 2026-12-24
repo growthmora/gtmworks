@@ -1,0 +1,77 @@
+'use client';
+import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { panelCookies } from '@/lib/panel-cookies';
+import { readStore } from '@/lib/hydrated';
+import { useShellPlace } from '@/app/shell-place';
+
+// The Agent's details panel, shown or hidden (#4171, #4548). One state for the whole frame: the chat page draws the panel, and
+// what shows and hides it stands in the Shell around the page (the top bar's button, the Agent's face in the strip) as well as
+// in the chat's head. It is a store and not a context value, as the Shell's place is (app/shell-place): a value that changes
+// while a page streams in would make React draw that page a second time (#172).
+//
+// From 1024px up the panel stands beside the chat as the person left it, kept in a cookie the Shell reads, so the first paint
+// is theirs; below that it slides over the chat, starts closed, and opening it leaves the kept choice alone
+// (design-reference: state.detailsOpen, overlayDetails, @media (max-width: 1023px) .details).
+export type DetailsPanel={overlay:boolean,expanded:boolean,toggle:(opener?:HTMLElement|null)=>void,open:(opener?:HTMLElement|null)=>void,close:()=>void,returnFocus:()=>void};
+// `chat`: the Agent whose details the open chat has, null when it has none, undefined until a chat has said so.
+type Held={chat:string|null|undefined,beside:boolean,over:boolean};
+
+const overlayQuery='(max-width: 1023px)';
+const subscribe=(notify:()=>void)=>{const media=window.matchMedia(overlayQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
+const covers=()=>window.matchMedia(overlayQuery).matches;
+const seen=(element:HTMLElement|null|undefined)=>element?.isConnected&&element.getClientRects().length?element:null;
+
+function panelStore(first:boolean) {
+ const {get,set,subscribe:listen}=readStore<Held>({chat:undefined,beside:first,over:false});
+ let opener:HTMLElement|null=null;
+ const show=(next:boolean,from?:HTMLElement|null)=>{
+  if(next) opener=from??null;
+  if(covers()) { set({...get(),over:next}); return; }
+  set({...get(),beside:next});
+  document.cookie=`${panelCookies.details}=${next?1:0}; path=/; max-age=31536000; samesite=lax`;
+ };
+ return {get,listen,first,
+  toggle:(from?:HTMLElement|null)=>show(!(covers()?get().over:get().beside),from),
+  open:(from?:HTMLElement|null)=>show(true,from),
+  close:()=>show(false),
+  // To what opened the panel, else to the button that shows it at this width.
+  returnFocus:()=>(seen(opener)??seen(document.getElementById('btn-details'))??seen(document.querySelector<HTMLElement>('.dp-toggle')))?.focus(),
+  // A chat opens with the choice as the browser keeps it now: another tab may have made it since this one was loaded.
+  enter:(chat:string|null)=>{
+   const kept=document.cookie.split('; ').find(item=>item.startsWith(`${panelCookies.details}=`));
+   set({...get(),chat,beside:kept?!kept.endsWith('=0'):get().beside});
+   return ()=>set({...get(),chat:undefined,over:false});
+  }};
+}
+type PanelStore=ReturnType<typeof panelStore>;
+const DetailsContext=createContext<PanelStore|null>(null);
+
+/** Holds the panel's state around the top bar, the Agent strip and the page (app/frame.tsx). `open`: the kept choice, as the Shell read it. */
+export function DetailsHold({open,children}:{open:boolean,children:ReactNode}) {
+ const [store]=useState(()=>panelStore(open));
+ return <DetailsContext value={store}>{children}</DetailsContext>;
+}
+
+function useStore() { const shell=useContext(DetailsContext); const [own]=useState(()=>panelStore(true)); return shell??own; }
+function usePanel({get,listen,first,toggle,open,close,returnFocus}:PanelStore):DetailsPanel {
+ const overlay=useSyncExternalStore(subscribe,covers,()=>false);
+ const beside=useSyncExternalStore(listen,()=>get().beside,()=>first);
+ const over=useSyncExternalStore(listen,()=>get().over,()=>false);
+ return {overlay,expanded:overlay?over:beside,toggle,open,close,returnFocus};
+}
+
+/** The panel for the chat that draws it. `agent`: whose details the chat has, null for a chat that has none. */
+export function useDetailsPanel(agent:string|null):DetailsPanel {
+ const store=useStore();
+ // Before the paint that shows the chat, so what stands in the Shell arrives with it.
+ useLayoutEffect(()=>store.enter(agent),[store,agent]);
+ return usePanel(store);
+}
+
+/** The panel for what stands in the Shell. `agent`: the one the open chat is with, whose panel this is; until the chat has said
+ * so (the server's draw, and while the page hydrates) the one the page's place names. */
+export function useShellDetails():{panel:DetailsPanel,agent:string|null,chat:boolean} {
+ const store=useStore(); const place=useShellPlace(); const chat=place.chat||place.section==='team';
+ const said=useSyncExternalStore(store.listen,()=>store.get().chat,()=>undefined);
+ return {panel:usePanel(store),agent:said===undefined?chat&&place.agent||null:said,chat};
+}

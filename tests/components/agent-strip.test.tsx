@@ -113,6 +113,26 @@ test('a new Team chat message shows the white dot, and a waiting Agent keeps it 
  expect(document.querySelector('.astrip .aface[aria-label="Nadia · Waiting on you"] .newdot')).toBeNull();
 });
 
+// #4548: the face of the Agent whose private chat is open shows its details, and still says what is new in its Team chat.
+test('the current Agent\'s face keeps its marks in a private chat, and is quiet about the Team chat that is open', async () => {
+ at.path = '/c/acme/chat/lead';
+ await page.viewport(1440, 900);
+ const news = { team: { lead: '2026-12-20T09:00:00Z' } };
+ const screen = await show(false, news);
+ const lead = screen.getByRole('button', { name: 'Lead · Idle' });
+ await expect.element(lead).toHaveAttribute('aria-current', 'page');
+ expect(lead.element().querySelector('.newdot')).not.toBeNull();
+ await screen.unmount();
+ const waits = await show(false, { ...news, states: { lead: 'waiting' } });
+ await expect.element(waits.getByRole('button', { name: 'Lead · Waiting on you' })).toHaveAttribute('aria-current', 'page');
+ await waits.unmount();
+ at.path = '/c/acme/team/lead';
+ const open = await show(false, news);
+ const quiet = open.getByRole('button', { name: 'Lead · Idle' });
+ await expect.element(quiet).toHaveAttribute('aria-current', 'page');
+ expect(quiet.element().querySelector('.newdot')).toBeNull();
+});
+
 // #4168: the strip's faces, the current one included, and New agent answer the pointer; hover, current and current under
 // the pointer each show a different fill, the face lifts, and the state dot's ring follows the fill behind it.
 test('every face and New agent answer the pointer, and a hovered face never looks the same as the current one', async () => {

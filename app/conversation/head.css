@@ -24,10 +24,12 @@
 .gw .chat__start { position: relative; flex: none; }
 .gw .chat__start .more-menu { position: relative; }
 .gw .chat__start .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; width: max-content; max-width: calc(100vw - 32px); }
-/* The head's end (HeadPill's corner): a Project's folder and idea, the wake word's ear, the chat's menu and the button
-   that opens its details. Its panel icon is mirrored to the side the details sit on. */
+/* The head's end (HeadPill's corner): a Project's folder and idea, the wake word's ear, the chat's menu and, on a phone,
+   the button that opens its details; a wider screen has that button in the top bar (app/shell/frame.css .top-details,
+   #4548). Its panel icon is mirrored to the side the details sit on. */
 .gw .chat__end { margin-inline-start: auto; flex: none; display: flex; align-items: center; gap: 4px; }
 .gw .dp-toggle .gw-icon { transform: scaleX(-1); }
+@media (min-width: 768px) { .gw .chat__top .dp-toggle { display: none; } }
 /* Icon-only buttons are a fixed circle; the Team chat's pen says "Private" beside its icon, so its words set its width. */
 .gw .chat__top .circle-btn:not(.head-pen) { width: 32px; height: 32px; }
 .gw .chat__top .circle-btn { background: transparent; box-shadow: none; }
