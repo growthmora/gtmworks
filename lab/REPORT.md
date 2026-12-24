@@ -1,6 +1,6 @@
 # The first week of a new Company: what stops people, and what was done
 
-24 December 2026. Kept current while the work goes on. Everything was driven on the local app in a real browser, at 1440 px and at 390 px, from an empty database. The Engine is a stand-in, so nothing here judges what a real model answers. Nothing has been tried on the live install yet: the steps are at the end.
+24 December 2026. Everything was driven on the local app in a real browser, at 1440 px and at 390 px, from an empty database. The Engine is a stand-in, so nothing here judges what a real model answers. Nothing has been tried on the live install yet: the steps are at the end.
 
 Eleven pull requests came of it, all merged.
 
