@@ -31,5 +31,6 @@
   "companyKnowledgeSecret": "This looks like a password, key or token, and every agent reads this page.",
   "companyKnowledgeFailed": "Couldn’t save the page. Try again.",
   "companyRenameNotAllowed": "Only an Administrator of the company can rename it.",
+  "companyNameFailed": "The name could not be saved. Try again.",
   "companyNameInvalid": "Write a name of 1 to 80 characters."
 }
