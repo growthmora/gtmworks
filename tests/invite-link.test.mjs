@@ -1,3 +1,4 @@
+import { typedFragment } from '../lib/first-run-answer.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -68,11 +69,11 @@ test('a Person with an account signs in on the join page and the signed-in sessi
  assert.match(route,/rpc\('claim_invite_link',\{link_hash:hash,person:user\.id,person_name:null,language:'en'\}\)/);
  // An active Member is told so by the page's own check of the still-unused link (#775).
  assert.match(route,/alreadyMember/);
- assert.match(route,/#code=\$\{secret\}/);
+ assert.match(route,/\/join#code=\$\{secret\}/);
  assert.doesNotMatch(route,/already=1/);
  // A failed signed-in join comes back in sign-in mode, so its error sits under the sign-in form (#952).
- assert.match(route,/invalid=signIn&mode=signin/);
- assert.match(route,/invalid=1&mode=signin/);
+ assert.match(route,/form\.get\('mode'\)==='signin'\?'&mode=signin':''/);
+ assert.match(route,/again\('signIn'\)/);
  // The page asks whether the signed-in person is already a Member without spending the link.
  assert.match(route,/rpc\('invite_link_member',\{link_hash:hash,person:user\.id\}\)/);
  assert.match(form,/checked\.member/);
@@ -101,9 +102,10 @@ test('an email taken by an account an ended invitation left unused is taken over
 });
 
 test('a refused join sends the typed name and email back after #, never the password (#3466)', () => {
- assert.match(route,/const typed=new URLSearchParams\(\{code:secret,name:[^}]*email:[^}]*\}\)/);
- assert.doesNotMatch(route.match(/const typed=[^\n]*/)[0],/password/);
- assert.match(route,/const again=\(problem:string\)=>appUrl\(`\/join\?invalid=\$\{problem\}#\$\{typed\}`\)/);
+ assert.match(route,/const again=[^\n]*#\$\{typedFragment\(secret,form\)\}`\)/);
+ const sent=new FormData();
+ for(const [field,value] of Object.entries({code:'other',name:'نور + Co',email:'nour+gtm@example.com',password:'long-enough-1',confirm:'long-enough-1'})) sent.set(field,value);
+ assert.deepEqual(Object.fromEntries(new URLSearchParams(typedFragment('secret',sent))),{code:'secret',name:'نور + Co',email:'nour+gtm@example.com'});
  assert.match(form,/defaultValue=\{typed\.name/);
  assert.match(form,/defaultValue=\{typed\.email\}/);
 });

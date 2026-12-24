@@ -9,7 +9,7 @@ import PasswordLinkForm, { passwordLinkInvalid, type PasswordLinkInvalid } from 
 
 type Mode='sign-in'|'first-run'|'first-owner'|'join'|'forgot'|'password-link';
 const titles={'sign-in':'signIn','first-run':'setUpGtmworks','first-owner':'setUpGtmworks',join:'joinTitle',forgot:'forgotPassword','password-link':'setNewPassword'} as const;
-export default function SignInScreen({next,wordmark,mode='sign-in',invalid,signIn=false}:{next:string,wordmark:ReactNode,mode?:Mode,invalid?:'setupInvalid'|'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'firstOwnerEmailTaken'|JoinInvalid|PasswordLinkInvalid,signIn?:boolean}) {
+export default function SignInScreen({next,wordmark,mode='sign-in',invalid,signIn=false}:{next:string,wordmark:ReactNode,mode?:Mode,invalid?:'setupInvalid'|'setupFailed'|'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'firstOwnerEmailTaken'|JoinInvalid|PasswordLinkInvalid,signIn?:boolean}) {
  const {t}=useI18n();
  // Each form takes only the problems it can have; the password link's own two are no other form's.
  const shared=invalid==='passwordNeedsVerificationCode'||invalid==='passwordLinkCodeRefused'?undefined:invalid;

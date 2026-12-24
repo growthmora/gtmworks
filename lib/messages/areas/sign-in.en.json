@@ -24,6 +24,8 @@
   "setUpGtmworks": "Set up gtmworks",
   "createAndSignIn": "Create and sign in",
   "setupInvalid": "Check the names and email, then try again.",
+  "setupFailed": "That didn’t go through. Try again.",
+  "setupDone": "gtmworks is already set up on this server.",
   "setupNeedsLink": "Open the setup link the installer printed on your server. To see it again, run the installer there.",
   "joinTitle": "Join your team",
   "joinCompanyAs": "You’re joining {0} as {1}.",
