@@ -119,11 +119,12 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
  const state=waking?'waking':screen?.state==='awake'?'awake':'asleep';
  const refused=refusal?<p className="scr-err" role="status">{t(refusalKeys[refusal.reason],refusal.busy??name)}</p>:null;
 
- // No Screen to show (none, not found, not read yet, or not readable): the reference's asleep frame, not a button.
+ // No Screen to show (none, not found, not read yet, or not readable): the reference's asleep frame, not a button. Until the
+ // first read answers it says it is loading, never that nothing runs: a Screen may be awake.
  if(!screen) return <section className="dp-sec" aria-labelledby="scr-h"><h3 className="dp-label"><span id="scr-h">{t('agentScreen')}</span></h3>
   <div className="scr-card"><div className="scr-thumb is-static"><div className="scr is-off">
    <span className="scr__bar" aria-hidden="true"><span className="scr__dots"><i/><i/><i/></span><span className="scr__url" dir="ltr"/></span>
-   <span className="scr__body"><span className="scr__off"><ShellIcon name="moon"/><span>{t(read==='unreadable'?'screenUnreadable':'agentScreenOff')}</span></span></span>
+   <span className="scr__body"><span className="scr__off"><ShellIcon name="moon"/><span>{t(read===undefined?'agentScreenLoading':read==='unreadable'?'screenUnreadable':'agentScreenOff')}</span></span></span>
   </div></div></div></section>;
 
  const can=state!=='asleep'||canWake;

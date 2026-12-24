@@ -91,6 +91,13 @@ test('every Member is read with a name, a Role and the Agents they may talk to: 
  await assert.rejects(teamMembers(fake({ ...seats, member_agent_access: refused }), { company: 'co-1' }), { message: 'permission denied' }, 'a refused read throws, never answers a Company of no Members');
 });
 
+// A Company's access rows are many to a Member: pages ordered by the Member alone could read one row twice and another never.
+test('the access rows of a whole Company are paged in an order no two of them share', async () => {
+ const asked = [];
+ await teamMembers(fake(seats, asked), { company: 'co-1' });
+ assert.deepEqual(asked.filter(row => row[0] === 'member_agent_access' && row[1] === 'order').map(row => row[2]), ['person_id', 'agent_id']);
+});
+
 // #3994: an Agent's page names every active Member who sees it, Administrator included, to a reader who may manage
 // access; the main Agent is seen by every Member. An Agent hidden from them, or a refused read, is null.
 test('an Agent\'s page names every Member who sees it, Administrators included, and the main Agent names every Member', async () => {

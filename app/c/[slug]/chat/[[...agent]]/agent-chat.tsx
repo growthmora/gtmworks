@@ -18,7 +18,7 @@ import { AgentNoAccess } from '@/app/agent-no-access';
 import { PageMarks } from '@/app/shell-place';
 import { FirstRunToast } from '@/app/first-run-toast';
 import Link from '@/lib/link';
-import { settingsHref } from '@/lib/settings-sections.mjs';
+import { NoModelHint } from '@/app/no-model-hint';
 import { continuePage } from '@/lib/page-fade';
 import type { ReadyRole } from '@/lib/ready-roles';
 import type { RoleMarks } from '@/lib/ready-role-marks';
@@ -148,7 +148,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  const lead=mainId??agents.find(choice=>choice.agent.main)?.agent.id??(agent?.main?agent.id:undefined);
  const canImport=!!current&&writer&&!!importable&&!opening&&!gallery&&!sending;
  if(lost) return <div className="convo"><AgentNoAccess name={current?.name??''}/></div>;
- return <div className="convo">{first&&agent&&<FirstRunToast mode={first} agent={agent.name} invites={invites}/>}
+ return <div className="convo">{first&&agent&&<FirstRunToast mode={first} agent={agent.name} invites={invites} noModel={!!noModel}/>}
   <div className="chat">
    <HeadPill panel={shownDetails?panel:undefined} agent={current?.name} back={lead&&<HeadBack href={`/c/${slug}/team/${lead}`} label={t('newChatBack')}/>} face={current&&<span aria-hidden="true" data-greet><AgentFace agent={current.id} size={24} state={headState} live/></span>} title={project?t('projectNewIn',project.name):t('newChat')} before={project&&<ProjectTitleOf project={project}/>} corner={(project||canImport)&&<>{project&&<ProjectHead project={project}/>}{canImport&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}</>}/>
    <Greeting agent={current?.id}/>
@@ -158,8 +158,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     :project?<ProjectEmpty project={project}/>:current?<AgentEmptyChat agent={current} empty={shown.empty} askOf={askOf} suggest={writer?text=>box.current?.insert(text):undefined} picker={agents.length>1&&!projectId?{agents:agents.map(choice=>({id:choice.agent.id,connection_id:choice.agent.connection_id,name:choice.agent.name})),onPick:pick,disabled:sending,chipRef:element=>{chip.current=element}}:undefined}/>:<div className="empty-chat"><p role="note">{t('conversationNoAgent')}</p></div>}
    </div></div>
    <div className="composer-area" ref={composer}>{current&&writer&&(providerLimit?.limits??null)&&<ProviderLimitLine limits={providerLimit?.limits??null} owner={providerLimit?.owner===true} where="composer" slug={slug}/>}
-    {current&&writer&&noModel&&<div className="new-hint" role="note" data-no-model><ShellIcon name="cpu" className="new-hint__ic"/><p className="new-hint__t">{t('noModelLine')}{!noModel.owner&&` ${t('noModelAskOwner')}`}</p>
-    {noModel.owner&&<Link className="link-btn new-hint__alt" href={settingsHref(slug,'models')}>{t('noModelConnect')}</Link>}</div>}
+    {current&&writer&&noModel&&<NoModelHint owner={noModel.owner} slug={slug}/>}
     {current&&writer&&opening&&<div className="new-hint" role="note"><ShellIcon name="userPlus" className="new-hint__ic"/><p className="new-hint__t">{t('newAgentHint',current.name)}</p>
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
     {/* The gallery is Lead's (the page opens it on Lead alone): a chip picked before it opened over the chat does not change whom the role is asked of. */}

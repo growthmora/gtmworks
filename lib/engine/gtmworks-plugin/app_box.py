@@ -171,10 +171,9 @@ def _saved(home: Path, name: str) -> tuple | None:
         return None
     marks = [json.dumps(entry, sort_keys=True, default=str)]
     if apps.browser_sign_in(entry):
-        token = home / "mcp-tokens" / f"{name}.json"
-        if not token.exists():
+        if not apps.signed_in(home, name):
             return None
-        marks.append(token.stat().st_mtime_ns)
+        marks.append((home / "mcp-tokens" / f"{name}.json").stat().st_mtime_ns)
     env = home / ".env"
     if apps.REFERENCE.search(marks[0]):
         marks.append(env.stat().st_mtime_ns if env.exists() else 0)

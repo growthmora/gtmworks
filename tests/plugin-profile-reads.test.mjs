@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { engineServing } from './engine-records.mjs';
@@ -631,6 +632,21 @@ test('a write made through another copy of the read scope drops the answers this
  there.noteWrite();
  assert.equal(here.landedSince(key,asked),undefined,'dropped by a write made through the other copy');
  assert.equal(here.writeCount(),there.writeCount(),'one count of writes');
+});
+
+// The bundler runs a module more than once in one web process, so what runs now is one store for every copy: on 24 December
+// the Skills page asked every Agent's Skills again, one call each, after the one call that had just answered them all.
+test('a read begun through one copy of the read scope is the same read in another',async()=>{
+ const here=await import('../lib/engine/read-scope.mjs');
+ const there=await import('../lib/engine/read-scope.mjs?another-copy');
+ await here.inReadScope(async()=>{
+  assert.ok(there.readScope(),'the other copy sees the read');
+  assert.equal(there.readScope(),here.readScope());
+  assert.equal(there.readStats(),here.readStats());
+ });
+ const own=readdirSync('lib',{recursive:true}).map(each=>join('lib',String(each))).filter(each=>/\.(mjs|ts|tsx)$/.test(each))
+  .filter(each=>readFileSync(each,'utf8').split('\n').some(line=>/^(export )?(const|let) \w+ ?=.*new AsyncLocalStorage\(/.test(line)&&!line.includes('Symbol.for(')));
+ assert.deepEqual(own,[],'hold it on globalThis under a Symbol.for, as lib/one-request.mjs does');
 });
 
 // #3216: a revealed key is a secret, and a provider's key and its address are read in one call: no reveal lands for another

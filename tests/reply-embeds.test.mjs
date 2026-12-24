@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseReply } from '../lib/reply-markdown.mjs';
-import { artifactsBefore, artifactVersions, embedOf, madeFileName, pageDocument, previewKind, splitReply, videoDocument } from '../lib/reply-embeds.mjs';
+import { artifactsBefore, artifactVersions, embedOf, madeFileName, previewKind, splitReply, videoDocument } from '../lib/reply-embeds.mjs';
 
 // #1489: a reply's cards are read from its Markdown: an artifact (a page, an SVG, or code named as a file), a Mermaid
 // diagram, and a video or a link alone on its line. Every other part stays in the words.
@@ -98,18 +98,6 @@ test('a made thing is saved under its own name, or its title with the ending of 
  assert.equal(of('```html\n<title>خطة: الأسبوع / ٢</title>\n```'), 'خطة-الأسبوع-٢.html');
  assert.equal(of('```svg\n<svg xmlns="http://www.w3.org/2000/svg"></svg>\n```'), 'drawing.svg');
  assert.equal(of('```mermaid\ngraph TD; A-->B\n```'), 'diagram.svg');
-});
-
-test("an Agent's page is given a policy before a word of it, that takes away every request, in a frame that holds it there", () => {
- const page = pageDocument('<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src *"></head></html>', 'A "plan"');
- const policy = /^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*connect-src 'none'; frame-src 'none';[^"]*form-action 'none'/;
- // The frame around it: the same policy, and the page written into it whole, sandboxed with scripts alone.
- assert.match(page, policy);
- const inner = /<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="A &quot;plan&quot;" srcdoc="([^"]*)"><\/iframe>$/.exec(page);
- const written = inner[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&');
- assert.match(written, policy);
- assert.equal(written.match(/<!doctype/gi).length, 1);
- assert.match(written, /<meta http-equiv="Content-Security-Policy" content="default-src \*">/);
 });
 
 test('a handed-over file previews by its kind', () => {

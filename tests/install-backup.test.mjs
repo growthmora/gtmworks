@@ -12,6 +12,8 @@ import { alpineImage, copyRepository, withoutFilesRevision, fromOwnRelease } fro
 // The backup's round trip and the archives of earlier installs, by scripts/install.sh with Docker replaced. The rest of the
 // installer is in install.test.mjs and install-restore.test.mjs, beside this one, so they run side by side.
 
+const plainNames=[['How to link to your shop.md','a guide'],['Lead -> Sale.png','a picture'],['to be continued../part 2.md','a chapter'],['عربي -> إنجليزي.md','a list']];
+
 // Every Company's Engine is in one archive (#386): each Engine's data volume, under the Engine's own folder name, and
 // its key folder. A restore puts each Engine's data back into its own volume, starts every Engine and joins the app and
 // the worker to each Engine's network; a failed extraction stays offline.
@@ -86,6 +88,9 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  writeFileSync(join(directory,'volumes',firstVolume,'agents/x1'),'kept');
  // Each Company's work folder (#399), with a file its Agent made and the tool caches its commands left.
  writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/brief.md'),'the first brief',{mode:0o644});
+ // Names a listing also uses to show a link, or a folder above, are names like any other: the check once refused the whole
+ // backup for one, so no backup of such an install was ever kept.
+ for(const [name,text] of plainNames) { mkdirSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second',name,'..'),{recursive:true}); writeFileSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second',name),text); }
  // The links an Agent can make in it: a restore refuses a link member, so the backup leaves them out and keeps the file.
  symlinkSync('brief.md',join(directory,'volumes/gtmworks-folder-first/co-first/latest.md'));
  linkSync(join(directory,'volumes/gtmworks-folder-first/co-first/brief.md'),join(directory,'volumes/gtmworks-folder-first/co-first/brief-again.md'));
@@ -300,7 +305,8 @@ exit $status
  for(const socket of ['engines/first/gateway.sock','engines/first/agents/loop.sock']) assert.ok(!entries.includes(socket),`the archive names no socket: ${socket}`);
  const members=spawnSync('tar',['-tvzf',join(directory,archive)],{encoding:'utf8'});
  assert.equal(members.status,0,members.stderr);
- assert.deepEqual(members.stdout.split('\n').filter(line=>/^[lh]| -> | link to /.test(line)),[],'the archive holds no link member');
+ assert.deepEqual(members.stdout.split('\n').filter(line=>/^[lh]/.test(line)),[],'the archive holds no link member');
+ for(const [name,text] of plainNames) assert.equal(spawnSync('tar',['-xzOf',join(directory,archive),`work/second-company/ag-second/${name}`],{encoding:'utf8'}).stdout,text,`the archive holds ${name}`);
  // The archive names the Engines its Companies name, so a restore knows every one it must hold (#378, C4).
  assert.ok(entries.includes('engines.list'),'the archive holds the Engines manifest');
  const manifest=spawnSync('tar',['-xzOf',join(directory,archive),'engines.list'],{encoding:'utf8'});

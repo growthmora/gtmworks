@@ -97,6 +97,8 @@ jobs:
       actions: read
       # The one read of each issue a pull request body closes (#2545).
       issues: read
+      # And, on an edit, of the head's check runs: which of those issues' tests they repeated (#4674).
+      checks: read
     outputs:
       components: ${{ steps.classify.outputs.components }}
       database: ${{ steps.classify.outputs.database }}
@@ -117,6 +119,8 @@ jobs:
       area-specs-left: ${{ steps.classify.outputs.area-specs-left }}
       flaky-repeat: ${{ steps.flaky.outputs.flaky-repeat }}
       flaky-tests: ${{ steps.flaky.outputs.flaky-tests }}
+      flaky-marks: ${{ steps.flaky.outputs.flaky-marks }}
+      flaky-on-head: ${{ steps.flaky.outputs.flaky-on-head }}
       repeat: ${{ steps.repeat.outputs.repeat }}
       repeat-shards: ${{ steps.repeat.outputs.repeat-shards }}
     steps:
@@ -139,7 +143,9 @@ jobs:
           node-version: 22
       # #2545: a pull request that closes an issue labelled `flaky` repeats that issue's tests (the `flaky-repeat` job). The
       # body is read from the event, each closed issue once, for its title, labels and body, on every event of the pull
-      # request, an edit included. A read that fails fails this job, so `check` is red.
+      # request, an edit included. A read that fails fails this job, so `check` is red. A title or body edited alone asks
+      # only for the tests no run on the head passed, failed or is repeating (#4674), and first waits, 15 minutes at most,
+      # for a code run on the head that has not said yet; `edit-code-result` judges the rest by the head's own results.
       - name: the flaky issues this pull request closes
         id: flaky
         env:
@@ -147,6 +153,10 @@ jobs:
           REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          EVENT_ACTION: ${{ github.event.action }}
+          BASE_FROM: ${{ github.event.changes.base.ref.from }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
         run: node scripts/flaky-repeat.mjs plan
       # #2566: a manual run's `repeat` input names the browser tests to repeat; a list it cannot place fails this job, so
       # `check` is red and says why. Any other run answers `false` and every shard.
@@ -298,12 +308,18 @@ jobs:
       - id: checkout
         continue-on-error: true
         uses: actions/checkout@v4
+        with:
+          # The pull request's merge commit and its first parent, the `main` it merges into: the `stale-words` step reads
+          # the messages there (scripts/stale-words.mjs, #4675).
+          fetch-depth: 2
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
         run: sleep $(( 60 + RANDOM % 60 ))
       - name: check out again
         if: ${{ steps.checkout.outcome == 'failure' }}
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -1502,14 +1518,17 @@ jobs:
 
   # A pull request that closes an issue labelled `flaky` repeats that issue's tests 50 times with no retry (#2545), why and
   # how in docs/testing.md. The `changes` job reads the closed issues and answers `flaky-repeat`; a pull request that closes
-  # no flaky issue skips this job. It runs on every event of the pull request, an edit included, so a closing line added
-  # later gets its verdict from the edit's own run. It is a job of its own because `specs` already runs into its limit (#2530).
+  # no flaky issue skips this job. A closing line added later gets its verdict from the edit's own run, which repeats only
+  # the tests no run on the head answers for (#4674): the name carries a mark for each test repeated (`markOf`,
+  # scripts/flaky-repeat.mjs), so an edit reads from the head's check runs which tests a run repeated and how it ended.
+  # It is a job of its own because `specs` already runs into its limit (#2530).
   flaky-repeat:
+    name: flaky-repeat${{ needs.changes.outputs.flaky-marks }}
     needs: [changes]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.flaky-repeat == 'true' }}
     runs-on: ubuntu-latest
-    # A ceiling for a hang, as the full check's are (#1558), the hour and a half `specs` has. `edit-code-result` does not
-    # judge this job: an edit runs it again on the new body, and `check` judges that run.
+    # A ceiling for a hang, as the full check's are (#1558), the hour and a half `specs` has. `check` judges this
+    # run's own; `edit-code-result` judges an earlier run's, for the tests an edit left to it (#4674).
     timeout-minutes: 90
     permissions:
       contents: read
@@ -2133,6 +2152,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           RUN_ID: ${{ github.run_id }}
           EDIT_WAIT_SECONDS: '5400'
+          # #4674: the flaky tests this edit does not repeat, because a run on the head did or is doing it.
+          FLAKY_ON_HEAD: ${{ needs.changes.outputs.flaky-on-head }}
         run: node scripts/pr-edit-code-result.mjs
 
   check:

@@ -19,7 +19,7 @@
   "settingsAdvanced": "Advanced",
   "settingsRoleOwnerD": "Sees every Agent, approves everything, and alone approves model or tool changes.",
   "settingsRoleManagerD": "Chooses each member’s Agents, and writes and approves everywhere.",
-  "settingsRoleContributorD": "Writes with the Agents you choose for them.",
+  "settingsRoleContributorD": "Writes with the Agents chosen for them.",
   "settingsRoleViewerD": "Reads only, without writing or approving.",
   "settingsAppearance": "Appearance",
   "settingsPeriod": "Period",

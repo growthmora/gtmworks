@@ -2,6 +2,7 @@ import { i18n } from '@/lib/i18n.mjs';
 import { notFound, redirect } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
+import { mustRead } from '@/lib/read-failed';
 import { sections, movedSections } from '@/lib/navigation';
 import { EmptyState } from '@/components/paperclip/EmptyState';
 import { Inbox } from 'lucide-react';
@@ -48,7 +49,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // The app opens on Chats (#3701; design-reference-layout: the first screen): the main Agent's Team chat, as the rail's
  // Chats does, or a new chat while the Company has no Agent. `/c/<slug>` and every landing after a sign-in come here.
  // proxy.ts sends a person on before this page is drawn (lib/chats-home.mjs, #4510); this answers when it could not.
- if(section==='chats') { const {data:agents}=await db.from('hermes_agents').select('id,is_default').eq('company_id',company.id).order('name');
+ if(section==='chats') { const agents=mustRead(await db.from('hermes_agents').select('id,is_default').eq('company_id',company.id).order('name'),'the Agents');
   const main=(agents??[]).find(agent=>agent.is_default)??agents?.[0];
   redirect(main?`/c/${slug}/team/${main.id}`:`/c/${slug}/chat`); }
  // Work (#3701): the Plan board where the Company has its Add-on on, on the board this person viewed last or on its Home

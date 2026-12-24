@@ -144,7 +144,10 @@ test('after a sign-in from a waiting row, the row reads the sheet\'s answer and 
    const app = new URL(value, 'http://x').searchParams.get('test')!;
    return Promise.resolve(Response.json({ state: sheet[app], agents: [{ id: 'ag-1', state: sheet[app] }] }));
   }
-  if (value.includes('agent=')) return Promise.resolve(Response.json({ tools: [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'checking', use: 'x' }] }));
+  // The Agent's list holds the sheet's other two Apps: one it lacked would ask for the list too (#2697), a second read
+  // that joins the row's own only when both are asked within a moment (#4681).
+  if (value.includes('agent=')) return Promise.resolve(Response.json({ tools: [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'checking', use: 'x' },
+   ...['canva', 'notion'].map(key => ({ key, name: key, mark: 'x', state: 'turnedOff', use: 'x' }))] }));
   return Promise.resolve(Response.json({ apps: listed() }));
  });
  const open = vi.fn(() => { void readApps(reader); });

@@ -21,6 +21,7 @@ const read = {
   keys: { keys: [{ provider: 'anthropic', label: 'Anthropic', set: true }], waiting: null, leftover: null, unknown: null },
   providers: { anthropic: [{ model: 'claude-opus-4-6', enabled: true }] },
   speech: { provider: null, missing: [] },
+  images: { options: [], agents: { a1: { name: null } } },
 } as Record<string, unknown>;
 // Each part answers as `answer` says: a body, a failure, or never. `asks` counts each part's requests, so a test can wait
 // for a read to be asked and answered before it checks what that read did.
@@ -42,31 +43,99 @@ const draw = (company: string, asked = 1) => render(<>
   <ModelsParts company={company} companyName="RS Learning" owner names={{}} order={{}} defaultEffort="medium" asked={asked}/>
 </>);
 
+// #4510: what the Agents make images with takes the Engine a second or more for a Company of 18 Agents. It fills one row, so
+// the models draw without it, and it is asked only once the screen's other parts have answered.
+test('the models draw while what makes images is still being read, and that read waits for the others', async () => {
+  let answerSpeech = (_: object) => {}; const speech = new Promise<object>(done => { answerSpeech = done; });
+  let answerImages = (_: object) => {}; const images = new Promise<object>(done => { answerImages = done; });
+  stub(part => part === 'speech' ? speech : part === 'images' ? images : read[part] as object);
+  await draw('10000000-0000-0000-0000-000000004510');
+  const value = () => document.querySelector('#md-images-value')?.textContent;
+  await expect.poll(value).toBe(en.settingsPartReading);
+  expect(asks.images).toBeUndefined();
+  answerSpeech(read.speech as object);
+  await settled('images', 1);
+  expect(value()).toBe(en.settingsPartReading);
+  answerImages(read.images as object);
+  await expect.poll(value).toBe(en.settingsImagesNone);
+  expect(asks.images).toBe(1);
+});
+
 // #3884: the quota is read apart from the sign-ins and asked behind the screen's controls, never as a reason to wait
-// before the accounts and the status draw; it fills the key states in when it answers.
-test('the quota is its own read when the sign-ins do not carry it, and reading it first is no read again', async () => {
-  const withoutQuota = { ...read.signIns as object } as Record<string, unknown>;
+// before the accounts and the status draw; it fills the key states in when it answers. #4660: until it does, the page says
+// it is checking, never that it is not sure, on the page's first drawing and on each one after it.
+const quotaApart = (quota: () => Promise<object | null>, given: Record<string, unknown> = read) => {
+  const withoutQuota = { ...given.signIns as object } as Record<string, unknown>;
   delete withoutQuota.keysOut;
-  let quotaAsks = 0;
-  let answer: (body: object) => void = () => {};
-  const pending = new Promise<object>(done => { answer = done; });
+  const seen = { asks: 0 };
   vi.stubGlobal('fetch', (url: string) => {
     const asked = new URL(url, 'http://x').searchParams;
     if (asked.get('kept') === '1') return Promise.resolve(new Response(JSON.stringify({ kept: false }), { status: 200 }));
     if (asked.get('part') === 'keysOut') {
-      quotaAsks++;
-      return pending.then(body => new Response(JSON.stringify({ data: body, readAt: Date.now() }), { status: 200 }));
+      seen.asks++;
+      return quota().then(body => body ? new Response(JSON.stringify({ data: body, readAt: Date.now() }), { status: 200 }) : new Response('{"error":"settingFailed"}', { status: 502 }));
     }
-    const data = asked.get('part') === 'signIns' ? withoutQuota : read[asked.get('part')!] as object;
+    const data = asked.get('part') === 'signIns' ? withoutQuota : given[asked.get('part')!] as object;
     return Promise.resolve(new Response(JSON.stringify({ data, readAt: Date.now() }), { status: 200 }));
   });
-  const screen = await draw('co-quota-apart-3884');
-  await expect.poll(() => document.querySelector('#pv-row-key-anthropic')?.textContent).toMatch(new RegExp(`^.*${en.providersUnsure}`));
-  await expect.poll(() => quotaAsks, { timeout: 8000 }).toBeGreaterThanOrEqual(1);
+  return seen;
+};
+const held = () => { let answer: (body: object | null) => void = () => {}; const pending = new Promise<object | null>(done => { answer = done; }); return { pending, answer }; };
+const heading = () => document.querySelector('#md-status-h')?.textContent;
+const keyState = () => document.querySelector('#pv-row-key-anthropic-state')?.textContent;
+const checking = async () => {
+  // The heading alone says it: a page drawn with kept reads says «Reading…» nowhere (tests/settings-part-kept.spec.ts).
+  await expect.poll(keyState).toBe('');
+  await expect.poll(heading).toBe(en.settingsStatusReading);
+  expect(document.querySelector('#md-status [data-state="reading"]')).not.toBeNull();
+  expect(document.querySelector('#md-status-retry')).toBeNull();
+  expect(document.body.textContent).not.toContain(en.providersUnsure);
   expect(document.querySelector('#pv-read-again')).toBeNull();
-  answer({ keysOut: ['anthropic'], agentsOut: {} });
-  await expect.poll(() => document.querySelector('#pv-row-key-anthropic-state')?.textContent).toBe(en.providersLimit);
+};
+
+test('the quota is its own read when the sign-ins do not carry it, and reading it first is no read again', async () => {
+  let quota = held();
+  const seen = quotaApart(() => quota.pending);
+  const screen = await draw('co-quota-apart-3884');
+  await checking();
+  await expect.poll(() => seen.asks, { timeout: 8000 }).toBe(1);
+  await checking();
+  quota.answer({ keysOut: [], agentsOut: { a1: {} } });
+  await expect.poll(heading).toBe(en.settingsStatusAll);
+  expect(keyState()).toBe(en.providersWorking);
+  // Drawn again after a save, the quota is read again for that drawing: checking once more, not unsure.
+  quota = held();
+  await screen.rerender(<><ModelsParts company="co-quota-apart-3884" companyName="RS Learning" owner names={{}} order={{}} defaultEffort="medium" asked={2}/></>);
+  await expect.poll(() => seen.asks, { timeout: 8000 }).toBe(2);
+  await checking();
+  quota.answer({ keysOut: ['anthropic'], agentsOut: { a1: { anthropic: null } } });
+  await expect.poll(keyState).toBe(en.providersLimit);
+  expect(heading()).toBe(en.settingsStatusStoppedOne);
   await screen.unmount();
+});
+
+test('a first read of the quota that fails is not sure, and is said to be read again', async () => {
+  const quota = held();
+  quotaApart(() => quota.pending);
+  await draw('co-quota-failed-4660');
+  await checking();
+  quota.answer(null);
+  await expect.poll(heading).toBe(en.settingsStatusUnsure.replace('{0}', en.settingsStatusTheAgents));
+  expect(document.querySelector('#md-status-retry')?.textContent).toBe(en.settingsStatusRetry);
+  expect(keyState()).toMatch(new RegExp(`^${en.providersUnsure}`));
+});
+
+test('an Agent stopped by a removed account is said at once, while one on a key is still being checked', async () => {
+  const agent = (read.models as { models: { agents: object[] } }).models.agents[0];
+  const agents = [agent, { ...agent, id: 'a2', name: 'Ads', own: false, model: 'openai-codex/gpt-5' }];
+  const quota = held();
+  quotaApart(() => quota.pending, { ...read, models: { models: { default: { model: 'anthropic/claude-opus-4-6', options }, agents } } });
+  await draw('co-quota-stopped-4660');
+  await expect.poll(heading).toBe(en.settingsStatusStoppedOne);
+  const states = [...document.querySelectorAll('.pvs-states > li')].map(row => [row.querySelector('.pvs-state')?.textContent, row.querySelector('.pvs-agents')?.textContent]);
+  expect(states).toEqual([[en.settingsStatusAgentStopped, expect.stringContaining('Ads')], [en.settingsPartReading, expect.stringContaining('Lead')]]);
+  quota.answer({ keysOut: [], agentsOut: { a1: {}, a2: {} } });
+  await expect.poll(() => document.querySelectorAll('.pvs-states > li').length).toBe(1);
 });
 
 test(`a part on its first read says so while the others fill in`, async () => {
@@ -88,7 +157,7 @@ test('a failed read with no good read shows its own line and the other parts sta
 });
 
 // #2610: an Engine that is up but slow answers no sign-in. Providers says it cannot check the sign-in now and is reading it
-// again, never that the Engine is not running or to ask the install owner; once the Engine answers, the list fills in.
+// again, never that the Engine is not running or that the install owner can start it; once the Engine answers, the list fills in.
 test('a slow Engine\'s unknown sign-ins are read again, never told as an Engine that is not running', async () => {
   let slow = true;
   stub(part => part === 'signIns' && slow ? { profile: 'default', profiles: ['default'], signIns: null } : read[part] as object);
