@@ -192,6 +192,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/voice_note.py',
   'lib/engine/gtmworks-plugin/webhooks.py',
   'lib/engine/gtmworks-plugin/work_faults.py',
+  'lib/engine/gtmworks-plugin/writers.py',
   'lib/engine/gtmworks-plugin/zips.py',
   'lib/engine/roster.mjs',
   'lib/engine/handle.mjs',

@@ -152,10 +152,12 @@ def settle(session_id: str, marked: float, access=None, unread=False) -> bool:
         db.close()
 
 
-def settled(session_id: str) -> dict | None:
-    """The live mark once its models are known, waited for a while; one still waiting then says it could not read them."""
+def settled(session_id: str, look=None) -> dict | None:
+    """The live mark once its models are known, waited for a while; one still waiting then says it could not read them.
+    ``look`` finds the mark, the session's own when none is given (writers.mark: a Team chat's is its message's)."""
+    look = look or read
     until = time.monotonic() + PENDING_SECONDS
-    while (found := read(session_id)) and found.get("pending") and time.monotonic() < until:
+    while (found := look(session_id)) and found.get("pending") and time.monotonic() < until:
         time.sleep(PENDING_LOOK)
     return found
 
