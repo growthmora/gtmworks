@@ -46,7 +46,7 @@ if(compose) {
  if(said.startsWith('exec -T gateway nginx -t')) end(readFileSync('scripts/install-nginx.conf','utf8').includes('server')?0:1);
  if(said.startsWith('exec -T gateway nginx -s reload')) { world.route=readFileSync('scripts/install-nginx.conf','utf8'); world.routes.push(world.route); end(); }
  if(said.startsWith('exec -T gateway wget')) { const at=/server (\S+):3000 resolve max_fails/.exec(world.route)?.[1]??/set \$web (\S+):3000/.exec(world.route)?.[1]; end(runs(named(at==='web'?all.find(one=>one.service==='web'&&runs(one))?.name??'':at??''))?0:1); }
- if(said.startsWith('exec -T db')) { const sql=readFileSync(0,'utf8'); if(sql.startsWith('insert into auth.sessions')) { world.sessions=(world.sessions??0)+1; end(0,'p1 acme true'); } if(sql.startsWith('delete from auth.sessions')) world.sessions--; end(); }
+ if(said.startsWith('exec -T db')) { const sql=readFileSync(0,'utf8'); if(sql.startsWith('insert into auth.sessions')) { world.sessions=(world.sessions??0)+1; end(0,'p1 acme true c1'); } if(sql.startsWith('delete from auth.sessions')) world.sessions--; end(); }
  if(said.startsWith('--profile addons config --hash')) end(0,`plan-board ${hashOf('plan-board')}`);
  if(said.startsWith('up --no-start')) { make(compose.at(-1)??''); end(); }
  if(said.startsWith('up -d')&&said.endsWith('worker')) {

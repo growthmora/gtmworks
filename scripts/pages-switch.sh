@@ -165,12 +165,12 @@ insert into auth.sessions(id,user_id,created_at,updated_at,aal,not_after)
  select '$sp_session',m.person_id,now(),now(),'aal2',now()+interval '2 minutes' from public.members m join auth.users u on u.id=m.person_id
  where m.role='owner' and m.removed_at is null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=now())
  order by exists(select 1 from public.company_addons a where a.company_id=m.company_id and a.addon='plan-board' and a.turned_on) desc,m.person_id limit 1;
-select s.user_id||' '||c.slug||' '||coalesce((select a.turned_on from public.company_addons a where a.company_id=c.id and a.addon='plan-board'),false)
+select s.user_id||' '||c.slug||' '||coalesce((select a.turned_on from public.company_addons a where a.company_id=c.id and a.addon='plan-board'),false)||' '||c.id
  from auth.sessions s join public.members m on m.person_id=s.user_id and m.role='owner' and m.removed_at is null join public.companies c on c.id=m.company_id
  where s.id='$sp_session' order by exists(select 1 from public.company_addons a where a.company_id=c.id and a.addon='plan-board' and a.turned_on) desc limit 1;
 SQL
   ) || { sw_say 'The new version could not be checked: the database opened no session for it.' >&2; return 1; }
-  read -r sp_person sp_slug sp_board <<WHO
+  read -r sp_person sp_slug sp_board sp_company <<WHO
 $sp_who
 WHO
   # The board's own container is checked with its app where this install runs one.
@@ -191,9 +191,11 @@ sw_probe() {
     sw_unsign
     sw_sign || return 1
   fi
+  # Only the version that does not hold yet is asked how it takes a message.
+  [ "${4:-}" = private ] && sp_ask=$sp_company || sp_ask=
   sp_tries=${GTMWORKS_SWITCH_PROBE_TRIES:-20} sp_passed=1
   while [ "$sp_tries" -gt 0 ]; do
-    if sp_found=$(printf '%s' "$sp_cookie" | docker exec -i "$(sw_get new_web)" node "$sw_helper" check "{\"origin\":\"$1\",\"build\":\"$2\",\"slug\":\"$sp_slug\",\"board\":${sp_board:-false},\"rounds\":$3}" 2> /dev/null); then sp_passed=0; break; fi
+    if sp_found=$(printf '%s' "$sp_cookie" | docker exec -i "$(sw_get new_web)" node "$sw_helper" check "{\"origin\":\"$1\",\"build\":\"$2\",\"slug\":\"$sp_slug\",\"board\":${sp_board:-false},\"rounds\":$3,\"company\":\"$sp_ask\"}" 2> /dev/null); then sp_passed=0; break; fi
     sp_tries=$((sp_tries - 1))
     [ "$sp_tries" -eq 0 ] || sleep 1
   done
@@ -260,7 +262,7 @@ ${sn_board:+plan-board=http://$sn_board:8080
 }" && docker start "$sn_web" > /dev/null && sw_healthy "$sn_web" 120 || return 1
   sn_build=$(docker exec "$sn_web" node "$sw_helper" build) && [ -n "$sn_build" ] && [ "$sn_build" != "$(sw_get old_build)" ] || { sw_say 'The new build could not be told from the one that runs.' >&2; return 1; }
   sw_set new_build "$sn_build"
-  sw_probe http://127.0.0.1:3000 "$sn_build" 8 || return 1
+  sw_probe http://127.0.0.1:3000 "$sn_build" 8 private || return 1
   sw_say 'The new version answered its private checks.'
   # Drawn before anything moves: between the takeover and the route each request passes through both versions.
   sw_draw "$(sw_two "$sn_web" "$so_web" "$(sw_get old_build)")" "$sw_dir/route.drawn" || return 1

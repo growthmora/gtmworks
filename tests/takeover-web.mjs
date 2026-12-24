@@ -50,6 +50,7 @@ const server=createServer(holdingDoor(async(request,response)=>{
  const answer=(/** @type {unknown} */ body)=>{ response.writeHead(200,{'content-type':'application/json'}); response.end(JSON.stringify(body)); };
  if(url.pathname==='/kill') { process.kill(process.pid,'SIGKILL'); return; }
  if(url.pathname==='/seen') return answer({phase:phase(),turn:query.conversation?openTurn(query.conversation):null,watches:held.watches?.size??0,memory:held.chats.get(query.conversation)?.events.map((/** @type {any} */ event)=>event.kind==='delta'?event.text:event.kind)??null});
+ if(url.pathname==='/api/who') return answer({by:phase()});
  if(url.pathname==='/api/conversation-live') {
   await (await engineAt(query))?.turns.recover({conversation:query.conversation,session:query.session,of:{company:query.company,agent:query.agent}});
   return lines(response,untilMoved(withBeat(turnLines(query.conversation,gone.signal,['once','deny'],{sends:true}))));

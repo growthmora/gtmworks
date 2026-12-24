@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { checkCookie, checkPages } from '../lib/pages-check.mjs';
+import { ownerKey, privateHeader } from '../lib/open-turns-read.mjs';
 import { sessionOf } from '../lib/cookie-session.mjs';
 import { tokenClaims } from '../lib/session-token.mjs';
 
@@ -13,8 +14,8 @@ const version=(broken={})=>{
  /** @type {{path:string,cookie:string|null}[]} */
  const asked=[]; const page=(/** @type {string} */ of)=>new Response(`<html data-dpl-id="${of}"></html>`);
  const whole=/** @type {Record<string,()=>Response>} */({'/api/health':()=>Response.json({ok:true,db:true}),'/sign-in':()=>page(build),'/c/acme/home':()=>page(build),
-  '/c/acme/plan/addon/api/me':()=>Response.json({role:'owner'}),'/c/acme/plan/addon/api/boards':()=>Response.json([])});
- const fetcher=/** @type {any} */(async(/** @type {string} */ url,/** @type {any} */ init)=>{ const path=new URL(url).pathname; asked.push({path,cookie:init.headers.cookie??null}); return (broken[path]??whole[path])(); });
+  '/c/acme/plan/addon/api/me':()=>Response.json({role:'owner'}),'/c/acme/plan/addon/api/boards':()=>Response.json([]),'/api/conversations':()=>Response.json({error:'conversationNotAllowed'},{status:403})});
+ const fetcher=/** @type {any} */(async(/** @type {string} */ url,/** @type {any} */ init)=>{ const path=new URL(url).pathname; asked.push({path,cookie:init.headers.cookie??null,...init.method==='POST'?{sent:JSON.parse(init.body),key:init.headers[privateHeader]}:{}}); return (broken[path]??whole[path])(); });
  return {asked,page,check:(more={})=>checkPages({origin:'http://web:3000',build,cookie:'c=1',slug:'acme',board:true,fetcher,...more})};
 };
 
@@ -42,6 +43,18 @@ test('a new process is asked several times over before anyone is let to it, and 
  let answered=0; const {page}=version();
  const tired=version({'/c/acme/home':()=>++answered<3?page(build):new Response('',{status:500})});
  assert.deepEqual(await tired.check({rounds:5}),{ok:false,code:'company-page',reason:'answered 500'}); assert.equal(answered,3);
+});
+
+test('before it holds, its way of taking a message is asked too, with one the database refuses: an Agent nobody has, in a Conversation of its own',async()=>{
+ const before=process.env.SUPABASE_SERVICE_ROLE_KEY; process.env.SUPABASE_SERVICE_ROLE_KEY='k';
+ try {
+  const whole=version(); assert.deepEqual(await whole.check({company:'c-1',rounds:2}),{ok:true});
+  const sent=/** @type {any[]} */(whole.asked.filter(one=>one.path==='/api/conversations'));
+  assert.equal(sent.length,2); assert.equal(new Set(sent.flatMap(one=>[one.sent.agent,one.sent.conversation,one.sent.sendKey])).size,6,'none that is anyone\'s');
+  assert.deepEqual([sent[0].sent.company,sent[0].cookie,sent[0].key],['c-1','c=1',await ownerKey()]);
+  // One that takes it, or fails at it, is not let near a person.
+  for(const status of [200,500]) assert.deepEqual(await version({'/api/conversations':()=>Response.json({},{status})}).check({company:'c-1'}),{ok:false,code:'message',reason:`answered ${status}`});
+ } finally { if(before===undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY=before; }
 });
 
 test('the session is the app\'s own cookie, signed with the install\'s secret, for one person and two minutes',async()=>{

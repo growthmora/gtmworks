@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { engineServing, rpcsAsked } from './engine-records.mjs';
-import { ownerKey, ownerKeyHeader } from '../lib/open-turns-read.mjs';
+import { ownerKey, ownerKeyHeader, privateHeader } from '../lib/open-turns-read.mjs';
 import { carried, notCarried, packRecord, unpackRecord } from '../lib/engine/turns/handover.mjs';
 import { newChat } from '../lib/engine/turns/chats.mjs';
 
@@ -521,8 +521,13 @@ test('a new version checked in private passes on what is the holder\'s, and each
  assert.equal((await seen(b,on.conversation)).memory,null,'the new one held nothing');
  const board=async(/** @type {Web} */ of,path='api/boards')=>(await fetch(`${of.at}/c/acme/plan/addon/${path}`)).json();
  assert.deepEqual([await board(a),await board(b)],[{by:'holder',addon:'http://board-1:8080'},{by:'page',addon:'http://board-2:8080'}]);
+ // The host's private check, which has the install's key, is answered by the new one itself, and only until it holds.
+ const who=async(/** @type {Web} */ of,/** @type {string|null} */ key)=>(await (await fetch(`${of.at}/api/who`,{headers:key?{[privateHeader]:key}:{}})).json()).by;
+ const key=String(await ownerKey());
+ assert.deepEqual([await who(b,null),await who(b,'x'),await who(b,key)],['holder','holder','page']);
  // Once the old one gave, its pages' boards are read and written where every live change is; its files stay its own.
  assert.equal(await takeOver(b,a),'took');
+ assert.deepEqual([await who(a,key),await who(b,key)],['holder','holder'],'one that gave answers nothing of the holder\'s, whoever asks');
  assert.deepEqual([await board(a),await board(a,'assets/0123456789abcdef/page/x.js')],[{by:'holder',addon:'http://board-2:8080'},{by:'follower',addon:'http://board-1:8080'}]);
  // The old one gone for good, the new one forgets it and calls the Plan board by the install's own name again.
  await ask(b,{ask:'settled'});
