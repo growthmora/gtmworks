@@ -1,6 +1,7 @@
 {
   "shareTitle": "Share board",
   "nameOrEmail": "Name or email address",
+  "emailAlone": "Their email address",
   "invite": "Share",
   "noOneFound": "No one in this Company matches that.",
   "joinRequests": "Join requests",
