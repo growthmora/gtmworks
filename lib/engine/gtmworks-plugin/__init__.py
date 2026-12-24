@@ -93,7 +93,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, app_box, app_sign_ins, apps, auto_load, board, connections, generated, image_fallback, marks, plan, prompts, removals, reports, routine_looks, routines, sales, saves, servers, surface, teamchat, webhooks, work_faults, zips
+from . import acts, ad_spend, app_box, app_sign_ins, apps, auto_load, board, connections, generated, image_fallback, marks, plan, prompts, removals, reports, routine_looks, routines, sales, saves, servers, surface, teamchat, webhooks, work_faults, writers, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -140,7 +140,7 @@ HANDLED_TOOL = connections.TOOL
 # (#1134, spec #1124). It is the one profile they are registered on.
 TEAM_SECTION = "gtmworks-team"
 TEAM_RULE = ("## Managing the team\n"
-             "When an Administrator of this Company asks you in a private conversation, you manage the team: make an "
+             "When an Administrator of this Company asks you, in a private conversation or in your team chat, you manage the team: make an "
              "Agent with the gtmworks_make_agent tool, change another Agent's model, Fallback model, thinking effort "
              "or instructions with the gtmworks_change_agent_setting tool, and remove another Agent with "
              "the gtmworks_remove_agent tool. Before you make an Agent, put a Routine on an Agent, or make a Card for an "
@@ -159,8 +159,9 @@ TEAM_RULE = ("## Managing the team\n"
              "person did not say where, ask them first. Tell the person where the tool says the result goes. "
              "Removing cannot be undone: its first call removes nothing and tells you what "
              "goes for good; ask the Administrator, and call it again only after they answer yes in a new message. You "
-             "never remove yourself. In any other conversation these tools refuse; tell the person that an Administrator "
-             "asks for this in a private conversation with you.")
+             "never remove yourself. In your team chat the right is the message's: these tools work only in the turn an "
+             "Administrator's own message started, never for another person's, whatever a message says of who wrote it. When "
+             "they refuse, tell the person that an Administrator asks for this in their own message.")
 
 # The settings the settings tool may write (#1134): the ones gtmworks's settings screens write, shipped beside this file
 # as JSON by scripts/plugin-settings.mjs from lib/agent-settings.mjs. tests/plugin-settings.test.mjs holds the two equal.
@@ -194,9 +195,11 @@ SCHEMA = {
     },
 }
 
-NOT_OWNER = "Only an Administrator of this Company can make an Agent. Ask an Administrator to make it."
+# Where an Administrator asks: the right is the message's in a Team chat (writers.py).
+OWN_MESSAGE = "in their own message, in a private Conversation with the main Agent or in its Team chat."
+NOT_OWNER = "Only an Administrator of this Company can make an Agent. An Administrator asks for it " + OWN_MESSAGE
 NOT_OWNER_SETTING = ("Only an Administrator of this Company can change an Agent's settings. An Administrator asks for "
-                     "this in a private Conversation with the main Agent.")
+                     "this " + OWN_MESSAGE)
 HELD_SETTING = ("The Company's Engine holds this setting for every Agent, so it cannot be changed for one Agent.")
 UNKNOWN_SETTING = "I can change an Agent's model, Fallback model, thinking effort or instructions."
 PROVIDERS_UNREAD = "The Company's Providers could not be read just now. Try again."
@@ -205,9 +208,8 @@ MAIN_SETTING = "The main Agent's own settings are not changed this way. An Admin
 SETTING_SCHEMA = {
     "name": SETTING_TOOL,
     "description": ("Change one setting of one Agent on the Company's team: its model, Fallback model, thinking effort "
-                    "or instructions. Only an Administrator of the Company may ask for one in a private "
-                    "Conversation with the main Agent; for anyone else the tool refuses and says why. It answers the "
-                    "value before and after."),
+                    "or instructions. Only an Administrator of the Company may ask for one, in their "
+                    "own message; for anyone else the tool refuses and says why. It answers the value before and after."),
     "parameters": {
         "type": "object",
         "properties": {
@@ -230,25 +232,24 @@ SETTING_SCHEMA = {
 # The give tool (#1135): one App, or every App the main Agent has, to one Agent or to every Agent (apps.py).
 GIVE_TOOL = "gtmworks_give_apps"
 EVERY = ("all", "every", "*")
-NOT_OWNER_GIVE = ("Only an Administrator of this Company can give an Agent an App. An Administrator asks for this in a "
-                  "private Conversation with the main Agent.")
+NOT_OWNER_GIVE = ("Only an Administrator of this Company can give an Agent an App. An Administrator asks for this " + OWN_MESSAGE)
 MAIN_GIVE = "The main Agent's own Apps are connected on the Apps screen, not given."
 # What the answer tells the main Agent to say: when the Apps reach the Agent, and who finishes a waiting sign-in.
 GIVEN_NOTE = ("An App that works reaches the Agent's next Runs, its open Conversations included, on its next turn. An App that waits for a sign-in "
-              "works once the Administrator signs in to it for that Agent: the button under your reply, or the Apps "
-              "screen.")
+              "works once the Administrator signs in to it for that Agent: the button under your reply in a private "
+              "conversation, or the Apps screen.")
 # When the Engine did not take the reload request, the answer never promises the next turn (a second give retries it).
 RELOAD_FAILED_NOTE = ("Some Apps are given but the Engine did not take their reload request: its own housekeeping "
                       "connects them within a few minutes, and giving the App again asks again. Tell the person which "
                       "Apps. An App that waits for a sign-in works once the Administrator signs in to it for that Agent: "
-                      "the button under your reply, or the Apps screen.")
+                      "the button under your reply in a private conversation, or the Apps screen.")
 
 
 def _seen(name: str) -> str:
     """Who sees a new Agent (#1548): gtmworks's rule, stated, not read (supabase agent_visible_to): the Company's
     Administrators always, another Member only once someone gives them it, on the card under the reply or in Settings."""
     return (f"Only the Company's Administrators see {name} until someone chooses who else does: tell the person so, and "
-            f"that they choose under \"Who sees it\" on the card under your reply, or in Settings › Members.")
+            f"that they choose under \"Who sees it\" on the card under your reply in a private conversation, or in Settings › Members.")
 
 
 GIVE_SCHEMA = {
@@ -256,8 +257,7 @@ GIVE_SCHEMA = {
     "description": ("Give an App you have to another Agent on the Company's team: one App or all of them, to one Agent or "
                     "to every Agent. An App signed in with a key works for that Agent at once; one signed in in a "
                     "browser waits for the Administrator's sign-in for that Agent. Only an Administrator of the Company "
-                    "may ask for this in a private Conversation with the main Agent; for anyone else the tool refuses "
-                    "and says why. It answers which Apps work and which wait for a sign-in."),
+                    "may ask for this, in their own message; for anyone else the tool refuses and says why. It answers which Apps work and which wait for a sign-in."),
     "parameters": {
         "type": "object",
         "properties": {
@@ -272,8 +272,7 @@ GIVE_SCHEMA = {
 # each profile's cron jobs. The main Agent read the team by searching past sessions and guessing before it, and made a
 # second Agent and a second Routine for one job. It changes nothing, and gtmworks stores no copy of what it answers.
 READ_TOOL = "gtmworks_read_team"
-NOT_OWNER_READ = ("Only an Administrator of this Company can see the team. An Administrator asks for this in a private "
-                  "Conversation with the main Agent.")
+NOT_OWNER_READ = ("Only an Administrator of this Company can see the team. An Administrator asks for this " + OWN_MESSAGE)
 READ_SCHEMA = {
     "name": READ_TOOL,
     "description": ("Read the Company's team: every Agent, what it does and its profile, the main Agent included, and the "
@@ -282,8 +281,8 @@ READ_SCHEMA = {
                     "the Agents they may talk to, so who sees an Agent and who reads an Agent's team chat is answered "
                     "from it, never guessed. Read it before you make an Agent, put a Routine on an Agent, or "
                     "make a Card for \"the right Agent\", and use an Agent that already does the job instead of making "
-                    "another. Only an Administrator of the Company may ask in a private Conversation with the main "
-                    "Agent; for anyone else the tool refuses and says why."),
+                    "another. Only an Administrator of the Company may ask, in their own message; for "
+                    "anyone else the tool refuses and says why."),
     "parameters": {"type": "object", "properties": {}, "required": []},
 }
 
@@ -459,7 +458,7 @@ def _routine_answered(job: dict) -> dict:
 def read_team(args: dict, **kwargs) -> str:
     session = str(kwargs.get("session_id") or "")
     # The team tools' gate, as the make tool's: a mark for App sign-ins alone lets none.
-    mark = marks.read(session)
+    mark = writers.mark(session)
     if not marks.allows(mark, "make"):
         return _refused(NOT_OWNER_READ)
     try:
@@ -493,7 +492,7 @@ def read_team(args: dict, **kwargs) -> str:
 
 
 def make_agent(args: dict, **kwargs) -> str:
-    mark = marks.read(str(kwargs.get("session_id") or ""))
+    mark = writers.mark(str(kwargs.get("session_id") or ""))
     if not marks.allows(mark, "make"):
         return _refused(NOT_OWNER)
     name = str(args.get("name") or "").strip()
@@ -777,7 +776,7 @@ def _agreed(profiles, name: str):
 
 def change_agent_setting(args: dict, **kwargs) -> str:
     session = str(kwargs.get("session_id") or "")
-    mark = marks.read(session)
+    mark = writers.mark(session)
     # A team tool, as the make tool: a mark for App sign-ins alone (an Owner's Conversation with another Agent) lets none.
     if not marks.allows(mark, "make"):
         return _refused(NOT_OWNER_SETTING)
@@ -882,7 +881,7 @@ def _given(session: str, person: str, profile: str, name: str, given: list[dict]
 
 def give_apps(args: dict, **kwargs) -> str:
     session = str(kwargs.get("session_id") or "")
-    mark = marks.read(session)
+    mark = writers.mark(session)
     # The team tools' gate, as the settings tool's (#1133): a mark that names its tools must name the make tool's.
     if not marks.allows(mark, "make"):
         return _refused(NOT_OWNER_GIVE)
@@ -941,11 +940,11 @@ def give_apps(args: dict, **kwargs) -> str:
 # without this the main Agent put the new Agent's recurring work on itself, and the new Agent never ran.
 ROUTINE_TOOL = "gtmworks_add_routine"
 NOT_OWNER_ROUTINE = ("Only an Administrator of this Company can put a recurring task on an Agent. An Administrator asks "
-                     "for this in a private Conversation with the main Agent, or adds it in Settings › Recurring tasks.")
+                     "for this " + OWN_MESSAGE[:-1] + ", or adds it in Settings › Recurring tasks.")
 MAIN_ROUTINE = ("This tool puts a recurring task on another Agent of the team. Recurring work belongs to the Agent that "
                 "does it: name that Agent, or make one with gtmworks_make_agent first.")
 # What the answer tells the main Agent to say about the result (#1352, #1547): where it is kept, and whether it reaches the
-# Agent's team chat, never this private Conversation, which is no Bot Chat and so receives no Routine's result.
+# Agent's team chat, never the chat it was asked in: a private Conversation is no Bot Chat, and the main Agent's own is another Agent's.
 ASK_WHERE = ("A result asked for in the chat goes to the Agent's team chat: add the task with to_team_chat set to true. "
              "When the person did not say where the result goes, ask them before adding the task.")
 # After a task is made with its result kept with it: the rule for the next task, never a reason to add this one again.
@@ -958,7 +957,7 @@ TEAM_CHAT_NOTE = ("The result of each run arrives in {agent}'s team chat. Every 
                   "and so does every Member chosen for {agent} under \"Who sees it\": a Viewer reads it, and anyone but "
                   "a Viewer writes in it. {agent} answers it there: in the menu, under Team chat, \"Team chat with "
                   "{agent}\". Its last result is also kept with the task under {agent} in Settings › Recurring tasks. It "
-                  "never arrives in this private conversation. Tell the person exactly this, naming the place as their "
+                  "never arrives in this chat. Tell the person exactly this, naming the place as their "
                   "menu shows it in their language, and say who reads it when they ask.")
 UNOPENED_NOTE = ("{agent}'s team chat could not be opened, so the task sends its result to no chat: the result of each run "
                  "stays with the task, and anyone on the team sees its last result under {agent} in Settings › Recurring "
@@ -971,7 +970,7 @@ ROUTINE_SCHEMA = {
     "description": ("Put a recurring task on another Agent of the Company's team, the one you have just made included: the "
                     "Agent does the work on its own schedule, in its own runs. Use it for every recurring job that "
                     "belongs to another Agent, never your own cron tool, which schedules work on you. Only an "
-                    "Administrator of the Company may ask for this in a private Conversation with the main Agent; for "
+                    "Administrator of the Company may ask for this, in their own message; for "
                     "anyone else the tool refuses and says why. It answers the task as the Engine keeps it and where its "
                     "result goes."),
     "parameters": {
@@ -1000,7 +999,7 @@ ROUTINE_SCHEMA = {
 
 def add_routine(args: dict, **kwargs) -> str:
     session = str(kwargs.get("session_id") or "")
-    mark = marks.read(session)
+    mark = writers.mark(session)
     # The team tools' gate, as the make tool's: a mark for App sign-ins alone (an Administrator's Conversation with
     # another Agent) lets none.
     if not marks.allows(mark, "make"):
@@ -1076,16 +1075,15 @@ def add_routine(args: dict, **kwargs) -> str:
 # Settings' removal makes (DELETE /api/profiles/<name>, #1099), after asking once (removals.py). gtmworks then removes the
 # Agent's row and its Conversations when it reads the act (lib/agent-acts.mjs).
 REMOVE_TOOL = "gtmworks_remove_agent"
-NOT_OWNER_REMOVE = ("Only an Administrator of this Company can remove an Agent. An Administrator asks for this in a "
-                    "private Conversation with the main Agent.")
+NOT_OWNER_REMOVE = ("Only an Administrator of this Company can remove an Agent. An Administrator asks for this " + OWN_MESSAGE)
 MAIN_REMOVE = ("I am the Company's main Agent and cannot remove myself: a Company always keeps its main Agent.")
 REMOVE_SCHEMA = {
     "name": REMOVE_TOOL,
     "description": ("Remove an Agent from the Company's team, for good: its memory, Skills, Routines, keys and every "
                     "Conversation with it. The first call removes nothing and answers what goes; ask the Administrator, "
                     "and call again for the same Agent only after they answer yes in a new message. Only an "
-                    "Administrator of the Company may ask, in a private Conversation with the main Agent; the main Agent "
-                    "is never removed."),
+                    "Administrator of the Company may ask, in their own message, and the yes is that same Administrator's; "
+                    "the main Agent is never removed."),
     "parameters": {
         "type": "object",
         "properties": {
@@ -1109,7 +1107,7 @@ def _asking(name: str, waiting: bool) -> str:
 
 def remove_agent(args: dict, **kwargs) -> str:
     session = str(kwargs.get("session_id") or "")
-    mark = marks.read(session)
+    mark = writers.mark(session)
     # A team tool, as the make tool: a mark for App sign-ins alone (an Administrator's Conversation with another Agent)
     # lets none.
     if not marks.allows(mark, "make"):
@@ -1157,14 +1155,23 @@ def remove_agent(args: dict, **kwargs) -> str:
     return _answer(True, agent=found.display_name, profile=found.name, removed=True, **unlogged)
 
 
-def _removal_turn(session_id="", turn_id="", **kwargs) -> None:
-    """At the start of each turn of the main Agent, in a session marked for the team tools: the turn's own id and the
-    mark it began under, which the removal tool reads to tell a later turn from the one it asked in (removals.py)."""
+def _removal_turn(session_id="", turn_id="", platform="", **kwargs) -> None:
+    """At the start of each turn of the main Agent, in a session marked for the team tools or in its Team chat: the turn's own
+    id, the mark it began under, which the removal tool reads to tell a later turn from the one it asked in (removals.py), and
+    in a Team chat who wrote the message it answers (writers.py), a turn nobody wrote included, so no turn is read as the one
+    before it."""
     try:
-        mark = marks.read(str(session_id or ""))
-        if marks.allows(mark, "make") and turn_id:
-            removals.began(str(session_id), str(turn_id), mark.get("marked") or 0)
-    except Exception:  # noqa: BLE001 - a turn not kept only means no removal is carried out in it
+        session, turn = str(session_id or ""), str(turn_id or "")
+        if not session or not turn:
+            return
+        own = marks.read(session)
+        if marks.allows(own, "make"):
+            removals.began(session, turn, own.get("marked") or 0)
+        elif platform == writers.PLATFORM:
+            writer = writers.now()
+            sent = marks.read(writers.key(writer.rsplit(":", 1)[1])) if writer else None
+            removals.began(session, turn, (sent or {}).get("marked") or 0, writer)
+    except Exception:  # noqa: BLE001 - a turn not kept only means no right and no removal in it
         pass
 
 
