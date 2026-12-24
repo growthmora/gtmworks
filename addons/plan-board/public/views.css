@@ -347,6 +347,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .company-views .day.today .day-number { padding: 0 6px; border-radius: var(--pb-radius-full); background: var(--pb-primary); color: var(--pb-on-primary); }
 .company-views .cal-card { cursor: pointer; }
 .company-views .table-scroll { padding: 0; overflow-x: auto; }
-.company-views .company-table { table-layout: auto; min-width: 650px; }
+/* Narrower than this the table scrolls: the Labels column's least width (fronts.css) and a card's name both fit (#4891). */
+.company-views .company-table { table-layout: auto; min-width: 730px; }
 .company-views .sort-button { margin: 0; padding: 2px var(--pb-space-xs); border: 0; background: none; font: inherit; color: inherit; }
 .company-views .sort-button:hover { background: var(--pb-hover); }

@@ -11,9 +11,10 @@ const skipChecks = process.env.NEXT_SKIP_CHECKS === 'true';
 // (`data:`, `blob:`). The words of a chat are an Agent's, and an Agent reads what outsiders wrote; whatever draws them, a
 // library's own markup included, the browser asks no other site for any of these. A video or a player a person chose to
 // load is a frame of its own site, which this leaves alone. The Plan board and the Company's Engine dashboard are programs of
-// their own behind their gates, with pictures of their own, and an API route says its own policy (lib/attachments.mjs).
+// their own behind their gates, with pictures of their own. An API route, and a route that answers a file under a Company's
+// address, says its own policy (lib/attachments.mjs), which this one would take the place of.
 export const drawnFromHere = "img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'";
-const ownPages = '/((?!api/|_next/|c/[^/]+/(?:hermes|plan/addon)(?:/|$)).*)';
+const ownPages = '/((?!api/|_next/|c/[^/]+/(?:hermes|plan/addon|files|agent-files|conversations/[^/]+/export)(?:/|$)).*)';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
