@@ -553,11 +553,21 @@ test('gtmworks backup takes an optional destination and keeps backups/ in the in
  m.clear();
  ok(m.gtmworks(['backup',elsewhere]));
  assert.deepEqual(m.installer(),[`${hex('c')} backup ${elsewhere}`]);
+ // A folder named without its whole path is the one where the person stands, not one of that name in the install.
+ m.clear();
+ ok(m.gtmworks(['backup','my copies']));
+ assert.deepEqual(m.installer(),[`${hex('c')} backup ${join(m.work,'my copies')}`]);
  // One destination, and nothing more.
  m.clear();
  const extra=m.gtmworks(['backup',elsewhere,'another']);
  assert.equal(extra.status,2);
  assert.match(extra.stderr,/Unexpected argument: another/);
+ assert.deepEqual(m.installer(),[]);
+ // An update that did not finish: what to run, in the words of this command.
+ rmSync(join(m.dir,'.install-release'));
+ const half=m.gtmworks(['backup']);
+ assert.equal(half.status,1);
+ assert.match(half.stderr,/did not finish, and no backup is taken until it has\. Finish it with: gtmworks install\. Then run gtmworks backup again\. Nothing was archived\./);
  assert.deepEqual(m.installer(),[]);
 });
 
@@ -567,8 +577,10 @@ test('gtmworks restore finds backups/<name> in the install folder when the curre
  mkdirSync(join(m.dir,'backups'));
  writeFileSync(join(m.dir,'backups/gtmworks-1.tgz'),'archive');
  m.clear();
- ok(m.gtmworks(['restore','backups/gtmworks-1.tgz']));
+ const restored=m.gtmworks(['restore','backups/gtmworks-1.tgz']);
+ ok(restored);
  assert.deepEqual(m.installer(),[`${hex('c')} restore ${join(m.dir,'backups/gtmworks-1.tgz')}`]);
+ assert.match(restored.stdout.trimEnd().split('\n').at(-1)??'',/^The backup .*\/backups\/gtmworks-1\.tgz is restored: gtmworks serves it at/,'its last line says it is done');
  // One in the current folder is the one meant.
  mkdirSync(join(m.work,'backups'));
  writeFileSync(join(m.work,'backups/gtmworks-1.tgz'),'mine');
@@ -597,6 +609,12 @@ test('gtmworks status reports every service and fails when one is not healthy', 
  ok(withBackups);
  assert.match(withBackups.stdout,/^Backups: 1 archives, [0-9.]+[KMG] in .*\/backups\.$/m);
  assert.doesNotMatch(withBackups.stdout,/^Backups: 1 archives, 0 /m);
+ // The Plan board counts once the install has it: one that is down is not "All services are healthy".
+ const board=m.gtmworks(['status'],{extra:{ADDON_INSTALLED:'1',UNHEALTHY:'plan-board'}});
+ assert.equal(board.status,1);
+ assert.match(board.stdout,/^plan-board NOT HEALTHY: exited$/m);
+ assert.match(board.stderr,/Not healthy: plan-board\./);
+ assert.equal(m.gtmworks(['status'],{extra:{ADDON_INSTALLED:'1'}}).stdout.trim().split('\n').at(-1),'All 4 services are healthy.');
  const sick=m.gtmworks(['status'],{extra:{UNHEALTHY:'web'}});
  assert.equal(sick.status,1);
  assert.match(sick.stdout,/^web +NOT HEALTHY: exited$/m);

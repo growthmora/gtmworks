@@ -1324,7 +1324,14 @@ op_restore() {
   incomplete=
   # The data a restore puts back is not what a waiting update's backup holds, and this one keeps the data volume, so that
   # backup is never used again (#4451, kept_backup).
-  if [ -z "$version" ]; then rm -f "$waiting_record"; run_installer restore "$archive"; stamp_generation; return; fi
+  if [ -z "$version" ]; then
+    rm -f "$waiting_record"
+    run_installer restore "$archive"
+    stamp_generation || incomplete=yes
+    say "The backup $archive is restored: gtmworks serves it at $(sed -n 's/^APP_ORIGIN=//p' .env.install)."
+    [ -z "$incomplete" ] || return 1
+    return
+  fi
   # Going back to a release: the archive is checked, and the current data backed up, before this install is made anew
   # with that release's files, the archive restored into it, and that release's migrations applied. The agent engine's
   # volume is kept.
@@ -1428,7 +1435,12 @@ publish_generation_pending() {
 # A backup into the install's own backups folder keeps its fixed number there after it (#3676); a destination a person
 # names is theirs, and never pruned.
 op_backup() {
-  check_prerequisites; in_install; check_project_owner
+  check_prerequisites
+  # A folder is the one of that name where the person stands, as an archive to restore is.
+  case "$destination" in ''|/*) ;; *) destination=$PWD/$destination;; esac
+  in_install; check_project_owner
+  # The files are another release's than the one that runs, which no backup is taken with.
+  ! unfinished || fail "An update of $dir did not finish, and no backup is taken until it has. Finish it with: gtmworks install. Then run gtmworks backup again. Nothing was archived."
   [ -z "$destination" ] || { run_installer backup "$destination"; return; }
   before=$(backup_archives "$dir/backups")
   run_installer backup "$dir/backups"
@@ -1501,11 +1513,15 @@ ROW
     while read -r engine _ _ _ why; do say "The Agents of gtmworks-engine-$engine still run the version before: $(agents_why "$why")."; done < "$agents_file"
   fi
   say "Updater: $(updater_kind | grep . || echo 'not installed (run gtmworks install)')"
-  services=$(compose config --services) || fail 'Could not read the install compose file.'
+  # The Plan board Add-on's service is in a profile of its own, so compose lists it only when asked: it counts once the
+  # install has it, or a board that is down would stand beside "All services are healthy".
+  addon_profile=
+  if addon_sql "select 'installed' from public.install_addons where version is not null and exists (select 1 from public.company_addons c where c.addon=install_addons.addon and c.turned_on);" 2> /dev/null | grep -q installed; then addon_profile=addons; fi
+  services=$(COMPOSE_PROFILES=$addon_profile compose config --services) || fail 'Could not read the install compose file.'
   total=0 unhealthy=
   for service in $services; do
     total=$((total + 1))
-    id=$(compose ps -aq "$service" 2> /dev/null || true)
+    id=$(COMPOSE_PROFILES=$addon_profile compose ps -aq "$service" 2> /dev/null || true)
     if [ -z "$id" ]; then state='not created'
     else state=$(docker inspect -f '{{.State.Status}}{{if .State.Health}} {{.State.Health.Status}}{{end}}' "$id" 2> /dev/null || echo unknown); fi
     case "$state" in
@@ -1513,7 +1529,7 @@ ROW
       running) shown='healthy (running; it has no health check of its own)';;
       *) shown="NOT HEALTHY: $state"; unhealthy="$unhealthy $service";;
     esac
-    printf '%-8s %s\n' "$service" "$shown"
+    printf '%-10s %s\n' "$service" "$shown"
   done
   if [ -z "$unhealthy" ]; then
     compose exec -T web node --input-type=module -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in']) { const response=await fetch(url); console.log(url+' '+response.status); if(response.status!==200) process.exitCode=1; }" < /dev/null \

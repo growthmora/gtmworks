@@ -350,6 +350,7 @@ case "$*" in
   # The Add-ons' rows (#1367): the waiting requests come from ADDON_ROWS, every write is logged with its values.
   sql=$(cat)
   case "$sql" in
+   *"select 'installed'"*) [ -z "\${ADDON_INSTALLED:-}" ] || echo installed;;
    *"select addon from"*) [ -z "\${ADDON_ROWS:-}" ] || printf '%s\n' "\${ADDON_ROWS%%|*}";;
    *"select coalesce(version,'')"*) printf '%s\n' "\${ADDON_ROWS#*|}";;
    *) pinned=
@@ -373,7 +374,7 @@ case "$*" in
   case "$sql" in *pg_database_size*) echo "\${DB_SIZE:-1000}"; exit 0;; esac
   [ ! -f "$DB_FILE" ] || cat "$DB_FILE"
   case "$sql" in *plan_board.migrations*) [ ! -f "$ADDON_FILE" ] || sed 's#^#plan-board/#' "$ADDON_FILE";; esac;;
- *'config --services') printf 'db\\nweb\\nworker\\n';;
+ *'config --services') printf 'db\\nweb\\nworker\\n'; [ "\${COMPOSE_PROFILES:-}" != addons ] || echo plan-board;;
  *' ps -aq '*) eval "service=\\\${$#}"; echo "id-$service";;
  inspect\\ *) eval "id=\\\${$#}"; case "$id" in "id-\${UNHEALTHY:-none}"|"\${ENGINE_STOPPED:-none}") echo exited;; "\${ENGINE_RESTARTING:-none}") echo restarting;; "\${ENGINE_UNKNOWN:-none}") exit 1;; id-worker) echo running;; *) echo 'running healthy';; esac;;
  # The Engines the updater asks before an automatic update (#2119): BUSY_ENGINES is what scripts/engines-busy.mjs prints
