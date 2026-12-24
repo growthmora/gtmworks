@@ -44,6 +44,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 const limitLine=(page:Page,where:'composer'|'gallery')=>page.locator(`.provider-limit--${where}`);
 const noModel=(page:Page)=>page.locator('.composer-area [data-no-model]');
+const isLimitRead=(request:{url():string})=>/\/api\/settings-parts\?.*part=providerLimits/.test(request.url());
 const resets=()=>new Date(Date.now()+2*3600*1000).toISOString();
 // Signs in on a page that is no chat, with nothing the web process kept of the lines (a save drops it, #2477: it shows the
 // last limit read at once), then holds the Engine.
@@ -57,9 +58,12 @@ async function heldFor(page:Page,email:string) {
 for(const [name,address] of [['an Agent',`/c/rs-learning/chat/${other}`],['the main Agent','/c/rs-learning/chat']] as const) test(`with the Engine held, the new chat of ${name} is drawn and typed in, and the limit line comes once it answers`,async({page})=>{
  fake.settings.providerLimits.anthropic=resets();
  const engine=await heldFor(page,'omar@example.com');
+ const asked=page.waitForRequest(isLimitRead,{timeout:20000}); asked.catch(()=>{});
+ let answered=false; page.on('response',response=>{ answered||=isLimitRead(response.request()); });
  await page.goto(address);
  await box(page).fill('Plan the launch');
- // The browser asked the Engine for the line, and nothing stands in its place meanwhile.
+ // The drawn page asks for the line itself and has no answer yet, so the box waited for none; nothing stands in its place.
+ await asked; expect(answered).toBe(false);
  await expect.poll(engine.held).toBeGreaterThan(0);
  await expect(limitLine(page,'composer')).toHaveCount(0); await expect(noModel(page)).toHaveCount(0);
  const at=await box(page).boundingBox();
