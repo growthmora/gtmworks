@@ -24,15 +24,14 @@ from __future__ import annotations
 
 import time
 
-NAME = "gtmworks"
 # How long an asked removal waits for the Administrator's answer, and a kept turn for its next one: the longest life of
 # a mark (marks.LONGEST_SECONDS).
 LIFE = 3600
 
 
 def _db():
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS asked_removals (session_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
                "agent_profile TEXT NOT NULL, turn_id TEXT NOT NULL, marked REAL NOT NULL, asked REAL NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS session_turns (session_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, "
