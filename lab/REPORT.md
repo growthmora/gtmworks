@@ -16,7 +16,7 @@ A fault is written here only as what is now checked, and an install has a check 
 | A Company Viewer comments on no Plan card, whichever way the comment comes. | #4876, merged |
 | A write from a page of another site is refused once, for every route. | #4906, merged |
 | The pages' switch takes a build's name only in a build's own letters. | #4950, merged |
-| The gateway runs nginx's current stable release, 1.30.9. | #4954, open |
+| The gateway runs nginx's current stable release, 1.30.9. | #4954, merged |
 | The threat model and the production log page say what the code does today. | #4955, merged |
 | The database runs PostgreSQL's current minor release, 17.12. | #4961, a draft: two jobs of its whole suite are not explained yet |
 
