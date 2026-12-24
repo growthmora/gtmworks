@@ -43,7 +43,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.livePace=10;
  // Every message that says "Make <name>" has the model call the make tool; the reply says what the tool answered.
  fake.settings.agentAsks=(input:string)=>{ const name=/Make (\w+)/.exec(input)?.[1]; return name?{name,speciality:`Looks after ${name}.`,instructions:`You look after ${name}.`}:null; };
- fake.settings.reply=(input:string,_answers:unknown,_choices:unknown,told:any[])=>{ const answer=told?.at(-1); return !answer||typeof answer!=='object'?'Got it.':answer.success?`${answer.name} is on the team.`:answer.error; };
+ fake.settings.reply=(input:string,_answers:unknown,_choices:unknown,told:{success?:boolean,name?:string,error?:string}[])=>{ const answer=told?.at(-1); return !answer||typeof answer!=='object'?'Got it.':answer.success?`${answer.name} is on the team.`:String(answer.error); };
 });
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{ fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); });
