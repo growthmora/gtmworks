@@ -107,6 +107,11 @@ def a_skills_script() -> None:
         shutil.rmtree(skill, ignore_errors=True)
 
 
+def an_arabic_invoice() -> None:
+    """The first Agent there is reads an Arabic PDF with ``read_file``, through Hermes's own dispatch of a tool call: its numbers
+    are the ones in the file (gtmworks-plugin/arabic_pdfs.py)."""
+
+
 def two_chats_and_one_file() -> None:
     """A chat of the first Agent there is writes a file another of its chats made (gtmworks-plugin/file_versions.py), through
     Hermes's own dispatch of a tool call."""
@@ -114,6 +119,17 @@ def two_chats_and_one_file() -> None:
     import subprocess
     agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
     if agent is None:
+        return told("an Arabic PDF reads as it is written", False, "this Engine has no Agent")
+    env, page = terminal("invoice"), "<html dir=rtl lang=ar><meta charset=utf-8><p style='font-family:Noto Sans Arabic'>الإجمالي 1,250.75 جنيه بتاريخ 24/12/2026</p></html>"
+    env.execute(f"mkdir -p /tmp/check-invoice && cd /tmp/check-invoice && cat > invoice.html && chromium --headless --disable-gpu "
+                "--no-pdf-header-footer --print-to-pdf=invoice.pdf invoice.html", stdin_data=page)
+    call = ("from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools; "
+            "print(model_tools.handle_function_call('read_file', {'path': '/tmp/check-invoice/invoice.pdf'}, task_id='check'))")
+    ran = subprocess.run([sys.executable, "-c", call], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    env.execute("rm -r /tmp/check-invoice", cwd="/")
+    told("an Arabic PDF reads as it is written", "الإجمالي 1,250.75 جنيه بتاريخ 24/12/2026" in ran.stdout, ran.stdout[-300:].strip() or ran.stderr[-300:])
+
         return told("a chat does not take the place of another's file", False, "this Engine has no Agent")
     code = ("import json; from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools\n"
             "def call(chat, tool, **args): return json.loads(model_tools.handle_function_call(tool, {'path': '/work/check-one-file.md', **args}, task_id=chat))\n"
@@ -134,5 +150,6 @@ another_chat_closes()
 a_command_out_of_time()
 code_in_the_chats_folder()
 a_skills_script()
+an_arabic_invoice()
 two_chats_and_one_file()
 sys.exit(1 if failed else 0)
