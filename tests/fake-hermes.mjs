@@ -2404,6 +2404,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const asked=typeof body?.path==='string'?body.path:'';
     const path=asked&&!asked.startsWith('/')?`/opt/data/${asked}`:asked;
     if(!path.startsWith('/opt/data/')||path.split('/').includes('..')) return send(response,403,{detail:'Path outside managed files root'});
+    // A folder that holds a sign-in takes nothing, Codex's own among them (v1.1.0 web_routers/files.py _refuse_sensitive_write).
+    if(path.toLowerCase().split('/').includes('.codex')) return send(response,403,{detail:'Writing sensitive files is not allowed'});
     const data=/^data:[^;,]*;base64,(.*)$/.exec(typeof body?.data_url==='string'?body.data_url:'');
     if(!data) return send(response,400,{detail:'Invalid data URL'});
     const cut=path.lastIndexOf('/'), name=path.slice(cut+1);

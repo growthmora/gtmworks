@@ -29,6 +29,7 @@ $REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro
 $REPO/docs/engine-probes/team-tools/plugin:/opt/hermes/plugins/gtmprobe:ro"
 # As scripts/engine-template.yml: a failing cont-init hook stops the Engine, and the workers' scratch is the root's.
 export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2
-TMPDIR=/opt/data/cache/scratch"
+TMPDIR=/opt/data/cache/scratch
+CODEX_HOME=/opt/data/imported/codex"
 cd "$REPO"
 sh "$REPO/docs/engine-probes/engine-stack/stack.sh" run conversation-socket node "$HERE/probe.mjs"

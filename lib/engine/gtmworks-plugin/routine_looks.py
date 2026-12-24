@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 from . import look_store, odoo_records
-from .app_read import Refused, Unread
+from .app_read import Refused, Unread, app_call
 
 # What a Routine may look at, in the order the person's list shows. Each is a module with the functions of odoo_records.py.
 SOURCES = {odoo_records.APP: odoo_records}
@@ -326,7 +326,7 @@ def register(ctx) -> None:
         if not home.is_dir():
             raise ValueError("profile")
         with _profile_runtime_scope(home):
-            yield Look(home, ctx.call_mcp, lambda: apps.held(home), _Engine(home), seconds)
+            yield Look(home, app_call(ctx), lambda: apps.held(home), _Engine(home), seconds)
 
     def swept(profile: str, job: str) -> None:
         try:

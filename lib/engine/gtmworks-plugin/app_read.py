@@ -268,6 +268,16 @@ def days_of(body: dict) -> int:
     return body["days"]
 
 
+def app_call(ctx):
+    """The Engine's ``call_mcp`` for the profile the caller is in. Hermes makes a plugin's call in the home its context was made
+    for, whichever profile's scope it is called in (hermes_cli/plugins_context.py ``call_mcp``), and the routes and looks of
+    this plugin run in the one gateway for every profile, on the context of the Engine's own."""
+    def call(*args, **kwargs):
+        from hermes_cli.plugins import get_plugin_manager
+        return type(ctx)(ctx.manifest, get_plugin_manager()).call_mcp(*args, **kwargs)
+    return call
+
+
 def serve(ctx, kind, routes: dict[str, str], answer) -> None:
     """Adds `routes` (path to act) to the gateway's listener for the App of `kind`, a Company class. `answer(body, act,
     company_of)` gives a route's answer, or raises ValueError when the request is not one it answers."""
@@ -280,7 +290,7 @@ def serve(ctx, kind, routes: dict[str, str], answer) -> None:
         if not homes[main].is_dir():
             raise ValueError("company")
         holders = [name for name, home in homes.items() if home.is_dir() and kind.APP in apps.held(home)]
-        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), ctx.call_mcp, now=lambda: now(reader_zone),
+        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), app_call(ctx), now=lambda: now(reader_zone),
                     seconds=until - time.monotonic())
 
     def wire(app, adapter) -> None:

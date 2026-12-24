@@ -57,8 +57,12 @@ services:
       # 108 bytes for a Unix socket, so the worker's first command failed (CI run 45854207378). This is the root
       # profile's own scratch, the one the gateway's Conversations already use, so only the workers move.
       TMPDIR: /opt/data/cache/scratch
+      # Where Hermes looks for Codex's chats to import (hermes_cli/foreign_sessions.py). In their usual place, ~/.codex, its
+      # files route takes nothing since v1: that folder holds Codex's sign-in too. No Codex runs in an Engine, so this one
+      # holds only the chats a person gives gtmworks to import (lib/engine/turns/import.mjs), each for the moment it is read.
+      CODEX_HOME: /opt/data/imported/codex
       # A cont-init hook that fails stops the container (s6-overlay's default carries on): an Engine never serves without
-      # the file-sync patch or its listener address (#393).
+      # its listener address or its account hooks (#393).
       S6_BEHAVIOUR_IF_STAGE2_FAILS: 2
     volumes:
       - data:/opt/data
