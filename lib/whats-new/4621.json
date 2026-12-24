@@ -1,0 +1,8 @@
+{
+ "issue": 4621,
+ "date": "2026-12-24",
+ "en": {
+  "title": "Vercel and Apps like it can be connected",
+  "body": "Some vendors end a sign-in on a page that does not open. Copy that page's address, paste it in the App's page, and the App is connected for every agent you picked."
+ }
+}

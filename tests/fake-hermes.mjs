@@ -1057,6 +1057,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // vendor's answer unless the server's config names a fixed client (tools/mcp_oauth.py, oauth.client_id), and a
   // vendor's own sign-in page by server name, which the fixed client's id is sent to.
   dcrRefused:/** @type {Set<string>} */(new Set()),appAuthPages:/** @type {Record<string,string>} */({}),
+  // A vendor that registers an App but not with a public way back (#4621): it takes one on the person's own computer
+  // (`loopback`), only a public one (`public`), or none at all (`none`). Hermes's start fails with the vendor's words.
+  wayBackTaken:/** @type {Record<string,'loopback'|'public'|'none'>} */({}),
   // A sign-in start that fails inside Hermes itself, with its own words (a fault of the Engine, not the vendor's).
   appAuthFailure:/** @type {{status:number,detail:string}|null} */(null),
   // Each profile's own Skills by name (their SKILL.md text), and the Skills each profile locked, as `profile:name`.
@@ -4122,6 +4125,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      if(settings.appAuthFailure) return send(response,settings.appAuthFailure.status,{detail:settings.appAuthFailure.detail});
      const client=typeof servers[name].oauth?.client_id==='string'?servers[name].oauth.client_id:null;
      if(!client&&settings.dcrRefused.has(name)) return send(response,200,{flow_id:id,server_name:name,status:'error',authorization_url:null,error:'Registration failed: 400 {"error":"invalid_client_metadata","error_description":"Dynamic registration is not available for this client."}'});
+     const taken=settings.wayBackTaken[name];
+     if(!client&&taken&&taken!==(redirect.startsWith('http://127.0.0.1:47613/')?'loopback':'public')) return send(response,200,{flow_id:id,server_name:name,status:'error',authorization_url:null,error:'Registration failed: 400 {"error":"invalid_redirect_uri","error_description":"The provided redirect URIs are not approved for use by this authorization server."}'});
      settings.appFlows.set(id,{server:name,profile:scoped,status:'authorization_required',state,redirect});
      const page=settings.appAuthPages[name]??`${settings.appAuthScheme}://auth.${name}.example/authorize`;
      return send(response,200,{flow_id:id,server_name:name,status:'authorization_required',authorization_url:`${page}?${client?`client_id=${encodeURIComponent(client)}&`:''}state=${state}&redirect_uri=${encodeURIComponent(redirect)}`,error:null});

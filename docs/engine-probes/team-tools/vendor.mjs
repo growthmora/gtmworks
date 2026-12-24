@@ -7,6 +7,8 @@
 //   /keep/mcp    the same, but the refresh token stays the same and keeps working after it is used
 //   /form/mcp    the same as /rot, but its token endpoint answers as GitHub's documents it: form-encoded, unless the
 //                request asks for JSON with an Accept header
+//   /loop/mcp    as /keep, but its registration takes only a loopback way back, as some vendors' does (#4621)
+//   /shut/mcp    as /keep, but its registration takes no way back at all (#4621)
 //   /header/mcp  a header key: `Authorization: Bearer probe-header-key`
 //
 // An access token lives ACCESS_TTL seconds (20 by default), so a probe sees a renewal within a minute. The person's side
@@ -30,7 +32,7 @@ const short=token=>String(token||'').slice(0,8);
 const json=(response,status,body,headers={})=>{ response.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store',...headers}); response.end(JSON.stringify(body)); };
 const readBody=request=>new Promise(resolve=>{ let raw=''; request.on('data',chunk=>{raw+=chunk;}); request.on('end',()=>resolve(raw)); });
 const bearer=request=>{ const value=String(request.headers.authorization||''); return value.startsWith('Bearer ')?value.slice(7):''; };
-const MODES=['rot','keep','form'];
+const MODES=['rot','keep','form','loop','shut'];
 const issue=(mode,family)=>{
  const token=`at-${mode}-${randomUUID()}`;
  access.set(token,{mode,family,until:Date.now()+ttl*1000});
@@ -66,6 +68,8 @@ const server=createServer(async(request,response)=>{
   const [, mode, step]=path.split('/');
   if(MODES.includes(mode)&&step==='register'&&request.method==='POST') {
    const body=JSON.parse(await readBody(request)||'{}');
+   const loopback=(body.redirect_uris||[]).every(one=>/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(one));
+   if(mode==='shut'||mode==='loop'&&!loopback) { note('register-refused',{mode,redirect_uris:body.redirect_uris||[]}); return json(response,400,{error:'invalid_redirect_uri',error_description:'The provided redirect URIs are not approved for use by this authorization server.'}); }
    const client=`client-${mode}-${randomUUID().slice(0,8)}`;
    note('register',{mode,client,redirect_uris:body.redirect_uris||[]});
    return json(response,201,{client_id:client,client_secret:`secret-${client}`,redirect_uris:Array.isArray(body.redirect_uris)?body.redirect_uris:[],token_endpoint_auth_method:'client_secret_post'});

@@ -20,6 +20,8 @@ import { readAppHistory } from '@/lib/app-history.mjs';
 // follows or cancels that sign-in, or disconnects one for an Agent or for every Agent. The Agent is named by its id only; the database says which profile is its. lib/company-apps.mjs
 // checks the Owner on the server for every step. Nothing from the request is logged; a sign-in the Engine could not
 // start is logged once with the app and the Engine's words (#914, app_sign_in_failed), and the answer names only its reason.
+// An address a person pastes to finish a sign-in (`finish`, #4621) holds a one-time code: it comes in the body, never in an
+// address, and is neither logged nor kept.
 //
 // The list is kept in the web process's memory as the Settings parts are (#2498, #2477, lib/settings-part-kept.mjs): the
 // last good read of it, per Company, Engine, reader, Role, and the Agents the reader sees, until a
@@ -91,7 +93,7 @@ export async function POST(request:NextRequest) {
   if(!isUuid(body?.company)) return reply({error:'appsInvalid'},400);
   if(body.agent!==undefined&&!isUuid(body.agent)) return reply({error:'appsInvalid'},400);
   if(!await routeAllowed(db,'app/api/company-apps/route.ts','POST',body.company,user.id)) return reply({error:'appsNotAllowed'},403);
-  const result=await changeCompanyApp(db,{company:body.company,agent:body.agent,agents:body.agents,person:user.id,app:body.app,action:body.action,fields:body.fields,token:body.token,keys:body.keys});
+  const result=await changeCompanyApp(db,{company:body.company,agent:body.agent,agents:body.agents,person:user.id,app:body.app,action:body.action,fields:body.fields,token:body.token,keys:body.keys,address:body.address});
   return reply(result.body,result.status);
  } catch { return reply({error:'appsFailed'},500); }
 }
