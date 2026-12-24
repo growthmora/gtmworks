@@ -18,29 +18,31 @@ Everything about the Engine was measured on the pinned image, against a stand-in
 
 | # | What a person met | Now |
 |---|---|---|
-| 4 | **Remove said "No agent stops answering" of a key that Agents were answering on**, when the key was switched off. No alert came when such a key ran out. A key's switch hides its models and stops nobody. | Fixed, #4747, being merged |
+| 4 | **Remove said "No agent stops answering" of a key that Agents were answering on**, when the key was switched off. No alert came when such a key ran out. A key's switch hides its models and stops nobody. | Fixed, #4747 |
 | 5 | **"The sign-in stopped working" was said of Apps with no sign-in, or whose server was only down.** People were sent to sign in again for nothing. | Fixed, #4738 |
-| 6 | **A token the vendor revoked read "It didn't answer".** Fix 5 brought this one: the vendor had answered, and refused the token. A token refused at Connect also left the App shown as off, though it was on. | Fixed, #4753, being merged |
+| 6 | **A token the vendor revoked read "It didn't answer".** Fix 5 brought this one: the vendor had answered, and refused the token. A token refused at Connect also left the App shown as off, though it was on. | Fixed, #4753 |
+| 7 | **One App whose server hangs kept every other App at "Checking…" for minutes.** A team's own n8n on a sleeping laptop is enough. With five Agents it was 250 seconds, and more with each Agent. It is now 50, however many there are. | Fixed, #4768, being merged |
 
 ### Connect leads nowhere
 
 | # | What a person met | Now |
 |---|---|---|
-| 7 | **Opening Settings › Apps ended the sign-in of whoever was at the vendor.** Every test of an App cut off every open sign-in on the Engine. They came back to "The sign-in didn't finish". | Fixed, #4714 |
-| 8 | **A person had five minutes at the vendor** while the page promised fifteen, and a second press was "busy" for as long. | Fixed, #4714 |
-| 9 | **A press a few seconds after Cancel was refused**, in the vendor's name ("Vercel refused to start the sign-in"). The Engine was still ending the first one. | Fixed, #4714 |
-| 10 | **Asana could never be connected.** The Engine waited for the answer on a port of its own, and the page never showed the address to register at Asana. | Fixed, #4739, being merged |
-| 11 | **One lost check ended a sign-in that was still open.** The ChatGPT code vanished, and in a chat the vendor's window was closed. | Fixed, #4722 |
-| 12 | **The ninth sign-in window open at once was refused.** | Fixed, #4714 |
-| 13 | **A vendor that registers nobody said "Try again in a few minutes"**, for ever. It now says that gtmworks can't be registered there. | Fixed, #4714 |
+| 8 | **Opening Settings › Apps ended the sign-in of whoever was at the vendor.** Every test of an App cut off every open sign-in on the Engine. They came back to "The sign-in didn't finish". | Fixed, #4714 |
+| 9 | **A person had five minutes at the vendor** while the page promised fifteen, and a second press was "busy" for as long. | Fixed, #4714 |
+| 10 | **A press a few seconds after Cancel was refused**, in the vendor's name ("Vercel refused to start the sign-in"). The Engine was still ending the first one. | Fixed, #4714 |
+| 11 | **Asana could never be connected.** The Engine waited for the answer on a port of its own, and the page never showed the address to register at Asana. | Fixed, #4739 |
+| 12 | **One lost check ended a sign-in that was still open.** The ChatGPT code vanished, and in a chat the vendor's window was closed. | Fixed, #4722 |
+| 13 | **The ninth sign-in window open at once was refused.** | Fixed, #4714 |
+| 14 | **A vendor that registers nobody said "Try again in a few minutes"**, for ever. It now says that gtmworks can't be registered there. | Fixed, #4714 |
+| 15 | **In a chat and on an Agent's page, every refusal still read "The sign-in didn't finish. Try again."**, and a chat's box for Asana did not name the address to register there. Both now say what Settings › Apps says. | Fixed, #4761, being merged |
 
 ### A secret left behind
 
 | # | What was left | Now |
 |---|---|---|
-| 14 | **A live token came back into the Agent's folder** about two minutes after Remove, written by the copy the Engine still held. | Fixed, #4699 |
-| 15 | **A removed key that an Agent still held had no name on the page and no way to remove it.** | Fixed, #4732 |
-| 16 | **The Company's own client secret stayed on disk** after its App was removed. | Fixed, #4739, being merged |
+| 16 | **A live token came back into the Agent's folder** about two minutes after Remove, written by the copy the Engine still held. | Fixed, #4699 |
+| 17 | **A removed key that an Agent still held had no name on the page and no way to remove it.** | Fixed, #4732 |
+| 18 | **The Company's own client secret stayed on disk** after its App was removed. | Fixed, #4739 |
 
 Links missing after a restored backup were found here too, and another session had already fixed them (#4707).
 
