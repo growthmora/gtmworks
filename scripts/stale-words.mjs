@@ -5,21 +5,22 @@
 // a message that is gone or says something else now. Words another message still says, or a file under app/, components/,
 // lib/ or addons/ still holds, are never named, and neither is a line that says the words are not there (`toHaveCount(0)`,
 // `.not.toContainText`): it is how a change that takes words out proves it. A test's own data that happens to say what a
-// message said is named too; it says something else, and the line is gone.
+// message said is named too; it says something else, and the line is gone. Where the merge base cannot be read, it says
+// so and passes.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
 
 const CATALOGUES = 'lib/messages';
 const SOURCES = ['app', 'components', 'lib', 'addons'];
-const word = /[\p{L}\p{N}][^\s]*\s+(?:[^\p{L}\p{N}\s]+\s+)*[^\p{L}\p{N}\s]*[\p{L}\p{N}]/u;
+const twoWords = /[\p{L}\p{N}][^\s]*\s+(?:[^\p{L}\p{N}\s]+\s+)*[^\p{L}\p{N}\s]*[\p{L}\p{N}]/u;
 
 /**
  * Whether the assertion around `node` says it is not on the screen: `node` in what `expect` reads, and a matcher of
  * absence; or `node` in the matcher's own words, and a `.not`. The nearest assertion decides; with none, it is there.
  * @param {ts.Node} node
  */
-function absent(node) {
+function saysAbsent(node) {
   for (let inner = node, call = node.parent; call; inner = call, call = call.parent) {
     if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) continue;
     /** @type {ts.Expression} */
@@ -30,7 +31,10 @@ function absent(node) {
     if (!ts.isCallExpression(subject) || !/^expect(?:\.\w+)?$/.test(subject.expression.getText())) continue;
     if (inner !== call.expression) return not;
     const matcher = `${call.expression.name.text}(${call.arguments.map(argument => argument.getText()).join()})`;
-    return not ? /^toBe(?:Visible|Attached|InViewport)\(/.test(matcher) : /^(?:toBeHidden\(|toHaveCount\(0\b|toBe\((?:0|false)\))/.test(matcher);
+    if (not) return /^toBe(?:Visible|Attached|InViewport)\(/.test(matcher);
+    // `toBe(0)` and `toBe(false)` say it only of a count and of a visibility.
+    const measured = subject.arguments.map(argument => argument.getText()).join();
+    return /^(?:toBeHidden\(|toHaveCount\(0\b)/.test(matcher) || (matcher === 'toBe(0)' && /\.count\(\)/.test(measured)) || (matcher === 'toBe(false)' && /\.isVisible\(/.test(measured));
   }
   return false;
 }
@@ -54,8 +58,8 @@ function quoted(text, file = 'a.spec.ts') {
       // `g` and `y` would make a test remember where the last one ended.
       words = new RegExp(node.text.slice(1, end), node.text.slice(end + 1).replace(/[gy]/g, ''));
     }
-    // An escape of a regular expression (`\s+`, `\b`) is no word of it.
-    if (words && word.test(words instanceof RegExp ? words.source.replace(/\\s[+*]?/g, ' ').replace(/\\[a-z]/gi, '') : words) && !absent(node)) {
+    // In a regular expression `\s+` and `.*` stand between words, and an escape (`\b`) is no word.
+    if (words && twoWords.test(words instanceof RegExp ? words.source.replace(/(?:\\s|(?<!\\)\.)[+*]?/g, ' ').replace(/\\[a-z]/gi, '') : words) && !saysAbsent(node)) {
       found.push({ line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, words });
     }
     ts.forEachChild(node, visit);
@@ -103,8 +107,8 @@ function mergeBase() {
     : git(['merge-base', 'HEAD', 'refs/remotes/origin/main']).trim();
 }
 
-/** @param {string} folder @param {RegExp} named */
-const files = (folder, named) => readdirSync(folder, { recursive: true, withFileTypes: true })
+/** @param {string} folder @param {RegExp} [named] */
+const files = (folder, named = /./) => readdirSync(folder, { recursive: true, withFileTypes: true })
   .filter(entry => entry.isFile() && named.test(entry.name)).map(entry => `${entry.parentPath}/${entry.name}`).filter(file => !file.includes('/node_modules/')).sort();
 /** @param {string} file */
 const read = file => readFileSync(file, 'utf8');
@@ -113,19 +117,19 @@ const messages = catalogues => catalogues.flatMap(text => Object.values(JSON.par
 
 function main() {
   /** @type {string[]} */
-  let before;
+  let old;
   try {
     const base = mergeBase();
     const changed = git(['diff', '--no-ext-diff', '--no-renames', '--name-only', '--diff-filter=MD', base, '--', CATALOGUES]).split('\n').filter(file => file.endsWith('.en.json'));
-    before = messages(changed.map(file => git(['show', `${base}:${file}`])));
+    old = changed.map(file => git(['show', `${base}:${file}`]));
   } catch (error) {
     console.log(`stale words: not checked, the merge base with origin/main cannot be read: ${error instanceof Error ? error.message.trim() : error}`);
     return;
   }
   const stale = staleLines({
-    before,
+    before: messages(old),
     now: messages(files(CATALOGUES, /\.en\.json$/).map(read)),
-    sources: () => SOURCES.flatMap(folder => files(folder, /\.(?:[cm]?[jt]sx?|json|html|css|md|py)$/)).map(read),
+    sources: () => SOURCES.flatMap(folder => files(folder)).map(read),
     specs: () => files('tests', /\.spec\.ts$/).map(file => [file, read(file)]),
   });
   for (const line of stale) console.error(line);

@@ -56,17 +56,19 @@ test('a spec that quotes a removed or changed message is named with its file and
 });
 
 test('words another message or a file of the app still holds are green', t => {
-  const repo = repository(t, { a: 'Add a person', b: 'It’s all "here" now', c: 'Boards of the team', d: 'Runs in the Engine' }, [
+  const repo = repository(t, { a: 'Add a person', b: 'It’s all "here" now', c: 'Boards of the team', d: 'Runs in the Engine', e: 'Written by a migration' }, [
     "await page.getByText('Add a person').click();",
     "await page.getByText('all \"here\" now').click();",
     "await page.getByText('Boards of the team').click();",
     'await page.getByText(/^Runs in the Engine$/).click();',
+    "await page.getByText('Written by a migration').click();",
   ].join('\n'));
   repo.say({});
-  assert.deepEqual(repo.check().named, [1, 2, 3, 4].map(line => `tests/team.spec.ts:${line}`));
+  assert.deepEqual(repo.check().named, [1, 2, 3, 4, 5].map(line => `tests/team.spec.ts:${line}`));
   repo.say({ moved: 'Add a person to a board' }, 'lib/messages/board.en.json');
   repo.write('lib/said.mjs', "export const said = \"It's all \\\"here\\\" now\";\n");
   repo.write('addons/plan-board/messages/board.en.json', '{"boards":"Boards of the team"}');
+  repo.write('addons/plan-board/migrations/1.sql', "insert into notes values ('Written by a migration');\n");
   repo.write('components/engine.tsx', "export const engine = 'Runs in the Engine';\n");
   assert.deepEqual(repo.check(), { status: 0, stdout: 'stale words: 0 line(s) of a spec quote words this change took out of lib/messages/\n', named: [] });
 });
@@ -75,7 +77,8 @@ test('a line that says the removed words are not there is green, and one that sa
   const gone = "page.getByText('Theme and language')";
   const absent = [`await expect(${gone}).toHaveCount(0);`, `await expect(page.getByRole('region', { name: 'Theme and language' }), role).toHaveCount(0);`, `await expect(${gone}).toBeHidden();`,
     `await expect(${gone}).not.toBeVisible();`, "await expect(panel).not.toContainText('Theme and language');", `expect(await ${gone}.count()).toBe(0);`, `await expect.poll(() => ${gone}.isVisible()).toBe(false);`];
-  const present = [`await expect(${gone}).toHaveCount(1);`, `await expect(${gone}).not.toHaveCount(0);`, `await expect(${gone}).not.toBeHidden();`, `await expect(${gone}).not.toContainText('ours');`, `await ${gone}.click();`];
+  const present = [`await expect(${gone}).toHaveCount(1);`, `await expect(${gone}).not.toHaveCount(0);`, `await expect(${gone}).not.toBeHidden();`, `await expect(${gone}).not.toContainText('ours');`, `await ${gone}.click();`,
+    `expect(await ${gone}.isDisabled()).toBe(false);`, "expect((await body.innerText()).indexOf('Theme and language')).toBe(0);", 'await page.getByText(/Theme.+language/).click();'];
   const repo = repository(t, { look: 'Theme and language' }, [...absent, ...present].join('\n'));
   repo.say({});
   assert.deepEqual(repo.check().named, present.map((_, at) => `tests/team.spec.ts:${absent.length + at + 1}`));
