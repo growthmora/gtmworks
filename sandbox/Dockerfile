@@ -35,14 +35,32 @@ FROM browser
 # The work tools a marketer's job needs, the Arabic fonts a rendered image or video is drawn in, and what the `ssh`
 # backend needs to reach this container: sshd, and `ss` so an install owner can see what listens. e2fsprogs is for the
 # Company's work disk, which the installer makes and resizes with this image (work-disk, #507); the sandbox never runs it.
+#
+# And what a person's files need that an Agent cannot install for itself, as it is an ordinary user (a Python or Node
+# package it can, below): LibreOffice, with no screen of its own, makes a PDF or a picture of a Word, Excel or PowerPoint
+# file, opens the old formats and works out a sheet's formulas (342 MB of the image, the one large thing here); poppler
+# reads a PDF's text and draws its pages, which Hermes tells an Agent to do with a scanned one (tools/read_extract.py); and
+# bsdtar opens a RAR or a 7z (1 MB). Carlito has Calibri's widths, so a Word file breaks its lines where its writer saw them.
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends \
       e2fsprogs \
       ffmpeg \
+      fonts-crosextra-carlito \
       fonts-noto-core \
       iproute2 \
+      libarchive-tools \
+      libreoffice-calc-nogui \
+      libreoffice-impress-nogui \
+      libreoffice-writer-nogui \
       openssh-server \
+      poppler-utils \
  && rm -rf /var/lib/apt/lists/*
+
+# What an Agent installs for itself is found by its name, in the chat it installed it in and in the next. pip puts a program
+# in ~/.local/bin, which no login had on its path until a chat began after the first; and `npm install -g` wrote in /usr/local,
+# which nothing here can (the container's root is read-only, scripts/engine-template.yml). The home is on the Company's work
+# disk, so it is there after a restart and an update. sshd_config says the same to a session that is no login.
+RUN printf '%s\n' 'PATH="$HOME/.local/bin:$PATH"' 'export NPM_CONFIG_PREFIX="$HOME/.local"' > /etc/profile.d/gtmworks.sh
 
 # The package makes host keys when it installs; no key is baked into an image every install runs, so the entrypoint makes
 # them when a container starts. No authorized key is here either: the public key arrives at run time.
@@ -97,6 +115,8 @@ ENV HTTP_PROXY=http://exit:3128 \
     NO_PROXY=localhost,127.0.0.1,::1 \
     no_proxy=localhost,127.0.0.1,::1 \
     NODE_USE_ENV_PROXY=1
+ENV NPM_CONFIG_PREFIX=/home/pn/.local \
+    PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin:/home/pn/.local/bin
 WORKDIR /work
 USER pn
 EXPOSE 2222

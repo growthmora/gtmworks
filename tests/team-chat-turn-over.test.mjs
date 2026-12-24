@@ -36,3 +36,26 @@ test('a page waiting for the next Turn is told the end of each one that was over
   assert.deepEqual(lines[3],{end:'ended',run:third});
  } finally { stop.abort(); await page; reader.leave(); }
 });
+
+// Ten people sending at once: the page is told a Turn is open, and before it takes the next line that Turn ends and two
+// more begin behind it. The start of a Turn lets go the events of those before it, but never an end this page has not read: it
+// would wait for it for ever, saying the Agent is thinking and keeping the reply that is in off the page.
+test('a page still taking a Turn\'s first line when that Turn ends and two more begin is told its end',async()=>{
+ const reader=watchTeamChat(connection,{agent,company});
+ const held=chatOf(teamChatKey(agent)); const stop=new AbortController();
+ await until(()=>held.attached,'the watch to attach');
+ begin(held); const first=held.turn;
+ const lines=teamChatLines(agent,stop.signal);
+ try {
+  assert.equal((await lines.next()).value.run,first,'the open Turn is drawn');
+  endTurn(held,'done');
+  begin(held); endTurn(held,'done');
+  begin(held); const last=held.turn;
+  const told=async()=>{ for(;;) { const next=await Promise.race([lines.next(),new Promise(resolve=>setTimeout(()=>resolve({value:{end:'never told'}}),1000).unref())]); if('end' in next.value) return next.value; } };
+  assert.deepEqual(await told(),{end:'ended',run:first});
+  const ends=(async()=>{ for(;;) { const end=await told(); if(end.run===last||!('run' in end)) return end; } })();
+  await new Promise(resolve=>setTimeout(resolve,20)); endTurn(held,'done');
+  assert.deepEqual(await ends,{end:'ended',run:last});
+ } finally { stop.abort(); await lines.return(undefined); reader.leave(); }
+ assert.equal(held.readers.size,0,'the place it held in the chat\'s events is let go with it');
+});
