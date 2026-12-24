@@ -83,7 +83,7 @@ const rowUids=new WeakMap(); let rowUidCount=0;
 // carried row its own kind back (gtmworks-plugin/session_reads.py shown).
 const summaryStart=/^\s*\[CONTEXT COMPACTION — REFERENCE ONLY\] Earlier turns were compacted/;
 const summaryEnd='--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---';
-const restated='[STILL IN PROGRESS — this is the active request';
+const restated='[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]';
 const summaryBelow='[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]';
 const shownRow=(/** @type {any} */ message)=>{
  const text=typeof message?.content==='string'?message.content:'';
@@ -3290,8 +3290,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const rows=settings.sessions.get(walkTip(settings,id,{subagents:false}))?.messages??[];
      const words=(/** @type {any} */ message)=>Array.isArray(message.content)?message.content.map((/** @type {any} */ part)=>part?.text??'').join(''):String(message.content??'');
      const at=rows.findLastIndex((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
-     const last=at<0||rows[at].display_kind==='failed_turn'?'':words({content:shownRow(rows[at]).display_content??rows[at].content});
-     const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&(said=>!!said&&!said.startsWith(restated))(words(row).startsWith('[CONTEXT COMPACTION')?words(row).split(summaryEnd)[1]?.trim():words(row)));
+     const live=at<0?undefined:shownRow(rows[at]).display_content;
+     const last=at<0||rows[at].display_kind==='failed_turn'||live?.startsWith(restated)?'':words({content:live??rows[at].content});
+     const answered=rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='user'&&['','steer','skill_invocation'].includes(row.display_kind??'')&&row.display_metadata?.compaction_inflight_task_restatement!==true
+      &&(!words(row).startsWith('[CONTEXT COMPACTION')||(said=>!!said&&!said.startsWith(restated))(words(row).split(summaryEnd)[1]?.trim())));
      told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400)};
     }
     return send(response,200,{sessions:told});

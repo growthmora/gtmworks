@@ -185,7 +185,7 @@ spec.loader.exec_module(reads)
 conn = sqlite3.connect(':memory:')
 conn.row_factory = sqlite3.Row
 conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, model_config TEXT, started_at REAL, end_reason TEXT)")
-conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, message_uid TEXT)")
+conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, display_metadata TEXT, message_uid TEXT)")
 # The indexes of the pinned release a planner could choose from (hermes_state_common.py).
 conn.execute("CREATE INDEX idx_sessions_parent ON sessions(parent_session_id)")
 conn.execute("CREATE INDEX idx_messages_session ON messages(session_id, timestamp)")
@@ -232,6 +232,9 @@ session('ended', ask, ('assistant', 'Which one first?'), ('user', f'[CONTEXT COM
 again = '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]'
 session('restated', ask, ('assistant', 'Which one first?'), ('user', f'[CONTEXT COMPACTION] what was said\n\n{end}\n\n{again}\nPlan it'))
 session('restated-alone', ask, ('assistant', 'Which one first?'), ('user', f'[CONTEXT COMPACTION] what was said\n\n{end}', 'hidden'), ('user', f'{again}\nPlan it'))
+conn.execute("UPDATE messages SET display_metadata = ? WHERE session_id = 'restated-alone' AND content LIKE '[STILL%'", (json.dumps({'compaction_inflight_task_restatement': True}),))
+session('quoted', ask, ('assistant', 'Which one first?'), ('user', f'{again} what is this?'))
+session('quoting', ask, ('assistant', f'{again} Did you mean this?'))
 session('folded', ask, ('assistant', f'[PRIOR CONTEXT — for reference only; not a new message]\nWhich one first?\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n[CONTEXT COMPACTION] what was said\n\n{end}'))
 session('worked', ask, ('assistant', 'Shall I look?'), ('tool', '{}'), ('assistant', ''), ('tool', 'done?'), ('assistant', 'Looked. All is well.'))
 session('rewound', ask, ('assistant', 'All is well.'), ('assistant', 'Which one first?', None, 0))
@@ -307,6 +310,8 @@ test('the plugin says which sessions ended with a question nobody answered, and 
   carrying:false,ended:true,
   // A request the Engine wrote again after the summary is the old one, never an answer; a question it folded is still asked.
   restated:true,'restated-alone':true,folded:true,
+  // The same words from a person, or from the Agent, are their own.
+  quoted:false,quoting:true,
   worked:false,rewound:false,failed:false,parts:true,
   // Read where the next Turn is written: past a compression, never in a sub-agent's session.
   carried:true,helped:false,

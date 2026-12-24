@@ -20,7 +20,7 @@ registerHooks({resolve(specifier,context,next) {
 const {drawn,openTurn,unansweredMessageId}=await import('../lib/team-chat.ts');
 const {teamFiles}=await import('../lib/team-chat-files.ts');
 const {pageMessages}=await import('../lib/conversation-messages.ts');
-const {liveRows}=await import('../lib/compaction-carrier.mjs');
+const {liveRows,wantsOriginal}=await import('../lib/compaction-carrier.mjs');
 const {replyWaiting}=await import('../lib/engine/bot-chat.mjs');
 const {runSteps}=await import('../lib/plan-board-run.mjs');
 
@@ -123,6 +123,25 @@ test('a request the Engine wrote again in a row of the Agent\'s is not the Agent
 test('a Member\'s message the Engine carried in front of its summary is theirs too',()=>{
  const thread=team([trailing('user','Message from Omar: hi')]); clean(thread);
  assert.deepEqual(said(thread),[['summary',folded],['person','hi']]);
+});
+
+test('a restated request is told from another message with the same words by the uid the Engine names',()=>{
+ const asked=person('Message from Nour: go on'); const other=person('Message from Nour: go on');
+ const again=leading(`${header}\nMessage from Nour: go on`,{absorbed_message_uids:JSON.stringify([asked.message_uid])});
+ assert.equal(wantsOriginal([other,...step('a'),again]),true,'its own is on an older page');
+ assert.deepEqual(said(team([other,...step('a'),again])),[['person','go on'],['summary',folded],['person','go on']]);
+ assert.equal(wantsOriginal([asked,other,again]),false);
+ assert.deepEqual(said(team([asked,other,again])),[['person','go on'],['person','go on'],['summary',folded]]);
+ // Restated twice, the second naming the first's row or the original's.
+ for(const named of [again.message_uid,asked.message_uid]) assert.equal(said(team([again,leading(`${header}\nMessage from Nour: go on`,{absorbed_message_uids:JSON.stringify([named])})])).filter(([kind])=>kind==='person').length,1);
+});
+
+test('only the Engine\'s own header is taken off, once: other words in its shape are the writer\'s',()=>{
+ const heading='[STILL IN PROGRESS — the rollout] Two of five are done.';
+ assert.deepEqual(said(team([trailing('assistant',heading)])),[['agent',heading]]);
+ assert.deepEqual(said(team([leading(`Message from Omar: ${heading}`)]))[1],['person',heading]);
+ const quoting=leading(`${header}\n${header} what is this?`);
+ assert.deepEqual(said(conversation(liveRows([quoting])))[1],['person',`${header} what is this?`]);
 });
 
 test('a private Conversation draws the same rows the same way',()=>{

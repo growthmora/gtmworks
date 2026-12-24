@@ -297,18 +297,19 @@ EXCERPT = 400
 # What may stand after a question mark that ends a message: space, a closing quote or bracket, bold or italics.
 AFTER_QUESTION = "\"'”’»)*_"
 # The newest message of the Agent's in a session, and whether the person wrote after it. What the Engine writes as the
-# person's (a changed model, a finished process, a nudge, a compaction's summary, a request it wrote again after one) is no
-# answer; a summary the Engine wrote in front of the person's own message is one, by the words after its end (#4624). The two
-# openings are the Engine's (lib/compaction-carrier.mjs reads the same). The `+` keeps SQLite on the
+# person's is no answer: a changed model, a finished process, a nudge, a compaction's summary, or a request it wrote again after
+# one (by its own mark on the row, or behind the summary). A summary it wrote in front of the person's own message is one, by the
+# words after its end (#4624; lib/compaction-carrier.mjs reads the same two lines of the Engine's). The `+` keeps SQLite on the
 # index of (session_id, id), whose order this is: by the one of (session_id, active, timestamp) it would read and sort the
 # whole session.
 SUMMARY_END = "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---"
-RESTATED = "[STILL IN PROGRESS — this is the active request"
+RESTATED = ("[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. "
+            "Continue it; do not start over.]")
 BLANK = "' ' || CHAR(9, 10, 13)"
 LAST = f"""SELECT m.content, m.display_kind, EXISTS(
   SELECT 1 FROM messages AS later WHERE later.session_id = m.session_id AND later.id > m.id AND +later.active = 1
     AND later.role = 'user' AND COALESCE(later.display_kind, '') IN ('', 'steer', 'skill_invocation')
-    AND COALESCE(later.content, '') NOT LIKE '{RESTATED}%'
+    AND COALESCE(later.display_metadata, '') NOT LIKE '%"compaction_inflight_task_restatement"%'
     AND (COALESCE(later.content, '') NOT LIKE '[CONTEXT COMPACTION%' OR INSTR(later.content, '{SUMMARY_END}') > 0
       AND TRIM(SUBSTR(later.content, INSTR(later.content, '{SUMMARY_END}') + {len(SUMMARY_END)}), {BLANK}) != ''
       AND LTRIM(SUBSTR(later.content, INSTR(later.content, '{SUMMARY_END}') + {len(SUMMARY_END)}), {BLANK}) NOT LIKE '{RESTATED}%')
@@ -338,7 +339,9 @@ def _asks(text: str) -> bool:
 def _own(project, content) -> str:
     """The Agent's own words in a message of its, without a summary folded into it."""
     said = shown(project, [{"role": "assistant", "content": content}], inline_images=False)[0]
-    text = _text(content if said.get("display_content") is None else said["display_content"])
+    if said.get("display_content") is None:
+        return _text(content)
+    text = _text(said["display_content"])
     return "" if text.startswith(RESTATED) else text
 
 
