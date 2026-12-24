@@ -27,7 +27,7 @@ import { libraryName, libraryUploadLimit } from '@/lib/library-rules.mjs';
 import { libraryOrder } from '@/lib/library-order.mjs';
 import { FeedWhen } from '@/app/c/[slug]/log/log-client';
 import { toast } from '@/app/toast';
-import { AgentFilePreview, type PreviewFile } from '@/app/agent-file-preview';
+import { AgentFilePreview, downloadPressed, tooLargeToDownload, type PreviewFile } from '@/app/agent-file-preview';
 import type { LibraryRow } from '@/lib/agent-files.mjs';
 
 // A Library root is a name, never a path: `work` is the Agent's work folder, `images` the images it generated and
@@ -240,7 +240,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  const download=(entry:LibraryRow)=>`/c/${encodeURIComponent(slug)}/agent-files/${encodeURIComponent(agent)}?${new URLSearchParams(parts(entry))}`;
  // A raster file's row is its picture, drawn through the download route as the reference's libThumb does; any other
  // file keeps the icon.
- const thumb=(entry:LibraryRow)=><span className="lib-thumb">{isThumbnail(pictureType(entry.name))?<img className="lib-thumb__img" src={download(entry)} alt=""/>:<ShellIcon name="file"/>}</span>;
+ const thumb=(entry:LibraryRow)=><span className="lib-thumb">{isThumbnail(pictureType(entry.name))&&!tooLargeToDownload(entry.size)?<img className="lib-thumb__img" src={download(entry)} alt=""/>:<ShellIcon name="file"/>}</span>;
  // A file's row opens the read-only preview (#195), and however the dialog closes the keyboard comes back to that row.
  const openFile=(entry:LibraryRow)=>setPreview({name:entry.name,folder,...(root!=='work'?{root}:{}),size:entry.size,time:entry.time});
  const closePreview=()=>{ const row=preview?rows.current.get(preview.name):null; setPreview(null); row?.focus(); };
@@ -260,7 +260,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
     <span className="panel-row__text"><span className="panel-row__t lib-1l" title={entry.name}><FileName name={entry.name}/></span>
      <span className="panel-row__d lib-1l">{entry.size===null?null:<bdi dir="ltr">{fileSize(entry.size)}</bdi>}{entry.time?<>{entry.size===null?null:' · '}<FeedWhen value={entry.time}/></>:null}</span></span>
    </button>
-   <a className="circle-btn lib-dl" href={download(entry)} download onClick={()=>toast(t('agentLibraryDownloading',entry.name),{icon:'download'})} aria-label={t('agentLibraryDownload',entry.name)} title={t('agentLibraryDownload',entry.name)}><ShellIcon name="download"/></a>
+   <a className="circle-btn lib-dl" href={download(entry)} download onClick={event=>downloadPressed(event,entry,t)} aria-label={t('agentLibraryDownload',entry.name)} title={t('agentLibraryDownload',entry.name)}><ShellIcon name="download"/></a>
    {deleteButton(item)}
   </li>;})}</ul>:null;
 
