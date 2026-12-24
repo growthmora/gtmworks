@@ -49,6 +49,7 @@ export function rightClicked(event) {
   const head = event.target.closest('.list-head');
   const list = head?.closest('[data-list]')?.dataset.list;
   if (!list || !head.querySelector('.list-menu-button')) return false;
+  held.templateMenu = null;
   held.menu = list; held.panel = 'menu'; held.colourOpen = false; held.listAutoOpen = true; held.renaming = null;
   held.menuAt = { x: event.clientX, y: event.clientY };
   draw('.list-menu .mi');
