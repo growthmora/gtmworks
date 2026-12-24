@@ -8,6 +8,9 @@ import { isEngineReadBatch } from './fake-hermes.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { spaceOfCompany } from '../lib/engine-read-plans.mjs';
 import { joinsWithoutRight, startConversationTurn } from '../lib/conversation-start.mjs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { markTeamChatMessage, teamChatWordsJoin } from '../lib/team-chat-writer.mjs';
 import { forgetTurns, turnEvents } from '../lib/engine/turns.mjs';
 import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
 
@@ -258,4 +261,36 @@ test('words a Member sends into an Administrator\'s running Turn take its right 
   for(const held of fake.settings.chat.live.values()) fake.settings.chat.release(held.live);
   await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'),'the Turn did not end');
  } finally { await fake.close(); }
+});
+
+test('an answer in the main Agent\'s Team chat brings no right with it, and is not sent when that could not be made sure of (#4607)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const main=companyProfile(company);
+  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config:profileConfig(main)})).state,'configured');
+  const engine=(await companyEngine(company))?.on(main); assert.ok(engine);
+  const own=`gtmworks-${crypto.randomUUID()}`, key=crypto.randomUUID();
+  await markTeamChatMessage(reader(fake,'',true),{engine,company,person:owner,sendKey:key});
+  await engine.plugin.markOwner({session:own,person:owner,tools:['make']});
+  const marked=()=>[...fake.settings.ownerSessions.get(main)?.keys()??[]];
+  assert.deepEqual(marked(),[`team-chat:${key}`,own]);
+  assert.equal(await teamChatWordsJoin(reader(fake,'',true),{engine,company}),true);
+  assert.equal(marked().length,2,'an Administrator\'s answer leaves the right where it is');
+  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine,company}),true);
+  assert.deepEqual(marked(),[own],'another person\'s takes it off the Team chat, and off no private Conversation');
+  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine:/** @type {any} */({profile:main,plugin:{ownerSessions:async()=>({state:'unreachable'})}}),company}),false);
+  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine:/** @type {any} */({profile:main,plugin:{ownerSessions:async()=>({state:'found',sessions:[{session:`team-chat:${key}`,person:owner,until:1}]}),forgetOwnerSession:async()=>({state:'failed'})}}),company}),false);
+  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine:/** @type {any} */({profile:`ag-${'a'.repeat(32)}`}),company}),true,'another Agent has no team tools');
+ } finally { await fake.close(); }
+});
+
+// The one place an answer goes to a Team chat from asks it first: a second one is written here with its own check.
+test('every answer to a question of a Team chat is sent from one place, which asks that first (#4607)', () => {
+ const root=resolve(import.meta.dirname,'..');
+ const files=['app','lib'].flatMap(folder=>readdirSync(join(root,folder),{recursive:true}).map(String).filter(name=>/\.(?:mjs|ts|tsx)$/.test(name)).map(name=>`${folder}/${name}`));
+ const sends=files.filter(name=>/\.teamChat\.answer\(/.test(readFileSync(join(root,name),'utf8')));
+ assert.deepEqual(sends,['lib/team-chat.ts']);
+ const answer=/export async function answerTeamChat[\s\S]*?\n}\n/.exec(readFileSync(join(root,'lib/team-chat.ts'),'utf8'))?.[0]??'';
+ const asks=answer.indexOf('await teamChatWordsJoin('), goes=answer.indexOf('teamChat.answer(agent,{prompt,...(answer');
+ assert.ok(asks>0&&goes>asks);
 });
