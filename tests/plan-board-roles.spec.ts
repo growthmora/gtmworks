@@ -236,6 +236,9 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
   await query(`with made as (insert into auth.users(id,email) select gen_random_uuid(),'hassan'||n||'@example.com' from generate_series(1,14) n returning id), named as (insert into public.people(id,name,language) select id,'Hassan','en' from made returning id)
    insert into public.members(company_id,person_id,role) select b.company_id,named.id,'contributor' from named,plan_board.boards b where b.id='${board}'`);
   expect(await names('Hassan')).toHaveLength(14);
+  // An Arabic name is found as another person would type it, as every other search finds it.
+  await query(`update public.people set name='أحمد عبدالله' where id=(select id from auth.users where email='hassan1@example.com')`);
+  expect(await names('احمد عبد الله')).toEqual(['أحمد عبدالله']);
   // Invited by name (its id) and by email; a person of no Company of theirs, or already on it, is refused.
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'admin'})).body).toEqual({id:people.manager,name:'مدير',role:'admin',companyRole:'manager'});
   expect((await call(admin.request,'POST',`boards/${board}/members`,{email:'nobody@example.com',role:'member'})).body).toEqual({error:'noSuchPerson'});
