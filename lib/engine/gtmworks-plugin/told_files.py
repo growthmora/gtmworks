@@ -14,7 +14,7 @@ earlier in the chat. The sandbox's image leads /opt/data/profiles to a folder of
 ``~/.hermes/cache`` is where Hermes says a page or a sub-agent's answer is.
 
 - Only what Hermes shows an Agent anyway: a folder that holds a SKILL.md in the profile's own Skills or the Company's shared
-  ones, and a file directly in a folder of ``CACHES`` of the profile's own home. Never a link, a sign-in, a memory
+  ones, and a file of a folder of ``CACHES`` of the profile's own home. Never a link, a sign-in, a memory
   or a setting, whatever a call names.
 - One way. Nothing comes back: a Skill is changed with ``skill_manage``, and the next copy takes the place of the last.
 - A copy that is there and the same is not sent again. A Skill that cannot be copied leaves the call as it was.
@@ -91,10 +91,11 @@ def named(args, home: str, shared=()) -> list[tuple[Path, str]]:
                 found[f"{PROFILES}/{skill.relative_to(home.parent)}"] = skill
     kinds = "|".join(map(re.escape, CACHES))
     for start, place in ((re.escape(str(home)), f"{PROFILES}/{home.name}/cache"), (rf"{HOMES}/\.hermes", SHOWN)):
-        for match in re.finditer(rf"{start}/cache/({kinds})/([\w.-]+)", text):
+        # `live/<delegation>/` holds what each sub-agent does as it does it (tools/delegation_live_log.py).
+        for match in re.finditer(rf"{start}/cache/({kinds})/((?:live/\w+/)?[\w.-]+)", text):
             for name in (match[2], match[2].rstrip(".")):
                 file = home / "cache" / match[1] / name
-                if name not in (".", "..") and file.is_file() and not file.is_symlink():
+                if file.is_file() and not any(one.is_symlink() for one in (file, *file.parents[:2])):
                     found[f"{place}/{match[1]}/{name}"] = file
                     break
     return [(source, place) for place, source in found.items()]
