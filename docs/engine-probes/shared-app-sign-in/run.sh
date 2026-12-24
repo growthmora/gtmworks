@@ -6,6 +6,7 @@
 #
 #   sh docs/engine-probes/shared-app-sign-in/run.sh
 #   sh docs/engine-probes/shared-app-sign-in/run.sh idle           the probe of #4551 instead (idle.mjs): Apps left idle
+#   sh docs/engine-probes/shared-app-sign-in/run.sh loopback       the probe of #4621 (loopback.mjs): no public way back
 #   PROBE_KEEP=1 sh docs/engine-probes/shared-app-sign-in/run.sh   leave the stack up (stack.sh down shared-sign-in)
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)

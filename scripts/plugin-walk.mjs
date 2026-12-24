@@ -127,6 +127,10 @@ export const steps={
    for(const profile of profiles) { const stopped=await on(profile).apps.prepareServer({key:app,url:'http://127.0.0.1:9/mcp',auth:'oauth',redirectUri:'https://app.example/api/company-apps/callback'}); if(stopped) return {state:stopped}; }
    return [await on().apps.joinSignIn({app,profiles}),await on().apps.shareSignIn(app)]; },
   works:said=>Array.isArray(said)&&said.every(one=>one.state==='done'&&!one.shared)},
+ // Asked before its address is, so nothing has to answer there: an App never signed in to waits for its sign-in.
+ 'an App nobody signed in to is told of':{routes:['GET /app-sign-ins/waiting'],
+  does:async({on})=>{ const {apps}=on(main), key='unsigned'; const stopped=await apps.prepareServer({key,url:'http://127.0.0.1:9/mcp',auth:'oauth',redirectUri:'https://app.example/api/company-apps/callback'}); return stopped?{state:stopped}:apps.test(key); },
+  works:said=>said.state==='waiting'},
  'an App with a sign-in is turned off, and removed':{routes:['POST /app-sign-ins/leave'],
   does:async({on})=>{ const {apps}=on(main), key='leaving'; const stopped=await apps.prepareServer({key,url:'http://127.0.0.1:9/mcp',auth:'oauth',redirectUri:'https://app.example/api/company-apps/callback'}); return stopped?{state:stopped}:[await apps.turnOff(key),await apps.disconnect(key)]; },
   works:said=>Array.isArray(said)&&said.every(one=>one.state==='disconnected')},

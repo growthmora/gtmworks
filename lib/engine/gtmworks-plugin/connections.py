@@ -32,6 +32,7 @@ screen uses. The plugin's prompt section says the same (``__init__.py`` ``RULE``
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -55,8 +56,15 @@ NOT_HOSTED = ("Apps are connected on the Apps screen only, by an Administrator o
               "hosted connector.")
 SCREEN = " This Agent's Apps screen holds {names}."
 WAITING = (" \"{app}\" is on the Apps screen and waits for a sign-in: an Administrator of this Company presses \"Sign in\" "
-           "for this Agent there, or starts it in a conversation an Administrator is in with action \"authorize\" and "
-           "\"mcp\": true. Do not ask for it to be added.")
+           "for this Agent there{here}. Do not ask for it to be added.")
+HERE = ", or starts it in a conversation an Administrator is in with action \"authorize\" and \"mcp\": true"
+# An App whose vendor takes no way back but one on the person's own computer (#4621, ADR 0084, lib/app-loopback.mjs): its
+# sign-in ends on a page that does not open, whose address is pasted on the App's page, so it is started there. The Engine's
+# settings say which App needs it once an Administrator has pressed Sign in there; before that the vendor's refusal does.
+LOOPBACK = "http://127.0.0.1:"
+REFUSED_BACK = re.compile(r"\binvalid_redirect_uri\b|registration failed:\s*4\d\d.*\bredirect(?:ion)?[ _-]?ur[il]", re.I | re.S)
+ON_SCREEN = ("This App's vendor does not take a sign-in started from a conversation. An Administrator of this Company opens "
+             "the App on the Apps screen and signs in there. Do not start it again here.")
 # How long a kept receiver is used: the Engine's own flow gives the person 300 s, so an entry older than this is one a
 # later process may hold, and is never tried.
 KEPT_SECONDS = 3600
@@ -67,8 +75,9 @@ def _screen(home: str) -> str:
     its Apps screen, and each browser sign-in still waiting for an Administrator's Sign in."""
     from . import apps
     names = apps.named(home)
+    away = apps.way_back_starts(home, LOOPBACK)
     return (NOT_HOSTED + SCREEN.format(names=", ".join(names) if names else "no Apps yet")
-            + "".join(WAITING.format(app=name) for name in apps.waiting(home)))
+            + "".join(WAITING.format(app=name, here="" if name in away else HERE) for name in apps.waiting(home)))
 
 
 def refusal(args: dict | None, home: str) -> str | None:
@@ -94,6 +103,8 @@ def refusal(args: dict | None, home: str) -> str | None:
         return _screen(home)
     if not all(isinstance(target, dict) and target.get("mcp") for target in targets):
         return _screen(home)
+    if {str(target.get("name") or "").strip().lower() for target in targets} & set(apps.way_back_starts(home, LOOPBACK)):
+        return ON_SCREEN
     return None
 
 
@@ -172,12 +183,16 @@ def with_links(result, home: str) -> str | None:
     socket the tool opens a card for its sign-in and answers without the link (``with_urls_in_result=False``,
     tools/connectors/run.py); gtmworks draws no such card and answers it with Continue
     (lib/engine/turns/connections.mjs), so the link is given back here, with the Run API's own note, and the Agent says it
-    as on the Run API, where the tool has no card. An answer with a link already is the Run API's, and is left alone."""
+    as on the Run API, where the tool has no card. An answer with a link already is the Run API's, and is left alone. A sign-in
+    the vendor refused for its way back is said to start on the Apps screen (#4621)."""
     try:
         answer = json.loads(result) if isinstance(result, str) else None
     except ValueError:
         return None
     targets = answer.get("targets") if isinstance(answer, dict) else None
+    if isinstance(answer, dict) and REFUSED_BACK.search(result):
+        answer["note"] = ON_SCREEN
+        return json.dumps(answer, ensure_ascii=False)
     if not isinstance(targets, list) or any(isinstance(target, dict) and target.get("connect_url") for target in targets):
         return None
     links = _links(home)

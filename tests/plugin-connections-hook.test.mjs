@@ -28,6 +28,7 @@ home = pathlib.Path(tempfile.mkdtemp()) / ('co-' + 'c' * 32)
 home.mkdir()
 (home / 'config.yaml').write_text(yaml.safe_dump({'model': 'x', 'mcp_servers': {
     'meta-ads': {'url': 'https://mcp.facebook.com/ads', 'auth': 'oauth', 'enabled': True},
+    'pasted': {'url': 'https://pasted.example/mcp', 'auth': 'oauth', 'oauth': {'redirect_uri': 'http://127.0.0.1:47613/callback'}, 'enabled': True},
     'switched-off': {'url': 'https://off.example/mcp', 'enabled': False},
 }}), encoding='utf-8')
 
@@ -127,6 +128,21 @@ test('the sign-in of an App on the Agent\'s Apps screen still starts for an Admi
   ['member',{action:'authorize',connectors:[{name:'meta-ads',mcp:true}]}],
   ['',{action:'authorize',connectors:[{name:'meta-ads',mcp:true}]}],
  ]),[null,null,null,notOwner,notOwner]);
+});
+
+test('an App whose vendor takes only a loopback way back is signed in to on the Apps screen, and the tool says so', () => {
+ // #4621: its last page does not open, and its address is pasted on the App's page: a link given in a chat leads nowhere.
+ const [authorize,status]=hook([
+  ['admin',{action:'authorize',connectors:[{name:'Pasted',mcp:true}]}],
+  ['admin',{action:'status'}],
+ ]);
+ assert.match(authorize,/does not take a sign-in started from a conversation.*opens the App on the Apps screen and signs in there/);
+ assert.match(status,/"pasted" is on the Apps screen and waits for a sign-in: an Administrator of this Company presses "Sign in" for this Agent there\. Do not/);
+ // Before anyone has signed in there, only the vendor's refusal says so: the tool's answer is given the same words.
+ const refused=JSON.stringify({status:'settled',targets:[{name:'check-app',kind:'mcp',action:'authorize',state:'failed',detail:'Registration failed: 400 {"error":"invalid_redirect_uri"}'}]});
+ const answer=JSON.parse(transform([['manage_connections',refused]])[0]);
+ assert.equal(answer.note,authorize);
+ assert.deepEqual(answer.targets,JSON.parse(refused).targets);
 });
 
 test('the plugin\'s prompt section says the same, so the Agent does not try a hosted connector', async () => {

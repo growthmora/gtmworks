@@ -43,6 +43,17 @@ What runs is gtmworks's look at each App (`work_faults.py`), which its worker ma
 | I2 | The next renewal, by another process that reads the files? | All three `connected`, none refused, with no call of a tool since before the looks. |
 | I3 | A new token in the Engine's own home and the used one in its Agent's place, then a start? | Both brought back before an App connects: all three `connected`, none refused since the start. |
 
+A vendor that takes no public way back is a run of its own (#4621, [ADR 0084](../adr/0084-a-vendor-that-takes-no-public-way-back-gets-a-loopback-one.md)):
+`sh docs/engine-probes/shared-app-sign-in/run.sh loopback`, under a minute, with the vendor's `loop` App, which registers an
+App only with a loopback way back, and its `shut` App, which takes none. A and B are picked.
+
+| # | Question | Answer |
+| --- | --- | --- |
+| L1 | A sign-in started with gtmworks's own way back? | Refused with `invalid_redirect_uri`. The Engine's own test of the App then says `Registration failed: 400 …`, no longer that there is no token; gtmworks reads `waiting` from the plugin. |
+| L2 | Started again at once with `http://127.0.0.1:47613/callback` in the entry? | It starts, and the vendor's link carries that address. A list read while it is open leaves it alone. Asked with no plugin, the Engine's own test took over the open sign-in: it waited 30 s, and the person's answer was then refused. |
+| L3 | The address of the vendor's last page, handed on? | With another `state` it is refused and the sign-in stays open; with its own it is approved, and A and B are both `connected`. |
+| L4 | A vendor that takes neither? | Both are refused the same way, and the App waits for a sign-in. |
+
 Before #4551 the look asked each App outside its profile's scope. The Engine writes a renewed token in the home of whoever
 asked (`HermesTokenStorage` made with no home, and the MCP library sends a request in its sender's context), so I1 left both
 tokens in the Engine's own home, and at I2 all three Apps were off with three renewals refused.
@@ -83,5 +94,22 @@ I3 tokens astray before the start: 2
 I3 and after it: []
 I3 the App tested in each: {"A":"connected","B":"connected","C":"connected"}
 I3 renewals the vendor refused since the start: 0
+every answer is as recorded
+```
+
+The run of `loopback`, on 2026-12-24:
+
+```
+L1 gtmworks's own way back: ["vendorRefused","redirect",true]
+L1 the Engine's own test after it: true
+L1 as gtmworks reads it: {"state":"waiting","tools":[]}
+L2 the loopback one, at once: ["started","http://127.0.0.1:47613/callback"]
+L2 a list read while it is open: {"state":"waiting","tools":[]}
+L3 another state: {"state":"expired"}
+L3 the last page's address: {"state":"approved"}
+L3 each Agent: ["connected","connected"]
+L4 a vendor that takes neither: ours: ["vendorRefused","redirect",true]
+L4 and the loopback one: ["vendorRefused","redirect",true]
+L4 the App after it: {"state":"waiting","tools":[]}
 every answer is as recorded
 ```

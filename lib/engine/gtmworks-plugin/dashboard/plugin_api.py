@@ -62,6 +62,7 @@ def _beside(name: str):
 
 
 app_sign_ins = _beside("app_sign_ins")
+apps = _beside("apps")
 connections = _beside("connections")
 marks = _beside("marks")
 servers = _beside("servers")
@@ -888,6 +889,16 @@ def _loaded_again(app: str, done: dict) -> dict:
         for profile in done["profiles"]:
             servers.ask_in(app_sign_ins.home_of(profile), [app])
     return done
+
+
+# The Apps an Agent has on that nobody has signed in to yet (#4621, apps.py waiting), by whether a token is kept and never
+# by a value: a failed first try leaves none, where a sign-in that worked once and was taken back at the vendor leaves its own.
+@router.get("/app-sign-ins/waiting")
+def app_sign_ins_waiting(profile: str = Query(min_length=1, max_length=64)):
+    if not session_reads.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    return {"apps": apps.waiting(engine_sessions._history_profile_home(profile))}
 
 
 @router.post("/app-sign-ins/join")

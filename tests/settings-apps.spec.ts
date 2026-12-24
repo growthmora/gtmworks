@@ -473,3 +473,63 @@ test('one sign-in connects an app for every picked Agent, and turning it on for 
   expect(having()).toBe(0);
  } finally { await query(`delete from public.hermes_agents where id in (${added.map(one=>`'${one.id}'`).join(',')});`); }
 });
+
+// #4621: a vendor that registers an App only with a way back on the person's own computer. The browser reaches nothing
+// there, so its last page does not open; the person copies its address and pastes it on the App's page.
+for(const [width,height] of [[390,844],[1280,900]] as const) test(`an app whose vendor takes no public way back is connected by its last page's address, at ${width}`,async({page,context})=>{
+ fake.settings.wayBackTaken.vercel='loopback';
+ if(!fake.settings.catalog.includes('vercel')) fake.settings.catalog.push('vercel');
+ try {
+  await page.setViewportSize({width,height});
+  await context.route(/^https:\/\/auth\.vercel\.example\//,route=>{
+   const asked=new URL(route.request().url());
+   return route.fulfill({status:302,headers:{location:`${asked.searchParams.get('redirect_uri')}?code=vendor-code&state=${asked.searchParams.get('state')}`}});
+  });
+  // What a browser shows when nothing answers at an address of the person's own computer: the test reads the address alone.
+  await context.route(/^http:\/\/127\.0\.0\.1:47613\//,route=>route.abort('connectionrefused'));
+  const asked:string[]=[]; page.on('request',request=>asked.push(request.url()));
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await dropKept(page,company,lead);
+  await page.goto('/c/rs-learning/settings?section=apps&app=vercel');
+  const [vendor]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:'Connect',exact:true}).click()]);
+  const last=await vendor.waitForEvent('requestfailed',{predicate:request=>request.url().startsWith('http://127.0.0.1:47613/callback?'),timeout:15000}).then(request=>request.url());
+  await page.bringToFront();
+  const field=page.getByRole('textbox',{name:'Address of the last page'});
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport();
+  await expect(page.locator('#app-paste-hint')).toHaveText('Finish signing in to Vercel in its window. Its last page won’t open, and that’s expected: copy that page’s whole address and paste it here.');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),'nothing runs off the side').toBeLessThanOrEqual(0);
+  await field.fill(last.replace(/state=[^&]*/,'state=another'));
+  await page.getByRole('button',{name:'Finish sign-in'}).click();
+  await expect(page.locator('#app-paste-err')).toHaveText('That isn’t the address this sign-in ended on. Copy the whole address of the last page, then paste it here.');
+  await page.screenshot({path:test.info().outputPath(`paste-step-${width}.png`)});
+  await field.fill(last);
+  await page.getByRole('button',{name:'Finish sign-in'}).click();
+  await expect(page.locator('.sheet__meta .badge')).toHaveText('Connected',{timeout:20000});
+  await expect(field).toHaveCount(0);
+  expect(asked.filter(url=>url.includes('vendor-code')),'the code is in no address the page asks for').toEqual([]);
+  await page.locator('#app-off').click(); await page.locator('#app-off-go').click();
+  await expect(card(page,'Vercel').getByRole('link',{name:'Connect Vercel'})).toBeVisible();
+ } finally { delete fake.settings.wayBackTaken.vercel; delete servers().vercel; }
+});
+
+test('an app whose vendor refused its first sign-in still waits for one, and shows none of the vendor\'s own answer',async({page})=>{
+ fake.settings.wayBackTaken.vercel='none';
+ if(!fake.settings.catalog.includes('vercel')) fake.settings.catalog.push('vercel');
+ // What the Engine's own test of it answers after that.
+ fake.settings.appErrors.vercel='Registration failed: 400 {"error":"invalid_redirect_uri","error_description":"The provided redirect URIs are not approved for use by this authorization server."}';
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await dropKept(page,company,lead);
+  await page.goto('/c/rs-learning/settings?section=apps&app=vercel');
+  await page.getByRole('button',{name:'Connect',exact:true}).click();
+  await expect(page.locator('.sov').getByRole('alert').filter({hasText:'Vercel'})).toHaveText('Vercel refused the sign-in: it accepts sign-ins only from apps it has approved.');
+  await page.reload();
+  await expect(page.locator('.ro-note')).toHaveText('Agents can’t use it until someone signs in.');
+  await expect(page.locator('.sheet__meta .badge')).toHaveText('Waits for a sign-in');
+  await expect(page.getByRole('button',{name:'Sign in',exact:true}).first()).toBeVisible();
+  const shown=await page.locator('.sov').innerText();
+  expect(shown).not.toMatch(/stopped working|Needs attention|Reconnect|invalid_redirect_uri|[{}]/);
+  await page.screenshot({path:test.info().outputPath('refused-app.png')});
+ } finally { delete fake.settings.wayBackTaken.vercel; delete fake.settings.appErrors.vercel; delete servers().vercel; }
+});

@@ -64,6 +64,8 @@ export async function signInToApp({company,agent,app,shared=false,auth,signal,op
   if(started.ok&&started.body.status==='connected') { opened?.close(); windowFirst.delete(key); return {state:'connected'}; }
   if(started.ok&&started.body.status==='attention') { opened?.close(); return {error:'connectFailed'}; }
   if(!started.ok||typeof started.body.url!=='string') { stop(); return {error:'connectFailed'}; }
+  // Its last page does not open and its address is pasted (#4621), on the App's own page: the sign-in starts again there.
+  if(started.body.paste===true) { stop(); if(!openApp) return {error:'connectFailed'}; openApp(app); return {state:'manual'}; }
   opened??=window.open('about:blank','_blank');
   if(!opened) { windowFirst.add(key); stop(); return {error:'connectBlocked'}; }
   windowFirst.delete(key);
