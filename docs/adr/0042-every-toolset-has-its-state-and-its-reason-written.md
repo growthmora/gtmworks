@@ -12,10 +12,13 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 
 ## Context
 
-- The pinned Engine is Hermes v0.23.0 (`scripts/engine-template.yml`): `toolsets.py` names 59 static toolsets. The
+- The pinned Engine was Hermes v0.23.0 (`scripts/engine-template.yml`): `toolsets.py` named 59 static toolsets. The
   `hermes-*` entries are whole Hermes surfaces — its CLI, its API server, one messaging bot per platform — and not a
-  toolset of a session; the 36 that remain are the toolsets this record decides. Nineteen are on for every Agent, six
-  are kept off, and eleven are not offered.
+  toolset of a session; the 36 that remained are the toolsets this record decided. Nineteen are on for every Agent, six
+  are kept off, and eleven were not offered.
+- Hermes v1.1.0 (#4864, `tools/toolsets.py`) took Yuanbao and Feishu out of its core, into plugins of its catalogue:
+  `yuanbao`, `feishu_doc` and `feishu_drive` are no toolsets any more, and their rows went. It adds none, so 33 remain,
+  eight of them not offered.
 - Two of the nine kept off were the video tools, `video` (analysing a video) and `video_gen` (making one), with no
   reason written anywhere, and one of the twelve not offered was `x_search` (spec #1120). A toolset could stay off only
   because nobody had read its tools.
@@ -53,7 +56,7 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
    surface.
 3. **A toolset that is not offered stays not offered for the reason in the table**: a subset or composite of tools
    already named (`search`, `debugging`, `safe`, `coding`), a surface gtmworks does not have (`context_engine`,
-   `bot_room`), and Hermes's messaging platforms (`discord`, `discord_admin`, `yuanbao`, `feishu_doc`, `feishu_drive`).
+   `bot_room`), and Hermes's messaging platforms (`discord`, `discord_admin`).
    The messaging platforms and the Desktop program's toolsets are not withheld for no reason: gtmworks answers people
    in its own interface and uses the Engine's Bot Chat for a team chat (#37), and it has no Desktop session.
 4. **This table is the record, and a check holds it in place.** `tests/agent-toolsets.test.mjs` reads these rows and
@@ -117,9 +120,6 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 | `coding` | not offered | A posture the Engine selects in a code workspace; its non-core delta is empty, so naming it changes nothing. | A code-workspace surface in gtmworks. |
 | `discord` | not offered | A messaging platform's read and participate tools; gtmworks answers people in its own interface, not a Discord bot. | A ticket that runs the Company on Discord, with its account and approval. |
 | `discord_admin` | not offered | Discord server management; the same reason. | The same Discord ticket. |
-| `yuanbao` | not offered | Yuanbao's group, member, DM and sticker tools, a messaging platform. | A ticket that runs the Company on Yuanbao, with its account and approval. |
-| `feishu_doc` | not offered | Reads Feishu/Lark documents with the Operator's account; no Company works in Feishu. | A ticket that connects Feishu, with its account and approval. |
-| `feishu_drive` | not offered | Feishu/Lark document comments; the same reason. | The same Feishu ticket. |
 
 ## Considered options
 

@@ -10,7 +10,7 @@ import { eventToolsets, everyAgentGets, noAgentGets, managedPlatforms, managedSe
 // being ignored by Hermes, and a new one of the pin cannot go unnamed in ADR 0042.
 const pinnedToolsets=['web','search','x_search','vision','video','image_gen','video_gen','computer_use','terminal','skills','browser','cronjob','file','tts','todo','memory','context_engine',
  'session_search','connections','project','bot_room','desktop_ui','onboarding','catalog','clarify','code_execution','delegation','kanban','debugging','safe','coding',
- 'discord','discord_admin','yuanbao','feishu_doc','feishu_drive'];
+ 'discord','discord_admin'];
 
 test('every Agent gets the terminal, files, code and sub-agents in the work sandbox, its own Screen, the board and its App sign-ins', () => {
   // ADR 0018: web, vision, image generation, skills, the task list, memory, session search, the question tool,

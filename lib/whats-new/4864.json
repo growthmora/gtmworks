@@ -1,5 +1,5 @@
 {
  "issue": 4864,
  "date": "2026-12-24",
- "en": { "title": "Your Agents run on Hermes 1.1", "body": "The Engine behind every Agent moves to Hermes 1.1.0 and keeps its Conversations, settings, Routines, boards, accounts and Apps; the one provider that goes is Google Gemini with Google's own key, so an Agent on it needs another provider." }
+ "en": { "title": "The program your Agents run on is updated", "body": "Every Agent keeps its Conversations, settings, Routines, boards, accounts and Apps; the one model provider that goes is Google Gemini with Google's own key, so an Agent on it needs another provider." }
 }

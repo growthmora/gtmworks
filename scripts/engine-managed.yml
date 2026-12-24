@@ -86,7 +86,7 @@ skills:
   inline_shell: false
   # Every Agent saves its Skills by itself (#1483, ADR 0062): the Engine's write approval stays off for every profile, so
   # no Skill write waits in a profile's `pending/` folder, which no management route lists or approves
-  # (tools/write_approval.py; hermes_cli/config.py load_config applies this file after the profile's own). A write held
+  # (approval/write_approval.py; hermes_cli/config.py load_config applies this file after the profile's own). A write held
   # before this stays in that folder as it was: nothing here applies or deletes it.
   write_approval: false
 # Every Agent saves its notes by itself, as its Skills (#1483, ADR 0062).

@@ -56,7 +56,7 @@ test('system stats, hooks and the three diagnostic actions are the Engine\'s own
  try {
   const system = await readEngineSystem(connection);
   assert.equal(system.state, 'found');
-  assert.equal(system.system.version, 'v0.23.0');
+  assert.equal(system.system.version, '1.1.0');
   assert.equal(system.system.os, 'Linux 6.8.0');
   assert.equal(system.system.memory.percent, 25);
   assert.equal(system.system.uptimeSeconds, 93784);

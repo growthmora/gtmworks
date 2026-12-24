@@ -128,14 +128,14 @@ test('an Administrator runs a command: its words are one quiet line of the threa
  await box(page).press('Enter');
  await expect(page.getByText('/update is not run from gtmworks.')).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'Remove /update'}).click();
- fake.settings.chat.outputs.set('version','Hermes Agent v0.23.0');
+ fake.settings.chat.outputs.set('version','Hermes Agent v1.1.0');
  await box(page).fill('/version');
  await expect(list(page).getByRole('option',{name:/\/version$/})).toBeVisible({timeout:20000});
  await box(page).press('Enter');
  await expect(box(page)).toHaveValue('/version ');
  await box(page).press('Enter');
  const line=page.locator('li.turn--note[data-command="/version"]');
- await expect(line).toContainText('Hermes Agent v0.23.0',{timeout:20000});
+ await expect(line).toContainText('Hermes Agent v1.1.0',{timeout:20000});
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
  await page.locator('.composer__file-input').setInputFiles({name:'brief.png',mimeType:'image/png',buffer:Buffer.from('89504e470d0a1a0a','hex')});
  await box(page).fill('/version');

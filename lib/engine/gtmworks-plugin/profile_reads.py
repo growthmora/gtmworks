@@ -91,7 +91,6 @@ ALLOWED = re.compile(
     rf"|tools/toolsets/(?:image_gen|video_gen|web)/config(?:\?{_PROFILE})?"
     rf"|providers/oauth(?:\?{_PROFILE})?"
     rf"|credentials/pool(?:\?{_PROFILE})?"
-    rf"|mcp/catalog(?:\?{_PROFILE})?"
     rf"|skills(?:\?{_PROFILE})?"
     rf"|skills/content\?{_PROFILE}&name=[a-z0-9][a-z0-9_.-]{{0,63}}"
     rf"|learning/graph(?:\?{_PROFILE})?"

@@ -50,17 +50,6 @@ export const failedRunText='Something else went wrong while the model was answer
 // #1056: the main Agent's profile, `co-<company id>` (lib/agent-toolsets.mjs), the one profile the bundled plugin offers its
 // tool on, as the product's plugin registers it.
 const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
-// Whether a profile's server is on, as the Engine's catalogue says it (v0.23.0 hermes_cli/mcp_catalog.py is_enabled: the
-// server's block is not empty, and tools/mcp_tool_common.py mcp_server_enabled reads its `enabled`: absent, null or a word
-// it does not know is on; a bool or a number is itself; true/1/yes/on and false/0/no/off, any case, are words).
-const catalogServerOn=(/** @type {unknown} */ server)=>{
- if(!server||typeof server!=='object'||Array.isArray(server)||!Object.keys(server).length) return false;
- const value=/** @type {Record<string,unknown>} */(server).enabled;
- if(value===null||value===undefined) return true;
- if(typeof value==='boolean'||typeof value==='number') return Boolean(value);
- if(typeof value==='string') { const word=value.trim().toLowerCase(); if(['true','1','yes','on'].includes(word)) return true; if(['false','0','no','off'].includes(word)) return false; }
- return true;
-};
 /** @param {any} settings @param {string} name */
 // The read routes the plugin's batch route answers (gtmworks-plugin/profile_reads.py ALLOWED), as a path with its query.
 // How long the plugin gives each route of a batch, as the plugin has it (gtmworks-plugin/profile_reads.py SECONDS).
@@ -1039,7 +1028,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    ['gateway',['2026-12-22 10:02:00 INFO gateway ready']],
    ['errors',['2026-12-22 10:01:00 ERROR a sample error']],
    ['mcp',['2026-12-22 10:03:00 INFO mcp server ready']]])),
-  systemStats:/** @type {any} */({hermes_version:'v0.23.0',system:'Linux',release:'6.8.0',arch:'x86_64',hostname:'engine.local',cpu_count:4,cpu_percent:12.5,memory:{total:8589934592,used:2147483648,percent:25},disk:{total:107374182400,used:21474836480,free:85899345920,percent:20},uptime_seconds:93784}),
+  systemStats:/** @type {any} */({hermes_version:'1.1.0',os:'Linux',os_release:'6.8.0',arch:'x86_64',hostname:'engine.local',cpu_count:4,cpu_percent:12.5,memory:{total:8589934592,used:2147483648,percent:25},disk:{total:107374182400,used:21474836480,free:85899345920,percent:20},uptime_seconds:93784}),
   opsActions:/** @type {Map<string,string[]>} */(new Map([['doctor',['doctor: all checks passed']],['security-audit',['security audit: no findings']],['prompt-size',['prompt size: 12000 tokens']]])),
   hooks:/** @type {{event:string,command:string,matcher?:string|null,timeout?:number|null,allowed?:boolean,approved_at?:string|null,executable?:boolean}[]} */([]),
   delegationRouting:/** @type {any} */({configured:'default',blocked_reason:null,backends:[{name:'default',label:'Default',description:'Runs each sub-agent on the delegation model or the parent model.',available:true,reason:''}],model_map:{options:[],default:null},profile_routes:{profiles:[],default:null},profiles:[]}),
@@ -1071,11 +1060,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
   seedModel:/** @type {{provider:string,model:string}|null} */(null),settlementPending:false,
-  // The MCP catalogue the pinned release ships (optional-mcps/), the tools each app's server offers, the apps whose
+  // The tools each app's server offers, the apps whose
   // server does not answer, and the OAuth sign-ins of apps (hermes_cli/web_routers/mcp.py): a sign-in's token stays on
   // disk when its server is removed, as in the pinned release. approveApps:false keeps a delivered sign-in waiting.
-  catalog:['klaviyo','canva','notion','airtable','webflow','wordpress-com','amplitude','mixpanel','attio','close','calendly','figma','gamma','intercom'],
-  catalogAuth:/** @type {Record<string,'oauth'|'none'>} */({}),catalogEnv:/** @type {Record<string,{name:string,prompt:string,required:boolean}[]>} */({}),
   serverTokens:/** @type {Map<string,string>} */(new Map()),
   appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),appSharers:/** @type {Map<string,Set<string>>} */(new Map()),appSignInFail:/** @type {Set<string>} */(new Set()),approveApps:true,
   // #1363: `appTestPause` holds every server test, as the Engine's probe takes time: that many ms, or until a promise it
@@ -4162,22 +4149,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    const servers=home?.config?.mcp_servers||{};
    const keepServers=next=>{ home.config={...home.config,mcp_servers:next}; if(scoped==='default') settings.defaultConfig=home.config; };
-   if(url.pathname==='/api/mcp/catalog'&&request.method==='GET') {
-    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
-    return send(response,200,{entries:settings.catalog.map(name=>({name,description:'',transport:'http',auth_type:settings.catalogAuth[name]||'oauth',url:`https://mcp.${name}.example/mcp`,required_env:settings.catalogEnv[name]||[],default_enabled:null,installed:Object.hasOwn(servers,name),enabled:catalogServerOn(servers[name])})),diagnostics:[]});
-   }
-   if(url.pathname==='/api/mcp/catalog/install'&&request.method==='POST') {
-    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
-    if(!settings.catalog.includes(body?.name)) return send(response,404,{detail:`No catalog entry '${body?.name}'`});
-    // As Hermes leaves an entry it cannot probe yet: no tool filter, every tool on once signed in.
-    const auth=settings.catalogAuth[body.name]||'oauth';
-    // A client of the Company's own (Asana's manifest): the id goes into the entry, the secret into the profile's .env, which the
-    // entry names, with the port of the Engine's machine the manifest has the vendor come back to.
-    const own=(settings.catalogEnv[body.name]??[]).map(field=>field.name); const id=own.find(name=>name.endsWith('_CLIENT_ID')), secret=own.find(name=>name.endsWith('_CLIENT_SECRET'));
-    if(secret&&body.env?.[secret]) (home.env||={})[secret]=String(body.env[secret]);
-    keepServers({...servers,[body.name]:{url:`https://mcp.${body.name}.example/mcp`,...(auth==='oauth'?{auth:'oauth'}:{}),...(id&&secret?{oauth:{client_id:String(body.env?.[id]??''),client_secret:`\${${secret}}`,redirect_host:'localhost',redirect_port:27890}}:{}),enabled:body.enable!==false}});
-    return send(response,200,{ok:true,name:body.name,background:false});
-   }
+   // v1.1.0 has no catalogue of its own any more (hermes_cli/web_routers/mcp.py): the list is empty for every profile and an
+   // install is refused.
+   if(url.pathname==='/api/mcp/catalog'&&request.method==='GET') return send(response,200,{entries:[],diagnostics:[]});
+   if(url.pathname==='/api/mcp/catalog/install'&&request.method==='POST') return send(response,410,{detail:'The MCP catalog was removed. Add the server with `hermes mcp add <name> --url <url> [--auth oauth]` or POST /api/mcp/servers.'});
    // The dashboard's own server routes (hermes_cli/web_routers/mcp.py): add a remote server by address, replace the whole
    // map for a filter removal, and a summary shaped like _mcp_server_summary.
    if(url.pathname==='/api/mcp/servers'&&['POST','PUT'].includes(request.method)) {

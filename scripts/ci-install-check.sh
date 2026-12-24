@@ -888,7 +888,7 @@ engine_key=$(first_engine_key)
 # Every toolset of the pinned Engine has its state and its reason in one record (spec #1120, ADR 0042): the Engine the
 # install runs names its static toolsets, the `hermes-*` bundles aside, and the record must name each of them. A bump of
 # the pin that gains a toolset is red here until the record says what it is and what would let it on.
-engine_toolsets=$(docker exec "$engine_id" /opt/hermes/.venv/bin/python -c 'import sys; sys.path.insert(0, "/opt/hermes"); from toolsets import TOOLSETS; print("\n".join(sorted(name for name in TOOLSETS if not name.startswith("hermes-"))))') \
+engine_toolsets=$(docker exec "$engine_id" /opt/hermes/.venv/bin/python -c 'import sys; sys.path.insert(0, "/opt/hermes"); from tools.toolsets import TOOLSETS; print("\n".join(sorted(name for name in TOOLSETS if not name.startswith("hermes-"))))') \
   || fail "read the pinned Engine's toolsets"
 recorded_toolsets=$(sed -n 's/^| `\([a-z_]*\)` | .*/\1/p' docs/adr/0042-every-toolset-has-its-state-and-its-reason-written.md | LC_ALL=C sort -u)
 [[ $engine_toolsets == "$recorded_toolsets" ]] || fail 'ADR 0042 names every toolset of the pinned Engine'

@@ -127,7 +127,7 @@ def an_arabic_invoice() -> None:
 
 def a_background_command_stopped() -> None:
     """A command left in the background ends when it is stopped, and one that is not ends by itself with its own status."""
-    from tools.process_registry import process_registry
+    from terminal_backends.process_registry import process_registry
     env = terminal("background")
     left = process_registry.spawn_via_env(env=env, command="sleep 1234", cwd="/work", task_id="background")
     ends = process_registry.spawn_via_env(env=env, command="sleep 2; echo made; exit 3", cwd="/work", task_id="background")
