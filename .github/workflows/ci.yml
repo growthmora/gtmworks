@@ -308,12 +308,18 @@ jobs:
       - id: checkout
         continue-on-error: true
         uses: actions/checkout@v4
+        with:
+          # The pull request's merge commit and its first parent, the `main` it merges into: the `stale-words` step reads
+          # the messages there (scripts/stale-words.mjs, #4675).
+          fetch-depth: 2
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
         run: sleep $(( 60 + RANDOM % 60 ))
       - name: check out again
         if: ${{ steps.checkout.outcome == 'failure' }}
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         id: node
         with:
