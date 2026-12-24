@@ -7,6 +7,14 @@ import { boardArchiveFormRoom, boardArchiveLimit } from './lib/board-archive-lim
 // a local build leave it unset, so both keep the lint and the type check.
 const skipChecks = process.env.NEXT_SKIP_CHECKS === 'true';
 
+// What a page of gtmworks draws comes from gtmworks: its pictures, fonts and stylesheets are its own, or made in the page
+// (`data:`, `blob:`). The words of a chat are an Agent's, and an Agent reads what outsiders wrote; whatever draws them, a
+// library's own markup included, the browser asks no other site for any of these. A video or a player a person chose to
+// load is a frame of its own site, which this leaves alone. The Plan board and the Company's Engine dashboard are programs of
+// their own behind their gates, with pictures of their own, and an API route says its own policy (lib/attachments.mjs).
+export const drawnFromHere = "img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'";
+const ownPages = '/((?!api/|_next/|c/[^/]+/(?:hermes|plan/addon)(?:/|$)).*)';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
@@ -15,7 +23,10 @@ const nextConfig = {
   // Next never says it (the install's `location /` keeps nginx's buffering on). Every page and RSC answer carries the
   // refusal here, once; an API route keeps its own headers (the live stream sets its own, app/api/conversation-live).
   async headers() {
-    return [{ source: '/((?!api/|_next/).*)', headers: [{ key: 'X-Accel-Buffering', value: 'no' }] }];
+    return [
+      { source: '/((?!api/|_next/).*)', headers: [{ key: 'X-Accel-Buffering', value: 'no' }] },
+      { source: ownPages, headers: [{ key: 'Content-Security-Policy', value: drawnFromHere }] },
+    ];
   },
   // The development "N" badge is never part of a screen: it would show in design captures (dev only).
   devIndicators: false,
