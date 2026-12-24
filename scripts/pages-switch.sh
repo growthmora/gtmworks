@@ -59,6 +59,13 @@ sw_remove() { ! sw_exists "$1" || { docker stop -t 30 "$1" > /dev/null 2>&1 || t
 
 # What a web process answers: its phase, or the outcome of a takeover.
 sw_ask() { docker exec "$1" node "$sw_helper" ask "$2" 2> /dev/null; }
+# The build a container says it is: one name in a build's own letters (lib/pages-route.mjs), or it is not known. The state
+# holds a value a line, and what is read from there is run, so nothing a container says is written down as it came.
+sw_build() {
+  sd_build=$(docker exec "$1" node "$sw_helper" build 2> /dev/null) || return 1
+  case "$sd_build" in ''|*[!A-Za-z0-9_-]*) return 1;; esac
+  printf '%s\n' "$sd_build"
+}
 sw_word() { sed -n "s/.*\"$1\":\"\([a-z]*\)\".*/\1/p" | head -n 1; }
 # <new holder> asks <the one that holds> for what it holds: took, holds (it had it already), busy, or what stopped it.
 sw_take() { sw_ask "$1" "{\"ask\":\"take\",\"from\":\"http://$2:3000\",\"me\":\"http://$1:3000\"}" | sw_word outcome; }
@@ -134,7 +141,7 @@ sw_begin() {
   case "$sb_web" in ''|*'
 '*) sw_say 'The running app could not be told: there is not one container of it.' >&2; return 1;; esac
   sw_keep_files || { sw_say 'The files of the version that runs could not be kept.' >&2; return 1; }
-  sb_build=$(docker exec "$sb_web" node "$sw_helper" build 2> /dev/null) || { sw_say 'The build that runs could not be read.' >&2; return 1; }
+  sb_build=$(sw_build "$sb_web") || { sw_say 'The build that runs could not be read.' >&2; return 1; }
   ( umask 077; printf '%s\n' "new_release=$1" "seen=$2" "began=$(date +%s)" "agents=$(sw_agents)" \
     "old_web=$sb_web" "old_build=$sb_build" 'phase=placed' > "$sw_state.next" ) && mv -f "$sw_state.next" "$sw_state"
 }
@@ -260,7 +267,7 @@ sw_beside() {
 holder=http://$so_web:3000
 ${sn_board:+plan-board=http://$sn_board:8080
 }" && docker start "$sn_web" > /dev/null && sw_healthy "$sn_web" 120 || return 1
-  sn_build=$(docker exec "$sn_web" node "$sw_helper" build) && [ -n "$sn_build" ] && [ "$sn_build" != "$(sw_get old_build)" ] || { sw_say 'The new build could not be told from the one that runs.' >&2; return 1; }
+  sn_build=$(sw_build "$sn_web") && [ "$sn_build" != "$(sw_get old_build)" ] || { sw_say 'The new build could not be told from the one that runs.' >&2; return 1; }
   sw_set new_build "$sn_build"
   sw_probe http://127.0.0.1:3000 "$sn_build" 8 private || return 1
   sw_say 'The new version answered its private checks.'

@@ -84,6 +84,19 @@ test('a version that fails before it serves is gone, and nothing has changed for
  const m=install(t,{world:{busy:true}}); m.begin(); assert.equal(m.beside().status,86); m.step('undo'); settled(m,'busy');
 });
 
+test('a build is known by one name in a build\'s own letters, and what a container says otherwise is written nowhere',t=>{
+ for(const said of ['gone\nold_web=other','g one','g"one','']) {
+  const m=install(t); m.change(world=>{ world.containers[0].build=said; });
+  const begun=m.step('begin',{},'app@two','100');
+  assert.equal(begun.status,1,said); assert.match(begun.stderr,/The build that runs could not be read/); assert.equal(m.phase(),null,said);
+  const later=install(t); later.begin(); later.change(world=>{ world.newBuild=said; });
+  assert.notEqual(later.beside().status,0,said); assert.ok(!later.file('.gtmworks-switch/state').includes('new_build='),said);
+  assert.equal(later.step('undo').status,0,said); settled(later,said);
+ }
+ // Every build the script reads passes the one check: nothing else asks a container for it.
+ assert.equal(readFileSync('scripts/pages-switch.sh','utf8').match(/"\$sw_helper" build/g)?.length,1);
+});
+
 test('a run cut off at any command is undone by the next one, with one worker, one holder and one owner of the timers all along',t=>{
  // Killed just before each command that changes who does what.
  for(const cut of ['-s reload','--scale plan-board=2',`start ${next[1]}`,'--scale web=2',`start ${next[0]}`,'"ask":"take"','check {"origin":"http://gateway','up -d',`USR2 ${old[1]}`,`USR2 ${next[1]}`]) {
