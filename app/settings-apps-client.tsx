@@ -44,9 +44,11 @@ type Say=(key:string,...values:string[])=>string;
 const needsSignIn=(state:AppAgent['state'])=>state==='waiting'||state==='attention';
 // An App that did not answer for a cause that is not its sign-in: one that has none (a command, an open server), or whose own
 // words say that its server was down. A sign-in that ended is told by the Engine with no words a person could use (reasonOf,
-// lib/engine/apps.mjs), so what is left unsaid stays the sign-in's.
+// lib/engine/apps.mjs), so what is left unsaid stays the sign-in's. A server that answered 401 or 403 did answer: it refused
+// the token, though the Engine calls that a failed transport too.
+const refusedToken=/\bHTTP 40[13]\b/i;
 const serverDown=/\b5\d\d\b|timed? ?out|transports failed|connection attempts|connection (?:refused|reset|closed|error)|could ?n.t connect|name or service/i;
-const notTheSignIn=(auth:CompanyApp['auth'],reasons:Iterable<string>)=>auth==='none'||auth==='command'||[...reasons].some(reason=>serverDown.test(reason));
+const notTheSignIn=(auth:CompanyApp['auth'],reasons:Iterable<string>)=>auth==='none'||auth==='command'||[...reasons].some(reason=>serverDown.test(reason)&&!refusedToken.test(reason));
 // Faces stand for the Agents named on the App's page, so they are left to the eye (design-reference: faceStack, face): the
 // first few, and how many more, so a Company of many Agents never runs them under the card's button (#4458).
 const facesShown=5;
@@ -427,7 +429,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
     const answer=await ask({...body,...keysFor(id),agent:id});
     // An App removed meanwhile (#2614) reads again, so the page no longer offers what is gone.
     if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); if(doneNow.length||answer.body.error==='appsGone') refreshApps(); return; }
-    if(answer.body.status!=='connected') { setError({key:'connectAttention',reason:reasonIn(answer.body)}); if(doneNow.length) refreshApps(); return; }
+    if(answer.body.status!=='connected') { setError({key:'connectAttention',reason:reasonIn(answer.body)}); refreshApps(); return; }
     doneNow.push(id);
    }
    setToken(''); setKeys({}); setRun(idle); refreshApps();
