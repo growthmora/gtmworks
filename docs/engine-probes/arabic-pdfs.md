@@ -22,7 +22,7 @@ The table is of one font, Noto Naskh Arabic. The same page in eight fonts from b
 
 | | Hermes's reader | Now |
 | --- | --- | --- |
-| Files with every figure right | 5 | 16 |
+| Files with every figure right | 4 | 16 |
 | Files with every word right | 0 | 2 |
 | Files whose only wrong words hold a `لا` that one sign of the font draws (`خالل` for خلال) | 0 | 12 |
 | Files whose words come in pieces | 16, the table's words or all of them backwards | 2, both in Noto Nastaliq Urdu |
