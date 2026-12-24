@@ -26,11 +26,11 @@ class Terminal:
     def execute(self, command, timeout=None):
         now['asked'] += 1
         return {'output': '\n'.join(now['up']), 'returncode': 0}
-stub('tools'); stub('tools.bot_desktop',
-    placement=stub('tools.bot_desktop.placement', TERMINAL='terminal', resolve=lambda: types.SimpleNamespace(where=now['where']), terminal_environment=lambda: Terminal()),
-    runtime=stub('tools.bot_desktop.runtime', published_env=lambda: {'DISPLAY': now['display']} if now['display'] else {}, idle_stop_seconds=lambda: 1800.0, HUMAN_LEASE_ABANDONED_WINDOWS=4),
-    sandbox_host=stub('tools.bot_desktop.sandbox_host', stop=lambda env, name: now['did'].append(['stop', name])),
-    lease=stub('tools.bot_desktop.lease', human_holds=lambda home: home == str(homes / other) and now['person'], release=lambda profile_key: now['did'].append(['release', profile_key == str(homes / other)])))
+stub('bots'); stub('bots.desktop',
+    placement=stub('bots.desktop.placement', TERMINAL='terminal', resolve=lambda: types.SimpleNamespace(where=now['where']), terminal_environment=lambda: Terminal()),
+    runtime=stub('bots.desktop.runtime', published_env=lambda: {'DISPLAY': now['display']} if now['display'] else {}, idle_stop_seconds=lambda: 1800.0, HUMAN_LEASE_ABANDONED_WINDOWS=4),
+    sandbox_host=stub('bots.desktop.sandbox_host', stop=lambda env, name: now['did'].append(['stop', name])),
+    lease=stub('bots.desktop.lease', human_holds=lambda home: home == str(homes / other) and now['person'], release=lambda profile_key: now['did'].append(['release', profile_key == str(homes / other)])))
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
 module = importlib.util.module_from_spec(spec); sys.modules['gtmworks'] = module; spec.loader.exec_module(module)
 used = homes / other / 'bot-desktop' / 'activity'; used.parent.mkdir(parents=True); used.touch()

@@ -85,7 +85,7 @@ const keptSince=(page:Page)=>page.evaluate(()=>{ const kept=(window as unknown a
 const recordsOnlyFrom=(page:Page,first:number)=>recording(page).then(list=>list.length>=1&&list.length<=2&&list.every(at=>at>=first));
 const made=(page:Page)=>page.evaluate(()=>(window as unknown as {recorders:MediaRecorder[]}).recorders.length);
 const transcribed=()=>fake.settings.transcriptions.length;
-const voiceOf=(voice:Record<string,unknown>)=>{ fake.settings.profiles.get(profile)!.config={voice}; };
+const voiceOf=(voice:Record<string,unknown>)=>{ fake.settings.profiles.get(profile)!.config={stt:{provider:'groq'},voice}; };
 const companyMode=(mode:'gpt-live'|'chained')=>{ fake.settings.profiles.get(space)!.config={voice:{voice_chat_mode:mode}}; };
 
 const openConversation=async(page:Page)=>{

@@ -1,7 +1,7 @@
 """A command an Agent left running in the work sandbox is still the Agent's after the Engine restarts.
 
 Hermes keeps what runs in the background in memory. After a restart it finds again what runs on its own machine
-(tools/process_registry_checkpoint.py), and skips what runs in a sandbox: "in-sandbox PIDs mean nothing once the env handle is
+(terminal_backends/process_registry_checkpoint.py), and skips what runs in a sandbox: "in-sandbox PIDs mean nothing once the env handle is
 gone". In an install every command runs there, and the sandbox does not restart with the Engine. So a render of an hour went
 on, its Agent was told there is no such process, started it again beside the first, and nobody heard that either had ended.
 
@@ -25,7 +25,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 TOOLS = ("terminal", "execute_code")
 SERVES = ("dashboard", "gateway")
-# As long as Hermes keeps the result of one that ended (tools/process_registry_results.py).
+# As long as Hermes keeps the result of one that ended (terminal_backends/process_registry_results.py).
 KEPT = 7 * 24 * 60 * 60
 _lock = threading.Lock()
 _taken: set[str] = set()
@@ -59,7 +59,7 @@ def left(tool: str, home: Path) -> None:
     if tool not in TOOLS or (path := _file(home)) is None:
         return
     from agent.redact import redact_sensitive_text
-    from tools.process_registry import _CHECKPOINT_FIELDS, process_registry as registry
+    from terminal_backends.process_registry import _CHECKPOINT_FIELDS, process_registry as registry
 
     with registry._lock:
         running = [one for one in registry._running.values() if one.pid_scope == "sandbox" and not one.exited and one.env_ref is not None]
@@ -78,10 +78,10 @@ def left(tool: str, home: Path) -> None:
 
 def _found(home: Path, path: Path) -> None:
     from hermes_constants import set_hermes_home_override
-    from tools.process_registry import _CHECKPOINT_FIELDS, ProcessSession, process_registry as registry
-    from tools.terminal_scope import build_profile_terminal_scope, set_terminal_scope
+    from terminal_backends.process_registry import _CHECKPOINT_FIELDS, ProcessSession, process_registry as registry
+    from terminal_backends.terminal_scope import build_profile_terminal_scope, set_terminal_scope
     from tools.terminal_tool import _get_env_config
-    from tools.terminal_tool_lifecycle import _create_configured_env
+    from terminal_backends.lifecycle import _create_configured_env
 
     # This thread's own context: the profile whose commands these are.
     set_hermes_home_override(str(home))

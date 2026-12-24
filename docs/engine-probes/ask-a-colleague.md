@@ -1,7 +1,7 @@
 # Can an Agent have another one do something from a private Conversation? (#4787)
 
 **Yes, by a Card, and the answer comes back to the same Conversation.** Measured on 2026-12-24 on
-`nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`, the image
+`nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e`, the image
 `scripts/engine-template.yml` pins, unmodified, with this release's managed configuration and gtmworks's plugin where the
 template mounts them, and the fake model of `engine-stack/`. Run it again with `sh docs/engine-probes/ask-a-colleague/run.sh`
 (about two minutes, most of it the dispatcher's wait); an answer other than the recorded one exits non-zero.

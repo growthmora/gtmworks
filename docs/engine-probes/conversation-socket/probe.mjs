@@ -713,7 +713,7 @@ await main(async()=>{
  const foreignList=await importing.must('session.foreign.list',{});
  answer('14.1','session.foreign.list answers',`${Object.keys(foreignList).join(', ')}; ${foreignList.sessions.length} sessions on a fresh Engine`);
  const home=docker('exec','-u','10000',engine.container,'sh','-c','tr "\\0" "\\n" < /proc/$(pgrep -f " dashboard " | head -1)/environ | sed -n "s/^HOME=//p"');
- answer('14.2','where the dashboard looks for them: its HOME',`${home.trim()}, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl`);
+ answer('14.2','where the dashboard looks for them: its HOME',`${home.trim()}, ~/.claude/projects/*/*.jsonl and $CODEX_HOME/sessions/**/rollout-*.jsonl`);
  const handleOf=(source,path)=>createHash('sha256').update(`${source}:${path}`).digest('hex');
  const put=async(path,text)=>must(`upload ${path}`,manage('/api/files/upload',{method:'POST',body:{path,data_url:`data:application/octet-stream;base64,${Buffer.from(text).toString('base64')}`,overwrite:false}}));
  const lines=rows=>rows.map(row=>JSON.stringify(row)).join('\n')+'\n';
@@ -750,15 +750,15 @@ await main(async()=>{
   {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Draft a launch email'}]}},
   {type:'response_item',payload:{type:'function_call',name:'shell'}},
   {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Subject: We are live'}]}}]);
- const codexPlaced=await put(`.codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
+ const codexPlaced=await put(`imported/codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
  const codexImported=await importing.must('session.foreign.import',{id:handleOf('codex',codexPlaced.path),profile:PROFILE});
- answer('14.13','a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported',`already_imported ${codexImported.already_imported}; source ${(await storedRow(codexImported.session_id)).source}; its messages ${(await storedMessages(codexImported.session_id)).map(message=>`${message.role} "${short(message.content)}"`).join(', ')}`);
+ answer('14.13','a Codex log under $CODEX_HOME/sessions/<folder>/rollout-<name>.jsonl, imported',`already_imported ${codexImported.already_imported}; source ${(await storedRow(codexImported.session_id)).source}; its messages ${(await storedMessages(codexImported.session_id)).map(message=>`${message.role} "${short(message.content)}"`).join(', ')}`);
  const refusedAs=async(label,path,text,source)=>{ const at=await put(path,text); const got=await importing.call('session.foreign.import',{id:handleOf(source,at.path),profile:PROFILE});
   return `${label}: ${got.error?`error ${got.error.code} ${got.error.message}`:'imported'}`; };
  answer('14.14','files that are not a session',[
   await refusedAs('a Codex log put where Claude Code logs go',`.claude/projects/gtmworks-${mark()}/codex.jsonl`,codexLog,'claude'),
   await refusedAs('plain text',`.claude/projects/gtmworks-${mark()}/notes.jsonl`,'hello\nnot a session\n','claude'),
-  await refusedAs('an empty file',`.codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
+  await refusedAs('an empty file',`imported/codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
  const unknown=await importing.call('session.foreign.import',{id:'0'.repeat(64),profile:PROFILE});
  answer('14.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
  const cleared=await manage('/api/files',{method:'DELETE',body:{path:placed.path.replace(/\/[^/]+$/,''),recursive:true}});

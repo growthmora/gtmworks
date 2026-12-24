@@ -196,7 +196,7 @@ test('a change runs the specs named after its files, the nearest names first whe
   const cut = selectSpecs(['app/conversation/shelf.tsx'], { areas: [], specs: specs.slice(0, 3), times, budget: 120, lanes: 1 });
   assert.deepEqual(cut.run, ['tests/conversation-shelf.spec.ts']);
   // The whole of what #4305 changed under lib/.
-  const { run, left } = selectSpecs(['lib/agent-replies.mjs', 'lib/conversation-list.ts', 'lib/engine/handle.mjs', 'lib/engine/sessions.mjs']);
+  const { run, left } = selectSpecs(['lib/conversation-list.ts', 'lib/engine/handle.mjs', 'lib/engine/sessions.mjs']);
   assert.ok(run.includes('tests/conversation-archive.spec.ts'), `${run.join(' ')} | ${left.join(' ')}`);
 });
 

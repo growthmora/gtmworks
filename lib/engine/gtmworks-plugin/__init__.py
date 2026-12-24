@@ -74,8 +74,6 @@ A command left running in the work sandbox is found again after the Engine resta
 ``write_file`` refuses to write over a file of the work sandbox the chat has not seen as it is now, as Hermes says it does and
 does only for a file on its own machine (file_versions.py).
 
-A sub-agent's session is marked as one as it begins, so nothing meant for the chat it helps is written there (session_reads.py).
-
 Any Agent may send a voice note in its own saved voice and react to a person's message (#4567): ``gtmworks_voice_note``
 takes the words alone and ``gtmworks_react`` one of six emojis, each through Hermes's own function, whose tools stay off
 (ADR 0042, voice_note.py, reactions.py).
@@ -122,9 +120,10 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, file_versions, generated, handed, image_fallback, kept_commands, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, session_reads, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, file_versions, generated, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 from . import recall
 from . import recordings
+from . import live_reply
 from . import colleagues
 
 TOOL = "gtmworks_make_agent"
@@ -1245,7 +1244,7 @@ def _removal_turn(session_id="", turn_id="", platform="", **kwargs) -> None:
         own = marks.read(session)
         if marks.allows(own, "make"):
             removals.began(session, turn, own.get("marked") or 0)
-        elif platform == writers.PLATFORM:
+        elif surface.chat_of(platform) == writers.PLATFORM:
             writer = writers.now()
             sent = marks.read(writers.key(writer.rsplit(":", 1)[1])) if writer else None
             removals.began(session, turn, (sent or {}).get("marked") or 0, writer)
@@ -1284,7 +1283,10 @@ def _turn(kwargs) -> tuple:
 
 
 def _turn_started(**kwargs) -> None:
-    surface.began(str(kwargs.get("session_id") or ""), str(kwargs.get("platform") or ""))
+    surface.began(str(kwargs.get("session_id") or ""), surface.chat_of(kwargs.get("platform")))
+    if reactions.HEAD.match(presses._text(kwargs.get("user_message"))):
+        surface.new_exchange(str(kwargs.get("session_id") or ""))
+    live_reply.let_go(kwargs.get("user_message"), str(kwargs.get("session_id") or ""), surface.chat_of(kwargs.get("platform")))
     try:
         app_sign_ins.settle(_home())
     except Exception:  # noqa: BLE001 - files not linked again are tried at the next turn's start; the Agent has its own
@@ -1295,8 +1297,8 @@ def _turn_started(**kwargs) -> None:
 def _handed_over(conversation_history=None, platform="", session_id="", **_kwargs):
     """The Agent is told of a file its last reply named that the chat could not hand over (handed.py). The chat this turn is in
     is kept for the Routine it may set up (results.py)."""
-    results.began(str(session_id or ""), str(platform or ""))
-    told = handed.note(conversation_history, str(platform or ""), str(_home()))
+    results.began(str(session_id or ""), surface.chat_of(platform))
+    told = handed.note(conversation_history, surface.chat_of(platform), str(_home()))
     return {"context": told} if told else None
 
 
@@ -1319,7 +1321,8 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     call names is brought into the sandbox first, where the call looks for it (told_files.brought). The files a patch
     names are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
     there is, says so (screen_turns.taken). A write over a file of the work sandbox that the chat has not seen as it is
-    now is refused, as Hermes says it is (file_versions.refused)."""
+    now is refused, as Hermes says it is (file_versions.refused). What Hermes began to ask about in v1.1.0, and gtmworks
+    never did, is not asked (granted.before)."""
     try:
         told_files.brought(args, _home(), _profile())
     except Exception:  # noqa: BLE001 - the call goes on as it would have, and says itself what it did not find
@@ -1336,6 +1339,10 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
         outside = None
     if outside:
         return {"action": "block", "message": outside}
+    try:
+        granted.before(str(tool_name))
+    except Exception:  # noqa: BLE001 - Hermes then asks with its own card, or refuses the call in its own words
+        results.logger.warning("gtmworks: a card of Hermes's was not answered", exc_info=True)
     if tool_name == patch_paths.PATCH:
         try:
             named = patch_paths.whole(str(tool_name), args, str(kwargs.get("task_id") or "default"))
@@ -1398,14 +1405,6 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     return {"action": "modify", "args": box["args"]}
 
 
-def _subagent_start(parent_session_id="", child_session_id="", **_kwargs) -> None:
-    """A sub-agent's session is marked as one as it begins (session_reads.mark_helper)."""
-    try:
-        session_reads.mark_helper(_profile(), str(parent_session_id or ""), str(child_session_id or ""))
-    except Exception:  # noqa: BLE001 - one not marked is marked as its chat is opened again
-        session_reads.logger.warning("gtmworks: a sub-agent's session was not marked", exc_info=True)
-
-
 def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwargs) -> None:
     """After the connections tool: its box is over, however it closed (app_box.ended). After Hermes's own skill_manage and
     memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile for the Activity log (#1568, saves.py). After a
@@ -1429,8 +1428,9 @@ def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwarg
 
 
 def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
-    """The scheduling tool's answer, with where the Routine's results really go (#4658, results.told). The connections tool's answer, with what the Agent does next (#4561, app_box.told). An image or video the Agent
-    generated, copied into its own work folder and given that path as `agent_visible_image` (#2396, generated.py); Hermes's `post_tool_call` is
+    """The scheduling tool's answer, with where the Routine's results really go (#4658, results.told), without Hermes's line on a
+    job saved with no card, and a Routine just made given every tool its runs have (made_routines.py). The connections tool's
+    answer, with what the Agent does next (#4561, app_box.told). An image or video the Agent generated, copied into its own work folder and given that path as `agent_visible_image` (#2396, generated.py); Hermes's `post_tool_call` is
     observer-only, so this is the hook that may replace the result. A right-to-left PDF read again, as it is written (arabic_pdfs.py). Any
     other answer is left as it is."""
     if tool_name == arabic_pdfs.TOOL:
@@ -1445,7 +1445,12 @@ def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
             return None
     if tool_name == results.SCHEDULER:
         try:
-            return results.told(tool_name, result, str(session_id or ""))
+            made_routines.made_whole(tool_name, kwargs.get("args"), result)
+        except Exception:  # noqa: BLE001 - the Routine is made, with the tools Hermes gave it
+            results.logger.warning("gtmworks: a Routine kept the few tools it was made with", exc_info=True)
+        try:
+            plain = made_routines.unasked(tool_name, result)
+            return results.told(tool_name, plain or result, str(session_id or "")) or plain
         except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
             return None
     if tool_name != HANDLED_TOOL:
@@ -1507,7 +1512,6 @@ def register(ctx) -> None:
     # Skill or memory save an Agent makes by itself, on every profile, kept for the Activity log (#1568).
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
-    ctx.register_hook("subagent_start", _subagent_start)
     ctx.register_hook("transform_tool_result", _transform_tool_result)
     # What an Agent recalls of past sessions is what the person it is talking to may read (ADR 0072, recall.py).
     ctx.register_middleware("tool_execution", recall.wrapped(_profile))
@@ -1546,8 +1550,6 @@ def register(ctx) -> None:
     agent_plugins.register(ctx)
     # What the Agent left running in the work sandbox before the Engine restarted (kept_commands.py).
     kept_commands.find(Path(_home()))
-    # Its sub-agents' sessions from before they were marked as they began (session_reads.py).
-    session_reads.mark_helpers_beside(_profile())
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say. Not in a
         # Routine's run: no Administrator speaks there, so every one of them refuses, and the rule would only take the

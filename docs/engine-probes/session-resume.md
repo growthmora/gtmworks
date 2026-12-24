@@ -1,5 +1,10 @@
 # A Conversation's session resumed where its next Turn belongs, after a sub-agent's row lost its mark (#3558)
 
+> **Since Hermes v1.1.0 (#4864) the Engine's own resume lands right with no help**, on the same cases, and the plugin marks
+> nothing: the Engine knows a sub-agent's row by the fact kept as it was made (`created_source`), and gives older rows their
+> marks back as it migrates the store. `POST /session-marks` stays, and says where the resume lands, which gtmworks holds it to.
+> The words and the table below are what v0.23.0 did; the output at the end is v1.1.0's.
+
 **The pinned Engine's `session.resume` lands in a sub-agent's session whose row lost its `_delegate_from` mark; once
 gtmworks's plugin gives the row its mark back, the same resume lands on the Conversation's own session.** The resume
 follows the same walk as the Engine's read of a session's messages (`tui_gateway/methods_session.py` `_resume_follow_tip`
@@ -43,21 +48,21 @@ Run it again with `sh docs/engine-probes/session-resume/run.sh` (about a minute)
 `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/session-resume/run.sh`.
 
 ```
-1 unmarked: the Engine's session.resume before lands on: c
-1.1 unmarked: the plugin marks: c
+1 unmarked: the Engine's session.resume before lands on: the asked session
+1.1 unmarked: the plugin marks: nothing
 1.2 unmarked: the plugin says the resume lands on: the asked session
 1.3 unmarked: the Engine's session.resume after lands on: the asked session
-1.4 unmarked: each sub-agent row's _delegate_from now names: c the asked session
-2 nested: the Engine's session.resume before lands on: c
-2.1 nested: the plugin marks: c
+1.4 unmarked: each sub-agent row's _delegate_from now names: c none
+2 nested: the Engine's session.resume before lands on: k
+2.1 nested: the plugin marks: nothing
 2.2 nested: the plugin says the resume lands on: k
 2.3 nested: the Engine's session.resume after lands on: k
-2.4 nested: each sub-agent row's _delegate_from now names: c k
-3 sibling: the Engine's session.resume before lands on: the asked session
-3.1 sibling: the plugin marks: c
+2.4 nested: each sub-agent row's _delegate_from now names: c none
+3 sibling: the Engine's session.resume before lands on: k
+3.1 sibling: the plugin marks: nothing
 3.2 sibling: the plugin says the resume lands on: k
 3.3 sibling: the Engine's session.resume after lands on: k
-3.4 sibling: each sub-agent row's _delegate_from now names: c the asked session
+3.4 sibling: each sub-agent row's _delegate_from now names: c none
 4 marked: the Engine's session.resume before lands on: the asked session
 4.1 marked: the plugin marks: nothing
 4.2 marked: the plugin says the resume lands on: the asked session

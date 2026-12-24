@@ -40,7 +40,7 @@ before(async()=>{
  fake=await fakeHermes();
  // The probe's throwaway profile: the fake model's name and forty Skills (line 5.1).
  fake.settings.profiles.set(PROFILE,{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
- fake.settings.skills.set(PROFILE,new Map(Array.from({length:40},(_,at)=>[`skill-${at+1}`,`---\nname: skill-${at+1}\n---\n`])));
+ fake.settings.skills.set(PROFILE,new Map(Array.from({length:39},(_,at)=>[`skill-${at+1}`,`---\nname: skill-${at+1}\n---\n`])));
  // The probe's guarded tool (team-tools/plugin's probe_guarded): its hook asks the Engine's approval under a new rule key
  // for each call, and the tool answers what it was given with the session id the Engine passed it.
  let guardedCalls=0;
@@ -70,9 +70,9 @@ function openSocket({token=KEY,capabilities=true,onRequest=null}={}) {
   });
  });
  // A call the fake never answers fails the test within the deadline instead of holding the run.
- const call=(method,params={})=>new Promise((resolve,reject)=>{
+ const call=(method,params={},within=5000)=>new Promise((resolve,reject)=>{
   const at=++id;
-  const late=setTimeout(()=>{ waiting.delete(at); reject(new Error(`${method}: no answer`)); },5000);
+  const late=setTimeout(()=>{ waiting.delete(at); reject(new Error(`${method}: no answer`)); },within);
   waiting.set(at,frame=>{ clearTimeout(late); resolve(frame); });
   ws.send(JSON.stringify({jsonrpc:'2.0',id:at,method,params}));
  });
@@ -306,7 +306,10 @@ test('5. the commands list answers as the pinned Engine did', async()=>{
  assert.equal(added.status,200);
  const catalogAfter=await socket.must('commands.catalog',{session_id:listed.session_id});
  const slashAfter=await socket.must('complete.slash',{session_id:listed.session_id,text:'/probe-socket'});
- line('5.4','a Skill added on the management listener, with no restart',`commands.catalog ${JSON.stringify(catalogAfter).includes(skill)?'lists it':'does not list it'} (skill_count ${catalogAfter.skill_count}); complete.slash "/probe-socket" gives ${slashAfter.items.map(item=>`${item.display} (${item.kind})`).join(', ')||'nothing'}`);
+ // Since v1 the Engine answers its list as it last built it and builds it again behind the answer, so a Skill just added is in
+ // the list the next time it is asked for (tui_gateway/command_discovery.py); the fake lists it at once. Its name completes at once.
+ assert.equal(JSON.stringify(catalogAfter).includes(skill),true);
+ assert.equal(recorded('5.4','a Skill added on the management listener, with no restart').split('; ')[1],`complete.slash "/probe-socket" gives ${slashAfter.items.map(item=>`${item.display} (${item.kind})`).join(', ')||'nothing'}`);
  const ranSkill=await socket.call('slash.exec',{session_id:listed.session_id,command:`/${skill}`});
  line('5.5','slash.exec of the Skill answers',ranSkill.error?`error ${ranSkill.error.code}: ${short(ranSkill.error.message).slice(0,120)}`:short(JSON.stringify(ranSkill.result)).slice(0,140));
  // A Skill run as the probe ran it (#1490): command.dispatch gives the message, which runs as the next turn.
@@ -470,7 +473,9 @@ test('17. Hermes\'s own commands answer as the pinned Engine did', async()=>{
  const after=await socket.must('commands.catalog',{session_id:live});
  const skillNames=async()=>{ const got=await manage(`/api/skills?profile=${PROFILE}`); return (Array.isArray(got)?got:got.skills??[]).map(skill=>skill.name); };
  const skills=await skillNames();
- line('17.29','the approved Skill afterwards',`commands.catalog lists /probe-held-skill: ${Object.hasOwn(after.skills??{},'/probe-held-skill')?'yes':'no'}; GET /api/skills lists it: ${skills.includes('probe-held-skill')?'yes':'no'}`);
+ // The Engine's own list is one read behind a Skill just approved (5.4 above); the fake's has it at once.
+ assert.ok(Object.hasOwn(after.skills??{},'/probe-held-skill'));
+ assert.ok(recorded('17.29','the approved Skill afterwards').endsWith(`GET /api/skills lists it: ${skills.includes('probe-held-skill')?'yes':'no'}`));
  await exec('17.30','/skills reject 4e5f6a7b');
  const later=await skillNames();
  line('17.31','the rejected Skill afterwards',`GET /api/skills lists it: ${later.includes('probe-rejected-skill')?'yes':'no'}`);
@@ -614,7 +619,8 @@ test('18. attachments answer as the pinned Engine did', async()=>{
   const staged=await socket.must('file.attach',{session_id:live,name,data_url:dataUrl(type,'Shop,Cans\n')});
   line(id,`file.attach {session_id, name, data_url} of ${label} answers`,`${keys(staged)}; attached ${staged.attached}, uploaded ${staged.uploaded}, name ${staged.name}, ref_text ${staged.ref_text.startsWith('@file:')?'"@file:<the path>"':JSON.stringify(staged.ref_text)}, the path ${staged.ref_path.includes('attachments/')?'in the session\'s attachments/':short(staged.ref_path)}`);
  }
- const big=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png,Buffer.alloc(26*1024*1024,1)]).toString('base64'),filename:'big.png'});
+ // 35 MB of text there and read: seconds of work, not a wait, on a machine whose every core is busy.
+ const big=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png,Buffer.alloc(26*1024*1024,1)]).toString('base64'),filename:'big.png'},30000);
  line('18.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
  const imageRow=(await storedMessages(made.stored_session_id)).find(message=>message.role==='user'&&String(message.content).includes(imageMarker));
  line('18.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
@@ -715,7 +721,7 @@ test('a session from another app is put on the Engine\'s disk through its files 
  line('14.11','the same Claude Code session (its own sessionId) from another file, into the same profile',`already_imported ${second.already_imported}, the same session: ${second.session_id===imported.session_id}`);
  const other=await socket.must('session.foreign.import',{id:handle,profile:'default'});
  line('14.12','the same file into another profile',`already_imported ${other.already_imported}, another session: ${other.session_id!==imported.session_id}`);
- const codexPlaced=await put(`.codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
+ const codexPlaced=await put(`imported/codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
  const codex=await socket.must('session.foreign.import',{id:handleOf('codex',codexPlaced.path),profile:PROFILE});
  assert.equal(codex.already_imported,false);
  const refusedAs=async(label,path,text,source)=>{ const at=await put(path,text); const got=await socket.call('session.foreign.import',{id:handleOf(source,at.path),profile:PROFILE});
@@ -723,7 +729,7 @@ test('a session from another app is put on the Engine\'s disk through its files 
  line('14.14','files that are not a session',[
   await refusedAs('a Codex log put where Claude Code logs go',`.claude/projects/gtmworks-${mark()}/codex.jsonl`,codexLog,'claude'),
   await refusedAs('plain text',`.claude/projects/gtmworks-${mark()}/notes.jsonl`,'hello\nnot a session\n','claude'),
-  await refusedAs('an empty file',`.codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
+  await refusedAs('an empty file',`imported/codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
  const unknown=await socket.call('session.foreign.import',{id:'0'.repeat(64),profile:PROFILE});
  line('14.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
  await socket.close();

@@ -319,15 +319,20 @@ own_zone = lambda: ZoneInfo(clock['set']) if clock['set'] else None
 moment = datetime.datetime(2026, 12, 22, 23, tzinfo=datetime.timezone.utc)
 stub('hermes_time', reset_cache=lambda: None, get_timezone=own_zone, now=lambda: moment.astimezone(own_zone() or datetime.timezone.utc))
 stub('gateway'); stub('gateway.run', _profile_runtime_scope=lambda path: scope(path.name))
-stub('hermes_cli'); stub('hermes_cli.profiles', get_profile_dir=lambda name: root / name)
+stub('hermes_cli'); stub('hermes_cli.plugins', get_plugin_manager=lambda: home['value']); stub('hermes_cli.profiles', get_profile_dir=lambda name: root / name)
 stub('aiohttp', web=types.SimpleNamespace(json_response=lambda body, status=200: body))
 importlib.import_module('gtmworks_plugin.apps').held = lambda path: ['odoo', 'meta-ads']
 routes, served, ads = {}, Odoo([order('2026-12-15 22:30:00')]), []
 def called(server, tool, arguments, timeout):
     if server == 'odoo': return served(server, tool, arguments, timeout)
     ads.append(arguments); return {'ok': False, 'error': 'gone'}
+# The Engine makes a plugin's call in the home of its context's manager, not in the scope it is called in (#4864).
 class Listener:
-    call_mcp = staticmethod(called)
+    manifest = None
+    def __init__(self, manifest=None, manager='the Engine\'s own'): self.manager = manager
+    def call_mcp(self, *asked):
+        assert self.manager == home['value'], 'the App of the profile asked about'
+        return called(*asked)
     def register_platform_handler(self, platform, factory):
         factory(types.SimpleNamespace(router=types.SimpleNamespace(add_post=routes.__setitem__)), types.SimpleNamespace(_check_auth=lambda request: None))
 ad_spend = importlib.import_module('gtmworks_plugin.ad_spend')

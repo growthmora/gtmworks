@@ -78,7 +78,7 @@ sys.modules['hermes_yaml'] = yaml
 spec = importlib.util.spec_from_file_location('teamchat', sys.argv[1]); chat = importlib.util.module_from_spec(spec); spec.loader.exec_module(chat)
 class Store:
     def __init__(self, row): self.row = row
-    def get_session_by_title(self, title): return self.row if title == 'Bot Chat' else None
+    def titled(self, title): return self.row if title == 'Bot Chat' else None
 rows = {'held': {'id': 's1', 'source': 'api_server'}, 'none': None, 'archived': {'id': 's1', 'archived': 1}, 'internal': {'id': 's1', 'source': 'Tool'}}
 out = {name: chat.chat_in(Store(row), ('kanban', 'tool')) for name, row in rows.items()}
 home = pathlib.Path(tempfile.mkdtemp())

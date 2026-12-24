@@ -30,10 +30,13 @@ await main(async () => {
  expect('a server that is not allowed', Object.keys((await call('alpha', 'whose', 'other')).json), ['refused']);
  const before = calls().length;
  const big = (await call('alpha', 'big')).json;
- expect('70 000 characters come back cut and marked', { truncated: big.truncated, text: typeof big.result }, { truncated: true, text: 'string' });
+ // Since v1 text is cut past 100 000 characters, no longer 50 000 (tools/results.py DEFAULT_RESULT_SIZE_CHARS), so this is whole.
+ expect('70 000 characters come back whole', { truncated: big.truncated, length: big.result?.length }, { truncated: undefined, length: 70000 });
+ const bigger = (await call('alpha', 'bigger')).json;
+ expect('120 000 characters come back cut and marked', { truncated: bigger.truncated, text: typeof bigger.result }, { truncated: true, text: 'string' });
  expect('the App\'s own error', (await call('alpha', 'broken')).json, { ok: false, error: 'broken said no' });
  expect('the allowlist names servers, not tools: the App\'s write tool runs', (await call('alpha', 'write')).json, { ok: true, result: 'write said no' });
- expect('each call reached the App once', calls().length - before, 3);
+ expect('each call reached the App once', calls().length - before, 4);
  expect('a wrong key', (await call('alpha', 'whose', 'standin', { key: 'wrong' })).status, 401);
  expect('no key', (await call('alpha', 'whose', 'standin', { key: '' })).status, 401);
  const control = await must('the management process', manage('/api/plugins/appread/call', { method: 'POST', body: { profile: 'alpha', server: 'standin', tool: 'whose' } }));

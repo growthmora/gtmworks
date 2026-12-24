@@ -17,7 +17,7 @@ services:
   engine:
     # The one place the Engine release is pinned, by tag and digest; every Engine of an install runs it, and nothing
     # overrides it.
-    image: nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+    image: nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
     restart: unless-stopped
     logging: *logs
     container_name: ${ENGINE_NAME:?Run scripts/install.sh}
@@ -57,8 +57,12 @@ services:
       # 108 bytes for a Unix socket, so the worker's first command failed (CI run 45854207378). This is the root
       # profile's own scratch, the one the gateway's Conversations already use, so only the workers move.
       TMPDIR: /opt/data/cache/scratch
+      # Where Hermes looks for Codex's chats to import (hermes_cli/foreign_sessions.py). In their usual place, ~/.codex, its
+      # files route takes nothing since v1: that folder holds Codex's sign-in too. No Codex runs in an Engine, so this one
+      # holds only the chats a person gives gtmworks to import (lib/engine/turns/import.mjs), each for the moment it is read.
+      CODEX_HOME: /opt/data/imported/codex
       # A cont-init hook that fails stops the container (s6-overlay's default carries on): an Engine never serves without
-      # the file-sync patch or its listener address (#393).
+      # its listener address or its account hooks (#393).
       S6_BEHAVIOUR_IF_STAGE2_FAILS: 2
     volumes:
       - data:/opt/data
@@ -81,9 +85,6 @@ services:
       # What the processes before a start left (files of root's, a chat held by a process that is gone), put right before
       # Hermes's own profile hook (02) and any service.
       - ./engine-after-stop.sh:/etc/cont-init.d/016-engine-after-stop:ro
-      # The ssh backend's file sync, off (#393): a hook before s6 starts any service patches the Engine's own copy to take
-      # the terminal.ssh_sync_files key the managed configuration sets, and fails the start if the pinned text moved.
-      - ./engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro
       # A ChatGPT sign-in from Settings adds its account beside the Company's others and never overwrites one (#618): a
       # hook before s6 starts any service patches the Engine's own copy, and fails the start if the pinned text moved.
       - ./engine-codex-accounts.sh:/etc/cont-init.d/07-engine-codex-accounts:ro

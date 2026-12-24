@@ -44,8 +44,8 @@ class Terminal:
         asked.append(command)
         return given['ran']
 stub('tools'); stub('agent')
-stub('tools.file_tools_paths', _resolve_path_for_task=lambda path, task: pathlib.Path('/work/ag-a') / path)
-stub('tools.terminal_tool_lifecycle', get_active_env=lambda task: Terminal() if task == 'chat' else None)
+stub('terminal_backends'); stub('terminal_backends.workspace_paths', _resolve_path_for_task=lambda path, task: pathlib.Path('/work/ag-a') / path)
+stub('terminal_backends.lifecycle', get_active_env=lambda task: Terminal() if task == 'chat' else None)
 stub('agent.redact', redact_sensitive_text=lambda text, file_read=False: text.replace('sk-secret', 'sk-...'))
 print(json.dumps({'answers': [module.reread(args, json.dumps(answer) if text else answer, task) for args, answer, task, text in given['calls']], 'asked': asked}, ensure_ascii=False))
 `;

@@ -73,7 +73,7 @@ def _named(*providers: object) -> list[str]:
 
 
 def app_state(status: str, *, held: str | None, dropped: bool, unsigned: bool) -> str:
-    """One App as a person would say it. ``status`` is the Engine's own word (tools/mcp_tool_discovery.py get_mcp_status),
+    """One App as a person would say it. ``status`` is the Engine's own word (tools/mcp/manager.py get_mcp_status),
     ``held`` what the App was when last settled, ``dropped`` whether a connection it had is gone, ``unsigned`` whether it
     asks for a sign-in nobody has made."""
     if status in ("connected", "lazy"):
@@ -175,18 +175,19 @@ def _connections() -> list[dict]:
     connection when it has one."""
     from hermes_constants import get_hermes_home
     from . import apps
-    from tools.mcp_tool_common import _core
-    from tools.mcp_tool_discovery import _config, _owner_secret_scope, get_mcp_status
-    from tools.mcp_tool_scope import _resolve_server_key
+    from tools.mcp.manager import _owner_secret_scope, get_mcp_status
+    from tools.mcp.models import _resolve_server_key, get_runtime_store
+    from tools.mcp.transport import _load_mcp_config
+    held = get_runtime_store()
     with _owner_secret_scope():
-        entries = _config._load_mcp_config()
+        entries = _load_mcp_config()
     rows = []
     for told in get_mcp_status(entries):
         if told["disabled"]:
             continue
         name = told["name"]
-        with _core._lock:
-            server = _core._servers.get(_resolve_server_key(name))
+        with held.lock:
+            server = held.servers.get(_resolve_server_key(name))
         signs = str(entries[name].get("auth") or "").strip().lower() == "oauth"
         rows.append({"app": name, "status": told["status"], "server": server,
                      "unsigned": signs and not apps.signed_in(get_hermes_home(), name)})
@@ -200,7 +201,7 @@ def _ping(connections) -> None:
     sign-in to answer, and the Engine writes the new token in the home of whoever asked (#4551)."""
     import asyncio
     from hermes_constants import set_hermes_home_override
-    from tools.mcp_tool_loop import _run_on_mcp_loop, _signal_reconnect
+    from tools.mcp.runtime import _run_on_mcp_loop, _signal_reconnect
 
     async def ask(server, home) -> None:
         # gather gives each a task of its own, with whose end this ends.
@@ -209,7 +210,7 @@ def _ping(connections) -> None:
         if session is None or server._rpc_lock.locked() or any(not task.done() for task in server._inflight_tasks):
             return
         try:
-            # A command App whose process ended says nothing and hangs a ping (mcp_tool_server_run.py).
+            # A command App whose process ended says nothing and hangs a ping (tools/mcp/connection.py).
             if server._stdio_children_dead():
                 raise ConnectionError("the App's process ended")
             async with server._rpc_lock:
@@ -270,7 +271,7 @@ def _providers() -> tuple[str | None, str | None]:
 
 def _requests(home: Path, profile: str, asked) -> list[dict]:
     from cron.scheduler_failure_copy import classify_cron_failure_reason
-    from hermes_state_terminal import RESULT_PREFIX
+    from persistence.sqlite.conversation._store.terminal import RESULT_PREFIX
     path = home / "state.db"
     if not path.is_file():
         return []

@@ -87,10 +87,10 @@ test('the worker says a pass ended only when GTMWORKS_WORKER_PASSES is true', ()
   const log = console.log; const said = [];
   console.log = line => { said.push(line); };
   try {
-    workerPassLine({})('Agent replies');
-    workerPassLine({ GTMWORKS_WORKER_PASSES: 'true' })('Agent replies');
+    workerPassLine({})('Card rows');
+    workerPassLine({ GTMWORKS_WORKER_PASSES: 'true' })('Card rows');
   } finally { console.log = log; }
-  assert.deepEqual(said, ['worker pass: Agent replies']);
+  assert.deepEqual(said, ['worker pass: Card rows']);
   assert.match(readFileSync('worker/index.mjs', 'utf8'), /passed\(name\); await pause\(every\);/, 'after every pass, failed or not');
   // The Plan board Add-on, an image of its own without lib/, says its report loop's passes the same way (#3845).
   const addon = readFileSync('addons/plan-board/server.mjs', 'utf8');

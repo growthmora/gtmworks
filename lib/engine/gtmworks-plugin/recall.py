@@ -16,22 +16,24 @@ session outside it is one the store does not have.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
 import re
 import urllib.error
 import urllib.request
+from dataclasses import replace
 
 from . import plan
 
 logger = logging.getLogger(__name__)
 
 TOOL = "session_search"
-# What an Agent's people read together, by the Engine's own name for where a session came from; its Team chat, whose
-# source a chat on the server's own command line shares, by its title too.
+# What an Agent's people read together, by the Engine's own name for where a session came from; its Team chat, one made before
+# Hermes v1 (`cli`, a source a chat on the server's own command line shares) or since (`desktop`), by its title too.
 TOGETHER = ("cron", "webhook", "kanban", "bot_room")
-TEAM_CHAT, TEAM_CHAT_TITLE = "cli", "Bot Chat"
+TEAM_CHATS, TEAM_CHAT_TITLE = ("cli", "desktop"), "Bot Chat"
 PROFILE = re.compile(r"^[A-Za-z0-9][\w-]{0,99}$")
 # A session's earlier parts, walked to the first: more than this is no chain of one chat.
 LONGEST_CHAIN = 200
@@ -55,7 +57,8 @@ def chain(store, session_id: str) -> list[str]:
     now = str(session_id or "")
     while now and now not in found and len(found) < LONGEST_CHAIN:
         found.append(now)
-        now = str((store.get_session(now) or {}).get("parent_session_id") or "")
+        held = store.sessions.get(now)
+        now = str(held.parent_session_id or "") if held is not None else ""
     return found
 
 
@@ -76,16 +79,19 @@ def ask(profile: str, sessions: list[str], target: str) -> dict | None:
     return {"own": {str(one) for one in recall["own"]}, "others": {str(one) for one in recall["others"]}}
 
 
+class Unreadable(LookupError):
+    """Asked for the messages of a session that may not be read here."""
+
+
 class Readable:
     """The Engine's store with only the sessions that may be read: what the tool asks of a store, by name, and nothing else,
-    so a method a later Engine's tool asks for is a fault the tool tells, never a way round."""
+    so a verb a later Engine's tool asks for is a fault the tool tells, never a way round. The verbs stand where the Engine's
+    own handle has them (``persistence``), as it is handed to the tool in that handle's place."""
 
     def __init__(self, store, recall: dict, here: list[str]):
         self._store, self._own, self._others, self._here = store, recall["own"], recall["others"], set(here)
         self._known: dict[str, bool] = {}
-        # What the tool reads of a message's own row: which session holds it, and whether it is still in the chat.
-        self._lock, self._conn = store._lock, store._conn
-        self.fts_rebuild_status = store.fts_rebuild_status
+        self.sessions, self.messages, self.lineage, self.search = _Sessions(self), _Messages(self), _Lineage(self), _Search(self)
 
     def _named(self, sessions: list[str]) -> bool | None:
         """What the nearest session gtmworks knows says; None when it knows none of them."""
@@ -105,37 +111,79 @@ class Readable:
             said = self._named(walked)
             if said is None:
                 # An earlier part of a chat gtmworks knows by its latest.
-                tip = self._store.get_compression_tip(session_id) or session_id
+                tip = str(self._store.lineage.tip(session_id) or session_id)
                 said = self._named(chain(self._store, tip)) if tip != session_id else None
             if said is None:
-                first = self._store.get_session(walked[-1]) or {}
-                source = str(first.get("source") or "")
-                said = source in TOGETHER or source == TEAM_CHAT and str(first.get("title") or "").startswith(TEAM_CHAT_TITLE)
+                first = self._store.sessions.get(walked[-1])
+                source = str(first.source or "") if first is not None else ""
+                said = source in TOGETHER or source in TEAM_CHATS and str(first.title or "").startswith(TEAM_CHAT_TITLE)
             self._known[session_id] = said
         return self._known[session_id]
 
-    def get_session(self, session_id):
-        return self._store.get_session(session_id) if self.readable(session_id) else None
 
-    def get_messages(self, session_id, *args, **kwargs):
-        return self._store.get_messages(session_id, *args, **kwargs) if self.readable(session_id) else []
+class _Part:
+    """One group of the handle's verbs, over the same group of the store."""
 
-    def get_messages_around(self, session_id, *args, **kwargs):
-        return self._store.get_messages_around(session_id, *args, **kwargs) if self.readable(session_id) else {}
+    def __init__(self, view: Readable):
+        self._view, self._readable = view, view.readable
 
-    def get_anchored_view(self, session_id, *args, **kwargs):
-        return self._store.get_anchored_view(session_id, *args, **kwargs) if self.readable(session_id) else {}
+    def _may(self, session_id) -> None:
+        if not self._readable(session_id):
+            raise Unreadable(str(session_id))
 
-    def resolve_session_by_title(self, title):
-        found = self._store.resolve_session_by_title(title)
-        return found if found and self.readable(found) else None
 
-    def search_messages(self, *, limit=20, offset=0, **kwargs):
+class _Sessions(_Part):
+    def get(self, session_id):
+        return self._view._store.sessions.get(session_id) if self._readable(session_id) else None
+
+    def resolve_by_title(self, title):
+        found = self._view._store.sessions.resolve_by_title(title)
+        return found if found and self._readable(found) else None
+
+    def list_recent_sessions(self, query):
+        found: list = []
+        for most in (max(query.limit, 200), 1500):
+            try:
+                read = self._view._store.sessions.list_recent_sessions(replace(query, limit=most, candidate_limit=None, lineage_limit=None))
+            except TimeoutError:
+                break
+            found = [row for row in read if self._readable(row.session_id)]
+            if len(found) >= query.limit or len(read) < most:
+                break
+        return tuple(found[:query.limit])
+
+
+class _Messages(_Part):
+    def read_transcript(self, session_id, *args, **kwargs):
+        self._may(session_id)
+        return self._view._store.messages.read_transcript(session_id, *args, **kwargs)
+
+    def read_around(self, session_id, *args, **kwargs):
+        self._may(session_id)
+        return self._view._store.messages.read_around(session_id, *args, **kwargs)
+
+    def read_anchored_view(self, session_id, *args, **kwargs):
+        self._may(session_id)
+        return self._view._store.messages.read_anchored_view(session_id, *args, **kwargs)
+
+    def message_storage_state(self, message_id):
+        """Which session holds a message, and whether it is still in the chat."""
+        found = self._view._store.messages.message_storage_state(message_id)
+        return found if found is not None and self._readable(found.session_id) else None
+
+
+class _Lineage(_Part):
+    def lineage(self, session_id):
+        return tuple(one for one in self._view._store.lineage.lineage(session_id) if self._readable(one)) if self._readable(session_id) else ()
+
+
+class _Search(_Part):
+    def search_messages(self, query, *, limit=20, offset=0, **kwargs):
         told, skipped, at = [], 0, 0
         while len(told) < limit and at < MOST_WALKED:
-            read = self._store.search_messages(limit=PAGE, offset=at, **kwargs)
+            read = self._view._store.search.search_messages(query, limit=PAGE, offset=at, **kwargs)
             for row in read:
-                if not self.readable(row.get("session_id")):
+                if not self._readable(row.session_id):
                     continue
                 if skipped < offset:
                     skipped += 1
@@ -144,19 +192,14 @@ class Readable:
             at += len(read)
             if len(read) < PAGE:
                 break
-        return told
+        return tuple(told)
 
-    def list_recent_sessions_bounded(self, *, limit=20, **kwargs):
-        found: list = []
-        for most in (max(limit, 200), 1500):
-            try:
-                read = self._store.list_recent_sessions_bounded(limit=most, **kwargs)
-            except TimeoutError:
-                break
-            found = [row for row in read if self.readable(row.get("id"))]
-            if len(found) >= limit or len(read) < most:
-                break
-        return found[:limit]
+    def any_term_query(self, query):
+        """The same words, any of them: it reads no session."""
+        return self._view._store.search.any_term_query(query)
+
+    def search_index_rebuild_status(self):
+        return self._view._store.search.search_index_rebuild_status()
 
 
 def _links(value, target: str):
@@ -183,7 +226,7 @@ def searched(args: dict, session_id: str, profile: str) -> str:
     """The tool's own answer, over what may be read in this chat."""
     from hermes_cli import profiles
     from hermes_constants import get_hermes_home
-    from hermes_state import SessionDB
+    from persistence_assembly import open_persistence_reader
     from tools import session_search_tool
 
     target, given = _target(args, profile)
@@ -192,25 +235,19 @@ def searched(args: dict, session_id: str, profile: str) -> str:
         profiles.validate_profile_name(target)
         if not PROFILE.match(target) or not profiles.profile_exists(target):
             return _refused(f"session_id not found: {given.get('session_id') or target}")
-    mine = SessionDB(db_path=get_hermes_home() / "state.db", read_only=True)
-    theirs = None
-    try:
+    with contextlib.ExitStack() as opened:
+        mine = opened.enter_context(open_persistence_reader(get_hermes_home()))
         here = chain(mine, session_id)
         recall = ask(profile, here, target)
         if recall is None:
             return _refused(f"session_id not found: {given.get('session_id') or target}")
-        if target != profile:
-            theirs = SessionDB(db_path=profiles.get_profile_dir(target) / "state.db", read_only=True)
+        theirs = opened.enter_context(open_persistence_reader(profiles.get_profile_dir(target))) if target != profile else None
         view = Readable(theirs or mine, recall, here if theirs is None else [])
         names = ("query", "role_filter", "limit", "session_id", "around_message_id", "window", "sort", "detail", "after", "before",
                  "exclude_session_ids")
-        answer = session_search_tool.session_search(db=view, current_session_id=session_id if theirs is None else None,
+        answer = session_search_tool.session_search(persistence=view, current_session_id=session_id if theirs is None else None,
                                                     **{name: given[name] for name in names if given.get(name) is not None})
         return answer if theirs is None else json.dumps(_links(json.loads(answer), target), ensure_ascii=False)
-    finally:
-        for store in (theirs, mine):
-            if store is not None:
-                store.close()
 
 
 def wrapped(profile):
