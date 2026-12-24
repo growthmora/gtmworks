@@ -29,6 +29,7 @@ import './log.css';
 import './card-window.css';
 import './card-window-peek.css';
 import { counted } from '@/lib/i18n.mjs';
+import { yearSaid } from '@/lib/work-date.mjs';
 
 // The Card window (spec #831, #835, #2158; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
 // cwTabsHTML, cwRunsHTML, cwListHTML), drawn as the new layout's side peek (design-reference-layout:
@@ -275,8 +276,8 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const symbolName=(kind:CardSymbol)=>kind.kind==='waits'?t(...counted('symWaitsN',kind.count)):t(symbolKey[kind.kind]);
  const sym=(kind:CardSymbol)=>{ const look=symbols[kind.kind]; const name=symbolName(kind);
   return <span className={`sym sym--${look.tone}`} data-sym={kind.kind} role="img" aria-label={name} title={name}>{look.icon?<ShellIcon name={look.icon==='sendBack'?'sendBackLtr':look.icon}/>:<span className="sym__dot"/>}</span>; };
- const at=(epoch:number|null,more:Intl.DateTimeFormatOptions={hour:'numeric',minute:'2-digit'})=>epoch==null?'':new Date(epoch*1000).toLocaleString(locale,{day:'numeric',month:'short',...more});
- const day=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{weekday:'long',day:'numeric',month:'long'});
+ const at=(epoch:number|null,more:Intl.DateTimeFormatOptions={hour:'numeric',minute:'2-digit'})=>epoch==null?'':new Date(epoch*1000).toLocaleString(locale,{day:'numeric',month:'short',...yearSaid(epoch*1000),...more});
+ const day=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{weekday:'long',day:'numeric',month:'long',...yearSaid(epoch*1000)});
  const time=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'});
  // ---- the details ----
  const icon=(name:ShellIconName,label:string)=><span className="cwp__ic" title={label} aria-hidden="true"><ShellIcon name={name}/></span>;
