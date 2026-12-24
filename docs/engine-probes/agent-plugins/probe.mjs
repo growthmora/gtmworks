@@ -62,7 +62,8 @@ await main(async()=>{
 
  // Turns at work while plugins come and go: another Agent's, and one of the same Agent. Each asks gtmworks's own tools, a
  // second apart, and says at its end what each call answered.
- const busy=async(profile,seconds)=>{ const id=`busy-${randomUUID().slice(0,8)}`; const run=await startRun(profile,['DELAY 1',...Array.from({length:seconds},()=>tool('gtmworks_offer_skill',{})),'REPLY worked on'].join('\n'),{session_id:id}); return {profile,id,run:run.run_id}; };
+ // Each call is its own: since v1.1.0 the Engine refuses the sixth try of one that failed five times with the same arguments.
+ const busy=async(profile,seconds)=>{ const id=`busy-${randomUUID().slice(0,8)}`; const run=await startRun(profile,['DELAY 1',...Array.from({length:seconds},(_,at)=>tool('gtmworks_offer_skill',{note:String(at)})),'REPLY worked on'].join('\n'),{session_id:id}); return {profile,id,run:run.run_id}; };
  const worked=async one=>{ const ended=await waitRun(one.profile,one.run,{timeout:180000}); const said=await told(one.id,one.profile); return {status:ended.status,calls:said.length,answered:said.filter(each=>/Give `query` to search/.test(JSON.stringify(each))).length}; };
 
  if(asks('chats')) {

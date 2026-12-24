@@ -226,6 +226,27 @@ def a_background_command_after_a_restart() -> None:
          said == '[[3, "long"], [4, "short"], "killed", true]', said or then.stderr[-300:])
 
 
+def two_chats_and_one_file() -> None:
+    """A chat of the first Agent there is writes a file another of its chats made (gtmworks-plugin/file_versions.py), through
+    Hermes's own dispatch of a tool call."""
+    import os
+    import subprocess
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("a chat does not take the place of another's file", False, "this Engine has no Agent")
+    code = ("import json; from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools\n"
+            "def call(chat, tool, **args): return json.loads(model_tools.handle_function_call(tool, {'path': '/work/check-one-file.md', **args}, task_id=chat))\n"
+            "print('SAID', json.dumps([call('one', 'write_file', content='by one'), call('two', 'write_file', content='by two'), "
+            "call('two', 'read_file'), call('two', 'write_file', content='both')]))")
+    ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    terminal("file").execute("rm -f /work/check-one-file.md")
+    said = next((json.loads(line[5:]) for line in ran.stdout.splitlines() if line.startswith("SAID ")), None)
+    good = said is not None and "error" not in said[0] and "Refusing to overwrite" in str(said[1].get("error")) \
+        and said[2].get("content") == "1|by one" and "error" not in said[3]
+    told("a chat does not take the place of another's file, and writes once it has read it", good, said[1:] if said else ran.stderr[-300:])
+
+
 # A profile with no settings of its own: the managed ones are what every Agent has.
 set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
@@ -238,4 +259,5 @@ a_patch_of_files_by_name()
 what_a_command_leaves_running()
 a_screen_that_is_taken()
 a_background_command_after_a_restart()
+two_chats_and_one_file()
 sys.exit(1 if failed else 0)

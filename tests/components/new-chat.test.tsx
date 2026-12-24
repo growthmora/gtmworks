@@ -91,3 +91,14 @@ test('first run is told all is set only once the Engine says there is a model', 
  await expect.poll(noModel).not.toBeNull();
  expect(toast).not.toHaveBeenCalled();
 });
+
+test('first run is not told all is set by a read that could not tell', async () => {
+ await chat('co-first-failed', { first: 'alone' });
+ await expect.poll(() => asked).toContain('hasModel');
+ answer.hasModel({ state: 'failed' });
+ // The read is asked again after its pause, and only its answer lets first run say it.
+ await expect.poll(() => asked.filter(part => part === 'hasModel').length, { timeout: 8000 }).toBe(2);
+ expect(toast).not.toHaveBeenCalled();
+ answer.hasModel({ state: 'found', has: true });
+ await expect.poll(() => toast.mock.calls.length).toBe(1);
+});
