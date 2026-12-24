@@ -140,6 +140,11 @@ export const steps={
   does:async({on,engine,kept})=>{ await on().agents.writeAbout({name:agent,description:'Writes the posts.'}); if(await kept.lacks('/api/plugins/gtmworks/abouts')) return {state:'older'};
    return {abouts:(await engine.agents.abouts([agent])).descriptions,told:(await engine.projects([agent])).get(agent),own:await on().projects.list()}; },
   works:said=>said.abouts?.[agent]==='Writes the posts.'&&!!said.told&&JSON.stringify(said.told.projects)===JSON.stringify(said.own?.projects)},
+ 'a board says what its waiting Tasks wait for':{routes:['GET /cards'],
+  does:async({engine,kept})=>{ const board=engine.board; const first=await board.make({title:'First',assignee:null}); const then=await board.make({title:'Then',assignee:null});
+   const ids=[first.id,then.id]; await board.link({parent:first.id,child:then.id}); if(await kept.lacks(`/api/plugins/gtmworks/cards?task=${first.id}`)) return {state:'older'};
+   const [many,one]=await Promise.all([board.tasks(ids),board.task(then.id)]); return {ids,many:many.get(then.id),one}; },
+  works:said=>said.many?.state==='found'&&said.many.card.parents===1&&JSON.stringify(said.many.card.events)===JSON.stringify(said.one?.card?.events)},
  'a Team chat is opened again':{routes:['GET /bot-chat'],
   does:async({on,kept})=>{ const chat=on().botChat; await chat.open({name:'Sara'}); const again=await chat.open({name:'Sara',limit:50}); return again.state==='found'&&again.page===undefined&&await kept.lacks('/api/plugins/gtmworks/bot-chat')?{state:'older'}:again; },
   works:said=>said.state==='found'&&!said.created&&Array.isArray(said.page?.messages)},

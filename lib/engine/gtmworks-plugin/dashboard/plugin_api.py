@@ -42,6 +42,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import sys
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -76,6 +77,7 @@ names = _beside("names")
 profile_reads = _beside("profile_reads")
 teamchat = _beside("teamchat")
 roster = _beside("roster")
+cards = _beside("cards")
 team_watch = _beside("team_watch")
 stops = _beside("stops")
 session_reads = _beside("session_reads")
@@ -595,6 +597,17 @@ async def session_message(profile: str = Query(min_length=1, max_length=64), ses
                                     home=engine_sessions._history_profile_home(profile), inline_images=inline_images)
     return {"session_id": landed, "profile": engine_sessions._serving_profile(profile),
             "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
+
+
+# Many Tasks of one board read whole in one answer (#4510, cards.py): those a board's own answer cannot say enough of.
+@router.get("/cards")
+def cards_whole(task: list[str] = Query(min_length=1, max_length=cards.MOST), board: str = Query(default="default", min_length=1, max_length=64)):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", board):
+        raise HTTPException(status_code=422, detail="a board is named")
+    told = cards.whole(board, task)
+    if told is None:
+        raise HTTPException(status_code=404, detail=f"board {board!r} does not exist")
+    return {"cards": told}
 
 
 def _named(profile: list[str]) -> list[str]:
