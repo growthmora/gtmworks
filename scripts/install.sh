@@ -3278,6 +3278,19 @@ if [ -f .install-paused ]; then
   if backup_release; then echo 'A backup that stopped while it held the install left containers paused: they run again.' >&2
   else echo 'A backup that stopped while it held the install left containers paused, and they could not all run again: run the install command again.' >&2; fi
 fi
+# Compose replaces a container by making the new one under the old one's ID and its name (36ecfe30c967_gtmworks-engine-first),
+# then removing the old one and giving the new one the name alone. A run cut off in between left the half made one, and every
+# start after it failed: Compose took it for the service, which nothing else finds under that name. This run holds the lock,
+# so none is being made now: one whose place is taken goes, and one whose old container is gone already gets its name.
+settle_half_made() {
+  sh_made=$(docker ps -a --filter label=com.docker.compose.project --format '{{.ID}} {{.Label "com.docker.compose.project"}} {{.Names}}' 2> /dev/null \
+    | grep -E '^[0-9a-f]+ gtmworks-(install|engine-[a-z0-9-]+) [0-9a-f]{12}_gtmworks-[a-z0-9-]+$') || return 0
+  printf '%s\n' "$sh_made" | while read -r sh_id _ sh_name; do
+    sh_name=${sh_name#*_}
+    if docker inspect "$sh_name" > /dev/null 2>&1; then docker rm -f "$sh_id" > /dev/null
+    else docker rename "$sh_id" "$sh_name" && docker start "$sh_id" > /dev/null; fi || echo "A half made container of $sh_name could not be put right: the next run tries again." >&2
+  done
+}
 # And one that was cut off after it had stopped containers by name: they start again. Not in the run a copy of the database
 # is put back with, whose own start of them comes at its end (GTMWORKS_LEAVE_STOPPED, scripts/get.sh restore_database).
 if [ -f .install-stopped ] && [ -z "${GTMWORKS_LEAVE_STOPPED:-}" ]; then
@@ -3336,6 +3349,7 @@ elif [ "$operation" = restore ]; then
   cat "$checked/env.install" > .env.install.tmp
   complete_env "$PWD/.env.install.tmp"
   docker run --rm --env-file .env.install.tmp -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
+  settle_half_made
   resume=yes
   engine_stop
   engines_stopped 'Nothing was restored, and what was stopped starts again.' || exit 1
@@ -3577,6 +3591,7 @@ elif [ "$operation" = disks ]; then
   # start (their work volumes bind a folder that only a mounted disk has). The updater runs this every minute (the
   # gtmworks command's `updater`): each Company whose sandbox is stopped gets its disk mounted, then its Engine and its
   # sandbox started. A Company that runs is left as it is, and this lock keeps it from running during any other step.
+  settle_half_made
   [ -n "$(work_sandbox_ref)" ] && disk_layout || return 0
   status=0
   for name in $(engine_names); do
@@ -3643,6 +3658,7 @@ chmod 600 .env.install
 complete_env "$PWD/.env.install"
 echo 'Validating install configuration...'
 docker run --rm --env-file .env.install -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
+settle_half_made
 # A broken gateway config stops here, before migrations or any container changes, while the old version still serves.
 echo 'Checking gateway configuration...'
 compose run --rm --no-deps gateway nginx -t
