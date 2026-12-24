@@ -4,7 +4,7 @@
 
 A Company of a year was built on the local app and used: 60 people in every Role and 30 who left, 40 Agents, 3,000 chats, a Team chat of 15,000 messages, a private one of 5,000, 25 Plan boards with 4,000 cards (one of 1,200), 1,210 Kanban Tasks, 300 Routines with a year of runs (about 50,000 sessions in the Engine), 200 Skills and 40,000 Activity log rows, in Arabic and English, over 14 months.
 
-**Thirty faults were found and repaired, each reproduced first and held by a test that failed before.** They come from three causes, and each cause has one shared answer now:
+**Thirty-one faults were found and repaired, each reproduced first and held by a test that failed before.** They come from three causes, and each cause has one shared answer now:
 
 - **A read that stops and does not say so.** The database's REST layer answers 1,000 rows and no error. `lib/read-whole.mjs` is the one way to read a list to its end, and `tests/read-whole.test.mjs` refuses a new read that has no end.
 - **A look at the newest N of what an Agent did.** A Routine that runs each hour makes 8,760 sessions a year, so "the newest 1,000" stops holding a person's own chat within weeks. gtmworks's plugin now asks for the sessions by name.
@@ -32,7 +32,7 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 | "Link a conversation" offered 12 chats and no way to the rest; the sidebar's filter by Agent looked in the newest 20 | Merged, #4767 |
 | "Mark board read" marked only the notifications the panel had loaded | Merged, #4748 |
 | Restoring one archived Task threw the reader from 193 rows back to 50, and "Show more" skipped one when someone else restored meanwhile | Merged, #4816 |
-| All conversations fell back from 199 rows to 50 after one archive, and lost its place on Back | Open, #4850 |
+| All conversations fell back from 199 rows to 50 after one archive, and lost its place on Back | Merged, #4850 |
 | On a busy Plan board any change by anyone dropped the older activity a person had loaded | Merged, #4794 |
 
 ### 2. A number, a total or an empty result that is not so
@@ -45,6 +45,7 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 | "Cards found: 50" with 2,143 there | Merged, #4759 |
 | Numbers' "more this week" counted the newest 500 log lines only: 812 instead of 1,418 | Merged, #4838 |
 | The list of past exports, an Agent's learning and the Screen notes each ended at a number unsaid; the skills hub shows 30 and now says so | Merged, #4823 |
+| A day of last year was written as this year's on ten screens: a chat of October 2025 read "Oct 27", like one of two months ago (All conversations, the sidebar, search, the Activity log, the Inbox, a Task, archived Tasks, the bell, the Plan board) | Open, #4890 |
 
 ### 3. Something that breaks, times out or freezes
 
@@ -62,15 +63,17 @@ State: **merged** is on `main`; **open** has a pull request on its way.
 | A Member who left had no name on their chats, and neither the log nor All conversations could be asked for theirs | Merged, #4777 |
 | "@" did not offer the card named exactly that; "Invite" offered 10 of 28 people and did not say so | Merged, #4759 |
 | Past 99 notifications the bell's count covered the button beside it, and ran off a phone's screen | Merged, #4849 |
-| Two people of one name were the same line in every list one is chosen from, Settings › Members, where one is removed, among them. Each now has their username beside the name, when they chose one | Open, #4872; the Plan board's lists are ready and wait for a free place among the three open |
-| Nine of 25 Kanban boards were never live: past sixteen, the server read a Company's others only when a page asked again, up to 30 s late, and nothing said so | Open, #4870 |
+| Two people of one name were the same line in every list one is chosen from, Settings › Members, where one is removed, among them. Each now has their username beside the name, when they chose one | Open, #4872, and #4875 for the Plan board's lists |
+| Nine of 25 Kanban boards were never live: past sixteen, the server read a Company's others only when a page asked again, up to 30 s late, and nothing said so | Merged, #4870 |
 | In All conversations one long name pushed every count of the Filter panel out of sight, and "12 of 700 shown" stood below 130 choices | Merged, #4842 |
 
 ### 5. Something slow because of the size
 
 | What a person met | State |
 |---|---|
-| The Library reads every chat and every Task one by one: 15 s for 1,000 chats and 1,210 Tasks. What it shows is complete | Filed for the page-speed work, #4814 |
+| The Library read every chat and every Task one by one: 15 s for 1,000 chats and 1,210 Tasks | Filed as #4814; fixed there by #4851, merged. Not measured again at this size |
+
+Met on the way, and not of this size: a star pressed in the Plan board's Switch boards took the focus back from the search a person had gone on to type in. Repaired; its pull request waits for a free place among the three open.
 
 ## Left, with the reason
 
@@ -101,7 +104,7 @@ The pages here ran on a development server with a stand-in Engine, so times on a
 3. **Usage of the Agent with the busiest Routine**, 90 days. Cost and hours have numbers, not "unknown".
 4. **The oldest archived chat.** Open All conversations › Archived and go to the end. The oldest has its own title, not its Agent's name.
 5. **A Routine's oldest run.** Open the oldest Routine, "Show older runs" to the end. The last line says no older run is kept.
-6. **The Library.** Time it from the press to the list. More than 5 seconds is #4814.
+6. **The Library.** Time it from the press to the list, now that #4851 is in. More than 5 seconds is worth a finding.
 7. **Kanban.** Open the board of the busiest Company. If it says it cannot be read, note how many Tasks it has.
 8. **Two or three people write in the same Team chat in the same few seconds.** Each sees every message and every reply once, and "Thinking…" goes when the last reply is in.
 9. **Many pages at once.** At a busy hour, with several people on the Kanban, watch a Task move while an Agent works. It moves on every page within some seconds, and none says the board couldn't be read.
@@ -114,12 +117,13 @@ The pages here ran on a development server with a stand-in Engine, so times on a
 - **The longest private chat.** All 5,000 messages reach the first one, each once. It is whole in its export.
 - **Ten people in one Team chat of 15,000 messages** see every message and reply once within some seconds, with the repair in the first table.
 - **Many pages left open.** Sixty sidebars asking for news every few seconds: half are answered within 49 ms, 95 of 100 within 66 ms, and the machine is at rest between.
-- **Back to where one was.** Every column of the Kanban at 722 Tasks, on a computer and a phone, Waiting on you and the Activity log open where they were left. The Agents page opens at its top, which is one screen long. The Library was not judged: see #4814.
+- **Back to where one was.** Every column of the Kanban at 722 Tasks, on a computer and a phone, Waiting on you and the Activity log open where they were left. The Agents page opens at its top, which is one screen long. The Library was not judged: it was too slow then (#4814).
 - **The Library** is complete: its count is the Engine's own for an Administrator and a Contributor.
 - **Settings › Routines** lists 304 of 304, **Usage** 40 of 40 Agents.
 - **Menus and pickers**, by keyboard, mouse and thumb, at 1,280 and 390 px: the Kanban's Specifier, sort and card menus; sort and filter in Settings › Members and in Routines (304 rows); "@" and "+" in a chat; the Activity log's Who (172 names); the sidebar's view menu (124 choices); Skills (203); the Plan board's own. Each opens on its present choice, reaches its last line and stays on the screen.
 - **At 390 px**, as a Manager, a Contributor and a Viewer: Home, Kanban, Plan board, Agents, Library, Activity log, All conversations, Settings › Members, Skills. No page is wider than the screen.
 - **The server starts** with all of this in it: every page answers, and all 25 boards are read and live within seconds.
+- **Departures.** Removing a Member, and removing an Agent whom 2,500 chats were with, take under half a second in the database.
 - **The database's access rules.** Only the Activity log's asked too much for each row. The others were measured: 0.2 s or less.
 
 ## Every cut in the code
