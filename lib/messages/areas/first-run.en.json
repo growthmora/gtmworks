@@ -1,7 +1,7 @@
 {
   "firstCompanyName": "Company name",
   "firstOwnerCompany": "Company",
-  "firstOwnerNeedsLink": "This link was used or replaced. Ask the install owner for a new one.",
+  "firstOwnerNeedsLink": "This link was used or replaced. If you used it, sign in. If not, ask the install owner for a new one.",
   "firstOwnerEmailTaken": "This email already has an account. The install owner can make it the Administrator: gtmworks company add --owner <email>",
   "firstRunQuestion": "Will you work alone or with a team?",
   "firstRunQuestionSub": "You start with {0}, and can invite people any time.",

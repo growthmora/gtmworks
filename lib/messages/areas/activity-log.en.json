@@ -158,5 +158,6 @@
   "logKnowledgeAfter": "After",
   "logKnowledgeEmpty": "Empty",
   "logKnowledgeOlder": "The earlier text was not kept for this edit.",
-  "logRoutineOption.only_new": "running only when something is new"
+  "logRoutineOption.only_new": "running only when something is new",
+  "logFormer": "Left the Company"
 }

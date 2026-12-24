@@ -18,7 +18,8 @@ import { conversationSorts, conversationStatuses, type ConversationSort, type Co
 export type ListFilters={statuses:ConversationStatus[],agents:string[],everyone:boolean,owners:string[]};
 export const noFilters:ListFilters={statuses:[],agents:[],everyone:false,owners:[]};
 type Counts=Pick<ConversationView<unknown>,'shown'|'total'|'choices'|'without'>;
-type People=readonly PersonPhoto[];
+// `former`: one who left the Company, whose Conversations stay (they are listed under a heading of their own).
+type People=readonly (PersonPhoto&{former?:boolean})[];
 
 export const statusWords={running:'conversationsStatusRunning',waiting:'conversationsStatusWaiting',idle:'conversationsStatusIdle'} as const;
 const sortWords={updated:'conversationsSortUpdated',created:'conversationsSortCreated',tokens:'conversationsSortTokens'} as const;
@@ -64,6 +65,10 @@ export function ListFilter({filters,counts,people,onChange}:{filters:ListFilters
  const option=(key:string,on:boolean,label:ReactNode,count:number|null,run:()=>void,lead?:ReactNode)=><button key={key} type="button" className="fopt" role="checkbox" aria-checked={on} onClick={run}>
   <span className="sel-box" aria-hidden="true"><span>{on&&<ShellIcon name="check"/>}</span></span>{lead}<span className="fopt__t od-truncate">{label}</span>{count!==null&&<span className="fopt__n num">{number(count)}</span>}
  </button>;
+ const owner=(person:People[number])=>option(person.id,filters.owners.includes(person.id),<bdi>{person.name}</bdi>,counts?.choices.people.find(each=>each.id===person.id)?.count??null,
+  ()=>onChange({...filters,everyone:false,owners:filters.owners.includes(person.id)?filters.owners.filter(each=>each!==person.id):[...filters.owners,person.id]}),
+  <span className="fopt__face" aria-hidden="true"><PersonFace person={person.id} name={person.name} photo={person.photo} size={20}/></span>);
+ const former=people?.filter(person=>person.former)??[];
  return <span className="lpick">
   <button ref={button} type="button" className={`ltool${n?' is-on':''}`} aria-label={t('conversationsFilterNamed')} title={t('conversationsFilterNamed')}
    aria-haspopup="dialog" aria-expanded={pop.open} aria-controls={pop.open?pop.id:undefined} onClick={()=>pop.setOpen(!pop.open)}>
@@ -79,9 +84,8 @@ export function ListFilter({filters,counts,people,onChange}:{filters:ListFilters
    {!!people&&<div className="fsec" role="group" aria-labelledby={`${pop.id}-p`}><p className="fsec__t" id={`${pop.id}-p`}>{t('conversationsPeople')}</p>
     {option('me',!filters.everyone&&!filters.owners.length,t('conversationsMe'),null,()=>onChange({...filters,everyone:false,owners:[]}))}
     {option('everyone',filters.everyone,t('conversationsEveryone'),counts?.total??null,()=>onChange({...filters,everyone:true,owners:[]}))}
-    {people.map(person=>option(person.id,filters.owners.includes(person.id),<bdi>{person.name}</bdi>,counts?.choices.people.find(each=>each.id===person.id)?.count??null,
-     ()=>onChange({...filters,everyone:false,owners:filters.owners.includes(person.id)?filters.owners.filter(each=>each!==person.id):[...filters.owners,person.id]}),
-     <span className="fopt__face" aria-hidden="true"><PersonFace person={person.id} name={person.name} photo={person.photo} size={20}/></span>))}</div>}
+    {people.filter(person=>!person.former).map(owner)}</div>}
+   {former.length>0&&<div className="fsec" role="group" aria-labelledby={`${pop.id}-f`}><p className="fsec__t" id={`${pop.id}-f`}>{t('conversationsFormerPeople')}</p>{former.map(owner)}</div>}
    <div className="lpop__foot">
     {counts&&<span className="lpop__n num" role="status">{t('conversationsShownOf',number(counts.shown),number(counts.total))}</span>}<span className="od-fill"/>
     {n>0&&<button type="button" className="link-btn" onClick={()=>onChange(noFilters)}>{t('boardClearFilters')}</button>}
