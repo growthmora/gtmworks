@@ -65,6 +65,9 @@ its letters round (arabic_pdfs.py).
 
 A patch of several files names each in full before it runs, as Hermes does for a chat on its own machine (patch_paths.py).
 
+An Agent that needs the Screen while another Agent of its Company has the one there is, is told that and not the X server's
+error (screen_turns.py).
+
 A command left running in the work sandbox is found again after the Engine restarts, and its end is told (kept_commands.py).
 
 Any Agent may send a voice note in its own saved voice and react to a person's message (#4567): ``gtmworks_voice_note``
@@ -113,7 +116,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, kept_commands, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, kept_commands, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 from . import recall
 
 TOOL = "gtmworks_make_agent"
@@ -1303,7 +1306,8 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     checked for private details first (reports.checked). A tool a catalogue plugin added is refused in the Run an outside
     system's event started (#4564, agent_plugins.outside). A Skill's folder or a saved answer of the Engine's that the
     call names is brought into the sandbox first, where the call looks for it (told_files.brought). The files a patch
-    names are named in full (patch_paths.whole)."""
+    names are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
+    there is, says so (screen_turns.taken)."""
     try:
         told_files.brought(args, _home(), _profile())
     except Exception:  # noqa: BLE001 - the call goes on as it would have, and says itself what it did not find
@@ -1320,6 +1324,13 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
         except Exception:  # noqa: BLE001 - the patch goes on as it was written, and Hermes says what it could not change
             named = None
         return {"action": "modify", "args": named} if named else None
+
+    if tool_name == screen_turns.TOOL:
+        try:
+            taken = screen_turns.taken(str(tool_name), _profile(), Path(_home()))
+        except Exception:  # noqa: BLE001 - who has the Screen could not be asked: the call goes on and says what it meets
+            taken = None
+        return {"action": "block", "message": taken} if taken else None
     if tool_name == routine_looks.SCHEDULER:
         try:
             refused = routine_looks.refusal(args)
