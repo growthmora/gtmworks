@@ -19,6 +19,17 @@ const main=`co-${company.replaceAll('-','')}`, agent=`ag-${agentId.replaceAll('-
 const days={profiles:[agent],days:7};
 /** @typedef {{on:(profile?:string)=>any,engine:any,read:Record<string,Function>,kept:Record<string,any>,inReadScope:Function}} At */
 
+/** What a read takes after its profile; `null` is a read this walk leaves out. @type {Record<string,string|number|null>} */
+const secondArgument={usage:7,usageSessions:7,routineWeek:0,reveal:'OPENCODE_GO_API_KEY',skillContent:null};
+/** The address of each kind of read (lib/engine/read-paths.mjs) on one profile. One that takes more than its profile and is
+ * not in `secondArgument` is refused by its name, so it fails on its own pull request and not on the ones after it (#4585).
+ * @param {Record<string,string|((profile:string,second?:any)=>string)>} readPath @param {string} profile @returns {Record<string,string>} */
+export function partPaths(readPath,profile) {
+ const paths=Object.entries(readPath).filter(([name])=>secondArgument[name]!==null).map(([name,path])=>[name,typeof path==='string'?path:path(profile,secondArgument[name])]);
+ for(const [name,path] of paths) if(/NaN|undefined/.test(path)) throw new Error(`the read ${name} takes more than a profile (${path}): say what in \`secondArgument\`, scripts/plugin-walk.mjs`);
+ return Object.fromEntries(paths);
+}
+
 /** Every step, each with the plugin's routes it needs: what is asked, and the answer that says it worked.
  * `parts`: each of the answer's parts is a step, named after it.
  * @type {Record<string,{routes:string[],parts?:true,does:(at:At)=>Promise<any>,works:(said:any)=>boolean}>} */
@@ -129,8 +140,7 @@ export const steps={
  // Each kind of read a Settings part asks for many profiles at once, answered by the plugin and not by an ordinary call:
  // a step of its own for each (`parts`), so a kind a change adds is a new step.
  'a Settings part reads many profiles in one call':{routes:['POST /reads'],parts:true,
-  does:async({engine,read,inReadScope,kept})=>{ await kept.session; const at=read.readPath;
-   const paths=Object.fromEntries(Object.entries(at).map(([name,path])=>[name,typeof path==='string'?path:['usage','usageSessions'].includes(name)?path(agent,7):name==='skillContent'?null:name==='reveal'?path(agent,'OPENCODE_GO_API_KEY'):name==='routineWeek'?path(agent,Math.floor(Date.now()/1000)):path(agent)]).filter(([,path])=>path));
+  does:async({engine,read,inReadScope,kept})=>{ await kept.session; const paths=partPaths(/** @type {any} */(read.readPath),agent);
    return Object.fromEntries(await Promise.all(Object.entries(paths).map(async([name,path])=>[name,await inReadScope(()=>engine.prefetch([path]))||(await kept.lacks(path)?'older':'the plugin does not answer it')]))); },
   works:said=>said===true},
 };
