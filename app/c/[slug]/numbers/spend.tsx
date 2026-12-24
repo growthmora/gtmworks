@@ -12,7 +12,7 @@ import { FigureTile, oldest } from './tile';
 // Company's there is no spend. A period that was not read whole says so with a way to try again, never a zero; "Read again"
 // asks the App for a fresh reading, where opening the page again is given the last one for a while.
 export const metaAds='Meta Ads';
-const money=({currency,value}:{currency:string,value:string})=>({currency,value:Number(value),digits:moneyDigits(Number(value))});
+const money=({currency,value}:{currency:string,value:string})=>({currency,value:Number(value),digits:moneyDigits(Number(value),currency)});
 
 export function SpendTile({company,period,owner,spend:{read,reading,again}}:{company:string,period:Period,owner:boolean,spend:AppRead<AdSpend>}) {
  const {t}=useI18n(); const [choosing,setChoosing]=useState(false);

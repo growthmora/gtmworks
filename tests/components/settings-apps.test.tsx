@@ -252,6 +252,21 @@ test('Connect opens the vendor\'s window at the click, points it at the sign-in 
   expect(toast.mock.calls).toEqual([['Canva connected · Lead']]);
 });
 
+// A phone back from the vendor's window, or the pages switching to a new release: the sign-in goes on at the vendor, so the page
+// goes on following it, where it said "The engine didn't answer" of one that then connected.
+test('one lost ask about a sign-in ends nothing on the page: it goes on being followed until it is connected', async () => {
+  const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
+  vi.stubGlobal('open', vi.fn(() => opened));
+  const sent = answers([200, { url: 'https://auth.canva.example/authorize?state=s' }], [503, { error: 'appsFailed' }], [200, { status: 'connected' }]);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
+  await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect.poll(() => sent.length, { timeout: 8000 }).toBe(2);
+  await expect.element(screen.getByRole('status')).toHaveTextContent('Finish signing in to Canva in its window.');
+  expect(screen.getByRole('alert').elements().filter(alert => alert.textContent)).toHaveLength(0);
+  await expect.poll(() => toast.mock.calls, { timeout: 8000 }).toEqual([['Canva connected · Lead']]);
+  expect(opened.close.mock.calls.length).toBe(0);
+});
+
 test('a refused connect closes the window it opened and says why, in the reader\'s words', async () => {
   const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
   vi.stubGlobal('open', vi.fn(() => opened));
@@ -358,6 +373,26 @@ test('an Agent whose sign-in needs attention gets its own Reconnect', async () =
   await expect.element(screen.getByRole('alert')).toHaveTextContent(text['error.appsAgentNotOwn']);
   expect(sent).toEqual([{ company: 'c-1', agent: lead, app: 'notion', action: 'connect' }]);
   expect(opened.close).toHaveBeenCalledTimes(1);
+});
+
+// "The sign-in stopped working" sent a person to sign in again to an App whose server was down for a moment, or that has no
+// sign-in at all.
+test('an App that did not answer is said to have lost its sign-in only when that may be why', async () => {
+  const notion = item('notion');
+  const said = async (auth: AppItem['auth'], reason?: string) => {
+    const agents = notion.agents.map(agent => agent.state === 'attention' ? { ...agent, ...(reason ? { reason } : {}) } : agent);
+    const screen = await render(<AppDetail place={settings} company="c-1" owner item={{ ...notion, auth, agents }} text={text} failed={false}/>);
+    const line = document.querySelector('.apps-detail .sov-warn[role=note] > span')?.firstChild?.textContent;
+    await screen.unmount();
+    return line;
+  };
+  expect(await said('oauth')).toBe(text.attentionNote);
+  expect(await said('oauth', 'Client error 403 Forbidden')).toBe(text.attentionNote);
+  expect(await said('header', 'Invalid key')).toBe(text.attentionNote);
+  expect(await said('oauth', "MCP server 'notion': both Streamable HTTP and SSE transports failed (Streamable HTTP: Server returned an error response")).toBe(text.attentionSilent);
+  expect(await said('oauth', "Connecting to MCP server 'notion' timed out after 30s")).toBe(text.attentionSilent);
+  expect(await said('none')).toBe(text.attentionSilent);
+  expect(await said('command', 'Connection closed')).toBe(text.attentionSilent);
 });
 
 // #1362: an App on its Agents that nobody signed in to yet waits for its sign-in: it is not counted connected, and it is

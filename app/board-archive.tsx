@@ -4,6 +4,9 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { ArchiveConfirm } from '@/app/archive-confirm';
+import { LeftLine } from '@/app/board-left';
+import { inParts } from '@/lib/in-parts.mjs';
+import { bulkLimit } from '@/lib/task-id.mjs';
 import { toast } from '@/app/toast';
 import type { ArchiveStop } from '@/lib/archive-stops';
 import type { BoardAnswer, BoardCardSeen } from '@/app/card-window';
@@ -23,12 +26,19 @@ import { readOrder } from '@/lib/read-order';
 // Cards at a time, newest made first, and its search asks the server.
 
 type Answer=BoardAnswer&{archived?:string[],restored?:string[],left?:string[],unlogged?:string[],stops?:ArchiveStop[],error?:string};
-async function send(company:string,board:string,method:'POST'|'PATCH',body:object):Promise<{status:number,answer:Answer|null}> {
+type Sent={status:number,answer:Answer|null};
+async function send(company:string,board:string,method:'POST'|'PATCH',body:object):Promise<Sent> {
  try {
   const response=await fetch(`/api/board/archive?board=${encodeURIComponent(board)}`,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   return {status:response.status,answer:await response.json().catch(()=>null) as Answer|null};
  } catch { return {status:0,answer:null}; }
 }
+
+/** Asks for all the Cards, `bulkLimit` at a time (lib/in-parts.mjs). */
+const sendAll=async(company:string,board:string,method:'POST'|'PATCH',cards:string[],body:object)=>{
+ const {taken,refused,unanswered}=await inParts(cards,bulkLimit,part=>send(company,board,method,{company,cards:part,...body}),({status,answer}:Sent)=>status===200&&!!answer);
+ return {answers:taken.flatMap(({answer})=>answer?[answer]:[]),refused,unanswered};
+};
 
 /** What archiving the Cards would stop, as the board last read them: an Agent at work, or a question waiting on a person. */
 function stopsOf(cards:BoardCardSeen[]):ArchiveStop[] {
@@ -45,51 +55,62 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
  const {t}=useI18n();
  const [confirming,setConfirming]=useState<{ids:string[],stops:ArchiveStop[],done?:()=>void,board?:string}|null>(null);
  const [left,setLeft]=useState<{restore:boolean,titles:string[]}|null>(null);
- const [notLogged,setNotLogged]=useState<{titles:string[]}|null>(null);
+ const [notLogged,setNotLogged]=useState<{titles:string[]}|null>(null); const [noAnswer,setNoAnswer]=useState<string[]>([]);
+ // The Tasks an act is on its way for: many take a while, and a second press meanwhile asks for none of them again, which would
+ // name them all as changed by someone else.
+ const [busy,setBusy]=useState(false); const going=useRef(new Set<string>());
+ const once=async<T,>(asked:string[],act:(ids:string[])=>Promise<T>,none:T):Promise<T>=>{
+  const ids=asked.filter(id=>!going.current.has(id)); if(!ids.length) return none;
+  for(const id of ids) going.current.add(id); setBusy(true);
+  try { return await act(ids); } finally { for(const id of ids) going.current.delete(id); setBusy(going.current.size>0); }
+ };
  // Every title the board has shown, so a Card that left it meanwhile is still named.
  const titles=useRef(new Map<string,string>());
  useEffect(()=>{ for(const card of cards) titles.current.set(card.id,card.title); },[cards]);
  const named=(ids:string[],restore:boolean)=>setLeft(ids.length?{restore,titles:ids.map(id=>titles.current.get(id)??'')}:null);
+ const settle=()=>{ setLeft(null); setNotLogged(null); setNoAnswer([]); };
  const unlogged=(ids:string[])=>setNotLogged(ids.length?{titles:ids.map(id=>titles.current.get(id)??'')}:null);
- async function restore(ids:string[],{undo=false,board=boardChoice(company)}:{undo?:boolean,board?:string}={}) {
-  setLeft(null); setNotLogged(null);
-  const {status,answer}=await send(company,board,'PATCH',{company,cards:ids,undo});
-  if(status!==200||!answer) { toast(t('cardRestoreRefused'),{icon:'x'}); return []; }
-  onBoard(answer); onChange();
-  const done=answer.restored??[];
-  named(answer.left??[],true);
-  unlogged(answer.unlogged??[]);
+ const restore=(asked:string[],{undo=false,board=boardChoice(company)}:{undo?:boolean,board?:string}={})=>once(asked,async ids=>{
+  settle();
+  const {answers,unanswered}=await sendAll(company,board,'PATCH',ids,{undo}); const last=answers.at(-1);
+  if(!last) { toast(t('cardRestoreRefused'),{icon:'x'}); return []; }
+  onBoard(last); onChange();
+  const done=answers.flatMap(answer=>answer.restored??[]);
+  named(answers.flatMap(answer=>answer.left??[]),true);
+  unlogged(answers.flatMap(answer=>answer.unlogged??[]));
+  setNoAnswer(unanswered.map(id=>titles.current.get(id)??''));
   if(done.length) toast(done.length>1?t('cardsRestoredToast',done.length):t('cardRestoredToast'),{icon:'restore'});
   return done;
- }
+ },[] as string[]);
  /** Archives the Cards, asking once first when something stops; `done` runs once they are archived. */
- async function archive(ids:string[],{stop=false,done,board=boardChoice(company)}:{stop?:boolean,done?:()=>void,board?:string}={}) {
-  setLeft(null); setNotLogged(null);
+ const archive=(asked:string[],{stop=false,done,board=boardChoice(company)}:{stop?:boolean,done?:()=>void,board?:string}={})=>once(asked,async ids=>{
+  settle();
   if(!stop) {
    const stops=stopsOf(ids.flatMap(id=>cards.filter(card=>card.id===id)));
    if(stops.length) { setConfirming({ids,stops,done,board}); return; }
   }
-  const {status,answer}=await send(company,board,'POST',{company,cards:ids,stop});
-  if(status===409&&answer?.stops?.length) { setConfirming({ids,stops:answer.stops,done,board}); return; }
-  if(status!==200||!answer) { toast(t('cardArchiveFailedRetry'),{icon:'x'}); return; }
-  onBoard(answer); onChange();
-  const archived=answer.archived??[];
-  named(answer.left??[],false);
-  unlogged(answer.unlogged??[]);
+  const {answers,refused,unanswered}=await sendAll(company,board,'POST',ids,{stop}); const last=answers.at(-1);
+  // One of them began work since the board was read: it and the ones after it are asked about; the ones before are archived.
+  const stops=refused?.status===409?refused.answer?.stops??[]:[];
+  if(stops.length) setConfirming({ids:unanswered,stops,done,board});
+  if(!last) { if(!stops.length) toast(t('cardArchiveFailedRetry'),{icon:'x'}); return; }
+  onBoard(last); onChange();
+  const archived=answers.flatMap(answer=>answer.archived??[]);
+  named(answers.flatMap(answer=>answer.left??[]),false);
+  unlogged(answers.flatMap(answer=>answer.unlogged??[]));
+  if(!stops.length) setNoAnswer(unanswered.map(id=>titles.current.get(id)??''));
   if(archived.length) {
    done?.();
    toast(archived.length>1?t('cardsArchivedToast',archived.length):t('cardArchivedToast'),{icon:'archive',action:{label:t('cardUndo'),run:()=>void restore(archived,{undo:true,board})}});
   }
- }
- const quoted=(title:string)=><>“<bdi>{title}</bdi>”</>;
- const namedLine=(key:string,list:string[])=>{ const [before,after]=t(key,'\u0000').split('\u0000');
-  return <p role="alert" className="work-error bsel-left">{before}{list.map((title,n)=><Fragment key={n}>{n>0&&t('boardNamesJoin')}{quoted(title)}</Fragment>)}{after}</p>; };
+ },undefined);
+ const namedLine=(key:string,list:string[])=><LeftLine className="work-error bsel-left" sentence={t(key,'\u0000')} titles={list}/>;
  const leftLine=left&&namedLine(`board${left.restore?'Restore':'Archive'}Left${left.titles.length>1?'Many':'One'}`,left.titles);
  const notLoggedLine=notLogged&&namedLine('boardArchiveNotLogged',notLogged.titles);
  const confirm=confirming&&<ArchiveConfirm stops={confirming.stops} heading={t(...counted('archiveConfirm',confirming.ids.length))}
   heads={{run:t('boardStopsRun'),question:t('boardStopsQuestion'),permission:t('boardStopsPermission'),hand:t('boardStopsHand'),approval:t('boardStopsApproval')}}
   confirm={()=>{ const {ids,done,board}=confirming; setConfirming(null); void archive(ids,{stop:true,done,board}); }} cancel={()=>setConfirming(null)}/>;
- return {archive,restore,confirm,left:<>{notLoggedLine}{leftLine}</>,clearLeft:()=>{ setLeft(null); setNotLogged(null); }};
+ return {archive,restore,confirm,busy,left:<>{notLoggedLine}{leftLine}{noAnswer.length>0&&namedLine('boardNoAnswer',noAnswer)}</>,clearLeft:settle};
 }
 
 /**
