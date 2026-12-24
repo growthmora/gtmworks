@@ -1000,22 +1000,26 @@ test('a test the Engine never answered keeps its turn for the Engine’s whole p
   assert.equal(await prepareApp(target,'alltrails',null),null);
   await prepareApp(target,'meta-ads',back('meta-ads')); fake.settings.appTokens.add(`${target.profile}:meta-ads`);
   const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
-  const tests=/** @type {{key:string,at:number}[]} */([]);
+  // When the Engine was asked for the next App. The first App's test is not looked for: on a machine that stands still, its
+  // caller can give up before the Engine has read it (#4861).
+  const asked=/** @type {number[]} */([]);
   fake.settings.managedDelay=(method,path)=>{
    const key=/^\/api\/mcp\/servers\/([^/]+)\/test\?/.exec(path)?.[1];
    if(method!=='POST'||!key) return null;
-   tests.push({key,at:Date.now()});
+   if(key==='alltrails') asked.push(Date.now());
    return key==='meta-ads'?held:null;
   };
   const first=testServer(target,'meta-ads');
   const second=testServer(target,'alltrails');
   assert.equal((await first).state,'unreachable','its caller is answered when its own bound runs out');
   const failed=Date.now();
-  // The order, never the time it took: a machine that stands still stretches any time read here (#4861).
-  assert.deepEqual(tests.map(one=>one.key),['meta-ads'],'and before the next test is asked, so before the turn is over');
+  assert.deepEqual(asked,[],'the next test is not asked yet when the caller is answered');
+  // Only the first test is there to run out of time: the next one, not sent yet, has the whole of its own bound.
+  appTestTimes.answer=times.answer;
   assert.equal((await second).state,'connected');
-  assert.deepEqual(tests.map(one=>one.key),['meta-ads','alltrails']);
-  assert.ok(tests[1].at-failed>=appTestTimes.probe-20,`the next test waited the probe bound from the failure (${tests[1].at-failed} ms)`);
+  assert.equal(asked.length,1);
+  // Fails for a caller answered only once the turn is over too: the next test is then asked right after the answer.
+  assert.ok(asked[0]-failed>=appTestTimes.probe-20,`the next test waited the probe bound from the caller's answer (${asked[0]-failed} ms)`);
  } finally { Object.assign(appTestTimes,times); release(); await fake.close(); }
 });
 
