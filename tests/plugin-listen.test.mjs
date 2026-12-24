@@ -75,3 +75,25 @@ test('what stopped it is said in words a person can use, never the provider\'s o
  assert.equal(out.long,60000);
  assert.deepEqual(Object.keys(out.schema.parameters.properties),['attachment']);
 });
+
+test('a profile that chose no transcriber is heard by the service it holds a key for, never by the server\'s own small model, and one with no key is told so',()=>{
+ const ran=spawnSync('python3',['-c',String.raw`
+import importlib, importlib.machinery, importlib.util, json, sys, types
+package = importlib.machinery.ModuleSpec('gtmworks_plugin', None, is_package=True)
+package.submodule_search_locations = ['lib/engine/gtmworks-plugin']
+sys.modules['gtmworks_plugin'] = importlib.util.module_from_spec(package)
+recordings = importlib.import_module('gtmworks_plugin.recordings')
+saved, keys = {}, {}
+def module(name, **holds): sys.modules[name] = types.ModuleType(name); sys.modules[name].__dict__.update(holds)
+for name in ('hermes_cli', 'speech', 'speech.transcription', 'speech.voice'): module(name, __path__=[])
+module('hermes_cli.config', load_config=lambda: {'stt': saved}, get_env_value=keys.get)
+module('speech.voice.mode', transcribe_recording=lambda path: 'the profile\'s own')
+module('speech.transcription.transcriber', transcribe_audio=lambda path, source, route: [source, route[0], route[1]])
+def told(stt, held):
+    saved.clear(); saved.update(stt); keys.clear(); keys.update(held)
+    hears = recordings._transcriber(); return hears and hears('x.ogg')
+print(json.dumps([told({}, {}), told({'provider': 'local'}, {'GROQ_API_KEY': 'k'}), told({'language': 'ar'}, {'GROQ_API_KEY': 'k', 'MISTRAL_API_KEY': 'k'})]))
+`],{encoding:'utf8'});
+ assert.equal(ran.status,0,ran.stderr);
+ assert.deepEqual(JSON.parse(ran.stdout),[null,"the profile's own",['voice_mode','groq',{language:'ar',provider:'groq'}]]);
+});

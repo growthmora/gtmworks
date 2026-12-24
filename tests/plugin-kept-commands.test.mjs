@@ -40,12 +40,12 @@ class Terminal:
 def write(path, value, mode=None): path.write_text(json.dumps(value))
 stub('utils', atomic_json_write=write); stub('agent'); stub('agent.redact', redact_sensitive_text=lambda text, code_file=False: text.replace('sk-secret', '***'))
 stub('hermes_constants', set_hermes_home_override=lambda home: None)
-stub('tools'); stub('tools.terminal_scope', build_profile_terminal_scope=lambda home: None, set_terminal_scope=lambda scope: None)
-stub('tools.terminal_tool', _get_env_config=lambda: {'env_type': 'ssh'}); stub('tools.terminal_tool_lifecycle', _create_configured_env=lambda *a, **k: Terminal())
+stub('tools'); stub('terminal_backends'); stub('terminal_backends.terminal_scope', build_profile_terminal_scope=lambda home: None, set_terminal_scope=lambda scope: None)
+stub('tools.terminal_tool', _get_env_config=lambda: {'env_type': 'ssh'}); stub('terminal_backends.lifecycle', _create_configured_env=lambda *a, **k: Terminal())
 def engine(role):
     """The plugin in a new process of the Engine's."""
     sys.argv = ['hermes', role]; sys.modules.pop('kept_commands', None)
-    registry = Registry(); stub('tools.process_registry', _CHECKPOINT_FIELDS=FIELDS, ProcessSession=Session, process_registry=registry)
+    registry = Registry(); stub('terminal_backends.process_registry', _CHECKPOINT_FIELDS=FIELDS, ProcessSession=Session, process_registry=registry)
     return importlib.import_module('kept_commands'), registry
 
 kept, registry = engine('dashboard')

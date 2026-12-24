@@ -178,7 +178,7 @@ export function turnsOf(ctx) {
   const standing=()=>{ const list=settings.profiles.get(chat.profile)?.config?.command_allowlist; return Array.isArray(list)?list:[]; };
   if(gate&&!chat.allowed.has(gate.pattern_key)&&!standing().includes(gate.pattern_key)) {
    const got=await ask(chat,'approval',{request_id:hex(16),command:gate.command,description:gate.description,pattern_key:gate.pattern_key,
-    pattern_keys:gate.pattern_keys??[gate.pattern_key],allow_session:true,allow_permanent:true,choices:['once','session','always','deny'],timeout_s:Math.round(state.approvalTimeout/1000)},{timeout:state.approvalTimeout});
+    pattern_keys:gate.pattern_keys??[gate.pattern_key],allow_session:true,allow_permanent:true,choices:['once','session','always','deny'],timeout_s:Math.round(state.approvalTimeout/1000),why:null,effect:null},{timeout:state.approvalTimeout});
    if(chat.interrupted) return {stopped:true};
    if(got.withdrawn) return {answer:{error:approvalWithdrawn}};
    if(got.timedOut) return {answer:{error:approvalTimedOut}};

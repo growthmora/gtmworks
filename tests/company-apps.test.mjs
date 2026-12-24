@@ -188,10 +188,8 @@ test('each Agent\'s state is read from its own profile: connected, waiting for a
   assert.deepEqual(apps?.find(app=>app.key==='canva')?.agents.map(agent=>agent.state),['off','off','off','off',null]);
   assert.equal(apps?.find(app=>app.key==='canva')?.state,'off');
   assert.doesNotMatch(JSON.stringify(apps),/profile|co-|ag-|hermes|opt\//i);
-  // #2478: the catalogue is the same list for every profile, so it is the Company's own profile's; which of its servers
-  // each Agent has, and has on, is that Agent's own profile's saved settings, each read once, the shared one too.
-  const catalogueReads=fake.settings.managementRequests.slice(read).filter(request=>request.path?.startsWith('/api/mcp/catalog'));
-  assert.ok(catalogueReads.length>0&&catalogueReads.every(request=>profileOf(request.path)===companyProfile(company)),'the catalogue read is the Company\'s own profile\'s');
+  // #2478: which servers each Agent has, and has on, is that Agent's own profile's saved settings, each read once, the shared
+  // one too.
   const settingsReads=fake.settings.managementRequests.slice(read).filter(request=>request.path?.startsWith('/api/config?')&&request.path.includes('include_defaults=false'));
   assert.deepEqual(settingsReads.map(request=>profileOf(request.path)).sort(),[companyProfile(company),agentProfile(analyst),agentProfile(writer),missing.profile].sort(),'each profile\'s own settings are read once, the shared one too');
  } finally { await fake.close(); }
@@ -335,8 +333,8 @@ test('an app turned on for one Agent is in that Agent\'s profile and no other, a
   const vendorState=new URL(String(started.body.url)).searchParams.get('state');
   assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:'rs-consultations',outcome:'connected'});
   assert.deepEqual(await change('poll',writer),{status:200,body:{status:'connected',agents:[writer]}});
-  const scoped=fake.settings.managementRequests.slice(mark).filter(request=>/^\/api\/(config|mcp\/(catalog|servers))/.test(request.path||''));
-  assert.ok(scoped.length>=4,'the catalogue, the config and the sign-in were asked');
+  const scoped=fake.settings.managementRequests.slice(mark).filter(request=>/^\/api\/(config|mcp\/servers)/.test(request.path||''));
+  assert.ok(scoped.length>=3,'the config, the server and its turn-on were asked');
   assert.deepEqual([...new Set(scoped.map(request=>profileOf(request.path)))],[agentProfile(writer)],'every request names Writer\'s profile');
   assert.equal('tools' in serversOf(fake,agentProfile(writer)).klaviyo,false,'connecting writes no tool filter');
   assert.equal(serversOf(fake,companyProfile(company)).klaviyo,undefined,'Lead\'s profile has none of it');
@@ -978,8 +976,6 @@ test('a catalogue app’s field value never reaches the browser in a reason', as
  try {
   makeProfile(fake,companyProfile(company));
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
-  fake.settings.catalog.push('alltrails'); fake.settings.catalogAuth.alltrails='none';
-  fake.settings.catalogEnv.alltrails=[{name:'ALLTRAILS_TOKEN',prompt:'Token',required:true}];
   const secret='field-secret-value';
   fake.settings.appErrors['alltrails']=`Invalid key ${secret} refused`;
   const answered=await changeCompanyApp(omar.db,{company,person:owner,agent:lead,app:'alltrails',action:'connect',fields:{ALLTRAILS_TOKEN:secret}});
@@ -1040,8 +1036,6 @@ test('an app with a declared field asks the browser for the app page instead of 
  const fake=await engineServing(company);
  try {
   makeProfile(fake,companyProfile(company));
-  fake.settings.catalog.push('asana');
-  fake.settings.catalogEnv.asana=[{name:'ASANA_CLIENT_ID',prompt:'Client ID',required:true}];
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
   assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:lead,app:'asana',action:'connect'}),{status:200,body:{needs:'details'}});
   assert.equal(serversOf(fake,companyProfile(company)).asana,undefined,'nothing was installed without its field');

@@ -238,6 +238,9 @@ model:
   base_url: http://fake-model:8080/v1
   api_key: fake-model-key
   context_length: 128000
+# As scripts/engine-managed.yml holds it: a chat on the management socket runs in that process, never in the gateway.
+dashboard:
+  sessions: legacy
 YAML
   docker restart "$ENG" >/dev/null
   ready "$NAME"

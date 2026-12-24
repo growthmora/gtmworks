@@ -42,7 +42,7 @@ A row whose rule is "Recorded" is a question asked as "what happens": its answer
 | # | Answer |
 | --- | --- |
 | A1 | **Yes.** The Run reads `waiting_for_approval`; its `pending_controls` hold `{kind: approval, prompt_id, execution_generation, command: "<probe_guarded> (plugin approval rule)", description: "Remove the Agent probe-analyst for good: its memory, Skills, Routines, keys and every Conversation with it?", choices: [once, deny, session, always]}`. The tool has not run. |
-| A2 | **No.** `readRun`'s `permission` is null: it reads the record's `approval`, which this record does not have (#1139). |
+| A2 | **Yes, since #1139.** `readRun` gives the Run a `permission` from its `pending_controls`. When this was first measured it read the record's `approval`, which this record does not have. |
 | A3 | **No.** `permitRun` answers `unreachable`: its body `{choice, request_id}` gets 400 `invalid_params`. |
 | A4 | **Yes, it ran**, with the Engine's own body `{request_id, execution_generation, choice: once}`: 200 `resolved`, and the tool's answer `{"ran": true, …}`. |
 | A5 | **It did not run** on `deny`: "BLOCKED: Action denied by user. The user has NOT consented to this action. Do NOT retry it, …". |
@@ -85,7 +85,7 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 date 2026-12-01
 --- approval: a tool of a plugin raises the Engine's own approval request
 A1 a plugin tool raises the Engine's approval in a Run: yes | the Run reads waiting_for_approval; pending_controls: {"kind":"approval","command":"<probe_guarded> (plugin approval rule)","description":"Remove the Agent probe-analyst for good: its memory, Skills, Routines, keys and every Conversation with it?","choices":["once","deny","session","always"]}
-A2 gtmworks's readRun sees it: no | readRun's permission: null; it reads the record's `approval`, which this record does not have
+A2 gtmworks's readRun sees it: yes | readRun's permission: {"id":"…@1","description":"Remove the Agent probe-analyst for good: its memory, Skills, Routines, keys and every Conversation with it?","command":"<probe_guarded> (plugin approval rule)","choices":["once","always","deny"],"allows":[]}
 A3 gtmworks's permitRun answers it: no | permitRun: unreachable; the Engine to {choice, request_id}: 400 invalid_params
 A4 once: the person's answer reaches the tool: yes, it ran | {request_id, execution_generation, choice}: 200 resolved; the tool's answer {"ran":true,"note":"ask-f653c409","session_id":"ask-5d149369"}
 A5 deny: it did not run | BLOCKED: Action denied by user. The user has NOT consented to this action. Do NOT retry it, do NOT rephrase it, and do NOT attempt the same outcome via a differ

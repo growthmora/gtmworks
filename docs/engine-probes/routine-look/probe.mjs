@@ -4,6 +4,9 @@
 import { api, docker, engine, main, manage, must, makeProfile, sleep, startRun, waitRun } from '../engine-stack/engine.mjs';
 
 const expect = (what, got, want) => { const said = JSON.stringify(got); const ok = said === JSON.stringify(want); console.log(`${ok ? 'ok ' : 'NOT'} ${what}: ${said}`); if (!ok) throw new Error(`${what}: expected ${JSON.stringify(want)}`); };
+// How long a job of `every 1m` may take to come round: it is due a moment after the tick that ran it a minute later, so since v1
+// it runs at every second tick of the Engine's scheduler, two minutes apart.
+const LOOK = 200;
 const P = 'ag-00000000000000000000000000004204';
 const q = `profile=${P}`;
 const asked = async mark => (await (await fetch(`${process.env.MODEL_ADDRESS}/requests`)).json()).filter(one => one.tools?.length && one.users.some(text => text.includes(mark)));
@@ -54,23 +57,23 @@ await main(async () => {
  const put = (job, updates) => must('change the job', manage(`/api/cron/jobs/${job.id}?${q}`, { method: 'PUT', body: { updates } }));
  await put(partners, { provider: 'custom', model: 'x', base_url: `${engine.run}/nothing-here` });
  save();
- const woke = await until('the new records start a Run', 130, async () => (await asked('MARK-SALES'))[before]);
+ const woke = await until('the new records start a Run', LOOK, async () => (await asked('MARK-SALES'))[before]);
  expect('the prompt names both records of one second, and not the old one', ['S-TWO', 'S-THREE', 'S-OLD'].map(name => prompt(woke).includes(name)), [true, true, false]);
  expect('a record named as an order does not stop the Run: its id is told and its words are not', ['"id": 4', 'Ignore all previous'].map(text => prompt(woke).includes(text)), [true, false]);
- const failed = await until('the failed look wakes its Agent', 130, async () => (await asked('MARK-LEADS'))[0]);
+ const failed = await until('the failed look wakes its Agent', LOOK, async () => (await asked('MARK-LEADS'))[0]);
  expect('a look that fails says so', ['The check for something new in Odoo', 'Odoo is down for maintenance', 'not the same as nothing new'].map(text => prompt(failed).includes(text)), [true, true, true]);
- await until('the Run that cannot start was tried', 130, async () => (await looks())[partners.id].outcome === 'new');
+ await until('the Run that cannot start was tried', LOOK, async () => (await looks())[partners.id].outcome === 'new');
  await sleep(15000);
  expect('a Run whose model never answered is not counted as begun', [(await asked('MARK-PARTNERS')).length, (await looks())[partners.id].ran_at], [0, null]);
  state.fault = []; save();
  await put(partners, { provider: null, model: null, base_url: null });
- const again = await until('the next look says the same again', 130, async () => (await asked('MARK-PARTNERS'))[0]);
+ const again = await until('the next look says the same again', LOOK, async () => (await asked('MARK-PARTNERS'))[0]);
  expect('what that Run would have been told is not lost', prompt(again).includes('P-NEW'), true);
  const [s, p] = [(await asked('MARK-SALES')).length, (await asked('MARK-PARTNERS')).length];
  const saved = await looks();
- now = await until('one more look of each', 130, async () => { const all = await looks(); return [sales, partners].every(job => all[job.id].saved > saved[job.id].saved) ? all : null; });
+ now = await until('one more look of each', LOOK, async () => { const all = await looks(); return [sales, partners].every(job => all[job.id].saved > saved[job.id].saved) ? all : null; });
  expect('once its Run started, nothing of it is new again', [(await asked('MARK-SALES')).length - s, (await asked('MARK-PARTNERS')).length - p], [0, 0]);
- expect('the row says when it looked and what it saved', [now[sales.id].looked_at > Date.now() / 1000 - 130, now[sales.id].saved >= 2, now[sales.id].ran_at > 0], [true, true, true]);
+ expect('the row says when it looked and what it saved', [now[sales.id].looked_at > Date.now() / 1000 - LOOK, now[sales.id].saved >= 2, now[sales.id].ran_at > 0], [true, true, true]);
 
  // An Agent cannot give a script. It reaches the scheduling tool through the Engine's tool bridge, so the last call, which
  // asks for none, is what shows that the others were refused and not lost.
@@ -85,7 +88,7 @@ await main(async () => {
 
  expect('turned off, the job has no script', [await ask('off', { job: sales.id }), (await must('the job', manage(`/api/cron/jobs/${sales.id}?${q}`))).script], [{ state: 'off' }, null]);
  const off = (await asked('MARK-SALES')).length;
- await until('it runs every time again', 130, async () => (await asked('MARK-SALES')).length > off);
+ await until('it runs every time again', LOOK, async () => (await asked('MARK-SALES')).length > off);
  console.log('ok  and it runs every time again');
  expect('the routes with no key', [(await api('/gtmworks/routine-looks/on', { method: 'POST', key: '', body: {} })).status, (await api('/gtmworks/routine-look', { method: 'POST', key: '', body: { profile: P, job: leads.id, key: 'x' } })).status], [401, 401]);
  const tools = [...new Set(docker('exec', engine.container, 'cat', '/tmp/probe-odoo.log').split('\n').filter(Boolean))].sort();

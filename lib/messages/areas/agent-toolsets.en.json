@@ -9,5 +9,10 @@
   "heldWebhooks": "Every Agent’s webhooks are answered at one address, set for the whole install.",
   "heldPlugin": "gtmworks’s own plugin is on for every Agent.",
   "heldPluginProcess": "A plugin runs in a process of its own, so one that breaks stops no Agent.",
-  "heldPlaces": "gtmworks tells every Agent what its chats can show."
+  "heldPlaces": "gtmworks tells every Agent what its chats can show.",
+  "heldUnasked": "No Agent's tools or settings are added or changed without a person.",
+  "heldLimits": "A goal stops after 20 turns and a sub-agent after 250 steps, for every Agent.",
+  "heldCompaction": "A long Conversation is shortened by a summary gtmworks can read, for every Agent.",
+  "heldQuestion": "A question an Agent asks waits an hour for its person.",
+  "heldChats": "Every Agent’s private Conversations run in one place, set for the whole install."
 }

@@ -9,7 +9,7 @@ import { drawnWithoutReload } from './drawn-without-reload';
 import { apps } from '../lib/app-catalogue.mjs';
 import { repository } from '../lib/repository.mjs';
 
-// #30, Settings, Apps. RS Learning runs on its own profile in a fake Engine whose MCP catalogue and sign-ins answer as the
+// #30, Settings, Apps. RS Learning runs on its own profile in a fake Engine whose MCP servers and sign-ins answer as the
 // pinned release's do; Lead, its main Agent, keeps that profile. The list and each app's state come from that Engine; the
 // Owner connects an app for Lead through the vendor's window, which returns through gtmworks, and disconnects it; both
 // are in the Activity log with Lead's name. A Manager reads the
@@ -63,7 +63,7 @@ async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogu
  await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(sidebar); await page.keyboard.press('Escape');
  await openApps(page);
  await expect(sheetOf(page).locator('#apps-q')).toBeFocused();
- await expect(sheetOf(page).locator('.app-card')).toHaveCount(38);
+ await expect(sheetOf(page).locator('.app-card')).toHaveCount(apps.length);
  // The list shows at once and each app that is on reads "Checking…" until its own test answers (#898).
  await expect(sheetOf(page).locator('.app__state',{hasText:'Checking…'})).toHaveCount(0);
  expect(await catalogueOf(sheetOf(page))).toEqual(section);
@@ -72,14 +72,12 @@ async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogu
 // #1362: Notion is on and nobody signed in to it yet, so it waits for its sign-in; Airtable's token worked and was then
 // refused, so it needs attention. Only Klaviyo is counted connected; the other two are counted under Waiting for you.
 test('the apps and their states are the Engine\'s: connected, waiting for a sign-in, needing attention or not connected, then all off',async({page})=>{
- fake.settings.catalog=fake.settings.catalog.filter(name=>name!=='gamma');
  fake.settings.profiles.get(profile)!.config.mcp_servers={airtable:installed('airtable'),klaviyo:installed('klaviyo'),notion:installed('notion')};
  fake.settings.appTokens.add(`${profile}:klaviyo`);
  fake.settings.appTokens.add(`${profile}:airtable`);
  fake.settings.appErrors.airtable='HTTP 401 Unauthorized: invalid_token';
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- // The Engine's catalogue changes only with its image, so the web process keeps it (#4354): one an earlier file's Engine
- // gave is dropped by a save, as everything kept is.
+ // What the web process kept of an earlier file's Engine is dropped by a save.
  await dropKept(page,company,lead);
  // The apps' requests of this page, each with when it was asked and answered, so a card that stays "Checking…" says which
  // test the Engine never answered (#2498).
@@ -108,15 +106,15 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(card(page,'Notion').getByText('Sign in')).toHaveCount(0);
  await expect(card(page,'Airtable').locator('.app__state')).toHaveText('Needs attention');
  await expect(card(page,'Airtable').getByRole('link',{name:'Reconnect Airtable'})).toBeVisible();
- await expect(page.locator('#apps-h-off')).toHaveText('Available to connect 35');
+ await expect(page.locator('#apps-h-off')).toHaveText(`Available to connect ${apps.length-3}`);
  await expect(card(page,'Canva').locator('.app__state')).toHaveCount(0);
- await expect(page.locator('.app__name'),'every app the Engine offers, the ready-made ones and the form').toHaveCount(38);
+ await expect(page.locator('.app__name'),'every app of gtmworks\'s own list, the form for another server included').toHaveCount(apps.length);
  const section=await catalogueOf(page.locator('.sov'));
  await page.locator('#apps-q').fill('كانفا');
  await expect(page.locator('.app__name')).toHaveText(['Canva']);
  await page.locator('#apps-q').fill('');
  await page.locator('#apps-cat-analytics').click();
- await expect(page.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
+ await expect(page.locator('.app__name')).toHaveText(['Amplitude','Better Stack','Datadog','Grafana','Mixpanel','Plaid','Sentry','Twelve Data','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
  await noEngineText(page);
  await page.locator('#apps-cat-all').click();
  await card(page,'Notion').getByRole('link',{name:'Manage Notion'}).click();
@@ -139,7 +137,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(sheet.locator('.app__name')).toHaveText(['Canva']);
  await sheet.locator('#apps-q').fill('');
  await sheet.locator('#apps-cat-analytics').click();
- await expect(sheet.locator('.app__name')).toHaveText(['Amplitude','Mixpanel','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
+ await expect(sheet.locator('.app__name')).toHaveText(['Amplitude','Better Stack','Datadog','Grafana','Mixpanel','Plaid','Sentry','Twelve Data','Semrush','Ahrefs','Supermetrics','Similarweb','Hootsuite listening','Google Analytics']);
  await sheet.locator('#apps-cat-all').click();
  await sheet.getByRole('button',{name:'Manage Notion'}).click();
  await expect(sheet.locator('.ro-note')).toHaveText('Agents can’t use it until someone signs in.');
@@ -164,7 +162,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.appTokens.delete(`${profile}:airtable`);
  delete fake.settings.appErrors.airtable;
  await page.goto('/c/rs-learning/settings?section=apps');
- await expect(page.locator('#apps-h-off')).toHaveText('Available to connect 38');
+ await expect(page.locator('#apps-h-off')).toHaveText(`Available to connect ${apps.length}`);
  await expect(page.locator('.sov .apps-sec'),'every app is off, and no card repeats it').toHaveCount(1);
  await expect(page.locator('.app__state')).toHaveCount(0);
  await sheetMatches(page,await catalogueOf(page.locator('.sov')),'0 connected');
@@ -180,7 +178,6 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await page.keyboard.press('Escape');
  await openMore(page); await expect(page.locator('#btn-apps')).toHaveText('Connect apps'); await page.keyboard.press('Escape');
  fake.settings.managementStatus=200;
- fake.settings.catalog.push('gamma');
 });
 
 // #2516: an App that waits for its sign-in is opened from its card to see and change who uses it. The card reads Manage and
@@ -391,22 +388,21 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  const reads=/\/api\/company-apps\?company=/;
  await page.route(reads,async route=>{ await held; await route.continue().catch(()=>{}); });
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- // The web process keeps the Engine's catalogue for minutes (#4354), and a list read from it asks for no catalogue: what an
- // earlier test left kept is dropped, so the count can come from the Engine's own read alone.
+ // An earlier test's kept reads are dropped, so the count can come from the Engine's own read alone.
  await dropKept(page,company,lead);
- const catalogueReads=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith('/api/mcp/catalog')).length;
- const before=catalogueReads(), asked=fake.settings.managementRequests.length, batched=fake.settings.batchedReads.length;
+ const settingsReads=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith('/api/config?')).length;
+ const before=settingsReads(), asked=fake.settings.managementRequests.length, batched=fake.settings.batchedReads.length;
  const drawn=await page.goto('/c/rs-learning/home');
  await openMore(page); await expect(page.locator('#btn-apps')).toHaveText('Connect apps');
  expect(await drawn!.text(),'the page carries no count').not.toContain('sb-apps__n');
  // A failure names what the Engine was asked meanwhile, and what of it came through gtmworks's batch route (#3784).
  const meanwhile=()=>JSON.stringify({asked:fake.settings.managementRequests.slice(asked).map(request=>`${request.method} ${request.path}`),batched:fake.settings.batchedReads.slice(batched)});
- expect(catalogueReads(),`drawing the page asked the Engine nothing: ${meanwhile()}`).toBe(before);
+ expect(settingsReads(),`drawing the page asked the Engine nothing: ${meanwhile()}`).toBe(before);
  const answer=page.waitForResponse(response=>reads.test(response.url())&&response.request().method()==='GET');
  release();
  expect((await answer).headers()['cache-control']).toBe('no-store');
  await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(/^\d+ connected$/);
- await expect.poll(catalogueReads).toBeGreaterThan(before);
+ await expect.poll(settingsReads).toBeGreaterThan(before);
 });
 
 // #577: in the Connect apps sheet's All tab every app shows its company's logo, a file of this install that loads, and
@@ -423,7 +419,7 @@ test('every app in Connect apps shows its company\'s logo from the install, in b
   if(!await sheet.isVisible()) await openApps(page);
   await expect(sheet.locator('.app-card').first()).toBeVisible();
   const tiles=await sheet.locator('.app-card').evaluateAll(cards=>cards.map(card=>({name:card.querySelector('.app__name')!.textContent,logo:card.querySelector('.tool-tile img.tool-logo')?.getAttribute('src')??null,letter:card.querySelector('.tool-tile')!.textContent})));
-  // The Engine's catalogue here is the fake's, beside every ready-made server and the own-tool card.
+  // Every ready-made server and the own-tool card.
   expect(tiles.length).toBeGreaterThan(30);
   expect(tiles.filter(tile=>!tile.logo),'only the own-tool card keeps a letter').toEqual([{name:'Your own tool (MCP)',logo:null,letter:'Y'}]);
   await sheet.locator('.app-card img.tool-logo').last().scrollIntoViewIfNeeded();
@@ -480,7 +476,6 @@ test('one sign-in connects an app for every picked Agent, and turning it on for 
 // there, so its last page does not open; the person copies its address and pastes it on the App's page.
 for(const [width,height] of [[390,844],[1280,900]] as const) test(`an app whose vendor takes no public way back is connected by its last page's address, at ${width}`,async({page,context})=>{
  fake.settings.wayBackTaken.vercel='loopback';
- if(!fake.settings.catalog.includes('vercel')) fake.settings.catalog.push('vercel');
  try {
   await page.setViewportSize({width,height});
   await context.route(/^https:\/\/auth\.vercel\.example\//,route=>{
@@ -518,7 +513,6 @@ for(const [width,height] of [[390,844],[1280,900]] as const) test(`an app whose 
 // #4791: the vendor's window is a real one on another site here. Its opener is cut, so the browser lets no page close it: Cancel
 // says so and leaves it to the person, and only a window that never left its blank page is closed.
 test('Cancel says the sign-in was cancelled and names its window, and the page is ready for a new sign-in',async({page,context})=>{
- if(!fake.settings.catalog.includes('vercel')) fake.settings.catalog.push('vercel');
  try {
   await context.route(/^https:\/\/auth\.vercel\.example\//,route=>route.fulfill({status:200,contentType:'text/html',body:'<title>Vercel</title>'}));
   await signIn(page,'omar@example.com','/c/rs-learning/home');
@@ -541,7 +535,6 @@ test('Cancel says the sign-in was cancelled and names its window, and the page i
  } finally { delete servers().vercel; }
 });
 test('a sign-in that fails to start closes the window it opened, still blank',async({page,context})=>{
- if(!fake.settings.catalog.includes('vercel')) fake.settings.catalog.push('vercel');
  fake.settings.appAuthError.vercel='The server responded, but no OAuth token was obtained — this provider may require a manually-registered OAuth client.';
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
@@ -556,7 +549,6 @@ test('a sign-in that fails to start closes the window it opened, still blank',as
 
 test('an app whose vendor refused its first sign-in still waits for one, and shows none of the vendor\'s own answer',async({page})=>{
  fake.settings.wayBackTaken.vercel='none';
- if(!fake.settings.catalog.includes('vercel')) fake.settings.catalog.push('vercel');
  // What the Engine's own test of it answers after that.
  fake.settings.appErrors.vercel='Registration failed: 400 {"error":"invalid_redirect_uri","error_description":"The provided redirect URIs are not approved for use by this authorization server."}';
  try {

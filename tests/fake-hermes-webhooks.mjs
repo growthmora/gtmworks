@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 
 // The fake Engine's webhooks (#3707, #4203), as the pinned Engine has them: the management routes that make, switch and
 // delete one in a profile's own file (hermes_cli/web_routers/ops.py), gtmworks's plugin that copies a profile's to the
@@ -9,7 +9,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 export const settleWebhooks=(settings,profile)=>{
  for(const [key,route] of settings.webhookCopies) if(route.profile===profile) settings.webhookCopies.delete(key);
  const mine=[...settings.webhooks.values()].filter(route=>route.profile===profile);
- for(const route of mine) settings.webhookCopies.set(route.name,{...route});
+ for(const route of mine) { if(route.signature==='generic') delete route.signature; settings.webhookCopies.set(route.name,{...route}); }
  return mine.map(({secret,name,profile:of,...route})=>({...route,name:name.slice(of.length+1),secret_set:!!secret}));
 };
 /** One webhook put in a profile's file and on the listener, as made on the Agent's page. @param {any} settings @param {string} profile @param {string} name @param {Record<string,any>} [route] */
@@ -35,7 +35,7 @@ export function answerWebhooks(settings,{url,method,body,loaded,send}) {
   if(!settings.webhooksOn) send(400,{detail:'Webhook platform is not enabled. Enable it from the Webhooks page first.'});
   else if(!/^[a-z0-9][a-z0-9_-]*$/.test(name)) send(400,{detail:'Invalid name. Use lowercase alphanumeric with hyphens/underscores.'});
   else {
-   const route={name,profile,description:body?.description??'',events:body?.events??[],prompt:body?.prompt??'',deliver:body?.deliver??'log',enabled:true,secret:randomBytes(24).toString('base64url')};
+   const route={name,profile,description:body?.description??'',events:body?.events??[],prompt:body?.prompt??'',deliver:body?.deliver??'log',enabled:true,signature:'generic',secret:randomBytes(24).toString('base64url')};
    settings.webhooks.set(name,route);
    send(200,{...shown(route),secret:route.secret});
   }
@@ -62,6 +62,10 @@ function signed(headers,body,secret) {
  if(headers['x-webhook-signature-v2']) return fresh(headers['x-webhook-timestamp'])&&headers['x-webhook-signature-v2']===hmac(`${headers['x-webhook-timestamp']}.`,'hex');
  return !!headers['x-webhook-signature']&&headers['x-webhook-signature']===hmac('','hex');
 }
+// What makes an event the same event again, which is what its signature covers (webhook.py _SIGNED_DELIVERY_IDS): the id
+// Svix and Standard Webhooks sign, the time and the body of a V2 signature, and the body alone of GitHub's.
+export const eventIdentity=(/** @type {Record<string,string>} */ headers,/** @type {Buffer|string} */ body)=>headers['svix-id']??headers['webhook-id']
+ ??`sha256:${createHash('sha256').update(headers['x-hub-signature-256']?'':`${headers['x-webhook-timestamp']}.`).update(body).digest('hex')}`;
 /** The webhook listener. @param {any} settings @returns {import('node:http').RequestListener} */
 export const webhookListener=settings=>async(request,response)=>{
  const parts=[]; for await(const part of request) parts.push(part);
@@ -74,8 +78,8 @@ export const webhookListener=settings=>async(request,response)=>{
  if(request.method!=='POST'||!settings.profiles.has(profile)||settings.parkedProfiles?.has(profile)) return send(404,{error:'Unknown or unconfigured profile'});
  if(route?.profile!==profile) return send(404,{error:`Unknown route: ${name}`});
  if(!route.enabled) return send(403,{error:`Route disabled: ${name}`});
- if(!signed(headers,body,route.secret)) return send(401,{error:'Invalid signature'});
- const id=headers['x-github-delivery']??headers['svix-id']??headers['webhook-id']??headers['x-request-id'];
+ if(!signed(headers,body,route.secret)||(route.signature==='generic'&&headers['x-hub-signature-256'])) return send(401,{error:'Invalid signature'});
+ const id=eventIdentity(headers,body);
  let said; try { said=JSON.parse(body.toString()); } catch { return send(400,{error:'Cannot parse body'}); }
  const event=headers['x-github-event']||headers['x-gitlab-event']||said.event_type||said.type||'unknown';
  if(route.events.length&&!route.events.includes(event)) return send(200,{status:'ignored',event});

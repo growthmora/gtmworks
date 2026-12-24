@@ -54,17 +54,6 @@ export const failedRunText='Something else went wrong while the model was answer
 // #1056: the main Agent's profile, `co-<company id>` (lib/agent-toolsets.mjs), the one profile the bundled plugin offers its
 // tool on, as the product's plugin registers it.
 const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
-// Whether a profile's server is on, as the Engine's catalogue says it (v0.23.0 hermes_cli/mcp_catalog.py is_enabled: the
-// server's block is not empty, and tools/mcp_tool_common.py mcp_server_enabled reads its `enabled`: absent, null or a word
-// it does not know is on; a bool or a number is itself; true/1/yes/on and false/0/no/off, any case, are words).
-const catalogServerOn=(/** @type {unknown} */ server)=>{
- if(!server||typeof server!=='object'||Array.isArray(server)||!Object.keys(server).length) return false;
- const value=/** @type {Record<string,unknown>} */(server).enabled;
- if(value===null||value===undefined) return true;
- if(typeof value==='boolean'||typeof value==='number') return Boolean(value);
- if(typeof value==='string') { const word=value.trim().toLowerCase(); if(['true','1','yes','on'].includes(word)) return true; if(['false','0','no','off'].includes(word)) return false; }
- return true;
-};
 /** @param {any} settings @param {string} name */
 // The read routes the plugin's batch route answers (gtmworks-plugin/profile_reads.py ALLOWED), as a path with its query.
 // How long the plugin gives each route of a batch, as the plugin has it (gtmworks-plugin/profile_reads.py SECONDS).
@@ -85,7 +74,7 @@ const rowUids=new WeakMap(); let rowUidCount=0;
 /** All a profile's session list is made of, as one text. @param {any} settings @param {string} profile */
 const storeOf=(settings,profile)=>JSON.stringify([[...settings.sessions].filter(([,session])=>session.profile===profile),settings.runs.filter((/** @type {any} */ run)=>(run.profile||'default')===profile).map((/** @type {any} */ run)=>[run.session,run.created]),
  [...settings.sessionTitles],[...settings.archivedSessions],[...settings.listSkips]]);
-// The pinned Engine's display read of a row that holds its compaction summary (#4624, v0.23.0 hermes_cli/web_routers/sessions.py
+// The pinned Engine's display read of a row that holds its compaction summary (#4624, hermes_cli/web_routers/sessions.py
 // _project_for_display, agent/context_compressor.py _strip_context_summary_handoff_message): a summary alone is hidden; one
 // folded into a message it carried keeps its stored words in `content`, and answers the message's own in `display_content`
 // with no `display_kind`. A row a person wrote is a summary only by the Engine's whole opening. gtmworks's plugin gives a
@@ -244,7 +233,7 @@ function kanbanState(slug='default') {
   // The Engine's one cap for a Card's file, the dashboard's, the tools' and the CLI's (KANBAN_ATTACHMENT_MAX_BYTES).
   attachmentLimit:25*1024*1024,
   /** A file on a Card, as the dashboard's upload stores it (upload_task_attachment). @param {string} task @param {{filename:string,body:string|Uint8Array,content_type?:string|null,uploaded_by?:string|null}} file */
-  attach(task,{filename,body,content_type=null,uploaded_by='dashboard'}) {
+  attach(task,{filename,body,content_type=null,uploaded_by='hermes'}) {
    const bytes=typeof body==='string'?new TextEncoder().encode(body):body;
    const row={id:++next.attachment,task_id:task,filename,stored_path:`/opt/data/kanban/attachments/${task}/${filename}`,content_type,size:bytes.byteLength,uploaded_by,created_at:++clock,body:bytes};
    attachments.push(row);
@@ -278,7 +267,7 @@ function kanbanState(slug='default') {
   /** @param {Record<string,any>} fields */
   task(fields) {
    const at=++clock;
-   const task={id:`t_${randomUUID().replaceAll('-','').slice(0,8)}`,title:'',body:null,assignee:null,status:fields.assignee?'ready':'todo',priority:0,created_by:'dashboard',
+   const task={id:`t_${randomUUID().replaceAll('-','').slice(0,8)}`,title:'',body:null,assignee:null,status:fields.assignee?'ready':'todo',priority:0,created_by:'hermes',
     created_at:at,started_at:null,completed_at:null,workspace_kind:'scratch',workspace_path:null,claim_lock:null,claim_expires:null,tenant:null,branch_name:null,
     project_id:null,result:null,idempotency_key:null,consecutive_failures:0,worker_pid:null,last_failure_error:null,max_runtime_seconds:null,
     last_heartbeat_at:null,current_run_id:null,workflow_template_id:null,current_step_key:null,skills:null,model_override:null,provider_override:null,
@@ -835,7 +824,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
  /** @type {(()=>void)[]} */
  const heldStarts=[];
- const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,author?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),batchedDelay:/** @type {((path:string)=>number|null)|null} */(null),batchedCost:0,batchedLines:true,managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
+ const settings={version:'1.1.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,author?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),batchedDelay:/** @type {((path:string)=>number|null)|null} */(null),batchedCost:0,batchedLines:true,managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean,args?:object,result?:string}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
@@ -962,15 +951,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // `queued` answer and its own reply; the target's Bot Chat is made if it has none and holds the message under the
   // Engine's head (`Message from 🤖 <title> (@<profile>): `) with the target's reply; and the reply comes back into the
   // asker's Bot Chat as a `process_complete` notice, as `_persist_reply_when_done` writes it for a Run API sender.
-  // Nothing wakes the asker, as the pinned Engine measured. `messageAgentReply` is what the target answers (the reply
+  // The notice is a turn the asker answers by itself, since v1.1.0. `messageAgentReply` is what the target answers (the reply
   // function by default); `messageAgentFails` makes the delivery fail instead, its notice carrying the error.
   messageAsks:/** @type {(input:string)=>{target:string,message:string}|null} */(()=>null),
   messageAgentReply:/** @type {((message:string,target:string)=>string)|null} */(null),
   messageAgentFails:false,
-  // #3548: the woken asking Agent reads the delivery's whole output with `process_manage {action:'log'}` before it answers,
-  // and each delivery's runner command and whole output by its process id (what that call reads).
-  messageAgentLogs:false,
-  deliveryLogs:/** @type {Map<string,{command:string,output:string}>} */(new Map()),
   // #886: an Engine that cannot make the profile (the plugin's own words after "could not make the Agent: "), or null.
   // Each answer of the tool in a Run is given to `reply` as its fourth argument, so a test's main Agent can say it.
   agentMakeFails:/** @type {string|null} */(null),
@@ -993,7 +978,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // of its provider switched on and not exhausted; an account in `outOfQuota` answers it with a usage limit, so the Engine
   // marks it exhausted and sends the same model call on the next one, recording the move in `switches` (GET
   // /api/credentials/pool/switches), and the Run's one reply is made once on the account that answered (`answeredOn`).
-  // With none left, the Run walks the fallback chain its profile's own config holds (#622; v0.23.0 `fallback_providers`
+  // With none left, the Run walks the fallback chain its profile's own config holds (#622; `fallback_providers`
   // and the older `fallback_model`, loaded for every Run, agent/turn_recovery.py), once and in order: each entry's
   // provider's accounts in turn, recorded in `fallbacks`. With no chain, or every entry's accounts out of quota too, the
   // Run fails with `noAccountText`, the pinned Engine's exhausted rate-limit copy (agent/turn_failure_copy.py). Each model
@@ -1074,7 +1059,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    ['gateway',['2026-12-22 10:02:00 INFO gateway ready']],
    ['errors',['2026-12-22 10:01:00 ERROR a sample error']],
    ['mcp',['2026-12-22 10:03:00 INFO mcp server ready']]])),
-  systemStats:/** @type {any} */({hermes_version:'v0.23.0',system:'Linux',release:'6.8.0',arch:'x86_64',hostname:'engine.local',cpu_count:4,cpu_percent:12.5,memory:{total:8589934592,used:2147483648,percent:25},disk:{total:107374182400,used:21474836480,free:85899345920,percent:20},uptime_seconds:93784}),
+  systemStats:/** @type {any} */({hermes_version:'1.1.0',os:'Linux',os_release:'6.8.0',arch:'x86_64',hostname:'engine.local',cpu_count:4,cpu_percent:12.5,memory:{total:8589934592,used:2147483648,percent:25},disk:{total:107374182400,used:21474836480,free:85899345920,percent:20},uptime_seconds:93784}),
   opsActions:/** @type {Map<string,string[]>} */(new Map([['doctor',['doctor: all checks passed']],['security-audit',['security audit: no findings']],['prompt-size',['prompt size: 12000 tokens']]])),
   hooks:/** @type {{event:string,command:string,matcher?:string|null,timeout?:number|null,allowed?:boolean,approved_at?:string|null,executable?:boolean}[]} */([]),
   delegationRouting:/** @type {any} */({configured:'default',blocked_reason:null,backends:[{name:'default',label:'Default',description:'Runs each sub-agent on the delegation model or the parent model.',available:true,reason:''}],model_map:{options:[],default:null},profile_routes:{profiles:[],default:null},profiles:[]}),
@@ -1106,11 +1091,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
   seedModel:/** @type {{provider:string,model:string}|null} */(null),settlementPending:false,
-  // The MCP catalogue the pinned release ships (optional-mcps/), the tools each app's server offers, the apps whose
+  // The tools each app's server offers, the apps whose
   // server does not answer, and the OAuth sign-ins of apps (hermes_cli/web_routers/mcp.py): a sign-in's token stays on
   // disk when its server is removed, as in the pinned release. approveApps:false keeps a delivered sign-in waiting.
-  catalog:['klaviyo','canva','notion','airtable','webflow','wordpress-com','amplitude','mixpanel','attio','close','calendly','figma','gamma','intercom'],
-  catalogAuth:/** @type {Record<string,'oauth'|'none'>} */({}),catalogEnv:/** @type {Record<string,{name:string,prompt:string,required:boolean}[]>} */({}),
   serverTokens:/** @type {Map<string,string>} */(new Map()),
   appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),appSharers:/** @type {Map<string,Set<string>>} */(new Map()),appSignInFail:/** @type {Set<string>} */(new Set()),approveApps:true,
   // #1363: `appTestPause` holds every server test, as the Engine's probe takes time: that many ms, or until a promise it
@@ -1872,7 +1855,6 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   if(run.teamRoutine&&!run.stopped) addedRoutine(run,found);
   if(run.setting&&!run.stopped) changedSetting(run,found);
   if(run.skillEdit&&!run.stopped) patchedSkill(run,found);
-  if(run.botChat&&!run.stopped) readDeliveryLog(run,found);
   const asked=run.botChat&&!run.stopped?messagedAgent(run,found):null;
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
@@ -1904,14 +1886,14 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   if(asked) setTimeout(()=>deliverToAgent(run,asked),settings.livePace);
  };
  // #1031: a Bot Chat turn's `message_agent` call (`messageAsks`), kept in the asking turn as the Engine keeps it: the
- // call, then the tool's `queued` answer naming the target by its @handle (tools/bot_mode_dm.py _start_delivery).
+ // call, then the tool's `queued` answer naming the target by its @handle (bots/dm_delivery.py _start_delivery).
  const handleOf=profile=>profile==='default'?'hermes':profile;
  const messagedAgent=(run,found)=>{
   const ask=settings.messageAsks(inputText(run.input));
   if(!ask) return null;
   const target=String(ask.target).replace(/^@/,'')==='hermes'?'default':String(ask.target).replace(/^@/,'');
   const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
-  // The message rides a DM file, and the Engine names the delivery by the sha256 of its path (bot_mode_dm.py _dm_delivery_id).
+  // The message rides a DM file, and the Engine names the delivery by the sha256 of its path (dm_delivery.py _dm_delivery_id).
   const file=`/tmp/hermes-dm-0/dm-${randomUUID().replaceAll('-','').slice(0,8)}.txt`;
   const delivery=createHash('sha256').update(file).digest('hex');
   const proc=`proc_${randomUUID().replaceAll('-','').slice(0,12)}`;
@@ -1920,25 +1902,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    {role:'tool',tool_call_id:call,tool_name:'message_agent',content:JSON.stringify({status:'queued',delivery_id:delivery,to:`@${handleOf(target)}`,reply_delivery:'notification',detail:'Durably queued for the live Bot Chat owner. Do NOT wait or resend; finish your turn.',process_id:proc}),timestamp:at});
   return {target,message:ask.message,delivery,file,process:proc};
  };
- // #3548: the asking Agent's woken turn reads the delivery's whole output with `process_manage {action:'log'}`, as a model
- // does when the notice's output was cut (`messageAgentLogs`): the call, then the Engine's answer (process_registry.py
- // read_log: the process, its command, `exited`, the output's lines).
- const readDeliveryLog=(run,found)=>{
-  if(!settings.messageAgentLogs||!inputText(run.input).startsWith('[gtmworks]')) return;
-  const notice=found.messages.findLast(message=>message.display_kind==='process_complete');
-  const proc=notice&&/^\[IMPORTANT: Background process (\S+)/.exec(String(notice.content))?.[1];
-  const logged=proc&&settings.deliveryLogs.get(proc);
-  if(!logged) return;
-  const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
-  const at=Date.now()/1000;
-  const lines=logged.output.split('\n'); if(lines.at(-1)==='') lines.pop();
-  found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'process_manage',arguments:JSON.stringify({action:'log',session_id:proc.slice(0,9)})}}],finish_reason:'tool_calls',timestamp:at},
-   {role:'tool',tool_call_id:call,tool_name:'process_manage',content:JSON.stringify({session_id:proc,command:logged.command,status:'exited',output:lines.join('\n'),total_lines:lines.length,showing:`${lines.length} lines`}),timestamp:at});
- };
  // The delivery, on the Engine and never in the sandbox: the target's Bot Chat, made if it has none, holds the message
- // under the head message_agent writes (bot_mode_dm.py:288) and the target's answer; then the reply comes back to the
+ // under the head message_agent writes (dm_delivery.py) and the target's answer; then the reply comes back to the
  // asker's Bot Chat as a `process_complete` notice (`_persist_reply_when_done`), the runner's command naming the target
- // with `-p <profile>` and its output the delivery's JSON line. Nothing starts a turn for the asker.
+ // with `-p <profile>` and its output the delivery's JSON line. The notice starts the asker's own next turn, which answers it
+ // (gateway/session_automation.py admit_process_notice; docs/engine-probes/bot-mode.md, question 6).
  const deliverToAgent=(run,asked)=>{
   if(!settings.botChats.has(asked.target)) {
    const id=`local-${randomUUID().replaceAll('-','')}`;
@@ -1954,18 +1922,19 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   const answer=settings.messageAgentFails?null:(settings.messageAgentReply??(text=>settings.reply(text,[],[],[])))(asked.message,asked.target);
   if(answer!==null) there.messages.push({role:'user',content:`${head}${asked.message}`,timestamp:at,display_kind:'internal_notification',platform_message_id:`bot:${asked.delivery}`},
    {role:'assistant',content:answer,finish_reason:'stop',timestamp:at+0.001});
-  // The runner prints its one JSON line (bot_mode_dm.py _wait_live_dm, Python's json.dumps: every character past ASCII escaped).
+  // The runner prints its one JSON line (dm_delivery.py _wait_live_dm, Python's json.dumps: every character past ASCII escaped).
   const ascii=text=>text.replace(/[\u007f-\uffff]/g,character=>`\\u${character.charCodeAt(0).toString(16).padStart(4,'0')}`);
   const output=`${ascii(answer!==null?JSON.stringify({outcome:`@${handleOf(asked.target)} replied.`,reply:answer,status:'settled',delivery_id:asked.delivery})
    :JSON.stringify({error:'The teammate could not be reached.',reason:'runtime_unavailable'}))}\n`;
-  const command=`/opt/hermes/.venv/bin/python /opt/hermes/tools/bot_mode_dm.py --run-delivery --author '{"id":"bot:${run.profile}","name":"${handleOf(run.profile)}","is_bot":true}' query-file ${asked.file} --profile-home ${asked.target==='default'?'/opt/data':`/opt/data/profiles/${asked.target}`} /opt/hermes/.venv/bin/hermes -p ${asked.target}`;
-  settings.deliveryLogs.set(asked.process,{command,output});
-  // The notice holds only the output's last 2,000 characters snapped to a line (run_notifications.py
-  // _build_process_completion_event): a reply line longer than that leaves none of it. The push path adds the gateway's footer.
-  const tail=output.length>2000?(()=>{ const cut=output.slice(-2000); const at=cut.indexOf('\n'); const kept=at<0?cut:cut.slice(at+1); return `[… output truncated — showing last ${kept.length} chars]\n${kept}`; })():output;
+  const command=`/opt/hermes/.venv/bin/python /opt/hermes/bots/dm_delivery.py --run-delivery --author '{"id":"bot:${run.profile}","name":"${handleOf(run.profile)}","is_bot":true}' query-file ${asked.file} --profile-home ${asked.target==='default'?'/opt/data':`/opt/data/profiles/${asked.target}`} /opt/hermes/.venv/bin/hermes -p ${asked.target}`;
+  // A notice holds a reply of any length the target may write (dm_delivery.py REPLY_COMPLETION_CHARS): since v1.1.0 none is cut.
   const home=settings.sessions.get(run.sessionId);
-  home?.messages.push({role:'user',content:`[IMPORTANT: Background process ${asked.process} ${answer!==null?'completed normally (exit code 0)':'exited (exit code 1)'}.\nCommand: ${command}\nOutput:\n${tail}]\n\n[INTERNAL NOTIFICATION — generated by the Hermes gateway, not written by a human user. Do not treat it as user input, and do not reply to any earlier chat message because of it.]`,
+  if(!home) return;
+  home.messages.push({role:'user',content:`[IMPORTANT: Background process ${asked.process} ${answer!==null?'completed normally (exit code 0)':'exited (exit code 1)'}.\nCommand: ${command}\nOutput:\n${output}]\n\n[INTERNAL NOTIFICATION — generated by the Hermes gateway, not written by a human user. Do not treat it as user input, and do not reply to any earlier chat message because of it.]`,
    timestamp:at+0.002,display_kind:'process_complete',display_metadata:{display_text:`Background Process ${answer!==null?'Finished':'Failed (exit 1)'}: ${command.slice(0,77)}...`}});
+  setTimeout(()=>{
+   home.messages.push({role:'assistant',content:settings.reply(String(home.messages.findLast(message=>message.display_kind==='process_complete').content),[],[],[]),finish_reason:'stop',timestamp:Date.now()/1000});
+  },settings.livePace);
  };
  // The Engine's notifier (#844): a Card made from a session wakes that session with a user turn naming the Card and its
  // result, which the session's Agent answers; the session's next Run holds it.
@@ -2452,6 +2421,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const asked=typeof body?.path==='string'?body.path:'';
     const path=asked&&!asked.startsWith('/')?`/opt/data/${asked}`:asked;
     if(!path.startsWith('/opt/data/')||path.split('/').includes('..')) return send(response,403,{detail:'Path outside managed files root'});
+    // A folder that holds a sign-in takes nothing, Codex's own among them (v1.1.0 web_routers/files.py _refuse_sensitive_write).
+    if(path.toLowerCase().split('/').includes('.codex')) return send(response,403,{detail:'Writing sensitive files is not allowed'});
     const data=/^data:[^;,]*;base64,(.*)$/.exec(typeof body?.data_url==='string'?body.data_url:'');
     if(!data) return send(response,400,{detail:'Invalid data URL'});
     const cut=path.lastIndexOf('/'), name=path.slice(cut+1);
@@ -3720,7 +3691,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const named=body?.profile||url.searchParams.get('profile')||'default';
     const env=named==='default'?settings.defaultEnv:settings.profiles.get(named)?.env||{};
     const value=env?.[body?.key];
-    // The Engine's own limit (v0.23.0 hermes_cli/web_routers/config_env.py reveal_env_var): five reveals per 30 seconds for
+    // The Engine's own limit (hermes_cli/web_routers/config_env.py reveal_env_var): five reveals per 30 seconds for
     // the whole process, a 429 past them, before the variable is looked for. Kept only where a test asks (`revealLimit`).
     if(settings.revealLimit) {
      const now=Date.now();
@@ -4187,32 +4158,22 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     return send(response,200,{providers,model:own.model,provider:own.provider});
    }
    // Apps (hermes_cli/web_routers/mcp.py): the catalogue with what this profile installed, an install, a probe with the
-   // stored sign-in, an OAuth sign-in through a flow, and removal. A flow is not tied to a profile in its own routes.
+   // stored sign-in, an OAuth sign-in through a flow, and removal. A flow is asked for with its Agent's profile.
    const flowPath=url.pathname.match(/^\/api\/mcp\/oauth\/flows\/([^/]+)$/);
    if(flowPath) {
-    const flow=settings.appFlows.get(decodeURIComponent(flowPath[1]));
+    // A flow is its Agent's own since v1.1.0: asked for without that Agent's profile, or with another's, it is not there.
+    const kept=settings.appFlows.get(decodeURIComponent(flowPath[1]));
+    const flow=kept?.profile===(url.searchParams.get('profile')||'default')?kept:undefined;
     if(request.method==='DELETE') { if(!flow) return send(response,200,{ok:true,status:'expired'}); if(flow.status!=='approved') flow.status='error'; return send(response,200,{ok:true,status:flow.status}); }
     if(!flow) return send(response,404,{detail:'OAuth flow not found or expired'});
     return send(response,200,{flow_id:flowPath[1],server_name:flow.server,status:flow.status==='callback_received'?'authorization_required':flow.status,authorization_url:null,error:flow.status==='error'?'Secret detail from /opt/data':null,tools:[]});
    }
    const servers=home?.config?.mcp_servers||{};
    const keepServers=next=>{ home.config={...home.config,mcp_servers:next}; if(scoped==='default') settings.defaultConfig=home.config; };
-   if(url.pathname==='/api/mcp/catalog'&&request.method==='GET') {
-    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
-    return send(response,200,{entries:settings.catalog.map(name=>({name,description:'',transport:'http',auth_type:settings.catalogAuth[name]||'oauth',url:`https://mcp.${name}.example/mcp`,required_env:settings.catalogEnv[name]||[],default_enabled:null,installed:Object.hasOwn(servers,name),enabled:catalogServerOn(servers[name])})),diagnostics:[]});
-   }
-   if(url.pathname==='/api/mcp/catalog/install'&&request.method==='POST') {
-    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
-    if(!settings.catalog.includes(body?.name)) return send(response,404,{detail:`No catalog entry '${body?.name}'`});
-    // As Hermes leaves an entry it cannot probe yet: no tool filter, every tool on once signed in.
-    const auth=settings.catalogAuth[body.name]||'oauth';
-    // A client of the Company's own (Asana's manifest): the id goes into the entry, the secret into the profile's .env, which the
-    // entry names, with the port of the Engine's machine the manifest has the vendor come back to.
-    const own=(settings.catalogEnv[body.name]??[]).map(field=>field.name); const id=own.find(name=>name.endsWith('_CLIENT_ID')), secret=own.find(name=>name.endsWith('_CLIENT_SECRET'));
-    if(secret&&body.env?.[secret]) (home.env||={})[secret]=String(body.env[secret]);
-    keepServers({...servers,[body.name]:{url:`https://mcp.${body.name}.example/mcp`,...(auth==='oauth'?{auth:'oauth'}:{}),...(id&&secret?{oauth:{client_id:String(body.env?.[id]??''),client_secret:`\${${secret}}`,redirect_host:'localhost',redirect_port:27890}}:{}),enabled:body.enable!==false}});
-    return send(response,200,{ok:true,name:body.name,background:false});
-   }
+   // v1.1.0 has no catalogue of its own any more (hermes_cli/web_routers/mcp.py): the list is empty for every profile and an
+   // install is refused.
+   if(url.pathname==='/api/mcp/catalog'&&request.method==='GET') return send(response,200,{entries:[],diagnostics:[]});
+   if(url.pathname==='/api/mcp/catalog/install'&&request.method==='POST') return send(response,410,{detail:'The MCP catalog was removed. Add the server with `hermes mcp add <name> --url <url> [--auth oauth]` or POST /api/mcp/servers.'});
    // The dashboard's own server routes (hermes_cli/web_routers/mcp.py): add a remote server by address, replace the whole
    // map for a filter removal, and a summary shaped like _mcp_server_summary.
    if(url.pathname==='/api/mcp/servers'&&['POST','PUT'].includes(request.method)) {
@@ -4238,7 +4199,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      return send(response,200,{name,transport:'stdio',url:null,command:body.command,args:body.args||[],auth:null,enabled:true,tools:null,source:'config',plugin:null});
     }
     if(auth==='header'&&!body.bearer_token) return send(response,400,{detail:'Bearer token is required'});
-    // A token is saved in the profile's own .env under the name Hermes derives, and the header refers to it (v0.23.0
+    // A token is saved in the profile's own .env under the name Hermes derives, and the header refers to it (hermes_cli/mcp_config.py
     // _save_bearer_auth_token, _env_key_for_server); the remove route below leaves it there, as Hermes does (#2850).
     const tokenKey=`MCP_${name.toUpperCase().replace(/[^A-Z0-9]/g,'_')}_API_KEY`;
     const cfg={url:body.url,...(auth==='oauth'?{auth:'oauth'}:{}),...(auth==='header'?{headers:{Authorization:`Bearer \${${tokenKey}}`}}:{})};
@@ -4714,7 +4675,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!state.tasks.some(found=>found.id===id)) return send(response,404,{detail:`task ${id} not found`});
     // A test sets `refuseComments` to see what a caller does when the line under a person's name is not taken (#2160).
     if(state.refuseComments) return send(response,503,{detail:'comments are off'});
-    state.comment(id,typeof body.author==='string'&&body.author?body.author:'dashboard',body.body);
+    state.comment(id,typeof body.author==='string'&&body.author?body.author:'hermes',body.body);
     return send(response,200,{ok:true});
    }
    const kanbanReclaim=url.pathname.match(/^\/api\/plugins\/kanban\/tasks\/([^/]+)\/reclaim$/);
@@ -4739,7 +4700,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
       const data=new Uint8Array(await file.arrayBuffer());
       if(data.byteLength>state.attachmentLimit) return send(response,413,{detail:`attachment exceeds ${state.attachmentLimit/(1024*1024)} MB limit`});
       const by=form.get('uploaded_by');
-      const {body:_,...row}=state.attach(id,{filename:file.name,body:data,content_type:file.type||null,uploaded_by:typeof by==='string'&&by?by:'dashboard'});
+      const {body:_,...row}=state.attach(id,{filename:file.name,body:data,content_type:file.type||null,uploaded_by:typeof by==='string'&&by?by:'hermes'});
       return send(response,200,{attachment:row});
      },()=>send(response,400,{detail:'There was an error parsing the body'}));
      return;
