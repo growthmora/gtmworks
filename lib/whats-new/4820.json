@@ -1,0 +1,5 @@
+{
+ "issue": 4820,
+ "date": "2026-12-24",
+ "en": { "title": "Cancel never calls an open sign-in cancelled", "body": "When gtmworks can’t check an app’s sign-in, Cancel in Connect apps now says it got no answer, instead of saying the sign-in was cancelled while it is still open." }
+}

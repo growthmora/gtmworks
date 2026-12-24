@@ -51,7 +51,8 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
  // The rows `record_app_connected_missing` wrote (#3042, #3111): the only ones a correction may follow (#3180).
  const repaired=new WeakSet();
  // #3042: `logFails` Activity log writes fail before one is written again.
- const control={logFails:0};
+ // #4820: whether the database answers a read of the person's sign-ins.
+ const control={logFails:0,signInRead:()=>true};
  const db={rpc:async(name,args)=>{
    asked.push(name); calls.push([name,args]);
    if(name==='can_manage_company') return {data:canManage,error:null};
@@ -99,7 +100,7 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
    assert.equal(table,'company_app_sign_ins');
    const filters=[];
    const chain={select:()=>chain,eq:(column,value)=>{filters.push([column,value]);return chain;},is:(column,value)=>{filters.push([column,value]);return chain;},order:()=>chain,limit:()=>chain,
-    maybeSingle:async()=>({data:isOwner?signIns.filter(row=>filters.every(([column,value])=>row[column]===value)).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))[0]??null:null,error:null})};
+    maybeSingle:async()=>!control.signInRead()?{data:null,error:{message:'the sign-ins did not answer'}}:({data:isOwner?signIns.filter(row=>filters.every(([column,value])=>row[column]===value)).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))[0]??null:null,error:null})};
    return chain;
   }};
  // The install's Hermes is the fake (#342): the code reaches it as it reaches the bundled one.
@@ -1748,16 +1749,44 @@ test('an address that is not this sign-in\'s last page is refused and the sign-i
   assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'off'});
  } finally { await fake.close(); }
 });
+test('a sign-in the database could not read is never said to be over: every step answers a failure and it stays open', async () => {
+ const {fake,omar,change,states,flows}=await threeAgents();
+ try {
+  fake.settings.wayBackTaken.klaviyo='loopback';
+  const started=await change('connect',{agent:lead});
+  const unread={status:503,body:{error:'appsFailed'}};
+  const open=()=>[...fake.settings.appFlows.values()].filter(flow=>flow.status==='authorization_required').length;
+  const made=flows();
+  omar.control.signInRead=()=>false;
+  assert.deepEqual(await change('cancel',{agent:lead}),unread);
+  assert.deepEqual(await change('poll',{agent:lead}),unread);
+  assert.deepEqual(await change('finish',{agent:lead,address:ends(started)}),unread);
+  // A Connect that cannot tell whether one is open starts none, and turns the App on for nobody.
+  assert.deepEqual(await change('connect',{agent:writer}),unread);
+  assert.deepEqual([serversOf(fake,writerRow.profile),flows()],[{},made]);
+  // A paste reads the sign-in again as it hands the address on: that read can fail alone.
+  let reads=0; omar.control.signInRead=()=>++reads!==2;
+  assert.deepEqual(await change('finish',{agent:lead,address:ends(started)}),unread);
+  assert.equal(reads,2);
+  assert.deepEqual([fake.settings.appCallbacks.length,open()],[0,1],'the Engine still waits for the vendor');
+  omar.control.signInRead=()=>true;
+  assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'waiting'}});
+  assert.deepEqual(await change('finish',{agent:lead,address:ends(started)}),{status:200,body:{status:'connected'}});
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'off',Analyst:'off'});
+ } finally { await fake.close(); }
+});
 test('a sign-in that could not start says who did not answer: the vendor, or the Engine', async () => {
  const {fake,change,states}=await threeAgents();
  const lines=[]; const error=console.error; console.error=line=>{ lines.push(JSON.parse(line)); };
  try {
   for(const [words,said] of [['Timed out waiting for MCP authorization URL','appsVendorSilent'],['CancelledError','appsFailed'],
-   ["'klaviyo' does not support automatic client registration — the registration request returned 404",'appsRegistrationUnsupported']]) {
+   ["'klaviyo' does not support automatic client registration — the registration request returned 404",'appsRegistrationUnsupported'],
+   // #4791: the server answered and asked for no sign-in, so trying again can never work.
+   ['The server responded, but no OAuth token was obtained — this provider may require a manually-registered OAuth client.','appsRegistrationUnsupported']]) {
    fake.settings.appAuthError.klaviyo=words;
    assert.deepEqual(await change('connect',{agent:lead}),{status:502,body:{error:said}},words);
   }
-  assert.deepEqual(lines.map(line=>line.reason),['silent','engine','registration']);
+  assert.deepEqual(lines.map(line=>line.reason),['silent','engine','registration','registration']);
   delete fake.settings.appAuthError.klaviyo;
   // Cancelled, then pressed again with no wait: the new sign-in is the one that is followed.
   await change('connect',{agent:lead}); assert.deepEqual(await change('cancel',{agent:lead}),{status:200,body:{status:'cancelled'}});

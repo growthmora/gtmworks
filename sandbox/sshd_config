@@ -35,6 +35,7 @@ AcceptEnv LANG LC_*
 # environment, so a value never travels in a command line. Only gtmworks's prefixed names are accepted.
 AcceptEnv GTMW_KEY_*
 # Every session the Engine opens reaches the internet through the Company's exit and nothing else (#394): the same values
-# as the image's environment (sandbox/Dockerfile), which sshd does not pass on by itself.
-SetEnv HTTP_PROXY=http://exit:3128 HTTPS_PROXY=http://exit:3128 http_proxy=http://exit:3128 https_proxy=http://exit:3128 NO_PROXY=localhost,127.0.0.1,::1 no_proxy=localhost,127.0.0.1,::1 NODE_USE_ENV_PROXY=1
+# as the image's environment (sandbox/Dockerfile), which sshd does not pass on by itself. And what an Agent installed for
+# itself is found by a command that is no login, a command App's `npx` say, after the image's own programs.
+SetEnv HTTP_PROXY=http://exit:3128 HTTPS_PROXY=http://exit:3128 http_proxy=http://exit:3128 https_proxy=http://exit:3128 NO_PROXY=localhost,127.0.0.1,::1 no_proxy=localhost,127.0.0.1,::1 NODE_USE_ENV_PROXY=1 NPM_CONFIG_PREFIX=/home/pn/.local PATH=/usr/local/bin:/usr/bin:/bin:/usr/games:/home/pn/.local/bin
 Subsystem sftp internal-sftp

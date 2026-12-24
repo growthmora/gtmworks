@@ -678,6 +678,19 @@ test('gtmworks status reports every service and fails when one is not healthy', 
  assert.match(board.stdout,/^plan-board NOT HEALTHY: exited$/m);
  assert.match(board.stderr,/Not healthy: plan-board\./);
  assert.equal(m.gtmworks(['status'],{extra:{ADDON_INSTALLED:'1'}}).stdout.trim().split('\n').at(-1),'All 4 services are healthy.');
+ // A disk with little room is named, and a full one is what stopped the install: a repair helps nothing there.
+ const df=(/** @type {number} */ megabytes)=>writeFileSync(join(m.root,'bin/df'),`#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 1000000 1 ${megabytes*1024} 99%% /\\n"\n`,{mode:0o755});
+ df(1500);
+ const low=m.gtmworks(['status']);
+ ok(low);
+ assert.match(low.stdout,/^The disk of .* has 1500 MB left\. Free space: with too little there is no backup, and when it is full the database stops until there is room\.$/m);
+ df(0);
+ const full=m.gtmworks(['status'],{extra:{UNHEALTHY:'web'}});
+ assert.equal(full.status,1);
+ assert.match(full.stderr,/The disk is full\. Not healthy: web\. Free space on it, and what stopped starts again by itself\./);
+ assert.doesNotMatch(full.stderr,/Repair with/);
+ df(9000);
+ assert.doesNotMatch(m.gtmworks(['status']).stdout,/The disk of/);
  const sick=m.gtmworks(['status'],{extra:{UNHEALTHY:'web'}});
  assert.equal(sick.status,1);
  assert.match(sick.stdout,/^web +NOT HEALTHY: exited$/m);
@@ -857,4 +870,17 @@ test('an update by hand that does not come up names the way back until it is who
  ok(m.gtmworks(['restore',archive,'--version','v1.2.3','--yes']));
  assert.equal(m.gtmworks(['update','--version','v1.3.0'],{extra:{FAIL_REF:ref('v1.3.0')}}).status,3);
  assert.equal(existsSync(join(m.dir,'.gtmworks-way-back')),false);
+});
+
+test('a version that does not exist is told as that, and not as a machine without internet', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const none=m.gtmworks(['update','--version','v7.7.7']);
+ assert.equal(none.status,1);
+ assert.match(none.stderr,/A 404 is a version that does not exist; the ones that do are at https:\/\/github\.com\/.*\/releases/);
+ assert.doesNotMatch(none.stderr,/internet access/);
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ // No answer at all is the machine's own.
+ writeFileSync(join(m.root,'bin/curl'),'#!/bin/sh\necho "curl: (6) Could not resolve host" >&2\nexit 6\n',{mode:0o755});
+ assert.match(m.gtmworks(['update','--version','v1.3.0']).stderr,/Could not download .*\. Check this machine's internet access, then run this again\./);
 });
