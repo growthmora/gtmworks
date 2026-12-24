@@ -29,6 +29,8 @@ test('the same job id in two Agents\' profiles marks only the named Agent\'s row
  await expect.poll(() => rowOf('a2', 'j1').classList.contains('is-flash')).toBe(true);
  expect(rowOf('a1', 'j1').classList.contains('is-flash')).toBe(false);
  expect(seen).toEqual([rowOf('a2', 'j1')]);
+ // It lands open, on what the line named (#4465); the other stays closed.
+ expect([rowOf('a2', 'j1'), rowOf('a1', 'j1')].map(row => row.querySelector('.row-open')!.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
  vi.restoreAllMocks();
 });
 

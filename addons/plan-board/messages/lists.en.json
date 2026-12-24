@@ -33,7 +33,7 @@
   "moreMembers": "{0} more members",
   "createFromTemplateIn": "Create a card in {0} from a template",
   "cardTemplates": "Card templates",
-  "noCardTemplates": "This board has no card templates yet. A card becomes one from its Actions › Make template.",
+  "noCardTemplates": "No card templates yet. Make one from a card’s Actions.",
   "listPagerName": "Lists on this board",
   "listPagerChip": "{0}, cards shown: {1}"
 }

@@ -192,13 +192,18 @@ def _connections() -> list[dict]:
     return rows
 
 
-def _ping(servers) -> None:
+def _ping(connections) -> None:
     """Every one of these connections asked at once whether it is there, but for one in the middle of a call, which is. One
-    that does not answer is handed to the Engine's own reconnect: its session is gone when next read, or a new one is there."""
+    that does not answer is handed to the Engine's own reconnect: its session is gone when next read, or a new one is there.
+    Each comes with the home of the profile it is of, and is asked in it: an App whose access token has ended renews its
+    sign-in to answer, and the Engine writes the new token in the home of whoever asked (#4551)."""
     import asyncio
+    from hermes_constants import set_hermes_home_override
     from tools.mcp_tool_loop import _run_on_mcp_loop, _signal_reconnect
 
-    async def ask(server) -> None:
+    async def ask(server, home) -> None:
+        # gather gives each a task of its own, with whose end this ends.
+        set_hermes_home_override(str(home))
         session = server.session
         if session is None or server._rpc_lock.locked() or any(not task.done() for task in server._inflight_tasks):
             return
@@ -217,9 +222,9 @@ def _ping(servers) -> None:
                 _signal_reconnect(server)
 
     async def every() -> None:
-        await asyncio.gather(*(ask(server) for server in servers))
+        await asyncio.gather(*(ask(server, home) for server, home in connections))
 
-    if servers:
+    if connections:
         _run_on_mcp_loop(every, timeout=PING_SECONDS * 2)
 
 
@@ -312,14 +317,16 @@ def answer(asked: dict[str, list[str]], config) -> dict:
             told[name] = {"served": name in served, "routines": _part(_routines) if name in served else [],
                           "requests": _part(_requests, home, name, asked[name])}
             held[name] = _part(_connections) if name in served else []
-    servers = {id(one["server"]): one["server"] for rows in held.values() for one in rows or [] if one["server"] is not None}
+    # A connection two profiles share is there once. It is none with a browser sign-in, which the Engine never shares.
+    servers = {id(one["server"]): (one["server"], homes[name]) for name, rows in held.items() for one in rows or []
+               if one["server"] is not None}
     # The connections of the Engine no longer there are forgotten with what was known of them.
-    live = {(id(server), id(server.session)) for server in servers.values()}
+    live = {(id(server), id(server.session)) for server, _home in servers.values()}
     _dropped.intersection_update(live)
     for gone in _well.keys() - live:
         del _well[gone]
     try:
-        _ping([server for server in servers.values() if _due(server)])
+        _ping([(server, home) for server, home in servers.values() if _due(server)])
     except Exception as error:  # noqa: BLE001 - the Apps then stand as the Engine last knew them
         logger.warning("gtmworks: the Apps could not be asked: %s", type(error).__name__)
     for name, rows in held.items():

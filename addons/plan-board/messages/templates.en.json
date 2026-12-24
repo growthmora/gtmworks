@@ -1,5 +1,5 @@
 {
-  "templateBanner": "This board is a template: make new boards from it.",
+  "templateBanner": "This board is a template.",
   "createBoardFromTemplate": "Create board from template",
   "convertToBoard": "Convert to board",
   "categoryInvalid": "That category isn’t one of the choices.",
@@ -13,7 +13,6 @@
   "templateCategoryProjects": "Project management",
   "templateCategoryRemote": "Remote work",
   "builtInCampaignPlan": "Campaign plan",
-  "builtInTemplateSaid": "Ready-made for every Company",
   "campaignPlanGoal": "Goal and audience",
   "campaignPlanIdeas": "Ideas",
   "campaignPlanMaking": "Making",

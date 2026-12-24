@@ -3,7 +3,7 @@ import { mountScreenNotes } from '@/app/screen-notes-layer';
 
 // What a person writes in Screen notes is theirs until they save, send or cancel it: nothing that happens beside the box
 // (Back, a slow or lost answer, a second press, the list drawn again, the microphone going away) takes it.
-type Note = { id: string; session: string; words: string; state: string; question?: string | null };
+type Note = { id: string; session: string; words: string; state: string; question?: string | null; answer?: string | null };
 const person = 'p';
 let layer: ReturnType<typeof mountScreenNotes>;
 let notes: Note[], posts: { path: string; body: Record<string, unknown> }[], hold: Promise<void> | null, lost: boolean;
@@ -23,6 +23,7 @@ beforeEach(() => {
   const body = init?.body ? JSON.parse(String(init.body)) : {};
   posts.push({ path, body });
   if (hold) await hold;
+  if (method === 'PATCH' && notes.some(note => path.endsWith(note.id) && note.state !== 'saved')) return Response.json({ error: 'screenNoteNotAllowed' }, { status: 403 });
   if (path === '/api/screen-notes') { const note = { id: `n${posts.length}`, session: String(body.session), words: String(body.words), state: 'saved' }; notes.push(note); return Response.json({ note: noteRow(note) }); }
   return Response.json({});
  });
@@ -47,6 +48,9 @@ async function pick(id: string, words = '') {
 const saved = () => posts.filter(post => post.path === '/api/screen-notes').map(post => post.body.words);
 /** The page is looked at again, as a tab a person comes back to: the open list is read and drawn anew. */
 const comeBack = async () => { const old = document.querySelector('.sn-items'); document.dispatchEvent(new Event('visibilitychange')); await expect.poll(() => old?.isConnected).toBe(false); await expect.poll(() => document.querySelector('.sn-items')).not.toBeNull(); };
+/** Whether a reload or a closed tab asks first. */
+const leave = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+const area = (from: string) => document.querySelector<HTMLTextAreaElement>(`[data-sn-${from}]`)!;
 const microphone = (after = 0) => {
  const tracks: MediaStreamTrack[] = [];
  vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementation(async () => {
@@ -126,7 +130,6 @@ test('put away by a phone\'s Back or by Close, the words wait for the notes to o
  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Period', key: '.', ctrlKey: true, bubbles: true, cancelable: true }));
  expect(box()!.value).toBe('Written on a phone');
  // A reload asks first; with nothing written it does not.
- const leave = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
  expect(leave()).toBe(true);
  press('Escape');
  expect(leave()).toBe(false);
@@ -157,7 +160,6 @@ test('the list drawn again keeps what is being written in its boxes, and an answ
  notes = [{ id: 'a', session: 's', words: 'Old words', state: 'saved' }, { id: 'b', session: 's', words: 'Asked', state: 'needs_answer', question: 'Which?' }, { id: 'd', session: 's', words: 'Done?', state: 'live' }];
  button('list').click();
  await expect.poll(() => button('edit')).not.toBeNull();
- const area = (from: string) => document.querySelector<HTMLTextAreaElement>(`[data-sn-${from}]`)!;
  button('edit').click(); button('still').click();
  type(area('still'), 'It is still cut'); type(area('answer'), 'The second one'); type(area('edit'), 'New words');
  await comeBack();
@@ -170,4 +172,144 @@ test('the list drawn again keeps what is being written in its boxes, and an answ
  lost = false; button('answer').click();
  await expect.poll(() => area('answer').value).toBe('');
  expect(posts.map(post => post.body.answer)).toEqual(['The second one']);
+});
+
+/** A note saved in this session, with its Edit open in the list. */
+async function editing(words: string) {
+ await pick('one', 'First'); button('save').click();
+ await expect.poll(box, { timeout: 10000 }).toBeNull();
+ button('list').click();
+ await expect.poll(() => button('edit')).not.toBeNull();
+ button('edit').click();
+ type(area('edit'), words);
+}
+
+test('Send waits while a saved note\'s edit holds changed words, and works again after Save or Cancel', async () => {
+ await editing('First, changed');
+ expect(button('send').disabled).toBe(true);
+ button('send').click();
+ expect(posts.some(post => post.path.endsWith('/send'))).toBe(false);
+ type(area('edit'), 'First');
+ expect(button('send').disabled).toBe(false);
+ type(area('edit'), 'First, changed');
+ button('unediting').click();
+ expect(button('send').disabled).toBe(false);
+ button('edit').click(); type(area('edit'), 'First, changed again');
+ expect(button('send').disabled).toBe(true);
+ button('keep').click();
+ await expect.poll(() => button('send').disabled).toBe(false);
+ expect(posts.at(-1)?.body.words).toBe('First, changed again');
+ button('send').click();
+ await expect.poll(() => posts.at(-1)?.path).toBe('/api/screen-notes/send');
+});
+
+test('a note sent on its own while its edit is open still shows the changed words, to copy or drop', async () => {
+ await editing('First, changed');
+ notes[0].state = 'sent';
+ await comeBack();
+ await expect.poll(() => button('keep')).toBeNull();
+ expect(area('edit').value).toBe('First, changed'); expect(area('edit').readOnly).toBe(true);
+ expect(leave()).toBe(true);
+ button('unediting').click();
+ expect(area('edit')).toBeNull();
+ expect(leave()).toBe(false);
+});
+
+test('an edit with nothing changed goes with its note when it is sent', async () => {
+ await editing('First');
+ button('send').click();
+ await expect.poll(() => button('send')).toBeNull();
+ notes[0].state = 'sent';
+ // The next session knows none of the last one's notes until the list is opened.
+ const sent = notes; notes = [];
+ layer.open();
+ await expect.poll(() => document.querySelector('[data-sn="list"] .num')?.textContent).toBe('0');
+ await pick('two'); press('Escape');
+ expect(leave()).toBe(false);
+ notes = sent; button('list').click();
+ await expect.poll(() => document.querySelector('.sn-item')).not.toBeNull();
+ expect(area('edit')).toBeNull();
+});
+
+test('Save on an edit whose note was sent meanwhile is refused, and leaves the words to copy or drop', async () => {
+ await editing('First, changed');
+ notes[0].state = 'sent';
+ button('keep').click();
+ await expect.poll(() => button('keep')).toBeNull();
+ expect(area('edit').value).toBe('First, changed'); expect(area('edit').readOnly).toBe(true);
+});
+
+/** The list, open on a note with a question and a live one, with words in the Answer and the "Still not fixed" box. */
+async function answering() {
+ notes = [{ id: 'b', session: 's', words: 'Asked', state: 'needs_answer', question: 'Which?' }, { id: 'd', session: 's', words: 'Done?', state: 'live' }];
+ button('list').click();
+ await expect.poll(() => button('still')).not.toBeNull();
+ button('still').click();
+ type(area('still'), 'It is still cut'); type(area('answer'), 'The second one');
+}
+
+test('words in the Answer and "Still not fixed" boxes stay under a note that moved on, to copy or drop', async () => {
+ await answering();
+ for (const note of notes) note.state = 'closed';
+ await comeBack();
+ await expect.poll(() => button('sendback')).toBeNull();
+ expect(button('answer')).toBeNull();
+ expect([area('answer').value, area('still').value]).toEqual(['The second one', 'It is still cut']);
+ expect([area('answer').readOnly, area('still').readOnly]).toEqual([true, true]);
+ expect(leave()).toBe(true);
+ button('unanswer').click(); button('unstill').click();
+ expect([area('answer'), area('still')]).toEqual([null, null]);
+ expect(leave()).toBe(false);
+});
+
+test('an empty box goes with its note when it moves on, and so do words the note already holds', async () => {
+ await answering();
+ type(area('still'), ''); type(area('answer'), 'The second one\n');
+ // The answer arrived, and what came back of it was lost. The database keeps the line's end.
+ lost = true; button('answer').click();
+ await expect.poll(() => button('answer').disabled).toBe(false);
+ Object.assign(notes[0], { state: 'sent', answer: 'The second one\n' }); notes[1].state = 'closed';
+ await comeBack();
+ await expect.poll(() => button('unstill')).toBeNull();
+ expect([area('answer'), area('still')]).toEqual([null, null]);
+ expect(leave()).toBe(false);
+ // It is ready again: the box does not open by itself.
+ notes[1].state = 'ready';
+ await comeBack();
+ await expect.poll(() => button('still')).not.toBeNull();
+ expect(area('still')).toBeNull();
+});
+
+test('an edit that was never sent stays, also when the note already ends with its words', async () => {
+ await editing('and the footer');
+ Object.assign(notes[0], { state: 'sent', words: 'The title is cut\nand the footer' });
+ await comeBack();
+ await expect.poll(() => button('keep')).toBeNull();
+ expect(area('edit').value).toBe('and the footer');
+});
+
+test('a box of the list takes no more words from its Save until the answer, and opens again with them after a lost one', async () => {
+ await answering();
+ notes.push({ id: 'a', session: 's', words: 'Old words', state: 'saved' });
+ await comeBack();
+ await expect.poll(() => button('edit')).not.toBeNull();
+ button('edit').click(); type(area('edit'), 'New words');
+ const boxes = [['edit', 'keep', 'New words'], ['answer', 'answer', 'The second one'], ['still', 'sendback', 'It is still cut']] as const;
+ for (const [from, save, words] of boxes) {
+  let drop = () => {}; hold = new Promise((_, reject) => { drop = () => reject(new TypeError('Failed to fetch')); });
+  const before = posts.length;
+  button(save).focus(); button(save).click(); button(save).click();
+  await expect.poll(() => posts.length).toBe(before + 1);
+  expect([area(from).value, area(from).readOnly, button(save).disabled]).toEqual([words, true, true]);
+  await comeBack();
+  expect([area(from).value, area(from).readOnly, button(save).disabled]).toEqual([words, true, true]);
+  drop(); hold = null;
+  await expect.poll(() => area(from).readOnly).toBe(false);
+  expect(document.activeElement).toBe(area(from));
+  expect([area(from).value, button(save).disabled]).toEqual([words, false]);
+  expect(posts.length).toBe(before + 1);
+ }
+ type(area('edit'), 'New words and more'); button('keep').click();
+ await expect.poll(() => area('edit')).toBeNull();
+ expect(posts.at(-1)?.body.words).toBe('New words and more');
 });

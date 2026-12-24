@@ -1,3 +1,4 @@
+import { openedMember } from '../opened-row';
 import { test, expect, type Page } from '../offline-browser';
 
 import { signIn } from '../sign-in';
@@ -75,6 +76,7 @@ test('a server action whose request fails shows an error and reports it', async 
   const reported = page.waitForRequest(request => request.url().endsWith('/api/client-errors') && request.postDataJSON()?.source === 'server-action');
   // A Manager's change of a Viewer's Role in Settings › Members (#1351), a server action; the request is aborted, so
   // nothing changes.
+  await openedMember(page.getByRole('main', { name: 'Settings' }), 'مشاهد');
   await page.getByRole('combobox', { name: 'Member role · مشاهد', exact: true }).selectOption('contributor');
   await page.getByRole('button', { name: 'Save · مشاهد' }).click();
   await expect(alerts(page).first()).toBeVisible({ timeout: 10000 });

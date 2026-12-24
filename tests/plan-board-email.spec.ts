@@ -514,7 +514,6 @@ test(`a board's report is emailed as its person chose in Automation › Reports,
   await admin.page.goto(`${frame}/b/${board}?automation=reports`);
   const inner=inside(admin.page);
   const emails=inner.getByRole('region',{name:en.reportEmails});
-  await expect(emails.getByText(en.reportEmailsSaid)).toBeVisible();
   const every=emails.getByRole('combobox',{name:fill(en.reportEmailEvery,en.reportOverdue)});
   const to=emails.getByRole('combobox',{name:fill(en.reportEmailTo,en.reportOverdue)});
   await expect(to).toBeDisabled();

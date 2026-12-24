@@ -100,8 +100,6 @@ function Table({read,heading,company,period,reading,again,stale}:{read:Extract<C
   {rows.length>Math.min(busy.length,shownRows)&&<button type="button" className="link-btn camps__all" aria-expanded={whole} onClick={()=>setWhole(!whole)}>{whole?t('numbersWeekShowFewer'):t('numbersCampaignsAll',formatNumber(rows.length,0,locale))}</button>}
   <div className="camps__notes">
    <Source app={metaAds} source={read.ads}/><Source app={odoo} source={read.odoo}/>
-   {rows.some(row=>row.kind==='none')&&<p>{t('numbersNoCampaignNote')}</p>}
-   {rows.some(row=>row.kind==='other')&&<p>{t('numbersOtherSpendNote')}</p>}
   </div></>;
 }
 
@@ -150,5 +148,5 @@ function Ads({company,period,campaign,spend,stale}:{company:string,period:Period
  return <>{(whole||!spent.length?ads:spent).map(ad=>row(ad.id,<bdi>{ad.name}</bdi>,[ad]))}
   {read.other.length>0&&row('other',<span className="camps__name--own">{t('numbersOtherSpend')}</span>,read.other)}
   {line(<>{spent.length>0&&spent.length<ads.length&&<p><button type="button" className="link-btn" aria-expanded={whole} onClick={()=>setWhole(!whole)}>{whole?t('numbersWeekShowFewer'):t('numbersCampaignsAll',formatNumber(ads.length,0,locale))}</button></p>}
-   {!ads.length&&!read.other.length&&<p>{t('numbersAdsNone')}</p>}{read.other.length>0&&<p>{t('numbersOtherSpendNote')}</p>}<Source app={metaAds} source={read}/></>)}</>;
+   {!ads.length&&!read.other.length&&<p>{t('numbersAdsNone')}</p>}<Source app={metaAds} source={read}/></>)}</>;
 }

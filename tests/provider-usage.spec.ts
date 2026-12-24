@@ -75,11 +75,8 @@ async function meters(page:Page,who:string,admin=false) {
  const html=await page.content();
  if(admin) {
   for(const email of ['first@example.com','second@example.com','claude@example.com']) expect(html).toContain(email);
-  await expect(chatgpt.getByText('Signed in as')).toBeVisible();
-  await expect(chatgpt.getByText('first@example.com').last()).toBeVisible();
  } else {
   expect(html,`${who} reads no account email`).not.toContain('@example.com');
-  await expect(chatgpt.getByText('Signed in as')).toHaveCount(0);
  }
 }
 

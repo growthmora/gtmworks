@@ -37,7 +37,7 @@ test('Then by draws inner groups under each outer group and folds an inner group
   { id: 'ads-today', title: 'Ads today', at: local(0, 7), agent: 'ads' },
  ];
  const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { group: 'agent', then: 'day' } }, revision: 1 }} agents={[{ id: 'lead', name: 'Lead' }, { id: 'ads', name: 'Ads' }]} drawn={['conversations']}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats} lead="Lead"/>
+  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats}/>
  </SidebarViewProvider></div>);
  const outer = () => [...screen.container.querySelectorAll('#sb-conversations > .thread-group')].map(group => [group.getAttribute('data-group'), [...group.querySelectorAll(':scope > .thread-group--inner')].map(inner => [inner.getAttribute('data-group'), [...inner.querySelectorAll('.thread-row .od-truncate')].map(row => row.textContent)])]);
  expect(outer()).toEqual([

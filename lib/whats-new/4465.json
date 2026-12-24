@@ -1,0 +1,5 @@
+{
+ "issue": 4465,
+ "date": "2026-12-24",
+ "en": { "title": "Routines, Tools' keys, Providers and Members fit on far less screen", "body": "A row in these Settings now shows its name, its state and its main button, and opens to everything else: a Routine's other actions, a key's details, and the Agents a Member works with." }
+}

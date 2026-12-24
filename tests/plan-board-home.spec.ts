@@ -228,9 +228,6 @@ test(`a Member finds their boards on Home, their cards with their filters and th
   await expect(boardsNav.getByRole('link',{name:t.homeTab,exact:true})).toHaveAttribute('aria-current','page');
   await expect(companyNav.getByRole('link',{name:t.navBoards,exact:true})).not.toHaveAttribute('aria-current','page');
   await expect(inner.getByRole('heading',{name:t.upNext})).toBeVisible();
-  // The boards page says in one line what the Plan board is for (#2940).
-  await expect(inner.locator('#boards-purpose')).toHaveText(t.planBoardsPurpose);
-  await expect(inner.locator('#boards-purpose')).toBeVisible();
   const recent=inner.getByRole('region',{name:t.recentlyViewed});
   await expect(recent.getByRole('link',{name:fill(t.openBoard,`Launch en`)}).locator('.bg')).toHaveAttribute('data-ground','ocean');
   await expect(inner.getByRole('region',{name:t.starredBoards}).getByRole('link',{name:fill(t.openStarredBoard,`Events en`)})).toBeVisible();
@@ -466,7 +463,7 @@ test(`an Administrator reads Home's feed, files and filters templates, puts Most
   // Most popular templates: a category chosen, then put away and undone at once, then put away and shown from the gallery.
   await nav.getByRole('link',{name:en.navBoards,exact:true}).first().click();
   const popular=inner.locator('#templates');
-  await popular.getByLabel(en.templatesLede).selectOption('marketing');
+  await popular.getByLabel(en.chooseCategory).selectOption('marketing');
   await expect(popular.locator(`[data-template="${template}"]`)).toBeVisible();
   await testInfo.attach(`popular-templates-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
   await inner.getByRole('button',{name:en.dismissTemplates}).click();

@@ -70,8 +70,8 @@ function tile(chosen, index, image) {
 
 function drawStickers(body) {
   body.classList.add('board-stickers');
-  body.append(el('p', { class: 'note', text: t(canChange ? 'boardStickersNote' : 'boardStickersViewer') }),
-    el('h3', { text: t('boardStickersStandard') }),
+  if (!canChange) body.append(el('p', { class: 'note', text: t('boardStickersViewer') }));
+  body.append(el('h3', { text: t('boardStickersStandard') }),
     el('ul', { class: 'sticker-grid' }, ownStickers.map((name, index) => tile(ownOf(name), index, `stickers/${name}.svg`))));
   if (canChange) {
     body.append(el('h3', { text: t('boardStickersTeam') }));

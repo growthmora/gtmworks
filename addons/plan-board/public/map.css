@@ -81,7 +81,6 @@
 .map-zoom-group::before { content: ""; grid-row: 2; margin: 0 8px; background: var(--pb-divider); }
 .map-note { position: absolute; z-index: 3; inset-block-end: 4px; inset-inline-start: 12px; margin: 0; padding: 0 6px; border-radius: 2px;
   background: color-mix(in srgb, var(--pb-view-panel) 80%, transparent); color: var(--pb-list-fg-subtle); font-size: 11px; line-height: 16px; }
-.map-note .map-empty, .map-note .map-hint { margin-inline-start: 8px; }
 .map-composer { position: absolute; z-index: 5; inset-block-start: 60px; inset-inline-end: 12px; width: min(360px, calc(100% - 24px)); display: grid; gap: 8px; padding: 12px;
   border-radius: var(--pb-r-8); background: var(--pb-view-panel); color: var(--pb-list-fg); box-shadow: var(--pb-shadow-overlay); }
 .map-composer-place { display: flex; align-items: center; gap: 4px; margin: 0; font-weight: 600; }
@@ -95,5 +94,5 @@ body.map-fullscreen .view-panel-map { position: fixed; inset: 0; z-index: 15; bo
   .map-seg { inset-block-start: 8px; inset-inline-start: 8px; }
   .map-top { inset-block-start: 8px; inset-inline-end: 8px; }
   .map-ctl { inset-block-end: 16px; inset-inline-end: 8px; }
-  .map-note { max-width: calc(100% - 24px); }
+  .map-note { inset-block-end: 24px; max-width: calc(100% - 72px); }
 }

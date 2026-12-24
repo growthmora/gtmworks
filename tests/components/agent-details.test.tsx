@@ -163,19 +163,19 @@ test('an Agent with nothing yet shows the reference\'s empty line on every tab',
  const details = screen.getByRole('complementary', { name: 'Details: SEO' });
  const panel = details.getByRole('tabpanel');
  expect(details.element().textContent).toContain('Writes the blog.\u00a0·\u00a0Idle');
- await expect.element(panel.getByText('Nothing done this week yet. Send it a message and it’ll start.')).toBeVisible();
+ await expect.element(panel.getByText('Nothing done this week.')).toBeVisible();
  await details.getByRole('tab', { name: 'Tasks', exact: true }).click();
  await expect.element(panel.getByText('No tasks on the board for this agent yet.')).toBeVisible();
  expect(panel.getByRole('heading').elements()).toHaveLength(0);
  await details.getByRole('tab', { name: 'Files', exact: true }).click();
  await expect.element(panel.getByRole('heading', { name: 'Files 0' })).toBeVisible();
- await expect.element(panel.getByText('No files in this conversation yet. Files you or SEO send in it show up here.')).toBeVisible();
+ await expect.element(panel.getByText('No files in this conversation yet.')).toBeVisible();
  await details.getByRole('tab', { name: 'Memory', exact: true }).click();
  await expect.element(panel.getByText('Its memory can’t be read right now.')).toBeVisible();
  await details.getByRole('tab', { name: 'Log', exact: true }).click();
  await expect.element(panel.getByRole('heading', { name: /^Log 0/ })).toBeVisible();
  await expect.element(panel.getByText('Nothing in this agent’s log yet.')).toBeVisible();
- await expect.element(panel.getByText('Nothing in the log is ever deleted, not even by an Administrator.')).toBeVisible();
+ await expect.element(panel.getByText('Nothing here can be deleted.')).toBeVisible();
 });
 
 

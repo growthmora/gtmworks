@@ -18,7 +18,7 @@ const tools: AgentToolItem[] = [
  { key: 'mixpanel', name: 'Mixpanel', mark: 'MP', state: 'missing', use: 'Agents query your events, funnels and cohorts to explain the numbers.' }
 ];
 const drawn = (props: Partial<Parameters<typeof ConnectedTools>[0]>) => render(<>
- <div className="gw"><div className="details is-open"><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner={false} tools={tools} {...props}/></div></div>
+ <div className="gw"><div className="details is-open"><ConnectedTools company="co-1" agent="ag-1" owner={false} tools={tools} {...props}/></div></div>
 </>);
 const rows = (screen: Awaited<ReturnType<typeof drawn>>) => [...screen.container.querySelectorAll('.panel-card > .panel-row')].map(row => [
  row.querySelector('.panel-row__t')?.textContent, row.querySelector('.panel-row__d')?.textContent, row.querySelector('.panel-row__meta, :scope > button')?.textContent,
@@ -47,7 +47,7 @@ test('an app nobody signed in to yet reads Waits for a sign-in', async () => {
 test('the Owner signs in to a waiting app from its row, on its page in the sheet for this Agent', async () => {
  const open = vi.fn();
  const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open }}><>
-  <div className="gw"><div className="details is-open"><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner tools={[{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'waiting', use: 'x' }]}/></div></div>
+  <div className="gw"><div className="details is-open"><ConnectedTools company="co-1" agent="ag-1" owner tools={[{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'waiting', use: 'x' }]}/></div></div>
  </></AppsContext.Provider>);
  await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
  await screen.getByRole('button', { name: 'Sign in to Meta Ads' }).click();
@@ -70,7 +70,7 @@ test('the Owner has Manage in the heading and Connect on a row not connected; Ma
 
 test('an Agent with no app reads the empty line with its own name, with no Manage', async () => {
  const none = await drawn({ tools: [], owner: true });
- expect(none.container.querySelector('.panel-empty')?.textContent).toBe('Mona only works on what you send it and doesn’t need outside tools.');
+ expect(none.container.querySelector('.panel-empty')?.textContent).toBe('No connected tools.');
  expect(none.container.querySelectorAll('button, .panel-row')).toHaveLength(0);
 });
 test('an Engine that cannot be read shows the apps\' line, with no rows and no Manage', async () => {
@@ -117,7 +117,7 @@ test('after the Owner signs in on the sheet from a waiting row, the row reads Co
  const open = vi.fn(() => { void appsChanged(reader); });
  try {
   const screen = await render(<AppsContext.Provider value={{ company: 'co-waiting', person: '', open }}><>
-   <div className="gw"><div className="details is-open"><ConnectedTools company="co-waiting" agent="ag-1" name="Mona" owner/></div></div>
+   <div className="gw"><div className="details is-open"><ConnectedTools company="co-waiting" agent="ag-1" owner/></div></div>
   </></AppsContext.Provider>);
   await screen.getByRole('button', { name: 'Sign in to Meta Ads' }).click();
   await expect.poll(() => open.mock.calls.length).toBe(1);
@@ -156,7 +156,7 @@ test('after a sign-in from a waiting row, the row reads the sheet\'s answer and 
  const reads = () => asked.filter(one => one.includes('agent=') && !one.includes('&test=')).length;
  try {
   const screen = await render(<AppsContext.Provider value={{ company: 'co-sheet', person: '', open }}><>
-   <div className="gw"><div className="details is-open"><ConnectedTools company="co-sheet" agent="ag-1" name="Mona" owner/>
+   <div className="gw"><div className="details is-open"><ConnectedTools company="co-sheet" agent="ag-1" owner/>
     {['meta-ads', 'canva', 'notion'].map(app => <SheetState key={app} app={app}/>)}</div></div>
   </></AppsContext.Provider>);
   await screen.getByRole('button', { name: 'Sign in to Meta Ads' }).click();
@@ -196,7 +196,7 @@ test('after a hand-off, a custom App removed on the sheet leaves the row', async
  const open = vi.fn(() => { void readApps(reader); });
  try {
   const screen = await render(<AppsContext.Provider value={{ company: 'co-removed', person: '', open }}><>
-   <div className="gw"><div className="details is-open"><ConnectedTools company="co-removed" agent="ag-1" name="Mona" owner/></div></div>
+   <div className="gw"><div className="details is-open"><ConnectedTools company="co-removed" agent="ag-1" owner/></div></div>
   </></AppsContext.Provider>);
   await screen.getByRole('button', { name: 'Sign in to My server' }).click();
   await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
@@ -222,7 +222,7 @@ test('an App added on the sheet while the details are open shows in its Connecte
  });
  try {
   const screen = await render(<AppsContext.Provider value={{ company: 'co-2697', person: '', open: vi.fn() }}><>
-   <div className="gw"><div className="details is-open"><ConnectedTools company="co-2697" agent="ag-1" name="Mona" owner/></div></div>
+   <div className="gw"><div className="details is-open"><ConnectedTools company="co-2697" agent="ag-1" owner/></div></div>
   </></AppsContext.Provider>);
   await expect.poll(() => rows(screen).map(row => row[0])).toEqual(['Canva']);
   // The sheet has read the Company's Apps, as it has once opened.
@@ -246,7 +246,7 @@ test('an App the Agent\'s list still lacks is asked for again on the next App ch
  try {
   const reader = { company: 'co-2697b', person: '' };
   const screen = await render(<AppsContext.Provider value={{ company: 'co-2697b', person: '', open: vi.fn() }}><>
-   <div className="gw"><div className="details is-open"><ConnectedTools company="co-2697b" agent="ag-1" name="Mona" owner/></div></div>
+   <div className="gw"><div className="details is-open"><ConnectedTools company="co-2697b" agent="ag-1" owner/></div></div>
   </></AppsContext.Provider>);
   await expect.poll(() => rows(screen).map(row => row[0])).toEqual(['Canva']);
   await readApps(reader);
@@ -336,7 +336,7 @@ const brokenWords = (element: Element) => {
 for (const [width] of [[280], [340]] as const) test(`at ${width}px a waiting row draws its state line under a description of at most 3 lines, with no word broken`, async () => {
  const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open: vi.fn() }}><>
   <style>{'*, ::before, ::after { box-sizing: border-box; }'}</style>
-  <div className="gw"><div className="details is-open" style={{ width }}><div className="dp-sections"><ConnectedTools company="co-1" agent="ag-1" name="Mona" owner
+  <div className="gw"><div className="details is-open" style={{ width }}><div className="dp-sections"><ConnectedTools company="co-1" agent="ag-1" owner
    tools={[{ key: 'n8n-official', name: 'n8n official', mark: 'n8', state: 'waiting', use: n8n }]}/></div></div></div>
  </></AppsContext.Provider>);
  await expect.element(screen.getByRole('button', { name: 'Sign in to n8n official' })).toBeVisible();

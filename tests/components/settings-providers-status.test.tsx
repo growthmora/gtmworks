@@ -13,7 +13,8 @@ import '@/app/settings.css';
 
 // #2705: Settings › Providers opens on whether the Agents can answer, in one of four states, each with the one press that
 // helps: all answer (Check now), some on the Fallback model (Let them wait without a fallback), some stopped (Continue
-// them on a working model, with Undo, or open the account) and not sure (Try again). One row per Agent, stopped first.
+// them on a working model, with Undo, or open the account) and not sure (Try again). The Agents the heading does not speak for
+// are gathered under their state, said once, stopped first (#4465).
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -42,15 +43,15 @@ const draw = ({ company, agents, accounts, limits = {}, owner = true, checkedAt 
 };
 const head = () => document.querySelector('#md-status-h')?.textContent;
 const line = () => document.querySelector('#md-status-line')?.textContent;
-const rows = () => [...document.querySelectorAll<HTMLElement>('.pvs-agent')].map(row => [row.id.replace('md-status-', ''), row.dataset.state, row.querySelector('.pvs-agent__s')?.textContent]);
+const rows = () => [...document.querySelectorAll<HTMLElement>('.pvs-agent')].map(row => [row.id.replace('md-status-', ''), row.dataset.state, row.closest('[aria-label] > li')?.querySelector('.pvs-state')?.textContent]);
 
-test('all answering: the heading says so with when it was last checked, each Agent answers on its model, and Check now reads again', async () => {
+test('all answering: the heading says so with when it was last checked, no Agent is listed under it, and Check now reads again', async () => {
   const handlers = { check: vi.fn(), openAccount: vi.fn() };
   const screen = await draw({ company: 'c-all', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6'), agent('a2', 'Coder', 'openai-codex/gpt-5')], accounts: [claude(false), chatgpt] }, handlers);
   expect(head()).toBe(en.settingsStatusAll);
   expect(document.querySelector('.pvs-mark')?.classList.contains('pvs-mark--all')).toBe(true);
   expect(line()).toBe(en.settingsStatusLastCheck.replace('{0}', clock('2026-12-13T18:05:00Z')));
-  expect(rows()).toEqual([['a1', 'answering', en.settingsStatusAgentAnswering.replace('{0}', 'claude-opus-4-6')], ['a2', 'answering', en.settingsStatusAgentAnswering.replace('{0}', 'gpt-5')]]);
+  expect(rows()).toEqual([]);
   await screen.getByRole('button', { name: en.settingsStatusCheck }).click();
   expect(handlers.check).toHaveBeenCalledTimes(1);
 });
@@ -63,7 +64,7 @@ test('on the Fallback model: how many, on which model, until when, and Let them 
   expect(head()).toBe(en.settingsStatusAll);
   expect(document.querySelector('.pvs-mark')?.classList.contains('pvs-mark--fallback')).toBe(true);
   expect(line()).toBe(en.settingsStatusOnFallbackUntilOne.replace('{1}', 'gpt-5').replace('{2}', 'Claude').replace('{3}', clock(back)));
-  expect(rows()).toEqual([['a1', 'fallback', en.settingsStatusAgentForNow.replace('{0}', 'gpt-5')], ['a2', 'answering', en.settingsStatusAgentAnswering.replace('{0}', 'gpt-5')]]);
+  expect(rows()).toEqual([['a1', 'fallback', en.settingsStatusAgentForNow.replace('{0}', 'gpt-5')]]);
   await screen.getByRole('button', { name: en.settingsStatusWait }).click();
   await expect.poll(() => sent).toEqual([{ company: 'c-fallback', value: null }]);
 });
@@ -82,8 +83,8 @@ test('stopped: how many, why and when the account is back, the stopped Agents fi
   expect(head()).toBe(en.settingsStatusStoppedTwo);
   expect(document.querySelector('.pvs-mark')?.classList.contains('pvs-mark--stopped')).toBe(true);
   expect(line()).toBe(`${en.settingsStatusLimitUntil.replace('{0}', 'Claude').replace('{1}', clock(back))} ${en.settingsStatusNoFallback}`);
-  expect(rows()).toEqual([['a1', 'stopped', en.settingsStatusAgentStoppedUntil.replace('{0}', clock(back))], ['a2', 'stopped', en.settingsStatusAgentStoppedUntil.replace('{0}', clock(back))],
-    ['a3', 'answering', en.settingsStatusAgentAnswering.replace('{0}', 'gpt-5')]]);
+  expect(rows()).toEqual([['a1', 'stopped', en.settingsStatusAgentStoppedUntil.replace('{0}', clock(back))], ['a2', 'stopped', en.settingsStatusAgentStoppedUntil.replace('{0}', clock(back))]]);
+  expect(document.querySelectorAll('.pvs-state')).toHaveLength(1);
   // Open the account goes to its row.
   await screen.getByRole('button', { name: en.settingsStatusOpen.replace('{0}', 'Claude') }).click();
   expect(handlers.openAccount).toHaveBeenCalledWith('anthropic');
@@ -160,7 +161,7 @@ test('not sure: the heading names who, when the last answer came, and Try again 
   expect(head()).toBe(en.settingsStatusUnsure.replace('{0}', 'Lead'));
   expect(document.querySelector('.pvs-mark')?.classList.contains('pvs-mark--unknown')).toBe(true);
   expect(line()).toBe(en.settingsStatusLastAnswer.replace('{0}', clock('2026-12-13T18:05:00Z')));
-  expect(rows()).toEqual([['a1', 'unsure', en.settingsStatusAgentUnsure], ['a2', 'answering', en.settingsStatusAgentAnswering.replace('{0}', 'gpt-5')]]);
+  expect(rows()).toEqual([]);
   await screen.getByRole('button', { name: en.settingsStatusRetry }).click();
   expect(handlers.check).toHaveBeenCalledTimes(1);
   await screen.unmount();
@@ -174,4 +175,11 @@ test('an account whose sign-in ended is the reason said, with the way to it', as
   const screen = await draw({ company: 'c-signed-out', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6')], accounts: [{ ...claude(true), dead: true }] });
   await expect.element(screen.getByText('The Claude account is signed out. Sign in again to bring them back. ' + en.settingsStatusNoFallback)).toBeVisible();
   await expect.element(screen.getByRole('button', { name: en.settingsStatusOpen.replace('{0}', 'Claude') })).toBeVisible();
+});
+
+// #4465: a state every Agent shares is the heading's own, so it is not said again under each of them.
+test('every Agent stopped for one reason is said by the heading alone', async () => {
+  await draw({ company: 'c-every', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6'), agent('a2', 'Ads', 'anthropic/claude-opus-4-6')], accounts: [claude(true)], limits: { anthropic: back } });
+  expect(head()).toBe(en.settingsStatusStoppedTwo);
+  expect(rows()).toEqual([]);
 });

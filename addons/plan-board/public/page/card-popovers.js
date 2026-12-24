@@ -85,7 +85,7 @@ export function drawPopover(card, list) {
   // Custom Fields (#2356): the board's fields, each taking the person to its place on the card.
   if (held.popover === 'fields') {
     const fields = fieldsShown().filter(field => matches(field.name));
-    return shell(t('customFields'), el('p', { class: 'hint', text: t('fieldsPopoverSaid') }),
+    return shell(t('customFields'),
       fields.length ? el('ul', { class: 'picks' }, fields.map(field => el('li', {}, el('button', { type: 'button', 'data-focus': `field-${field.id}`,
         onclick: () => { held.popover = null; drawCard(); const control = cardWindow.querySelector(`#card-field-${field.id}`); control?.scrollIntoView({ block: 'center' }); control?.focus(); } },
       el('bdi', { text: field.name }), el('span', { class: 'muted', text: t(fieldKinds[field.kind]) }))))) : el('p', { class: 'empty', text: t('noMatches') }));
@@ -281,7 +281,6 @@ function drawCardShare(card, shell) {
     el('button', { type: 'button', class: 'link-button', 'data-focus': 'qr-toggle', 'aria-expanded': String(Boolean(shared.qr)), text: t(shared.qr ? 'hideQr' : 'showQr'),
       onclick: () => { shared.qr = !shared.qr; drawCard(); cardWindow.querySelector('[data-focus="qr-toggle"]')?.focus(); } }),
     shared.qr && qrCode(link),
-    shared.qr && el('p', { class: 'pop-note', text: t('scanQr') }),
     el('div', { class: 'field' }, el('span', { class: 'field-name', text: t('embedCode') }), copyField(embedBox, t('copyEmbed'), 'copy-embed', { value: embedCode, said: 'embedCopied' })),
     email && el('label', { class: 'field' }, t('cardEmail'), el('input', { type: 'text', readonly: true, value: email, dir: 'ltr', 'data-focus': 'share-email', onfocus: event => event.target.select() })),
     email && el('p', { class: 'pop-note', text: t('cardEmailSaid') }),

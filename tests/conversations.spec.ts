@@ -275,7 +275,7 @@ test('A Viewer has no composer and the server refuses their message',async({page
    await expect(viewer.locator('.sidebar').getByRole('link',{name:'New chat',exact:true})).toHaveCount(0);
    await viewer.goto('/c/rs-learning/chat');
    const chat=viewer.locator('.chat');
-   await expect(chat.locator('.ro-line')).toHaveText('Your account is view-only: you read without writing or approving, and you can’t ask for a new agent.');
+   await expect(chat.locator('.ro-line')).toHaveText('Your account is view-only.');
    await expect(chat.getByLabel('Message',{exact:true})).toHaveCount(0);
    await expect(chat.getByRole('button',{name:'Send',exact:true})).toHaveCount(0);
    const refused=await send(viewer,{conversation:randomUUID(),message:'Hello',sendKey:randomUUID()});

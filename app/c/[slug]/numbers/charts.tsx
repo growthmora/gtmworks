@@ -56,7 +56,7 @@ export function useCharts({company,period,owner,spend,sales,on}:{company:string,
   const older=[top,charts].filter(one=>one.read?.state==='older');
   const unread=!older.length&&(state==='unread'||charted?.state==='unread');
   return {name,label,app,charted,unread,span:read?.state==='read'?read:null,late:charted?.state==='read'&&charted.at<at[name],
-   why:older.length?<AgentsOlder company={company} onUpdated={()=>older.forEach(one=>one.again(false))}/>:state==='no_app'?t('numbersNoSource'):state==='pick'?t(owner?'numbersSpendPick':'numbersSpendPickAsk'):unread?t('numbersUnread'):null,
+   why:older.length?<AgentsOlder company={company} onUpdated={()=>older.forEach(one=>one.again(false))}/>:state==='no_app'?t('numbersNoSource'):state==='pick'?t(owner?'numbersNotChosen':'numbersSpendPickAsk'):unread?t('numbersUnread'):null,
    busy:top.reading||state==='read'&&!missing&&charts.reading,again:()=>{ if(charted?.state==='read') top.again(true); else (state==='unread'||missing?top:charts).again(false); }};
  };
  return [figure('spend',t('numbersSpend'),metaAds),figure('leads',t('numbersLeads'),odoo),figure('sales',t('numbersSales'),odoo)];

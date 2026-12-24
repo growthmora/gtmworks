@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { TeamTable, type ChangeMember, type SaveSwitch, type TeamAgent, type TeamMember } from '@/app/team-table';
+import { openRows } from './open-rows';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -38,13 +39,14 @@ const inside = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - 1 
 
 for (const width of [357, 895]) test(`in a ${width} px panel every Agent's switch is on screen beside its name, and nothing scrolls sideways`, async () => {
  await show({ width });
+ await openRows();
  const box = rect(wrap());
  expect(wrap().scrollWidth).toBe(wrap().clientWidth);
  for (const member of members) {
   const row = document.querySelector(`tr:has([title="${member.people!.name}"])`)!;
   expect(inside(rect(row.querySelector('.ta-name')!), box)).toBe(true);
   for (const agent of nine.slice(1)) {
-   const toggle = row.querySelector(`[role="switch"][aria-label="${member.people!.name} · ${agent.name}"]`)!, name = toggle.closest('td')!.querySelector('.ta-ag')!;
+   const toggle = row.querySelector(`[role="switch"][aria-label="${member.people!.name} · ${agent.name}"]`)!, name = toggle.closest('li')!.querySelector('.ta-ag')!;
    expect(inside(rect(toggle), box), agent.name).toBe(true);
    expect(name.textContent).toBe(agent.name);
    // Beside it, on the one line: the name ends before its switch starts.
@@ -56,7 +58,7 @@ for (const width of [357, 895]) test(`in a ${width} px panel every Agent's switc
 
 test('a long name that does not fit is cut with an ellipsis and keeps its full text as a title; one that fits is never cut', async () => {
  await show({ width: 260 });
- const name = document.querySelector<HTMLElement>('tr:has([aria-label^="Mona"]) .ta-name')!;
+ const name = document.querySelector<HTMLElement>('tr:has([title^="Mona"]) .ta-name')!;
  expect(name.title).toBe('Mona Abdelrahman Elsayed Mostafa (test)');
  expect(getComputedStyle(name).textOverflow).toBe('ellipsis');
  expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
@@ -66,19 +68,20 @@ test('a long name that does not fit is cut with an ellipsis and keeps its full t
 // CodeRabbit on #1536: a password link never squeezes a name away, at any panel's width.
 for (const width of [357, 895]) test(`in a ${width} px panel the password link stays inside and leaves the name its room`, async () => {
  await show({ width, links: true });
+ await openRows();
  for (const name of document.querySelectorAll<HTMLElement>('tbody .ta-name')) {
-  const link = name.closest('th')!.querySelector('.link-btn')!;
+  const link = name.closest('tr')!.querySelector('.ta-link-act .link-btn')!;
   expect(rect(name).width).toBeGreaterThan(40);
   expect(inside(rect(link), rect(wrap()))).toBe(true);
  }
 });
 
-// #3485: a Member's Role select, Save and Remove, and the line that asks before a removal with its two buttons, stay in
-// the Member's own line at a phone's width and a desktop's: nothing of them is drawn over the Agent cells under it.
+// #3485: a Member's Role select, Save and Remove, and the line that asks before a removal with its two buttons, stay on
+// the Member's own line of controls at a phone's width and a desktop's: nothing of them is drawn over the Agents under it.
 const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
 const within = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
 const misplaced = () => [...document.querySelectorAll<HTMLTableRowElement>('tr.ta-member')].flatMap(row => {
- const column = rect(row.querySelector('th.ta-names')!), cells = [...row.querySelectorAll('td')].map(rect);
+ const column = rect(row.querySelector('.ta-acts')!), cells = [...row.querySelectorAll('.ta-agents > li')].map(rect);
  return [...row.querySelectorAll('.ta-change select, .ta-change button, .ta-confirm__p, .ta-confirm button')]
   .filter(control => !within(rect(control), column) || cells.some(cell => overlaps(rect(control), cell)))
   .map(control => `${row.querySelector('.ta-name')?.textContent}: ${control.getAttribute('aria-label') ?? control.textContent}`);
@@ -86,6 +89,7 @@ const misplaced = () => [...document.querySelectorAll<HTMLTableRowElement>('tr.t
 for (const width of [357, 1100]) {
  test(`at ${width} px, a Member's Role controls and the question before a removal stay in the Member's line`, async () => {
   await show({ agents: nine.slice(0, 3), width, change: vi.fn<ChangeMember>(async () => '') });
+  await openRows();
   expect(document.querySelectorAll('.ta-change select')).toHaveLength(3);
   expect(misplaced()).toEqual([]);
   const remove = document.querySelector<HTMLButtonElement>(`.ta-member:has([title="${members[2].people!.name}"]) .ta-change__row .link-btn`)!;

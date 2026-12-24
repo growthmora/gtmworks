@@ -43,8 +43,6 @@
 }
 .gw .ac-actions .btn { padding: 0 20px; background: var(--gw-primary); color: var(--gw-on-primary); }
 @media (hover: hover) { .gw .ac-actions .btn:hover { background: var(--gw-primary-hover); } }
-.gw .ac-tip { display: flex; align-items: center; gap: 6px; margin: -6px 0 0; padding: 0 16px 16px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
-.gw .ac-tip .gw-icon { width: 13px; height: 13px; flex: none; color: var(--gw-text-3); }
 
 /* A made Agent's badge icon, and a reply card's outcome and buttons once answered. The request card left with the
    request queues (#930). */

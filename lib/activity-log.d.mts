@@ -13,7 +13,7 @@ export const logKinds: string[];
 export const logKindLabels: Record<string, string>;
 export function actionsOfKind(kind: string): string[] | undefined;
 export function parseKind(value: unknown): string;
-export function automaticLineKey(action: string): string;
+export function automaticLineKey(action: string): string | undefined;
 export type Who = { kind: 'all' } | { kind: 'system' } | { kind: 'person' | 'agent' | 'about', id: string };
 export function parseWho(value: unknown): Who;
 export function whoValue(who: Who): string;

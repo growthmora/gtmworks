@@ -44,3 +44,15 @@ to it asks the plugin's `pre_tool_call` hook first: one call at a time and calls
 | Another Agent of the Company | `queued`, as before |
 
 The roster in the prompt still lists `@hermes`: `tools/bot_mode_probe.py` `_roster` puts it there with no setting.
+
+## 4. A file that did not arrive (#4549)
+
+`pre_llm_call` may return words the Engine adds to the person's message for the model alone (`agent/turn_context.py`
+`_collect_pre_llm_call_context`). gtmworks's plugin reads the last reply there and looks for the files it named.
+
+| The last reply named | The model reads, with the next message |
+| --- | --- |
+| A file that is in the Agent's folder | nothing more |
+| A file that is not there, in a Team chat and in a private Conversation | which file, and that it is not there |
+
+The note is not in the message the session keeps as the person's, so no chat shows it.

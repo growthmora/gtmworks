@@ -25,7 +25,7 @@ const chats = [
 ];
 // By day, where the head counts what is unread; by status the groups carry their own counts (#4434).
 const list = (listed: typeof chats | { id: string, title: string, at: string, unread: boolean }[], current?: string) => <SidebarViewProvider company={company} person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
- <RecentChats person="p-1" slug="rs-learning" company={company} chats={listed} current={current} lead="Lead"/><UnreadTitle/><ToastHost/>
+ <RecentChats person="p-1" slug="rs-learning" company={company} chats={listed} current={current}/><UnreadTitle/><ToastHost/>
 </SidebarViewProvider>;
 const draw = (current?: string) => render(list(chats, current));
 const mark = vi.mocked(markConversations);

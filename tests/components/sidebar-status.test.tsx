@@ -27,7 +27,7 @@ test('Group by status orders the panel by what needs the person, and Done archiv
   { id: 'idle', title: 'Quiet plan', at: now, status: 'idle' as const },
  ];
  const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { group: 'status' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats} lead="Lead"/>
+  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats}/>
  </SidebarViewProvider></div>);
  const groups = [...screen.container.querySelectorAll('.thread-group')].map(group => [group.getAttribute('data-group'), [...group.querySelectorAll('a .od-truncate')].map(title => title.textContent)]);
  expect(groups).toEqual([['waiting', ['Wait plan']], ['pinned', ['Pinned plan']], ['finished', ['Unread plan']], ['working', ['Work plan']], ['recent', ['Quiet plan']]]);
