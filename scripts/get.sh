@@ -165,7 +165,12 @@ lock_update() {
   mkdir -p "${update_lock%/*}" 2> /dev/null \
     || fail "Could not make the folder for gtmworks's update lock (${update_lock%/*}): set HOME or XDG_STATE_HOME to a folder this user can write, then run this again. Nothing was changed."
   exec 9>"$update_lock"
-  flock -n 9 || fail "Another gtmworks update, or the nightly backup, is running on this machine: wait for it to finish, then run this again. Nothing was changed."
+  flock -n 9 && return
+  echo "Another gtmworks update, or the nightly backup, is running on this machine: wait for it to finish, then run this again. Nothing was changed." >&2
+  # The updater found the lock free and a person's own run took it since: its update waits for the next run (75), as one
+  # that met the install lock does. It is no failed update.
+  [ -z "${GTMWORKS_UPDATE_PROGRESS:-}" ] || exit 75
+  exit 1
 }
 need_curl() {
   command -v curl > /dev/null 2>&1 || fail "gtmworks needs curl to download its release files. Install curl, then run this again. Nothing was changed."
@@ -652,6 +657,8 @@ install_command() {
 
 update_command() { if [ "$1" = main ] || [ "$1" = stable ]; then echo "gtmworks update --channel $1"; else echo "gtmworks update --version $1"; fi; }
 
+# After a person's own install or update came up whole. The updater's own runs say how they ended themselves.
+settle_failure() { [ -n "${GTMWORKS_UPDATE_PROGRESS:-}" ] || updates settled > /dev/null 2>&1 || true; }
 op_install() {
   [ -n "${HOME:-}" ] || fail 'HOME is not set, so the gtmworks command has no ~/.local/bin to go in.'
   check_prerequisites
@@ -743,6 +750,7 @@ op_install() {
       install_command
       install_updater
       own_data
+      settle_failure
       publish_generation_pending
       return
     fi
@@ -773,6 +781,7 @@ op_install() {
   record_target "$target"
   forget_update_dump
   own_data
+  settle_failure
   publish_generation_pending
 }
 
@@ -829,6 +838,7 @@ op_update() {
   install_updater
   update_to
   own_data
+  settle_failure
 }
 
 previous_files_back() {
@@ -1688,6 +1698,21 @@ ROW
     esac
     printf '%-10s %s\n' "$service" "$shown"
   done
+  # The one cause of a stop that no repair helps, and that nothing else here names: the disk of this folder, or the one
+  # Docker keeps the database on, with no room left. Docker itself cannot look into a container then, so what follows
+  # would read as an app that is down.
+  disk_low=
+  for place in "$dir" "$(docker info --format '{{.DockerRootDir}}' 2> /dev/null || true)"; do
+    case "$place" in /*) ;; *) continue;; esac
+    disk_free=$(backup_free_bytes "$place")
+    backup_space_readable "$disk_free" || continue
+    disk_free=$((disk_free / 1048576))
+    [ "$disk_free" -lt 2048 ] || continue
+    say "The disk of $place has $disk_free MB left. Free space: with too little there is no backup, and when it is full the database stops until there is room."
+    [ "$disk_free" -ge 200 ] || disk_low=yes
+    break
+  done
+  [ -z "$disk_low" ] || fail "The disk is full.${unhealthy:+ Not healthy:$unhealthy.} Free space on it, and what stopped starts again by itself."
   if [ -z "$unhealthy" ]; then
     compose exec -T web node --input-type=module -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in']) { const response=await fetch(url); console.log(url+' '+response.status); if(response.status!==200) process.exitCode=1; }" < /dev/null \
       || unhealthy=' the app'
@@ -1743,6 +1768,9 @@ updates() {
     requested) sql="update public.install_updates set state='requested', changed_at=now() where state='updating';";;
     updating) sql="update public.install_updates set state='updating', changed_at=now(), auto_checked_at=now();";;
     checked) sql="update public.install_updates set auto_checked_at=now();";;
+    # A person's own update or install came up whole, so what the last failed one says is no longer so: which version runs,
+    # that it waits to be finished, that it needs a repair.
+    settled) sql="update public.install_updates set state='idle', changed_at=now() where state='failed';";;
     restored) sql="update public.install_updates set state='idle', changed_at=now() where state in ('requested','updating');";;
     updated|current) sql="update public.install_updates set state='$1', version=nullif(:'version',''), changed_at=now(), auto_checked_at=now()$claimed;";;
     # A failed update also says the stage it failed in, whether the previous version was kept, put back or could not be
