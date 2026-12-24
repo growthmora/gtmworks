@@ -30,9 +30,9 @@ import { pluginFiles, pluginRevision, writePackage } from '../lib/engine/plugin-
 
 const source='lib/engine/gtmworks-plugin';
 const breaks='lib/engine/plugin-breaks/';
-/** How many plugins before its own a release is proven with (#4544): a proof takes about a minute and a half on a runner, so
- * three add four and a half minutes to a release, one after another; side by side on one machine they save a seventh of that
- * and slow each other's walks. */
+/** How many plugins before its own a release is proven with (#4544): a proof takes about two and a quarter minutes on a
+ * runner, so three take about seven, one after another; side by side on one machine they save a seventh of that and slow
+ * each other's walks. */
 export const earlierPlugins=3;
 // What a commit's app and its Engine are started from.
 const parts=['lib','addons/plan-board','scripts','docs/engine-probes/engine-stack','package.json'];
