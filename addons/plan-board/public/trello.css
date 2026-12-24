@@ -135,8 +135,8 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .board .card.complete .card-title-text { color: var(--pb-text-2); }
 .board .card .front-labels { margin: 0 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; list-style: none; }
 .board .card .label-bar { display: block; width: 40px; min-width: 40px; max-width: 100%; height: 8px; padding: 0; border-radius: var(--pb-r-4); background-color: var(--label); }
-.board .card .front-labels.named .chip { min-width: 56px; min-height: 0; height: 16px; max-width: 100%; padding: 0 8px; border-radius: var(--pb-r-4);
-  background-color: var(--label); color: var(--ink); font: 500 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.board .card .front-labels.named .chip { min-width: 56px; min-height: 0; height: 16px; padding: 0 8px; border-radius: var(--pb-r-4);
+  background-color: var(--label); color: var(--ink); font: 500 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); }
 .board .card .badges { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 4px; margin: 0; }
 .board .card .badges .badge, .board .card .badge { height: 24px; padding: 2px; margin: 0 0 4px; border-radius: var(--pb-r-4); display: inline-flex; align-items: center; gap: 4px;
   background: transparent; color: var(--pb-list-fg-subtle); font: 400 var(--pb-fs-12)/var(--pb-lh-20) var(--pb-font); white-space: nowrap; font-variant-numeric: tabular-nums; }
