@@ -236,7 +236,13 @@ const workerAddsLead=(baseURL:string)=>{
  return localQuery(`select public.attach_company_profile(id) attached from public.companies`,baseURL);
 };
 
+// First run says all is set only on a read that says the Company has a model (#4942), and this file runs no Engine to say
+// so: the browser's read of it is answered here. The page's own read before that still finds no Engine, so Lead's opening
+// is not written and its first line stays (with an Engine: lead-opening.spec.ts, no-model.spec.ts).
+const modelConnected=(page:Page)=>page.route(url=>url.pathname==='/api/settings-parts'&&url.searchParams.get('part')==='hasModel',route=>route.fulfill({json:{data:{state:'found',has:true},readAt:Date.now()}}));
+
 for(const mode of ['alone','team'] as const) test(`first run asks only alone or with a team; ${mode} is stored and opens one Conversation with Lead (#9)`,async({page,baseURL})=>{
+ await modelConnected(page);
  await page.goto(`/first-run#code=${code}`);
  await fillFirstRun(page,input);
  await page.getByRole('button',{name:'Create and sign in'}).click();
@@ -306,6 +312,7 @@ const linkLog=(baseURL:string)=>localQuery(`select details->>'label' label, deta
 
 test('"Make invite links" with two named rows makes two Invite links with their Roles, shows each once to copy, and two log rows, saves team, and lands in the Owner\'s Conversation with Lead; no email is sent (#186, #953)',async({page,baseURL})=>{
  const labelOne='Nour Salah', labelTwo='Karim Adel';
+ await modelConnected(page);
  const slug=await newOwner(page);
  await expect(page.getByRole('dialog',{name:question})).toBeVisible();
  // Step 2 names the dialog by its own title (aria-labelledby fr-title), so it is held as the page's one dialog.
@@ -378,6 +385,7 @@ test('an answer whose reply was lost is taken as given when it is pressed again,
 });
 
 test('"Back" and Escape return to the question with the team chosen and nothing saved; "Skip" saves team with no invitation (#186)',async({page,baseURL})=>{
+ await modelConnected(page);
  const slug=await newOwner(page);
  await expect(page.getByRole('dialog',{name:question})).toBeVisible();
  // Step 2 names the dialog by its own title (aria-labelledby fr-title), so it is held as the page's one dialog.
