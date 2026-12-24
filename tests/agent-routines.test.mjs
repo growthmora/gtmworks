@@ -643,6 +643,11 @@ test('a Routine\'s run is found under its own job alone, and reads its prompt, s
   fake.settings.cronRunTakes=0;
   const ended=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:going.result.session,routine:routine.id});
   assert.deepEqual([ended.run.outcome,ended.run.text],['text','Spend 806 EGP, 22 leads.']);
+  // Words the Engine folded its compaction summary behind (#4624) are the run's words alone.
+  const kept=fake.settings.sessions.get(going.result.session).messages; const wrote=kept.at(-1); const words=wrote.content;
+  wrote.content=`[PRIOR CONTEXT — for reference only; not a new message]\n${words}\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted into the summary below.\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---`;
+  const folded=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:going.result.session,routine:routine.id});
+  assert.deepEqual([folded.run.outcome,folded.run.text],['text',words]);
   // A run that ended failed and wrote no text is failed, read from the job after its own history.
   fake.settings.cronOutcome='error';
   await triggerRoutine(at(fake,adsProfile),{id:routine.id});

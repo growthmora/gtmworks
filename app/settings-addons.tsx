@@ -6,7 +6,7 @@ import { SettingsIcon } from './settings-icons';
 import { useSettingsRedraw } from './settings-redraw';
 import { SettingsReadAgain } from './settings-read-again';
 import { addonsShown } from './sidebar-addons';
-import { deleteAddonData, installAddon, readAddons, removeAddon, updateAddon } from './addons-actions';
+import { deleteAddonData, installAddon, removeAddon, updateAddon } from './addons-actions';
 import type { AddonRow } from '@/lib/addons.mjs';
 import type { CarriedAddon } from '@/lib/updates.mjs';
 import { openUpdates } from './update-ready';
@@ -57,8 +57,8 @@ export function AddonsSection({company,companyName,initial,available,installOwne
  useEffect(()=>{
   if(!working) return;
   let live=true;
-  const timer=setInterval(()=>void readAddons(company).then(answer=>{
-   if(!live||!answer.rows) return;
+  const timer=setInterval(()=>void fetch(`/api/addons?company=${company}`,{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{rows:AddonRow[]}>:null).then(answer=>{
+   if(!live||!answer) return;
    take(answer.rows);
    if(!busy(answer.rows)) redraw.inPlace();
   }).catch(()=>{}),poll);

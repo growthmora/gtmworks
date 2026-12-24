@@ -245,3 +245,26 @@ test('an Agent on an account whose sign-in ended is stopped for that, and never 
  assert.deepEqual(read([dead,{...claude,out:true}]),['stopped','limit',null],'one of them only ran out, and comes back');
  assert.equal(read([dead,claude])[0],'all'); assert.deepEqual(read([{...dead,on:false}]),['stopped','off',null]);
 });
+
+// #4660: a key whose quota is still on its first read is being checked, which is not the "not sure" of a read that failed.
+// What does not depend on that quota is said at once.
+test('an Agent whose answer waits on a quota still being read is being checked, never not sure', () => {
+ const reading={...claude,out:null,key:true,reading:true};
+ const states=read=>[read.state,...read.agents.map(row=>`${row.id} ${row.state}`)];
+ const read=(agents,accounts)=>states(agentsAnswering({agents,accounts,known,limits:{},options}));
+ const onCodex={...ads,id:'a5',model:'openai-codex/gpt-5'};
+ assert.deepEqual(read([lead,onCodex],[reading,codex]),['reading','a1 reading','a5 answering']);
+ assert.deepEqual(read([onCodex],[reading,codex]),['all','a5 answering'],'a subscription needs no quota of a key');
+ assert.deepEqual(read([lead],[{...reading,on:false}]),['stopped','a1 stopped'],'switched off is known');
+ assert.deepEqual(read([lead,onCodex],[reading]),['stopped','a5 stopped','a1 reading'],'a removed account is known');
+ assert.deepEqual(read([lead],[reading,{...claude,out:true}]),['reading','a1 reading'],'the key may still answer for the account that ran out');
+ assert.deepEqual(read([lead],[reading,claude]),['all','a1 answering'],'an account that works needs no other');
+ assert.deepEqual(read([lead,onCodex],[reading,{...codex,out:null}]),['unknown','a5 unsure','a1 reading'],'a failed read is still not sure');
+ // Its own model is out and its Fallback is on the key: checked, and with a known Fallback after it, answering for now.
+ assert.deepEqual(read([{...onCodex,fallback:{model:'anthropic/claude-opus-4-6'}}],[reading,{...codex,out:true}]),['reading','a5 reading']);
+ const moved={...onCodex,id:'a6',fallback:{model:'deepseek/v4'}};
+ assert.deepEqual(read([lead,moved],[reading,{...codex,out:true},{provider:'deepseek',on:true,out:false}]),['reading','a1 reading','a6 fallback'],'"all agents are answering" waits for the check');
+ // Once the Agent's own pool answered, that is what is said.
+ assert.deepEqual(read([{...lead,keysOut:{}}],[reading]),['all','a1 answering']);
+ assert.deepEqual(read([{...lead,keysOut:null}],[reading]),['unknown','a1 unsure']);
+});
