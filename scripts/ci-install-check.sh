@@ -4756,7 +4756,7 @@ wait "$writing" || fail 'a comment written on the new version'
 grep -F 'The new version stopped answering: the visitors go back to the version before.' "$RUNNER_TEMP/switch-3.log" || miss 'it says why it went back'
 [[ $(visited) == "$new_build" && $(serving web | head -n 1) == "$new_web" ]] || fail 'the version before serves again'
 [[ $(admin_db -c "select count(*) from plan_board.comments where body='since-$tag'") == 1 ]] || miss 'what was written on the new version is still there'
-for attempt in 1 2 3; do GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || true; done
+for attempt in $(seq 1 30); do [[ -n $(state_of phase) ]] || break; sleep 2; GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || true; done
 [[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving worker | wc -l) == 1 ]] || fail 'nothing of the version that gave its place back is left'
 probe 'after a version that stopped answering'
 
@@ -4776,7 +4776,8 @@ for phase in preparing taking routing worker timers switched; do
   gtmworks updater > "$RUNNER_TEMP/switch-undo-$phase.log" 2>&1 || true
   cat "$RUNNER_TEMP/switch-undo-$phase.log"
   grep -F 'A switch of the pages was cut off: it is undone.' "$RUNNER_TEMP/switch-undo-$phase.log" || fail "the next run undoes the switch cut off at $phase"
-  GTMWORKS_SWITCH_EMPTY=0 gtmworks updater > /dev/null 2>&1 || true
+  # A connection the version taken back still held closes by itself: a later look finds nobody on it.
+  for attempt in $(seq 1 30); do [[ -n $(state_of phase) ]] || break; sleep 2; GTMWORKS_SWITCH_EMPTY=0 gtmworks updater > /dev/null 2>&1 || true; done
   [[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving plan-board) == "$new_board" && $(serving worker | wc -l) == 1 && $(visited) == "$new_build" ]] || { docker ps; cat .gtmworks-switch/state; fail "the version before serves alone after a cut at $phase"; }
   [[ $(docker exec "$new_board" cat /place/plan-board.now) == held && $(sed -n 's/^release_image=//p' install.sh) == "$(cat .install-release)" ]] || fail "its timers and its files are back after a cut at $phase"
   probe "after a cut at $phase"

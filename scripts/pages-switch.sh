@@ -73,12 +73,17 @@ sw_place() {
   printf '%s' "$3" > "$sw_dir/place" && chmod 666 "$sw_dir/place" && docker cp "$sw_dir/place" "$1:$2" > /dev/null 2>&1 && rm -f "$sw_dir/place"
 }
 
+# The gateway's file for what $1 says, drawn by the new release into $2.
+sw_draw() { docker run --rm -i --entrypoint node "$(sw_get new_release)" "$sw_helper" route "$1" < "$sw_dir/previous/scripts/install-nginx.conf" > "$2" && [ -s "$2" ]; }
 # The gateway's file, written over in place, as the gateway mounts it by its inode, checked, and read again. A file nginx
-# refuses is taken out again and nothing is reloaded.
+# refuses is taken out again and nothing is reloaded. $1 is `base`, `drawn` for the one drawn before, or what to draw.
 sw_route() {
   cp scripts/install-nginx.conf "$sw_dir/route.before" || return 1
-  if [ "$1" = base ]; then cp "$sw_dir/previous/scripts/install-nginx.conf" "$sw_dir/route"
-  else docker run --rm -i --entrypoint node "$(sw_get new_release)" "$sw_helper" route "$1" < "$sw_dir/previous/scripts/install-nginx.conf" > "$sw_dir/route" || return 1; fi
+  case "$1" in
+    base) cp "$sw_dir/previous/scripts/install-nginx.conf" "$sw_dir/route" || return 1;;
+    drawn) mv -f "$sw_dir/route.drawn" "$sw_dir/route" || return 1;;
+    *) sw_draw "$1" "$sw_dir/route" || return 1;;
+  esac
   [ -s "$sw_dir/route" ] && cat "$sw_dir/route" > scripts/install-nginx.conf || return 1
   if compose exec -T gateway nginx -t > "$sw_dir/gateway.log" 2>&1 < /dev/null && compose exec -T gateway nginx -s reload >> "$sw_dir/gateway.log" 2>&1 < /dev/null; then return 0; fi
   cat "$sw_dir/route.before" > scripts/install-nginx.conf
@@ -87,7 +92,8 @@ sw_route() {
 }
 sw_route_one() { sw_route "{\"serving\":\"$1\"}"; }
 # <serving> <kept beside it> <the kept one's build>
-sw_route_two() { sw_route "{\"serving\":\"$1\",\"kept\":\"$2\",\"keptBuild\":\"$3\"}"; }
+sw_two() { printf '{"serving":"%s","kept":"%s","keptBuild":"%s"}' "$1" "$2" "$3"; }
+sw_route_two() { sw_route "$(sw_two "$1" "$2" "$3")"; }
 
 # The files a switch replaces, as they are now, and as they were.
 sw_files='docker-compose.install.yml install.sh gtmworks.sh .install-release .gtmworks-version .work-sandbox-image .engines/.release'
@@ -253,6 +259,8 @@ ${sn_board:+plan-board=http://$sn_board:8080
   sw_set new_build "$sn_build"
   sw_probe http://127.0.0.1:3000 "$sn_build" 8 || return 1
   sw_say 'The new version answered its private checks.'
+  # Drawn before anything moves: between the takeover and the route each request passes through both versions.
+  sw_draw "$(sw_two "$sn_web" "$so_web" "$(sw_get old_build)")" "$sw_dir/route.drawn" || return 1
   sw_phase taking
   st_outcome=$(sw_take "$sn_web" "$so_web")
   case "$st_outcome" in
@@ -263,7 +271,7 @@ ${sn_board:+plan-board=http://$sn_board:8080
   # From here on a visitor may have a page of the new version.
   sw_set routed yes
   sw_phase routing
-  sw_route_two "$sn_web" "$so_web" "$(sw_get old_build)" || return 1
+  sw_route drawn || return 1
   sw_probe http://gateway:8080 "$sn_build" 1 || return 1
   sw_phase worker
   sw_worker || return 1
