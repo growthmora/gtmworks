@@ -469,7 +469,9 @@ function drawArchive(body) {
   body.append(panel);
 }
 
-// Copy board: a new board of the Company, by the name and visibility chosen, with its cards or without them.
+// Copy board: a new board of the Company, by the name and visibility chosen, with its cards or without them. A board of a
+// year takes seconds to copy, so the panel says it is at work, and a second press, or Enter, meanwhile makes no second copy.
+let copying = false;
 function drawCopy(body) {
   body.classList.add('board-copy');
   const name = el('input', { type: 'text', id: 'copy-board-name', dir: 'auto', maxlength: '200', value: held.board.name });
@@ -485,20 +487,26 @@ function drawCopy(body) {
   const go = async () => {
     const named = name.value.replace(/\s+/g, ' ').trim();
     if (!named) return name.focus();
+    if (copying) return;
+    copying = true;
     held.menuSaid = '';
+    button.disabled = true;
+    working.hidden = false;
     try {
       let made = await api('POST', `boards/${boardId}/copy`, { name: named, ...(chose ? { visibility: chose } : {}), cards: keep.checked, templates: keepTemplates.checked });
-      // Saved with its answer cut (#3618): the copy is the board its 201 named in its header.
+      // Saved with its answer cut (#3618): the copy is the board its 201 named in its header. Unnamed, it is said made, and
+      // copying stays on, so a second press makes no second copy.
       if (cutShort(made)) made = { id: madeOf(made) };
       if (made.id) { location.href = new URL(`b/${made.id}`, document.baseURI).href; return; }
       held.menuSaid = t('boardMadeUnseen', named); drawBoardMenu();
-    } catch (error) { held.menuSaid = failedWith(error); drawBoardMenu(); }
+    } catch (error) { copying = false; held.menuSaid = failedWith(error); drawBoardMenu(); }
   };
+  const button = el('button', { type: 'button', class: 'primary', id: 'copy-board-button', disabled: copying, text: t('copyBoardButton'), onclick: go });
+  const working = el('p', { class: 'note', role: 'status', hidden: !copying || Boolean(held.menuSaid), text: t('copyBoardWorking') });
   name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
   body.append(el('label', { for: 'copy-board-name', text: t('boardName') }), name, el('label', { for: 'copy-board-visibility', text: t('visibility') }), seen,
     el('label', { class: 'toggle' }, keep, el('span', { text: t('keepCards') })), el('label', { class: 'toggle' }, keepTemplates, el('span', { text: t('keepTemplates') })),
-    el('p', { class: 'note', text: t('copyBoardSaid') }),
-    el('button', { type: 'button', class: 'primary', id: 'copy-board-button', text: t('copyBoardButton'), onclick: go }));
+    el('p', { class: 'note', text: t('copyBoardSaid') }), button, working);
 }
 // Close board, with a word of what it does; a closed board is reopened or deleted for good from its banner or here.
 function drawClose(body) {

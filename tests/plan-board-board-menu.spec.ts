@@ -291,6 +291,29 @@ test('a copy whose Visibility was not chosen keeps the board private when its Ad
  } finally { await Promise.all([admin.context.close(),member.context.close()]); }
 });
 
+test('while a board is being copied the panel says so, and a second press makes no second copy',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'A year of posts'})).body.id as string;
+  await admin.page.goto(`${frame}/b/${board}`);
+  const inner=admin.page.frameLocator('iframe');
+  // The copy of a large board, which takes seconds, is stood in for by an answer held back.
+  let asked=0; let answer=()=>{}; const held=new Promise<void>(resolve=>{ answer=resolve; });
+  await admin.page.route(`**/plan/addon/api/boards/${board}/copy`,async route=>{ asked++; await held; await route.continue(); });
+  await openPanel(inner,en,'copy');
+  await inner.locator('#copy-board-name').fill('Next year');
+  await inner.locator('#copy-board-button').click();
+  await expect(inner.getByText(en.copyBoardWorking)).toBeVisible();
+  await expect(inner.locator('#copy-board-button')).toBeDisabled();
+  await inner.locator('#copy-board-name').press('Enter');
+  await inner.locator('#copy-board-button').click({force:true});
+  answer();
+  await expect(inner.locator('#board-name')).toHaveText('Next year');
+  expect(asked).toBe(1);
+  expect(await laneRowsAsync("select count(*)::int as n from plan_board.boards where name='Next year'")).toEqual([{n:1}]);
+ } finally { await admin.context.close(); }
+});
+
 test('through the gate, a board\'s archived items are searched, restored and deleted, one or many at once, each an activity entry',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
