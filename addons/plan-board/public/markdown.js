@@ -212,6 +212,13 @@
 
   /** A description's blocks. @param {string} markdown */
   const read = markdown => blocks(String(markdown).replace(/\r\n?/g, '\n').split('\n'));
+  /** The text of a block or an inline piece, with all it holds. @returns {string} */
+  const said = part => part.text ?? [part.inline ?? part.blocks ?? part.items ?? []].flat(2).map(said).join(' ');
+  /**
+   * The direction of a list or a quote: its first letter's. The page says it, for `dir="auto"` passes over every
+   * paragraph inside that has a `dir` of its own, and so read each Arabic list as left to right, its marks across from its words.
+   */
+  const direction = part => /^[\p{Script=Arabic}\p{Script=Hebrew}]$/u.test(said(part).match(/\p{L}/u)?.[0] ?? '') ? 'rtl' : 'ltr';
   /**
    * The emoji the description editor offers, by the short name typed after `:` (`:tada`); the description keeps the
    * character itself.
@@ -280,5 +287,5 @@
       clear: () => picked.clear(),
     };
   }
-  globalThis.planBoardMarkdown = Object.freeze({ read, emoji, mentions });
+  globalThis.planBoardMarkdown = Object.freeze({ read, direction, emoji, mentions });
 })();

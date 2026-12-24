@@ -39,12 +39,13 @@ from __future__ import annotations
 
 import asyncio
 import hmac
-import importlib.util
+import importlib
 import json
 import os
 import pathlib
 import re
 import sys
+import types
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -53,12 +54,15 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
 
-# The dashboard imports this file on its own; the plugin's modules sit beside its __init__.py.
+# The dashboard imports this file on its own, so the plugin's modules beside its __init__.py are loaded here as a package of their
+# own, where one may import another (store.py). The __init__.py itself is not run: it registers the Agents' tools.
+_package = types.ModuleType("gtmworks_plugin")
+_package.__path__ = [str(pathlib.Path(__file__).resolve().parent.parent)]
+sys.modules[_package.__name__] = _package
+
+
 def _beside(name: str):
-    spec = importlib.util.spec_from_file_location(f"gtmworks_plugin_{name}", pathlib.Path(__file__).resolve().parent.parent / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return importlib.import_module(f"{_package.__name__}.{name}")
 
 
 agent_plugins = _beside("agent_plugins")

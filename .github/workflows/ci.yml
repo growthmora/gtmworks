@@ -825,6 +825,9 @@ jobs:
         env:
           PLUGIN_BASE: ${{ needs.changes.outputs.plugin-base }}
         run: ./ci.sh plugin-before
+      # Beside it, as this job has the pinned Engine's image (#4962).
+      - name: the plugin's new store takes several first openings at once
+        run: ./ci.sh plugin-store
 
   # The measured navigation budgets (#224) on a machine no other job shares, in the whole suite (`Full suite after merge`,
   # #2800) and on a manual run only.

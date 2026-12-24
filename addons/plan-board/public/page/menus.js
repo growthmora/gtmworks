@@ -140,9 +140,9 @@ const infoPanel = () => ({
     const body = el('div');
     const said = el('p', { class: 'menu-tip-text', id: 'menu-tip', 'aria-live': 'polite', text: t(tips[tip]) });
     body.append(
-      el('div', { class: 'menu-tip' }, el('img', { class: 'menu-tip-art', src: new URL(`stickers/${['bulb', 'star', 'sparkle'][tip]}.svg`, document.baseURI).href, alt: '', width: 48, height: 48 }), said),
-      el('button', { type: 'button', class: 'menu-link-button', id: 'menu-new-tip', onclick: () => { tip = (tip + 1) % tips.length; draw(); document.getElementById('menu-new-tip')?.focus(); } }, t('newTip')),
-      separator(),
+      el('div', { class: 'menu-tip needs-keys' }, el('img', { class: 'menu-tip-art', src: new URL(`stickers/${['bulb', 'star', 'sparkle'][tip]}.svg`, document.baseURI).href, alt: '', width: 48, height: 48 }), said),
+      el('button', { type: 'button', class: 'menu-link-button needs-keys', id: 'menu-new-tip', onclick: () => { tip = (tip + 1) % tips.length; draw(); document.getElementById('menu-new-tip')?.focus(); } }, t('newTip')),
+      el('hr', { class: 'menu-sep needs-keys' }),
       el('button', { type: 'button', class: 'menu-item', onclick: () => { closeMenu(false); openShortcuts(); } }, icon('keyboard'), stackOf(t('shortcutsTitle'))),
       link('./templates', 'template', t('templates')),
       el('div', { class: 'menu-footer-links' }, el('a', { href: role === 'guest' ? '/support' : settingsAt('about'), target: '_top', id: 'menu-more', text: t('moreLink') })));

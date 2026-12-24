@@ -17,7 +17,6 @@ from __future__ import annotations
 import re
 import time
 
-NAME = "gtmworks"
 # The marker line at the head of a private Conversation's message, or after a Team chat's own head (lib/team-chat.ts). A
 # person who types it by hand only gives up their own right for that Turn.
 PRESSED = re.compile(r"\A(?:Message from [^:\n]{1,220}: ?)?\[pressed on [^\[\]\r\n]{1,100}\]\r?\n")
@@ -29,8 +28,8 @@ LIFE = 86400
 
 
 def _db():
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS pressed_sessions (session_id TEXT PRIMARY KEY, began REAL NOT NULL)")
     return db
 

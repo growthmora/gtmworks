@@ -8,6 +8,7 @@ import { assetsPath, pageScript, sheetsOf } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { shortcuts as shortcutRows } from './shortcuts.mjs';
+import { initials } from './public/initials.mjs';
 import { createBoardForm, visibilityChoiceOf } from './create-board.mjs';
 import { createWorkspace, popularTemplates, upNextSection, templatesGallery, workspaceExport } from './workspace-pages.mjs';
 
@@ -347,7 +348,7 @@ export function boardPage(at,board,card,settings) {
 }
 /** The Markdown of a description drawn as elements, as page/description.js draws it, for a page with no scripts. @param {string} markdown */
 function markdownOf(markdown) {
- const read=/** @type {(text:string)=>any[]} */(/** @type {any} */(globalThis).planBoardMarkdown.read);
+ const {read,direction}=/** @type {{read:(text:string)=>any[],direction:(part:any)=>string}} */(/** @type {any} */(globalThis).planBoardMarkdown);
  const inline=(/** @type {any[]} */ pieces)=>pieces.map(piece=>{
   switch(piece.kind) {
    case 'text': return escape(piece.text);
@@ -366,8 +367,8 @@ function markdownOf(markdown) {
   switch(part.kind) {
    case 'heading': return `<p class="heading h${part.level}" role="heading" aria-level="${3+part.level}" dir="auto">${inline(part.inline)}</p>`;
    case 'paragraph': return `<p dir="auto">${inline(part.inline)}</p>`;
-   case 'list': return `<${part.ordered?'ol':'ul'} dir="auto"${part.ordered&&part.start!==1?` start="${part.start}"`:''}>${part.items.map((item)=>(`<li>${item.map(block).join('')}</li>`)).join('')}</${part.ordered?'ol':'ul'}>`;
-   case 'quote': return `<blockquote>${part.blocks.map(block).join('')}</blockquote>`;
+   case 'list': return `<${part.ordered?'ol':'ul'} dir="${direction(part)}"${part.ordered&&part.start!==1?` start="${part.start}"`:''}>${part.items.map((item)=>(`<li>${item.map(block).join('')}</li>`)).join('')}</${part.ordered?'ol':'ul'}>`;
+   case 'quote': return `<blockquote dir="${direction(part)}">${part.blocks.map(block).join('')}</blockquote>`;
    case 'code': return `<pre dir="ltr"><code>${escape(part.text)}</code></pre>`;
    case 'rule': return '<hr>';
    default: return '';
@@ -407,7 +408,6 @@ export function cardEmbedPage(at,card) {
   const said=/** @type {Record<string,string>} */({start:text,done:t('dueDone',text),overdue:t('dueOverdue',text),soon:t('dueSoon',text),due:t('dueOn',text)})[state];
   return `<span class="badge dates-badge ${state}" data-state="${state}" role="img" aria-label="${escape(said)}" title="${escape(said)}"><span class="clock" aria-hidden="true"></span><span aria-hidden="true">${escape(text)}</span></span>`;
  };
- const initials=(/** @type {string} */ person)=>[...person.trim().split(/\s+/).slice(0,2).map(word=>[...word][0]??'')].join('').toUpperCase()||'?';
  const labelsAt=labels.length?`<ul class="front-labels named" aria-label="${escape(t('labels'))}">${labels.map(label=>{
   const colour=colours.find(one=>one.name===label.colour)??colours[0];
   return `<li><span class="chip label pattern-${escape(colour.hue)}" style="--label: ${escape(colour.value)}; --ink: ${escape(colour.ink)}">${label.name?`<bdi dir="auto">${escape(label.name)}</bdi>`:''}</span></li>`;

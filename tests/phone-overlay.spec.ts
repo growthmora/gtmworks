@@ -76,6 +76,9 @@ test('the third suggestion scrolls above the composer, on a phone screen and a s
   await page.getByRole('button',{name:/^Ask Lead|^Open Lead/}).first().click();
   const card=dockFrame(page).locator('.suggest button').nth(2);
   await expect(card).toBeVisible();
+  // The suggestion pressed at the first height is kept as a draft, and the dock opened again brings it back once its page
+  // is wired: the composer grows by its words and their line, so the places are measured only after that (#4968).
+  if(height===600) await expect(dockFrame(page).locator('.composer__ctx').filter({hasText:'Restored your unsent message'})).toBeVisible();
   await card.scrollIntoViewIfNeeded();
   const [seen,composer]=[(await card.boundingBox())!,(await dockFrame(page).locator('.composer').first().boundingBox())!];
   expect(seen.y+seen.height,`at ${height}px the third card ends above the composer`).toBeLessThanOrEqual(composer.y);

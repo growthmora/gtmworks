@@ -16,6 +16,6 @@ export default function NewChat({owner,readAt,first,...chat}:Omit<ComponentProps
  // Each is said only from this page's own read, never from one kept before: a limit lifted or a model connected since is not
  // denied for as long as a slow or failing Engine takes to say so.
  const limits=limit.state==='read'?limit.data?.limits:undefined;
- // First run is not told that all is set before it is known whether there is a model (app/first-run-toast.tsx).
+ // First run is not told that all is set before it is known whether there is a model, or the read asked again could not tell (app/first-run-toast.tsx).
  return <AgentChat {...chat} first={unknown?undefined:first} noModel={noModel?{owner}:null} providerLimit={limits?{limits,owner}:null}/>;
 }

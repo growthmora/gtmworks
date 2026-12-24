@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -239,15 +240,9 @@ type AppEvent={by:string|null,at:string,given?:{agent:string|null}};
 type AppHistory={added:AppEvent|null,connected:AppEvent|null};
 function useAppHistory(company:string,app:string,changed:string) {
  const of=`${company}/${app}`;
- const [read,setRead]=useState<{of:string,history:AppHistory|null}|null>(null);
- useEffect(()=>{
-  let stopped=false;
-  void fetch(`/api/company-apps?${new URLSearchParams({company,history:app})}`,{cache:'no-store'}).then(async answer=>{
-   const body=answer.ok?await answer.json() as {history?:AppHistory}:null;
-   if(!stopped) setRead({of,history:body?.history??null});
-  }).catch(()=>{ if(!stopped) setRead({of,history:null}); });
-  return ()=>{ stopped=true; };
- },[company,app,changed,of]);
+ const [read,setRead]=useState<{of:string,history:AppHistory|null}|null>(null); const [reads]=useState(readOrder);
+ useEffect(()=>reads.ask(signal=>fetch(`/api/company-apps?${new URLSearchParams({company,history:app})}`,{cache:'no-store',signal})
+  .then(async answer=>answer.ok?await answer.json() as {history?:AppHistory}:null),body=>setRead({of,history:body.history??null}),{failed:()=>setRead({of,history:null})}),[company,app,changed,of,reads]);
  return read?.of===of?read.history:null;
 }
 // What a change of the App for its Agents reads as, so the history is read again after a sign-in or a turn-off; a test

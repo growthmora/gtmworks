@@ -402,9 +402,9 @@ const queueClose = commit => [{ event: 'referenced', commit_id: commit, created_
  * time, an issue's timeline, a pull request (`pulls[n]`), GitHub's compare (`compare[\`${base}...${head}\`]` is its status),
  * the GraphQL read of an issue's closer (`graphql[n]` is its answer; an issue with none fails, as GraphQL that cannot be
  * read), the findings tickets, which only the list of every open issue holds, with an issue's comments (`comments[n]`; an
- * issue with none fails, as comments that cannot be read), and the writes, which it records. `refuse` fails the writes
- * whose path it matches. */
-function fakeGh({ open = [], findings = [], comments = {}, closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, graphql = {}, refuse, now = {} } = {}) {
+ * issue with none fails, as comments that cannot be read), the time of the run's commit (`committed`; null fails the read),
+ * and the writes, which it records. `refuse` fails the writes whose path it matches. */
+function fakeGh({ open = [], findings = [], comments = {}, closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, graphql = {}, refuse, now = {}, committed = '2026-12-12T10:00:00Z' } = {}) {
   const written = [];
   const calls = [];
   const paged = (items, page) => JSON.stringify(items.slice((page - 1) * 100, page * 100));
@@ -441,6 +441,7 @@ function fakeGh({ open = [], findings = [], comments = {}, closed = [], events =
     }
     m = line.match(/^api repos\/o\/r\/pulls\/(\d+)$/);
     if (m) { if (!(m[1] in pulls)) throw new Error('HTTP 404'); return JSON.stringify(pulls[m[1]]); }
+    if (line === `api repos/o/r/git/commits/${sha}`) { if (!committed) throw new Error('HTTP 502'); return JSON.stringify({ committer: { date: committed } }); }
     m = line.match(/^api repos\/o\/r\/compare\/(\S+)$/);
     if (m) { if (!(m[1] in compare)) throw new Error('HTTP 404'); return JSON.stringify({ status: compare[m[1]] }); }
     m = line.match(/^api --method (POST|PATCH|PUT) (repos\/o\/r\/issues(?:\/\d+(?:\/comments|\/labels)?)?) --input -$/);
@@ -1237,6 +1238,81 @@ test('a job added to an open incident brings its fault into the body, so that in
   const github = fakeGh({ ...heldFault, closed: [{ ...closedIssue(50, INCIDENT_TITLE), body: patched }], events: { 50: queueClose(fixSha) } });
   file(github, [incidentWith(sha, FAULT)]);
   assert.deepEqual(paths(github), ['repos/o/r/issues/50/comments']);
+});
+
+// #4952: #4947's body named no fault, a later run's comment on it did, and a run older than its fix opened #4952.
+const BOT = 'github-actions[bot]';
+const bodyWithout = incidentWith('old000', undefined).body;
+const laterRun = (fault = FAULT, login = BOT, jobs) => {
+  const github = fakeGh({ open: [{ number: 4947, title: INCIDENT_TITLE, state: 'open', body: bodyWithout, labels: [] }] });
+  file(github, [incidentWith('old111', fault, jobs)]);
+  const body = github.written.filter(item => item.path === 'repos/o/r/issues/4947/comments').map(item => item.data.body).join('\n');
+  assert.ok(body.includes(`names its fault in its log: \`${fault}\``));
+  return { user: { login }, author_association: login === BOT ? 'NONE' : 'MEMBER', body };
+};
+const heldInComment = { ...heldFault, closed: [{ ...closedIssue(4947, INCIDENT_TITLE), body: bodyWithout }], events: { 4947: queueClose(fixSha) }, comments: { 4947: [laterRun()] } };
+const commentReads = github => github.calls.filter(call => /\/comments\?/.test(call)).map(call => Number(call.match(/issues\/(\d+)/)[1]));
+
+test('a fault a closed incident names only in a later run\'s comment holds its job back as its body does (#4953)', () => {
+  assert.ok(!bodyWithout.includes('names its fault'), 'the body names no fault');
+  const github = fakeGh(heldInComment);
+  assert.equal(file(github, [incidentWith(sha, FAULT)]).failed, false);
+  assert.deepEqual(paths(github), ['repos/o/r/issues/4947/comments']);
+  assert.ok(github.written[0].data.body.includes(FAULT));
+});
+
+test('failing tests a closed incident holds between its body and its comments hold their job back (#4953)', () => {
+  const many = Array.from({ length: TEST_TICKET_LIMIT }, (_, index) => [`a walk ${index}`, 'unexpected', [result('failed', `not visible ${index}`)]]);
+  const failing = name => [name, 'unexpected', [result('failed', 'boom')]];
+  const jobs = [{ name: 'suite / integration (1)', conclusion: 'failure', html_url: 'https://x/job/1', step: 'integration' }];
+  const run = (at, ...specs) => tickets({ jobs, shards: [shard(1, ...specs), shard(3, ...many)], sha: at, runUrl })[0];
+  const body = run('old000', failing('the window opens')).body;
+  const first = fakeGh({ open: [{ number: 4947, title: INCIDENT_TITLE, state: 'open', body, labels: [] }] });
+  file(first, [run('old111', failing('the window closes'))]);
+  const comments = { 4947: first.written.map(item => ({ user: { login: BOT }, body: item.data.body })) };
+  const github = fakeGh({ ...heldInComment, closed: [{ ...closedIssue(4947, INCIDENT_TITLE), body }], comments });
+  file(github, [run(sha, failing('the window opens'), failing('the window closes'))]);
+  assert.deepEqual(paths(github), ['repos/o/r/issues/4947/comments']);
+});
+
+test('the fault in anyone else\'s comment, comments or a commit time that cannot be read, and a fix the run holds each open the incident (#4953)', () => {
+  const opens = (why, extra) => {
+    const github = fakeGh({ ...heldInComment, ...extra });
+    const out = file(github, [incidentWith(sha, FAULT)]);
+    assert.equal(out.failed, false);
+    assert.deepEqual(paths(github), ['repos/o/r/issues'], why);
+    return out.logged;
+  };
+  opens('a person\'s comment, a member\'s included', { comments: { 4947: [laterRun(FAULT, 'someone')] } });
+  opens('another fault', { comments: { 4947: [laterRun(`${SYNC}: another`)] } });
+  assert.ok(opens('comments that cannot be read', { comments: {} }).some(line => /^::warning::could not read the comments of #4947 /.test(line)));
+  assert.ok(opens('a commit whose time cannot be read', { committed: null }).some(line => /^::warning::could not read when abc123 was committed /.test(line)));
+  opens('a run that holds the fix', { compare: { ...heldFault.compare, [`${fixSha}...${sha}`]: 'ahead' } });
+});
+
+test('comments are read newest incident first, once each, and only of those closed after the run\'s commit whose body does not hold the fault (#4953)', () => {
+  const closedAt = (number, time, body = bodyWithout) => ({ ...closedIssue(number, INCIDENT_TITLE), closed_at: `2026-12-12T${time}:00Z`, body });
+  const jobs = [installJob(7), installJob(8, 'install-proxy')];
+  const other = { user: { login: BOT }, body: 'Failed again' };
+  // Listed oldest first: 41 closed before the commit, 42 behind the holder, 44 the newest.
+  const closed = [closedAt(41, '09:00'), closedAt(42, '10:10'), closedAt(43, '10:20'), closedAt(44, '10:30')];
+  const comments = { 41: [laterRun()], 42: [other], 43: [laterRun(FAULT, BOT, jobs)], 44: [other] };
+  const events = Object.fromEntries(closed.map(issue => [issue.number, queueClose(fixSha)]));
+  const github = fakeGh({ ...heldFault, closed, comments, events });
+  file(github, [incidentWith(sha, FAULT, jobs)]);
+  assert.deepEqual(paths(github), ['repos/o/r/issues/43/comments', 'repos/o/r/issues/43/comments']);
+  assert.deepEqual(commentReads(github), [44, 43]);
+  assert.equal(github.calls.filter(call => call.includes('/git/commits/')).length, 1);
+  // One closed before the run's commit has its fix in the run: its comments are not asked for.
+  const before = fakeGh({ ...heldFault, closed: closed.slice(0, 1), comments, events });
+  file(before, [incidentWith(sha, FAULT)]);
+  assert.deepEqual(paths(before), ['repos/o/r/issues']);
+  assert.deepEqual(commentReads(before), []);
+  // The newest incident's body holds the fault: nobody's comments are read.
+  const inBody = fakeGh({ ...heldFault, closed: [...closed, closedAt(45, '10:40', heldFault.closed[0].body)], comments, events: { 45: queueClose(fixSha) } });
+  file(inBody, [incidentWith(sha, FAULT)]);
+  assert.deepEqual(paths(inBody), ['repos/o/r/issues/45/comments']);
+  assert.deepEqual(commentReads(inBody), []);
 });
 
 test('only the log of a job that names no test is read, and one that cannot be read names no fault (#4902)', () => {

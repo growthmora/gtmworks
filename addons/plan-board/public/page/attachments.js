@@ -164,7 +164,7 @@ export function drawAttachPopover(card, shell) {
   for (const field of [address, text]) field.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); insert(); } });
   return shell(t('attachTitle'),
     picker(t('chooseFile'), 'choose-file', files => { held.popover = null; uploadAll(card, files); }),
-    el('p', { class: 'hint', text: t('dropHint') }),
+    el('p', { class: 'hint needs-keys', text: t('dropHint') }),
     el('label', { class: 'field' }, t('linkAddress'), address),
     el('label', { class: 'field' }, t('linkDisplay'), text),
     preview, error,
