@@ -547,3 +547,29 @@ test(`a Member changes a card's list, labels, members and due date from its row,
   for(const one of [member,other,viewer]) await one.context.close();
  }
 });
+
+test("a label's long name on the Table view stays on one line inside its chip, 20 px high, cut with an ellipsis (#4911)",async({browser})=>{
+ const {context,page,request}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(request,'POST','boards',{name:'Long labels'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Autumn pictures'})).body.id as string;
+  for(const [name,colour] of [['Photography and retouching of every picture in the autumn campaign','green'],['Waiting for approval','red']]) {
+   const label=(await call(request,'POST',`boards/${board}/labels`,{name,colour})).body.id as string;
+   expect((await call(request,'POST',`cards/${card}/labels`,{label})).status).toBeLessThan(300);
+  }
+  expect((await call(request,'PUT',`boards/${board}/view`,{view:'table'})).status).toBe(200);
+  await page.goto(`${frame}/b/${board}`);
+  const chips=page.frameLocator('iframe').locator('.board-table .labels-cell .chip.label');
+  await expect(chips).toHaveCount(2);
+  // An ellipsis is drawn only by a block that clips its own words, never by a flex box; the chip's title holds the whole name.
+  expect(await chips.evaluateAll(all=>all.map(chip=>{
+   const box=chip.getBoundingClientRect(), style=getComputedStyle(chip), range=document.createRange();
+   range.selectNodeContents(chip);
+   const words=range.getBoundingClientRect();
+   return {height:box.height,widest:box.width<=88,lines:new Set([...range.getClientRects()].map(line=>Math.round(line.top))).size,inside:words.top>=box.top-.5&&words.bottom<=box.bottom+.5,
+    ellipsis:style.display==='block'&&style.overflowX==='hidden'&&style.textOverflow==='ellipsis',cut:chip.scrollWidth>chip.clientWidth,whole:chip.getAttribute('title')===chip.textContent};
+  }))).toEqual(Array(2).fill({height:20,widest:true,lines:1,inside:true,ellipsis:true,cut:true,whole:true}));
+  await page.screenshot({path:test.info().outputPath('long-labels-table.png')});
+ } finally { await context.close(); }
+});

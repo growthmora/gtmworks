@@ -503,6 +503,40 @@ test('a link on a front is selected with Shift and keeps the focus, a bulk act g
  } finally { await context.close(); }
 });
 
+test("a label's long name shown on a card's front stays on one line inside its card, cut with an ellipsis, at 1400 and 390 px (#4911)",async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Long labels'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Autumn pictures'})).body.id as string;
+  for(const [name,colour] of [['Photography and retouching of every picture in the autumn campaign','green'],['Video','sky_bold']]) {
+   const label=(await call(request,'POST',`boards/${board}/labels`,{name,colour})).body.id as string;
+   expect((await call(request,'POST',`cards/${card}/labels`,{label})).status).toBeLessThan(300);
+  }
+  await page.goto(`${frame}/b/${board}`);
+  const front=frontOf(inside(page),card);
+  await front.focus();
+  await page.keyboard.press(';');
+  for(const width of [1400,390]) {
+   await page.setViewportSize({width,height:900});
+   await expect(front.locator('.front-labels.named .chip')).toHaveCount(2);
+   // An ellipsis is drawn only by a block that clips its own words, never by a flex box. The card front's label is 16 px high.
+   // On a phone the pencil always shows, so it has its own place beside the names.
+   await expect.poll(()=>front.evaluate((element,narrow)=>{
+    const whole=element.getBoundingClientRect(), pencil=element.querySelector('.front-edit')!.getBoundingClientRect();
+    return [...element.querySelectorAll('.front-labels.named .chip')].map(chip=>{
+     const box=chip.getBoundingClientRect(), style=getComputedStyle(chip), words=document.createRange();
+     words.selectNodeContents(chip);
+     return {inCard:box.left>=whole.left&&box.right<=whole.right&&box.top>=whole.top&&box.bottom<=whole.bottom,clear:narrow?box.right<=pencil.left||box.top>=pencil.bottom:true,height:box.height,
+      lines:new Set([...words.getClientRects()].map(line=>Math.round(line.top))).size,ellipsis:style.display==='block'&&style.textOverflow==='ellipsis',cut:chip.scrollWidth>chip.clientWidth};
+    });
+   },width===390),{message:`${width} px`}).toEqual([true,false].map(cut=>({inCard:true,clear:true,height:16,lines:1,ellipsis:true,cut})));
+   await page.screenshot({path:test.info().outputPath(`long-labels-${width}.png`)});
+  }
+ } finally { await context.close(); }
+});
+
 test('no more than 20 cards are selected together, and the 21st is refused with why (#1378)',async({browser})=>{
  test.setTimeout(120_000);
  const {context,page}=await signedIn(browser,'reviewer@example.com');

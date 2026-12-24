@@ -204,7 +204,7 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
   .board .list { width: calc(100vw - 40px); flex-basis: calc(100vw - 40px); max-width: none; scroll-snap-align: start; }
   .board .card { font-size: var(--pb-fs-base); }
   .board .card .front-edit { opacity: 1; pointer-events: auto; }
-  /* The pencil a finger always sees has its own place at the end of the card's words, never over them. */
-  .board .card .card-name { padding-inline-end: 24px; }
+  /* The pencil a finger always sees has its own place at the end of the card's words, its labels' names too (#4911), never over them. */
+  .board .card :is(.card-name, .front-labels.named) { padding-inline-end: 24px; }
   .board-head .board-name-input { flex: 1 1 0; width: 0; min-width: 0; }
 }
