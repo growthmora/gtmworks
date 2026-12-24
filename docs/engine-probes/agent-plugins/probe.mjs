@@ -212,7 +212,9 @@ spec=importlib.util.spec_from_file_location('ap','/opt/hermes/plugins/gtmworks/a
 from hermes_cli.plugin_catalog import load_catalog
 rows={one.name: ap.kept_out(one) or 'offered' for one in load_catalog() if not one.name.startswith('probe-')}
 print(json.dumps([dict(collections.Counter(rows.values())), rows]))`).split('\n').at(-1));
- answer('P16 the shipped catalogue',said[0],{offered:722,platform:53,pays:38,desktop:227,terminal:10});
+ answer('P16 the shipped catalogue',said[0],{offered:2457,pays:149,platform:120,desktop:579,terminal:27});
+ // The plugins Hermes puts in every home by itself since v1 (hermes_cli/default_plugins.py), which scripts/engine-managed.yml refuses.
+ answer('P17 Hermes\'s own additions to a profile',docker('exec','-u','hermes','-w','/opt/hermes',engine.container,'/opt/hermes/.venv/bin/python','-c',"import hermes_bootstrap, pathlib; from hermes_cli import default_plugins as d; print(*sorted({d.fetch_policy(one) for one in [pathlib.Path('/opt/data'), *pathlib.Path('/opt/data/profiles').iterdir()]}))").trim().split('\n').at(-1),'denied');
  const some={terminal:['bubblewrap','cloudflare-sandbox','coder','cua-spaces','singularity','smolmachines','upstash-box'],pays:['agentpurse','agentwalletapi','laso-finance','metamask-wallet','pay','pay-cli','priors','hermes-mpp','switch402','make-parts-now','letsfg','courier-by-autolane'],
   offered:['hermes-seo','financial-datasets','openalex','meshy','markifact','kubernetes','lineage','bento','fish-audio','undo-effects','mcp-serve']};
  for(const [why,names] of Object.entries(some)) answer(`P16 ${why}`,names.filter(name=>said[1][name]!==why),[]);
