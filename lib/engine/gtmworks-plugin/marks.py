@@ -161,8 +161,13 @@ def settled(session_id: str) -> dict | None:
 
 
 def read(session_id: str) -> dict | None:
-    """The live mark of a session, or None: an unknown session and a mark past its life alike."""
+    """The live mark of a session, or None: an unknown session, a mark past its life and a Turn a press on an Agent's page
+    started (presses.py) alike."""
     if not session_id:
+        return None
+    # Read here: the plugin's route loads this file alone, beside no package, and never reads a mark.
+    from . import presses
+    if presses.now(session_id):
         return None
     db = _db()
     try:

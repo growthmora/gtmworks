@@ -99,7 +99,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, plan, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, surface, teamchat, voice_note, webhooks, work_faults, zips
+from . import acts, ad_spend, app_box, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, plan, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, surface, teamchat, voice_note, webhooks, work_faults, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1402,6 +1402,9 @@ def register(ctx) -> None:
                           description=ROUTINE_SCHEMA["description"])
         ctx.register_tool(name=REMOVE_TOOL, toolset="gtmworks", schema=REMOVE_SCHEMA, handler=remove_agent,
                           description=REMOVE_SCHEMA["description"])
+        # A turn a press on an Agent's page started has no Administrator's right (#4565, presses.py): told before the hook
+        # below reads the session's mark.
+        ctx.register_hook("pre_llm_call", presses.began)
         # Each turn's own id, so a removal is carried out only in a turn after the one it was asked in (#1136).
         ctx.register_hook("pre_llm_call", _removal_turn)
     # A Routine's run is given the Skills every session auto-loads, in the room the rules leave (#1884, auto_load.py).

@@ -12,6 +12,7 @@ import { referencesIn } from './reference-text.mjs';
 import { earlierFiles, filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from './attachments.mjs';
 import { outsideAssistantOf } from './outside-assistant-mark.mjs';
+import { pressOf } from './page-press.mjs';
 import { importedSources } from './foreign-log.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
@@ -89,11 +90,15 @@ type MessageRef={kind:'file'|'url'|'session',value:string,line:string,copy?:stri
 // Turn of this session staged (`images`), the only ones its rows may draw. `images` absent: every marker is read as it
 // always was. `held`: the files a reply names alone, beside a full path, that their folder holds (#4445, heldBeside).
 export type Reader={profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>};
-function socketParts(text:string,images?:ReadonlySet<string>):{body:string,images:string[],refs:MessageRef[],via?:string}|null {
+function socketParts(text:string,images?:ReadonlySet<string>):{body:string,images:string[],refs:MessageRef[],via?:string,pressed?:string}|null {
  // A Turn an Outside assistant sent starts with its marker line (#2135): the mark is drawn under the message, never read
  // as its words, and what it carried goes after it.
  const marked=outsideAssistantOf(text);
  if(marked) text=marked.text;
+ // A press on a button of an Agent's page (#4565) starts with its own marker line, said under the message the same way.
+ const press=marked?null:pressOf(text);
+ if(press) text=press.text;
+ const from={...(marked?{via:marked.assistant}:{}),...(press?{pressed:press.page}:{})};
  const taken=(path:string)=>engineImagePath(path)&&(!images||images.has(path));
  let lines=text.split('\n'); const shown:string[]=[]; const refs:MessageRef[]=[];
  for(let found=imageRefLine.exec(lines.at(-1)??'');found&&taken(unquoted(found[1]));found=imageRefLine.exec(lines.at(-1)??'')) { shown.unshift(unquoted(found[1])); lines.pop(); }
@@ -107,7 +112,7 @@ function socketParts(text:string,images?:ReadonlySet<string>):{body:string,image
   if(!found[1]&&!session) break;
   refs.push(session?{kind:'session',value:session.session,line:found[0]}:{kind:found[1] as 'file'|'url',value:unquoted(found[2]),line:found[0]}); head++; }
  if(head&&head<lines.length&&lines[head]!=='') { refs.length=0; head=0; }
- if(!shown.length&&!refs.length) return marked||own!==whole?{body:own,images:[],refs:[],...(marked?{via:marked.assistant}:{})}:null;
+ if(!shown.length&&!refs.length) return marked||press||own!==whole?{body:own,images:[],refs:[],...from}:null;
  // The block naming where the Agent's tools open the copies of the images (#3558) and the files (#4633,
  // lib/conversation-references.mjs) is the Agent's to read, never the person's words: cut in its exact shape, one path line for each.
  // The files' come first: each keeps its path, so the message sent again tells it again. One that names fewer names the images alone.
@@ -116,16 +121,16 @@ function socketParts(text:string,images?:ReadonlySet<string>):{body:string,image
  const copied=refs.filter(ref=>ref.kind==='file'&&!pastedContent.test(ref.value));
  const paths=said.slice(body.length).split('\n').flatMap(line=>line.startsWith('- /work/')?[line.slice(2)]:[]);
  if(paths.length===copied.length+shown.length) copied.forEach((ref,n)=>{ ref.copy=paths[n]; });
- return {body:body===engineQuestion&&shown.length?'':body,images:shown,refs,...(marked?{via:marked.assistant}:{})};
+ return {body:body===engineQuestion&&shown.length?'':body,images:shown,refs,...from};
 }
 /** @param {SessionMessage} [message] */
 // A person's row is read as a Turn on the Engine's socket keeps it (#1494), every private Conversation's since #1511; a
 // row a Run wrote before, with no such head, is read as the Run wrote it.
-export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>):{body:string,paths:string[],beside:string[],images:string[],refs:MessageRef[],via?:string} {
+export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>):{body:string,paths:string[],beside:string[],images:string[],refs:MessageRef[],via?:string,pressed?:string} {
  const text=textOf(message?.content);
  if(message?.role==='assistant') return {...replyFileTags(text.replace(oldToolBlock,''),[profile],held),images:[],refs:[]};
  const sent=socketParts(text,images);
- if(sent) return {body:sent.body,paths:[],beside:[],images:sent.images,refs:sent.refs,...(sent.via?{via:sent.via}:{})};
+ if(sent) return {body:sent.body,paths:[],beside:[],images:sent.images,refs:sent.refs,...(sent.via?{via:sent.via}:{}),...(sent.pressed?{pressed:sent.pressed}:{})};
  // A Conversation imported from another app (#2009) has no Run's row: the shapes a Run writes are the log's words.
  if(images) return {body:text,paths:[],beside:[],images:[],refs:[]};
  const lines=text.split('\n'); let markers=0; const found:string[]=[];
@@ -234,8 +239,8 @@ export const fileKey=/^([ifcv])(\d{1,15})-(\d{1,2})$/;
 type NamedChange=ChangedFile&{work?:true};
 /** The files a message carries: a person's images, files and links, or those an Agent's reply names (filesNamed).
  * @param {SessionMessage} message @param {number} id @param {Reader} reader */
-function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:NamedFile[],missed:string[],via?:string} {
- const {paths,beside,images:shown,refs,via}=messageParts(message,reader.profile,reader.images,reader.held);
+function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:NamedFile[],missed:string[],via?:string,pressed?:string} {
+ const {paths,beside,images:shown,refs,via,pressed}=messageParts(message,reader.profile,reader.images,reader.held);
  const files:NamedFile[]=shown.map((_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
  // A Turn's file and link (#1494) are named under the message, never read back: the file is the Engine's, in the
  // session's own attachments, and the link is the person's own address. A large paste is named as "Pasted content".
@@ -244,7 +249,7 @@ function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:Named
  refs.forEach((ref,n)=>files.push(ref.kind==='session'?{id:shown.length+n,name:'',linked:ref.value,ref:ref.line}:ref.kind==='url'?{id:shown.length+n,name:ref.value,link:ref.value,ref:ref.line}
   :{id:shown.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),ref:ref.line,...(ref.copy?{copy:ref.copy}:{}),...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
  const named=filesNamed(id,{paths,beside},reader);
- return {files:[...files,...named.files],missed:named.missed,...(via?{via}:{})};
+ return {files:[...files,...named.files],missed:named.missed,...(via?{via}:{}),...(pressed?{pressed}:{})};
 }
 // The cards a Turn leaves under its reply (#1488, lib/turn-cards.mjs), read from its rows `from` to `to`: the sub-agents
 // it handed work to, each as the session says it is now (working only on the session's newest page, whose read reaches
@@ -334,9 +339,9 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    const notice=kanbanNotice(body);
    if(notice) { shown.push({id:idOf(message),author:'engine',author_name:'',body:notice.title,created_at:atOf(message),kind:'notice',notice,turn:turnKey(turn)}); continue; }
    if(compactedMessage(message)) { compacted(message,turn); continue; }
-   const {files,via}=namedFiles(message,idOf(message),reader);
+   const {files,via,pressed}=namedFiles(message,idOf(message),reader);
    // A Skill run from "/" is drawn as the invocation the person typed, never the Skill's whole message (#1490).
-   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); const uid=row===null?undefined:uidOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...(uid?{uid}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
+   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); const uid=row===null?undefined:uidOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...(uid?{uid}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
    continue;
   }
   const compaction=agentRowSummary(message);
