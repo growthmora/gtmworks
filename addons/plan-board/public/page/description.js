@@ -43,9 +43,8 @@ function drafted(id, text) {
 }
 const kept = new Set();
 /**
- * A card's description half written when the page went, brought back the first time this page draws the card: over the
- * text it was opened on, so one saved over a newer text is refused as it would have been (#3421). An image that was on its
- * way then never came, so the line that held its place goes; words already saved are let go.
+ * A card's description half written when the page went, brought back the first time this page draws the card. An image
+ * that was on its way then never came, so the line that held its place goes; words already saved are let go.
  */
 function broughtBack(card) {
   if (kept.has(card.id)) return;
@@ -54,7 +53,9 @@ function broughtBack(card) {
   if (!words) return;
   const text = words.text.replace(/!\[[^\]\n]*\]\(uploading-\d+\)/g, '');
   if (text.trim() === (card.description ?? '').trim()) { keepWords(`description:${card.id}`, null); return; }
-  drafts.set(card.id, text); startedOn.set(card.id, words.board ?? null); openedOn.set(card.id, words.from ?? card.description);
+  // Changed since by somebody else: the newer text is shown above the person's own, as after a save refused for it.
+  if (typeof words.from === 'string' && words.from !== card.description) newerShown.set(card.id, card.description);
+  drafts.set(card.id, text); startedOn.set(card.id, words.board ?? null); openedOn.set(card.id, card.description);
 }
 let uploaded = 0;
 /** The open card's description editor while it is open: kept whole across the card being drawn again. */

@@ -41,7 +41,7 @@ test('a description and a comment half written when the phone threw the page awa
  const context=await browser.newContext({viewport:phone}); const first=await context.newPage();
  try {
   await signIn(first,'reviewer@example.com',home);
-  const {open,saved,comments}=await aCard(context,first);
+  const {card,open,saved,comments}=await aCard(context,first);
   const before=await open(first);
   await before.locator('[data-focus="description-edit"]').click();
   await describe(before).fill('الوصف الأول\nوكمان الميزانية 15,000 EGP');
@@ -58,9 +58,20 @@ test('a description and a comment half written when the phone threw the page awa
   await expect.poll(comments).toEqual(['هبعتلك الصور بالليل']);
   await expect(box(after)).toHaveValue('');
 
+  // Half written, then changed by somebody else before the card is opened again: both texts are read.
+  await after.locator('[data-focus="description-edit"]').click();
+  await describe(after).fill('كلامي أنا');
+  expect((await call(first.request,'PATCH',`cards/${card}`,{description:'كلام زميلي'})).status).toBe(200);
+  const both=await open();
+  await expect(both.getByText(en.descriptionNewer)).toBeVisible();
+  await expect(both.locator('.newer-description .markdown')).toHaveText('كلام زميلي');
+  await expect(describe(both)).toHaveValue('كلامي أنا');
+  await both.locator('[data-focus="description-save"]').click();
+  await expect.poll(saved).toBe('كلامي أنا');
+
   // Saved, so nothing is brought back.
   const later=await open();
-  await expect(later.getByText('وكمان الميزانية')).toBeVisible();
+  await expect(later.locator('.card-description').getByText('كلامي أنا')).toBeVisible();
   await expect(describe(later)).toHaveCount(0);
   await expect(later.locator('[data-focus="compose"]')).toBeVisible();
  } finally { await context.close(); }
