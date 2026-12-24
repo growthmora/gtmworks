@@ -80,3 +80,11 @@
 @media (max-width: 599px) { .gw.nc-dlg .nc-line { max-width: 100%; } .gw.nc-dlg .menu.nc-line-menu { inset-inline-start: 0; inset-inline-end: auto; --nc-menu-side: start; } }
 /* A changed retry of a Card already made (#1744): the line says so, and its button opens that Card, its own width. */
 .gw.nc-dlg .nc-already { display: flex; margin-block-start: calc(-1 * var(--s2)); }
+.gw.nc-dlg .nc-desc { height: auto; min-height: 76px; padding-block: 8px; line-height: 1.5; resize: vertical; }
+.gw.nc-dlg .nc-adv > summary { width: fit-content; cursor: pointer; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw.nc-dlg .nc-adv > summary:focus-visible { outline: 2px solid var(--gw-accent); outline-offset: 2px; border-radius: var(--gw-r-sm); }
+.gw.nc-dlg .nc-adv > .nc-form { padding-block-start: var(--s3); }
+.gw.nc-dlg .nc-estimate { justify-items: start; }
+.gw .est-said { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .est-said:empty { display: none; }
+.gw .est-said.is-bad { color: var(--gw-danger-text); }

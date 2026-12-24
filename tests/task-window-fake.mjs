@@ -59,6 +59,14 @@ function recovery(fake,request,response,url) {
   const id=url.searchParams.get('task_id');
   reply(response,200,{home_channels:(config.homeChannels??[]).map(home=>({...home,subscribed:!!id&&!!config.subscribed?.get(home.platform)?.has(id)}))}); return true;
  }
+ // An estimate (#4908): `kanban.aux.estimate` is what the auxiliary model answers, for a title not yet a Task and for a Task.
+ const estimate=/^\/(?:tasks\/([^/]+)\/)?estimate$/.exec(path);
+ if(estimate&&request.method==='POST') {
+  void bodyOf(request).then(body=>{ record(fake,request,body);
+   if(estimate[1]&&!kanban.tasks.some(task=>task.id===decodeURIComponent(estimate[1]))) return reply(response,404,{detail:'task not found'});
+   reply(response,200,config.aux?.estimate??{ok:true,est_tokens:42000,complexity:'M',rationale:'Three ads, one image each.',model:'fake-model'}); });
+  return true;
+ }
  const route=/^\/(tasks\/([^/]+)\/(specify|decompose|reassign|home-subscribe\/([^/]+))|runs\/(\d+)\/terminate)$/.exec(path);
  if(!route||!['POST','DELETE'].includes(request.method)) return false;
  void bodyOf(request).then(body=>{

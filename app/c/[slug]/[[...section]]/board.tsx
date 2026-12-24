@@ -249,7 +249,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // takes back finds the form as it was left: its fields, and its create's request key, which a retry must carry (#3423).
  // Its key holds it as the same part in both, though it stands at another place among the board's parts.
  // An open page follows a changed Role (#4402): a form or a question the reader's Role no longer offers goes with it (#4468).
- const newTask=writer&&making&&hydrated&&<Suspense key="new-task" fallback={null}><NewCard company={company} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
+ const newTask=writer&&making&&hydrated&&<Suspense key="new-task" fallback={null}><NewCard company={company} person={me} column={making.column} columnName={making.column?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
    tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); }} onOpen={showCard}
    onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); (formFrom.current??opener.current)?.focus(); formFrom.current=null; }}/></Suspense>;
  // A person removed from the Company while the board is open (#3403): the read says they are no Member, and the board

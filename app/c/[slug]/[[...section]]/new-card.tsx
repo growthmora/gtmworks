@@ -5,13 +5,18 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import type { BoardCard } from './board';
-import { boardQuery, type BoardLine } from '@/app/board-read';
+import { boardQuery, useBoardChoice, type BoardLine } from '@/app/board-read';
+import { useBoards } from '@/app/board-kept';
+import { useKeptText } from '@/app/kept-text';
+import { EffortOptions, ModelOptions, modelPicked, useModelOptions } from '@/app/card-model';
+import { EstimateSaid, useEstimate } from '@/app/card-estimate';
+import { toast } from '@/app/toast';
 import { menuPlace } from '@/lib/menu-place.mjs';
 import { BoardNotMember } from '@/app/board-not-member';
 import '@/app/new-card.css';
 
 // New Task (spec #2118, #2157; Hermes's own create form, kanban/dashboard dist/index.js InlineCreate): a person who may
-// write presses "+" on a column or New task, and gives a Task every option Hermes's form has: a title, an Agent or none
+// write presses "+" on a column or New task, and gives a Task every option Hermes's form has: a title, a description, an Agent or none
 // (so the dispatcher picks), a priority, skills, a workspace (temporary, a git worktree or a folder, with its path), a
 // parent Task, and goal mode with a turn limit. An Agent chosen with no parent starts at once (the bolt); with a parent
 // the Engine may make the Task `todo` until that parent is done. In Triage the Agent field is the specifier, as Hermes's does. The
@@ -22,7 +27,11 @@ import '@/app/new-card.css';
 // dialog closes. An answer that never came back (the request threw, or no JSON came) is not a Task refused: it may be on
 // the board, and the next press, with the same key, will not make it twice (#1744). A retry the server finds changed
 // after the key made its Task (cardAlreadyMade) changes nothing; the dialog says so and opens that Task (`onOpen`).
-export type MadeBoard={made:string,cards?:BoardCard[],main?:{id:string,name:string}|null};
+// What a person typed as the title and description is kept in their browser (#4908, app/kept-text.ts) until the Task is
+// made or Cancel is pressed; the request key of an answer that never came back waits with it, so adding it after a reload
+// is still one Task. A kept folder starts as the board's own default. The model, the thinking level and the estimate wait
+// under Advanced. A Task the Engine says nothing will start is said so as the dialog closes.
+export type MadeBoard={made:string,waits?:true,cards?:BoardCard[],main?:{id:string,name:string}|null};
 // A Task's title as a choice of the menu: its start, and its id beside it only where two would read the same.
 const short=(title:string)=>title.length>50?`${title.slice(0,49)}…`:title;
 // Each choice says in its own name what it does, with no line under it (#4457): the workspace that is deleted, what empty means.
@@ -36,7 +45,7 @@ const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`$
 // `removedFrom` names the Company when the board's read found the person no longer a Member of it (#3423): the form
 // stays as it was left, its fields and its request key, for a read that finds them a Member again, but sends nothing,
 // says why, and shows none of the Agents it read before; they are read again once the person is back.
-export default function NewCard({company,column='',columnName='',line:filteredBy='',lines=[],tasks=[],removedFrom,onClose,onMade,onOpen}:{company:string,column?:string,columnName?:string,line?:string,lines?:BoardLine[],tasks?:{id:string,title:string}[],removedFrom?:string,onClose:()=>void,onMade:(answer:MadeBoard)=>void,onOpen?:(card:string)=>void}) {
+export default function NewCard({company,person='',column='',columnName='',line:filteredBy='',lines=[],tasks=[],removedFrom,onClose,onMade,onOpen}:{company:string,person?:string,column?:string,columnName?:string,line?:string,lines?:BoardLine[],tasks?:{id:string,title:string}[],removedFrom?:string,onClose:()=>void,onMade:(answer:MadeBoard)=>void,onOpen?:(card:string)=>void}) {
  const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const titleField=useRef<HTMLInputElement>(null); const pick=useRef<HTMLButtonElement>(null); const linePick=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const menuId=useId(); const lineMenuId=useId();
@@ -44,10 +53,16 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
  // form: its Triage switch) makes the Task in Triage from any column, its Agent the Specifier; it starts on for Triage's "+".
  const [specifies,setSpecifies]=useState(column==='triage');
  const triage=specifies;
- const [key]=useState(()=>crypto.randomUUID());
+ const lostKey=useKeptText(person,`new-task:${company}:key`); const [ownKey]=useState(()=>crypto.randomUUID()); const key=lostKey.text||ownKey;
  const [read,setChoices]=useState<Choices|null>(null); const removed=removedFrom!==undefined; const choices=removed?null:read; const [reads]=useState(readOrder);
- const [title,setTitle]=useState(''); const [assignee,setAssignee]=useState(''); const [priority,setPriority]=useState('0'); const [skills,setSkills]=useState('');
- const [workspaceKind,setWorkspaceKind]=useState('scratch'); const [workspacePath,setWorkspacePath]=useState('');
+ const {text:title,write:setTitle,clear:clearTitle}=useKeptText(person,`new-task:${company}:title`); const {text:description,write:setDescription,clear:clearDescription}=useKeptText(person,`new-task:${company}:description`);
+ const [assignee,setAssignee]=useState(''); const [priority,setPriority]=useState('0'); const [skills,setSkills]=useState('');
+ const [workspaceKind,setWorkspaceKind]=useState('scratch'); const [typedPath,setWorkspacePath]=useState<string|null>(null);
+ const board=useBoardChoice(company); const boards=useBoards(company)?.boards;
+ // The path as typed, or the board's own folder until the person writes one.
+ const workspacePath=typedPath??boards?.find(one=>one.slug===board)?.folder??'';
+ const [advanced,setAdvanced]=useState(false); const providers=useModelOptions(company,advanced&&!removed); const [model,setModel]=useState(''); const [effort,setEffort]=useState('');
+ const estimate=useEstimate(company,{title,description});
  const [parent,setParent]=useState(''); const [goalMode,setGoalMode]=useState(false); const [goalTurns,setGoalTurns]=useState('');
  const [chosenLine,setLine]=useState(filteredBy);
  // A line the board no longer reads (removed meanwhile) is Whole company here and in what is sent.
@@ -127,6 +142,7 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
  const lineItem=(value:string,label:ReactNode)=><button key={value||'whole'} type="button" className="menu__item" role="menuitemradio" aria-checked={line===value}
   onClick={()=>chooseLine(value)}><ShellIcon name="folder"/><span className="menu__t">{label}</span>{line===value&&<ShellIcon name="check"/>}</button>;
  const close=()=>box.current?.close();
+ const forget=()=>{ clearTitle(); clearDescription(); lostKey.clear(); };
  async function save() {
   if(removed) return;
   if(saving) return;
@@ -138,19 +154,21 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
   if(workspaceKind==='dir'&&!workspacePath.trim()) { setFailed(t('ncWorkspacePathMissing')); return; }
   setSaving(true); setFailed(''); setMadeBefore('');
   const skillList=skills.split(',').map(skill=>skill.trim()).filter(Boolean);
-  const body={company,key,title,assignee,priority:Number(priority)||0,
+  const runs=modelPicked(model.trim());
+  const body={company,key,title,...description.trim()?{description}:{},assignee,priority:Number(priority)||0,
    ...skillList.length?{skills:skillList}:{},
    ...workspaceKind!=='scratch'?{workspace_kind:workspaceKind}:{},
-   ...workspacePath.trim()?{workspace_path:workspacePath.trim()}:{},
+   ...workspaceKind!=='scratch'&&workspacePath.trim()?{workspace_path:workspacePath.trim()}:{},
    ...parent?{parents:[parent]}:{},triage,
    ...goalMode?{goal_mode:true,...turns?{goal_max_turns:Number(turns)}:{}}:{},
+   ...runs?{model:runs.model,...runs.provider?{provider:runs.provider}:{}}:{},...effort?{effort}:{},
    ...line?{line}:{}};
   let answer:Response|null=null;
   try { answer=await fetch(`/api/board/cards?${boardQuery(company)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); } catch { answer=null; }
   const sent=await answer?.json().catch(()=>null) as (MadeBoard&{error?:string})|null;
-  if(answer?.ok&&sent?.made) { onMade(sent); close(); return; }
+  if(answer?.ok&&sent?.made) { forget(); onMade(sent); close(); if(sent.waits) toast(t('ncNothingStarts'),{icon:'alert'}); return; }
   setSaving(false);
-  if(!sent) { setFailed(t('ncAnswerLost',t('ncAdd'))); return; }
+  if(!sent) { lostKey.write(key); setFailed(t('ncAnswerLost',t('ncAdd'))); return; }
   if(sent.error==='cardAlreadyMade'&&typeof sent.made==='string'&&sent.made) { setMadeBefore(sent.made); setFailed(t('ncAlreadyMade')); return; }
   setFailed(sent.error==='cardAssigneeInvalid'?t('ncAssigneeGone'):sent.error==='cardLineInvalid'?t('ncLineGone'):sent.error==='cardParentInvalid'?t('ncParentGone'):t('ncFailed'));
  }
@@ -165,6 +183,9 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
       onChange={event=>{ setTitle(event.target.value); if(event.target.value.trim()) setMissing(false); }}
       onKeyDown={event=>{ if(event.key==='Enter'&&!event.nativeEvent.isComposing) { event.preventDefault(); void save(); } }}/>
      <span className="set-err" id="nc-t-err" hidden={!missing}>{t('ncTitleMissing')}</span></div>
+    <div className="nc-field"><label className="nc-label" htmlFor="nc-d">{t('ncDescription')}</label>
+     <textarea className="set-input set-textarea nc-desc" id="nc-d" dir="auto" rows={3} value={description} maxLength={20000}
+      onChange={event=>setDescription(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void save(); } }}/></div>
     <div className="nc-grid">
      <div className="nc-field nc-agent"><span className="nc-label" id="nc-ag-l">{agentLabel}</span>
       <button ref={pick} type="button" className="nc-pick" id="nc-ag" aria-haspopup="menu" aria-expanded={opened==='assignee'} aria-controls={opened==='assignee'?menuId:undefined}
@@ -208,12 +229,21 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
       <div className="menu__sep" role="separator"/>
       {lineItem('',t('wholeCompany'))}
      </div>}</div>}
+    <details className="nc-adv" onToggle={event=>setAdvanced(event.currentTarget.open)}><summary>{t('ncAdvanced')}</summary>
+     <div className="nc-form">
+      <div className="nc-field"><label className="nc-label" htmlFor="nc-model">{t('ncModel')}</label>
+       {providers&&!providers.length?<input type="text" className="set-input" id="nc-model" dir="ltr" autoComplete="off" spellCheck={false} placeholder={t('ncModelOwn')} value={model} maxLength={200} onChange={event=>setModel(event.target.value)}/>
+        :<select className="set-input" id="nc-model" value={model} aria-busy={!providers||undefined} onChange={event=>setModel(event.target.value)}><option value="">{t('ncModelOwn')}</option>{providers&&<ModelOptions providers={providers}/>}</select>}</div>
+      <div className="nc-field"><label className="nc-label" htmlFor="nc-effort">{t('ncEffort')}</label>
+       <select className="set-input" id="nc-effort" value={effort} onChange={event=>setEffort(event.target.value)}><EffortOptions own={t('ncEffortOwn')}/></select></div>
+      <div className="nc-field nc-estimate"><button type="button" className="btn btn--secondary btn--sm" disabled={removed||estimate.asking||!title.trim()} aria-busy={estimate.asking||undefined} onClick={()=>void estimate.ask()}>{t(estimate.asking?'estimateAsking':'estimateAsk')}</button><EstimateSaid estimate={estimate}/></div>
+     </div></details>
     {removed&&<BoardNotMember name={removedFrom} className="set-err"/>}
     {failed&&<p className="set-err" role="alert">{failed}</p>}
     {failed&&madeBefore&&onOpen&&<div className="nc-already"><button type="button" className="btn btn--secondary" onClick={()=>{ opening.current=madeBefore; close(); }}>{t('ncOpenCard')}</button></div>}
    </div></div>
    <footer className="modal__foot modal__foot--end">
-    <button type="button" className="btn btn--secondary" data-close onClick={close}>{t('cancel')}</button>
+    <button type="button" className="btn btn--secondary" data-close onClick={()=>{ forget(); close(); }}>{t('cancel')}</button>
     <button type="button" className="btn btn--primary" disabled={saving||removed} onClick={()=>void save()}>{t('ncAdd')}</button>
    </footer>
   </div>

@@ -534,7 +534,9 @@ function kanbanState(slug='default') {
    const skills=Array.isArray(body.skills)?[...new Set(body.skills.map(skill=>String(skill).trim()).filter(skill=>skill&&!skill.includes(',')))]:null;
    const made=this.task({title:String(body.title).trim(),body:body.body??null,assignee:body.assignee||null,tenant:body.tenant??null,idempotency_key:key,
     priority:Number.isSafeInteger(body.priority)?body.priority:0,skills:skills?.length?skills:null,
-    workspace_kind:['scratch','worktree','dir'].includes(body.workspace_kind)?body.workspace_kind:'scratch',
+    workspace_kind:['scratch','worktree','dir'].includes(body.workspace_kind)?body.workspace_kind:this.project?.()?'worktree':'scratch',
+    model_override:typeof body.model_override==='string'&&body.model_override?body.model_override:null,provider_override:typeof body.provider_override==='string'&&body.provider_override?body.provider_override:null,
+    reasoning_effort:typeof body.reasoning_effort==='string'&&body.reasoning_effort?body.reasoning_effort:null,
     workspace_path:typeof body.workspace_path==='string'&&body.workspace_path?body.workspace_path:null,
     goal_mode:body.goal_mode===true,goal_max_turns:Number.isSafeInteger(body.goal_max_turns)?body.goal_max_turns:null,
     status:body.triage?'triage':open?'todo':'ready'});
@@ -563,7 +565,7 @@ function kanbanState(slug='default') {
    this.ticks++;
    // A tick first promotes every Card whose parents are done (dispatch_once's recompute_ready).
    this.recompute();
-   const spawned=tasks.filter(task=>task.status==='ready'&&task.assignee);
+   const spawned=this.dispatchOff?[]:tasks.filter(task=>task.status==='ready'&&task.assignee);
    for(const task of spawned) {
     const opened=this.run(task.id,{profile:task.assignee,claim_lock:`fake:${task.id}`});
     Object.assign(task,{status:'running',started_at:task.started_at??clock,claim_lock:`fake:${task.id}`,current_run_id:opened.id});
@@ -625,7 +627,7 @@ function kanbanBoard() {
  const projects=/** @type {{id:string,slug:string,name:string,primary_path:string,icon:string,color:string}[]} */([]);
  const config={default_tenant:'',lane_by_profile:true,include_archived_by_default:false,render_markdown:true};
  const folderOf=(/** @type {unknown} */ path)=>typeof path==='string'&&path.startsWith('/')&&(folders.has(path)||projects.some(found=>found.primary_path===path));
- const write=(/** @type {string} */ slug,/** @type {Record<string,string|undefined>} */ fields)=>{ metas.set(slug,{...metas.get(slug),...Object.fromEntries(Object.entries(fields).filter(([,value])=>typeof value==='string'))}); };
+ const write=(/** @type {string} */ slug,/** @type {Record<string,string|undefined>} */ fields)=>{ metas.set(slug,{...metas.get(slug),...Object.fromEntries(Object.entries(fields).filter(([,value])=>typeof value==='string'))}); const state=states.get(slug); if(state) state.project=()=>!!metas.get(slug)?.project_id; };
  const metaOf=(/** @type {string} */ slug)=>{ const meta=metas.get(slug)??{};
   return {slug,name:names.get(slug)??slug,description:meta.description??'',icon:meta.icon??'',color:'',default_workdir:meta.default_workdir||null,default_workspace_kind:meta.default_workdir?'dir':'scratch',
    project_id:meta.project_id||null,project_name:projects.find(found=>found.id===meta.project_id)?.name??null,db_path:`/opt/data/kanban/boards/${slug}/kanban.db`}; };
@@ -4655,7 +4657,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // and a Card running under a claim is refused 409), and one dispatcher tick asked for now (#836).
    if(url.pathname==='/api/plugins/kanban/tasks'&&request.method==='POST') {
     if(typeof body?.title!=='string'||!body.title.trim()) return send(response,400,{detail:'title is required'});
-    return send(response,200,{task:state.create(body)});
+    const task=state.create(body);
+    return send(response,200,{task,...settings.kanban.noDispatcher&&task.status==='ready'&&task.assignee?{warning:settings.kanban.noDispatcher}:{}});
    }
    // The bulk act (bulk_update, #2160): the same patch for every id, one result each.
    if(url.pathname==='/api/plugins/kanban/tasks/bulk'&&request.method==='POST') {

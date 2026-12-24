@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { engineServingWithTaskWindow as engineServing } from './engine-records.mjs';
-import { cardChannels, reassignCard, reclaimCard, setCardChannel, terminateCardRun, triageCard } from '../lib/company-card-recovery.mjs';
+import { cardChannels, estimateCard, reassignCard, reclaimCard, setCardChannel, terminateCardRun, triageCard } from '../lib/company-card-recovery.mjs';
 import { isEngineRead } from './fake-hermes.mjs';
 
 // Spec #2118 (#2159): a Member who may write specifies or decomposes a Task in Triage, reclaims or reassigns one, ends a
@@ -275,5 +275,23 @@ test('a Viewer is refused by each route before the Engine is asked, a Contributo
   assert.deepEqual(await sent('recover',{action:'reassign',card:stuck,agent:lead,reclaimFirst:false}),[200,{done:'reassigned',logged:true}]);
   assert.deepEqual(await sent('notify',{card:stuck,platform:'telegram',on:true}),[200,{set:true}]);
   assert.deepEqual((await sent('recover',{action:'bogus',card:stuck}))[0],400);
+ } finally { await fake.close(); }
+});
+
+test('an estimate is the Engine\'s guess for a title or for a Task, and one that failed never says the Engine\'s reason (#4908)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban; const db=reader(); const who={company,person:omar};
+  const guess={state:'estimated',tokens:42000,size:'M',why:'Three ads, one image each.'};
+  assert.deepEqual(await estimateCard(db,{...who,title:'December ad copy',description:'Three ads'}),guess);
+  const card=kanban.task({title:'December ad copy',status:'ready'}).id;
+  assert.deepEqual(await estimateCard(db,{...who,card}),guess);
+  const asked=fake.settings.managementRequests.filter(request=>pathOf(request).endsWith('/estimate'));
+  assert.deepEqual(asked.map(request=>[pathOf(request),request.body]),[['/api/plugins/kanban/estimate',{title:'December ad copy',body:'Three ads'}],[`/api/plugins/kanban/tasks/${card}/estimate`,{}]]);
+  kanban.aux.estimate={ok:false,reason:'LLM error: AuthenticationError'};
+  assert.deepEqual(await estimateCard(db,{...who,card}),{state:'declined'});
+  assert.deepEqual(await estimateCard(db,{...who,title:'  '}),{state:'invalid'});
+  const hidden=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
+  assert.deepEqual(await estimateCard(db,{...who,card:hidden}),{state:'missing'});
  } finally { await fake.close(); }
 });
