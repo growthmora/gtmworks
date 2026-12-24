@@ -95,8 +95,8 @@ if(mode==='model') {
   const page=await context.newPage(); let loads=0; page.on('load',()=>{ loads++; });
   await page.goto(`/c/${slug}/conversations/${id}`);
   await page.getByLabel('Message',{exact:true}).waitFor({timeout:30000});
-  // What is typed before the page's code runs is no draft yet (lib/wired.tsx).
-  await page.locator('html[data-wired="true"]').waitFor({state:'attached',timeout:30000});
+  // What is typed before the page's own code has the box is no draft yet (lib/early-enter.ts).
+  await page.locator('[data-early-enter-taken]').first().waitFor({state:'attached',timeout:30000});
   await page.evaluate(()=>{ window.sameDocument=true; });
   return {id,page,loads:()=>loads,build:await buildOf(page),text:()=>page.locator('.transcript').innerText()};
  };
