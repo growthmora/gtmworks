@@ -13,11 +13,10 @@ import { tmpdir } from 'node:os';
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
 const agent=`ag-${'a'.repeat(32)}`;
 const script=String.raw`
-import contextlib, importlib.util, json, pathlib, sqlite3, sys, types
+import contextlib, importlib, json, pathlib, sqlite3, sys, types
 
-spec = importlib.util.spec_from_file_location('stops', pathlib.Path(sys.argv[1]) / 'stops.py')
-stops = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(stops)
+package = types.ModuleType('gtmworks_plugin'); package.__path__ = [sys.argv[1]]; sys.modules['gtmworks_plugin'] = package
+stops = importlib.import_module('gtmworks_plugin.stops')
 root = pathlib.Path(sys.argv[2]); agent = sys.argv[3]
 home = root / agent; home.mkdir()
 path = home / 'state.db'
@@ -94,7 +93,7 @@ conn.execute("DELETE FROM messages WHERE session_id = 'c-gone' AND content = 'Ea
 conn.close()
 
 class Store:
-    """store.py: a read-only connection, and the Engine's merge of a row's display metadata."""
+    """session_store.py: a read-only connection, and the Engine's merge of a row's display metadata."""
     def __init__(self, home): self.home = home
     @contextlib.contextmanager
     def reading(self):

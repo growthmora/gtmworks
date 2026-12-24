@@ -1,6 +1,6 @@
 """A Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534).
 
-The read lands where Hermes's resume does (store.py `landing`): the compression chain's tip, then the deepest of its newest
+The read lands where Hermes's resume does (session_store.py `landing`): the compression chain's tip, then the deepest of its newest
 children that holds messages. Until v1.1.0 Hermes passed over a sub-agent's child only by the `_delegate_from` mark on its
 `model_config`, and a row that had lost it was read, and resumed, as the Conversation itself (#3400, #3447, #3558), so this
 module walked for itself and gave the marks back. Hermes now passes over such a row by the fact kept as it was made
@@ -28,7 +28,7 @@ and answers only the rows the Files tab's list is drawn from, where its pages we
 messages were. The Library lists the files of every Conversation of a person's (#4814): `with_files` says which of many
 sessions name one at all, so only those are read.
 
-This module needs no web framework: each read is given the Engine's store (store.py), so it is tested alone."""
+This module needs no web framework: each read is given the Engine's store (session_store.py), so it is tested alone."""
 from __future__ import annotations
 
 import hashlib

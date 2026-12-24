@@ -25,7 +25,6 @@ from __future__ import annotations
 import json
 import time
 
-NAME = "gtmworks"
 # The tools a mark can name: `make` the main Agent's team tools (making an Agent, changing an Agent's setting, putting a
 # recurring task on an Agent and removing an Agent, #885, #1134, #1352, #1136). `connections` was Hermes's own sign-in tool (#1133), which no mark
 # rules any more (#4561, app_box.py): an earlier gtmworks still names it, and a mark that named only an unknown tool would be
@@ -42,8 +41,8 @@ PENDING_LOOK = 0.25
 
 
 def _db():
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS owner_sessions (session_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
                "marked REAL NOT NULL, until REAL NOT NULL, tools TEXT NOT NULL DEFAULT '', access TEXT, "
                "unread INTEGER NOT NULL DEFAULT 0, members TEXT, effort TEXT, pending INTEGER NOT NULL DEFAULT 0)")
@@ -167,7 +166,6 @@ def read(session_id: str) -> dict | None:
     started (presses.py) alike."""
     if not session_id:
         return None
-    # Read here: the plugin's route loads this file alone, beside no package, and never reads a mark.
     from . import presses
     if presses.now(session_id):
         return None

@@ -32,7 +32,6 @@ from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-NAME = "gtmworks"
 # Every tool gtmworks may call with no model, by App. A tool that writes or spends is never added here.
 READS = {
     "meta-ads": ("ads_get_ad_accounts", "ads_get_ad_entities"),
@@ -145,8 +144,8 @@ def by_channel(rows: list | None, whole: bool) -> list | None:
 
 def plugin_data():
     """The plugin's own database in the profile whose scope is entered."""
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS app_readings (key TEXT PRIMARY KEY, at REAL NOT NULL, said TEXT NOT NULL)")
     return db
 

@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { AgentPlugin } from '@/lib/engine/agent-plugins.mjs';
@@ -22,11 +23,11 @@ const tiers={official:'agentPluginsOfficial',verified:'agentPluginsVerified',com
 
 export function AgentPlugins({company,agent,name,owner}:{company:string,agent:string,name:string,owner:boolean}) {
  const {t}=useI18n();
- const [read,setRead]=useState<Read>(nothing); const [reads,setReads]=useState(0);
+ const [read,setRead]=useState<Read>(nothing); const [asked,setAsked]=useState(0); const [reads]=useState(readOrder);
  // The one plugin being changed, the one whose Remove was pressed once, and what the last change of each came to.
  const [busy,setBusy]=useState(''); const [asking,setAsking]=useState(''); const [said,setSaid]=useState<{of:string,words:string}|null>(null);
  const title=useRef<HTMLElement>(null);
- useEffect(()=>{ let live=true; void fetchPlugins(company,agent).then(found=>{ if(live) setRead(found); }); return ()=>{ live=false; }; },[company,agent,reads]);
+ useEffect(()=>reads.ask(()=>fetchPlugins(company,agent),setRead),[company,agent,asked,reads]);
  const change=async(plugin:AgentPlugin,action:'switch'|'remove')=>{
   if(busy) return;
   setBusy(plugin.name); setAsking(''); setSaid(null);
@@ -36,12 +37,14 @@ export function AgentPlugins({company,agent,name,owner}:{company:string,agent:st
    const body=await response.json().catch(()=>({})) as {state?:string,why?:string,said?:string,error?:string};
    words=response.ok?body.state==='off'&&body.why?t('agentPluginsStopped',body.why):'':body.error===agentsOlder?t('agentsOlder'):body.said||words;
   } catch { /* said below */ }
-  setRead(await fetchPlugins(company,agent)); setBusy('');
+  // The list as it is after the change: one read before it, landing late, does not switch the plugin back.
+  const after=await reads.take(()=>fetchPlugins(company,agent)); if(after?.answer) setRead(after.answer);
+  setBusy('');
   setSaid(words?{of:plugin.name,words}:null);
   // The row that was removed took the focus with it.
   if(action==='remove'&&!words) title.current?.querySelector<HTMLElement>('h5')?.focus();
  };
- const again=()=>{ setRead(nothing); setReads(count=>count+1); };
+ const again=()=>{ setRead(nothing); setAsked(count=>count+1); };
  const line=(plugin:AgentPlugin)=>said?.of===plugin.name?said.words:plugin.why?t(plugin.on?'agentPluginsNotRunning':'agentPluginsOffSince',plugin.why):plugin.on&&plugin.missing.length?t('agentPluginsMissing',plugin.missing.join(', ')):'';
  return <section className="dp-sec" aria-labelledby="set-h-agentPlugins" ref={title}><SubLabel id="set-h-agentPlugins">{t('agentPluginsTitle')}</SubLabel>
   {read.state==='reading'?<div className="panel-card"><p className="panel-empty" role="status">{t('agentPluginsReading')}</p></div>

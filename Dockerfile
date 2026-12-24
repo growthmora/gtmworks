@@ -43,7 +43,7 @@ COPY --from=build --chown=node:node /app/addons/plan-board/public/sw.js ./addons
 # The words of an alert on a phone (lib/company-alert-push.mjs) hold an Arabic name apart as the Add-on's do, and an Agent's
 # card and comment have the Add-on's own limits (lib/plan-board-agent.mjs), with what that file imports. A file lib/, the
 # worker or a script here imports from outside them is copied by name: tests/image-imports.test.mjs fails on one left out.
-COPY --from=build --chown=node:node /app/addons/plan-board/public/page/note-words.js ./addons/plan-board/public/page/
+COPY --from=build --chown=node:node /app/addons/plan-board/public/page/note-words.js /app/addons/plan-board/public/page/note-path.js ./addons/plan-board/public/page/
 COPY --from=build --chown=node:node /app/addons/plan-board/routes/requests.mjs ./addons/plan-board/routes/
 COPY --from=build --chown=node:node /app/addons/plan-board/comments.mjs /app/addons/plan-board/refused.mjs ./addons/plan-board/
 COPY --from=build --chown=node:node /app/addons/plan-board/public/markdown.js ./addons/plan-board/public/

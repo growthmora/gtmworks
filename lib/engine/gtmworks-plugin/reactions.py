@@ -82,9 +82,9 @@ def _of_person(row, platform: str) -> bool:
 
 def _engine():
     import types
-    from . import store
+    from . import session_store
     from tools.react_to_message_tool import react_to_message_tool
-    return types.SimpleNamespace(acquire=store.acquire, release=store.release, react=react_to_message_tool)
+    return types.SimpleNamespace(acquire=session_store.acquire, release=session_store.release, react=react_to_message_tool)
 
 
 def react(args, *, session_id: str, platform: str, engine=None) -> str:

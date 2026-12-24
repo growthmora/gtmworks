@@ -6,7 +6,7 @@ Hermes has its own way to make continuing sessions rebuild: a profile-wide refre
 (its storage interface's `sessions.request_prompt_refresh`, what `hermes sessions refresh-prompts` records), which each
 session whose stored prompt predates it adopts once, on its next turn (agent/prompt_refresh.py). The Engine's management
 listener has no route to it, so the plugin's route (dashboard/plugin_api.py) records it, through the Engine's own shared
-store of each profile (store.py), in every Agent profile of the Engine: the main Agent's
+store of each profile (session_store.py), in every Agent profile of the Engine: the main Agent's
 (`co-…`) and each Agent's own (`ag-…`). A profile with no state.db yet has no session to refresh and is left as it is.
 Only the profile-wide epoch is recorded: a request that names a session, or anything else, is refused. A profile whose
 state.db cannot be written does not keep the others from theirs; the request then fails, naming it, so the person is
@@ -35,12 +35,8 @@ SEEN = "prompt-texts"
 def _engine():
     import types
     from hermes_cli import profiles
-    # The store's module, loaded by its path as names.py loads its neighbour: the dashboard imports this file on its own.
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("gtmworks_plugin_store", pathlib.Path(__file__).with_name("store.py"))
-    store = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(store)
-    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=store.acquire, release=store.release)
+    from . import session_store
+    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=session_store.acquire, release=session_store.release)
 
 
 def refresh(asked=None, *, engine=None) -> list[dict]:

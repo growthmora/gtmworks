@@ -36,7 +36,7 @@ for name in names:
 PROFILE_KEY = "prompt_refresh.epoch"
 SESSION_KEY_PREFIX = "prompt_refresh.epoch:"
 class Store:
-    """store.py refresh_prompts: what the Engine's sessions.request_prompt_refresh writes in the profile's store."""
+    """session_store.py refresh_prompts: what the Engine's sessions.request_prompt_refresh writes in the profile's store."""
     def __init__(self, home):
         self.home, self.path = home, home / 'state.db'
     def refresh_prompts(self):

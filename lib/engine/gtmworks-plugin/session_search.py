@@ -7,7 +7,7 @@ said it was told as not found. This is the same search, by the Engine's own `sea
 as the route makes them, walked on until enough of the sessions asked for are found or there are no more hits. A tool's
 output is not searched: gtmworks lists only what was said (lib/conversation-search.mjs).
 
-A hit in a segment a compression left behind belongs to the session its chain now runs on (store.py `tip`), as the
+A hit in a segment a compression left behind belongs to the session its chain now runs on (session_store.py `tip`), as the
 route's own answer names it.
 
 This module needs no web framework: `find` is given the Engine's store, so it is tested alone."""

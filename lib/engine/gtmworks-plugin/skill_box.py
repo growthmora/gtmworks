@@ -167,9 +167,9 @@ _passed: set[tuple[str, str, str]] = set()
 def _record(agent):
     """The Engine's store this chat is kept in, or None in one it keeps nowhere."""
     from agent.agent_init_session import agent_interface
-    from . import store
+    from . import session_store
     held = agent_interface(agent)
-    return None if held is None else store.Store(held)
+    return None if held is None else session_store.Store(held)
 
 
 def _was_passed(agent, home: Path, session: str, identifier: str, kind: str = "skill") -> bool:

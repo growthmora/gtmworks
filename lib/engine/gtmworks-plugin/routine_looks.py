@@ -260,9 +260,9 @@ class _Engine:
     def sweep(self, job: str) -> None:
         """The empty sessions Hermes made for this Routine's looks that woke nobody, taken off with Hermes's own delete of
         an empty session: it makes one for every fire, before the script is asked."""
-        from . import store
+        from . import session_store
         from cron.executions import get_execution
-        db = store.acquire(self.home)
+        db = session_store.acquire(self.home)
         try:
             for row in db.job_runs(job, 50):
                 if row.get("message_count"):
@@ -272,7 +272,7 @@ class _Engine:
                 if run and run.get("status") == "completed":
                     db.drop_empty(row["id"])
         finally:
-            store.release(db)
+            session_store.release(db)
 
 
 def began(ctx) -> None:

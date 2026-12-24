@@ -2,7 +2,7 @@
 
     python - make | walk    (HERMES_HOME names the profile's folder; the install job runs both, scripts/ci-install-check.sh)
 
-An import that loads says nothing of a verb whose arguments or answer changed, so each verb of the plugin's store.py is
+An import that loads says nothing of a verb whose arguments or answer changed, so each verb of the plugin's session_store.py is
 called here on a store the Engine itself wrote. ``make`` writes the sessions through the Engine's own interface; ``walk`` asks.
 A sub-agent's row is among them (#3534, #3558): no read and no resume lands in it."""
 import importlib.util
@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, "/opt/hermes")
-spec = importlib.util.spec_from_file_location("gtmworks_store", "/opt/hermes/plugins/gtmworks/store.py")
+spec = importlib.util.spec_from_file_location("gtmworks_store", "/opt/hermes/plugins/gtmworks/session_store.py")
 store = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(store)
 home = Path(os.environ["HERMES_HOME"])

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 // #3534: gtmworks's plugin reads a Conversation's messages where its next Turn would be written, never in a sub-agent's
-// session (session_reads.py). Where that is, the Engine says (store.py landing): a stand-in of its walk is `walk` below, and
+// session (session_reads.py). Where that is, the Engine says (session_store.py landing): a stand-in of its walk is `walk` below, and
 // docs/engine-probes/session-read and session-resume ask the pinned Engine itself, a sub-agent's row that lost its mark among
 // them.
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');

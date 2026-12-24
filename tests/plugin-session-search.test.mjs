@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 // gtmworks's plugin searches the sessions it is named and no other (session_search.py): over the plugin's own Python, with a
-// stand-in of the Engine's store (store.py) that pages its hits as the Engine does. scripts/plugin-walk.mjs walks the same route
+// stand-in of the Engine's store (session_store.py) that pages its hits as the Engine does. scripts/plugin-walk.mjs walks the same route
 // on the pinned Engine.
 const plugin = fileURLToPath(new URL('../lib/engine/gtmworks-plugin/session_search.py', import.meta.url));
 const script = String.raw`

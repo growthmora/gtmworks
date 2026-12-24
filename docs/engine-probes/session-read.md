@@ -2,7 +2,7 @@
 
 > **Since Hermes v1.1.0 (#4864) the Engine's own read lands right in every case below.** It passes over a sub-agent's row by the
 > fact kept as the row was made (`created_source`), whatever became of its mark, and gives older rows their marks back as it
-> migrates the store. gtmworks's plugin no longer walks for itself: it asks the Engine where a resume lands (`store.py`
+> migrates the store. gtmworks's plugin no longer walks for itself: it asks the Engine where a resume lands (`session_store.py`
 > `landing`) and reads there, and keeps what the Engine's route does not answer (the sections after the table). The words and
 > the table below are what v0.23.0 did, and why the plugin's read was made; the output at the end is v1.1.0's.
 >
