@@ -1519,6 +1519,8 @@ def register(ctx) -> None:
     agent_plugins.register(ctx)
     # What the Agent left running in the work sandbox before the Engine restarted (kept_commands.py).
     kept_commands.find(Path(_home()))
+    # Its sub-agents' sessions from before they were marked as they began (session_reads.py).
+    session_reads.mark_helpers_beside(_profile())
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say. Not in a
         # Routine's run: no Administrator speaks there, so every one of them refuses, and the rule would only take the

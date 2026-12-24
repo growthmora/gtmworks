@@ -23,7 +23,14 @@ def stub(name, **values):
 rows = {'chat': dict(source='tui', parent_session_id=None), 'helper': dict(source='subagent', parent_session_id='chat'),
         'branch': dict(source='tui', parent_session_id='chat'), 'other': dict(source='subagent', parent_session_id='elsewhere')}
 patched, held = [], []
+import contextlib, sqlite3
+kept = sqlite3.connect(':memory:', check_same_thread=False)
+kept.execute('CREATE TABLE sessions (id TEXT, source TEXT, parent_session_id TEXT, model_config TEXT)')
+kept.executemany('INSERT INTO sessions VALUES (?, ?, ?, ?)', [('chat', 'local', None, None), ('old', 'subagent', 'chat', '{"model": "m"}'), ('older', 'subagent', 'chat', None),
+    ('marked', 'subagent', 'chat', '{"_delegate_from": "chat"}'), ('alone', 'subagent', None, None), ('branch', 'tui', 'chat', None)])
 class Store:
+    @contextlib.contextmanager
+    def _read_ctx(self): yield kept
     def get_session(self, name): return rows.get(name)
     def patch_session_model_config(self, name, patch): patched.append([name, patch])
 stub('hermes_cli', profiles=stub('hermes_cli.profiles', profile_exists=lambda name: name == me, get_profile_dir=lambda name: homes / name))
@@ -34,11 +41,16 @@ spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py'
 module = importlib.util.module_from_spec(spec); sys.modules['gtmworks'] = module; spec.loader.exec_module(module)
 for child in ('helper', 'branch', 'other', 'in another profile', 'gone', None):
     module._subagent_start(parent_session_id='chat', child_session_id=child, child_role='leaf', child_goal='x')
-print(json.dumps([patched, held]))
+begun = list(patched); patched.clear()
+module.session_reads.mark_helpers_beside(me).join(10); module.session_reads.mark_helpers_beside('default').join(10)
+print(json.dumps([begun, patched, held]))
 `;
 
 test('a sub-agent\'s session is marked as one as it begins, and no other session is',()=>{
   const ran=spawnSync('python3',['-B','-c',script,plugin],{encoding:'utf8'});
   assert.equal(ran.status,0,ran.stderr);
-  assert.deepEqual(JSON.parse(ran.stdout),[[['helper',{_delegate_from:'chat'}]],[]]);
+  const [begun,earlier,held]=JSON.parse(ran.stdout);
+  assert.deepEqual(begun,[['helper',{_delegate_from:'chat'}]]);
+  assert.deepEqual(earlier,[['old',{_delegate_from:'chat'}],['older',{_delegate_from:'chat'}]],'and those from before, as the plugin loads');
+  assert.deepEqual(held,[],'the store is let go');
 });

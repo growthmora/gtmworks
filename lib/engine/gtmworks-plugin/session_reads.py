@@ -510,18 +510,29 @@ def restore_marks(db, session_id: str, *, sql=None):
     return landed, [child for child, _ in lost]
 
 
+# A sub-agent's row that names its parent and not what it is. The Engine's own migration marked the ones from before the
+# mark by the same two facts (hermes_state_schema.py, v16).
+_UNMARKED_HELPERS = ("SELECT id, parent_session_id FROM sessions WHERE source = 'subagent' AND parent_session_id IS NOT NULL "
+                     "AND json_valid(COALESCE(model_config, '{}')) "
+                     "AND json_extract(COALESCE(model_config, '{}'), '$._delegate_from') IS NULL")
+
+
+def _store(profile: str, engine):
+    """The path of a profile's store, or None when the profile or its store is not there."""
+    import pathlib
+    home = engine.home(profile) if PROFILE.match(profile) else None
+    path = pathlib.Path(home) / "state.db" if home is not None else None
+    return path if path is not None and path.is_file() else None
+
+
 def mark_helper(profile: str, parent: str, child: str, *, engine=None) -> bool:
     """A sub-agent's row marked as it begins. The Engine means to (tools/delegate_tool.py: `_delegate_from` in what the row is
-    made with), but has made the row by then, with none (tools/delegate_tool_child_run.py `_reserve_child_transcript`), and what is
-    written there first stays. Until gtmworks opened
-    the chat again (`restore_marks`), whatever followed the chat to its newest child went into the sub-agent's session: a
-    person's next message after a restart, and the word that the sub-agent had ended or was cut."""
-    if not all(isinstance(each, str) and SESSION.match(each) for each in (parent, child)) or not PROFILE.match(profile):
-        return False
+    made with), but has made the row by then, with none (tools/delegate_tool_child_run.py `_reserve_child_transcript`), and
+    what is written there first stays. Whatever follows a chat to its newest session then went into the sub-agent's: a
+    person's next message after a restart, and the word that the sub-agent had ended or was cut. A Team chat refused every
+    message from then on (`permission_denied`), as the session the Engine found was not the one that was named."""
     engine = engine or _engine()
-    import pathlib
-    home = engine.home(profile)
-    if home is None or not (path := pathlib.Path(home) / "state.db").is_file():
+    if not all(isinstance(each, str) and SESSION.match(each) for each in (parent, child)) or (path := _store(profile, engine)) is None:
         return False
     db = engine.acquire(path)
     try:
@@ -533,6 +544,39 @@ def mark_helper(profile: str, parent: str, child: str, *, engine=None) -> bool:
         return True
     finally:
         engine.release(db)
+
+
+def mark_helpers(profile: str, *, engine=None) -> int:
+    """Every sub-agent's row of the profile that went without its mark is given it, so a chat it shut opens again. Answers how
+    many were."""
+    engine = engine or _engine()
+    if (path := _store(profile, engine)) is None:
+        return 0
+    db = engine.acquire(path)
+    try:
+        with db._read_ctx() as conn:
+            lost = [(row[0], row[1]) for row in conn.execute(_UNMARKED_HELPERS).fetchall()]
+        for child, parent in lost:
+            db.patch_session_model_config(child, {"_delegate_from": parent})
+        return len(lost)
+    finally:
+        engine.release(db)
+
+
+def mark_helpers_beside(profile: str):
+    """`mark_helpers` as the plugin loads, beside everything else the Engine starts with."""
+    import threading
+
+    def work() -> None:
+        try:
+            if marked := mark_helpers(profile):
+                logger.info("gtmworks: %d sub-agents' sessions were marked", marked)
+        except Exception:  # noqa: BLE001 - one not marked is marked as its chat is opened again
+            logger.warning("gtmworks: older sub-agents' sessions were not marked", exc_info=True)
+
+    thread = threading.Thread(target=work, name="gtmworks-helper-marks", daemon=True)
+    thread.start()
+    return thread
 
 
 def _engine():
