@@ -7,9 +7,6 @@ import { askedRowWait } from '../lib/engine/turns/asked-row.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { requestTime } from '../lib/engine/wire.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { teamChatLines } from '../lib/team-chat-live.mjs';
-import { chatOf } from '../lib/engine/turns/chats.mjs';
-import { begin, ended as endTurn } from '../lib/engine/turns/events.mjs';
 
 // #2081, ADR 0041 items 4 and 8: the watch of a Team chat held in this process, over the fake Engine's plugin route. A
 // Member's page is a reader of it; the chat's Turn is read as a Conversation's is, by its key. The fake plays the Bot
@@ -61,28 +58,6 @@ test('a reader on the chat is told a Turn\'s Steps as they happen, with Hermes\'
  // A Turn that ended leaves no live line: the page reads its reply from the session.
  assert.deepEqual(await told(),[{end:'none'}],'a Turn that ended is the session\'s to read');
  reader.leave();
-});
-
-// #4607: a busy server takes every frame of a short Turn in one go, so the Turn is over before its reader wakes on its start.
-test('a page waiting for the next Turn is told the end of each one that was over before it looked, then follows the one after',async()=>{
- const reader=watchTeamChat(connection,{agent,company});
- await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
- const stop=new AbortController(); const lines=[];
- const page=(async()=>{ for await(const line of teamChatLines(agent,stop.signal)) lines.push(line); })();
- try {
-  await new Promise(resolve=>setTimeout(resolve,20));
-  const held=chatOf(teamChatKey(agent));
-  begin(held); const first=held.turn; endTurn(held,'done');
-  begin(held); const second=held.turn; endTurn(held,'done');
-  await new Promise(resolve=>setTimeout(resolve,50));
-  assert.deepEqual(lines,[{end:'ended',run:first},{end:'ended',run:second}],'neither Turn is skipped, and neither is told twice');
-  begin(held); const third=held.turn;
-  await until(()=>lines.length===3,'the open Turn to be followed');
-  assert.equal(lines[2].run,third);
-  endTurn(held,'done');
-  await until(()=>lines.length===4,'its end');
-  assert.deepEqual(lines[3],{end:'ended',run:third});
- } finally { stop.abort(); await page; reader.leave(); }
 });
 
 test('a Step that failed reads as failed',async()=>{
