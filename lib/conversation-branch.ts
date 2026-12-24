@@ -27,11 +27,9 @@ type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:str
 // The rows the Engine copies (tui_gateway/methods_session_branch.py _visible_branch_history): a person's or an Agent's
 // message with words. Counted in the session as its messages route gives them, as the probe counted them (line 11.1).
 const carried=(message:SessionMessage)=>(message.role==='user'||message.role==='assistant')&&!!textOf(message.content).trim();
-// Every message of a session is read from its newest page back, at most this many (lib/engine/sessions.mjs readSessionAll):
-// a session that long may hold older ones, so it is not counted from its start.
-// shortcut: a Conversation past 1,000 messages cannot be branched; upgrade with the Engine's own row boundary
-// (session.branch's through_message_id) once the pinned Engine takes it.
-const readMost=1000;
+// They are read as the rows a session's files are listed from, which hold every one of them however long the session is
+// (lib/engine/sessions.mjs readSessionFiles). An Engine whose plugin lacks that read gives the newest alone (`whole`), which
+// cannot be counted from the session's start.
 // A title the Engine refuses when another session of the profile holds it (hermes_state_titles.py), so the branch's own
 // name is one no session of the profile holds: "<title> · branch", then "… 2", "… 3".
 const titleMost=100, nameTries=50, listPages=10, listPage=100;
@@ -72,9 +70,9 @@ export async function branchConversation(db:Database,service:Service,{company,pe
  const held=heldSession(found.id);
  const session=held&&'session' in held?held.session:found.hermes_session_id;
  // The reply is one the thread draws as a reply: an Agent's answer with words, neither stopped nor cut off nor a question.
- const read=await engine.sessions.all(session);
+ const read=await engine.sessions.files(session);
  if(read.state!=='found') return refused(read.state==='missing'?'conversationNotFound':'conversationHermesFailed',read.state==='missing'?404:502);
- if(read.messages.length>=readMost) return refused('conversationBranchFailed',409);
+ if(!read.whole) return refused('conversationBranchFailed',409);
  // A message the pages read twice (one that came in between two page reads) is counted once.
  const messages=once(read.messages);
  const shown=pageMessages(messages,[],[],found.agent_name,{profile:engine.profile},true).find(message=>message.id===reply);
@@ -113,12 +111,10 @@ const branchesMost=10;
 const rowPage=1000;
 
 // The carried reply of a branch: its last message from before it started.
-// shortcut: read in the newest 1,000 messages of the branch, so a branch that has grown past them shows no line; upgrade
-// with the Engine's own row boundary once the pinned Engine names a branch's parting message.
 async function partedAt(engine:ProfileEngine,session:string,started:string|null|undefined):Promise<{reply:number,at:string}|null> {
  const start=started?Date.parse(started):Number.NaN;
  if(!Number.isFinite(start)) return null;
- const read=await engine.sessions.all(session);
+ const read=await engine.sessions.files(session);
  if(read.state!=='found') return null;
  const last=read.messages.findLast((message:SessionMessage)=>carried(message)&&Number(message.timestamp)*1000<=start);
  return last?.role==='assistant'?{reply:idOf(last),at:new Date(Number(last.timestamp)*1000).toISOString()}:null;

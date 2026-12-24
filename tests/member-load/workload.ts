@@ -297,7 +297,10 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     if(recovering) await page.evaluate(()=>{ (window as unknown as {__memberLoad:Probe}).__memberLoad.holdLive=3000; });
     await page.getByRole('button',{name:'Send',exact:true}).click();
     const until=Date.now()+turnLimit;
-    const modelHeld=engine.drive(marker,options.modelMs,until);
+    // The Turn's start reaching the page, waited for by an open's limit, so one that never comes still fails its own stage and
+    // no other. Not waited for where it is not to come live: the starts removed, or the live read held back past the Turn.
+    const begun=fault.dropStart||recovering?undefined:()=>waitProbe(page,probe=>probe.pressed!==null&&probe.lines.some(line=>line.kind==='start'&&line.at>=probe.pressed!)||null,openLimit);
+    const modelHeld=engine.drive(marker,options.modelMs,until,begun);
     const reply=await waitProbe(page,probe=>probe.marks[marker]?.reply,turnLimit);
     // The reply can be drawn from a read before the Turn's end line reaches the page: the end is waited for too, within
     // the same limit, so the one read below holds both the start and the end.

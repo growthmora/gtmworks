@@ -1,6 +1,7 @@
 'use client';
 import messages from '@/lib/messages/areas/screen-notes.en.json';
 import { recentClientErrors } from '@/lib/client-errors';
+import { topModal } from '@/lib/top-modal';
 
 // Screen notes' browser layer (#4104, spec #4103, ADR 0077): one module owned by the Shell, loaded when the mode opens.
 // It listens in the page and in every same-origin frame of gtmworks (the Plan board, Lead's dock), so a pick and the
@@ -147,10 +148,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  };
 
  // ---- the layer's host: inside the topmost open modal window, else the page body ----
- const modalHost = (): HTMLElement => {
-  const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')];
-  return dialogs.at(-1) ?? document.body;
- };
+ const modalHost = (): HTMLElement => topModal() ?? document.body;
  const syncHost = () => {
   const host = modalHost();
   if (root.parentElement !== host) host.appendChild(root);
@@ -343,7 +341,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   for (const [win, view] of [...views]) if (view.frame && !view.frame.isConnected) { view.observer?.disconnect(); views.delete(win); }
  };
  const syncShields = () => {
-  const openDialog = document.querySelector('dialog[open]');
+  const openDialog = topModal();
   for (const [frame, shield] of [...shieldsByFrame]) {
    if (!frame.isConnected) { shield.remove(); shieldsByFrame.delete(frame); continue; }
    if (!on || (openDialog && !openDialog.contains(frame))) { shield.style.display = 'none'; continue; }
