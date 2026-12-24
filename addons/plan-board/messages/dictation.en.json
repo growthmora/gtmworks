@@ -1,13 +1,13 @@
 {
   "dictationName": "Dictate",
-  "dictationStart": "Dictate: click and speak · Ctrl+Shift+Space starts and stops · Esc cancels",
+  "dictationStart": "Dictate · Ctrl+Shift+Space · Esc cancels",
   "dictationStop": "Finish dictating",
   "dictationWriting": "Writing your words…",
-  "dictationNoMicrophone": "The microphone could not be opened. Allow it in the browser and try again.",
-  "dictationNoProvider": "Dictation is not available: the Engine has no speech-to-text provider. An Admin can choose one in Settings.",
-  "dictationNoProviderOwner": "Dictation is not available: the Engine has no speech-to-text provider. Choose one in Settings, Models.",
+  "dictationNoMicrophone": "The microphone couldn’t open. Allow it in the browser and try again.",
+  "dictationNoProvider": "No dictation: the Engine has no speech-to-text provider. An Admin can choose one in Settings.",
+  "dictationNoProviderOwner": "No dictation: the Engine has no speech-to-text provider. Choose one in Settings, Models.",
   "dictationNotAllowed": "You can’t write here, so dictation is off.",
-  "dictationFailed": "The recording could not be turned into text. Try again.",
+  "dictationFailed": "Couldn’t turn the recording into text. Try again.",
   "dictationNothingHeard": "Nothing was heard. Try again.",
   "dictationStopAndSend": "Stop and send"
 }

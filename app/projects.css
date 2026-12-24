@@ -61,7 +61,6 @@
   flex: 1 1 0; min-width: 0; height: 28px; margin: 0; padding: 0 8px; border: 0.5px solid var(--gw-border-1); border-radius: var(--gw-r-xs);
   background: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-base); outline: none;
 }
-.gw .prj-hint { margin: 0; padding-block: 0 4px; padding-inline: 40px 12px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .prj-chev, .gw .prj-mark { width: 16px; height: 16px; }
 .gw .prj-hidbtn > .gw-icon { flex: none; margin-inline: 1px; color: var(--gw-text-3); }
 

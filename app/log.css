@@ -21,7 +21,6 @@
 .gw :is(.log-page, .numbers-page) .od-field > * { display: block; min-width: 0; }
 .gw :is(.log-page, .numbers-page, .details, .ag-panel, .sheet) .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw :is(.log-page, .numbers-page, .details, .ag-panel, .sheet) .pg-icon { width: var(--od-icon-size, 18px); height: var(--od-icon-size, 18px); flex: none; display: inline-block; }
-.gw :is(.log-page, .numbers-page) .page-sub { margin: 0; padding: var(--s6) var(--s8) var(--s4); font-size: var(--gw-fs-base); color: var(--gw-text-2); text-wrap: pretty; }
 .gw :is(.log-page, .numbers-page) .panel-card { display: flex; flex-direction: column; padding: 4px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); list-style: none; margin: 0; }
 .gw :is(.log-page, .numbers-page) .panel-empty { margin: 0; padding: var(--s2); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); }
 .gw :is(.log-page, .numbers-page, .sheet) .link-btn {
@@ -121,7 +120,7 @@
 
 /* the Company page «سجل النشاط» */
 .gw .log-page .lgp { position: relative; height: 100%; overflow-y: auto; }
-.gw .log-page .lgp-tools { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--s3); padding: 0 var(--s8) var(--s5); }
+.gw .log-page .lgp-tools { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--s3); padding: var(--s6) var(--s8) var(--s5); }
 .gw .log-page .lgp-field { display: grid; gap: 6px; }
 .gw .log-page .lgp-field label { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw .log-page .lgp-field .set-input { width: 240px; max-width: 100%; }
@@ -136,11 +135,10 @@
 .gw .log-page .lgp-empty { align-items: flex-start; gap: var(--s2); padding: var(--s3); }
 
 @media (max-width: 1023px) {
-  .gw :is(.log-page, .numbers-page) .page-sub { padding-inline: var(--s5); }
   .gw .log-page :is(.lgp-tools, .lgp-body) { padding-inline: var(--s5); }
 }
 @media (max-width: 767px) {
-  .gw :is(.log-page, .numbers-page) .page-sub { padding: var(--s4) var(--s4) var(--s3); }
+  .gw .log-page .lgp-tools { padding-top: var(--s4); }
   /* 44px touch targets on a phone (PRODUCT.md), where the reference draws 34px fields and 24px links. */
   /* The filters keep the reference's 34px field: a 5px transparent border above and below, taken back by a negative
      margin, makes the tap area 44px without pushing the rows down; the visible edge is drawn inside it. */

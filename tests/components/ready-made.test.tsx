@@ -30,12 +30,11 @@ const gallery = async ({ person = 'p-1', company = 'c-1', apps, marks, back = fa
   sent(JSON.parse(String(init.body))); return new Promise<Response>((resolve, reject) => { answer = resolve; lose = () => reject(new TypeError('Failed to fetch')); });
  });
  const lead = 'Lead';
- return render(<><ReadyMade slug="rs-learning" company={company} person={person} agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(false)} marks={marks} back={back} providerLimit={providerLimit}/></>);
+ return render(<><ReadyMade slug="rs-learning" company={company} person={person} agent="lead-1" companyName="RS Learning" lead={lead} roles={readyRoles(false)} marks={marks} back={back} providerLimit={providerLimit}/></>);
 };
 
 test('Add it asks Lead for the role and opens the Conversation once the message is sent', async () => {
  const screen = await gallery();
- await expect.element(screen.getByText('Pick a role and add it to the team in a minute. This list is private to the RS Learning workspace. Nobody outside the team can see it.')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Add SEO content writer' })).toHaveTextContent('Add it');
  await screen.getByRole('button', { name: 'Add SEO content writer' }).click();
  await expect.poll(() => sent.mock.calls.length).toBe(1);
@@ -429,7 +428,7 @@ test('a write taken after a refused one keeps what another tab wrote meanwhile',
 
 // #3075: the search box opens the gallery on one role; its name is in the search, so its card is the one shown.
 test('the gallery opened on a role from the search box shows that role\'s card alone, its name in the search', async () => {
- const screen = await render(<><ReadyMade slug="rs-learning" company="c-1" person="p-1" agent="lead-1" companyName="RS Learning" alone={false} lead="Lead" roles={readyRoles(false)} picked="meta"/></>);
+ const screen = await render(<><ReadyMade slug="rs-learning" company="c-1" person="p-1" agent="lead-1" companyName="RS Learning" lead="Lead" roles={readyRoles(false)} picked="meta"/></>);
  await expect.element(screen.getByRole('searchbox', { name: 'Search ready-made agents' })).toHaveValue('Meta ads manager');
  await expect.element(screen.getByRole('heading', { name: 'Meta ads manager' })).toBeVisible();
  await expect.element(screen.getByRole('heading', { name: 'Ad critic' })).not.toBeInTheDocument();
@@ -585,7 +584,7 @@ test('an App tile opens Connect apps with the gallery address to return to', asy
  const open = vi.fn();
  vi.stubGlobal('fetch', () => Promise.resolve(new Response('', { status: 404 })));
  const screen = await render(<AppsContext.Provider value={{ company: 'c-1', person: 'p-1', open }}>
-  <ReadyMade slug="rs-learning" company="c-1" person="p-1" agent="lead-1" companyName="RS Learning" alone={false} lead="Lead" roles={readyRoles(false)}/>
+  <ReadyMade slug="rs-learning" company="c-1" person="p-1" agent="lead-1" companyName="RS Learning" lead="Lead" roles={readyRoles(false)}/>
  </AppsContext.Provider>);
  await userEvent.fill(screen.getByRole('searchbox', { name: 'Search ready-made agents' }), 'meta');
  await screen.getByRole('group', { name: 'Categories' }).getByRole('button', { name: /^Ads/ }).click();

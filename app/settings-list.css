@@ -24,4 +24,4 @@
 @media (hover: hover) { .gw .sl-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 
 /* A row a list's search or filter leaves out stays drawn, hidden (#3479 review), over a row's own display. */
-.gw :is(tr, li, section, ul)[hidden] { display: none !important; }
+.gw :is(tr, td, li, section, ul)[hidden] { display: none !important; }

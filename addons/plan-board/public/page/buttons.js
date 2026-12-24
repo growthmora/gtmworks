@@ -120,7 +120,7 @@ for (const on of ['card', 'board']) {
       // A card button may close its card once its actions are done (#2594).
       if (on === 'card') box.append(el('label', { class: 'rule-field button-close' }, el('input', { type: 'checkbox', id: 'button-close', checked: Boolean(trigger.close),
         onchange: event => { if (event.target.checked) trigger.close = true; else delete trigger.close; } }), el('span', { text: t('buttonClose') })));
-      box.append(el('p', { class: 'note', text: t(on === 'card' ? 'buttonCardSaid' : 'buttonBoardSaid') }));
+      if (on === 'board') box.append(el('p', { class: 'note', text: t('buttonBoardSaid') }));
     },
   });
 }

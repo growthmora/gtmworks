@@ -23,9 +23,9 @@ function load(read) {
  const imports={'@/lib/supabase':{supabase:async()=>db},'@/lib/reply-file-answer.mjs':fileAnswers,'@/lib/uuid.mjs':{isUuid},
   '@/lib/route-permissions.mjs':{routePermission:async()=>'allowed'},'@/lib/conversation-messages':{fileKey:/^([ifc])(\d{1,15})-(\d{1,2})$/,readConversationFile:async()=>read}};
  runInNewContext(outputText,{exports,require:name=>imports[name],Response,Request,Headers,URL});
- return exports.GET;
+ return exports;
 }
-const ask=async(read,key,headers={})=>load(read)(new Request(`http://app.test/c/rs-learning/files/conversation/${conversation}/${key}`,{headers}),{params:Promise.resolve({slug:'rs-learning',id:conversation,file:key})});
+const ask=async(read,key,headers={})=>load(read).GET(new Request(`http://app.test/c/rs-learning/files/conversation/${conversation}/${key}`,{headers}),{params:Promise.resolve({slug:'rs-learning',id:conversation,file:key})});
 const get=async(read,range,ifRange)=>ask(read,file,{...(range?{Range:range}:{}),...(ifRange?{'If-Range':ifRange}:{})});
 const mp4={state:'found',name:'clip.mp4',type:'video/mp4',body:video};
 
@@ -104,4 +104,12 @@ test('a person\'s image is kept privately as immutable; an Agent\'s file is kept
  const clip={...mp4,name:'clip.webm',type:'video/webm',body:new Uint8Array(10).fill(7)};
  const video=await ask(clip,'f12-1');
  assert.equal((await ask(clip,'f12-1',{'If-None-Match':video.headers.get('etag')})).status,304);
+});
+
+test('a HEAD answers whether the file can be handed over and its size, with none of its bytes',async()=>{
+ const look=async read=>load(read).HEAD(new Request(`http://app.test/c/rs-learning/files/conversation/${conversation}/f9-0`,{method:'HEAD'}),{params:Promise.resolve({slug:'rs-learning',id:conversation,file:'f9-0'})});
+ const there=await look({state:'found',name:'a.pdf',type:'application/pdf',size:250000,body:new Uint8Array(0)});
+ assert.deepEqual([there.status,there.headers.get('x-file-size'),await there.text()],[200,'250000','']);
+ assert.deepEqual([(await look({state:'found',size:null})).headers.get('x-file-size')],[null],'a size the folder does not say is not made up');
+ assert.deepEqual(await Promise.all(['missing','tooLarge','notNow'].map(async state=>(await look({state})).status)),[404,413,503]);
 });

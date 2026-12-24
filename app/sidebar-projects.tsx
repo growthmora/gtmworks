@@ -144,15 +144,15 @@ export default function SidebarProjects({slug,chats:drawn,person}:{slug:string,c
      <ProjectMark color={project.color}/><span className="prj-item__n"><bdi>{project.name}</bdi></span>{unread&&<span className="sb-unread sb-unread--dot" aria-hidden="true"/>}<span className="prj-n num" aria-hidden="true">{n}</span>
      {!project.hidden&&<ShellIcon name="chevronDown" className="prj-chev"/>}</button>
     <ProjectMenu project={project} items={[
-     ...(project.hidden?[]:[{key:'new',icon:'compose' as const,label:t('projectNewConversation'),note:t('projectNewConversationNote',project.agentName),run:()=>startIn(project)}]),
+     ...(project.hidden?[]:[{key:'new',icon:'compose' as const,label:t('projectNewConversation'),run:()=>startIn(project)}]),
      {key:'rename',icon:'pencil',label:t('projectRename'),run:()=>setRenaming(key(project))},
      // By hand, the keyboard's way to move a project: one place up or down.
      ...(movable&&at>0?[{key:'up',icon:'up' as const,label:t('sbViewMoveProjectUp'),run:()=>moveOnto(project,shownKeys[at-1])}]:[]),
      ...(movable&&at>=0&&at<shownKeys.length-1?[{key:'down',icon:'arrowDown' as const,label:t('sbViewMoveProjectDown'),run:()=>moveOnto(project,shownKeys[at+1])}]:[])]}
      colour={colour=>void change(project,{act:'colour',color:colour}).then(done=>{ if(done) toast(t('projectColoured',project.name,t(colourWord(colour)))); })}
-     after={[{key:'idea',icon:'bulb',label:t('projectIdeaTitle'),note:t('projectIdeaNote'),run:()=>projects.openIdea(project),apart:true},
+     after={[{key:'idea',icon:'bulb',label:t('projectIdeaTitle'),run:()=>projects.openIdea(project),apart:true},
       project.hidden?{key:'show',icon:'eye',label:t('projectShow'),run:()=>void change(project,{act:'hidden',on:false}).then(done=>{ if(done) toast(t('projectShown',project.name),{icon:'eye'}); })}
-       :{key:'hide',icon:'eyeOff',label:t('projectHide'),note:t('projectHideNote'),run:()=>void change(project,{act:'hidden',on:true}).then(done=>{ if(done) toast(t('projectHiddenToast',project.name),{icon:'eyeOff'}); })},
+       :{key:'hide',icon:'eyeOff',label:t('projectHide'),run:()=>void change(project,{act:'hidden',on:true}).then(done=>{ if(done) toast(t('projectHiddenToast',project.name),{icon:'eyeOff'}); })},
       {key:'delete',icon:'trash',label:t('projectDelete'),danger:true,apart:true,run:()=>setDeleting(project)}]}/>
    </div>;
   return <li key={key(project)} className={`prj${here?' is-active':''}`}>{head}
@@ -186,14 +186,13 @@ function Rename({project,done}:{project:Placed,done:(name:string|null)=>void}) {
  const {t}=useI18n(); const [value,setValue]=useState(project.name); const input=useRef<HTMLInputElement>(null); const ended=useRef(false);
  useEffect(()=>{ input.current?.focus(); input.current?.select(); },[]);
  const end=(name:string|null)=>{ if(ended.current) return; ended.current=true; done(name?.trim()||null); };
- return <><div className="prj-rename"><ProjectMark color={project.color}/><label className="sr-only" htmlFor={`rn-${project.id}`}>{t('projectName')}</label>
-  <input ref={input} id={`rn-${project.id}`} className="prj-in" value={value} maxLength={120} autoComplete="off" spellCheck={false} aria-describedby={`rnh-${project.id}`}
+ return <div className="prj-rename"><ProjectMark color={project.color}/><label className="sr-only" htmlFor={`rn-${project.id}`}>{t('projectName')}</label>
+  <input ref={input} id={`rn-${project.id}`} className="prj-in" value={value} maxLength={120} autoComplete="off" spellCheck={false}
    onChange={event=>setValue(event.target.value)} onBlur={()=>end(value)}
-   onKeyDown={event=>{ if(event.key==='Enter') { event.preventDefault(); end(value); } else if(event.key==='Escape') { event.preventDefault(); end(null); } }}/></div>
-  <p className="prj-hint" id={`rnh-${project.id}`}>{t('projectRenameHint')}</p></>;
+   onKeyDown={event=>{ if(event.key==='Enter') { event.preventDefault(); end(value); } else if(event.key==='Escape') { event.preventDefault(); end(null); } }}/></div>;
 }
 
-type Item={key:string,icon:ShellIconName,label:string,run:()=>void,note?:string,apart?:boolean,danger?:boolean};
+type Item={key:string,icon:ShellIconName,label:string,run:()=>void,apart?:boolean,danger?:boolean};
 // A project's ⋯ (design: prjMenu): the items, then its colours as swatches, then the rest. Opened as every "More" menu
 // (app/more-menu.tsx, useMoreMenu): from its button, or by a right-click, a long press or Shift+F10 on the project's row
 // (#2532); the keyboard starts on the first item, the arrows move through every item and swatch, Escape gives the
@@ -203,7 +202,7 @@ function ProjectMenu({project,items,after,colour}:{project:Placed,items:Item[],a
  const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu({area:'.prj-row',across:true});
  const item=(one:Item)=><Fragment key={one.key}>{one.apart&&<div className="menu__sep" role="separator"/>}
   <button type="button" className={`menu__item${one.danger?' is-danger':''}`} role="menuitem" onClick={()=>{ close(); one.run(); }}><ShellIcon name={one.icon}/>
-   <span className="menu__t">{one.note?<><span>{one.label}</span><span className="menu__d">{one.note}</span></>:one.label}</span></button></Fragment>;
+   <span className="menu__t">{one.label}</span></button></Fragment>;
  const label=t('projectMoreOf',project.name);
  return <div ref={box} className="more-menu thread-menu">
   <button ref={button} type="button" className={`thread-more${open?' is-on':''}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={under} onClick={toggle}><ShellIcon name="dots"/></button>
@@ -295,9 +294,9 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
    {selected&&<ShellIcon name="check" className="pk-row__sel"/>}</button>
   <button type="button" className="ibtn pk-open" aria-label={t('projectFolderOpen',folder.name)} title={t('projectFolderOpen',folder.name)} onClick={()=>go(agent,path(folder.name))}><ShellIcon name="chevron"/></button>
  </li>; });
- return <dialog ref={box} className="gw modal modal--sm cf-dlg pk-dlg" aria-labelledby="pk-t" aria-describedby="pk-d" onClose={close}>
+ return <dialog ref={box} className="gw modal modal--sm cf-dlg pk-dlg" aria-labelledby="pk-t" onClose={close}>
   <div className="modal__inner">
-   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="pk-t">{t('projectOpenFolder')}</h2><p className="modal__sub" id="pk-d">{t('projectPickerSay')}</p></div>
+   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="pk-t">{t('projectOpenFolder')}</h2></div>
     <button type="button" className="ibtn" aria-label={t('close')} onClick={()=>box.current?.close()}><ShellIcon name="x"/></button></header>
    <div className="modal__body pk-body">
     <div className="pk-agents" role="radiogroup" aria-label={t('projectWhoseFolder')}>{agents.map(one=><button key={one.agent} type="button" className="pk-agent" role="radio" aria-checked={one.agent===agent}
@@ -308,7 +307,7 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
     </ol></nav>
     <ul className="pk-list" role="radiogroup" aria-label={t('projectFolders')}>{list}</ul>
    </div>
-   <footer className="modal__foot pk-foot"><p className="pk-note" role="status">{chosen?<>{t('projectPickedSay',chosen,name,'{2}').split('{2}').map((part,index)=>index?<Fragment key={index}><bdi className="pth" dir="ltr">{path(chosen)}</bdi>{part}</Fragment>:part)}</>:t('projectPickNote')}</p>
+   <footer className="modal__foot pk-foot"><p className="pk-note" role="status">{chosen?<>{t('projectPickedSay',name,'{1}').split('{1}').map((part,index)=>index?<Fragment key={index}><bdi className="pth" dir="ltr">{path(chosen)}</bdi>{part}</Fragment>:part)}</>:t('projectPickNote')}</p>
     <button type="button" className="btn btn--secondary" onClick={()=>box.current?.close()}>{t('cancel')}</button>
     <button type="button" className="btn btn--primary" disabled={!chosen||busy} onClick={()=>void make()}><ShellIcon name="folder"/>{t('projectOpenAs')}</button></footer>
   </div>

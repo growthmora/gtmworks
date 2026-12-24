@@ -46,7 +46,8 @@ function made(conversation,session,writers) {
   const chain={select:()=>chain,order:()=>chain,limit:()=>chain,not:()=>chain,is:()=>chain,
    eq:(key,value)=>{ rows=rows.filter(row=>row[key]===value); return chain; },in:(key,values)=>{ rows=rows.filter(row=>values.includes(row[key])); return chain; },
    maybeSingle:async()=>rows.length>1?{data:null,error:{code:'PGRST116'}}:{data:rows[0]??null,error:null},
-   then:(resolve,reject)=>Promise.resolve({data:rows,error:null}).then(resolve,reject)};
+   // Cut as the API cuts a read (supabase/config.toml max_rows).
+   then:(resolve,reject)=>Promise.resolve({data:rows.slice(0,1000),error:null}).then(resolve,reject)};
   return chain;
  }};
  return {found,db:/** @type {any} */(db)};
@@ -99,4 +100,25 @@ test('a record with no uid is found by its row, and one that names another messa
  assert.equal(await at(12),administrator,'a message whose uid is not known');
  assert.equal(await at(12,'another'),owner);
  assert.equal(await at(null),owner);
+});
+
+test('in a Conversation of more than 1,000 people\'s messages, the newest and the oldest each name their own writer (#4542)',async()=>{
+ const conversation=randomUUID(); const writers=writerRecords(); const {fake}=helpers;
+ const {session}=await openTurns(helpers.connection,{conversation,session:null});
+ const {found,db}=made(conversation,session,writers);
+ await endOf(conversation,(await sendTurn({conversation,text:'first\nREPLY ok'})).turn);
+ const {messages}=fake.settings.sessions.get(session);
+ const [like]=messages.splice(0);
+ for(let n=1;n<=1100;n++) messages.push({...like,id:n,row_id:n,message_uid:`u${n}`,content:`message ${n}`});
+ // Every other message is the Administrator's. The records come in no stated order, the oldest messages' last here, and
+ // some know no uid.
+ const writerOf=n=>n%2?administrator:owner;
+ for(let n=1100;n>=1;n--) writers.records.push({conversation_id:conversation,send_key:randomUUID(),person_id:writerOf(n),message_row:n,message_uid:n%3?`u${n}`:null});
+ const shown=async offset=>{
+  const page=await conversationMessagesPage(db,company,found,{offset,limit:50}); assert.equal(page.state,'found');
+  return page.messages.filter(message=>message.author==='person').map(message=>[message.row,message.author_name]);
+ };
+ const page=from=>Array.from({length:50},(_,at)=>[from+at,names[writerOf(from+at)]]);
+ assert.deepEqual(await shown(0),page(1051));
+ assert.deepEqual(await shown(1050),page(1));
 });

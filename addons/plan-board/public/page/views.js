@@ -100,10 +100,9 @@ function drawMenu() {
         onclick: () => choose(view.name) }, viewIcon(view.icon), el('span', { class: 'fill', text: t(view.word) })))),
     // Workspace views (#3702, TRELLO-GAPS c/views): the Table and the Calendar of every board the person reads, the
     // Company views page, one press from here. A visitor, who has no person, has none.
-    visitor || !boardPage.dataset.person ? null : el('p', { class: 'views-menu-title', id: 'views-menu-workspace', text: t('workspaceViews') }),
-    visitor || !boardPage.dataset.person ? null : el('div', { class: 'views-menu-list', role: 'group', 'aria-labelledby': 'views-menu-workspace' },
+    ...visitor || !boardPage.dataset.person ? [] : [el('p', { class: 'views-menu-title', id: 'views-menu-workspace', text: t('workspaceViews') }), el('div', { class: 'views-menu-list', role: 'group', 'aria-labelledby': 'views-menu-workspace' },
       [['table', 'table', 'workspaceTable'], ['calendar', 'calendar', 'workspaceCalendar']].map(([name, glyph, word]) => el('a', { class: 'views-item', href: `views?view=${name}` },
-        viewIcon(glyph), el('span', { class: 'fill', text: t(word) })))));
+        viewIcon(glyph), el('span', { class: 'fill', text: t(word) }))))]);
 }
 function openMenu() {
   if (!held.board) return;

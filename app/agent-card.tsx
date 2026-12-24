@@ -80,6 +80,5 @@ export function MadeCard({slug,agent,fresh=false}:{slug:string,agent:MadeAgent,f
   {agent.fresh&&<Birth agent={agent.id}/>}
   <AgentRows job={about} agent={agent}><SeenRow agent={agent}/></AgentRows>
   <div className="ac-actions"><Link className="btn btn--primary" href={`/c/${slug}/chat/${agent.id}`}>{c('madeAgentOpen',agent.name)}</Link><ChangeLookLink agent={agent}/></div>
-  <p className="ac-tip"><ShellIcon name="chat"/><span>{c('madeAgentTip')}</span></p>
  </div>;
 }

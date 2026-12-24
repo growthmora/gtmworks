@@ -14,7 +14,6 @@ export const starts = { when: 'menu-panels', after: ['buttons'] };
 // and buttons that make one under Reports, in its More group, and offers the four there as weekly rules (Monday at
 // 09:00, ready to change and save) and as a board button's templates; and sends each by email (below).
 const kinds = { snapshot: 'reportSnapshot', dueSoon: 'reportDueSoon', mine: 'reportMine', overdue: 'reportOverdue' };
-const abouts = { snapshot: 'reportSnapshotAbout', dueSoon: 'reportDueSoonAbout', mine: 'reportMineAbout', overdue: 'reportOverdueAbout' };
 const firstList = () => held.board.lists[0]?.id ?? null;
 Object.assign(reasons, { reportNotHere: 'ruleReportNotHere' });
 
@@ -24,7 +23,6 @@ moreActions.push({
   said: action => t('ruleReportSaid', t(kinds[action.what]), listName(action.list)),
   draw: (row, action, id) => {
     row.append(choose(id('what'), t('reportWhich'), action.what, Object.entries(kinds).map(([what, word]) => [what, t(word)]), what => { action.what = what; }),
-      el('p', { class: 'note', text: t(abouts[action.what]) }),
       choose(id('list'), t('reportList'), action.list ?? '', listOptions(), list => { action.list = list; }));
   },
 });
@@ -34,10 +32,9 @@ buttonTemplates.board.push(...Object.keys(kinds).map(what => ({ word: kinds[what
 directoryParts.push({ group: 'more', draw: () => mayChange() && el('section', { class: 'rule-templates', 'aria-labelledby': 'rules-report-templates' },
   el('h4', { id: 'rules-report-templates', text: t('reportTemplates') }), el('p', { class: 'note', text: t('reportTemplatesSaid') }),
   el('ul', { class: 'report-templates' }, Object.entries(kinds).map(([what, word]) => el('li', {},
-    el('button', { type: 'button', id: `report-template-${what}`, 'aria-describedby': `report-about-${what}`, text: t(word),
+    el('button', { type: 'button', id: `report-template-${what}`, text: t(word),
       onclick: () => editRule({ name: t(word), trigger: { kind: 'schedule', every: 'week', days: [1], time: '09:00', zone: zone(), list: null },
-        actions: [{ do: 'report', what, list: firstList() }] }) }),
-    el('span', { class: 'note', id: `report-about-${what}`, text: t(abouts[what]) }))))) });
+        actions: [{ do: 'report', what, list: firstList() }] }) }))))) });
 
 // The reports by email (#3704, design-reference-layout: Automation › Reports, Email and To): each person who reads the board
 // chooses, for each report, to be sent it daily, weekly or monthly; its Admins and Members may send it to every member of
@@ -52,12 +49,12 @@ let saving = Promise.resolve();
 const waitedOn = (sent) => new Promise(done => { const timer = setTimeout(done, writeLimit); void sent.finally(() => { clearTimeout(timer); done(); }); });
 function drawEmails() {
   const rows = el('ul', { class: 'report-emails' });
-  const note = el('p', { class: 'note', id: 'report-emails-said', text: t('reportEmailsSaid') });
+  const title = el('h4', { id: 'rules-report-emails', text: t('reportEmails') });
   const part = el('section', { class: 'report-emails-part', 'aria-labelledby': 'rules-report-emails' },
-    el('h4', { id: 'rules-report-emails', text: t('reportEmails') }), note, rows);
+    title, rows);
   void saving.then(() => api('GET', `boards/${boardId}/report-emails`)).then(read => {
     const chosen = new Map(read.reports.map(one => [one.what, one]));
-    if (!read.sends) note.after(el('p', { class: 'note', id: 'report-emails-off', text: t('reportEmailsOff') }));
+    if (!read.sends) title.after(el('p', { class: 'note', id: 'report-emails-off', text: t('reportEmailsOff') }));
     rows.replaceChildren(...Object.entries(kinds).map(([what, word]) => {
       const now = chosen.get(what) ?? { what, every: 'none', to: 'me' };
       const save = (change) => {

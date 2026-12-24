@@ -23,6 +23,8 @@
 
 /* The open card's Custom Fields: each field's name above what sets its value. */
 .card-custom-fields h3 { margin: 0 0 var(--pb-space-xs); font-size: var(--pb-fs-xs); font-weight: var(--pb-fw-semibold); color: var(--pb-text-2); }
+/* The refusal reads across its section, never down its icon's column (#4460). */
+.fields-refusal { grid-column: 1 / -1; }
 .custom-fields-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--pb-space-sm) var(--pb-space-md); }
 .custom-field { display: grid; gap: 2px; align-content: start; }
 .custom-field label { font-size: var(--pb-fs-xs); color: var(--pb-text-2); }

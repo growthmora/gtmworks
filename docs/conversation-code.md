@@ -67,7 +67,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
 | A Conversation a message links, checked as the sender's own and written as Hermes Desktop's `@session:` line; read back as the reader's own (#1505) | `lib/conversation-links.mjs` |
 | The Engine's Kanban wake (`[kanban] Task …`) read as its Task, title and state, drawn as an Engine line over the Agent's answer, never as the person's message (#2882) | `lib/kanban-notice.mjs` |
-| Who wrote each person's message (#3903): conversation_writers joined by the send key, then by the message's own uid, or the Engine's row where either side knows none (#4482), never its words; an old or unmapped message is the owner's | `lib/conversation-writers.mjs` |
+| Who wrote each person's message (#3903): conversation_writers joined by the send key, then by the message's own uid, or the Engine's row where either side knows none (#4482), never its words, read for the messages a page draws alone (#4542); an old or unmapped message is the owner's | `lib/conversation-writers.mjs` |
 | The one server gate on reading a Conversation: its owner or an Administrator of its Company, the same clause as the database's read policies (#3902) | `lib/conversation-access.ts` |
 
 ## The page
@@ -103,7 +103,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The box that connects an App, while its Turn waits and in the reply it was left in (#4561); its press is `app/app-sign-in.ts` | `app-box.tsx` | `cards.css` |
 | The Apps a made Agent's card names (`app/agent-card-apps.tsx`): each App the make tool gave it with its state read now, and the Owner's Undo through the one remove the App's page makes (`app/agent-app-remove.ts`, #2517) | | `cards.css` |
 | The cards a reply leaves (`app/turn-cards.tsx`) and a line for a routine, a Card or a sign-in | `card-lines.tsx` | `turn-cards.css` |
-| The files a message carries (`app/reply-files.tsx`) | | `files.css` |
+| The files a message carries (`app/reply-files.tsx`), each with its size or why it cannot be opened (`app/reply-file-chip.tsx`, #4549); the ways a reply may write one (`lib/media-tags.mjs`); what the Agent is told of one that did not arrive (`gtmworks-plugin/handed.py`) | | `files.css` |
 | The images, videos and sounds an Agent made, drawn in its reply itself, from its own or the Company's shared folder; read by the Conversation's file route, which answers a `Range` (`app/reply-media.tsx`, #2481) | | `files.css` |
 | The lines in the thread: stopped, a rate limit and its retry (the day it resets, #2520), cut, no connection, and the Engine's compaction summary folded (#2142); a turn queued | `notes.tsx` | `notes.css` |
 | A message not sent, its answer lost and its Turn never begun, and its "Send again" (#1940) | `unsent.tsx` | |

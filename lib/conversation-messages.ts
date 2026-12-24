@@ -8,7 +8,7 @@ import { logActionFailure } from './diagnostics.mjs';
 import { fileTagName, replyFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { withoutWorkCopies } from './team-chat-words.mjs';
-import { filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
+import { earlierFiles, filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
 import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from './attachments.mjs';
 import { outsideAssistantOf } from './outside-assistant-mark.mjs';
 import { importedSources } from './foreign-log.mjs';
@@ -392,7 +392,10 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile,images)&&!stoppedLater) {
    const steps=stepsBetween(all,turn,index,{details});
-   const {files,missed}=namedFiles(message,idOf(message),reader);
+   const {files:own,missed}=namedFiles(message,idOf(message),reader);
+   // What the Turn handed over beside a call, whose words are not drawn; a row drawn on its own (besideAsk) keeps its own.
+   const calls=all.slice(turn,index).filter((each,at)=>toolTurn(each)&&!besideAsk(each,turn+at));
+   const files=[...earlierFiles(calls.map(each=>({id:idOf(each),text:textOf(each.content)})),textOf(message.content),profile,({id})=>namedFiles(calls.find(each=>idOf(each)===id)!,id,reader).files),...own];
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
     ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest),...reactionOn(message,'reply')});
   }
@@ -470,9 +473,6 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
   // A Turn this process just stopped is read once its boundary carries the stop's mark (#3194), so it reads stopped.
   if(offset===0) await stopMarked(found.id);
-  // Who wrote each person's message is read beside the session read (#3903): the Engine never waits on it, and a
-  // Conversation with one writer still draws its messages the same.
-  const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id}).catch(()=>()=>null):null;
   const read=await target.engine.sessions.messages(session,{offset,limit});
   if(read.state==='missing'&&await profileLost()) return {state:'agentMissing'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
@@ -487,6 +487,10 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // The Engine answered a sub-agent's session for this one (#3400): its rows are never drawn as the Conversation's.
   if(read.state!=='found'&&read.strayed) logActionFailure('conversation',new Error('The agent engine answered a sub-agent\'s session in place of the Conversation\'s'));
   if(read.state!=='found') return {state:read.state};
+  // Who wrote each person's message of the page (#3903), by the rows and uids the session read names them by (#4542), read
+  // beside what the page asks next. A Conversation with one writer draws its messages the same.
+  const persons=read.messages.flatMap(message=>message?.role==='user'?[{row:rowOf(message)??undefined,uid:uidOf(message)}]:[]);
+  const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id,messages:persons}).catch(()=>()=>null):null;
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
   const held=await heldBeside([...read.prefix,...read.messages,...read.suffix],target.engine,company);
   const messages=await withSandboxState(pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust,held},offset===0,(row,uid)=>thoughtTime(found.id,row,uid)),target.engine.files);

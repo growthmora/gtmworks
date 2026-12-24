@@ -14,7 +14,6 @@ colors:
   pb-tile-star-fg: '#FFFFFF'
   pb-tile-star-hover: '#00000029'
   pb-tile-tag-bg: '#FFFFFFE6'
-  pb-tile-tag-fg: '#292A2E'
   # A board tile in the new look (#3704, design-reference-layout's .btile): its words white over the board's own
   # background, a shade at its top and foot so they read on any photo, and the visibility a little softer.
   pb-tile-fg: '#FFFFFF'

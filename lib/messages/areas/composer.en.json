@@ -2,7 +2,7 @@
   "queueUnknown": "This queued message may have been sent already, so it waits for you to send it again or delete it.",
   "queueBusy": "A reply is still being written, so this queued message waits for it.",
   "queueSaveFiles": "A queued message is words alone. Take off what is attached to save it.",
-  "replyFileMissed": "{0} couldn’t be attached. Ask the agent to save it in its own work folder, up to 25 MB, and send it again.",
+  "replyFileMissed": "{0} couldn’t be attached. It is outside the folders this agent sends files from: ask for it again and the agent will move it.",
   "replyFileNotNow": "{0} can’t be read now: the work sandbox is stopped.",
   "chatMore": "More",
   "chatDictation": "Voice dictation",
@@ -104,5 +104,7 @@
   "chatLinkTeamChats": "Team chats",
   "chatLinkNoneYours": "No other conversations of yours yet.",
   "chatLinkCancel": "Cancel",
-  "chatLinkOnlyOwn": "You can link your own conversations and Team chats."
+  "chatLinkOnlyOwn": "You can link your own conversations and Team chats.",
+  "replyFileGone": "{0} is not there: the agent did not save it under this name, or it was moved since. Ask for it again.",
+  "replyFileTooLarge": "{0} is over 25 MB, the most a chat can hand over. Ask the agent for a smaller one."
 }

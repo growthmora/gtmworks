@@ -245,9 +245,9 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   await expect(panel).toBeVisible();
   await expect(panel.getByRole('searchbox',{name:t.filterKeyword})).toBeFocused();
   await expect(panel.locator('legend')).toHaveText([t.members,t.filterStatus,t.filterDue,t.labels,t.filterActive]);
-  const match=panel.getByLabel(t.filterMatch);
+  const match=panel.getByLabel(t.filterMatch,{exact:true});
   await expect(match).toHaveValue('any');
-  await expect(inner.locator('#filter-match-said')).toHaveText(t.filterAnyMatchSaid);
+  await expect(match.locator('option:checked')).toHaveText(`${t.filterAnyMatch}: ${t.filterAnyMatchSaid}`);
   await expect(panel.locator('fieldset').nth(2).locator('label')).toHaveText([t.datesNone,t.overdue,t.dueNextDay,t.filterDueWeek,t.dueNextMonth]);
   await expect(panel.locator('fieldset').nth(4).locator('label')).toHaveText([t.activeWeek,t.filterActiveTwoWeeks,t.filterActiveFourWeeks,t.filterStale]);
   // A keyword, folded: the Arabic name is found without its marks.
@@ -313,7 +313,7 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   await expect(names).toHaveText([`Mine late en`,`Labelled en`]);
   await expect(button).toHaveAccessibleName(fill(t.boardFilterOn,'2'));
   await match.selectOption('exact');
-  await expect(inner.locator('#filter-match-said')).toHaveText(t.filterExactMatchSaid);
+  await expect(match.locator('option:checked')).toHaveText(`${t.filterExactMatch}: ${t.filterExactMatchSaid}`);
   await expect(names).toHaveText([`Labelled en`]);
   await expect(inner.locator('.list .count')).toHaveText(['1/2','0/4']);
   await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'1','6'));
@@ -324,7 +324,7 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   await panel.getByRole('checkbox',{name:t.statusComplete,exact:true}).check();
   // Nothing matches: the banner says so.
   await expect(fronts).toHaveCount(0);
-  await expect(inner.locator('#filter-nothing')).toHaveText(`${t.filterNothing} ${t.filterNothingSaid} ${t.filterTryAnother}`);
+  await expect(inner.locator('#filter-nothing')).toHaveText(t.filterNothing);
   // Clear all, in the panel, clears every part.
   await panel.locator('#filter-clear-all').click();
   await expect(fronts).toHaveCount(6);
@@ -436,7 +436,7 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   // Add-on's top bar's, drawn where the page is not inside the Work page (opened at its own address here): inside it,
   // every page has gtmworks's one search box instead (#3702, #3704).
   await page.goto(`${addon}/`);
-  const away=page.locator('#boards-purpose');
+  const away=page.getByRole('heading',{name:t.upNext,exact:true});
   const box=page.getByRole('searchbox',{name:t.search,exact:true});
   await box.fill(`mine en`);
   const offered=page.locator('#search-suggestions');

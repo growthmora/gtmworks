@@ -101,3 +101,28 @@ print(json.dumps([refused(body) for body in ({'profiles': {'ag-one': ['0' * 32]}
     {'profiles': {'ag-one': None}}, {'profiles': {'ag-one': ['x']}}, {'profiles': {'ag-one': [1]}}, {'profiles': {str(n): [] for n in range(1001)}})]))`);
  assert.deepEqual(answer,[false,...Array(10).fill(true)]);
 });
+
+test('each App is asked whether it is there in its own profile, so a sign-in renewed by the asking is written there', () => {
+ const {answer}=run(String.raw`
+import asyncio, contextvars, types
+home = contextvars.ContextVar('home', default='the Engine\'s own')
+def stub(name, **values):
+    sys.modules[name] = types.ModuleType(name)
+    for key, value in values.items():
+        setattr(sys.modules[name], key, value)
+stub('hermes_constants', set_hermes_home_override=home.set, reset_hermes_home_override=home.reset)
+stub('tools')
+stub('tools.mcp_tool_loop', _run_on_mcp_loop=lambda every, timeout: asyncio.run(every()), _signal_reconnect=lambda server: None)
+asked = {}
+class Server:
+    def __init__(self, name):
+        self.name, self.session, self._inflight_tasks, self._rpc_lock = name, object(), [], asyncio.Lock()
+    def _stdio_children_dead(self):
+        return False
+    async def _keepalive_probe(self):
+        await asyncio.sleep(0)
+        asked[self.name] = home.get()
+mod._ping([(Server('one'), pathlib.Path('/profiles/a')), (Server('two'), pathlib.Path('/profiles/b'))])
+print(json.dumps({'asked': asked, 'after': home.get()}))`);
+ assert.deepEqual(answer,{asked:{one:'/profiles/a',two:'/profiles/b'},after:'the Engine\'s own'});
+});

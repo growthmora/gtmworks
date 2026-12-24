@@ -36,7 +36,6 @@ async function collect(collection, inIt) {
 }
 function drawCollections(body) {
   if (!collections) { body.append(el('p', { class: 'empty', text: '…' })); return; }
-  body.append(el('p', { class: 'note', text: t('collectionsMenuSaid') }));
   body.append(collections.length ? el('ul', { class: 'picks collection-picks' }, collections.map(one => el('li', {},
     el('label', { class: 'toggle' }, el('input', { type: 'checkbox', id: `collection-${one.id}`, checked: one.boards.includes(boardId), disabled: !changes || pending.has(one.id),
       onchange: event => collect(one, event.target.checked) }), el('bdi', { text: one.name })))))

@@ -168,7 +168,7 @@ const positionTo = (items, index, by) => {
 function drawFieldsList(body, changes) {
   const fields = held.board.fields ?? [];
   body.append(fields.length ? el('ul', { class: 'fields-list' }, fields.map((field, index) => el('li', { class: 'field-row' },
-    el('span', { class: 'field-row-name' }, el('bdi', { text: field.name }), el('span', { class: 'note', text: ` · ${t(kindWords[field.kind])}` }), field.onFront ? el('span', { class: 'note', text: ` · ${t('fieldOnFrontShort')}` }) : null),
+    el('span', { class: 'field-row-name' }, el('bdi', { text: field.name }), el('span', { class: 'note', text: [t(kindWords[field.kind]), field.onFront && t('fieldOnFrontShort')].filter(Boolean).join(' · ') })),
     changes ? el('span', { class: 'row' },
       el('button', { type: 'button', class: 'icon', id: `field-up-${field.id}`, 'aria-label': t('fieldMoveUp', field.name), disabled: index === 0 || saving, text: '↑',
         onclick: async () => { await change('PATCH', `fields/${field.id}`, { position: positionTo(fields, index, -1) }); focus(`field-up-${field.id}`); } }),
@@ -261,7 +261,7 @@ function drawField(body, field) {
     el('p', { class: 'note', id: 'field-kind', text: t('fieldKindIs', t(kindWords[field.kind])) }),
     el('label', { class: 'setting toggle' }, el('input', { type: 'checkbox', id: 'field-on-front', checked: field.onFront, disabled: saving,
       onchange: async event => { await change('PATCH', `fields/${field.id}`, { onFront: event.target.checked }); focus('field-on-front'); } }),
-    el('span', {}, el('strong', { text: t('fieldOnFront') }), el('span', { class: 'note', text: t('fieldOnFrontSaid') }))));
+    el('span', { text: t('fieldOnFront') })));
   if (field.kind === 'dropdown') drawOptions(body, field);
   body.append(confirming ? confirmDelete(field)
     : el('div', { class: 'row' }, el('button', { type: 'button', id: 'fields-back', text: t('back'), onclick: () => { list(); focus(`edit-field-${field.id}`); } }),

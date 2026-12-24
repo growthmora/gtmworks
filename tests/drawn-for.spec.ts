@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import {openedRow} from './opened-row';
 
 // A browser holds one session for all its tabs: a tab left open for one person, after another signs in beside it, wrote in
 // the other's name. A Member's Role is changed from such a tab, by a server action both people may use: it is refused, the
@@ -15,6 +16,7 @@ test('a tab left open for one person writes nothing once another signs in on the
  clientErrors.expect({source:'server-action',message:'A server action was answered with status 409'});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
  const row=page.getByRole('row').filter({hasText:'مشاهد'});
+ await openedRow(row);
  const role=row.getByRole('combobox',{name:'Member role · مشاهد'});
  await expect(role).toHaveValue('viewer');
  const other=await context.newPage();
@@ -29,6 +31,7 @@ test('a tab left open for one person writes nothing once another signs in on the
  expect(await stored()).toBe('viewer');
  // The page the Manager opened is theirs, and writes as them.
  const own=other.getByRole('row').filter({hasText:'مشاهد'});
+ await openedRow(own);
  await own.getByRole('combobox',{name:'Member role · مشاهد'}).selectOption('contributor');
  await own.getByRole('button',{name:'Save'}).click();
  await expect.poll(stored).toBe('contributor');

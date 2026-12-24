@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { isEngineRead } from './fake-hermes.mjs';
 import { signIn } from './sign-in';
+import {openedMember} from './opened-row';
 
 // Spec #831 (#838): a person talks to the work on a Card in its window (design-reference-card: cwComposerHTML,
 // cwCalloutHTML, cwSideHTML's stop and start) over the Company's fake Engine. A comment shows under the writer's name for
@@ -254,6 +255,7 @@ async function lowerRole(browser:Browser) {
  const owner=await browser.newPage();
  try {
   await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
+  await openedMember(owner.getByRole('main',{name:'Settings'}),'مراجع');
   await owner.getByRole('combobox',{name:'Member role · مراجع',exact:true}).selectOption('viewer');
   await owner.getByRole('button',{name:'Save · مراجع',exact:true}).click();
   await expect(owner.getByRole('row').filter({hasText:'مراجع'}).locator('.ta-role')).toHaveText('Viewer');

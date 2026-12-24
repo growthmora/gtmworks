@@ -1,20 +1,24 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { StepsList } from '@/app/run-steps';
 import { useConversationText } from '@/app/conversation/text';
-import type { RunSteps } from '@/lib/conversations';
+import type { MessageFile, RunSteps } from '@/lib/conversations';
 import type { RoutineRunSummary } from '@/lib/engine.mjs';
 import { RunHistoryList } from '@/app/routine-runs';
+import { AgentBubble } from '@/app/agent-reply';
+import { ReplyFiles } from '@/app/reply-files';
 
 // One run of a Routine as its page draws it (#1825): what the Routine asked, the steps the Agent took, drawn by the
-// Conversation's own steps list, and the words it ended with. A run still going says "Running…" and reads again every
+// Conversation's own steps list, and the words it ended with, drawn as a reply is, with the files they hand over. A run still going says "Running…" and reads again every
 // five seconds until it ends, as its row's last result does (app/settings-routines.tsx).
 export type RoutineRunData={agent:string,agentName:string,routine:string,routineName:string,routineTimezone?:string|null,
- outcome:'text'|'silent'|'empty'|'failed'|'running',prompt:string|null,steps:RunSteps|null,text:string|null};
+ outcome:'text'|'silent'|'empty'|'failed'|'running',prompt:string|null,steps:RunSteps|null,text:string|null,files?:MessageFile[],missed?:string[]};
 
 export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{initial:RoutineRunData,company:string,agent:string,routine:string,session:string,earlier?:RoutineRunSummary[]|null,now?:string}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
+ const {slug}=useParams<{slug:string}>();
  const [run,setRun]=useState(initial);
  const [at]=useState(()=>now??new Date().toISOString());
  const read=useCallback(async()=>{
@@ -35,6 +39,7 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{
   timer=setTimeout(()=>void look(),5000);
   return ()=>{ live=false; clearTimeout(timer); };
  },[run.outcome,read]);
+ const fileHref=(file:MessageFile)=>`/c/${slug}/files/routine/${agent}/${encodeURIComponent(session)}/${file.key}?routine=${encodeURIComponent(routine)}`;
  const said={silent:'routineLastResultSilent',empty:'routineLastResultEmpty',failed:'routineLastResultFailed'} as const;
  const theEnd=run.outcome==='silent'||run.outcome==='empty'||run.outcome==='failed'?t(said[run.outcome]):null;
  return <>
@@ -43,7 +48,9 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{
   {run.outcome==='running'&&<p className="plan-run-note" role="status">{t('routineRunning')}</p>}
   {!!run.steps?.list.length&&<StepsList steps={run.steps} c={c} cb={cb}/>}
   {run.outcome==='failed'&&run.text&&<p className="plan-run-note">{t('routineRunOutcomeFailed')}</p>}
-  {run.text?<p className="plan-run-text" dir="auto">{run.text}</p>:theEnd&&<p className="plan-run-note">{theEnd}</p>}
+  {run.text||run.files?.length||run.missed?.length?<div className="plan-run-reply">
+   {(!!run.text||!!run.files?.length)&&<AgentBubble text={run.text??''} c={c} files={run.files} href={fileHref} agent={run.agentName}/>}
+   <ReplyFiles files={run.files} missed={run.missed} href={fileHref}/></div>:theEnd&&<p className="plan-run-note">{theEnd}</p>}
   {earlier!==undefined&&<section className="plan-run-earlier" aria-labelledby="run-earlier-h">
    <h2 className="plan-run-who" id="run-earlier-h">{t('routineEarlierRuns')}</h2>
    {earlier===null?<p className="plan-run-note" role="alert">{t('routineEarlierRunsUnread')}</p>

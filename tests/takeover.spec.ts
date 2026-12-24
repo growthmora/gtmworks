@@ -134,7 +134,7 @@ test('the Screen, the board and the Team chat go on in their open pages, and con
  const view=page.getByRole('dialog',{name:'Ads’s screen'}); const picture=view.locator('.scr__live:not(.is-waiting) canvas');
  await expect(picture).toBeVisible();
  await view.getByRole('button',{name:'Take control'}).click(); await view.getByRole('button',{name:'Allow for this session'}).click();
- await expect(view.locator('.vw-chip--ctrl')).toHaveText('You have control');
+ await expect(view.locator('.vw-mode b')).toHaveText('You have control');
 
  const card=fake.settings.kanban.task({title:'Moved across the takeover',status:'ready',assignee:profile});
  const board=await context.newPage(); const boards=await waits(board,'/api/board/events'); await board.goto('/c/rs-learning/work/kanban');
@@ -158,7 +158,7 @@ test('the Screen, the board and the Team chat go on in their open pages, and con
  await expect.poll(()=>fake.settings.chat.watch.watchers(fake.settings.botChats.get(profile)?.id)).toBe(1);
 
  await expect(picture).toBeVisible();
- await expect(view.locator('.vw-chip--ctrl')).toHaveText('You have control');
+ await expect(view.locator('.vw-mode b')).toHaveText('You have control');
  expect(fake.settings.screens.get(profile)?.holder).toBe('human');
  const inputs=fake.settings.screenInputs.length;
  await picture.click({position:{x:30,y:30}}); await expect.poll(()=>fake.settings.screenInputs.length).toBeGreaterThan(inputs);

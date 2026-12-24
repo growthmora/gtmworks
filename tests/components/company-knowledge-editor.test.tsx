@@ -18,8 +18,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn(), 
 afterEach(() => { save.mockReset(); refresh.mockReset(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
-const changed = 'Someone changed this page while you were editing. Your words are still here, and the page as it is now is below: check it, then save again.';
-const together = 'All the pages together are too long for the agents to read. Shorten this page or another one, then save again.';
+const changed = 'Someone else changed this page. Your words are still here. Check theirs below, then save again.';
+const together = 'The pages are too long together. Shorten this one or another, then save again.';
 // `asked`: the drawing of the page the read answers (a save's refresh draws the page again with a newer one).
 const editor = (body: string, readAt: number, fresh = true, asked = 1, at = company) => <>
  <div className="gw"><div className="sov">

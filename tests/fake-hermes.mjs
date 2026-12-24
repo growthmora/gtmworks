@@ -771,7 +771,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
  /** @type {(()=>void)[]} */
  const heldStarts=[];
- const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),batchedDelay:/** @type {((path:string)=>number|null)|null} */(null),batchedCost:0,batchedLines:true,managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
+ const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,author?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,cancelled?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),batches:/** @type {string[][]} */([]),batchedReads:/** @type {string[]} */([]),batchedStall:/** @type {((path:string)=>boolean)|null} */(null),batchedDelay:/** @type {((path:string)=>number|null)|null} */(null),batchedCost:0,batchedLines:true,managedFail:/** @type {((method:string,path:string,headers:import('node:http').IncomingHttpHeaders)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean,args?:object,result?:string}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
@@ -1422,21 +1422,32 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    {role:'assistant',content:settings.reply(inputText(run.input),[],[]),timestamp:at+1.5});
  };
  // The plugin's tool, called inside a Run's turn (#885, `agentAsks`): the answer is the plugin's own JSON.
- const madeAgent=(run,turn)=>{
+ const madeAgent=(run,turn,watched)=>{
   const asked=run.agent; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
   push(run.id,{event:'tool.started',tool:'gtmworks_make_agent',tool_call_id:call,preview:asked.name});
-  const answer=makeAgentAnswer(run.profile,run.sessionId,asked,at);
+  watched?.step({tool:'gtmworks_make_agent',args:asked},call);
+  const answer=makeAgentAnswer(run.profile,run.sessionId,asked,at,run.author);
   run.told=[...(run.told??[]),answer];
   push(run.id,{event:'tool.completed',tool:'gtmworks_make_agent',tool_call_id:call,error:answer.success!==true});
+  watched?.stepDone({tool:'gtmworks_make_agent',result:JSON.stringify(answer),failed:answer.success!==true},call);
   turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'gtmworks_make_agent',arguments:JSON.stringify(asked)}}],finish_reason:'tool_calls',timestamp:at},
    {role:'tool',tool_call_id:call,tool_name:'gtmworks_make_agent',content:JSON.stringify(answer),timestamp:at});
  };
+ // The mark the plugin finds for a Run: its session's own, or in a Team chat the one of the message that started it, named by
+ // the author the message was sent with (#4607, gtmworks-plugin/writers.py).
+ const markOf=(profile,session,author)=>{
+  const held=settings.ownerSessions.get(profile); const own=held?.get(session);
+  if(own||!author) return own;
+  const [,person,key]=/^gtmworks:([0-9a-f-]{36}):([0-9a-f-]{36})$/.exec(author)??[];
+  const mark=key?held?.get(`team-chat:${key}`):undefined;
+  return mark?.person===person?mark:undefined;
+ };
  // The plugin's make tool's own answer, in the session `session` of the profile `from` (a Run's, or a Turn's on the
  // socket, #1485: the plugin reads the stored session id either way).
- const makeAgentAnswer=(from,session,asked,at)=>{
-  const run={profile:from,sessionId:session};
+ const makeAgentAnswer=(from,session,asked,at,author)=>{
+  const run={profile:from,sessionId:session,author};
   // The make tool is the main Agent's (#885): a mark that names its tools lets it only when `make` is among them (#1133).
-  const held=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  const held=markOf(run.profile,run.sessionId,run.author);
   const mark=held&&held.until<=Date.now()/1000?null:held;
   const mayMake=Boolean(mark)&&(!Array.isArray(mark.tools)||mark.tools.includes('make'));
   const name=String(asked.name||'').trim(); const wanted=name.toLowerCase();
@@ -1490,7 +1501,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  const addedRoutine=(run,turn)=>{
   const asked=run.teamRoutine; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
   push(run.id,{event:'tool.started',tool:'gtmworks_add_routine',tool_call_id:call,preview:`${asked.agent} ${asked.name}`});
-  const held=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  const held=markOf(run.profile,run.sessionId,run.author);
   const mark=held&&held.until>Date.now()/1000&&(!Array.isArray(held.tools)||held.tools.includes('make'))?held:null;
   const wanted=String(asked.agent??'').trim().toLowerCase();
   // As the plugin's _agreed: one Agent of the team by that name, never the first of several.
@@ -1545,7 +1556,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   const asked=run.setting; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
   push(run.id,{event:'tool.started',tool:'gtmworks_change_agent_setting',tool_call_id:call,preview:`${asked.agent} ${asked.setting}`});
   // A team tool, as the make tool (#1134): only a mark that lets `make` lets it (#1133).
-  const held=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  const held=markOf(run.profile,run.sessionId,run.author);
   const mark=held&&(!Array.isArray(held.tools)||held.tools.includes('make'))?held:null;
   const wanted=String(asked.agent??'').trim().toLowerCase();
   const found2=[...settings.profiles].find(([profile,held])=>profile.startsWith('ag-')&&String(held.display_name??'').trim().toLowerCase()===wanted);
@@ -1774,7 +1785,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',{}); return;
   }
   if(run.card&&!run.stopped) madeCard(run,found);
-  if(run.agent&&!run.stopped) madeAgent(run,found);
+  if(run.agent&&!run.stopped) madeAgent(run,found,watched);
   if(run.teamRoutine&&!run.stopped) addedRoutine(run,found);
   if(run.setting&&!run.stopped) changedSetting(run,found);
   if(run.skillEdit&&!run.stopped) patchedSkill(run,found);
@@ -2154,7 +2165,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const botChat=typeof sent.session_id==='string'&&[...settings.botChats.values()].some(chat=>chat.id===sent.session_id);
      const asks=settings.routineAsks(inputText(sent.input));
      if(asks&&enabledToolsets(profileOf(runProfile)?.config).includes('cronjob')) cronStore(runProfile).push(cronJob({...asks,origin:{platform:'api_server'}}));
-     run={id:`run_${instance}_${settings.runs.length+1}`,profile:runProfile,key,session:request.headers['x-hermes-session-key'],input:sent.input,instructions:sent.instructions,history:sent.conversation_history,body:raw,reads:0,asked,approvals,created:Date.now()/1000,
+     run={id:`run_${instance}_${settings.runs.length+1}`,profile:runProfile,key,session:request.headers['x-hermes-session-key'],input:sent.input,instructions:sent.instructions,history:sent.conversation_history,body:raw,reads:0,asked,approvals,created:Date.now()/1000,author:sent.author?.id,
       ...(botChat?{botChat:true,deliveryId:randomUUID().replaceAll('-','')}:{}),
       told:(settings.sessions.get(typeof sent.session_id==='string'?sent.session_id:request.headers['x-hermes-session-key'])?.messages??[]).filter(message=>message.role==='user'&&String(message.content).startsWith('[kanban]')).map(message=>message.content)}; settings.runs.push(run);
      const card=enabledToolsets(profileOf(runProfile)?.config).includes('kanban')?settings.kanbanAsks(inputText(sent.input),String(sent.instructions??'')):null;
@@ -3502,8 +3513,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(configBytes) try { config=load(Buffer.from(/** @type {Uint8Array} */(configBytes)).toString('utf8'))??{}; } catch { config={}; }
    let meta={}; const metaBytes=files.get('profile.yaml');
    if(metaBytes) try { meta=load(Buffer.from(/** @type {Uint8Array} */(metaBytes)).toString('utf8'))??{}; } catch { meta={}; }
-   const seed=settings.seedModel;
-   settings.profiles.set(requested,{soul,provider:seed?.provider||'auto',model:seed?.model||'',key:null,config,credentials:{},
+   // The archive's own model, or none: an import is never seeded from the launch profile (profiles.py import_profile).
+   const {model:carried,...ownConfig}=/** @type {any} */(config);
+   settings.profiles.set(requested,{soul,provider:carried?.provider??'',model:carried?.default??'',key:null,config:ownConfig,credentials:{},
     display_name:typeof meta?.display_name==='string'?meta.display_name:null,description:typeof meta?.description==='string'?meta.description:'',
     description_auto:meta?.description_auto!==false,bot_title:null,env:{}});
    settings.profileFiles.set(requested,new Map([...files].map(([path,data])=>[path,typeof data==='string'?data:new Uint8Array(data)])));
