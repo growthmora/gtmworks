@@ -708,7 +708,7 @@ test('the install job backs up and restores every Company Engine, refuses an inc
  assert.ok(incomplete>runs,run);
  assert.ok(run.includes('engines engines.list var/lib/postgresql/data'),'the incomplete archive keeps its manifest');
  for(const text of [
-  "if sh scripts/install.sh restore \"$RUNNER_TEMP/incomplete-engines.tgz\" > incomplete-engines.log 2>&1; then",
+  "if sh scripts/install.sh check-restore \"$RUNNER_TEMP/incomplete-engines.tgz\" > incomplete-engines.log 2>&1; then",
   "fail 'an archive naming an Engine without its data must be refused'",
   "grep -Fq 'The backup does not hold an Engine for every Company.'",
   "fail 'the refused restore replaced the web container'",
