@@ -304,6 +304,7 @@ export const NO_BROWSER_SPECS = [
   'lib/thinking-sound.ts',
   'lib/time-zone.mjs',
   'lib/tool-key-groups.mjs',
+  'lib/top-modal.ts',
   'lib/turn-cards.mjs',
   'lib/turn-filing.ts',
   'lib/upkeep-schedule.mjs',

@@ -998,3 +998,35 @@ test('a test the Engine never answered keeps its turn for the Engine’s whole p
   assert.ok(tests[1].at-failed>=appTestTimes.probe-20,`the next test waited the probe bound from the failure (${tests[1].at-failed} ms)`);
  } finally { Object.assign(appTestTimes,times); release(); await fake.close(); }
 });
+
+// Measured on the pinned Engine: one App out of reach that five Agents have held every other App at "Checking…" for 250 s.
+test('an App whose server hangs is asked for one Agent: the list’s other tests of it get no answer at once, and other Apps wait for one bound, not one for each Agent', async () => {
+ const {fake,target}=await companyEngine();
+ const times={...appTestTimes};
+ /** @type {()=>void} */ let release=()=>{};
+ try {
+  Object.assign(appTestTimes,{answer:200,probe:900});
+  const agents=['agent-one','agent-two'].map(profile=>({...target,profile}));
+  for(const agent of agents) await provideProfile({...target,profile:'default'},{name:agent.profile,soul:'',config:profileConfig(agent.profile)});
+  fake.settings.catalog.push('alltrails','deepwiki'); fake.settings.catalogAuth.alltrails='none'; fake.settings.catalogAuth.deepwiki='none';
+  for(const at of [target,...agents]) assert.equal(await prepareApp(at,'alltrails',null),null);
+  assert.equal(await prepareApp(target,'deepwiki',null),null);
+  const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
+  /** @type {string[]} */ const tests=[];
+  fake.settings.managedDelay=(method,path)=>{
+   const key=/^\/api\/mcp\/servers\/([^/]+)\/test\?/.exec(path)?.[1];
+   if(method!=='POST'||!key) return null;
+   tests.push(key); return key==='alltrails'?held:null;
+  };
+  const working=testApp(target,'deepwiki');
+  const hung=await Promise.all([target,...agents].map(at=>testApp(at,'alltrails')));
+  assert.deepEqual(hung.map(one=>one.state),['unchecked','unchecked','unchecked']);
+  assert.equal((await working).state,'connected');
+  assert.deepEqual(tests,['deepwiki','alltrails'],'the Engine is asked for one Agent');
+  assert.equal((await testApp(agents[0],'alltrails')).state,'unchecked','one asked while its turn is kept is answered too');
+  assert.equal((await testApp(target,'deepwiki')).state,'connected','another App waits for that one bound');
+  assert.deepEqual(tests,['deepwiki','alltrails','deepwiki']);
+  release(); fake.settings.managedDelay=null;
+  assert.equal((await testApp(agents[1],'alltrails')).state,'connected','and once its turn is over the App is asked again');
+ } finally { Object.assign(appTestTimes,times); release(); await fake.close(); }
+});

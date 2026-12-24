@@ -86,12 +86,12 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
   following.current.delete(controller);
   if(controller.signal.aborted) return;
   if('state' in result) { if(result.state==='manual') { handOff(tool.key); setStates(now=>{ const rest={...now}; delete rest[tool.key]; return rest; }); return; } set(tool.key,'connected'); toast(t('connectConnected',tool.name)); void appsChanged(reader,{tests}); }
-  else { set(tool.key,'missing'); setError(result.error); }
+  else { set(tool.key,'missing'); setError(t(result.error,tool.name)); }
  };
  const disconnect=async(tool:AgentToolItem)=>{
   setError('');
   const done=await removeAgentApp({company,agent,app:tool.key});
-  if(!done) { setError('agentToolsFailed'); return; }
+  if(!done) { setError(t('agentToolsFailed')); return; }
   set(tool.key,'missing'); toast(t('agentToolDisconnected',tool.name),{icon:'x'}); void appsChanged(reader,{tests});
   manage.current?.focus();
  };
@@ -125,6 +125,6 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
  return <section className="dp-sec dp-tools"><h3 className="dp-label"><span>{t('agentTools')}</span>
   {owner&&!!tools?.length&&<button ref={manage} type="button" className="link-btn" aria-pressed={managing} onClick={()=>{ setManaging(on=>!on); manage.current?.focus(); }}>{t(managing?'agentToolsDone':'agentToolsManage')}</button>}</h3>
   {body}
-  {error&&<p className="dp-tools__err" role="alert">{t(error)}</p>}
+  {error&&<p className="dp-tools__err" role="alert">{error}</p>}
  </section>;
 }

@@ -166,7 +166,7 @@
 .gw .app-box__done { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw .app-box__done .gw-icon { width: 14px; height: 14px; }
 .gw .app-box__line, .gw .app-box__hint { margin: 0; padding: 0 16px 14px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
-.gw .app-box__hint { padding: 6px 16px 0; color: var(--gw-text-3); }
+.gw .app-box__hint { padding: 6px 16px 0; color: var(--gw-text-3); overflow-wrap: anywhere; }
 .gw .app-box :is(.app-box__hint, .app-box__line, .app-box__field) .link-btn { color: var(--gw-text-1); text-decoration: underline; text-underline-offset: 3px; }
 .gw .app-box__error { margin: 0; padding: 0 16px 14px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-danger-text); overflow-wrap: anywhere; }
 .gw .app-box__field { display: flex; flex-direction: column; gap: 6px; padding: 0 16px; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
