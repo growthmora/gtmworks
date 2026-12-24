@@ -109,7 +109,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, marks, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, live_reply, marks, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1227,7 +1227,7 @@ def _removal_turn(session_id="", turn_id="", platform="", **kwargs) -> None:
         own = marks.read(session)
         if marks.allows(own, "make"):
             removals.began(session, turn, own.get("marked") or 0)
-        elif platform == writers.PLATFORM:
+        elif surface.chat_of(platform) == writers.PLATFORM:
             writer = writers.now()
             sent = marks.read(writers.key(writer.rsplit(":", 1)[1])) if writer else None
             removals.began(session, turn, (sent or {}).get("marked") or 0, writer)
@@ -1266,7 +1266,8 @@ def _turn(kwargs) -> tuple:
 
 
 def _turn_started(**kwargs) -> None:
-    surface.began(str(kwargs.get("session_id") or ""), str(kwargs.get("platform") or ""))
+    surface.began(str(kwargs.get("session_id") or ""), surface.chat_of(kwargs.get("platform")))
+    live_reply.let_go(kwargs.get("user_message"), str(kwargs.get("session_id") or ""), surface.chat_of(kwargs.get("platform")))
     try:
         app_sign_ins.settle(_home())
     except Exception:  # noqa: BLE001 - files not linked again are tried at the next turn's start; the Agent has its own
@@ -1277,8 +1278,8 @@ def _turn_started(**kwargs) -> None:
 def _handed_over(conversation_history=None, platform="", session_id="", **_kwargs):
     """The Agent is told of a file its last reply named that the chat could not hand over (handed.py). The chat this turn is in
     is kept for the Routine it may set up (results.py)."""
-    results.began(str(session_id or ""), str(platform or ""))
-    told = handed.note(conversation_history, str(platform or ""), str(_home()))
+    results.began(str(session_id or ""), surface.chat_of(platform))
+    told = handed.note(conversation_history, surface.chat_of(platform), str(_home()))
     return {"context": told} if told else None
 
 

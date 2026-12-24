@@ -150,6 +150,27 @@ def _refresh_sessions(home: str) -> None:
         management._refresh_live_sessions(home)
 
 
+def _live_chat(runner, session: str):
+    """The Engine's authority, the live chat of this session on the Engine's own platform, and the Agent at work in it."""
+    from gateway.config import Platform
+    from gateway.session_authorities import active_authority
+    authority = active_authority(runner)
+    for live in list(authority.sessions.values()) if authority is not None else ():
+        if live.source is None or live.source.platform != Platform.LOCAL:
+            continue
+        entry = runner._agent_cache.get(live.route)
+        agent = entry[0] if isinstance(entry, tuple) else entry
+        if getattr(agent, "session_id", None) == session:
+            return authority, live, agent
+    return authority, None, None
+
+
+def agent_of(session: str):
+    """The Agent at work in a Team chat of this gateway, or None."""
+    runner = _runner()
+    return _live_chat(runner, session)[2] if runner is not None else None
+
+
 def _take_servers(home: str, session: str) -> None:
     """The Team chat's turn that starts takes the MCP servers its profile has on now (#4450). The Engine keeps a local
     chat's `mcp_servers` as they were when the chat was made, even for one that follows its profile, and re-reads them
@@ -162,31 +183,23 @@ def _take_servers(home: str, session: str) -> None:
         return
     try:
         from pathlib import Path
-        from gateway.config import Platform
-        from gateway.session_authorities import active_authority
         from gateway.session_local import load_profile_config
         from gateway.session_policy import SURFACES, policy_for_source, policy_turn_toolsets
         from gateway.session_policy_refresh import refreshed_policy
         from tools.mcp_tool_agent import refresh_agent_mcp_tools
-        authority = active_authority(runner)
-        for live in list(authority.sessions.values()) if authority is not None else ():
-            if live.source is None or live.source.platform != Platform.LOCAL:
-                continue
-            entry = runner._agent_cache.get(live.route)
-            agent = entry[0] if isinstance(entry, tuple) else entry
-            if getattr(agent, "session_id", None) != session:
-                continue
-            kept = policy_for_source(runner, live.source)
-            if kept.ignore_user_config or kept.source not in SURFACES:
-                return
-            policy, _, _ = refreshed_policy(kept, load_profile_config(Path(home)), {}, mcp_only=True)
-            enabled = policy_turn_toolsets(authority, policy, policy.config(authority, secrets=False), live.source.chat_id)
-            # And the plugins its Agent has now (#4564): the chat's kept policy names those of when it was made.
-            from . import agent_plugins
-            enabled = [*enabled, *sorted(agent_plugins.toolsets() - set(enabled))]
-            if set(enabled) != set(agent.enabled_toolsets or ()):
-                refresh_agent_mcp_tools(agent, enabled_override=enabled)
+        authority, live, agent = _live_chat(runner, session)
+        if live is None:
             return
+        kept = policy_for_source(runner, live.source)
+        if kept.ignore_user_config or kept.source not in SURFACES:
+            return
+        policy, _, _ = refreshed_policy(kept, load_profile_config(Path(home)), {}, mcp_only=True)
+        enabled = policy_turn_toolsets(authority, policy, policy.config(authority, secrets=False), live.source.chat_id)
+        # And the plugins its Agent has now (#4564): the chat's kept policy names those of when it was made.
+        from . import agent_plugins
+        enabled = [*enabled, *sorted(agent_plugins.toolsets() - set(enabled))]
+        if set(enabled) != set(agent.enabled_toolsets or ()):
+            refresh_agent_mcp_tools(agent, enabled_override=enabled)
     except Exception:  # noqa: BLE001 - the turn goes on with the tools it has; the next one tries again
         logger.warning("gtmworks: the Team chat did not take its Agent's Apps", exc_info=True)
 

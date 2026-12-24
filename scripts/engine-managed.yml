@@ -56,8 +56,9 @@ approvals:
 bot_desktop:
   auto_start: true
 # What an Agent is told of its reader's screen (Omar, 2026-12-23). Hermes says it by platform, and calls a private
-# Conversation (`tui`) and a Team chat (`cli`) a terminal, where Markdown does not render and a file is
-# delivered by stating its path; the Run API's (`api_server`) says less than is true. The plugin's own section says what
+# Conversation (`tui`) and a Team chat made before Hermes v1 (`cli`) a terminal, where Markdown does not render and a file is
+# delivered by stating its path, and one made since (`desktop`) its own app; the Run API's (`api_server`) says less than is
+# true. The plugin's own section says what
 # gtmworks shows in each (gtmworks-plugin/surface.py), and these words send the Agent to it. A Routine's own hint (`cron`)
 # is true and stays (docs/engine-probes/chat-surface.md).
 platform_hints:
@@ -66,6 +67,7 @@ platform_hints:
       You are in gtmworks, not in a terminal. The section "Where you are" says what people see here and how a file
       reaches them.
   cli: *here
+  desktop: *here
   api_server: *here
 # The Company's locked shared Skills (lib/shared-skills.mjs lockedSkills): the Company knowledge (#344), the Business
 # lines (#1155, spec #1050) and the rule that a draft has one copy, its Task's description (#2959), load in every session
