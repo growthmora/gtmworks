@@ -36,6 +36,7 @@ A fault is written here only as what is now checked, and an install has a check 
 - **The host:** the installer, updater, backup and restore, compose and template files, what a request from the database can make the host do, workflows, how images and actions are pinned, and the repository's history.
 
 - **What `main` took in while the review ran** (24 December, 12:00 to 17:06 UTC): the server, plugin, sandbox, installer and Plan board changes, read for the same questions. One place needed a check (#4950). The rest held: the files brought into the sandbox, the search inside chats, the sub-agents' marks, the live boards, the shared reads of a board, and the names told apart. Changes of looks and tests alone were not read line by line.
+- **The move of every Engine to Hermes v1.1.0** (#4889), which came in as this review ended. Everything above that names the pinned Engine was tried on v0.23.0. On v1.1.0 the change of gtmworks's plugin and of its managed settings was read for the parts that hold a promise: recall, the right to the team tools, a person's yes, webhooks, sign-ins of Apps, and what goes into the sandbox. Tried in its image: every form of a Task's news is still known as one, a Team chat's new name brings no other tools, and a Run an outside event started still has its three reading tools and no App. No fault was found. Hermes's own code was not read again.
 - **The images an install runs:** nginx, PostgreSQL, Auth, Storage and Node, held against what their makers and one web search say is fixed. Auth and Storage are past the fixes found; for the REST service the search found none. The move of the database was tried here on one set of data, forward, back and from nothing. Its image is about 1.3 GB larger. Before it merged, one commit of its branch saw commands into the sandbox come back too late, in two attempts of one run. The cause was not found; two later whole runs and two by hand did not show it (#4961).
 - **The whole history for keys:** every branch since the first public commit, for the common shapes of a key. Ten lines matched, all test markers or Supabase's public key for local use.
 
@@ -65,7 +66,7 @@ Each fix above restores one. The threat model is corrected in #4955 where the co
 ## Found on the way, and not about security
 
 - The first writes to a new Agent's plugin store could fail when several came at once: #4962, fixed by another session (#4967).
-- The end of a background command in the sandbox can be told without its last words: #4985, open.
+- The end of a background command in the sandbox could be told without its last words: #4985, already fixed by the move to Hermes v1.1.0 (#4889).
 
 ## Waiting for the owner
 
