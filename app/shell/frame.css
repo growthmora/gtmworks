@@ -7,6 +7,9 @@
 .gw { --gw-row-now: var(--gw-row); --gw-fs-row-now: var(--gw-fs-sm); }
 html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-row-now: var(--gw-fs-base); }
 @media (max-width: 767px) { .gw, html[data-density] .gw { --gw-row-now: var(--gw-row-touch); --gw-fs-row-now: var(--gw-fs-base); } }
+/* A name cut short with "…" is cut at its side alone. Hidden from top to bottom too, a line as tall as Latin letters need took
+   the dots from under ي and ب: علي read على. Held for every stylesheet by tests/cut-names.test.mjs; this is the utility's. */
+.gw .truncate { overflow: clip visible; }
 
 /* ---------- the frame: the rail down the start edge, the top bar across, the panel, the page and the dock ---------- */
 .gw.app-layout.has-rail {
@@ -226,14 +229,14 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   flex: none; align-items: center; gap: 4px; height: 52px; min-width: 0; padding: 0 8px;
   background: var(--gw-bg-chrome); border-bottom: 1px solid var(--gw-line-1); color: var(--gw-text-1); font-family: var(--gw-font);
 }
-.gw .m-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); }
+.gw .m-title { flex: 1 1 0; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); }
 .gw .m-top .mobile-menu { width: 44px; height: 44px; background: none; box-shadow: none; }
 .gw.app-layout:not(.has-rail) .m-top { display: flex; }
 .gw.app-layout:not(.has-rail) .frame-head--plain { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---------- every page's head: one row, one height ---------- */
 .gw .frame-head { height: var(--gw-head-h); min-height: var(--gw-head-h); padding: 0 12px; background: transparent; border-bottom: 1px solid var(--gw-line-1); }
-.gw .frame-head .page-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gw .frame-head .page-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: clip visible; min-width: 0; text-overflow: ellipsis; }
 /* A page's icon before its title (Settings' gear; design-reference-layout: app/r5-pages.js S.settings.head) */
 .gw .frame-head > .contents > .gw-icon { width: 16px; height: 16px; flex: none; margin-inline-end: -4px; }
 /* A phone's head row Back (Settings, #3950; design-reference-layout: app/r5-pages.js S.settings.head): hidden on a

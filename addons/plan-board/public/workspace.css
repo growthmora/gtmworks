@@ -20,7 +20,7 @@
 .hm-upnext a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pb-space-md); align-items: center; padding: var(--pb-space-md); border-radius: var(--pb-r-8); background: var(--pb-surface); box-shadow: var(--pb-shadow-card); color: var(--pb-page-text); text-decoration: none; }
 .hm-upnext a:hover { background: var(--pb-surface-hovered); }
 .hm-upnext .od-field { display: grid; min-width: 0; }
-.hm-upnext .where { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-page-text-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-upnext .where { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-page-text-subtle); overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .due-pill { height: var(--pb-home-due-pill-h); padding: 0 var(--pb-space-sm); border-radius: var(--pb-r-4); font-size: var(--pb-fs-12); line-height: var(--pb-home-due-pill-h); font-weight: var(--pb-fw-500); white-space: nowrap; background: var(--pb-btn2); color: var(--pb-page-text-subtle); display: inline-flex; align-items: center; gap: var(--pb-space-xs); }
 .due-pill svg { width: 12px; height: 12px; }
 .due-pill.over { background: color-mix(in oklab, var(--pb-danger) 20%, transparent); color: var(--pb-danger); }
@@ -52,7 +52,7 @@
 .create-photos .photo button { width: 100%; aspect-ratio: 16 / 10; padding: 0; border: 0; border-radius: var(--pb-r-3); overflow: hidden; cursor: pointer; }
 .create-photos .photo button[aria-checked="true"] { outline: 2px solid var(--pb-border-selected); outline-offset: 1px; }
 .create-photos .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.create-photos .photo-by, .create-photos .photo-credit { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-page-text-subtle); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.create-photos .photo-by, .create-photos .photo-credit { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-page-text-subtle); margin: 0; overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .create-photos .photo-search { display: flex; gap: var(--pb-space-xs); }
 .create-photos .photo-search input { flex: 1; min-width: 0; }
 

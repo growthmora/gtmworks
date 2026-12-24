@@ -30,7 +30,7 @@
 .gw.pal .pal__ic { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
 .gw.pal .pal__ic svg { width: 16px; height: 16px; }
 .gw.pal .pal__t { flex: 1 1 0; min-width: 0; display: grid; }
-.gw.pal .pal__t > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw.pal .pal__t > * { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
 .gw.pal .pal__end { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: nowrap; }
 .gw.pal .pal__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw.pal .pal__go { visibility: hidden; }
@@ -49,7 +49,7 @@
   display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 0; border-radius: var(--gw-r-full); outline: 1px solid var(--gw-btn2-ring); outline-offset: -1px;
   font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1;
 }
-.gw.pal .pal__ask > span { overflow: hidden; text-overflow: ellipsis; }
+.gw.pal .pal__ask > span { overflow: clip visible; min-width: 0; text-overflow: ellipsis; }
 .gw.pal .pal__ask svg { width: 14px; height: 14px; flex: none; }
 .gw.pal .pal__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 10px 16px; border-top: 0.5px solid var(--gw-border-3); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw.pal .pal__foot > span { display: inline-flex; align-items: center; gap: 6px; }

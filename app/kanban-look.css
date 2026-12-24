@@ -60,12 +60,12 @@
 .gw .board-view .board-cols { gap: 8px; padding: 12px 16px 12px 12px; background: var(--gw-bg-sunken); align-items: flex-start; -webkit-mask-image: none; mask-image: none; }
 .gw .board-view .col { grid-template-rows: 36px minmax(0, 1fr); max-height: 100%; background: var(--gw-bg-list); border: 1px solid var(--gw-line-1); border-radius: var(--gw-r-sm); }
 .gw .board-view .col__head { height: 36px; gap: 6px; padding-inline: 12px 4px; }
-.gw .board-view .col__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-sm); line-height: 18px; }
+.gw .board-view .col__name { flex: 1 1 auto; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-sm); line-height: 18px; }
 /* The column's name opens what the column means and its Collapse (#4908): the arrow shows on hover, on focus and on a touch
    screen, and a collapsed column is a strip with its count and its name down it. */
 .gw .board-view .col__name:has(> .col__about) { overflow: visible; }
 .gw .board-view .col__about { display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% + 4px); height: 24px; margin-inline-start: -4px; padding: 0 4px; border: 0; border-radius: var(--gw-r-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.gw .board-view .col__about > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gw .board-view .col__about > span { min-width: 0; overflow: clip visible; text-overflow: ellipsis; }
 .gw .board-view .col__about .gw-icon { flex: none; width: 12px; height: 12px; color: var(--gw-text-3); opacity: 0; }
 .gw .board-view .col__about:focus-visible .gw-icon, .gw .board-view .col__name:has(+ :popover-open) .gw-icon { opacity: 1; }
 @media (hover: hover) { .gw .board-view .col__about:hover { background: var(--gw-bg-hover); } .gw .board-view .col__about:hover .gw-icon { opacity: 1; } }

@@ -8,6 +8,7 @@ import { leadingReferences } from '@/lib/reference-text.mjs';
 import { sameMessage } from '@/lib/conversation-same-message.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { useI18n } from '@/lib/i18n-client';
+import { useFitBox } from '@/lib/fit-box';
 
 // Regenerate and edit (#1504; design-reference-conversation/6-acting-on-a-message.html, "Regenerate" and "Editing a sent
 // message"): the Conversation run again from one of the person's messages, the Engine's own way (lib/conversation-rerun.ts).
@@ -105,6 +106,7 @@ export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,mes
  const [words,setWords]=useState(shown);
  const [sending,setSending]=useState(false);
  const field=useRef<HTMLTextAreaElement>(null);
+ useFitBox(field,words);
  useEffect(()=>{ const box=field.current; if(!box) return; box.focus(); box.setSelectionRange(box.value.length,box.value.length); },[]);
  // Cancel and a rerun pressed give the focus back to Edit; a rerun from the keyboard gives it to the composer (design).
  const back=(where:string)=>requestAnimationFrame(()=>document.querySelector<HTMLElement>(where)?.focus());

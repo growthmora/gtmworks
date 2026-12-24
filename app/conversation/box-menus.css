@@ -5,7 +5,7 @@
    chat's and the Lead dock's too, so they come with the shell and not with an open Conversation (#4139). */
 .gw .composer .menu.sugg { width: 400px; max-height: min(480px, 62vh); overflow-y: auto; overscroll-behavior: contain; }
 .gw .menu__ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--gw-text-2); }
-.gw .menu.sugg .menu__t > span:first-child { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .menu.sugg .menu__t > span:first-child { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
 .gw .menu.sugg .menu__code { unicode-bidi: isolate; }
 /* A command row (AGENTS-HERMES 1.6, design-reference round-6 D14): the /command in monospace on its own line, its description in the
    body face below, wrapped, never cut. The name comes last in the markup so a row's name ends with its command. */
@@ -28,7 +28,7 @@
   border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); line-height: 1; color: var(--gw-text-1); white-space: nowrap; cursor: default;
 }
 .gw .rchip > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-2); }
-.gw .rchip__n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gw .rchip__n { min-width: 0; overflow: clip visible; text-overflow: ellipsis; }
 .gw .rchip__x { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-inline-end: 3px; flex: none; border-radius: 50%; color: var(--gw-text-2);
   transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .rchip__x > .gw-icon { width: 12px; height: 12px; }

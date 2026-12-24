@@ -1743,7 +1743,8 @@ test('an image still on its way when a Plan card closes lands in the description
   await inner.locator(`#canvas [data-card="${card}"]`).click();
   await expect(text).toHaveValue(/\n!\[back\.png\]\(files\/[0-9a-f-]{36}\)$/);
   await expect(open.getByRole('button',{name:en.save})).toBeEnabled();
-  await page.keyboard.press('Escape');
+  // Left on purpose: a draft only closed with its card would be back after the page is opened again (plan-board-kept-words.spec.ts).
+  await open.locator('.card-description').getByRole('button',{name:en.cancel,exact:true}).click();
   // A mention is one of the board's people; one who is not reads as what was written.
   const ghost='20000000-0000-0000-0000-0000000000ff';
   expect((await call(request,'PATCH',`cards/${card}`,{description:`Ask [@Ghost](mention:${ghost})`})).status).toBe(200);

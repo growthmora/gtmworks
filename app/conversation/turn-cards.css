@@ -12,8 +12,8 @@
 .gw .tcard__ic { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
 .gw .tcard__ic > .gw-icon { width: 16px; height: 16px; }
 .gw .tcard__titles { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; }
-.gw .tcard__t { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--gw-fw-semibold); }
-.gw .tcard__m { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
+.gw .tcard__t { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--gw-fw-semibold); }
+.gw .tcard__m { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
 .gw .tcard__end { flex: none; display: inline-flex; align-items: center; gap: 8px; }
 .gw .tcard__body { display: grid; gap: 10px; min-width: 0; padding: 0 12px 12px; }
 .gw .tcard .gen { animation: gw-breathe 1.4s ease-in-out infinite; }
@@ -90,7 +90,7 @@
 /* A link nobody loaded yet: one row (#4398). */
 .gw .linkrow { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding-inline: 12px 8px; }
 .gw .linkrow > .gw-icon { width: 16px; height: 16px; flex: none; color: var(--gw-text-3); }
-.gw .linkrow__at { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gw-text-2); }
+.gw .linkrow__at { flex: 1 1 0; min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; color: var(--gw-text-2); }
 .gw .linkrow .tcard__btn { padding: 0 10px; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); }
 /* An embed: its consent prompt before anything loads from outside, keeping the content's shape. */
 .gw .gate {
@@ -117,7 +117,7 @@
 .gw .lcard__txt { flex: 1 1 0; min-width: 0; display: grid; gap: 2px; align-content: start; }
 .gw .lcard.is-loading .lcard__txt .sk { display: block; height: 10px; }
 .gw .lcard__t, .gw .lcard__d { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.gw .lcard__t { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1.45; }
+.gw .lcard__t { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1.6; }
 .gw .lcard__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw .lcard__h { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .lcard__h > .gw-icon { width: 12px; height: 12px; }
@@ -145,7 +145,7 @@
 .gw .made--over { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
 .gw .made__head { display: flex; align-items: center; gap: 8px; min-height: var(--gw-head-h); padding: 8px 12px 8px 16px; border-bottom: 0.5px solid var(--gw-border-3); }
 .gw .made__titles { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
-.gw .made__t { min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); }
+.gw .made__t { min-width: 0; margin: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); }
 .gw .made__steps { display: inline-flex; align-items: center; color: var(--gw-text-2); font-size: var(--gw-fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gw .made .circle-btn { background: none; box-shadow: none; }
 @media (hover: hover) { .gw .made .circle-btn:not(:disabled):hover { background: var(--gw-bg-hover); } }

@@ -75,6 +75,13 @@ test('through the gate, every act of the list menu is made and is an activity en
   expect((await call(request,'POST',`lists/${ideas.id}/sort`,{by:'newest'})).body).toEqual({cards:[]});
   expect(await sorted('oldest')).toEqual(['Banana','apple','Cherry']);
 
+  // Arabic names stand in the order they are read, a hamza or none: «ابدأ» first, and never every «أ» before every «ا».
+  const inArabic=(await call(request,'POST','boards',{name:'In Arabic'})).body.id;
+  const arabic=(await call(request,'POST',`boards/${inArabic}/lists`,{name:'Arabic'})).body;
+  for(const name of ['ياسمين','إعلان','أحمد','المحتوى','ابدأ']) await call(request,'POST',`lists/${arabic.id}/cards`,{name});
+  expect((await call(request,'POST',`lists/${arabic.id}/sort`,{by:'name'})).status).toBe(200);
+  expect((await contents(request,inArabic)).lists.find(list=>list.id===arabic.id)!.cards.map(card=>card.name)).toEqual(['ابدأ','أحمد','إعلان','المحتوى','ياسمين']);
+
   // Copied right after itself, with its cards in order, its colour and card limit.
   const copy=(await call(request,'POST',`lists/${doing.id}/copy`,{name:'Doing again'})).body;
   expect([copy.name,copy.colour,copy.cardLimit,copy.pinned,copy.watching]).toEqual(['Doing again','teal',2,false,false]);

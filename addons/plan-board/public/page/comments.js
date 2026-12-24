@@ -58,12 +58,13 @@ export function startHistory(id) {
   cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; loadedOlder = false; composing = false;
   // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
   composerEditor = id && mayComment() ? composerOf(id) : null;
+  composing = Boolean(composerEditor?.area.value.trim());
   scrollToComment = Boolean(linkedComment());
   // The card just opened shows that its history is on its way, and its own box, never the last card's.
   if (id) { drawHistory(); readHistory(); } else historyBox.replaceChildren();
 }
 /** The card's comment box: what is typed in it is posted on that card. @param {string} id */
-const composerOf = id => commentEditor({ label: t('writeComment'), save: (text, draft) => postComment(id, text, draft),
+const composerOf = id => commentEditor({ place: `comment:${id}`, label: t('writeComment'), save: (text, draft) => postComment(id, text, draft),
   left: () => { composing = false; drawHistory(); historyBox.querySelector('[data-focus="compose"]')?.focus(); } });
 /** The open card's comment box as the board lets the person comment now: made if it lets them since the card opened, and
  * none while it does not, its draft kept (#3703's review). */
