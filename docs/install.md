@@ -45,7 +45,7 @@ than the data (see Update). In a folder whose release is not recorded (one insta
 by hand from its two release files), the line checks the release against the data
 first, and moving to another release is an update, backup first.
 
-Requirements: Docker Engine with Docker Compose v2.20+ (`docker compose`), POSIX
+Requirements: Docker Engine 25+ with Docker Compose v2.20+ (`docker compose`), POSIX
 `sh`, `curl`, `flock` (from util-linux, present on nearly every Linux install),
 internet access to pull images, **20 GB free disk** plus room for your data (each
 Company's work disk takes up to its limit, 10 GB by default, as it fills), and

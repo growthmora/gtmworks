@@ -311,6 +311,8 @@ case "$*" in
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  *'exec -T db psql'*) cat > "$MIGRATION_SQL";;
+ 'version --format {{.Server.APIVersion}}') echo "\${DOCKER_API:-1.51}";;
+ 'version --format {{.Server.Version}}') echo "\${DOCKER_ENGINE:-29.0.0}";;
  *install-env.mjs*) :;;
 esac
 `;
@@ -399,8 +401,18 @@ esac
   assert.match(movedMain.stderr,/This install has a Company with no Agent on its own profile: RS Learning\. The main Agent is the Company's own, so this release cannot put its mark back\. No migration ran: the release you run still serves\./,mode);
   assert.equal(movedMain.migrated(),false,mode);
   assert.equal(movedMain.file(),existing,mode);
+  // #4071: a health check with a start interval needs Docker Engine 25 (API 1.44), and Compose makes no container with it
+  // on an older one: the update says so before any container or the database is touched.
+  for(const [api,engine] of [['1.43','24.0.9'],['1.24','1.12.6']]) {
+   const old=install.run({COMPANIES:'1',DOCKER_API:api,DOCKER_ENGINE:engine});
+   assert.equal(old.status,1,`${mode}: ${old.stderr}`);
+   assert.match(old.stderr,new RegExp(`gtmworks needs Docker Engine 25 or newer; this machine has ${engine}\\. .*No migration ran: a release that serves here still serves\\.`),mode);
+   assert.doesNotMatch(old.commands,/^pull |--single-transaction|compose .* (?:up|run|stop) /m,mode);
+   assert.equal(old.migrated(),false,mode);
+   assert.equal(old.file(),existing,mode);
+  }
   // One Company, or none, goes on with the update.
-  const one=install.run({COMPANIES:'1'});
+  const one=install.run({COMPANIES:'1',DOCKER_API:'1.44'});
   assert.equal(one.status,0,`${mode}: ${one.stderr}`);
   assert.match(one.commands,/count\(\*\) from public\.companies[\s\S]*--single-transaction/,mode);
   // That update wrote the first Engine's folder, so the install is now one this release made: every Company has its own
