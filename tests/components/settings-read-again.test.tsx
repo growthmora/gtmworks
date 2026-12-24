@@ -9,7 +9,7 @@ import words from '@/lib/messages/areas/settings-addons.en.json';
 // phone has no reload, and the browser keeps the failed page for minutes.
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
-vi.mock('@/app/addons-actions', () => ({ readAddons: async () => ({}) }));
+vi.mock('@/app/addons-actions', () => ({}));
 vi.mock('@/app/outside-assistant-actions', () => ({}));
 vi.mock('@/app/member-note-actions', () => ({ saveMemberNote: vi.fn() }));
 afterEach(() => { refresh.mockReset(); });
