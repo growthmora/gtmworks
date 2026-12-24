@@ -3,6 +3,7 @@ import { api, colourOf, el, locale, notice, say, t } from './shared.js';
 import { followClock, today } from './follow-clock.js';
 import { chip, datesBadge, dueState } from './front-parts.js';
 import { hold, reading, region } from './settled.js';
+import { initials } from './faces.js';
 
 // Company views (#1389, spec #1365 story 74): a table or a calendar of the open Plan cards across the boards a person
 // picks, among the Company's boards they read (store/company-views.mjs), read from the API and drawn here. The boards
@@ -111,7 +112,6 @@ const columns = {
     el('span', { class: 'face', role: 'img', title: person.name, 'aria-label': person.name, text: initials(person.name) })))) : null, null],
   due: ['dueDate', card => card.due ? datesBadge({ start: card.start, due: card.due, complete: card.complete }) : null, (one, other) => Date.parse(one.due) - Date.parse(other.due)],
 };
-const initials = name => [...name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? '')].join('').toUpperCase() || '?';
 function sorted(cards) {
   const compare = columns[sort.by][2];
   return [...cards].sort((one, other) => {

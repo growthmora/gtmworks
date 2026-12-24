@@ -180,7 +180,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A background delegation's result row kept out of the Team chat thread on every page, and the writing line kept while the Agent works on it (#3332) | `team-chat-delegation.test.mjs` |
 | The box that connects an App, and any other connection card answered with Continue (#4561) | `conversation-turns-connection-card.test.mjs`, `app-box.spec.ts` |
 | The box that offers a Skill (#4563) | `conversation-turns-connection-card.test.mjs`, `plugin-skill-box.test.mjs`, `skill-box.spec.ts` |
-| The box that offers a plugin (#4564) | `agent-plugins.test.mjs`, `plugin-agent-plugins.test.mjs`, `agent-plugins.spec.ts` |
+| The box that offers a plugin (#4564) | `agent-plugins.test.mjs`, `plugin-agent-plugins.test.mjs`, `agent-plugins.spec.ts`, `components/plugin-boxes.test.tsx` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |
 | A provider's usage limit: the Engine's wait line, and a reset a day or more away armed by a press (#2520) | `conversation-turns-provider-wait.test.mjs` |

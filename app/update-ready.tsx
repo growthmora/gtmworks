@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import './update-ready.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
@@ -97,6 +98,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  const [found,setFound]=useState<Update|null>(null);
  const [hidden,setHidden]=useState(false);
  const take=useCallback((next:Update|null|undefined)=>{ if(next) { setFound(next); setHidden(read(hiddenKey(person))===updateKey(next)); } },[person]);
+ const [reads]=useState(readOrder); const [again]=useState(readOrder);
  const [shipped,setShipped]=useState<Entry[]>([]);
  const [fresh,setFresh]=useState<Entry[]>([]);
  const [opened,setOpened]=useState<Opened|null>(null);
@@ -105,9 +107,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  const {update:state,lost}=useInstallUpdate(installOwner);
  useEffect(()=>{
   if(!installOwner) return;
-  let live=true;
-  fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).then((body:{joined?:string,update?:Update|null,shipped?:Entry[]}|null)=>{
-   if(!live||!body) return;
+  return reads.ask(signal=>fetch('/api/update',{cache:'no-store',signal}).then(async response=>response.ok?await response.json() as {joined?:string,update?:Update|null,shipped?:Entry[]}:null),body=>{
    take(body.update);
    // What's new as this build ships it, read by the server from its files (#1231): what this person has not seen yet.
    const list=Array.isArray(body.shipped)?body.shipped:[];
@@ -116,9 +116,8 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
    // A browser with no record yet records what it is not shown, so entries shipped later are the ones it shows.
    if(keeps()&&seenList(person)===null) write(seenKey(person),JSON.stringify(list.filter(item=>!unseen.includes(item)).map(item=>item.issue)));
    setFresh(unseen);
-  }).catch(()=>{});
-  return ()=>{live=false;};
- },[person,installOwner,take]);
+  });
+ },[person,installOwner,take,reads]);
  useEffect(()=>{
   const closed=()=>setResultSeen(read(resultSeenKey));
   window.addEventListener(seenEvent,closed);
@@ -152,7 +151,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  // Asked for by the Add-ons page: an update this page's own check missed is read again first, as that page has found one.
  const asker=useRef(async()=>{});
  useEffect(()=>{ asker.current=async()=>{
-  if(!found) take((await fetch('/api/update',{cache:'no-store'}).then(response=>response.ok?response.json():null).catch(()=>null) as {update?:Update|null}|null)?.update);
+  if(!found) take((await again.take(()=>fetch('/api/update',{cache:'no-store'}).then(async response=>response.ok?await response.json() as {update?:Update|null}:null)))?.answer?.update);
   opener.current(true);
  }; });
  useEffect(()=>{
