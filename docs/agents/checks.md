@@ -60,6 +60,10 @@ One sign-in of an App is shared by the Agents an Administrator picked (#4449, AD
 
 What an Agent recalls in a chat is what that chat's person may read (ADR 0072): gtmworks's plugin answers Hermes's `session_search` over a view of the store that names each method the tool asks for (`lib/engine/gtmworks-plugin/recall.py`). The pull request that bumps the pin runs `sh docs/engine-probes/session-recall/run.sh` on the new image (about half a minute, no model); it exits non-zero when an answer changed, and the plugin is changed until it answers as recorded, never the probe loosened.
 
+## Every Engine pin bump: the names the plugin takes, and an Engine's data both ways
+
+gtmworks's plugin takes its names from the pinned Hermes's own modules, never from an alias a later release drops. The install job imports each inside the running Engine (`scripts/check-engine-names.py`), and reads a real session store through every verb the plugin asks (`scripts/check-engine-store.py`); by hand, each script's head says how. The pull request that bumps the pin runs `sh docs/engine-probes/engine-update/run.sh <the last commit with the old pin>` (about five minutes): an Engine of the release before is given a Conversation, settings, a Routine, a Task, two ChatGPT accounts and an App, the new release starts on that data, and then the release before does again, on what the installer kept (#4864). It exits non-zero when something does not read as it was.
+
 ## Every Engine pin bump: an Engine that starts after a hard stop
 
 As an Engine starts, `scripts/engine-after-stop.sh` ends the leases its dead processes held on their chats and gives it back

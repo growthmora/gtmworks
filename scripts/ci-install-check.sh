@@ -2132,6 +2132,7 @@ set +o pipefail
 fail_prefix='release install check failed: '
 start_registry
 publish_releases
+publish_failed_hermes_release
 docker run --rm -v "$root:/root-folder" "$alpine_image" rm -rf /root-folder/stable-release-latest
 latest=$(node scripts/latest-release.mjs "$root/stable-release-latest") || fail 'the latest published release and its two files'
 releases=(v0.3.0)
@@ -2312,12 +2313,53 @@ done
 
 # One update a stable install takes: the published release named (its tag), installed from its own two files, then updated
 # to this release.
+# The Engine a release folder pins, and what one holds of its data that another release would change: each store's own version,
+# its sessions and messages, and the Company's memory.
+engine_image_of() { sed -n 's/^    image: \(nousresearch[^ ]*\)$/\1/p' "$1/scripts/engine-template.yml" | head -n 1; }
+engine_holds() {
+  docker exec -i -u hermes "$1" /opt/hermes/.venv/bin/python - "$profile" <<'PYTHON'
+import hashlib, json, sqlite3, sys
+from pathlib import Path
+home = Path("/opt/data/profiles") / sys.argv[1]
+held = {"memory": hashlib.sha256((home / "memories/MEMORY.md").read_bytes()).hexdigest()}
+for store in (Path("/opt/data/state.db"), home / "state.db"):
+    if store.is_file():
+        with sqlite3.connect(f"file:{store}?mode=ro", uri=True) as db:
+            held[str(store)] = [db.execute("select version from schema_version").fetchall(), sorted(row[0] for row in db.execute("select id from sessions")),
+                                db.execute("select count(*) from messages").fetchone()[0]]
+print(json.dumps(held, sort_keys=True))
+PYTHON
+}
+failed_hermes_update() {
+  local image held said
+  image=$(docker inspect -f '{{.Config.Image}}' "$engine_before")
+  docker exec -u hermes -e HERMES_HOME="/opt/data/profiles/$profile" "$engine_before" /opt/hermes/.venv/bin/python -c \
+    'import sys; sys.path.insert(0, "/opt/hermes"); from hermes_state import SessionDB; db = SessionDB(); db.create_session(session_id="from-before", source="cli"); db.append_message("from-before", role="user", content="written before the update"); db.close()' \
+    || fail "write a Conversation in the Company's profile on $stable"
+  held=$(engine_holds "$engine_before") && [[ $held == *from-before* ]] || fail "read what the Engine of $stable holds"
+  mkdir -p "$RUNNER_TEMP/stable-files" && cp docker-compose.install.yml install.sh "$RUNNER_TEMP/stable-files/" || fail "keep the two files of $stable"
+  cp "$root/release-failed-hermes/docker-compose.install.yml" "$root/release-failed-hermes/install.sh" . || fail 'the files of the release whose Hermes does not come up'
+  if GTMWORKS_ENGINE_WAIT=60 sh install.sh update > failed-hermes.log 2>&1; then cat failed-hermes.log; fail "the update from $stable whose Hermes does not come up must fail"; fi
+  cat failed-hermes.log
+  grep -Fq 'the previous release keeps serving, with its own Engines again' failed-hermes.log || fail "the update from $stable whose Hermes does not come up says the previous release keeps serving"
+  cp "$RUNNER_TEMP/stable-files/docker-compose.install.yml" "$RUNNER_TEMP/stable-files/install.sh" . || fail "the two files of $stable back"
+  [[ $(docker inspect -f '{{.Config.Image}}' "$engine_before") == "$image" ]] || fail "the Engine of $stable runs its own image again"
+  engine_healthy "$engine_before" 120 || fail "the Engine of $stable is healthy again"
+  said=$(engine_holds "$engine_before") || fail "read what the Engine of $stable holds after the failed update"
+  [[ $said == "$held" ]] || { printf 'before: %s\nafter:  %s\n' "$held" "$said"; fail "the Engine of $stable is on its data from before the update"; }
+  if docker volume inspect "$(engine_value .engines/first VOLUME)-before" > /dev/null 2>&1; then fail 'the copy of the data goes once the Engine runs again'; fi
+  probe "on $stable after the update whose Hermes does not come up"
+  echo "release-update: $stable is back on its own Engine and its data from before a failed update"
+}
 stable_release_update() {
 stable_release_install "$1"
 # What the Agent was told, and the sign-in the Company made, before the update: both live in the Engine's data.
 marker="stable-update-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 tell_engine "$engine_before" "$profile" "$marker" || fail "write a memory in the Company's profile on $stable"
 sign_in_engine "$engine_before" || fail "sign the Company in on its Engine on $stable"
+# #4864: from the published release the update is first tried with an Engine that is the real pinned Hermes, opens the data and
+# never comes up. It ends with the published release's own Engine on the data from before, answering; the update below follows it.
+if [[ $1 != v0.3.0 && $(engine_image_of "$PWD") != "$(engine_image_of "$root")" ]]; then failed_hermes_update; fi
 # A Company whose own sandbox memory is below this release's default, as the release before the Screens wrote it (#711):
 # the update raises it to the default. A release of the one-Engine shape (before ADR 0018) keeps no Company limits at all,
 # so its Company follows the default and only the sandbox's memory is read after the update.

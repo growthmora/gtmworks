@@ -54,9 +54,10 @@ APP = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 PROFILE = re.compile(r"^(?:co|ag)-[0-9a-f]{32}$")
 FOLDER = "mcp-tokens"
 TOKEN = ".json"
-# What a sign-in is on disk, beside its token: the registered client, the vendor's addresses, and the mark of a vendor that
-# takes no client-id document (HermesTokenStorage._state_paths).
-FILES = (TOKEN, ".client.json", ".meta.json", ".cimd-off")
+# What a sign-in is on disk, beside its token: the registered client, the vendor's addresses, the mark of a vendor that takes
+# no client-id document, and since Hermes v1 the vendor a client of the Company's own is bound to, with the lock its token is
+# written under (HermesTokenStorage).
+FILES = (TOKEN, ".client.json", ".meta.json", ".cimd-off", ".client-binding.json", ".client-binding.lock")
 LOCK = ".json.refresh.lock"
 # What the Engine may leave beside them when it drops a client the vendor no longer knows (poison_client_registration).
 LEFT = (".client.json.bak",)

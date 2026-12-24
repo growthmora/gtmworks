@@ -539,6 +539,42 @@ DOCKERFILE
   broken_engine=$(publish 0.0.4-broken-engine) || fail 'push the release whose Engine does not start'
   ( cd "$root" && node scripts/release-assets.mjs "$broken_engine" release-broken-engine "$sandbox" "$plan_board" ) || fail 'the release files whose Engine does not start'
 }
+# A release whose Engine is the real pinned Hermes and never comes up (#4864), as release-failed-hermes files: it opens every
+# store of the Engine's data, which makes each its own release's, adds a session to it, and stops. The release-update area
+# updates the published release to it first.
+publish_failed_hermes_release() {
+  local hermes
+  hermes=$(sed -n 's/^    image: \(nousresearch[^ ]*\)$/\1/p' "$root/scripts/engine-template.yml" | head -n 1)
+  [[ -n $hermes ]] || fail 'the pinned Engine image'
+  docker image inspect "$hermes" > /dev/null 2>&1 || docker pull -q "$hermes" > /dev/null || fail 'pull the pinned Engine image'
+  local folder; folder=$(mktemp -d)
+  cat > "$folder/hermes" <<'SCRIPT'
+#!/bin/sh
+/opt/hermes/.venv/bin/python - <<'PYTHON'
+import sys
+sys.path.insert(0, "/opt/hermes")
+from pathlib import Path
+from persistence.conversation.sessions import NewSession
+from persistence_assembly import open_persistence, profile_scope
+for store in [Path("/opt/data/state.db"), *Path("/opt/data/profiles").glob("*/state.db")]:
+    if store.is_file():
+        held = open_persistence(profile_scope(home=store.parent))
+        held.sessions.create(NewSession(session_id="made-by-the-next-release", source="cli"))
+        held.close()
+        print("the next release opened", store, flush=True)
+PYTHON
+exit 1
+SCRIPT
+  printf 'FROM %s\nCOPY --chmod=755 hermes /opt/hermes/bin/hermes\n' "$hermes" > "$folder/Dockerfile"
+  docker build -q -t gtmworks-engine-failed-hermes:0.0.5 "$folder" > /dev/null || fail 'build a Hermes that opens the data and does not come up'
+  rm -rf "$folder"
+  docker build -q -t localhost:5000/gtmworks:0.0.5-failed-hermes - > /dev/null <<'DOCKERFILE' || fail 'build the release whose Hermes does not come up'
+FROM localhost:5000/gtmworks:0.0.0-ci
+RUN sed -i '0,/^\( *image:\).*/s//\1 gtmworks-engine-failed-hermes:0.0.5/' /app/install/scripts/engine-template.yml
+DOCKERFILE
+  failed_hermes=$(publish 0.0.5-failed-hermes) || fail 'push the release whose Hermes does not come up'
+  ( cd "$root" && node scripts/release-assets.mjs "$failed_hermes" release-failed-hermes "$sandbox" "$plan_board" ) || fail 'the release files whose Hermes does not come up'
+}
 # Every file of an install belongs to the user who ran it. Only a Docker whose `--user $(id -u)` is that same user can show
 # it: ./ci.sh install, whose Docker machine sits inside rootless Docker, sets INSTALL_LANE_FOREIGN_OWNER and the check is
 # left to CI.
