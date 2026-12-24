@@ -133,7 +133,7 @@ def a_background_command_after_a_restart() -> None:
     if agent is None:
         return told("a background command is found again after a restart", False, "this Engine has no Agent")
     begin = ("import json, os; from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools\n"
-             "for line in ('echo short; exit 4', 'sleep 9; echo long; exit 3', 'sleep 1235'):\n"
+             "for line in ('sleep 6; echo short; exit 4', 'sleep 20; echo long; exit 3', 'sleep 1235'):\n"
              "    print('SAID', json.loads(model_tools.handle_function_call('terminal', {'command': line, 'background': True, 'notify_on_complete': True}, task_id='kept'))['session_id'], flush=True)\n"
              "os._exit(0)")
     after = ("import json, sys, time; from hermes_cli.plugins import discover_plugins; discover_plugins(); from tools.process_registry import process_registry as r\n"
@@ -141,11 +141,12 @@ def a_background_command_after_a_restart() -> None:
              "while time.time() < until and not all(r.get(name) for name in names): time.sleep(0.2)\n"
              "stopped = r.kill_process(names[2])\n"
              "ends = [r.wait(name, timeout=30) for name in names[:2]]; time.sleep(1)\n"
-             "print('SAID', json.dumps([[end.get('exit_code'), end.get('output', '').strip()] for end in ends] + [stopped['status'], sorted(r.completion_queue.get()['session_id'] for _ in range(2)) == sorted(names[:2])]))")
+             "print('SAID', json.dumps([[end.get('exit_code'), end.get('output', '').strip()] for end in ends] + [stopped['status'], sorted(r.completion_queue.get(timeout=9)['session_id'] for _ in names) == sorted(names)]))")
     run = lambda code, *words: subprocess.run([sys.executable, "-c", code, "dashboard", *words], capture_output=True, text=True, timeout=120,
                                               env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
     first = run(begin)
     names = [line[5:] for line in first.stdout.splitlines() if line.startswith("SAID ")]
+    time.sleep(6)
     then = run(after, *names) if len(names) == 3 else first
     said = next((line[5:] for line in then.stdout.splitlines() if line.startswith("SAID ")), "") if then is not first else ""
     told("a background command is found again after a restart, and its end is told",
