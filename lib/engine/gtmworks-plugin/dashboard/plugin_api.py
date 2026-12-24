@@ -82,6 +82,7 @@ cards = _beside("cards")
 team_watch = _beside("team_watch")
 stops = _beside("stops")
 session_reads = _beside("session_reads")
+session_search = _beside("session_search")
 usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
 look_store = _beside("look_store")
@@ -887,6 +888,24 @@ def sessions_named(asked: NamedSessions):
     from hermes_cli.web_routers import sessions as engine_sessions
     rows = engine_sessions._with_db(asked.profile, lambda db: db._get_session_rich_rows_batch(list(dict.fromkeys(asked.sessions)), compact_rows=True), read_only=True)
     return {"sessions": [_listed(row) for row in rows.values()]}
+
+
+class SessionSearch(BaseModel):
+    profile: str = Field(min_length=1, max_length=64)
+    q: str = Field(min_length=2, max_length=200)
+    sessions: list[str] = Field(min_length=1, max_length=session_search.MOST_ASKED)
+    limit: int = Field(default=session_search.MOST_FOUND, ge=1, le=session_search.MOST_FOUND)
+
+
+# The words of the sessions named, and of no other (session_search.py): the Engine's own search answers the 100 best hits of
+# every session of the profile, so on an Agent many people talk to a person's own were not among them. A POST only for the
+# length of the list.
+@router.post("/session-search")
+def sessions_searched(asked: SessionSearch):
+    if not session_reads.PROFILE.match(asked.profile) or not all(session_reads.SESSION.match(one) for one in asked.sessions):
+        raise HTTPException(status_code=422, detail="a profile and stored sessions are named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    return {"hits": engine_sessions._with_db(asked.profile, lambda db: session_search.find(db, asked.q, asked.sessions, limit=asked.limit), read_only=True)}
 
 
 @router.post("/reads")

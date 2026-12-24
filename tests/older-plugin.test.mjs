@@ -138,6 +138,7 @@ test('every route of the plugin is one of those acts, or says here why it has no
   ['GET /session-list','the Engine\'s own list is read then (tests/hermes-session-list.test.mjs)'],
   ['GET /session-message','the session is read back page by page then, as before (tests/hermes-session-messages.test.mjs)'],
   ['GET /session-files','the newest 1,000 messages are read then, as before (tests/conversation-files-list.test.mjs)'],
+  ['POST /session-search','the Engine\'s own search and its 100 best hits are read then, as before (tests/conversation-search.test.mjs)'],
   ['GET /session-rows','a message is known by its row then, as before (lib/engine/turns/message-rows.mjs)'],
   ['POST /gtmworks/agent-plugins','that plugin has none of the three, and the management route says so first (tests/agent-plugins.test.mjs)'],
   ['POST /gtmworks/work-faults','nothing is told of what failed, so no alert is raised or taken down (lib/company-work-faults.mjs)'],

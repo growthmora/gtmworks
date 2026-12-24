@@ -40,8 +40,8 @@ export const searchBoxConversations=withActionLog('searchBoxConversations',async
 });
 
 // The one search box's "In messages" (#1551): the Engine's own full-text search of each profile the reader's
-// Conversations are on, at once, kept to those Conversations' sessions (lib/conversation-search.mjs). The Engine answers
-// its 100 best hits and has no pager or session filter (the shortcut is named at `searchSessions`, lib/engine/sessions.mjs).
+// Conversations are on, at once, kept to those Conversations' sessions (lib/conversation-search.mjs). Each
+// profile is asked for those sessions alone, however many others' hold the words (`searchSessions`, lib/engine/sessions.mjs).
 // gtmworks keeps none of it (ADR 0033): the words go to the Engine as typed, and only a Conversation's id and the
 // Engine's snippet come back to the box, which draws the title and the Agent from its own read. A profile whose Engine
 // does not answer leaves `failed` true and the other profiles' hits as they are. A query of fewer than two characters
@@ -59,7 +59,7 @@ export const searchBoxMessages=withActionLog('searchBoxMessages',async function 
  const profiles=[...new Set(own.flatMap(chat=>chat.profile?[chat.profile]:[]))];
  const reads=await Promise.all(profiles.map(async profile=>{
   const handle=engine?.on(profile);
-  return handle?handle.sessions.search(text):{state:'unreachable' as const,hits:null};
+  return handle?handle.sessions.search(text,own.flatMap(chat=>chat.profile===profile&&chat.session?[chat.session]:[])):{state:'unreachable' as const,hits:null};
  }));
  return ownMessageHits(reads,conversations);
 });
