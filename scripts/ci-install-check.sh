@@ -4556,7 +4556,7 @@ again=$(beside .engines/first/ run 1 'work again') && [[ $(beside .engines/first
 probe 'after every Company updated by itself'
 }
 
-# pages-switch (#4495, spec #4489, ADR 0084): the pages, the worker and the Plan board switch to a new release while Agents
+# pages-switch (#4495, spec #4489, ADR 0085): the pages, the worker and the Plan board switch to a new release while Agents
 # work, on a real install of this machine's registry, through its real address. Run by hand only (`./ci.sh install
 # pages-switch`), as pair-handoff is: it needs a second, real build of the app (scripts/pair-handoff-candidate.sh), so the
 # tabs from before ask for files and actions of a build of their own. scripts/check-install-pages-switch.mjs is the people at

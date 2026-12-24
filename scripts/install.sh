@@ -3646,7 +3646,7 @@ else
   [ -n "${GTMWORKS_PAGES_SWITCH:-}" ] || compose up -d --wait --wait-timeout 300
 fi
 if [ -n "${GTMWORKS_PAGES_SWITCH:-}" ]; then
-  # The app, the worker and the Plan board move while people and Agents work (#4495, ADR 0084): nothing else changed.
+  # The app, the worker and the Plan board move while people and Agents work (#4495, ADR 0085): nothing else changed.
   . ./.gtmworks-switch/pages-switch.sh
   sw_side_by_side || exit $?
 else

@@ -33,7 +33,7 @@ an area is found by its name in every folder and this file gains no line for it.
 - **Its tables:** a migration of its own, `migrations/<NNNN>_<area>.sql`, that gives each table it makes its reason
   with `comment on table` (`scripts/register.mjs`, `tests/register.test.mjs`). When the version before runs on what it
   does (it only adds; nothing that version reads or writes is dropped, renamed or made stricter), it says so with a line that starts `-- staged`. An
-  install whose pages move while people work applies it then; one that does not say so waits for a quiet hour (ADR 0084).
+  install whose pages move while people work applies it then; one that does not say so waits for a quiet hour (ADR 0085).
 - **Its `ROADMAP.md` line** is not marked: its pull request names the line in its body (`docs/agents/pull-requests.md`).
 
 ## Where each area lives

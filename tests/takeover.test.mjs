@@ -493,7 +493,7 @@ test('a Screen, a board and a Team chat go on in the new process, each with one 
  for(const [journey,ms] of Object.entries(waits)) { t.diagnostic(`${journey}: back after ${Math.round(ms)} ms`); assert.ok(ms>0&&ms<2000,`${journey} waited ${ms} ms`); }
 });
 
-// Two versions of gtmworks beside each other (#4495, ADR 0084): each process in a container of its own, which Docker starts
+// Two versions of gtmworks beside each other (#4495, ADR 0085): each process in a container of its own, which Docker starts
 // again when it dies, with a file that says what it is (lib/web-place.mjs).
 /** @param {import('node:test').TestContext} t */
 function containers(t) {

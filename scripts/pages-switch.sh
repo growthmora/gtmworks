@@ -1,5 +1,5 @@
 #!/bin/sh
-# The pages' switch to a new release while Agents work (#4495, ADR 0084): the app, the worker and the Plan board Add-on.
+# The pages' switch to a new release while Agents work (#4495, ADR 0085): the app, the worker and the Plan board Add-on.
 # The new app and Plan board start beside the old ones with no visitor, are checked, take over, and then receive the
 # visitors. The old ones stay beside them, ready to take back, until nobody is connected to them.
 #

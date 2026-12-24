@@ -1,4 +1,4 @@
-// The steps of the pages' switch that need more than a shell (#4495, ADR 0084), run by scripts/pages-switch.sh in a
+// The steps of the pages' switch that need more than a shell (#4495, ADR 0085), run by scripts/pages-switch.sh in a
 // container of the install's own image:
 //   route <json> < <the release's file>  the gateway's file (lib/pages-route.mjs)
 //   ask <json>                           what this container's web process answers another of the install (lib/takeover.mjs)

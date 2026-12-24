@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { join } from 'node:path';
 import { hex, mainHex, mainRef, machine, ok } from './get-machine.mjs';
 
-// When the pages move while people and Agents work (#4495, ADR 0084), what holds them, and what each end leaves, on the
+// When the pages move while people and Agents work (#4495, ADR 0085), what holds them, and what each end leaves, on the
 // machine of tests/get-machine.mjs. The switch itself (scripts/pages-switch.sh) is played here by a script that writes down
 // what it was asked and keeps the state file as the real one does; the real one is proved in pages-switch.test.mjs.
 const newer=hex('9');

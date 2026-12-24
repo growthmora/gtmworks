@@ -2730,7 +2730,7 @@ warm_switch_to() {
   return 0
 }
 
-# The pages' switch while people and Agents work (#4495, ADR 0084): the app, the worker and the Plan board move to a newer
+# The pages' switch while people and Agents work (#4495, ADR 0085): the app, the worker and the Plan board move to a newer
 # main build beside the ones that serve, at any time. This file decides whether, says why not, and records it; the switch
 # itself is scripts/pages-switch.sh, taken out of the new release's image into .gtmworks-switch/, so the version that began
 # one also finishes or undoes it.

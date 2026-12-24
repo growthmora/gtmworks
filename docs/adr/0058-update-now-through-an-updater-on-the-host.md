@@ -7,7 +7,7 @@ date: 2026-11-20
 
 Numbering: written as ADR 0020, a number two other records held ([full power first](0020-full-power-first-limits-only-after-a-real-problem.md), [the work sandbox image](0059-the-work-sandbox-image.md)); renumbered 0058 by #3043. A mention of "ADR 0020" about Update now, the updater or automatic updates, outside this repository, means this record.
 
-> Amended by [ADR 0084](0084-the-pages-move-to-a-new-release-beside-the-ones-that-serve.md) (#4495, 2026-12-24): on an install that has it turned on, the pages half of an update waits neither for a quiet hour nor for idle Agents, and that record says what holds each half. Everywhere else this one stands as it is.
+> Amended by [ADR 0085](0085-the-pages-move-to-a-new-release-beside-the-ones-that-serve.md) (#4495, 2026-12-24): on an install that has it turned on, the pages half of an update waits neither for a quiet hour nor for idle Agents, and that record says what holds each half. Everywhere else this one stands as it is.
 
 Hermes's decision of 2026-11-20 (#443), reversible. Built with #443. It keeps [ADR 0018](0018-an-engine-and-a-work-sandbox-per-company.md)'s rule that no container of the install reaches Docker.
 
