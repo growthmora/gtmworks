@@ -252,19 +252,19 @@ function CustomizeSidebar({close}:{close:()=>void}) {
    onDragStart={event=>{ if(index===null) return; event.dataTransfer.effectAllowed='move'; event.dataTransfer.setData('text/plain',key); setDragged(key); }}
    onDragOver={event=>{ if(dragged&&index!==null) event.preventDefault(); }} onDrop={event=>drop(event,key)} onDragEnd={()=>setDragged(null)}>
    {index!==null?<span className="sbc-grip" title={t('sbViewDragHint')} aria-hidden="true"><ShellIcon name="grip"/></span>:<span className="sbc-grip"/>}
-   <label className="sbc-show"><input type="checkbox" checked={shown(key)} aria-disabled={keep||undefined} aria-describedby={keep?`sbc-keep-${key}`:index===null?'sbc-foot':undefined}
+   <label className="sbc-show"><input type="checkbox" checked={shown(key)} aria-disabled={keep||undefined} aria-describedby={keep?`sbc-keep-${key}`:undefined}
     aria-label={t('sbViewShowSection',name(key))} onChange={event=>{ if(keep) return; show(key,event.target.checked); }}/>
     <span className="sbc-name">{name(key)}</span></label>
    {keep&&<span className="sbc-note" id={`sbc-keep-${key}`}>{t('sbViewKeepOne')}</span>}
-   {index===null?<span className="sbc-note" id="sbc-foot">{t('sbViewAtFoot')}</span>:<span className="sbc-moves">
+   {index!==null&&<span className="sbc-moves">
     <button type="button" className="ibtn" aria-label={t('sbViewMoveUp',name(key))} title={t('sbViewMoveUp',name(key))} disabled={index===0} onClick={()=>place(key,list=>moveBy(list,key,-1))}><ShellIcon name="up"/></button>
     <button type="button" className="ibtn" aria-label={t('sbViewMoveDown',name(key))} title={t('sbViewMoveDown',name(key))} disabled={index===order.length-1} onClick={()=>place(key,list=>moveBy(list,key,1))}><ShellIcon name="arrowDown"/></button>
    </span>}
   </li>;
  };
- return <dialog ref={box} className="gw modal modal--sm cf-dlg sbc-dlg" aria-labelledby="sbc-t" aria-describedby="sbc-d" onClose={close}>
+ return <dialog ref={box} className="gw modal modal--sm cf-dlg sbc-dlg" aria-labelledby="sbc-t" onClose={close}>
   <div className="modal__inner">
-   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="sbc-t">{t('sbViewCustomize')}</h2><p className="modal__sub" id="sbc-d">{t('sbViewCustomizeSay')}</p></div>
+   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="sbc-t">{t('sbViewCustomize')}</h2></div>
     <button type="button" className="ibtn" aria-label={t('close')} onClick={()=>box.current?.close()}><ShellIcon name="x"/></button></header>
    <div className="modal__body">
     <ol className="sbc-list" aria-label={t('sbViewSections')}>{order.map((key,index)=>row(key,index))}{row('more',null)}</ol>

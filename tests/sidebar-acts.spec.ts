@@ -179,7 +179,7 @@ test('on a phone the row\'s button opens a sheet with the same facts and acts, 4
  await expect(opened).toContainText('Three are ready. Which one first?');
  const acts=opened.getByRole('button');
  expect((await acts.evaluateAll(all=>all.map(one=>one.querySelector('.menu__t')?.firstChild?.textContent??one.getAttribute('aria-label'))))).toEqual(
-  ['Close','Done','Pin','Mark as unread','Snooze…','Labels…','Rename the conversation','Open in a new tab','Copy link']);
+  ['Close','Done','Pin','Mark as unread','Snooze…','Labels…','Rename','Open in a new tab','Copy link']);
  const sizes=async(all:Locator)=>all.evaluateAll(each=>each.map(one=>{ const box=one.getBoundingClientRect(); return Math.min(box.width,box.height); }));
  expect(Math.min(...await sizes(acts))).toBeGreaterThanOrEqual(44);
  await expect(page.locator('.sidebar.is-open')).toHaveCount(0);

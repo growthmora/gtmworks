@@ -40,6 +40,10 @@ type Asked={show:ConversationTab,filters:ListFilters,sort:ConversationSort,q:str
 const choicesOf=(asked:Asked)=>({...asked.filters,sort:asked.sort,q:asked.q});
 type People=readonly PersonPhoto[];
 
+// The line is the first message's opening words (lib/conversation-list.ts), and many titles are too: then it only says
+// the title again, whole or cut short.
+const sameWords=(title:string,line:string)=>title.trim().startsWith(line.trim().replace(/(\.{3}|…)$/,''));
+
 // design-reference-card: renderConvos. The toolbar's Current, Archived and Both lists with their counts, the search behind
 // its icon, Filter and the order (#1495; design-reference-conversation/7-conversations-list.html), and the rows: the
 // Agent's face, the title, the newest message and its time, or, while its Agent works on it or waits on the person,
@@ -220,10 +224,10 @@ export default function AllConversations({slug,company,person,tab,first,people,c
   <Link className="cv-open" href={`/c/${slug}/conversations/${chat.id}`}>
    <span className="cv-face" aria-hidden="true" title={faceName}><AgentFace agent={chat.face.id} name={faceName} size={28}/></span>
    {chat.owner&&chat.owner.id!==person&&<span className="cv-owner" title={chat.owner.name}><PersonFace person={chat.owner.id} name={chat.owner.name} photo={chat.owner.photo} size={20}/><bdi className="cv-owner__n">{chat.owner.name}</bdi></span>}
-   <span className="od-field"><span className="cv-t od-truncate"><bdi>{chat.title}</bdi></span>{chat.line&&<span className="cv-d od-truncate"><bdi>{chat.line}</bdi></span>}</span>
+   <span className="od-field"><span className="cv-t od-truncate"><bdi>{chat.title}</bdi></span>{chat.line&&!sameWords(chat.title,chat.line)&&<span className="cv-d od-truncate"><bdi>{chat.line}</bdi></span>}</span>
    {end(chat)}
   </Link>
-  {!selected&&<button type="button" className="link-btn cv-act cv-act--words" aria-label={t(shelved?'allConversationsRestoreOne':'allConversationsArchiveOne',chat.title)} title={t(shelved?'allConversationsRestoreTip':'allConversationsArchiveTip')} onClick={()=>void (shelved?restore:archive)([chatOf(chat)])}><span>{t(shelved?'allConversationsRestoreTip':'allConversationsArchiveTip')}</span></button>}
+  {!selected&&<button type="button" className="ib cv-act" aria-label={t(shelved?'allConversationsRestoreOne':'allConversationsArchiveOne',chat.title)} title={t(shelved?'allConversationsRestoreTip':'allConversationsArchiveTip')} onClick={()=>void (shelved?restore:archive)([chatOf(chat)])}><ShellIcon name={shelved?'restore':'archive'}/></button>}
   <MoreMenu look="ib cv-act" className="more-menu cv-menu" area=".cv-row" door={!!selected} label={t(selection?'allConversationsSelecting':'allConversationsMoreOne',chat.title)} items={selection?selectionActs:[
    {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chatOf(chat))},
    ...address(chat),

@@ -66,6 +66,6 @@ test('whom a new Agent works with is read, never guessed: a refused or empty ans
 // Agent's empty chat as a Member, told whom to ask, and are never offered to make one (#1202).
 test('in a Company worked alone the Administrator reads it alone, and anyone else as a Member told the Owners', async () => {
  const facts = { ...reader, alone: true, main: true, fresh: false };
- assert.deepEqual(await emptyChatFacts(fake({ members: refused }), { ...facts, owner: true }), { state: 'main', reader: 'alone', owners: [] });
+ assert.deepEqual(await emptyChatFacts(fake({ members: refused }), { ...facts, owner: true }), { state: 'main', reader: 'owner', owners: [] });
  assert.deepEqual(await emptyChatFacts(fake({ members: owners }), { ...facts, me: 'youssef', owner: false }), { state: 'main', reader: 'member', owners: ['Omar', 'Sara'] });
 });

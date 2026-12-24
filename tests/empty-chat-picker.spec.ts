@@ -56,15 +56,14 @@ const field=(page:Page)=>page.getByRole('textbox',{name:'Message'});
 test('an Agent the Member writes to offers one chip for every Agent they see, the main Agent first, the opened one pressed and the hidden one absent',async({page})=>{
  await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${ads}`);
  await expect(page.locator('.empty-chat h2')).toHaveText('What should we work on today?');
- await expect(page.locator('.empty-chat p')).toHaveText('Pick the agent you want to talk to, or type @ in your message to call any of them.');
- await expect(page.locator('.empty-chat__faces .face')).toHaveCount(4);
+ await expect(page.locator('.empty-chat__faces .face')).toHaveCount(1);
  await expect(page.getByRole('group',{name:'Pick an agent'})).toBeVisible();
  await expect(chips(page)).toHaveText(['Lead','Analyst','Copy','Meta Ads']);
  await expect(chips(page).filter({hasText:'Meta Ads'})).toHaveAttribute('aria-pressed','true');
  await expect(chips(page).filter({hasText:'Lead'})).toHaveAttribute('aria-pressed','false');
  await expect(page.locator('.agent-picker')).not.toContainText('SEO');
- await expect(page.getByRole('button',{name:'Tell me what you can do',exact:false})).toBeVisible();
- await expect(page.getByRole('button',{name:'Start with a first job',exact:false})).toContainText('Write it what you need');
+ await expect(page.getByRole('button',{name:'What can you do',exact:false})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Start with a first job',exact:false})).toHaveText('Start with a first job');
 });
 
 test('picking a chip turns the page into that Agent\'s empty chat with no navigation, the chip pressed and focused, and the title, the details and the placeholder follow it',async({page})=>{
@@ -77,12 +76,12 @@ test('picking a chip turns the page into that Agent\'s empty chat with no naviga
  await expect(page.getByRole('complementary',{name:'Details: Copy'})).toBeVisible();
  await expect(field(page)).toHaveAttribute('placeholder','Write to Copy…');
  // The picked Agent's own suggestions follow it, and one fills the composer without sending anything.
- await page.getByRole('button',{name:'Tell me what you can do',exact:false}).click();
- await expect(field(page)).toHaveValue('Tell me what you can do: and the tools you need');
+ await page.getByRole('button',{name:'What can you do',exact:false}).click();
+ await expect(field(page)).toHaveValue('What can you do, and which tools do you need?');
  await expect(page).toHaveURL(`/c/rs-learning/chat/${ads}`);
  // The main Agent's chip shows its own state, with no picker; the line names the Company's Owner, whom the seed calls عمر.
  await page.getByRole('button',{name:'Lead',exact:true}).click();
- await expect(page.getByText('The team’s main point of contact. Need a new agent? Tell عمر.',{exact:true})).toBeVisible();
+ await expect(page.getByText('Need a new agent? Ask عمر.',{exact:true})).toBeVisible();
  await expect(field(page)).toHaveAttribute('placeholder','Write to Lead…');
  await expect(page.locator('.empty-chat h2')).toBeFocused();
  await expect(page.locator('.agent-picker')).toHaveCount(0);

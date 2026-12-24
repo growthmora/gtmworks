@@ -316,7 +316,7 @@ test('an Agent\'s question and Permission request are answered in the Team chat:
  expect(Number.isSafeInteger(fake.settings.teamCalls.at(-1)!.params.execution_generation)).toBe(true);
  for(const each of [page,second,viewer]) await expect(each.locator('.note[data-outcome=answered-by]').first()).toHaveText('Answered by Omar',{timeout:20000});
  // The Turn goes on to its Permission request: the choices a Team chat offers, never Always allow, and none for the Viewer.
- await expect(publishCard(second).getByRole('button')).toHaveText(['Deny','For the rest of this conversation','Allow once'],{timeout:20000});
+ await expect(publishCard(second).getByRole('button')).toHaveText(['Deny','For this conversation','Allow once'],{timeout:20000});
  await expect(publishCard(viewer)).toBeVisible();
  await expect(publishCard(viewer).getByRole('button')).toHaveCount(0);
  // The route refuses the Viewer's answer, and the Engine is asked nothing.
@@ -422,7 +422,7 @@ test('a turn the Agent could not answer stops saying it is writing, and says it 
  fake.settings.ending='failed';
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'Unanswered hello');
- await expect(page.getByText('The Agent did not answer this turn')).toBeVisible({timeout:15000});
+ await expect(page.getByText('The Agent did not answer')).toBeVisible({timeout:15000});
  await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
  await expect(page.locator('[data-live]')).toHaveCount(0);
 });
@@ -443,7 +443,7 @@ test('a failed turn whose live end comes after the page read it as not answered 
  });
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'Unanswered again');
- const note=page.getByText('The Agent did not answer this turn');
+ const note=page.getByText('The Agent did not answer');
  await expect(note).toBeVisible({timeout:15000});
  await expect.poll(()=>held,'the live read is held').toBe(true);
  // The live Turn is drawn, its Stop with it, before its end lets them go: noted as it happens, since it may last a moment.
@@ -486,7 +486,7 @@ test('a read sent before the send answered does not end the Run, and the failed 
  page.on('requestfinished',request=>{ if(request.method()==='POST'&&new URL(request.url()).pathname==='/api/team-chat') sendDone(); });
  await send(page,'Unanswered while read');
  await expect.poll(()=>early,'a read went out before the send answered').toBe(true);
- await expect(page.getByText('The Agent did not answer this turn')).toBeVisible({timeout:15000});
+ await expect(page.getByText('The Agent did not answer')).toBeVisible({timeout:15000});
  await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
 });
 
@@ -519,15 +519,15 @@ test('a failed turn is said under its own message, while another Member\'s newer
  const omars=page.locator('.msg[data-author=person]').filter({hasText:'Omar lost hello'});
  const nours=page.locator('.msg[data-author=person]').filter({hasText:'Nour new hello'});
  await expect(nours).toBeVisible({timeout:20000});
- await expect(omars.getByText('The Agent did not answer this turn')).toBeVisible({timeout:20000});
- await expect(page.getByText('The Agent did not answer this turn')).toHaveCount(1);
+ await expect(omars.getByText('The Agent did not answer')).toBeVisible({timeout:20000});
+ await expect(page.getByText('The Agent did not answer')).toHaveCount(1);
  await expect(nours.locator('[data-outcome=not-answered]')).toHaveCount(0);
  // The Agent is seen working on Nour's message: Stop stands for the open turn.
  await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
  fake.settings.release(nourRun.id);
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Nour',{timeout:20000});
  await expect(omars.locator('[data-outcome=not-answered]')).toHaveCount(1);
- await expect(page.getByText('The Agent did not answer this turn')).toHaveCount(1);
+ await expect(page.getByText('The Agent did not answer')).toHaveCount(1);
  await page.unroute(reads);
  await second.close();
 });
@@ -828,7 +828,7 @@ test('the files an Agent names in a team chat are a chip, and an image that open
   await expect(reply.locator('.bubble')).not.toContainText(/page\.(png|pdf|html)/);
   await expect(reply.locator('a.file-chip bdi')).toHaveText(['page.html','page.pdf']);
   await expect(reply.locator('[data-outcome=file-missed]')).toHaveCount(1);
-  await expect(reply.locator('[data-outcome=file-missed]')).toHaveText(/^private\.png couldn’t be attached\./);
+  await expect(reply.locator('[data-outcome=file-missed]')).toHaveText(/^private\.png wasn’t attached: it is outside the folders/);
   expect(await on.locator('main .turns').innerHTML()).not.toMatch(/\/work\/|\/opt\/data|co-1000/);
   for(const [name,body] of [['page.html',html],['page.pdf',pdf]] as const) {
    const href=(await reply.locator('a.file-chip',{hasText:name}).getAttribute('href'))!;

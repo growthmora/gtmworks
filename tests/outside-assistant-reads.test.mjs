@@ -89,7 +89,7 @@ test('Auth out of reach is told apart from a token that is no longer good', asyn
 test('a message the Engine never saw is refused with its own reason, not as an Engine out of reach', async () => {
  const said = async error => (await door({ sent: { state: 'refused', error, status: 400 } }).tool('send_message', { conversation, message: '@diff' })).words;
  assert.equal(await said('conversationReferenceLocked'), '@git, @diff and @staged aren’t open in gtmworks yet. Nothing was sent.');
- assert.equal(await said('conversationReferenceMissing'), 'A file or folder you added with @ isn’t in the agent’s work folder any more. Nothing was sent.');
+ assert.equal(await said('conversationReferenceMissing'), 'A file or folder added with @ is no longer in the agent’s work folder. Nothing was sent.');
  assert.match(await said('conversationEngineBusy'), /already working on as many replies as it takes/);
  assert.equal(await said('conversationAgentMissing'), 'That Agent is missing on the agent engine, so nothing was sent.');
  assert.equal(await said('conversationHermesFailed'), 'The message could not be sent. The agent engine may be unreachable; try again.');

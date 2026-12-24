@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { Label } from './settings-page-parts';
 import { SetCount } from './settings-count';
 import { SettingsReadAgain } from './settings-read-again';
+import { useSettingsRedraw } from './settings-redraw';
 import { saveMemberNote } from './member-note-actions';
 import { noteLimit, secretLike } from '@/lib/secret-text.mjs';
 import en from '@/lib/messages/member-note.en.json';
@@ -25,8 +26,14 @@ export default function MemberNote({company,note}:{company:string,note:string|nu
   :<NoteForm company={company} note={read}/>;
 }
 function NoteForm({company,note}:{company:string,note:string}) {
- const {locale}=useI18n();
- const [value,setValue]=useState(note); const [message,save,pending]=useActionState(async(before:Awaited<ReturnType<typeof saveMemberNote>>,form:FormData)=>await saveMemberNote(before,form).catch(()=>'memberNoteFailed' as const),'');
+ const {locale}=useI18n(); const redraw=useSettingsRedraw();
+ const [value,setValue]=useState(note); const [message,save,pending]=useActionState(async(before:Awaited<ReturnType<typeof saveMemberNote>>,form:FormData)=>{
+  const answer=await saveMemberNote(before,form).catch(()=>'memberNoteFailed' as const);
+  // The browser keeps the pages it has shown: without this the note saved before comes back with the page, and a save
+  // from there puts it over this one.
+  if(answer==='memberNoteSaved') redraw.inPlace();
+  return answer;
+ },'');
  const [edited,setEdited]=useState(false); const [kept,setKept]=useState(note);
  // Read-only until hydrated: text typed into the server-drawn form before this chunk arrives would be lost.
  const hydrated=useHydrated();

@@ -31,7 +31,7 @@ test('the "+" button opens the menu above the composer, focused on its first ent
  await expect.element(menu).toBeVisible();
  await expect.element(screen.getByRole('menuitem', { name: 'Attach a file' })).toHaveFocus();
  await expect.element(screen.getByText('Commands')).not.toBeInTheDocument();
- expect(screen.getByRole('menuitem').elements().map(item => item.textContent)).toEqual(['Attach a file', 'Lead@Lead', 'Reach@Reach']);
+ expect(screen.getByRole('menuitem').elements().map(item => item.textContent)).toEqual(['Attach a file', 'Lead', 'Reach']);
  const [menuBox, composerBox] = [menu.element().getBoundingClientRect(), menu.element().closest('.composer')!.getBoundingClientRect()];
  expect(menuBox.bottom).toBeLessThanOrEqual(composerBox.top);
  await plus.click();
@@ -55,14 +55,14 @@ test('picking an entry closes the menu and puts its text at the caret, one space
  await userEvent.type(field, 'hello world');
  (field.element() as HTMLTextAreaElement).setSelectionRange(5, 5);
  await screen.getByRole('button', { name: 'More: attach, call someone' }).click();
- await screen.getByRole('menuitem', { name: 'Reach @Reach' }).click();
+ await screen.getByRole('menuitem', { name: 'Reach' }).click();
  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
  await expect.element(field).toHaveValue('hello @Reach  world');
  await expect.element(field).toHaveFocus();
  const area = field.element() as HTMLTextAreaElement;
  expect([area.selectionStart, area.selectionEnd]).toEqual([13, 13]);
  await screen.getByRole('button', { name: 'More: attach, call someone' }).click();
- await screen.getByRole('menuitem', { name: 'Lead @Lead' }).click();
+ await screen.getByRole('menuitem', { name: 'Lead' }).click();
  await expect.element(field).toHaveValue('hello @Reach @Lead  world');
  await expect.element(field).toHaveFocus();
  expect([area.selectionStart, area.selectionEnd]).toEqual([19, 19]);
@@ -73,7 +73,7 @@ test('picking an entry closes the menu and puts its text at the caret, one space
 test('the menu opens on Attach a file, Arrow Down and Up move through the entries and wrap, Home and End jump to the ends, Escape closes and gives the focus back to "+", Tab closes, and a click outside closes', async () => {
  const screen = await composer();
  const plus = screen.getByRole('button', { name: 'More: attach, call someone' });
- const [attach, lead, reach] = [screen.getByRole('menuitem', { name: 'Attach a file' }), screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Reach @Reach' })];
+ const [attach, lead, reach] = [screen.getByRole('menuitem', { name: 'Attach a file' }), screen.getByRole('menuitem', { name: 'Lead' }), screen.getByRole('menuitem', { name: 'Reach' })];
  await plus.click();
  await expect.element(attach).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}'); await expect.element(lead).toHaveFocus();
@@ -109,7 +109,7 @@ test('an Agent with a long name keeps the full name in its row\'s accessible nam
  const screen = await composer({ seen: [{ id: 'a3', connection_id: 'c3', name: long }] });
  const field = screen.getByRole('textbox', { name: 'Message' });
  await screen.getByRole('button', { name: 'More: attach, call someone' }).click();
- const row = screen.getByRole('menuitem', { name: `${long} @${long}` });
+ const row = screen.getByRole('menuitem', { name: long, exact: true });
  await expect.element(row).toHaveAttribute('title', long);
  await row.click();
  await expect.element(field).toHaveValue(`@${long} `);

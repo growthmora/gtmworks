@@ -26,7 +26,7 @@ test('a tab left open for one person writes nothing once another signs in on the
  await role.selectOption('contributor');
  await row.getByRole('button',{name:'Save'}).click();
  await expect(row.getByRole('alert')).toContainText('Couldn’t save the change for مشاهد.');
- await expect(page.locator('.toast')).toContainText('Another account is signed in on this browser, so this page no longer works.',{timeout:30000});
+ await expect(page.locator('.toast')).toContainText('Another account is signed in, so this page no longer works.',{timeout:30000});
  const stored=async()=>(await laneRowsAsync(`select role::text as role from public.members where company_id='${company}' and person_id='${viewer}'`))[0].role;
  expect(await stored()).toBe('viewer');
  // The page the Manager opened is theirs, and writes as them.
@@ -51,7 +51,7 @@ test('a password typed in a tab left open for one person never becomes the passw
  await form.getByLabel('New password').fill('typed-by-the-viewer-1');
  await form.getByLabel('Confirm password').fill('typed-by-the-viewer-1');
  await form.getByRole('button',{name:'Save password'}).click();
- await expect(form.getByRole('alert')).toHaveText('Another account is signed in on this browser, so this page no longer works.');
+ await expect(form.getByRole('alert')).toHaveText('Another account is signed in, so this page no longer works.');
  expect([await kept('viewer@example.com'),await kept('reviewer@example.com')]).toEqual(before);
  // The person signed in now changes their own from their own page.
  const own=other.locator('form.password-form');

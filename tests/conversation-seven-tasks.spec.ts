@@ -182,7 +182,7 @@ test('3. Queue and steering: while the Agent works it is steered another way, a 
  await expect(stop(page)).toBeVisible({timeout:20000});
  // Steer: the words go into the running Turn and wait for its Step.
  await box(page).fill('Make it shorter, one line per post.\nREPLY Shorter copy.');
- await page.getByRole('button',{name:/^Steer Lead: /}).click();
+ await page.getByRole('button',{name:/^Steer Lead now/}).click();
  await expect(page.locator('.steer-in')).toHaveAttribute('data-steer','waiting',{timeout:20000});
  await expect(box(page)).toHaveValue('');
  // Queue: a message sent while it works waits above the box.
@@ -384,7 +384,7 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  const row=page.locator('#sb-recent .thread-row').filter({has:page.locator(`a[href="${address(conversation)}"]`)});
  await expect(row).toBeVisible({timeout:20000});
  const menu=async(name:RegExp|string)=>{ await row.hover(); await row.getByRole('button',{name:/^More: /}).click(); await page.getByRole('menuitem',{name}).click(); };
- await menu('Rename the conversation');
+ await menu('Rename');
  const field=page.getByRole('dialog',{name:'Rename the conversation'}).getByLabel('Name');
  await field.fill('Webinar invite');
  await field.press('Enter');

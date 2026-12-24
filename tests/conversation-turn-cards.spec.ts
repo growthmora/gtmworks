@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRunAsync, freshSeed, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -11,7 +10,6 @@ import { signIn } from './sign-in';
 // Engine plays them as the probe recorded the pinned Engine (docs/engine-probes/conversation-socket.md, section 8): a
 // sub-agent's goal is played line by line after its Turn ended, and a DELAY line holds it there until the test releases
 // it, so no step here waits a fixed time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -23,8 +21,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -33,9 +31,9 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake.close(); });
 
 // A new Conversation, with the session `session` (none: its first send makes one on the Engine).
-const fresh=(session:string|null=null)=>{
+const fresh=async(session:string|null=null)=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',${session?`'${session}'`:'null'})`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',${session?`'${session}'`:'null'})`);
  return conversation;
 };
 const opened=async(page:Page,conversation:string)=>{
@@ -52,7 +50,7 @@ const release=async(id:string)=>{
 
 test('a Turn that hands work to a sub-agent shows its card, which fills live as it works and shows the same after a reload',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  await opened(page,conversation);
  const goal='Draft three week-2 ideas\nfrom the launch report';
  const context=['CALL read_file {"path":"report"}','CALL web_search {"query":"stockists"}','DELAY 1',
@@ -104,7 +102,7 @@ test('a Turn that hands work to a sub-agent shows its card, which fills live as 
 
 test('a Turn that wrote two files ends with 2 files changed naming them, and each opens as the Agent\'s file does',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  await opened(page,conversation);
  const write=(path:string,content:string)=>`CALL write_file ${JSON.stringify({path:`/work/${profile}/${path}`,content})}`;
  await send(page,`${write('report.md','# Report\none\ntwo\n')}\n${write('plans/week-2.md','a\nb\n')}\nREPLY Both are written.`);
@@ -167,13 +165,13 @@ test('where the Engine compacted messages it can no longer show, one plain line 
   {id:907,role:'user',content:'And the next question?',active:1,compacted:0,timestamp:7},
   {id:908,role:'assistant',content:'The next answer.',finish_reason:'stop',active:1,compacted:0,timestamp:8},
  ]});
- const conversation=fresh(session);
+ const conversation=await fresh(session);
  await opened(page,conversation);
  const thread=page.locator('ol.turns > li');
  await expect(thread.filter({hasText:'The next answer.'})).toHaveCount(1,{timeout:20000});
  const line=page.locator('li[data-kind=compacted]');
  await expect(line).toHaveCount(1);
- await expect(line).toHaveText('A message here was compacted to save room. It can no longer be shown.');
+ await expect(line).toHaveText('A message here was compacted and can no longer be shown.');
  await expect(thread.first()).toHaveAttribute('data-kind','compacted');
  await expect(page.locator('.msg[data-author=person] .bubble')).toHaveText(['And the next question?']);
  await expect(page.locator('.msg[data-author=agent] .bubble')).toHaveText(['The first answer still here.','The next answer.']);

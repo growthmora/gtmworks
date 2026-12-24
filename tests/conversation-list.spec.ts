@@ -123,7 +123,7 @@ test('renaming writes the title on the Engine, and the list and the chat head sh
  await expect(row).toBeVisible({timeout:20000});
  await row.hover();
  await row.getByRole('button',{name:'More: Draft the webinar invite'}).click();
- await page.getByRole('menuitem',{name:'Rename the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Rename'}).click();
  const field=page.getByRole('dialog',{name:'Rename the conversation'}).getByLabel('Name');
  await expect(field).toHaveValue('Draft the webinar invite');
  await field.fill('Webinar invite');
@@ -138,11 +138,11 @@ test('renaming writes the title on the Engine, and the list and the chat head sh
  const again=page.locator('#sb-recent .thread-row').filter({hasText:'Webinar invite'});
  await again.hover();
  await again.getByRole('button',{name:'More: Webinar invite'}).click();
- await page.getByRole('menuitem',{name:'Rename the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Rename'}).click();
  const second=page.getByRole('dialog',{name:'Rename the conversation'}).getByLabel('Name');
  await second.fill('Spring ads');
  await second.press('Enter');
- await expect(page.getByRole('alert').filter({hasText:'That name can’t be used'})).toBeVisible();
+ await expect(page.getByRole('alert').filter({hasText:'Choose another name'})).toBeVisible();
  expect(fake.settings.sessionTitles.get(`${profile}:${session}`)).toBe('Webinar invite');
 });
 
@@ -164,7 +164,7 @@ test('archiving moves a Conversation to All conversations\' Archived list, and w
  await expect(page.locator('.cv-body')).not.toContainText('To shelve');
  // Writing in it brings it back: the session's mark is cleared.
  await page.goto(`/c/rs-learning/conversations/${conversation}`);
- await expect(page.getByText('This conversation is archived.',{exact:false})).toBeVisible({timeout:20000});
+ await expect(page.getByText('Archived. Writing here brings it back.')).toBeVisible({timeout:20000});
  const box=page.getByLabel('Message',{exact:true});
  await box.fill('One more thing');
  await box.press('Enter');

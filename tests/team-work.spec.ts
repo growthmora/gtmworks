@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -82,4 +83,34 @@ test('integration: the note form refuses a secret before sending it, and saves a
   await expect(page.locator('#ac-note-status')).toHaveText(text.memberNoteSaved);
   expect((await laneRowsAsync(`select note from public.member_notes where company_id='${company}' and person_id='${omar}'`))).toEqual([{note:'Answer in short points.'}]);
  } finally { await query(`delete from public.member_notes where company_id='${company}'`); }
+});
+
+// The browser keeps a page it showed for five minutes: a save must reach the kept one too, or what was there before comes
+// back with it, and the next save puts the older note over the newer one.
+const awayAndBack=async(page:Page)=>{
+ await page.locator('.shell-rail').getByRole('link',{name:'Numbers',exact:true}).click();
+ await expect(page).not.toHaveURL(/settings/); await expect(page.locator('#ac-note')).toHaveCount(0);
+ await page.goBack(); await expect(page).toHaveURL(/section=account$/);
+};
+test('integration: a note saved in Your account is there after leaving Settings and coming back',async({page})=>{
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+  const note=page.getByRole('textbox',{name:noteEn.memberNote});
+  await note.fill('Answer in short points.');
+  await page.getByRole('button',{name:noteEn.memberNoteSave}).click();
+  await expect(page.locator('#ac-note-status')).toHaveText(noteEn.memberNoteSaved);
+  await awayAndBack(page);
+  await expect(note).toHaveValue('Answer in short points.');
+ } finally { await query(`delete from public.member_notes where company_id='${company}'`); }
+});
+test('integration: Reduce motion switched on in Your account is on after leaving Settings and coming back',async({page})=>{
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+  const motion=page.getByRole('switch',{name:'Reduce motion'});
+  const saved=page.waitForResponse('**/api/my-choices');
+  await motion.click(); expect((await saved).ok()).toBe(true);
+  await expect(motion).toHaveAttribute('aria-checked','true');
+  await awayAndBack(page);
+  await expect(motion).toHaveAttribute('aria-checked','true');
+ } finally { await query(`update public.people set reduce_motion=false where id='${omar}'`); }
 });
