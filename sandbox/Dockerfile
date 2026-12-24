@@ -72,6 +72,11 @@ RUN set -eux; \
     install -d -o pn -g pn -m 700 /home/pn/.ssh /home/pn/.ssh-host; \
     install -d -o pn -g pn -m 755 /work
 
+# The Engine's own disk is not here, but Hermes names files on it to an Agent: a Skill's scripts, the whole of a long answer.
+# gtmworks's plugin copies the one a tool call names (lib/engine/gtmworks-plugin/told_files.py), and this leads the Engine's
+# path to the folder of the work disk it writes them in.
+RUN install -d /opt/data && ln -s /home/pn/.hermes/profiles /opt/data/profiles
+
 COPY sshd_config /etc/ssh/sshd_config
 COPY entrypoint.sh /usr/local/bin/work-sandbox-entrypoint
 COPY work-shell /usr/local/bin/work-shell
