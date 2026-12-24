@@ -59,7 +59,9 @@ function Marked({name,words}:{name:string,words:string[]}) {
 }
 
 type Work={kanban:{slug:string,name:string}[],tasks:{id:string,title:string,board?:{slug:string,name:string}}[],people:BoxPerson[]};
-type PlanFound={q:string,boards:{id:string,name:string}[],cards:{id:string,name:string,list?:{name:string},board?:{name:string}}[]};
+// Whether this opening's read of them is back: until it is, or when it failed, the box never says there is nothing.
+type ReadState='reading'|'read'|'failed';
+type PlanFound={q:string,failed?:boolean,boards:{id:string,name:string}[],cards:{id:string,name:string,list?:{name:string},board?:{name:string}}[]};
 type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,plan?:boolean,people?:(company:string)=>Promise<BoxPerson[]|null>,agents:{id:string,name:string,main:boolean}[],roles?:{id:string,name:string,words:string}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],failed:boolean}|null>};
 export function CommandSearch(who:Who) {
  const {slug,company,person,role,writer,installOwner,plan=false,agents:drawnAgents,roles,conversations:readConversations,messages:readMessages,people:readPeople}=who;
@@ -71,13 +73,16 @@ export function CommandSearch(who:Who) {
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
  // Which opening the box is in: a read started by an earlier opening that comes back late is not this opening's.
  const openings=useRef(0); const searches=useRef(0);
- const [open,setOpen]=useState(false); const [query,setQuery]=useState(''); const [selected,setSelected]=useState(0);
+ const [open,setOpen]=useState(false); const [query,setQuery]=useState('');
+ // The row a person moved to, by its id: rows that come in above it (a slower read's) never put another under Enter.
+ const [selected,setSelected]=useState<string|null>(null);
  const [conversations,setConversations]=useState<BoxConversation[]|null|undefined>(undefined);
  // The Engine's hits inside messages, kept with the words they answer: typing on makes them another query's, not shown.
  const [messages,setMessages]=useState<{q:string,items:BoxMessage[],failed:boolean}|null>(null);
  // The work and the people (#3701): the Kanban boards and their Tasks, and the Members, read as the person each time the
  // box opens; the Plan board's boards and cards are the Add-on's own search, as the person types (as "In messages").
  const [work,setWork]=useState<Work>({kanban:[],tasks:[],people:[]});
+ const [workRead,setWorkRead]=useState<{board:ReadState,people:ReadState}>({board:'reading',people:'reading'});
  const [planFound,setPlanFound]=useState<PlanFound|null>(null);
  const [kept,setKept]=useState<BoxEntry[]>([]); const [mac,setMac]=useState(false);
  const recentKey=`gw-search-recent:${person}:${company}`;
@@ -89,17 +94,23 @@ export function CommandSearch(who:Who) {
   // under it, as "N" waits for it too. The phone drawer (#sidebar) is the one the box opens over.
   if(document.querySelector('dialog:modal, [role="dialog"]:not(#sidebar), [role="alertdialog"]')) return;
   returnTo.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-  setQuery(''); setSelected(0); setConversations(undefined); setMessages(null);
+  setQuery(''); setSelected(null); setConversations(undefined); setMessages(null);
   try { setKept(JSON.parse(localStorage.getItem(recentKey)||'[]')); } catch { setKept([]); }
   setMac(/mac|iphone|ipad/i.test(navigator.platform||navigator.userAgent));
   setOpen(true);
   // Read every time it opens, so a Conversation renamed or started a moment ago is found.
   const opening=++openings.current;
   readConversations(company).then(found=>{ if(opening===openings.current) setConversations(found); },()=>{ if(opening===openings.current) setConversations(null); });
-  setWork({kanban:[],tasks:[],people:[]}); setPlanFound(null);
-  const board=fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(async answer=>answer.ok?await answer.json() as {cards?:Work['tasks'],boards?:Work['kanban']}:null,()=>null);
-  Promise.all([board,readPeople?readPeople(company).catch(()=>null):Promise.resolve(null)]).then(([read,people])=>{
-   if(opening===openings.current) setWork({kanban:read?.boards??[],tasks:read?.cards??[],people:people??[]});
+  setWork({kanban:[],tasks:[],people:[]}); setWorkRead({board:'reading',people:readPeople?'reading':'read'}); setPlanFound(null);
+  fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(async answer=>answer.ok?await answer.json() as {cards?:Work['tasks'],boards?:Work['kanban']}:null).catch(()=>null).then(read=>{
+   if(opening!==openings.current) return;
+   if(read) setWork(now=>({...now,kanban:read.boards??[],tasks:read.cards??[]}));
+   setWorkRead(now=>({...now,board:read?'read':'failed'}));
+  });
+  readPeople?.(company).catch(()=>null).then(people=>{
+   if(opening!==openings.current) return;
+   if(people) setWork(now=>({...now,people}));
+   setWorkRead(now=>({...now,people:people?'read':'failed'}));
   });
  },[company,open,recentKey,readConversations,readPeople]);
  const hide=useCallback(()=>{ const dialog=box.current; if(dialog?.open) dialog.close(); else setOpen(false); },[]);
@@ -152,13 +163,14 @@ export function CommandSearch(who:Who) {
   const timer=setTimeout(()=>{
    fetch(`/c/${slug}/plan/addon/api/search?${new URLSearchParams({q:planQuery,limit:String(perGroup)})}`,{credentials:'same-origin',cache:'no-store'})
     .then(async answer=>answer.ok?await answer.json() as Omit<PlanFound,'q'>:null,()=>null)
-    .then(found=>{ if(live) setPlanFound(found?{q:planQuery,boards:found.boards??[],cards:found.cards??[]}:null); });
+    .then(found=>{ if(live) setPlanFound(found?{q:planQuery,boards:found.boards??[],cards:found.cards??[]}:{q:planQuery,failed:true,boards:[],cards:[]}); });
   },250);
   return ()=>{ live=false; clearTimeout(timer); };
  },[open,planQuery,slug]);
  const answered=messages&&messages.q===notice?messages:null;
  // Until this opening's read is back, a search that finds nothing else is not yet "nothing": it says it is still looking.
- const reading=conversations===undefined||(!!notice&&!answered);
+ const reading=conversations===undefined||(!!notice&&!answered)||workRead.board==='reading'||workRead.people==='reading'||(!!planQuery&&planFound?.q!==planQuery);
+ const missed=workRead.board==='failed'||workRead.people==='failed'||(!!planQuery&&planFound?.q===planQuery&&!!planFound.failed);
  const found=useMemo(()=>findInBox(entries,query),[entries,query]);
  // The hits are the person's own Conversations, drawn in today's title and Agent from their own read; one already under
  // Conversations by its name is not shown twice. The four shown are counted after that, so four names cannot hide the
@@ -180,7 +192,7 @@ export function CommandSearch(who:Who) {
  },[wanted,found,messageEntries]);
  const recent=useMemo(()=>recentEntries(kept,entries),[kept,entries]);
  const items=wanted?groups.flatMap(({items:shown})=>shown):recent;
- const current=Math.min(selected,Math.max(0,items.length-1));
+ const current=Math.max(0,items.findIndex(entry=>entry.id===selected));
  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
 
  // On the Settings page (#3812) and an Agent's own page (#4130) every way out asks the Agent's draft first, which keeps
@@ -212,7 +224,7 @@ export function CommandSearch(who:Who) {
   // A new chat with the main Agent may open its opening Conversation instead, on an Administrator's first visit.
   askComposerFocus(href,wanted,`/c/${slug}/conversations/`); router.push(href);
  };
- const clear=()=>{ setQuery(''); setSelected(0); field.current?.focus(); };
+ const clear=()=>{ setQuery(''); setSelected(null); field.current?.focus(); };
 
  // A Conversation's row says its Agent and its day, with its time at the end, as the sidebar's list does.
  const when=(entry:BoxEntry)=>{
@@ -223,7 +235,7 @@ export function CommandSearch(who:Who) {
  const lineOf=(entry:BoxEntry)=>{ const at=when(entry); return [entry.line,at?.day].filter(Boolean).join(' · '); };
  const option=(entry:BoxEntry,index:number,line?:string)=><div key={entry.id} id={`pal-o${index}`} role="option" aria-selected={index===current} className="pal__item"
   title={[entry.name,line].filter(Boolean).join(' · ')}
-  onMouseDown={event=>event.preventDefault()} onMouseMove={()=>{ if(index!==current) setSelected(index); }} onClick={()=>go(entry)}>
+  onMouseDown={event=>event.preventDefault()} onMouseMove={()=>{ if(index!==current) setSelected(entry.id); }} onClick={()=>go(entry)}>
   <span className="pal__ic" aria-hidden="true">{entry.face?<AgentFace agent={entry.face} size={20}/>:entry.person?<PersonFace person={entry.person} name={entry.name}/>:<ShellIcon name={(entry.icon??'search') as ShellIconName}/>}</span>
   <span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={found.words}/></bdi>{line?<span className="pal__d" dir="auto">{line}</span>:null}</span>
   {entry.at&&when(entry)&&<time className="pal__end" dateTime={entry.at}>{when(entry)?.time}</time>}
@@ -238,8 +250,8 @@ export function CommandSearch(who:Who) {
 
  const keys=(event:React.KeyboardEvent<HTMLInputElement>)=>{
   if(event.nativeEvent.isComposing) return;
-  if((event.key==='ArrowDown'||event.key==='ArrowUp')&&items.length) { event.preventDefault(); const n=items.length; setSelected((current+(event.key==='ArrowDown'?1:-1)+n)%n); }
-  else if(event.key==='Home'&&items.length&&!query) { event.preventDefault(); setSelected(0); }
+  if((event.key==='ArrowDown'||event.key==='ArrowUp')&&items.length) { event.preventDefault(); const n=items.length; setSelected(items[(current+(event.key==='ArrowDown'?1:-1)+n)%n].id); }
+  else if(event.key==='Home'&&items.length&&!query) { event.preventDefault(); setSelected(null); }
   else if(event.key==='Enter'&&items[current]) { event.preventDefault(); go(items[current]); }
  };
  // Esc closes the box alone: a layer under it that closes on Escape (a sheet or a menu) never sees the key.
@@ -255,7 +267,7 @@ export function CommandSearch(who:Who) {
     <label className="sr-only" htmlFor="pal-q">{t('search')}</label>
     <input ref={field} id="pal-q" className="pal__in" type="text" role="combobox" autoComplete="off" spellCheck={false} dir={query?'auto':undefined}
      aria-expanded={items.length>0} aria-controls="pal-list" aria-autocomplete="list" aria-activedescendant={items.length?`pal-o${current}`:undefined}
-     placeholder={t('searchBoxPlaceholder')} value={query} onChange={event=>{ setQuery(event.target.value); setSelected(0); }} onKeyDown={keys}/>
+     placeholder={t('searchBoxPlaceholder')} value={query} onChange={event=>{ setQuery(event.target.value); setSelected(null); }} onKeyDown={keys}/>
     <kbd className="kbd wide-only" aria-hidden="true">{t('searchKeyEscape')}</kbd>
     <button type="button" className="link-btn pal__cancel" onClick={hide}>{t('cancel')}</button>
    </div>
@@ -266,6 +278,7 @@ export function CommandSearch(who:Who) {
      <div className="pal__acts">{writer&&asked&&<button type="button" className="pal__ask" onClick={ask}><ShellIcon name="chat"/><span dir="auto">{t('searchAsk',asked.name,wanted)}</span></button>}
       <button type="button" className="link-btn" onClick={clear}>{t('settingsFindClear')}</button></div></div>}
     {conversations===null&&<p className="pal__note">{t('searchConversationsNotRead')}</p>}
+    {wanted&&missed&&<p className="pal__note">{t('searchWorkNotRead')}</p>}
     {answered?.failed&&<p className="pal__note">{t('searchMessagesNotRead')}</p>}
     <p className={wanted&&!items.length&&reading?'pal__note':'sr-only'} role="status">{wanted?(items.length?t('searchBoxCount',items.length):reading?t('searchBoxReading'):t('searchNothing',wanted)):''}</p>
    </div>
