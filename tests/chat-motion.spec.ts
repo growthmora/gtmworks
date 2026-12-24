@@ -75,8 +75,8 @@ test('in a Conversation the sent message and the reply rise once, the working li
   await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
   await watchStarts(page);
   // The page's live read waits, so the first Turn ends before the page reads a word of its reply.
-  let letRead=()=>{}; const readsWait=new Promise<void>(resolve=>{ letRead=resolve; });
-  await page.route('**/api/conversation-live?**',async route=>{ await readsWait; await route.continue(); });
+  let letRead=()=>{}; const readsWait=new Promise<void>(resolve=>{ letRead=resolve; }); let held='';
+  await page.route('**/api/conversation-live?**',async route=>{ held||=route.request().url(); await readsWait; await route.continue(); });
   const text=`Plan the Meta ads ${Date.now()}`;
   // No REPLY line, so the reply is the fake's own "Reply to: <message>", words the person's message does not hold.
   await page.getByLabel('Message',{exact:true}).fill(`${text}\nDELAY 60`);
@@ -93,7 +93,10 @@ test('in a Conversation the sent message and the reply rise once, the working li
   expect(await motion(page,'.activity .shimmer')).toEqual(breathes);
   await expect.poll(()=>!!heldWith(text)).toBe(true);
   fake.settings.chat.release(heldWith(text)!.live);
-  await expect.poll(()=>liveChats().some(chat=>!chat.running&&String(chat.prompt??'').includes(text)),{timeout:20000}).toBe(true);
+  // The Turn is over for the page once gtmworks's server has read its end, which the Engine's frames reach after the Engine
+  // is done (#4831): the test reads the page's own waiting read to that end first (a request of its own is not held).
+  await expect.poll(()=>held).toContain('&turn=');
+  expect(await (await page.request.get(held,{timeout:20000})).text()).toContain('"end":"ended"');
   letRead();
   const reply=page.locator('.turn--agent').filter({hasText:`Reply to: ${text}`});
   await expect(reply).toBeVisible({timeout:20000});

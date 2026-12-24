@@ -7,6 +7,7 @@ so does anyone, by hand:
 Each question is asked of Hermes's own terminals, made as a chat's first command makes one. It prints one line for each and
 ends with status 1 when an answer is not the one an Agent needs. What it writes in the sandbox it removes.
 """
+import os
 import sys
 import tempfile
 import threading
@@ -79,6 +80,30 @@ def code_in_the_chats_folder() -> None:
     told("a file an Agent's code makes by name is in the chat's folder", seen == "whole", answer["stdout"].strip())
     told("and the code goes on where it was", run("print(os.path.basename('a/b'))")["stdout"].strip() == "b", "")
     shutdown_all_remote_kernels()
+
+
+def a_skills_script() -> None:
+    """An Agent runs a Skill's script at the path Hermes gave it, on the Engine's disk (gtmworks-plugin/told_files.py). Asked
+    of the first Agent there is, through Hermes's own dispatch of a tool call, with a Skill made for it and removed."""
+    import shutil
+    import subprocess
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("a Skill's script runs", False, "this Engine has no Agent")
+    skill = agent / "skills" / "check-engine-commands"
+    (skill / "scripts").mkdir(parents=True, exist_ok=True)
+    try:
+        (skill / "SKILL.md").write_text("---\nname: check-engine-commands\ndescription: A check.\n---\nRun it.\n")
+        (skill / "scripts" / "run.py").write_text("print('ran', 6 * 7)\n")
+        call = ("import sys; from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools; "
+                "print(model_tools.handle_function_call('terminal', {'command': 'python3 ' + sys.argv[1]}, task_id='check'))")
+        ran = subprocess.run([sys.executable, "-c", call, str(skill / "scripts" / "run.py")], capture_output=True, text=True,
+                             timeout=120, env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+        told("a Skill's script runs at the path the Agent was given", "ran 42" in ran.stdout, ran.stdout[-300:].strip() or ran.stderr[-300:])
+    finally:
+        shutil.rmtree(skill, ignore_errors=True)
+
+
 def an_arabic_invoice() -> None:
     """The first Agent there is reads an Arabic PDF with ``read_file``, through Hermes's own dispatch of a tool call: its numbers
     are the ones in the file (gtmworks-plugin/arabic_pdfs.py)."""
@@ -103,5 +128,6 @@ set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
 a_command_out_of_time()
 code_in_the_chats_folder()
+a_skills_script()
 an_arabic_invoice()
 sys.exit(1 if failed else 0)
