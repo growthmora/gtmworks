@@ -7879,7 +7879,7 @@ begin
  perform public.check_library_change(c,agent);
  if act is null or act not in ('deleted','uploaded','folder_made') or root is null or root not in ('images','videos','work')
   or (act<>'deleted' and root<>'work')
-  or path is null or char_length(path) not between 1 and 1200 or path ~ '[[:cntrl:]\\:]'
+  or path is null or char_length(path) not between 1 and 1200 or path ~ '[[:cntrl:]\\]'
   or path ~ '(^|/)\.' or path ~ '(^/|/$|//)'
   then raise exception 'agentLibraryInvalid' using errcode='22023'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)

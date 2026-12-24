@@ -1,0 +1,5 @@
+{
+ "issue": 4534,
+ "date": "2026-12-24",
+ "en": { "title": "An image you send shows as the image, at once", "body": "An image sent in a Team chat is now drawn in the message for everyone who reads the chat, and other files open from their name. In every chat, your image shows from the moment you press Send." }
+}

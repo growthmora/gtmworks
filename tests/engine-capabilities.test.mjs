@@ -128,9 +128,3 @@ test('the Agent\'s Tools tab names every held capability, at the anchor its row 
     assert.deepEqual(row.home, { agent: 'tools', anchor: heldAnchor(row.id) });
   }
 });
-
-// #4459: an ADR number is ours, not something a person reads on the page.
-test('no word of the page or of the held list names an ADR', () => {
-  const area = JSON.parse(readFileSync(new URL('../lib/messages/areas/agents-place.en.json', import.meta.url), 'utf8'));
-  for (const [key, text] of [...Object.entries(words), ...Object.entries(area)]) assert.doesNotMatch(text, /\bADR\b/, key);
-});

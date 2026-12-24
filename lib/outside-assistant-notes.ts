@@ -56,7 +56,8 @@ export function registerNoteTools(server: McpServer, { db }: Who) {
  }, async ({ note }) => {
   if (!isUuid(note)) return failure('That Screen note was not found.');
   const { data: row, error } = await db.from('screen_notes').select('id,company_id,picture').eq('id', note).maybeSingle();
-  if (error || !row) return failure('That Screen note was not found.');
+  if (error) return failure('The Screen note could not be read. Try again.');
+  if (!row) return failure('That Screen note was not found.');
   const { data: owner, error: ownerError } = await db.rpc('is_company_owner', { c: row.company_id });
   if (ownerError) return failure('This person\'s Role could not be read. Try again.');
   if (owner !== true) return failure('This person is not an Administrator of that Company, so their Outside assistant cannot read its Screen notes.');

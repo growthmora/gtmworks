@@ -12,6 +12,7 @@ import { usePageBeingOpened } from '@/lib/page-opening';
 import { opensHere } from '@/lib/opens-here';
 import { sections } from '@/lib/navigation';
 import { panelCookies } from '@/lib/panel-cookies';
+import { DetailsHold } from './details-panel';
 import { PanelEdge } from './panel-edge';
 import { UnreadTitle, useStandingCount } from './unread-count';
 import { openSearchBox } from './command-search';
@@ -58,7 +59,8 @@ type ShellFrame={panel:boolean,foldable:boolean,togglePanel:()=>void,dock:boolea
 const ShellFrameContext=createContext<ShellFrame>({panel:true,foldable:true,togglePanel:()=>{},dock:false,covers:false,setDock:()=>{},sheet:null,setSheet:null});
 export const useShellFrame=()=>useContext(ShellFrameContext);
 // `width`: how wide the person dragged the panel (#4436), null for its own width.
-export type PanelKept={rest:boolean,work:boolean,width?:number|null};
+// `details`: whether an Agent's details stand open beside its chat (app/details-panel.tsx).
+export type PanelKept={rest:boolean,work:boolean,width?:number|null,details?:boolean};
 const keepPanel=(name:string,value:number|null)=>{ document.cookie=`${name}=${value??''}; path=/; max-age=${value===null?0:31536000}; samesite=lax`; };
 const isWork=(section:string)=>section==='plan'||section.startsWith('work/');
 
@@ -198,7 +200,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
   document.addEventListener('keydown',key);
   return ()=>document.removeEventListener('keydown',key);
  },[dock,setDockOpen]);
- return <ShellFrameContext value={frame}><div className={`gw app-layout bg-background${isChat?' is-chat':''}${rail?' has-rail':''}`} data-panel={panel?'1':'0'} data-dock={dock&&dockOpen?'1':'0'} data-overlay={covered?overlay:undefined} style={width===null?undefined:{'--gw-panel-kept':`${width}px`} as CSSProperties}>
+ return <ShellFrameContext value={frame}><DetailsHold open={kept.details!==false}><div className={`gw app-layout bg-background${isChat?' is-chat':''}${rail?' has-rail':''}`} data-panel={panel?'1':'0'} data-dock={dock&&dockOpen?'1':'0'} data-overlay={covered?overlay:undefined} style={width===null?undefined:{'--gw-panel-kept':`${width}px`} as CSSProperties}>
   {/* The page's title counts the unread Conversations (#1479, G67), whatever the list shows. */}
   <UnreadTitle/>
   {rail}
@@ -209,7 +211,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
   {agentStrip}
   {dock&&dockOpen&&dock}
   {tabbar&&<div className="contents" inert={covered}>{tabbar}</div>}
- </div></ShellFrameContext>;
+ </div></DetailsHold></ShellFrameContext>;
 }
 
 // A page inside the frame: its top bar (the menu button that opens the drawer, and the page's title or its trail) and
@@ -257,7 +259,7 @@ export function PageFrame({title,breadcrumb,actions,back,children}:{title:string
     :breadcrumb??<div className="heading heading--page m-0 min-w-0"><h1 className="page-title">{title}</h1></div>}
     {actions&&loading===null&&<div className="topbar__actions ms-auto flex items-center gap-2">{actions}</div>}</div>
   </header>
-  <div ref={content} className={`app-content${enters?' view-enter':''} flex-1 min-h-0 overflow-auto`} inert={covered} aria-busy={loading!==null||undefined}>
+  <div ref={content} className={`app-content${enters?' view-enter':''} flex-1 min-h-0 overflow-auto`} inert={covered} aria-busy={loading!==null||undefined} data-opening={loading!==null||undefined}>
    {loading!==null&&<main className="content page-loading"><span className="sr-only" role="status">{t('openingPage')}</span></main>}{children}
   </div>
  </>;

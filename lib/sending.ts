@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { reportWait } from './waits';
 import { newFiling, type Filing } from './turn-filing';
+import { keepSentImages } from './sent-images';
 
 // A message drawn the moment its person sends it (#756), before the send is answered: the place it is sent to (a
 // Conversation) draws it from here, with the text and the names of the files it carries, until its own record
@@ -75,6 +76,7 @@ export function useSending(place?:{company:string;conversation:string},shared?:F
   const start:Send=(key,body,files,carried)=>{
    accepted.delete(key); filing.sent(key); const id=++sent; pressed.set(id,performance.now());
    if(carried&&(carried.files.length||carried.links.length||carried.chats.length)) carriedBy.set(carriedKey(conversation,key),carried);
+   keepSentImages(key,carried?.files??files);
    // One entry per send key, and every send keeps its own history: the same words said twice are two messages.
    change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true}]);
    return (failure,answer)=>{

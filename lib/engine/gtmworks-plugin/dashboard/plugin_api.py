@@ -117,6 +117,15 @@ class Mark(BaseModel):
     members: Optional[list[Member]] = Field(default=None, max_length=1000)
     # The Company's default thinking level, which the make tool writes into a new Agent's own profile (#3986).
     effort: Optional[str] = Field(default=None, max_length=16)
+    # The models offered come after the message (#4510, `/owner-sessions/offered`).
+    pending: bool = False
+
+
+class Settled(BaseModel):
+    session_id: str = Field(min_length=1, max_length=200)
+    marked: float
+    access: Optional[list[Offered]] = None
+    unread: bool = False
 
 
 @router.get("/owner-sessions")
@@ -129,8 +138,16 @@ def mark(body: Mark):
     access = None if body.access is None else [{"provider": one.provider, "models": one.models} for one in body.access]
     members = None if body.members is None else [
         {"name": one.name, "role": one.role, "agents": list(one.agents)} for one in body.members]
-    until = marks.mark(body.session_id, body.person, body.seconds, body.tools, access, body.unread, members, body.effort)
-    return {"ok": True, "session_id": body.session_id, "until": until}
+    until, marked = marks.mark(body.session_id, body.person, body.seconds, body.tools, access, body.unread, members,
+                               body.effort, body.pending)
+    return {"ok": True, "session_id": body.session_id, "until": until, **({"pending": marked} if body.pending else {})}
+
+
+# The models offered, given to the one mark that waits for them (#4510, marks.py `settle`).
+@router.post("/owner-sessions/offered")
+def mark_models(body: Settled):
+    access = None if body.access is None else [{"provider": one.provider, "models": one.models} for one in body.access]
+    return {"ok": True, "session_id": body.session_id, "settled": marks.settle(body.session_id, body.marked, access, body.unread)}
 
 
 @router.delete("/owner-sessions")

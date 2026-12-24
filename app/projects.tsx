@@ -203,29 +203,43 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
  const box=useRef<HTMLDialogElement>(null);
  const [state,setState]=useState<IdeaState>({phase:'reading'});
  const [text,setText]=useState('');
- const [saved,setSaved]=useState<'saved'|'saving'|'failed'|'older'>('saved');
+ const [saved,setSaved]=useState<'saved'|'saving'|'failed'|'changed'|'older'>('saved');
  const waiting=useRef<{timer:ReturnType<typeof setTimeout>,text:string}|null>(null);
  const area=useRef<HTMLTextAreaElement>(null);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  const at={agent:project.agent,id:project.id};
+ // The idea these words were written over, as it was read or last saved: a save replaces that one only. `lost`: what was
+ // sent with no answer, which may be the idea by now. `unsaved`: words typed that no save has kept yet.
+ const base=useRef<string|null>(null); const lost=useRef<string[]>([]); const unsaved=useRef(false); const closing=useRef(false);
+ const {agent,id}=project; const company=projects?.company??'';
+ const read=useCallback(async()=>{
+  const answer=await fetch(`/api/projects?${new URLSearchParams({company,intent:'idea',agent,id})}`,{cache:'no-store'});
+  return {answer,data:await answer.json().catch(()=>null) as {text?:string,exists?:boolean,error?:string}|null};
+ },[company,agent,id]);
  useEffect(()=>{
   let gone=false;
-  const query=new URLSearchParams({company:projects?.company??'',intent:'idea',agent:project.agent,id:project.id});
-  void fetch(`/api/projects?${query}`,{cache:'no-store'}).then(async answer=>{
-   const data=await answer.json().catch(()=>null) as {text?:string,error?:string}|null;
+  void read().then(({answer,data})=>{
    if(gone) return;
    if(!answer.ok||typeof data?.text!=='string') { setState({phase:'failed',error:data?.error??'projectIdeaUnreadable'}); return; }
-   setText(data.text); setState(data.text.trim()?{phase:'editing'}:{phase:'empty'});
+   base.current=data.exists?data.text:null; setText(data.text); setState(data.text.trim()?{phase:'editing'}:{phase:'empty'});
   }).catch(()=>{ if(!gone) setState({phase:'failed',error:'projectIdeaUnreadable'}); });
   return ()=>{ gone=true; };
- },[project.agent,project.id,projects?.company]);
+ },[read]);
  // Saves go one after another, so a later one always lands last, and the line under the box tells the newest one.
  const queue=useRef<Promise<void>>(Promise.resolve()); const newest=useRef(0);
  const save=(value:string)=>{
   const mine=++newest.current;
   queue.current=queue.current.then(async()=>{
-   const answer=await projects?.act({...at,act:'idea',text:value});
-   if(mine===newest.current) setSaved(answer?.ok?'saved':answer&&answer.error===agentsOlder?'older':'failed');
+   const send=()=>projects?.act({...at,act:'idea',text:value,was:base.current});
+   let answer=await send();
+   if(answer&&!answer.ok&&answer.error==='projectIdeaChanged'&&lost.current.length) {
+    const now=(await read().catch(()=>null))?.data?.text;
+    if(now!==undefined&&lost.current.includes(now)) { base.current=now; answer=await send(); }
+   }
+   if(answer?.ok) { base.current=value; lost.current=[]; } else if(answer?.error!=='projectIdeaChanged') lost.current.push(value);
+   if(mine!==newest.current) return;
+   unsaved.current=!answer?.ok;
+   setSaved(answer?.ok?'saved':answer?.error==='projectIdeaChanged'?'changed':answer?.error===agentsOlder?'older':'failed');
   });
   return queue.current;
  };
@@ -233,7 +247,7 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
  // A key still waiting when the panel goes is saved then.
  useEffect(()=>()=>{ void flush(); },[]); // eslint-disable-line react-hooks/exhaustive-deps -- on unmount only, with what is still waiting
  const typed=(value:string)=>{
-  setText(value); setSaved('saving'); newest.current++;
+  setText(value); setSaved('saving'); newest.current++; unsaved.current=true; closing.current=false;
   if(waiting.current) clearTimeout(waiting.current.timer);
   waiting.current={text:value,timer:setTimeout(()=>{ waiting.current=null; void save(value); },500)};
  };
@@ -241,14 +255,23 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
  const generate=async()=>{
   setState({phase:'writing'}); await flush(); newest.current++;
   const answer=await projects?.act({...at,act:'generate'});
-  if(answer?.ok&&typeof answer.data.text==='string') { setText(answer.data.text); setSaved('saved'); setState({phase:'editing'}); return; }
+  if(answer?.ok&&typeof answer.data.text==='string') { base.current=answer.data.text; unsaved.current=false; setText(answer.data.text); setSaved('saved'); setState({phase:'editing'}); return; }
   const error=answer&&!answer.ok?answer.error:'projectIdeaRefused';
   // An idea saved elsewhere while the model wrote is newer than this panel's text: it says so rather than draw the old one.
   if(error==='projectIdeaChanged'||!text.trim()) { setState({phase:'failed',error}); return; }
   setState({phase:'editing'}); setSaved(error===agentsOlder?'older':'failed');
  };
  useEffect(()=>{ if(state.phase==='editing'&&!state.ask) area.current?.focus(); },[state]);
- const shut=()=>{ void flush(); box.current?.close(); };
+ // Closing waits for what was typed to be kept. If it could not be, the panel stays with the words and says so; pressed
+ // again, or while it waits, it closes.
+ const shut=async()=>{
+  if(unsaved.current&&!closing.current&&(waiting.current||saved!=='changed')) {
+   closing.current=true;
+   if(waiting.current) await flush(); else { await queue.current; if(unsaved.current) { setSaved('saving'); await save(text); } }
+   if(unsaved.current) return;
+  }
+  box.current?.close();
+ };
  let body:ReactNode; let foot:ReactNode=null;
  if(state.phase==='reading') body=<p className="idea__st" role="status"><span>{t('projectIdeaReading')}</span></p>;
  else if(state.phase==='failed') body=<div className="idea__empty"><p className="idea__et">{t('projectIdeaFailed')}</p>{state.error===agentsOlder&&projects?<p><AgentsOlder company={projects.company} onUpdated={()=>setState({phase:'empty'})}/></p>:<p role="alert">{t(state.error)}</p>}</div>;
@@ -264,15 +287,15 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
    {state.ask&&<div className="idea__ask" role="group" aria-labelledby="idea-ask"><p id="idea-ask"><b>{t('projectIdeaReplace')}</b> {t('projectIdeaReplaceSay',project.agentName)}</p>
     <div className="idea__askacts"><button type="button" className="sbtn sbtn--quiet" autoFocus onClick={()=>setState({phase:'editing'})}>{t('projectIdeaKeep')}</button>
      <button type="button" className="sbtn sbtn--primary" onClick={()=>void generate()}><ShellIcon name="spark"/>{t('projectIdeaReplaceIt')}</button></div></div>}</>;
-  foot=<><p className="idea__st" role={saved==='older'?undefined:'status'}>{saved==='older'&&projects?<AgentsOlder company={projects.company} onUpdated={()=>{ setSaved('saving'); void save(text); }}/>:saved==='saving'?<span>{t('projectIdeaSaving')}</span>:saved==='failed'?<span>{t('projectIdeaNotSaved')}</span>:<><ShellIcon name="check"/><span>{t('projectIdeaSaved')}</span></>}</p>
+  foot=<><p className="idea__st" role={saved==='older'?undefined:'status'}>{saved==='older'&&projects?<AgentsOlder company={projects.company} onUpdated={()=>{ setSaved('saving'); void save(text); }}/>:saved==='saving'?<span>{t('projectIdeaSaving')}</span>:saved==='failed'||saved==='changed'?<span>{t(saved==='failed'?'projectIdeaNotSaved':'projectIdeaChangedTyped')}</span>:<><ShellIcon name="check"/><span>{t('projectIdeaSaved')}</span></>}</p>
    <button type="button" className="sbtn" disabled={!!state.ask} onClick={()=>text.trim()?setState({phase:'editing',ask:true}):void generate()}><ShellIcon name="spark"/>{t('projectIdeaAgain')}</button></>;
  }
  return <dialog ref={box} className="gw idea" aria-labelledby="idea-h" aria-describedby="idea-m" onClose={close}
-  onCancel={event=>{ event.preventDefault(); shut(); }}
-  onMouseDown={event=>{ if(event.target===event.currentTarget) shut(); }}>
+  onCancel={event=>{ event.preventDefault(); void shut(); }}
+  onMouseDown={event=>{ if(event.target===event.currentTarget) void shut(); }}>
   <header className="idea__head"><span className="idea__ht"><h2 className="idea__h" id="idea-h"><ShellIcon name="bulb"/>{t('projectIdeaTitle')} <span className="idea__file">{t('projectIdeaFile')}</span></h2>
    <span className="idea__m" id="idea-m"><ProjectMark color={project.color}/><bdi>{project.name}</bdi><span aria-hidden="true">·</span><span>{t('projectIdeaWhere',project.agentName)}</span></span></span>
-   <button type="button" className="circle-btn" aria-label={t('projectIdeaClose')} title={t('projectIdeaClose')} onClick={shut}><ShellIcon name="x"/></button></header>
+   <button type="button" className="circle-btn" aria-label={t('projectIdeaClose')} title={t('projectIdeaClose')} onClick={()=>void shut()}><ShellIcon name="x"/></button></header>
   <div className="idea__body">{body}</div>
   {foot&&<div className="idea__foot">{foot}</div>}
  </dialog>;

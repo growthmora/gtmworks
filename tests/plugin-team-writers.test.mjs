@@ -78,6 +78,14 @@ turn(old); out['past_its_life'] = may()
 # Only a Team chat's turn has a writer.
 turn(message(ADMIN), session='routine', platform='cron'); out['another_platform'] = may('routine')
 
+# The models offered reach the message's mark after it went (#4510): the settings tool waits for them, under that mark alone.
+module.marks.PENDING_SECONDS = 0.2
+who = message(ADMIN); key = module.writers.key(who['id'].rsplit(':', 1)[1])
+at = module.marks.mark(key, ADMIN, 3600, ['make'], unread=True, pending=True)[1]
+turn(who); out['models_waited_for'] = bool(module.marks.settled('chat', module.writers.mark).get('unread'))
+out['settled'] = module.marks.settle(key, at, [{'provider': 'nous', 'models': None}])
+found = module.marks.settled('chat', module.writers.mark); out['models'] = [found['pending'], found['unread'], found['access']]
+
 # Removing waits for the same Administrator's next message.
 turn(message(ADMIN)); out['asked'] = remove(); out['same_turn'] = remove()
 early = message(ADMIN)
@@ -102,6 +110,7 @@ test('in a Team chat only the turn an Administrator\'s own message started may u
   assert.deepEqual(out,{
    administrator:true,then_member:false,then_administrator:true,by_itself:false,agent:false,agent_named_as_person:false,another_persons_key:false,words:false,
    before:true,unseen_turn:false,administrator_waiting_behind:false,sub_agent:false,role_lost:false,past_its_life:false,another_platform:false,
+   models_waited_for:true,settled:true,models:[false,false,[{provider:'nous',models:null}]],
    asked:false,same_turn:false,asked_again:false,member_yes:'refused',yes_by_itself:'refused',sent_before_the_ask:false,other_administrator:false,still_there:true,asks_anew:false,yes:true,gone:true,
    act:[['20000000-0000-0000-0000-000000000001','chat']],
   });

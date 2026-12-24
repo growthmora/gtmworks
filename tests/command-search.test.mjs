@@ -33,6 +33,14 @@ test('Arabic is found with its marks, tatweel and hamza seats aside', () => {
  assert.equal(findInBox(entries, 'لانات').items.length, 0);
 });
 
+test('an Arabic word is found after its article, and the mark leaves the article out', () => {
+ const entries = [entry('tasks', 'خطة الإعلانات')];
+ assert.equal(findInBox(entries, 'اعلانات').items.length, 1);
+ assert.equal(findInBox(entries, 'الاعلانات').items.length, 1);
+ assert.deepEqual(matchSpan('خطة الإعلانات', 'اعلانات'), [6, 13]);
+ assert.deepEqual(matchSpan('خطة الإعلانات', 'الاعلانات'), [4, 13]);
+});
+
 test('the part of a name a word matched is found in the name as written, for its mark', () => {
  assert.deepEqual(matchSpan('Launch-week report', 'WEEK'), [7, 11]);
  assert.deepEqual(matchSpan('Launch-week report', 'eek'), null);

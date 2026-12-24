@@ -12,6 +12,7 @@ import { askButton, changeVisibility, people, readPeople, refusal, showShare, to
 import { isAdmin, me, role, visiting } from './who.js';
 import { drawActivity, readActivity } from './activity.js';
 import { held } from './state.js';
+import { holds } from '../folded.mjs';
 import { labelText, settingWords, visibilityWord } from './activity-words.js';
 import { closeSwitcher, starButton, switcher, switcherButton, toggleStar } from './board-switcher.js';
 import { svgIcon } from './board-menu-icons.js';
@@ -310,8 +311,7 @@ function drawLabels(body) {
   }
   const search = el('input', { type: 'search', id: 'board-labels-search', value: labelSearch, placeholder: t('searchLabels'), 'aria-label': t('searchLabels'), dir: 'auto' });
   search.addEventListener('input', () => { labelSearch = search.value; drawBoardMenu(); });
-  const wanted = labelSearch.trim().toLocaleLowerCase();
-  const shown = held.board.labels.filter(label => labelText(label).toLocaleLowerCase().includes(wanted));
+  const shown = held.board.labels.filter(label => holds(labelText(label), labelSearch));
   const edit = label => { labelEditing = { id: label.id, name: label.name, colour: label.colour }; drawBoardMenu(); drawer.querySelector('.panel-body input')?.focus(); };
   body.append(...[search,
     shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {}, chip(label),
@@ -441,8 +441,8 @@ function drawArchive(body) {
     onclick: () => { archiveTab = one; confirmDelete = null; drawBoardMenu(); document.getElementById(`archive-${one}`)?.focus(); } }))));
   // The lists are the page's own archived lists, an archive still on its way included, so one is restored at once;
   // the cards, which the page does not hold, are the archive's read.
-  const said = archiveQuery.replace(/\s+/g, ' ').trim().toLowerCase();
-  const items = archiveTab === 'lists' ? held.board.archivedLists.filter(list => !said || list.name.toLowerCase().includes(said)) : archive?.cards ?? null;
+  const said = archiveQuery.replace(/\s+/g, ' ');
+  const items = archiveTab === 'lists' ? held.board.archivedLists.filter(list => holds(list.name, said)) : archive?.cards ?? null;
   const picked = chosen[archiveTab];
   const panel = el('div', { id: 'archive-list', role: 'tabpanel', 'aria-labelledby': `archive-${archiveTab}` });
   if (!items) panel.append(el('p', { class: 'empty', text: '…' }));

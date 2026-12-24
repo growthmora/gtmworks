@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { owner } from '../lib/repository.mjs';
@@ -160,4 +160,11 @@ test('no phone number or personal email address', () => {
  const personalEmail = /@(?:g(?:oogle)?mail|yahoo|hotmail|outlook|live|msn|icloud|me|aol|proton(?:mail)?|pm|ymail|gmx|yandex|zoho)\.[a-z]{2,}/i;
  assert.deepEqual(offenders(phone), [], 'phone');
  assert.deepEqual(offenders(personalEmail), [], 'personal email');
+});
+
+// Next writes this file, one way in `next dev` and another in `next build`, so a tracked copy changes by use alone and
+// enters pull requests about something else (#4622). git check-ignore exits 1 for a tracked file, whatever .gitignore says.
+test("Next's own next-env.d.ts is ignored, never tracked", () => {
+ assert.equal(execFileSync('git', ['ls-files', 'next-env.d.ts'], { encoding: 'utf8' }), '', 'next-env.d.ts is tracked: git rm --cached next-env.d.ts');
+ assert.equal(spawnSync('git', ['check-ignore', '-q', 'next-env.d.ts']).status, 0, '.gitignore names next-env.d.ts');
 });

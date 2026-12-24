@@ -218,7 +218,7 @@ test('while the Conversations are still being read, nothing found says so and of
  </>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'weekly');
- await expect.element(screen.getByRole('status').filter({ hasText: 'Looking through your Conversations…' })).toBeVisible();
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Still looking…' })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: /^Ask / })).not.toBeInTheDocument();
  // Closed and opened again before the first read is back: the second read is the one shown.
  await userEvent.keyboard('{Escape}');
@@ -231,6 +231,47 @@ test('while the Conversations are still being read, nothing found says so and of
  reads[0](null);
  await expect.element(screen.getByText('Your Conversations could not be read just now.', { exact: false })).not.toBeInTheDocument();
  expect(names(screen)).toEqual(['Weekly planLead · Earlier']);
+});
+
+// The Tasks, the boards and the people are read apart from the Conversations: "Nothing matches" waits for them, and a
+// read that failed is said, so a Task that is there is never told as missing.
+test('nothing is said to match only once the Tasks and the people were read, and a read that failed is said', async () => {
+ let answer: (response: Response) => void = () => {};
+ vi.stubGlobal('fetch', () => new Promise<Response>(done => { answer = done; }));
+ onTestFinished(() => { vi.unstubAllGlobals(); });
+ const people = async () => [{ id: 'p-1', name: 'Zeina', role: 'manager' }];
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-work" role="contributor" writer agents={agents} conversations={conversations} messages={messages} people={people}/>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ // A person is found while the Tasks are still on their way.
+ await userEvent.type(screen.getByRole('combobox'), 'zeina');
+ await expect.poll(() => names(screen)[0]).toContain('Zeina');
+ await userEvent.fill(screen.getByRole('combobox'), 'brochure');
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Still looking…' })).toBeVisible();
+ await expect.element(screen.getByText('Nothing matches', { exact: false })).not.toBeInTheDocument();
+ answer(Response.json({ boards: [], cards: [{ id: 't1', title: 'Brochure for the fair' }] }));
+ await expect.poll(() => names(screen)[0]).toContain('Brochure for the fair');
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'brochure');
+ answer(Response.json({ error: 'boardUnreachable' }, { status: 503 }));
+ await expect.element(screen.getByText('Some boards, Tasks, cards or people could not be read just now.')).toBeVisible();
+});
+
+test('a row a person moved to stays the one Enter opens when a slower read puts rows above it', async () => {
+ let hits: (found: { items: { id: string, snippet: string }[], failed: boolean }) => void = () => {};
+ const slow = () => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { hits = done; });
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-move" role="contributor" writer agents={agents} conversations={conversations} messages={slow}/>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'li');
+ await expect.element(screen.getByRole('option', { name: /^Library/ })).toHaveAttribute('aria-selected', 'true');
+ await screen.getByRole('option', { name: /^Library/ }).hover();
+ await userEvent.keyboard('{ArrowDown}{ArrowUp}');
+ await expect.poll(() => hits.length).toBe(1);
+ hits({ items: [{ id: 'cv-1', snippet: 'the list of the launch' }], failed: false });
+ await expect.poll(() => names(screen).length).toBeGreaterThan(1);
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/library');
 });
 
 // An Administrator's first visit to the main Agent's chat is sent on to its opening Conversation (lib/lead-opening.mjs):

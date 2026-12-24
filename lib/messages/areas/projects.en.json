@@ -79,5 +79,6 @@
   "projectIdeaRefused": "IDEA.md couldn’t be written.",
   "projectIdeaEmpty": "The model wrote nothing. Try again.",
   "projectIdeaChanged": "The idea changed meanwhile, so nothing was replaced. Close it and open it again.",
+  "projectIdeaChangedTyped": "The idea changed meanwhile, so your words aren’t saved. Copy them, then close it and open it again.",
   "projectIdeaFile": "IDEA.md"
 }
