@@ -1,6 +1,7 @@
 'use client';
 import { offeredApp, type AppAuth } from '@/lib/app-catalogue.mjs';
 import { pollHeader } from '@/lib/person-use.mjs';
+import { askedAgain, lostAsk } from './sign-in-followed';
 // The Owner's sign-in to an app for one Agent, as Settings, Apps runs it (#30): the vendor's window opens at the press
 // (before the answer, so the browser lets it open) and is pointed at the vendor's page once gtmworks has it, never
 // knowing this page; the sign-in is then followed through /api/company-apps until it connects, fails or is stopped,
@@ -24,16 +25,16 @@ export type Typed={token?:string,fields?:Record<string,string>,keys?:{name:strin
 // Each request, its answer's body included, ends within its own deadline (cut to the time the caller has left) or
 // when the caller stops, already stopped included, so the caller is always settled; the request is then aborted.
 const askFor=30*1000;
-type Answer={ok:boolean,body:Record<string,unknown>};
+type Answer={ok:boolean,lost:boolean,body:Record<string,unknown>};
 async function ask(body:Record<string,unknown>,signal?:AbortSignal,within=askFor):Promise<Answer> {
  const ended=new AbortController(); const end=()=>ended.abort();
  const timer=setTimeout(end,Math.min(askFor,within)); signal?.addEventListener('abort',end,{once:true});
- const failed:Answer={ok:false,body:{}};
+ const failed:Answer={ok:false,lost:lostAsk(),body:{}};
  const given=new Promise<Answer>(resolve=>ended.signal.addEventListener('abort',()=>resolve(failed),{once:true}));
  if(signal?.aborted) end();
  const asked=(async()=>{ try {
   const response=await fetch('/api/company-apps',{method:'POST',headers:{'Content-Type':'application/json',...(Reflect.get(body,'action')==='poll'?{[pollHeader]:'1'}:{})},body:JSON.stringify(body),signal:ended.signal});
-  return {ok:response.ok,body:await response.json().catch(()=>({})) as Record<string,unknown>};
+  return {ok:response.ok,lost:lostAsk(response.status),body:await response.json().catch(()=>({})) as Record<string,unknown>};
  } catch { return failed; } })();
  try { return await Promise.race([asked,given]); } finally { clearTimeout(timer); signal?.removeEventListener('abort',end); end(); }
 }
@@ -75,13 +76,14 @@ export async function signInToApp({company,agent,app,shared=false,auth,clientRea
   windowFirst.delete(key);
   opened.opener=null; opened.location.href=started.body.url;
   // The last wait and poll are cut to the time left, so the caller settles at fifteen minutes, not after.
+  const again=askedAgain();
   for(const until=Date.now()+pollFor;Date.now()<until;) {
    await new Promise(resolve=>setTimeout(resolve,Math.min(pollEvery,until-Date.now())));
    if(signal?.aborted||Date.now()>=until) break;
    const polled=await ask({company,agent,app,action:'poll'},signal,until-Date.now());
    if(signal?.aborted) break;
    if(polled.ok&&polled.body.status==='connected') return {state:'connected'};
-   if(!(polled.ok&&polled.body.status==='waiting')) break;
+   if(!again(polled.lost)&&!(polled.ok&&polled.body.status==='waiting')) break;
   }
   stop(); return {error:'connectFailed'};
  } finally { signal?.removeEventListener('abort',stop); }

@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { forgetSaved } from '@/app/settings-saved';
-import { SpeechToText, FallbackModel, ImagesMadeWith, SideJobs, AgentFallbackModel, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption, type ImageOption, type SideJob } from '@/app/settings-models';
+import { SpeechToText, FallbackModel, ImagesMadeWith, SideJobs, AgentFallbackModel, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption, type CompanyImages, type SideJob } from '@/app/settings-models';
 import { ToastHost } from '@/app/toast';
 import { messages as appMessages } from '@/lib/i18n.mjs';
 const en = appMessages;
@@ -769,13 +769,16 @@ test('an Administrator\'s Fallback pick is applied to every Agent at once, names
 // #1131: the Company's image backend. The Engine's own route says which rows the Company can use; the section names the
 // ChatGPT sign-in one in words, says what every Agent makes images with or how many use another, applies the pick to
 // every Agent, and tells a Company with none what would add one.
-const imageOptions: ImageOption[] = [{ name: 'FAL.ai', chatgpt: false }, { name: 'OpenAI (Codex auth)', chatgpt: true }];
-const imageTeam = (held: ({ name: string | null } | null)[]) => held.map((image, at) => agent({ id: `img-${at}`, name: ['Lead', 'Writer', 'Ads'][at], image }));
+const imageOptions: NonNullable<CompanyImages['options']> = [{ name: 'FAL.ai', chatgpt: false }, { name: 'OpenAI (Codex auth)', chatgpt: true }];
+// The row as the screen draws it, its own read beside the Agents (#4510).
+const imageRow = (held: ({ name: string | null } | null)[], options: CompanyImages['options']) => ({ reading: false,
+  agents: held.map((_, at) => agent({ id: `img-${at}`, name: ['Lead', 'Writer', 'Ads'][at] })),
+  images: { options, agents: Object.fromEntries(held.map((image, at) => [`img-${at}`, image])) } });
 const imageLine = () => document.querySelector('#md-images-held')?.textContent;
 test('the row says what every Agent makes images with, the picker starts on the ChatGPT sign-in, and a pick applies it to every Agent', async () => {
   const engine = heldAnswer();
   const images = '20000000-0000-0000-0000-000000001131';
-  const screen = await renderNode(<><ToastHost/><ImagesMadeWith readAt={Date.now()} company={images} owner agents={imageTeam([{ name: null }, { name: null }])} options={imageOptions}/></>);
+  const screen = await renderNode(<><ToastHost/><ImagesMadeWith readAt={Date.now()} company={images} owner {...imageRow([{ name: null }, { name: null }], imageOptions)}/></>);
   // Nothing is held yet: the row says so, and the picker starts on the ChatGPT sign-in rather than on nothing.
   expect(document.querySelector('#md-images-value')?.textContent).toBe(en.settingsImagesNone);
   const chatgpt = screen.getByRole('radio', { name: en.settingsImagesChatgpt });
@@ -799,7 +802,7 @@ test('the row says what every Agent makes images with, the picker starts on the 
 test('a backend the Agents use that the Company cannot use now is shown as the current value, never offered as a choice', async () => {
   const sent = stub();
   const onlyChatgpt = imageOptions.filter(option => option.chatgpt);
-  const screen = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001136" owner agents={imageTeam([{ name: 'FAL.ai' }, { name: 'FAL.ai' }])} options={onlyChatgpt}/>);
+  const screen = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001136" owner {...imageRow([{ name: 'FAL.ai' }, { name: 'FAL.ai' }], onlyChatgpt)}/>);
   // The current value stays in the row, and the picker offers only what can run.
   expect(document.querySelector('#md-images-value')?.textContent).toBe('FAL.ai');
   await expect.element(screen.getByText(en.settingsImagesUnavailableNow.replace('{0}', 'FAL.ai'))).toBeVisible();
@@ -814,7 +817,7 @@ test('a backend the Agents use that the Company cannot use now is shown as the c
 test('an Agent the Engine says cannot use the applied backend is named, and no success is claimed', async () => {
   const engine = heldAnswer();
   const missing = '20000000-0000-0000-0000-000000001137';
-  const screen = await renderNode(<><ToastHost/><ImagesMadeWith readAt={Date.now()} company={missing} owner agents={imageTeam([{ name: 'FAL.ai' }, { name: 'FAL.ai' }])} options={imageOptions}/></>);
+  const screen = await renderNode(<><ToastHost/><ImagesMadeWith readAt={Date.now()} company={missing} owner {...imageRow([{ name: 'FAL.ai' }, { name: 'FAL.ai' }], imageOptions)}/></>);
   await screen.getByRole('radio', { name: en.settingsImagesChatgpt }).click();
   await expect.poll(() => engine.sent.length).toBe(1);
   engine.answer(200, { image: 'OpenAI (Codex auth)', savedAt: Date.now(), agents: [{ agent: 'img-0', name: 'Lead', outcome: 'written' }, { agent: 'img-1', name: 'Writer', outcome: 'missing' }] });
@@ -824,22 +827,29 @@ test('an Agent the Engine says cannot use the applied backend is named, and no s
 });
 
 test('a Company with no image backend is told so, and a member reads what makes images with no control', async () => {
-  const none = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001132" owner agents={imageTeam([{ name: 'OpenAI (Codex auth)' }])} options={[]}/>);
+  const none = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001132" owner {...imageRow([{ name: 'OpenAI (Codex auth)' }], [])}/>);
   await expect.element(none.getByText(en.settingsImagesNoBackend)).toBeVisible();
   expect(document.querySelector('#md-images-apply')).toBeNull();
   await none.unmount();
-  const arNone = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001133" owner agents={imageTeam([{ name: null }])} options={[]}/>);
+  const arNone = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001133" owner {...imageRow([{ name: null }], [])}/>);
   await expect.element(arNone.getByText(en.settingsImagesNoBackend)).toBeVisible();
   await arNone.unmount();
   const member = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001134" owner={false}
-    agents={imageTeam([{ name: 'OpenAI (Codex auth)' }, { name: 'FAL.ai' }])} options={imageOptions}/>);
+    {...imageRow([{ name: 'OpenAI (Codex auth)' }, { name: 'FAL.ai' }], imageOptions)}/>);
   await expect.poll(imageLine).toBe(en.settingsImagesDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', en.settingsImagesChatgpt));
   expect(document.querySelectorAll('#md-images [role=radio]')).toHaveLength(0);
   await expect.element(member.getByText(en.settingsImagesOwnerOnly)).toBeVisible();
   await member.unmount();
-  const unread = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001135" owner agents={imageTeam([null])} options={null}/>);
+  const unread = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001135" owner {...imageRow([null], null)}/>);
   expect(document.querySelector('#md-images-value')?.textContent).toBe(en.settingsImagesUnreadNow);
   await expect.element(unread.getByRole('region').getByText(en.settingsImagesUnreadNow)).toBeVisible();
+});
+
+test('the row says it is being read until its own read lands, and offers nothing meanwhile', async () => {
+  await renderNode(<ImagesMadeWith readAt={0} company="20000000-0000-0000-0000-000000004510" owner {...imageRow([null], null)} images={null} reading/>);
+  expect(document.querySelector('#md-images-value')?.textContent).toBe(en.settingsPartReading);
+  expect(document.querySelectorAll('#md-images [role=radio]')).toHaveLength(0);
+  expect(imageLine()).toBeUndefined();
 });
 // #1262: the models of Hermes's side jobs. The jobs are the ones the Engine describes, named in its words; each says what
 // every Agent uses for it, the Engine's own choice when nobody picked one, and an Administrator applies a model from the

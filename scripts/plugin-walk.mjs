@@ -131,6 +131,12 @@ export const steps={
  'an App nobody signed in to is told of':{routes:['GET /app-sign-ins/waiting'],
   does:async({on})=>{ const {apps}=on(main), key='unsigned'; const stopped=await apps.prepareServer({key,url:'http://127.0.0.1:9/mcp',auth:'oauth',redirectUri:'https://app.example/api/company-apps/callback'}); return stopped?{state:stopped}:apps.test(key); },
   works:said=>said.state==='waiting'},
+ // Nothing answers at its address, so the Engine's words of that come back. With a plugin that lacks the step, the Engine's own
+ // route begins it, and any other step here that tests an App ends it (docs/engine-probes/app-life.md, T).
+ 'a sign-in of an App is begun':{routes:['POST /app-sign-ins/start'],
+  does:async({on})=>{ const {apps,plugin}=on(main), key='beginning', back='https://app.example/api/company-apps/callback', url='http://127.0.0.1:9/mcp'; const stopped=await apps.prepareServer({key,url,auth:'oauth',redirectUri:back}); if(stopped) return {state:stopped};
+   const said=await apps.startSignIn(key,back,{url,auth:'oauth',prepared:true}); return said.state==='failed'&&!await plugin.knows('POST','/app-sign-ins/start')?{state:'older'}:said; },
+  works:said=>said.state==='vendorRefused'&&said.reason==='silent'},
  'an App with a sign-in is turned off, and removed':{routes:['POST /app-sign-ins/leave'],
   does:async({on})=>{ const {apps}=on(main), key='leaving'; const stopped=await apps.prepareServer({key,url:'http://127.0.0.1:9/mcp',auth:'oauth',redirectUri:'https://app.example/api/company-apps/callback'}); return stopped?{state:stopped}:[await apps.turnOff(key),await apps.disconnect(key)]; },
   works:said=>Array.isArray(said)&&said.every(one=>one.state==='disconnected')},

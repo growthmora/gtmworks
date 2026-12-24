@@ -26,8 +26,10 @@ const counts=async()=>{ const rows=await log(); const of=kind=>rows.filter(row=>
 const add=async(profile,app)=>{ const stopped=await prepareServer(conn(profile),{key:app,url:`${VENDOR}/rot/mcp`,auth:'oauth',redirectUri:back(app)}); if(stopped) fail(`add ${app} to ${letter[profile]}`,stopped); };
 const states=async(profiles,app=key)=>Object.fromEntries(await Promise.all(profiles.map(async profile=>[letter[profile],(await testServer(conn(profile),app)).state])));
 const begin=async(profile,app)=>{ const started=await startAppSignIn(conn(profile),app,back(app),{url:`${VENDOR}/rot/mcp`,auth:'oauth'}); if(started.state!=='started') fail(`start the sign-in of ${letter[profile]}`,JSON.stringify(started)); return started; };
-const signIn=async(profile,app)=>{
- const started=await begin(profile,app);
+// An Agent signed in on its own, as every one was before #4449: by the Engine's own route, in its own profile.
+const beginAlone=async(profile,app)=>{ const said=await must(`start the sign-in of ${app}`,manage(`/api/mcp/servers/${app}/auth?profile=${profile}`,{method:'POST',timeout:40000})); return {flow:said.flow_id,url:said.authorization_url}; };
+const signIn=async(profile,app,how=begin)=>{
+ const started=await how(profile,app);
  const to=new URL((await fetch(started.url,{redirect:'manual'})).headers.get('location'));
  const finished=await finishAppSignIn(conn(profile),{key:app,flow:started.flow,answer:Object.fromEntries(to.searchParams)});
  if(finished.state!=='approved') fail(`finish the sign-in of ${letter[profile]}`,finished.state);
@@ -39,7 +41,7 @@ const sh=line=>docker('exec','-u','10000',engine.container,'sh','-c',line);
 // Without the empty sign-in an Agent that lost an App has until the Engine starts again (app_sign_ins.py `_empty`), and the
 // vendor's addresses, which are no secret and which the gateway may write once more as it lets the App go.
 const files=()=>sh('find /opt/data -path "*mcp-tokens*" \\( -type f -o -type l \\) ! -name "*.meta.json" -exec sh -c \'grep -qsE "signed-out|\\"access_token\\": \\"\\"" "$1" || echo "$1"\' _ {} \\; | sort').split('\n').filter(Boolean);
-const realFiles=app=>sh(`find /opt/data -path "*mcp-tokens*" -type f -name "${app}*" | wc -l`);
+const realFiles=app=>sh(`find /opt/data -path "*mcp-tokens*" ! -path "*/apart/*" -type f -name "${app}*" | wc -l`);
 const echo=`mcp__${key.replaceAll('-','_')}__echo`;
 // A Run of the Agent that calls the App's tool, in the gateway's own process.
 const call=async profile=>{
@@ -108,7 +110,7 @@ await main(async()=>{
  answer('S8 off for all',files().filter(path=>path.includes(key)),[]);
  // 9. An Agent signed in on its own before, then a second Agent.
  for(const profile of [C,E]) await add(profile,alone);
- await signIn(C,alone);
+ await signIn(C,alone,beginAlone);
  await ended();
  const own=await states([C],alone); const asked=(await counts()).signIns;
  answer('S9 signed in alone, then shared',{own,shared:await join(alone,E),...await states([C,E],alone),signIns:(await counts()).signIns-asked},{own:{C:'connected'},shared:true,C:'connected',E:'connected',signIns:0});

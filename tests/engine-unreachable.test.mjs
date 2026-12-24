@@ -18,7 +18,7 @@ test('a Company with no Engine reads as noEngine, and an Engine that is made but
   // No Engine record (engineOf answered null) is the one state that says the Engine is not there.
   assert.deepEqual(await withNoEngine(company,()=>readCompanySignIns(database,{company})),{profile:null,profiles:null,signIns:null,noEngine:true});
   // #2610: an Engine that is up but slow or failing answers no sign-in: its sign-ins are unknown, the Company's profiles
-  // are named, and nothing says the Engine is not running or to ask the install owner.
+  // are named, and nothing says the Engine is not running or that the install owner can start it.
   fake.settings.managementStatus=500;
   assert.deepEqual(await readCompanySignIns(database,{company}),{profile,profiles:[profile],signIns:null});
  } finally { await fake.close(); }
