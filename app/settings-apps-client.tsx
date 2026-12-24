@@ -15,6 +15,7 @@ import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
 import { toast } from './toast';
 import { AgentsOlder, agentsOlder } from './agents-older';
+import { askedAgain, lostAsk } from './sign-in-followed';
 import { AppSignInPaste, type PasteResult } from './app-sign-in-paste';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
@@ -191,8 +192,8 @@ function Reaching({place,company,owner,items,query,say}:{place:AppsPlace,company
 async function ask(body:Record<string,unknown>) {
  try {
   const response=await fetch('/api/company-apps',{method:'POST',headers:{'Content-Type':'application/json',...(Reflect.get(body,'action')==='poll'?{[pollHeader]:'1'}:{})},body:JSON.stringify(body)});
-  return {ok:response.ok,body:await response.json().catch(()=>({})) as Record<string,unknown>};
- } catch { return {ok:false,body:{}}; }
+  return {ok:response.ok,lost:lostAsk(response.status),body:await response.json().catch(()=>({})) as Record<string,unknown>};
+ } catch { return {ok:false,lost:lostAsk(),body:{}}; }
 }
 async function askServer(body:Record<string,unknown>) {
  try {
@@ -373,13 +374,13 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
  useEffect(()=>{
   const agent=run.following;
   if(!agent) return;
-  let stopped=false, timer:ReturnType<typeof setTimeout>|undefined; const until=Date.now()+pollFor;
+  let stopped=false, timer:ReturnType<typeof setTimeout>|undefined; const until=Date.now()+pollFor, again=askedAgain();
   const poll=async()=>{
    const answer=await ask({company,agent,app:item.key,action:'poll'});
    if(stopped) return;
    const now=following.current;
    const status=String(answer.body.status||'');
-   if(answer.ok&&status==='waiting'&&Date.now()<until) { timer=setTimeout(poll,pollEvery); return; }
+   if((again(answer.lost)||answer.ok&&status==='waiting')&&Date.now()<until) { timer=setTimeout(poll,pollEvery); return; }
    if(!(answer.ok&&status==='connected')) {
     setError(answer.ok?'signInFailed':`error.${String(answer.body.error||'appsFailed')}`);
     // The App is in the Agents' settings from the press, so the list is read again whatever the sign-in came to.
@@ -684,12 +685,12 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
  useEffect(()=>{
   const agent=following?.agent, key=following?.key;
   if(!agent||!key) return;
-  let stopped=false, timer:ReturnType<typeof setTimeout>|undefined; const until=Date.now()+pollFor;
+  let stopped=false, timer:ReturnType<typeof setTimeout>|undefined; const until=Date.now()+pollFor, again=askedAgain();
   const poll=async()=>{
    const answer=await ask({company,agent,app:key,action:'poll'});
    if(stopped) return;
    const status=String(answer.body.status||'');
-   if(answer.ok&&status==='waiting'&&Date.now()<until) { timer=setTimeout(poll,pollEvery); return; }
+   if((again(answer.lost)||answer.ok&&status==='waiting')&&Date.now()<until) { timer=setTimeout(poll,pollEvery); return; }
    setFollowing(null);
    if(answer.ok&&status==='connected') {
     if(following?.paste) vendor.current?.close();
