@@ -217,12 +217,12 @@ await main(async()=>{
   const dial=key=>fromNeighbour(`const s=new WebSocket("ws://${address}:9120/api/ws?token=${key}");const t=setTimeout(()=>{console.log("no answer");process.exit(0)},8000);s.onopen=()=>{console.log("opened");clearTimeout(t);s.close();process.exit(0)};s.onerror=()=>{console.log("refused");clearTimeout(t);process.exit(0)}`);
   // The listener answers 503 gateway_not_ready until the restarted gateway is up; the answer after that is the gate's.
   const withKey=await until('the Webapp listener answers',async()=>{ const got=ask(engine.key); return got.status===503||got.status===0?null:got; },{timeout:180000,every:2000});
-  const withStored=ask(stored);
+  const withStored=ask(stored); const withNone=ask('');
   const socketKey=dial(engine.key); const socketStored=dial(stored);
   say(`question 4: with webapp.enabled on a wildcard bind the gateway's listener is ${bound}; GET /api/profiles there with the Engine's key answered ${withKey.status} ${withKey.body}; with the Webapp's own stored browser credential ${withStored.status}`);
   say(`question 4: /api/ws?token= on that listener: the Engine's key ${socketKey}, the stored browser credential ${socketStored}`);
-  record('4-webapp-gate',before.some(one=>one.startsWith('127.0.0.1:'))&&withKey.status===401&&withStored.status===401&&socketKey==='refused'&&socketStored==='refused',
-   'the gateway\'s own listener is on loopback unless Hermes\'s Webapp is turned on, and a Webapp bound where another container reaches it is behind the dashboard\'s sign-in: it refuses the Engine\'s key and its own stored browser credential on REST and on /api/ws, so a server has no standing credential for it');
+  record('4-webapp-gate',before.some(one=>one.startsWith('127.0.0.1:'))&&withKey.status===200&&withStored.status===401&&withNone.status===401&&socketKey==='opened'&&socketStored==='refused',
+   'the gateway\'s own listener is on loopback unless Hermes\'s Webapp is turned on, and a Webapp bound where another container reaches it is behind the dashboard\'s sign-in: since v1 it takes the key the Engine was started with (plugins/dashboard_auth/session_token), as the management listener does, and refuses its own stored browser credential and a call with none');
  }
 
  say('');
@@ -230,7 +230,7 @@ await main(async()=>{
  say('VERDICT Stop in a team chat: there, for a viewer — session.interrupt on the gateway\'s socket stops the turn; the Run\'s own /stop cannot.');
  say('VERDICT leaving and coming back: nothing is lost — the turn runs with no viewer, and a viewer that attaches mid-turn is sent the rest.');
  say('VERDICT the route: gtmworks\'s plugin route is the viewer inside the Engine — it takes a profile name and the Engine\'s key, relays the chat\'s own frames and names no method a caller may call.');
- say('VERDICT the way in: one viewer inside the Engine — the gateway\'s socket is local to the Engine, and Hermes\'s own remote door (the Webapp) is a person\'s sign-in, not a server\'s key. The same viewer is what a question or a permission request needs (docs/engine-probes/bot-mode.md, question 7).');
+ say('VERDICT the way in: one viewer inside the Engine — the gateway\'s socket is local to the Engine, and Hermes\'s own remote door (the Webapp) is off, and would need a bind the sandbox\'s network reaches. The same viewer is what a question or a permission request needs (docs/engine-probes/bot-mode.md, question 7).');
  const wrong=Object.entries(answers).filter(([,ok])=>!ok).map(([question])=>question);
  if(wrong.length) { console.error(`PROBE FAILED: the Engine no longer answers as recorded: ${wrong.join(', ')}`); process.exit(1); }
 });
