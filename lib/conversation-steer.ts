@@ -1,6 +1,7 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, leaveBox, openTurn, steeredBefore, turnEvents } from './engine/handle.mjs';
+import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, leaveBox, openTurn, steeredBefore, turnEvents, turnsWriter } from './engine/handle.mjs';
+import { joinsWithoutRight } from './conversation-start.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import { outsideAssistantMark } from './outside-assistant-mark.mjs';
@@ -73,6 +74,7 @@ export async function steerConversationTurn(db:Database,steer:Steer&{text:string
  const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
  if(target.state==='missing') return {error:'conversationNotFound',status:404};
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
+ if(!await joinsWithoutRight(db,target.engine,steer)) return {error:'agentsOlder',status:409};
  const steered=await target.engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.via?`${outsideAssistantMark(steer.via)}\n${steer.text}`:steer.text,words:steer.text,...(steer.key?{key:steer.key}:{})});
  if(steered.state==='steered') return {steered:steered.steer};
  return steered.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'steerNotRunning',status:409};
@@ -131,6 +133,13 @@ export async function answerConversationTurn(db:Database,steer:Steer&{question:s
   return picked.some(pick=>pick===undefined)?undefined:picked as string[];
  });
  if(answers.some(answer=>answer===undefined)||answers.every(answer=>answer===null)) return {error:'conversationFailed',status:400};
+ // The person's words answer inside the Turn: one an Administrator's message began on the main Agent keeps no right after them.
+ if(turnsWriter(steer.conversation)!==steer.person) {
+  const {data:found}=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'});
+  const target=found?.agent_id?await agentEngine(db,{company:steer.company,agent:found.agent_id}):null;
+  if(target?.state!=='found') return {error:'conversationEngineNotReached',status:502};
+  if(!await joinsWithoutRight(db,target.engine,steer)) return {error:'agentsOlder',status:409};
+ }
  const delivered=await answerTurn({conversation:steer.conversation,turn:steer.run,request:steer.question,answers:answers as (string|string[]|null)[]});
  if(delivered==='answered') return {state:'answered',answer:parts.length>1?answers as (string|string[]|null)[]:answers[0] as string|string[]};
  return delivered==='taken'?{error:'questionTaken',status:409}:delivered==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'questionClosed',status:409};
