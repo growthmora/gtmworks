@@ -11,8 +11,8 @@ import { doingWorkRule, publishingRule, reviewRule } from '../lib/agent-toolsets
 
 // #1884: a Routine's run is given the Skills every session auto-loads, the Company knowledge and the Business lines. The
 // pinned Engine builds a Routine's run (platform `cron`) with skip_context_files when its job has no workdir, which leaves
-// the auto-loaded blocks out (agent/system_prompt.py _auto_load_parts). The plugin's section renders the Engine's own
-// blocks (agent/skill_commands.py build_auto_load_prompt) in a `cron` session only. The stand-in Engine below keeps the
+// the auto-loaded blocks out (agent/system_prompt.py _auto_load_parts). The plugin's sections render the Engine's own
+// blocks (agent/skill_commands.py build_auto_load_prompt), one each (#4586), in a `cron` session only. The stand-in Engine below keeps the
 // pinned one's section renderer (hermes_cli/plugins_dispatch.py render_system_prompt_sections and
 // _render_prompt_section_text): sections by id, a section longer than its 4000 characters dropped, and one that passes
 // the 8000 of all sections together dropped.
@@ -135,6 +135,17 @@ out['long'] = prompt(session('cron', 'cron_old_20261207_231709'))
 for at, one in enumerate(shared):
     size['shared'] = one
     out[one] = prompt(session('cron', f'cron_old_20261207_23171{at}'))
+# Every length of knowledge between: which Skills are whole, which are named, and whether the rules stay (#4586).
+out['between'] = []
+draft = next(one['block'] for one in shared['line'] if one['name'] == 'task-drafts')
+for chars in range(0, 4400, 40):
+    held = {'company-knowledge': 'Knowledge:' + 'K' * chars, 'business-lines': 'Lines:' + 'L' * 2400, 'task-drafts': draft}
+    shared['between'] = [{'name': name, 'block': block} for name, block in held.items()]
+    size['shared'] = 'between'
+    text = prompt(session('cron', f'cron_old_20261207_{240000 + chars}'))['text']
+    named = text.partition('## Skills of every session')[2]
+    out['between'].append({'chars': chars, 'whole': [name for name in held if text.count(held[name]) == 1],
+                           'named': [name for name in held if f'"{name}"' in named], 'rules': module.ROUTINE_RULE in text})
 print(json.dumps(out))
 `;
 
@@ -190,6 +201,14 @@ for(const [who,profile] of [['another Agent',`ag-${'a'.repeat(32)}`],['the main 
  for(const {name,block} of shared.pages) assert.equal(count(out.pages.text,block),name==='company-knowledge'?0:1,`${name} beside knowledge too long for a section`);
  assert.match(out.pages.text,/The skill "company-knowledge" is auto-loaded[^]*skill_view/);
  assert.ok(out.pages.text.includes(out.routine_rule),'the rules stay beside the long knowledge');
+ // Whatever the length of the knowledge, no Skill is lost: each is whole or named, never both, and the rules stay.
+ for(const {chars,whole,named,rules} of out.between) {
+  assert.deepEqual([...whole,...named].sort(),['business-lines','company-knowledge','task-drafts'],`each Skill once, whole or named, beside ${chars} characters: whole ${whole}, named ${named}`);
+  assert.ok(rules,`the rules stay beside ${chars} characters`);
+ }
+ // As the knowledge grows: the draft rule is named, then the lines give way too where its name has no room beside them, then
+ // the draft rule fits where the longer lines do not, and last the knowledge passes one section.
+ assert.deepEqual([...new Set(out.between.map(({named})=>named.join()))],['','task-drafts','business-lines,task-drafts','business-lines','company-knowledge']);
  // The Engine's own builder, for the session's own profile home and the run's session.
  const home=`${out.folder}/profiles/${profile}`;
  assert.deepEqual(out.built,['company-knowledge','business-lines','no-such-skill'].map(name=>({names:[name],task_id:'cron_old_20261207_231708',home})),'each Skill read once');

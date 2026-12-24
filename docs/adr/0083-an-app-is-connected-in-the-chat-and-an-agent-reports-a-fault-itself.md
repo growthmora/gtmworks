@@ -9,6 +9,9 @@ Omar asked for both on 2026-12-23 (#4561). It replaces the rule that an App is c
 [ADR 0043](0043-the-main-agent-manages-the-team-through-the-plugins-tools.md) and #1133 built around it: a sign-in only for an
 App already on that screen, only in an Administrator's Conversation, finished through a link in the Agent's words.
 
+Amended by #4586 (2026-12-24): the rule on an App's box, with the one on a ZIP a person attached, is left out of a Routine's run,
+where nobody presses a box and no message brings a file, so its length does not take the room of the Company's Skills.
+
 ## Context
 
 - An Agent that needed an App sent the person to another screen, and could not start on an App that was not there yet.

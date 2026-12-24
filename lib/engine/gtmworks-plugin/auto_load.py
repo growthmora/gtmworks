@@ -154,15 +154,17 @@ def _texts(info, before) -> list:
         held.pop()
 
 
-# The texts of the session being rendered. The Engine renders one session's sections one after another on one thread, the
-# first of these first, so the Skills are read once and every section is cut from the same read.
+# The texts of the session being rendered, with the session they are for. The Engine renders one session's sections one
+# after another on one thread, the first of these first, so the Skills are read once and every section is cut from the same
+# read; a session whose first section failed is given none of another's.
 _now = threading.local()
 
 
 def render(index: int, info, before) -> str:
     """The section ``SECTIONS[index]`` for one new session, or nothing."""
+    session = (str(info.get("profile_name") or ""), str(info.get("session_id") or ""))
     if index == 0:
-        _now.texts = []
-        _now.texts = _texts(info, before)
-    texts = getattr(_now, "texts", [])
-    return texts[index] if index < len(texts) else ""
+        _now.held = (session, [])
+        _now.held = (session, _texts(info, before))
+    held_for, texts = getattr(_now, "held", (None, []))
+    return texts[index] if held_for == session and index < len(texts) else ""

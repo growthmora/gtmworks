@@ -487,7 +487,7 @@ try {
  assert.deepEqual(lessons,[true,true,false,false]);
  // #1884: the Engine's auto-loaded block of each locked shared Skill, the Company knowledge and the Business lines, is in
  // a Routine's run as in a Conversation's, once each. The Routines were made before the knowledge was written and are
- // unchanged since: their jobs hold no workdir, and the plugin's section gives them the blocks on the run.
+ // unchanged since: their jobs hold no workdir, and the plugin's sections give them the blocks on the run.
  const autoLoaded=skill=>`The "${skill}" skill is auto-loaded via config (skills.auto_load)`;
  const times=(text,part)=>text.split(part).length-1;
  const chat=await ask(first,first.second,first.secondProfile,`The knowledge once. ${randomUUID().slice(0,8)}`);
