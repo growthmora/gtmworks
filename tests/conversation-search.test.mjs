@@ -71,10 +71,10 @@ test('on an Agent many people talk to, a person\'s own Conversation is found pas
   fake.settings.sessions.set('session-mine', { profile, started_at: started, messages: [{ role: 'tool', content: '{"file":"Reels"}', timestamp: started }, { role: 'user', content: 'Three Reels Ideas', timestamp: started }] });
   const read = await searchSessions(connection(fake), 'Reels', ['session-mine']);
   assert.deepEqual(ownMessageHits([read], [mine]), { items: [{ id: 'mine', snippet: 'Three Reels Ideas' }], failed: false });
-  // A plugin of before this route: the Engine's own hundred best, as before.
+  // A plugin of before this route: the Engine's own hundred best, of them the sessions asked for.
   fake.settings.earlierPlugin = { revision: '0123456789ab', lacks: ['POST /session-search'] };
-  const before = await searchSessions(connection(fake), 'Reels', ['session-mine']);
-  assert.equal(before.state, 'found'); assert.equal(before.hits.length, 100);
+  const before = await searchSessions(connection(fake), 'Reels', ['other-0', 'session-mine']);
+  assert.deepEqual([before.state, before.hits?.map(hit => hit.session)], ['found', ['other-0']]);
   // No session to search: the Engine is asked nothing.
   assert.deepEqual(await searchSessions(connection(fake), 'Reels', []), { state: 'found', hits: [] });
  } finally { await fake.close(); }
