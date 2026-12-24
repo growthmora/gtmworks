@@ -144,7 +144,13 @@ Read on the pinned image (2026-12-24, its own `plugin_api.py` router and `kanban
 the move and another just after it: `claimed` (`source_status: review`), `commented`, `status` (`{status: review,
 requested_status: ready}`), `claimed`, `reclaimed`, then the second move's `review_reopened`, `ready` on the implementer.
 So gtmworks's return (`lib/company-card-review.mjs` sendBackCard) reads that status, stops a reviewer it finds and moves
-again, up to three times.
+again, up to three times. When all three are turned back, a plain `ready` after them leaves the same events and one more
+`status` than a return that went through can, so it names no one (#4863).
+
+A pass meets the same moment another way (read on the pinned image, 2026-12-24, #4863): with a reviewer claimed just before
+it, `PATCH status: done` (`complete_task`, `force=True`) answers 200 and ends the reviewer's own Run `completed` with the
+summary sent, so the line naming the person stands on a Run a claim names. gtmworks's pass (passCard) then writes that line
+as a comment under the person's name, which no Agent can, and the line on that Run is read as the person's only with it.
 
 ### A worker's first command
 

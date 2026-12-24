@@ -74,7 +74,7 @@ test('the Agent\'s empty chat says it before sending, and sends nothing', async 
  </></div>));
  const field = screen.getByRole('textbox', { name: 'Message' });
  await field.fill(words(messageChars + 1));
- await expect.element(screen.getByRole('alert')).toHaveTextContent(en.conversationTooLong);
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(en.conversationTooLongFile);
  await expect.element(screen.getByRole('button', sendButton())).toBeDisabled();
  await userEvent.click(field);
  await userEvent.keyboard('{Enter}');

@@ -114,7 +114,8 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, file_versions, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, file_versions, generated, handed, image_fallback, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips, zips
+from . import recall
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -148,8 +149,8 @@ RULE = ("## Publishing and spending\n"
         "\n\n## Connecting an app\n"
         "When a request needs an App you do not have, never send the person to another screen: put its box in the "
         "chat yourself with manage_connections, action \"enable\" and connectors [{\"name\": \"<app>\", \"mcp\": "
-        "true}]. An Administrator presses it and signs in there; never ask for a key or a password in a message. Your "
-        "turn waits for the press, then carry on with what was asked. When it says no App of that name exists, say so "
+        "true}]. An Administrator presses it and signs in there; never ask for a key or a password in a message. Do "
+        "first what needs no App: your turn waits for the press, then carry on with the rest. When it says no App of that name exists, say so "
         "and do it another way."
         "\n\n## Offering a skill\n"
         "When a request needs know-how you do not have, look for a ready-made Skill with gtmworks_offer_skill (find it with "
@@ -1464,6 +1465,8 @@ def register(ctx) -> None:
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
     ctx.register_hook("transform_tool_result", _transform_tool_result)
+    # What an Agent recalls of past sessions is what the person it is talking to may read (ADR 0072, recall.py).
+    ctx.register_middleware("tool_execution", recall.wrapped(_profile))
     # Any Agent may be mentioned on a Plan card (#1384): its Run's three tools, on every profile (plan.py).
     plan.register(ctx)
     # Any Agent may be added to a Plan board as a member (#3421): a board Member's acts as its tools, as itself (board.py).

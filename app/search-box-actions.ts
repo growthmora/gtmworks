@@ -2,6 +2,7 @@
 import { withActionLog } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
+import { membersToldApart } from '@/lib/same-name.mjs';
 
 type BoxPerson={id:string,name:string,role:string};
 
@@ -11,8 +12,8 @@ type BoxPerson={id:string,name:string,role:string};
 export const searchBoxPeople=withActionLog('searchBoxPeople',async function searchBoxPeople(company:string):Promise<BoxPerson[]|null> {
  const db=await supabase();
  if(!await actionAllowed(db,'searchBoxPeople',company)) return null;
- const {data,error}=await db.from('members').select('person_id,role,people(name)').eq('company_id',company).is('removed_at',null);
+ const {data,error}=await db.from('members').select('person_id,role,people(name,username)').eq('company_id',company).is('removed_at',null);
  if(error) return null;
- return (data??[]).flatMap(row=>{ const person=row.people as {name?:string|null}|{name?:string|null}[]|null; const name=(Array.isArray(person)?person[0]?.name:person?.name)??'';
+ return membersToldApart(data??[]).flatMap(row=>{ const person=row.people as {name?:string|null}|{name?:string|null}[]|null; const name=(Array.isArray(person)?person[0]?.name:person?.name)??'';
   return name?[{id:String(row.person_id),name,role:String(row.role)}]:[]; });
 });

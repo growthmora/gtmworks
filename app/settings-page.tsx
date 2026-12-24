@@ -67,6 +67,7 @@ import { companyProfile } from '@/lib/agent-toolsets.mjs';
 import { companyLogoHref } from '@/lib/company-logo-href';
 import { mustRead } from '@/lib/read-failed';
 import { readWhole } from '@/lib/read-whole.mjs';
+import { membersToldApart } from '@/lib/same-name.mjs';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null,last_active_at?:string|null,boards?:number|null};
@@ -98,7 +99,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  // owner's flag is the reader's own read (lib/company-reader, #915, #917).
  const [agentRows,memberRows,memberCount,accessRows,ended,links,joinedLinks,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage,ownProfile,planBoardOn,lastActive,boardCounts,companyDetails,ownChoices,defaultEffort,engineRead]=await Promise.all([
   needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(read=>(listed?mustRead(read,'the Agents'):read.data)||[]):[],
-  section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(read=>mustRead(read,'the Members')||[]):[],
+  section==='members'?db.from('members').select('person_id,role,people(name,username)').eq('company_id',company.id).is('removed_at',null).then(read=>membersToldApart(mustRead(read,'the Members')||[])):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
   section==='company'&&workMode!=='alone'?db.from('members').select('person_id',{count:'exact',head:true}).eq('company_id',company.id).is('removed_at',null).then(({count})=>count??0):0,
   // Which Agents each Member sees (#15): every Member's switches, read by an Owner or a Manager to the last one: a switch

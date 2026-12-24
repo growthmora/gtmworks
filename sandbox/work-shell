@@ -7,6 +7,7 @@
 # Debian has it.
 use strict;
 use warnings;
+use Errno;
 
 # The Engine's `ssh` backend opens each command with `builtin cd -- <folder> || exit 126`
 # (tools/environments/base_session_env.py) and refuses the whole command when the folder does not exist. A profile's start
@@ -68,37 +69,88 @@ exec '/bin/bash', @ARGV unless @ARGV;
 # afternoon. So bash runs in a process group of its own, and when the session closes before bash has ended, the group ends:
 # TERM first, KILL five seconds later (npm exec ignores TERM). This is what Hermes does itself to a command on its own
 # machine. A command whose bash has ended is over: what it left running in the background on purpose keeps running.
+#
+# It is over for the Engine too. sshd keeps a session open for as long as anything holds its output, so a script that left a
+# server behind was waited for until its time ran out, and told as "timed out"; and each start of a command in the background
+# took ten seconds. On its own machine Hermes stops reading a moment after bash has ended (tools/environments/base_output.py
+# _drain_fd_select). So the command has pipes of its own, which are passed on here and let go a moment after bash has ended.
 pipe(my $ended, my $ending) or die "work-shell: $!";
 $SIG{CHLD} = sub { syswrite $ending, '.' };
+my @outputs;
+for my $to (\*STDOUT, \*STDERR) {
+    next unless -p $to;
+    pipe(my $from, my $into) or die "work-shell: $!";
+    push @outputs, { to => $to, from => $from, into => $into };
+}
 my $command = fork // die "work-shell: $!";
 if (!$command) {
     $SIG{CHLD} = 'DEFAULT';
     setpgrp 0, 0;
+    open $_->{to}, '>&', $_->{into} for @outputs;
     exec '/bin/bash', @ARGV;
     die "work-shell: bash: $!";
 }
 setpgrp $command, $command;
+$SIG{PIPE} = 'IGNORE';
+close delete $_->{into} for @outputs;
 # The input is the command's alone. Its text is not on this process's own line, where a command that looks for processes by
 # their text (the Engine's own stop of the Screen) would find this one too.
 open STDIN, '<', '/dev/null';
 $0 = 'work-shell';
 
-# sshd holds the other end of the command's output for as long as the session is open. Once it lets go, select() says so
-# of the end held here; nothing else ever makes the writing end of a pipe readable, so this sleeps until the command or its
-# session ends. An output that is no pipe, a person's terminal or a file, says nothing of a session and is not asked.
-my $wait = '';
-vec($wait, fileno(STDOUT), 1) = 1 if -p STDOUT;
-vec($wait, fileno($ended), 1) = 1;
-my $ready;
-do { $ready = $wait } while select($ready, undef, undef, undef) < 0;
-
-if (waitpid($command, 1) != $command) {
+# sshd holds the other end of this process's output for as long as the session is open. Once it lets go, select() says so of
+# the end held here; nothing else ever makes the writing end of a pipe readable, so this sleeps until the command says
+# something, or it or its session ends. An output that is no pipe, a person's terminal or a file, says nothing of a session
+# and is not asked.
+my ($background) = $text =~ m{> (/tmp/hermes_bg_\w+)\.pid\b};
+my ($status, $quiet, $closed, $until) = (undef, 0, 0);
+until ($closed || defined $status && !@outputs) {
+    my $ready = '';
+    vec($ready, fileno(STDOUT), 1) = 1 if -p STDOUT;
+    vec($ready, fileno($ended), 1) = 1 unless defined $status;
+    vec($ready, fileno($_->{from}), 1) = 1 for @outputs;
+    my $said = select($ready, undef, undef, defined $status ? 0.1 : undef);
+    next if $said < 0;
+    # Bash has ended, and what it left behind holds its output with nothing to say.
+    if (!$said) { last if ++$quiet >= ($background ? 1 : 3); next }
+    for my $output (grep { vec($ready, fileno($_->{from}), 1) } @outputs) {
+        if (sysread $output->{from}, my $words, 65536) { $quiet = 0; pass($output->{to}, $words) or $closed = 1 }
+        else { $output->{over} = 1 }
+    }
+    @outputs = grep { !$_->{over} } @outputs;
+    $closed = 1 if vec($ready, fileno(STDOUT), 1);
+    # Or it has something to say for ever. Bash's own last words were in the pipe when it ended, which one read empties.
+    last if defined $until && time > $until;
+    ($status, $until) = ($? & 127 ? 128 + ($? & 127) : $? >> 8, time + 1) if !defined $status && waitpid($command, 1) == $command;
+}
+if (!defined $status) {
     stop();
     exit 143;
 }
-my $status = $? & 127 ? 128 + ($? & 127) : $? >> 8;
-guard($1) if $text =~ m{> (/tmp/hermes_bg_\w+)\.pid\b};
+if ($background) { guard($background) }
+elsif (@outputs) { listen_on() }
 exit $status;
+
+sub pass {
+    my ($to, $words) = @_;
+    while (length $words) {
+        my $passed = syswrite $to, $words;
+        if (defined $passed) { substr($words, 0, $passed) = '' }
+        elsif (!$!{EINTR}) { return 0 }
+    }
+    return 1;
+}
+
+# What a finished command left running may still say something, which nobody reads: it is read here until it ends, as a
+# program that writes to a pipe nobody holds is ended for it.
+sub listen_on {
+    return if fork // 1;
+    setpgrp 0, 0;
+    open STDOUT, '>', '/dev/null';
+    open STDERR, '>', '/dev/null';
+    for my $output (@outputs) { 1 while sysread $output->{from}, my $words, 65536 }
+    exit 0;
+}
 
 # A command the Agent left in the background ends when it is stopped. Hermes keeps the process number of a shell it put
 # around the command (tools/process_registry.py spawn_via_env), and a stop, the Agent's or its person's, ends that shell

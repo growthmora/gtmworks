@@ -1,7 +1,7 @@
 import { guest, uuid } from '../contract.mjs';
 import { firstLabels } from '../labels.mjs';
 import { Refused } from '../refused.mjs';
-import { accessOf, boardOf, mayAdd, mayComment, memberReads, opensArchive, readBoard, readsBoard, roleOn, roleWith, visibilities } from './access.mjs';
+import { accessOf, boardOf, mayAdd, mayComment, memberReads, opensArchive, readBoard, readsBoard, roleOn, roleWith, sharedUsername, visibilities, withUsername } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { backgroundOf, backgroundRead } from './backgrounds.mjs';
 import { fieldsOf } from './custom-fields.mjs';
@@ -212,10 +212,10 @@ export const boardsStore=({inCompany,watchers})=>({
    const people=by.role==='visitor'
     ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
       join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id and ${memberReads('c')}) order by p.name,p.person_id`,[by.company,board.id])
-    :await db.query(`select p.person_id as id,p.name,p.photo is not null as photo,null as agent,null as colour from plan_board.people p where p.company_id=$1 and ${readsBoard}
+    :await db.query(`select p.person_id as id,p.name,p.photo is not null as photo,null as agent,null as colour,${by.role===guest?'null':sharedUsername} as username from plan_board.people p where p.company_id=$1 and ${readsBoard}
       ${by.role===guest?'and exists(select 1 from plan_board.members o where o.board_id=$2 and o.person_id=p.person_id)':''}
-      union all select g.agent_id,g.name,false,true,g.colour from plan_board.members m join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$1 where m.board_id=$2
-      order by 2,1`,[by.company,board.id]).then(rows=>rows.map(({agent,colour,photo,...one})=>agent?{...one,agent:true,colour}:photo?{...one,photo:true}:one));
+      union all select g.agent_id,g.name,false,true,g.colour,null from plan_board.members m join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$1 where m.board_id=$2
+      order by 2,1`,[by.company,board.id]).then(rows=>rows.map(withUsername).map(({agent,colour,photo,...one})=>agent?{...one,agent:true,colour}:photo?{...one,photo:true}:one));
    const named=by.role===guest?await namedOn(db,by,board.id,[...cards,...archivedCards].flatMap(card=>card.voters)):null;
    return {...board,visibility,features,fields,background,template:access.template,templateCategory:access.templateCategory,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
     you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access),...mine.acts&&{acts:true}},members:by.role==='visitor'?[]:members,

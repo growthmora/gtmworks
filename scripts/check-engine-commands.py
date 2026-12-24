@@ -162,6 +162,22 @@ def a_patch_of_files_by_name() -> None:
     told("a patch finds a file by its name", len(said) == 3 and all(answer.get("success") for answer in said), said or ran.stderr[-300:])
 
 
+def what_a_command_leaves_running() -> None:
+    """A script that leaves a server behind is over when it ends, and a start in the background does not wait."""
+    from tools.process_registry import process_registry
+    env = terminal("left")
+    began = time.monotonic()
+    answer = env.execute("(sleep 45 &); echo ready", timeout=30)
+    told("a command is over when it ends, whatever it left running",
+         answer["returncode"] == 0 and answer["output"].strip() == "ready", f"{answer['output'].strip()} ({time.monotonic() - began:.1f} s)")
+    began = time.monotonic()
+    left = process_registry.spawn_via_env(env=env, command="sleep 46", cwd="/work", task_id="left")
+    took = time.monotonic() - began
+    process_registry.kill_process(left.id)
+    env.execute("pkill -xf 'sleep 45'")
+    told("and a command starts in the background at once", took < 5, f"{took:.1f} s")
+
+
 def two_chats_and_one_file() -> None:
     """A chat of the first Agent there is writes a file another of its chats made (gtmworks-plugin/file_versions.py), through
     Hermes's own dispatch of a tool call."""
@@ -192,5 +208,6 @@ a_skills_script()
 an_arabic_invoice()
 a_background_command_stopped()
 a_patch_of_files_by_name()
+what_a_command_leaves_running()
 two_chats_and_one_file()
 sys.exit(1 if failed else 0)

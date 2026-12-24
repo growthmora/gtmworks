@@ -790,6 +790,34 @@ end $_$;
 ALTER FUNCTION public.agent_propose_change(conversation uuid, run text, call text, agent_name text, change text, setting text, value jsonb, reason text) OWNER TO postgres;
 
 --
+-- Name: agent_recall(uuid, text, text[], text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_recall(c uuid, asking text, sessions text[], target text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare reader uuid; administrator boolean:=false;
+begin
+ if c is null or asking is null or target is null then return null; end if;
+ select o.person_id into reader from unnest(sessions) with ordinality as asked(session,place)
+  join public.conversations o on o.company_id=c and o.hermes_session_id=asked.session order by asked.place limit 1;
+ select m.role='owner' into administrator from public.members m where m.company_id=c and m.person_id=reader and m.removed_at is null;
+ if not found then reader:=null; administrator:=false; end if;
+ if target<>asking and not exists(select 1 from public.hermes_agents a where a.company_id=c and a.profile=target
+  and (a.is_default or (reader is not null and public.agent_visible_to(c,reader,a.id)))) then return null; end if;
+ return (select jsonb_build_object(
+   'own',coalesce(jsonb_agg(o.hermes_session_id) filter (where o.readable),'[]'::jsonb)
+    ||coalesce((select jsonb_agg(p.session) from public.plan_board_mentions p where p.company_id=c and p.person_id=reader and p.session is not null),'[]'::jsonb),
+   'others',coalesce(jsonb_agg(o.hermes_session_id) filter (where not o.readable),'[]'::jsonb))
+  from (select v.hermes_session_id,
+    reader is not null and (administrator or v.person_id=reader) and public.agent_visible_to(c,reader,v.agent_id) as readable
+   from public.conversations v where v.company_id=c and v.hermes_session_id is not null) o);
+end $$;
+
+ALTER FUNCTION public.agent_recall(c uuid, asking text, sessions text[], target text) OWNER TO postgres;
+
+--
 -- Name: agent_role_look(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6560,7 +6588,8 @@ CREATE FUNCTION public.install_update() RETURNS json
     'agents',(select json_agg(json_build_object('company',c.name,'why',w.one->>'why') order by c.name,c.id)
      from jsonb_array_elements(u.agents_waiting) w(one)
      join public.company_engines e on e.address='http://'||(w.one->>'engine')||':8642'
-     join public.companies c on c.engine_id=e.id))
+     join public.companies c on c.engine_id=e.id),
+    'pages',u.pages_waiting)
    from (select 1) one left join public.install_updates u on u.singleton)
  end;
 $$;
@@ -9429,9 +9458,12 @@ CREATE FUNCTION public.password_link_allowed(maker uuid, person uuid) RETURNS bo
     SET search_path TO ''
     AS $$
  select exists(select 1 from public.members t where t.person_id=person and t.removed_at is null)
-  and not exists(select 1 from public.members t where t.person_id=person and t.removed_at is null
-   and not exists(select 1 from public.members m where m.company_id=t.company_id and m.person_id=maker and m.removed_at is null
-    and (m.role='owner' or (m.role='manager' and t.role<>'owner'))));
+  and not exists(select 1 from (
+   select t.company_id,t.role<>'owner' as for_a_manager from public.members t where t.person_id=person and t.removed_at is null
+   union all
+   select g.company_id,true from public.company_guests g where g.person_id=person and g.removed_at is null) place
+   where not exists(select 1 from public.members m where m.company_id=place.company_id and m.person_id=maker and m.removed_at is null
+    and (m.role='owner' or (m.role='manager' and place.for_a_manager))));
 $$;
 
 ALTER FUNCTION public.password_link_allowed(maker uuid, person uuid) OWNER TO postgres;
@@ -16554,9 +16586,11 @@ CREATE TABLE public.install_updates (
     backup_failed_at timestamp with time zone,
     backup_good_at timestamp with time zone,
     agents_waiting jsonb,
+    pages_waiting text,
     CONSTRAINT install_updates_agents_waiting_check CHECK (((agents_waiting IS NULL) OR (jsonb_typeof(agents_waiting) = 'array'::text))),
     CONSTRAINT install_updates_attempt_check CHECK ((attempt >= 0)),
     CONSTRAINT install_updates_generation_check CHECK ((generation >= 0)),
+    CONSTRAINT install_updates_pages_waiting_check CHECK (((pages_waiting IS NULL) OR (pages_waiting ~ '^[a-z]{1,20}$'::text))),
     CONSTRAINT install_updates_reason_check CHECK ((reason = ANY (ARRAY['space'::text, 'interrupted'::text, 'unfinished'::text]))),
     CONSTRAINT install_updates_recovery_check CHECK ((recovery = ANY (ARRAY['kept'::text, 'restored'::text, 'unconfirmed'::text]))),
     CONSTRAINT install_updates_singleton_check CHECK (singleton),
@@ -22498,6 +22532,13 @@ GRANT ALL ON FUNCTION public.agent_profile_work() TO service_role;
 
 REVOKE ALL ON FUNCTION public.agent_propose_change(conversation uuid, run text, call text, agent_name text, change text, setting text, value jsonb, reason text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.agent_propose_change(conversation uuid, run text, call text, agent_name text, change text, setting text, value jsonb, reason text) TO service_role;
+
+--
+-- Name: FUNCTION agent_recall(c uuid, asking text, sessions text[], target text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_recall(c uuid, asking text, sessions text[], target text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_recall(c uuid, asking text, sessions text[], target text) TO service_role;
 
 --
 -- Name: FUNCTION agent_role_look(c uuid, role text); Type: ACL; Schema: public; Owner: postgres
