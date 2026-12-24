@@ -236,8 +236,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts`, `settings-engine-fanout.spec.ts` and `takeover.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
   their own jobs with the machine to themselves (`chat-open`, #421, and `budgets`), and a failure in one group skips none
   of the next.
-- **Changed tests are repeated** (#4182): the first `node` shard of a pull request also repeats the node and component test files
-  it adds or changes, up to ten rounds with no retry and none begun after two minutes (`./ci.sh again <base sha>`,
+- **Changed tests are repeated** (#4182): the `node` shards of a pull request also repeat the node and component test files
+  it adds or changes, each shard its own part and the first the component tests (#4492), up to ten rounds with no retry and none
+  begun after two minutes (`./ci.sh again <base sha> [<shard>/<shards>]`,
   `scripts/repeat-tests.mjs`). Repeated alone on a quiet runner, the tests that had broken the merge queue passed every time, so
   a round of component tests is ten copies of each file side by side in one browser (fewer when many files changed, one of a file that pastes for real, as
   the browser has one clipboard), and node

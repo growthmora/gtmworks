@@ -106,7 +106,7 @@ case "${1:-check}" in
   # The node and component tests a pull request adds or changes, up to ten times over (scripts/repeat-tests.mjs, #4182).
   # The logs stay apart from the job's own, which the node shard before this wrote.
   rm -rf ci-ledger/again
-  node scripts/repeat-tests.mjs run "${2:-}" ci-ledger/again
+  node scripts/repeat-tests.mjs run "${2:-}" ci-ledger/again "${3:-1/1}"
   ;;
  database)
   # Migrations replayed and verified, row-level security and grants, on lane 0's stack.

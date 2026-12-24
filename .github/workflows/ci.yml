@@ -445,14 +445,15 @@ jobs:
         run: ./ci.sh node
       # The node and component tests a pull request adds or changes, repeated with no retry under the load CI puts on them
       # (#4182), as the `specs` stage repeats its browser specs: a test that fails one run in ten passed the one run here,
-      # then threw other pull requests out of the merge queue (#4362). The first shard does it, the shortest of the three;
-      # neither kind begins a round after two minutes (scripts/repeat-tests.mjs).
+      # then threw other pull requests out of the merge queue (#4362). Each shard repeats its own part of them, the first the
+      # component tests too (#4492); neither kind begins a round after two minutes (scripts/repeat-tests.mjs).
       - name: the changed tests
         id: changed
-        if: ${{ github.event_name == 'pull_request' && matrix.shard == 1 }}
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/repeat-tests.mjs list "$BASE_SHA"
+          PART: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: node scripts/repeat-tests.mjs list "$BASE_SHA" "$PART"
       - name: browser version
         id: browser-version
         if: ${{ steps.changed.outcome == 'success' && steps.changed.outputs.components != '0' }}
@@ -471,7 +472,8 @@ jobs:
         if: ${{ steps.changed.outcome == 'success' && (steps.changed.outputs.node != '0' || steps.changed.outputs.components != '0') }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: ./ci.sh again "$BASE_SHA"
+          PART: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: ./ci.sh again "$BASE_SHA" "$PART"
       # The failing tests by name, for `Full suite after merge`'s tickets, as the `fast` job keeps its own (#3633).
       - name: keep the failing tests' reports
         if: ${{ failure() && steps.tests.outcome == 'failure' }}
