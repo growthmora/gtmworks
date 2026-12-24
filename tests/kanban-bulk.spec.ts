@@ -6,8 +6,9 @@ import { signIn } from './sign-in';
 // Spec #2118 (#2160): a Member who may write chooses several Tasks on the Engine's own Kanban page (a Task's box, Shift with a
 // press for a range, a column's select-all box) and acts on them at once from the bulk bar, or drags them together into a
 // column; each act is one call of the Engine's bulk route for every 200 Tasks. The Activity log (a comment on each Task
-// changed) names the person; a Viewer has no box and the server refuses a bulk write. The board is the Company's fake Engine's, shaped as the pinned one
-// answers (tests/fake-hermes.mjs). The tests share the file's data in order; each puts back what it changed.
+// changed) names the person; a Viewer has no box and the server refuses a bulk write. The board is the Company's
+// fake Engine's, shaped as the pinned one answers (tests/fake-hermes.mjs). The tests share the file's data in order; each puts
+// back what it changed.
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
