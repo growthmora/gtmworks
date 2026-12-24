@@ -52,7 +52,7 @@ test('a face, a row of the Agents list and Chats open the Team chat; the pens op
  await tile(page,'Reach').click();
  await expect(page).toHaveURL(`/c/rs-learning/team/${reach}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Reach'})).toBeVisible();
- await expect(page.getByText('Everyone who works with Reach reads this chat.')).toBeVisible();
+ await expect(page.getByText('Everyone who works with Reach can read this')).toBeVisible();
  await expect(tile(page,'Reach')).toHaveAttribute('aria-current','true');
  // The header's pen opens a new private Conversation with that Agent.
  await page.locator('.chat__top').getByRole('link',{name:'New private conversation with Reach'}).click();

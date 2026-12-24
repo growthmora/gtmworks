@@ -130,7 +130,7 @@ async function send(page:Page,agent:string,text:string) {
 async function limitedUntilReset(page:Page) {
  const line=page.locator('.convo-status[data-outcome="rate-limit"]');
  await expect(line).toHaveCount(1,{timeout:30000});
- await expect(line).toContainText('ran out of its allowance');
+ await expect(line).toContainText('provider allowance ran out');
  await expect(line.getByRole('button',{name:'Retry when it resets'})).toBeVisible();
  await expect(page.locator('.convo-status[data-outcome="retry-at"]')).toHaveCount(0);
  await expect(page.locator('.thinking.convo-status')).toHaveCount(0);
@@ -183,7 +183,7 @@ test('with None, a request that ran out of every ChatGPT account asks no other k
  await expect(page.locator('.convo-status[role="alert"] time')).toContainText('The usage resets on');
  expect(Math.abs(await resetsAt(page)-Date.now()-121*3600_000)).toBeLessThan(5*60_000);
  await expect(page.locator('.convo-status[role="alert"]')).toContainText('ChatGPT and Omar’s ChatGPT ran out of usage.');
- await expect(page.getByText('Send the message again to retry.')).toHaveCount(0);
+ await expect(page.getByText('Send the message again.')).toHaveCount(0);
  await testInfo.attach('chat-out-of-usage-again',{body:await page.locator('.convo-status[role="alert"]').screenshot(),contentType:'image/png'});
 });
 

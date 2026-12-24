@@ -161,14 +161,14 @@ test('A person filters their Conversations by status and archived, and orders th
  await expect(rows).toHaveCount(3);
  // By tokens used, most first, each row with its count, as the Engine counted it.
  await page.getByRole('button',{name:'Sort: Updated'}).click();
- await page.getByRole('menuitemradio',{name:/Tokens used/}).click();
+ await page.getByRole('menuitemradio',{name:/Most tokens/}).click();
  await expect(rows.nth(0)).toContainText('48.2K tokens');
  await expect(rows.nth(1)).toContainText('9K tokens');
  await expect(rows.nth(2)).toContainText('1.2K tokens');
  // The order stays for this person in this browser, and Both adds the archived one, idle like any other at rest.
  await page.getByRole('button',{name:/^Both/}).click();
  await expect(page).toHaveURL(/\?tab=both$/);
- await expect(page.getByRole('button',{name:'Sort: Tokens used'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sort: Most tokens'})).toBeVisible();
  await expect(rows).toHaveCount(4);
  await expect(page.getByRole('list',{name:'Archived'}).locator('.cv-row')).toHaveText([/Old spring plan/]);
  await page.getByRole('button',{name:'Filter conversations'}).click();
@@ -224,7 +224,7 @@ test('a right-click on a Conversation opens its menu at the pointer, and on a se
  const menu=page.getByRole('menu');
  // Outside a selection: the row's ⋯ items, at the pointer.
  const own=await dotsItems(page,listedRow(page,'Alpha plan'));
- expect(own).toEqual(['Export the conversation','Open in a new tab','Copy link','Delete the conversation']);
+ expect(own).toEqual(['Export','Open in a new tab','Copy link','Delete']);
  const box=(await listedRow(page,'Alpha plan').boundingBox())!;
  await listedRow(page,'Alpha plan').click({button:'right',position:{x:120,y:10}});
  await expect(menu).toBeVisible();

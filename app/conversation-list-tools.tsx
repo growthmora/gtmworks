@@ -21,8 +21,7 @@ type Counts=Pick<ConversationView<unknown>,'shown'|'total'|'choices'|'without'>;
 type People=readonly PersonPhoto[];
 
 export const statusWords={running:'conversationsStatusRunning',waiting:'conversationsStatusWaiting',idle:'conversationsStatusIdle'} as const;
-const sortWords={updated:['conversationsSortUpdated','conversationsSortUpdatedNote'],created:['conversationsSortCreated','conversationsSortCreatedNote'],
- tokens:['conversationsSortTokens','conversationsSortTokensNote']} as const;
+const sortWords={updated:'conversationsSortUpdated',created:'conversationsSortCreated',tokens:'conversationsSortTokens'} as const;
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n:number)=>n-1};
 
 export const filtersOn=(filters:ListFilters)=>filters.statuses.length+filters.agents.length+filters.owners.length+(filters.everyone?1:0);
@@ -94,7 +93,7 @@ export function ListFilter({filters,counts,people,onChange}:{filters:ListFilters
 export function ListSort({sort,onChange}:{sort:ConversationSort,onChange:(next:ConversationSort)=>void}) {
  const {t}=useI18n();
  const pop=usePopup('[role="menuitemradio"]',true); const {button,box}=pop;
- const name=t(sortWords[sort][0]);
+ const name=t(sortWords[sort]);
  return <span className="lpick">
   <button ref={button} type="button" className="ltool" aria-label={t('conversationsSortNamed',name)} title={t('conversationsSort')}
    aria-haspopup="menu" aria-expanded={pop.open} aria-controls={pop.open?pop.id:undefined} onClick={()=>pop.setOpen(!pop.open)}>
@@ -103,7 +102,7 @@ export function ListSort({sort,onChange}:{sort:ConversationSort,onChange:(next:C
   {pop.open&&<div ref={box} className="menu lpop lpop--sort" id={pop.id} role="menu" aria-label={t('conversationsSort')} onKeyDown={pop.keys}>
    <p className="lpop__t" aria-hidden="true">{t('conversationsSortBy')}</p>
    {conversationSorts.map(each=><button key={each} type="button" className="menu__item" role="menuitemradio" aria-checked={each===sort} onClick={()=>{ pop.close(); if(each!==sort) onChange(each); }}>
-    <span className="menu__t"><span>{t(sortWords[each][0])}</span><span className="menu__d">{t(sortWords[each][1])}</span></span>{each===sort&&<ShellIcon name="check"/>}
+    <span className="menu__t">{t(sortWords[each])}</span>{each===sort&&<ShellIcon name="check"/>}
    </button>)}
   </div>}
  </span>;

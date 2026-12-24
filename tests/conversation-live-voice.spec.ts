@@ -153,7 +153,7 @@ test('Mute, Stop listening and send, End and a stop phrase each do what they say
  await panel(page).getByRole('button',{name:'Mute'}).click();
  await expect(panel(page).getByRole('button',{name:'Unmute'})).toHaveAttribute('aria-pressed','true');
  await expect(panel(page).getByText('Muted · Lead can’t hear you')).toBeVisible();
- await expect(panel(page).getByText('Unmute to talk. Lead hears nothing while you are muted.')).toBeVisible();
+ await expect(panel(page).getByText('Lead hears nothing until you unmute.')).toBeVisible();
  await talk(page);
  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeDisabled();
  await quiet(page);
@@ -409,7 +409,7 @@ test('a microphone that goes away ends the conversation with a line that says so
  await openConversation(page);
  await startTalking(page);
  await unplug(page);
- await expect(page.getByText('The microphone went away, so the voice conversation ended.',{exact:false})).toBeVisible();
+ await expect(page.getByText('The microphone went away, so this ended.',{exact:false})).toBeVisible();
  await expect(panel(page)).toHaveCount(0);
  // Mid-sentence: the words heard until then go, their reply is said, and then it ends.
  fake.settings.transcriptionTranscript='Check the stock of brochures';

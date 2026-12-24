@@ -147,7 +147,7 @@ test('an early Enter on text too large to send says why and keeps the text in th
  field.value = typed; field.setAttribute('data-early-send', typed);
  const root = await act(async () => hydrateRoot(host, page));
  try {
-  await expect.poll(() => host.querySelector('[role="alert"]')?.textContent).toContain('A message can be up to 20,000 characters.');
+  await expect.poll(() => host.querySelector('[role="alert"]')?.textContent).toContain('Over 20,000 characters.');
   expect(host.querySelector('textarea')!.value.length).toBe(typed.length);
   expect(send).not.toHaveBeenCalled();
  } finally { act(() => root.unmount()); host.remove(); }
@@ -175,7 +175,7 @@ test('when the server cannot reach the agent engine the box keeps the text and s
  const screen = await box({ send: (message, sendKey) => postMessage({ company: 'co-1', conversation: 'cv-1', message, sendKey }) });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Are you there?');
  await screen.getByRole('button', { name: 'Send' }).click();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('The agent engine could not be reached. Your message was not sent; it is still in the box. Ask the install owner to start it. Try again');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Not sent: the agent engine didn’t answer. Your message is still in the box. Ask the install owner to start it. Try again');
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Are you there?');
 });
 
@@ -188,7 +188,7 @@ test('a send the Engine had no room for stays in the box, not sent, and Try agai
  const screen = await box({ send: (message, sendKey) => postMessage({ company: 'co-1', conversation: 'cv-1', message, sendKey }) });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Hold on');
  await screen.getByRole('button', { name: 'Send' }).click();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('Not sent: the agent engine is already working on as many replies as it takes. Your message is still in the box. Try again');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Not sent: the agent engine is at its limit of replies. Your message is still in the box. Try again');
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Hold on');
  answer = () => Response.json({ conversation: 'cv-1', run: 'run-1', engine: true });
  await screen.getByRole('button', { name: 'Try again' }).click();
@@ -356,7 +356,7 @@ test('a file the Agent cannot read is refused before anything is added, and the 
  const send = vi.fn<Send>(async () => null);
  const screen = await box({ send });
  await picked([new File(['a page'], 'brief.pdf', { type: 'application/pdf' })]);
- await expect.element(screen.getByRole('alert')).toHaveTextContent('The agent can’t read that kind of file yet. Attach a PNG, JPEG, GIF or WebP image.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('The agent can’t read that file. Attach a PNG, JPEG, GIF or WebP image.');
  await expect.element(screen.getByText('brief.pdf')).not.toBeInTheDocument();
  await expect.element(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
@@ -368,7 +368,7 @@ test('an empty image is refused as empty, not as too large: no chip is added and
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, 'دي صورة الحجوزات');
  await picked([new File([], 'empty.png', { type: 'image/png' })]);
- await expect.element(screen.getByRole('alert')).toHaveTextContent('A file is empty. If it is still downloading, wait for it to finish, then pick it again.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('A file is empty. If it is still downloading, wait, then pick it again.');
  await expect.element(screen.getByText('empty.png')).not.toBeInTheDocument();
  await expect.element(field).toHaveValue('دي صورة الحجوزات');
 });
@@ -645,7 +645,7 @@ test('holding the microphone longer than 400 ms records until release and keeps 
  await pointer(button, 'pointerdown'); await flush();
  expect(FakeRecorder.made[0].state).toBe('recording');
  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
- await expect.element(screen.getByText('Listening · English · release the button when you’re done')).toBeVisible();
+ await expect.element(screen.getByText('Listening · English · release when done')).toBeVisible();
  const bars = () => Array.from(screen.container.querySelectorAll<HTMLElement>('.wave__bar')).map(bar => bar.style.transform);
  expect(bars()).toHaveLength(28);
  const moving = bars();
@@ -672,7 +672,7 @@ test('a quick click starts and a second click finishes; Escape and the cross can
  const screen = await voiced({ send: async () => null }); const button = boxOf(screen);
  // A click is a short press: it records in click mode, with its own hint.
  await pointer(button, 'pointerdown'); await flush(); await pointer(button, 'pointerup'); await flush();
- await expect.element(screen.getByText('Listening · English · click again when you’re done, or Esc to cancel')).toBeVisible();
+ await expect.element(screen.getByText('Listening · English · click when done, Esc to cancel')).toBeVisible();
  expect(screen.container.querySelector('.rec-dot')).not.toBeNull();
  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
  expect(screen.container.querySelector('.composer__rec')?.textContent).toBe('0:01');
@@ -812,7 +812,7 @@ test('changing the Agent while recording cancels it, sending nothing and inserti
  await pointer(button, 'pointerdown'); await flush();
  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
  await act(async () => { switchTarget(); }); await flush();
- await expect.element(screen.getByRole('button', { name: 'Voice dictation: hold and talk, or click once to start' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Voice dictation' })).toBeVisible();
  await pointer(button, 'pointerup'); await flush();
  await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
  expect(engine.calls).toEqual([]);
@@ -832,7 +832,7 @@ test('with no listening language read the dictation hint leaves it and its separ
  vi.useFakeTimers(); mic(); dictate({ language: null });
  const screen = await voiced({ send: async () => null }); const button = boxOf(screen);
  await pointer(button, 'pointerdown'); await flush(); await pointer(button, 'pointerup'); await flush();
- await expect.element(screen.getByText('Listening · click again when you’re done, or Esc to cancel')).toBeVisible();
+ await expect.element(screen.getByText('Listening · click when done, Esc to cancel')).toBeVisible();
  expect(screen.container.querySelector('.wave__hint')?.textContent).not.toContain('· ·');
 });
 
@@ -846,7 +846,7 @@ test('recording stops by itself at the Engine\'s 120 seconds when the profile na
  await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
  await expect.poll(() => engine.calls.length).toBe(1);
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('the long thought');
- await expect.element(screen.getByRole('button', { name: 'Voice dictation: hold and talk, or click once to start' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Voice dictation' })).toBeVisible();
 });
 
 // #1481: the longest recording is the Agent profile's own `voice.max_recording_seconds`, read with the language.
@@ -983,7 +983,7 @@ test('a mic that cannot be used draws no shortcut tip (#1481)', async () => {
 });
 
 test('the mic\'s tip names the shortcut, tied to the mic for a screen reader, in English and in Arabic (#1481)', async () => {
- for (const [words, keys] of [['Hold and talk, or click once to start', 'starts and stops it · Esc cancels']] as const) {
+ for (const [words, keys] of [['Hold, or click once', '· Esc cancels']] as const) {
   mic(); dictate();
   const screen = await voiced({ send: async () => null });
   const button = boxOf(screen);
@@ -1081,7 +1081,7 @@ test('a refused microphone leaves the typed text untouched and says so under the
  const screen = await voiced({ send: async () => null });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'still here');
  await pointer(boxOf(screen), 'pointerdown'); await flush();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('The microphone could not be opened. Allow it in the browser and try again.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Allow the microphone in the browser, then try again.');
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('still here');
  expect(screen.container.querySelector('.composer')?.classList.contains('is-rec')).toBe(false);
 });
@@ -1128,7 +1128,7 @@ test('sending a message while recording ends the recording and sends the typed t
  expect(engine.calls).toHaveLength(1);
  expect(send.mock.calls[0][0]).toBe('Send this now please');
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
- await expect.element(screen.getByRole('button', { name: 'Voice dictation: hold and talk, or click once to start' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Voice dictation' })).toBeVisible();
 });
 
 // #3558: Send pressed while the words of a finished dictation are still being written waits for them, and the message goes
@@ -1335,7 +1335,7 @@ test('words dictated with Send that make the message too long stay in the box, w
  await pointer(boxOf(screen), 'pointerdown'); await flush(); await pointer(boxOf(screen), 'pointerup'); await flush();
  await screen.getByRole('button', { name: 'Stop and send' }).click(); await flush();
  await expect.element(message).toHaveValue(`${'a'.repeat(19998)} hello`);
- await expect.element(screen.getByText('A message can be up to 20,000 characters. Shorten it, or split it into more than one message.')).toBeVisible();
+ await expect.element(screen.getByText('Over 20,000 characters. Shorten it or split it.')).toBeVisible();
  expect(send).not.toHaveBeenCalled();
 });
 
@@ -1522,7 +1522,7 @@ test('a message sent signed out stays in the box, says so and offers Sign in bac
  const screen = await box({ send });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'hello');
  await screen.getByRole('button', { name: 'Send' }).click();
- await expect.element(screen.getByText(/You are signed out, so this was not done\. What you wrote is kept\./)).toBeVisible();
+ await expect.element(screen.getByText(/Nothing was done: you are signed out\. What you wrote is kept\./)).toBeVisible();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('hello');
  await expect.element(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', `/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
 });

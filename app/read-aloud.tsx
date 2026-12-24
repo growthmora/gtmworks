@@ -234,7 +234,7 @@ export function ReadRepliesSwitch({close}:{close:()=>void}) {
  return <><div className="menu__sep" role="separator"/>
   <button type="button" className="menu__item menu__item--sw" role="menuitemcheckbox" aria-checked={on} onClick={()=>{
    chooseSwitch(where,!on,c); close();
-  }}><ShellIcon name="speaker"/><span className="menu__t"><span>{c('readRepliesAloud')}</span><span className="menu__d"><bdi>{c('readRepliesAloudSub',where.agent.name)}</bdi></span></span><span className="switch" aria-hidden="true"/></button></>;
+  }}><ShellIcon name="speaker"/><span className="menu__t">{c('readRepliesAloud')}</span><span className="switch" aria-hidden="true"/></button></>;
 }
 /** The quiet line at the top of the box while the switch is on, with Turn off. */
 export function ReadRepliesLine({off}:{off?:()=>void}) {

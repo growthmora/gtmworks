@@ -128,7 +128,7 @@ test('an Agent\'s Tools and skills is offered to every Role, the main Agent firs
   const lead = entries.find(entry => entry.id === 'setting:agent-tools:lead');
   assert.equal(lead.group, 'settings');
   assert.equal(lead.href, '/c/acme/agents/lead/tools#set-h-tools');
-  assert.equal(lead.line, 'Settings · Agents');
+  assert.equal(lead.line, 'Agents');
  }
  const onlyLead = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents: [agents[0]], t: i18n('en').t });
  assert.ok(!onlyLead.some(entry => entry.id === 'setting:agent-tools:mira'));
@@ -146,7 +146,7 @@ test('an Agent\'s Tools and skills is found by "skill", "skills", "tool", "tools
 test('an Agent\'s Tools and skills is named and placed in the catalogue', () => {
  const tools = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: i18n().t }).find(entry => entry.id === 'setting:agent-tools:lead');
  assert.equal(tools.name, 'Tools and skills of Lead');
- assert.equal(tools.line, 'Settings · Agents');
+ assert.equal(tools.line, 'Agents');
 });
 
 test('with five Agents the Settings group keeps four, the main Agent first', () => {
@@ -188,7 +188,7 @@ test('"meta" finds the Meta Ads App and, for the Owner, the Meta ads manager rol
  const entries = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents: [], roles, t: key => key });
  const found = findInBox(entries, 'meta');
  assert.deepEqual(found.groups.map(({ group }) => group), ['apps', 'roles']);
- assert.ok(found.items.some(item => item.name === 'Meta Ads' && item.app === 'meta-ads' && item.line === 'searchAppLine'));
+ assert.ok(found.items.some(item => item.name === 'Meta Ads' && item.app === 'meta-ads'));
  assert.deepEqual(found.items.filter(item => item.group === 'roles').map(item => [item.name, item.href]), [['Meta ads manager', '/c/acme/chat?new=ready&role=meta']]);
  assert.deepEqual(findInBox(entries, 'ads').groups.map(({ group }) => group), ['apps', 'roles'], '"ads" leads to both');
  assert.deepEqual(findInBox(entries, 'reach').items.map(item => item.id), ['role:meta'], 'a role answers to its title too');
