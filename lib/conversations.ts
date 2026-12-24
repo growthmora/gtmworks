@@ -37,8 +37,7 @@ export type RunStepRoutine={name:string,schedule:string,agent?:{id:string,name:s
 export type RunStepSignIn={app:string,agent:{id:string,name:string}};
 // The Apps a box asked to connect (#4561), and whether each was connected by the time the Turn went on.
 export type RunStepApp={app:string,connected:boolean};
-// The Skill a box offered (#4563), as its card closed.
-export type { SkillOffered };
+// `skills`: the Skills a box offered (#4563), as its card closed.
 // `call` (#1475): the open Turn's own name for a live call, which what it opens to is sent under.
 export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,card?:RunStepCard,signIns?:RunStepSignIn[],apps?:RunStepApp[],skills?:SkillOffered[]};
 export type RunSteps={list:RunStep[],seconds:number|null};
