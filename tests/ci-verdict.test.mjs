@@ -184,8 +184,18 @@ test('the flaky repeat is a job of its own: asked for by `changes` on a pull req
   const read = jobs.changes.steps.find(entry => entry.id === 'flaky');
   assert.equal(read.run, 'node scripts/flaky-repeat.mjs plan');
   assert.equal(read.env.PR_BODY, '${{ github.event.pull_request.body }}');
-  // Every event of the pull request reads the body, an edit's too: a later edit cancels an earlier one's run (#2545).
-  assert.equal(read.env.EVENT_ACTION, undefined);
+  // Every event of the pull request reads the body, an edit's too (#2545). An edit alone, told as `classify` tells it, then
+  // reads the head's runs (#4674) and hands the tests they answer for to the job that judges the edit.
+  assert.equal(read.if, undefined);
+  const classify = jobs.changes.steps.find(entry => entry.id === 'classify');
+  for (const key of ['EVENT_ACTION', 'BASE_FROM']) assert.equal(read.env[key], classify.env[key], key);
+  assert.equal(read.env.HEAD_SHA, '${{ github.event.pull_request.head.sha }}');
+  assert.equal(read.env.RUN_ID, '${{ github.run_id }}');
+  assert.equal(jobs.changes.permissions.checks, 'read');
+  assert.equal(jobs.changes.permissions.actions, 'read');
+  assert.equal(job.name, 'flaky-repeat${{ needs.changes.outputs.flaky-marks }}');
+  assert.equal(jobs['edit-code-result'].steps.find(entry => entry.id === 'edit').env.FLAKY_ON_HEAD, '${{ needs.changes.outputs.flaky-on-head }}');
+  for (const name of ['flaky-marks', 'flaky-on-head']) assert.equal(jobs.changes.outputs[name], `\${{ steps.flaky.outputs.${name} }}`);
   assert.equal(jobs.changes.outputs['flaky-repeat'], '${{ steps.flaky.outputs.flaky-repeat }}');
   assert.equal(jobs.changes.outputs['flaky-tests'], '${{ steps.flaky.outputs.flaky-tests }}');
   assert.equal(jobs.changes.permissions.issues, 'read');
