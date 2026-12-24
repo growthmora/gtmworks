@@ -1,24 +1,14 @@
-// The private candidate probe CLI (#3504): runs inside the target/candidate image, with that container's own install
-// environment, and prints one redacted JSON verdict. It never prints a cookie, key, password or row.
-//   node /app/scripts/update-warmup-probe.mjs <origin> <expected build identity>
+// The private candidate probe CLI (#3504): runs inside the target/candidate image and prints one JSON verdict. The cookie of
+// the session the host opened comes on its standard input, so it is in no process list; it is never printed.
+//   node /app/scripts/update-warmup-probe.mjs <origin> <expected build identity> <Company> <its Plan board: true|false> < cookie
+import { readFileSync } from 'node:fs';
 import { probeCandidate } from '../lib/update-warmup-probe.mjs';
 
-const origin = process.argv[2];
-const expectedIdentity = process.argv[3] || process.env.WARM_EXPECTED_IDENTITY || null;
-if (!origin) {
-  process.stderr.write('usage: update-warmup-probe.mjs <origin> [expected identity]\n');
+const [origin, expectedIdentity, slug, board] = process.argv.slice(2);
+if (!origin || !expectedIdentity) {
+  process.stderr.write('usage: update-warmup-probe.mjs <origin> <expected identity> <company> <true|false> < cookie\n');
   process.exit(2);
 }
-const result = await probeCandidate({ origin, expectedIdentity });
-const redacted = {
-  ok: result.ok,
-  code: result.code,
-  reason: result.reason,
-  identity: result.identity,
-  role: result.role,
-  checks: result.checks,
-  cleanup: result.cleanup,
-  connectionClosures: result.connectionClosures,
-};
-process.stdout.write(`${JSON.stringify(redacted)}\n`);
-process.exitCode = result.ok && result.cleanup.ok ? 0 : 3;
+const result = await probeCandidate({ origin, expectedIdentity, slug, board: board === 'true', cookie: readFileSync(0, 'utf8').trim() });
+process.stdout.write(`${JSON.stringify(result)}\n`);
+process.exitCode = result.ok ? 0 : 3;

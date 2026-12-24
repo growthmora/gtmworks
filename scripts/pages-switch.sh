@@ -164,7 +164,8 @@ sw_healthy() {
 # The database's own hand, for the check's session alone: its row is Auth's, which no other role of ours writes.
 sw_sql() { compose exec -T db psql -X -q -U supabase_admin -d postgres -At -v ON_ERROR_STOP=1; }
 # The session the checks are signed in with: one Administrator of the install's, of a Company that has the Plan board on when
-# any has. It is made for the checks, ends after two minutes whatever happens, and is deleted as the switch ends.
+# any has. It is made for the checks, ends after two minutes whatever happens, and is deleted as the switch ends. $1 is the
+# release whose image signs its cookie when no switch is under way (scripts/get.sh warm_probed, #4544).
 sw_sign() {
   sp_session=$(cat /proc/sys/kernel/random/uuid) sp_at=$(date +%s)
   sp_who=$(sw_sql <<SQL
@@ -183,21 +184,26 @@ WHO
   # The board's own container is checked with its app where this install runs one.
   if [ "$sp_board" = true ] && [ -z "$(sw_containers plan-board running)" ]; then sw_say 'A Company has the Plan board on, and it does not run.' >&2; return 1; fi
   sp_cookie=
-  [ -z "$sp_person" ] || sp_cookie=$(docker run --rm --env-file .env.install --entrypoint node "$(sw_get new_release)" "$sw_helper" session "{\"session\":\"$sp_session\",\"person\":\"$sp_person\"}") || return 1
+  [ -z "$sp_person" ] || sp_cookie=$(docker run --rm --env-file .env.install --entrypoint node "${1:-$(sw_get new_release)}" "$sw_helper" session "{\"session\":\"$sp_session\",\"person\":\"$sp_person\"}") || return 1
 }
 sw_unsign() {
+  sp_signed=
   [ -n "${sp_session:-}" ] || return 0
   printf "delete from auth.sessions where id='%s';\n" "$sp_session" | sw_sql > /dev/null 2>&1 || true
   sp_session=
+}
+# A session to check with: the one there is while it is fresh, or a new one. $1 as sw_sign takes it.
+sw_signed() {
+  [ -z "${sp_signed:-}" ] || [ $(( $(date +%s) - sp_at )) -gt 60 ] || return 0
+  sw_unsign
+  sw_sign "${1:-}" || return 1
+  sp_signed=yes
 }
 # One address checked as a signed-in person finds it: their Company's page, drawn by the build named, and the Plan board
 # behind its gate (lib/pages-check.mjs), $3 times over. The session of the check before does while it is fresh: people are
 # already being let in at the second, and each thing started on this machine then is time they wait.
 sw_probe() {
-  if [ -z "${sp_session:-}" ] || [ $(( $(date +%s) - sp_at )) -gt 60 ]; then
-    sw_unsign
-    sw_sign || return 1
-  fi
+  sw_signed || return 1
   # Only the version that does not hold yet is asked how it takes a message.
   [ "${4:-}" = private ] && sp_ask=$sp_company || sp_ask=
   sp_tries=${GTMWORKS_SWITCH_PROBE_TRIES:-20} sp_passed=1
