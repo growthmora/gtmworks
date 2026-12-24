@@ -81,7 +81,7 @@ function AppPress({company,agent,card,app,live=false,waits=false,writer,leave}:B
  const tokenPage=appByKey(app)?.tokenPage;
  return <Frame app={app} agent={agent.name} name={item?.name} mark={item?.mark} done={done} pressers={read} use={item?.use}
   left={later&&writer?{label:say('later'),run:()=>void later(),busy:leaving}:undefined}
-  error={missing?say('needed'):refused?t(refused):press?.at==='failed'?<>{t(press.error??'connectFailed')}{press.why&&<> <bdi dir="auto">{press.why}</bdi></>}</>:undefined}>
+  error={missing?say('needed'):refused?t(refused):press?.at==='failed'?<>{t(press.error??'connectFailed',name)}{press.why&&<> <bdi dir="auto">{press.why}</bdi></>}</>:undefined}>
   {item?.clientNeeded?<><p className="app-box__line">{named(say,'setup',name)} <a className="link-btn" href={item.clientNeeded.guide} target="_blank" rel="noopener noreferrer">{say('guide')}</a></p>
    {later&&writer&&<div className="card__actions"><button type="button" className="btn btn--secondary" aria-disabled={leaving} onClick={()=>void later()}>{say('later')}</button></div>}</>
   :<form className="app-box__form" onSubmit={event=>{ event.preventDefault(); void connect(); }}>
