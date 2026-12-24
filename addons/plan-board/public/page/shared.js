@@ -284,6 +284,9 @@ export function editRefusal(doing = 'change') {
 const refusedWithNext = new Set(['readOnly', 'commentRefused', 'notAMember']);
 export const failedWith = error => (refusedWithNext.has(error?.reason) ? editRefusal(error.reason === 'commentRefused' ? 'comment' : 'change') : t(failures[error?.reason] ?? 'saveFailed'));
 
+/** Brings a box's list of suggestions into view, and the one chosen in it: over a phone's keyboard it opened out of sight. @param {HTMLElement} list @param {number} chosen */
+export const showOptions = (list, chosen) => { list.scrollIntoView({ block: 'nearest' }); list.children[chosen]?.scrollIntoView({ block: 'nearest' }); };
+
 // ---------- a page's side menu ----------
 /** On a phone a side menu is a strip that scrolls sideways: the page the person is on is brought into it. */
 export const showHere = menu => menu.querySelector('[aria-current="page"], [aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });

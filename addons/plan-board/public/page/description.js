@@ -1,4 +1,4 @@
-import { el, notice, say, t } from './shared.js';
+import { el, notice, say, showOptions, t } from './shared.js';
 import { icon } from '../card-icons.js';
 import { write } from './board.js';
 import { draw } from './lists.js';
@@ -385,6 +385,7 @@ function editorFor(card) {
       : kind === 'mention' ? [el('span', { class: 'face', 'aria-hidden': 'true' }, initials(item.name)), el('bdi', { text: calledApart(item) })]
         : [el('span', { class: 'emoji', 'aria-hidden': 'true', text: item.character }), el('span', { dir: 'ltr', text: `:${item.name}:` })])));
     area.setAttribute('aria-activedescendant', `suggestion-${index}`);
+    showOptions(suggestions, index);
   }
   function pick() {
     const { kind, from, items, index } = editor.suggest;
