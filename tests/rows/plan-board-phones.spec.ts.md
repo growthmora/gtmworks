@@ -5,6 +5,7 @@ promise: The page offers its own web app manifest, in the person's language, nam
 promise, and a panel over the board shows nothing of the board's head through it; the keyboard's hint is not offered to a finger.
 promise: A swipe scrolls the board and moves nothing; a finger held still picks up a Plan card and carries it to a list off the screen, the board scrolling at its side, a list by its head back to the board's start, a checklist's item above another, a checklist by its head above another, and a calendar's card to another day, each saved.
 promise: The bell offers notifications for this phone; allowed, the phone is the person's, in their language, a push (headless Chromium has no push service: the subscription's endpoint is a stand-in and the push is handed to the worker by the browser's own debugging protocol) is shown by the Plan board's worker with its card's address, which is inside the installed app's scope, and turned off it is no longer theirs; opening the card when it is clicked is `plan-board-notifications.test.mjs`'s (the service worker's notificationclick).
+promise: Every act of a window opened over a page is a finger's 44 px: the notifications, a new Task, the tiles of Numbers, a new board, a board made with AI and the information menu.
 promise: In English and in Arabic right to left.
 runtime: 2.5 min
 also guarded by: plan-board-board.spec.ts (dragging with a mouse)

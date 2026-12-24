@@ -75,3 +75,16 @@
 .gw .note-choices { --s2: 8px; --s4: 16px; display: flex; flex-direction: column; gap: 8px; padding: 8px 4px 4px; }
 .gw .note-choices .panel-empty { margin: 0; padding: 10px var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .note-choices .set-err { margin: 0; padding-inline: 8px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
+/* On a phone each act of the panel is a finger's 44 px. A kind is drawn 32 px high and takes the 6 px over and under it, and
+   the switch what is around it, so the panel's head stays short. */
+@media (max-width: 767px) {
+  .gw .bell-pop__head { padding-block: 4px 0; }
+  .gw .bell-icon-btn { width: 44px; height: 44px; }
+  .gw .bell-pop__close { margin-inline: 4px -8px; }
+  .gw .bell-pop__only .switch[role="switch"] { position: relative; }
+  .gw .bell-pop__only .switch[role="switch"]::before { content: ""; position: absolute; inset: -12px -6px; }
+  .gw .bell-pop__kinds { gap: 12px 6px; padding-block: 8px 12px; }
+  .gw .bell-kind { position: relative; height: 32px; padding-inline: 10px; }
+  .gw .bell-kind::before { content: ""; position: absolute; inset: -6px -3px; }
+  .gw .bell-pop__foot .btn { display: inline-flex; align-items: center; min-height: 44px; }
+}

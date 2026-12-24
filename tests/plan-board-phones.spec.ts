@@ -378,6 +378,37 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
  }
 });
 
+test('on a phone every act of a menu or a window opened over a page is a finger\'s height',async({browser})=>{
+ const context=await browser.newContext(phone); const page=await context.newPage();
+ const home=page.frameLocator('iframe').first();
+ // An act's height is what a finger can press: its own box, its label's, or the space drawn around it.
+ const small=(window:Locator)=>window.evaluate(root=>[...root.querySelectorAll<HTMLElement>('button,select,summary,a.btn,a.menu-item,input:not([type="hidden"],[type="file"])')].map(act=>{
+  const pressed=act.matches('input')?act.closest('label')??act:act, around=getComputedStyle(pressed,'::before');
+  const drawn=pressed.getBoundingClientRect().height;
+  return {says:(act.getAttribute('aria-label')||act.textContent||act.getAttribute('type')||'').trim(),height:Math.round(around.content!=='none'&&around.position==='absolute'?Math.max(drawn,parseFloat(around.height)||0):drawn)};
+ }).filter(act=>act.height>0&&act.height<44));
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+  await page.getByRole('button',{name:/^Notifications/}).tap();
+  const bell=page.locator('.bell-pop'); await expect(bell.locator('.bell-kind').first()).toBeVisible();
+  expect(await small(bell),'the notifications').toEqual([]);
+  await bell.getByRole('button',{name:'Close',exact:true}).tap();
+  await page.getByRole('button',{name:'New task',exact:true}).tap();
+  const task=page.locator('dialog.nc-dlg[open]'); await expect(task).toBeVisible();
+  expect(await small(task),'a new Task').toEqual([]);
+  await page.goto('/c/rs-learning/numbers');
+  await page.getByRole('button',{name:'Edit tiles'}).tap();
+  const tiles=page.locator('dialog.tiles-dlg[open]'); await expect(tiles).toBeVisible();
+  expect(await small(tiles),'the tiles of Numbers').toEqual([]);
+  for(const [opens,window] of [[t.createNewBoard,'.create-pop'],[t.infoMenu,'.menu-pop'],[t.createBoardAI,'.menu-pop']]) {
+   await page.goto(frame);
+   await home.getByRole('button',{name:opens,exact:true}).first().tap();
+   await expect(home.locator(`${window}:visible`)).toBeVisible();
+   expect(await small(home.locator(`${window}:visible`)),opens).toEqual([]);
+  }
+ } finally { await context.close(); }
+});
+
 test(`on a phone the Owner's guests and import pages fit the screen`,async({browser})=>{
  const context:BrowserContext=await browser.newContext(phone);
  const page=await context.newPage();
