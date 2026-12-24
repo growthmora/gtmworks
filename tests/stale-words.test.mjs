@@ -21,6 +21,7 @@ function repository(t, messages, spec) {
   const commit = message => { git('add', '-A'); git('commit', '-qm', message); return git('rev-parse', 'HEAD'); };
   for (const folder of ['app', 'components', 'lib', 'addons']) write(`${folder}/kept.ts`, 'export {};\n');
   say({}, 'lib/messages/kept.en.json');
+  say({}, 'addons/plan-board/messages/kept.en.json');
   say(messages);
   write('tests/team.spec.ts', spec);
   git('init', '-q', '-b', 'main');
@@ -41,7 +42,7 @@ test('a spec that quotes a removed or changed message is named with its file and
     "await expect(page.getByText('Everyone')).toBeVisible();",
     "for (const words of ['Everyone sees this list']) await page.getByText(words).click();",
   ].join('\n'));
-  assert.deepEqual(repo.check(), { status: 0, stdout: `stale words: 0 line(s) of a spec quote words this change took out of lib/messages/\n`, named: [] });
+  assert.deepEqual(repo.check(), { status: 0, stdout: `stale words: 0 line(s) of a spec quote words this change took out of lib/messages/ or addons/plan-board/messages/\n`, named: [] });
   repo.say({ invite: 'Add someone', count: '{n} joined', role: 'What they may do' });
   // Line 3 is a comment, 6 is still a message, 7 is one word.
   const named = [1, 2, 4, 5, 8].map(line => `tests/team.spec.ts:${line}`);
@@ -53,6 +54,20 @@ test('a spec that quotes a removed or changed message is named with its file and
   assert.deepEqual(repo.check().named, named);
   repo.git('rm', '-q', catalogue);
   assert.deepEqual(repo.check().named, [1, 2, 4, 5, 6, 8].map(line => `tests/team.spec.ts:${line}`));
+});
+
+test("a spec that quotes a message removed from the Plan board's own catalogues is named, and green while another catalogue still says it", t => {
+  const board = 'addons/plan-board/messages/lists.en.json';
+  const repo = repository(t, {}, "await page.getByText('Archive this list').click();\nawait page.getByText('Copy this list').click();\n");
+  repo.say({ archive: 'Archive this list', copy: 'Copy this list' }, board);
+  repo.git('update-ref', 'refs/remotes/origin/main', repo.commit("the board's words"));
+  repo.say({ archive: 'Put this list away' }, board);
+  assert.deepEqual(repo.check().named, ['tests/team.spec.ts:1', 'tests/team.spec.ts:2']);
+  // One is said by another area of the board now, the other by the app.
+  repo.say({ copy: 'Copy this list' }, 'addons/plan-board/messages/menus.en.json');
+  assert.deepEqual(repo.check().named, ['tests/team.spec.ts:1']);
+  repo.say({ archive: 'Archive this list' });
+  assert.equal(repo.check().status, 0);
 });
 
 test('words another message or a file of the app still holds are green', t => {
@@ -70,7 +85,7 @@ test('words another message or a file of the app still holds are green', t => {
   repo.write('addons/plan-board/messages/board.en.json', '{"boards":"Boards of the team"}');
   repo.write('addons/plan-board/migrations/1.sql', "insert into notes values ('Written by a migration');\n");
   repo.write('components/engine.tsx', "export const engine = 'Runs in the Engine';\n");
-  assert.deepEqual(repo.check(), { status: 0, stdout: 'stale words: 0 line(s) of a spec quote words this change took out of lib/messages/\n', named: [] });
+  assert.deepEqual(repo.check(), { status: 0, stdout: 'stale words: 0 line(s) of a spec quote words this change took out of lib/messages/ or addons/plan-board/messages/\n', named: [] });
 });
 
 test('a line that says the removed words are not there is green, and one that says they are is named beside it', t => {
