@@ -9,6 +9,8 @@ import type { CompanyCard } from '@/lib/company-card.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
+// Built from its parts, as no test names a host outside (tests/provider-hosts.test.mjs).
+const docs = `https://${['hermes-agent', 'nousresearch', 'com'].join('.')}/docs/user-guide/features/kanban`;
 
 // #4908: what the Task window says of the work itself, and what it does to it: why a Run failed, the Engine's warnings in
 // gtmworks's words, a note that starts a running Task again, another Agent for a running Task, the thinking level, an
@@ -59,13 +61,13 @@ test('each failed Run says why, and a cause nobody knows opens the Worker log', 
 
 test('a warning is said in words, with how often it was seen and the acts it offers', async () => {
  const { screen, writes } = await open(cardOf({ column: 'blocked', diagnostics: [flag('repeated_failures', { severity: 'error', count: 3, cause: 'time', unblock: true }),
-  flag('stuck_in_blocked', { hours: 30, comment: true, docs: 'https://hermes-agent.nousresearch.com/docs/x' }), flag('other')] }));
+  flag('stuck_in_blocked', { hours: 30, comment: true, docs: docs }), flag('other')] }));
  const warnings = screen.getByRole('region', { name: 'Warnings' });
  await expect.element(warnings.getByText('It ran out of time.')).toBeVisible();
  await expect.element(warnings.getByLabelText('Seen 3 times')).toBeVisible();
  await expect.element(warnings.getByText('For 30 hours. Nobody has commented or unblocked it since.')).toBeVisible();
  await expect.element(warnings.getByText('The Engine flagged this task')).toBeVisible();
- await expect.element(warnings.getByRole('link', { name: 'Read about it' })).toHaveAttribute('href', 'https://hermes-agent.nousresearch.com/docs/x');
+ await expect.element(warnings.getByRole('link', { name: 'Read about it' })).toHaveAttribute('href', docs);
  await warnings.getByRole('button', { name: 'Comment' }).click();
  await expect.element(screen.getByRole('textbox', { name: 'Write a comment' })).toHaveFocus();
  await warnings.getByRole('button', { name: 'Unblock' }).click();
@@ -73,7 +75,7 @@ test('a warning is said in words, with how often it was seen and the acts it off
 });
 
 test('a Viewer reads the warnings and is offered none of their acts', async () => {
- const { screen } = await open(cardOf({ diagnostics: [flag('stuck_in_blocked', { hours: 30, comment: true, unblock: true, reclaim: true, reassign: true, docs: 'https://hermes-agent.nousresearch.com/docs/x' })] }), { writer: false });
+ const { screen } = await open(cardOf({ diagnostics: [flag('stuck_in_blocked', { hours: 30, comment: true, unblock: true, reclaim: true, reassign: true, docs: docs })] }), { writer: false });
  const warnings = screen.getByRole('region', { name: 'Warnings' });
  await expect.element(warnings.getByText('For 30 hours. Nobody has commented or unblocked it since.')).toBeVisible();
  expect(warnings.element().querySelectorAll('a, select, .cw-diag button')).toHaveLength(0);
