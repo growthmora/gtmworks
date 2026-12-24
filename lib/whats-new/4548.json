@@ -1,0 +1,8 @@
+{
+ "issue": 4548,
+ "date": "2026-12-24",
+ "en": {
+  "title": "One fixed button shows and hides the Agent’s details",
+  "body": "The last button in the top bar hides the Agent’s details beside a chat and brings them back from the same place, and so does a press on the face of the Agent you are talking with."
+ }
+}

@@ -13,6 +13,7 @@ import { useAgentAbouts } from './agent-abouts';
 import { agentsRead, shownName, useAgentRenames } from './agent-renames';
 import NewPrivateChatLink from './new-private-chat-link';
 import { useNarrow } from './frame';
+import { useShellDetails } from './details-panel';
 import { HeadChevron, useSidebarView } from './sidebar-view';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import { agentsByName, firstAgents, standingOf, toggleAgentNames } from '@/lib/sidebar.mjs';
@@ -77,7 +78,8 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
 
 // The same accessible Agent list as the Chats panel, available while the panel is folded. Each face opens its Agent's
 // card beside the strip (design-reference-layout/app/agents.js GW.pops.agentCard): its face, name and Main, state and
-// line, with Open its page, Talk for a writer, and Screen; Escape or a press outside closes it back to the face. The
+// line, with Open its page, Talk for a writer, and Screen; Escape or a press outside closes it back to the face. The face of
+// the Agent whose chat is open shows and hides its details beside the chat instead, and leaves the page where it is (#4548). The
 // white dot says the Agent's Team chat has something new, left off while its state already says it waits on the reader.
 export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agents:readonly {id:string,name:string,is_default:boolean}[],owner:boolean,writer:boolean,team?:Record<string,string>}) {
  const {t}=useI18n();
@@ -87,7 +89,10 @@ export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agent
  const abouts=useAgentAbouts();
  const marks=useSidebarTeam()??team;
  const openTeam=place.section==='team'?place.agent:undefined;
+ const {chatAgent,detailsOf,panel:details}=useShellDetails();
  const [open,setOpen]=useState<string|null>(null);
+ // Its card gives way when its chat is opened, from the card's own Talk too.
+ if(open&&open===detailsOf) setOpen(null);
  const [tip,setTip]=useState<{key:string,name:string,state?:string,y:number}|null>(null);
  const id=useId();
  const card=useRef<HTMLDivElement>(null);
@@ -118,12 +123,13 @@ export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agent
    const stateWord=t(faceStateWords[state]);
    const label=name+' · '+stateWord;
    const news=!!marks[agent.id]&&agent.id!==openTeam;
+   const here=agent.id===detailsOf;
    return <button key={agent.id} type="button" className="aface" ref={node=>{ if(node) faces.current.set(agent.id,node); else faces.current.delete(agent.id); }}
-    aria-haspopup="dialog" aria-expanded={open===agent.id} aria-controls={open===agent.id?id:undefined} aria-label={label}
-    aria-current={place.section==='team'&&place.agent===agent.id?'page':undefined}
+    aria-haspopup={here?undefined:'dialog'} aria-expanded={here?details.expanded:open===agent.id} aria-controls={here?'details':open===agent.id?id:undefined} aria-label={label}
+    aria-current={agent.id===chatAgent?'page':undefined}
     onPointerEnter={event=>{ if(event.pointerType!=='touch') showTip(event.currentTarget,{key:agent.id,name,state:stateWord}); }}
     onPointerLeave={()=>hideTip(agent.id)} onFocus={event=>showTip(event.currentTarget,{key:agent.id,name,state:stateWord})} onBlur={()=>hideTip(agent.id)}
-    onClick={()=>setOpen(open===agent.id?null:agent.id)}>
+    onClick={event=>{ if(here) details.toggle(event.currentTarget); else setOpen(open===agent.id?null:agent.id); }}>
     <AgentFace agent={agent.id} size={24} state={state} dot live/>
     {news&&state!=='waiting'&&<span className="newdot" data-new aria-hidden="true"/>}
    </button>;
