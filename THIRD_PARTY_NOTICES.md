@@ -53,9 +53,11 @@ Adaptations bind gtmworks data, routing and both message catalogues, preserve au
 | `components/paperclip/fonts/IBM-Plex-Sans-Arabic-700.woff2` | Copied unchanged | `design-reference-layout/system/fonts/IBM-Plex-Sans-Arabic-700.woff2` |
 | `components/paperclip/fonts/IBM-Plex-Sans-Arabic-OFL.txt` | Copied unchanged | `https://github.com/IBM/plex (see font notice)` |
 | `components/paperclip/fonts/Inter-OFL.txt` | Copied unchanged | `Inter v4.1 LICENSE.txt (see font notice)` |
-| `components/paperclip/fonts/InterVariable-Italic.woff2` | Copied unchanged | `public/fonts/InterVariable-Italic.woff2` |
-| `components/paperclip/fonts/InterVariable.woff2` | Copied unchanged | `public/fonts/InterVariable.woff2` |
-| `components/paperclip/fonts/NOTICE.md` | Copied unchanged | `public/fonts/NOTICE.md` |
+| `components/paperclip/fonts/InterVariable-Italic-Latin.woff2` | Copied and adapted | `public/fonts/InterVariable-Italic.woff2 (part of its characters)` |
+| `components/paperclip/fonts/InterVariable-Italic-More.woff2` | Copied and adapted | `public/fonts/InterVariable-Italic.woff2 (part of its characters)` |
+| `components/paperclip/fonts/InterVariable-Latin.woff2` | Copied and adapted | `public/fonts/InterVariable.woff2 (part of its characters)` |
+| `components/paperclip/fonts/InterVariable-More.woff2` | Copied and adapted | `public/fonts/InterVariable.woff2 (part of its characters)` |
+| `components/paperclip/fonts/NOTICE.md` | Copied and adapted | `public/fonts/NOTICE.md` |
 | `components/paperclip/fonts/PaperMono-OFL.txt` | Copied unchanged | `public/fonts/PaperMono-OFL.txt` |
 | `components/paperclip/fonts/PaperMono-Variable.woff2` | Copied unchanged | `public/fonts/PaperMono-Variable.woff2` |
 | `components/paperclip/mobile-nav-scroll.ts` | Copied unchanged | `src/lib/mobile-nav-scroll.ts` |
