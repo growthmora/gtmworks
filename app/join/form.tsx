@@ -8,16 +8,15 @@ import { Input } from '@/components/paperclip/ui/input';
 import { named } from '@/lib/bidi';
 import { BackToSignIn } from '@/app/sign-in/form';
 import { LinkUnchecked, linkUnread } from '@/app/link-check';
+import { keepTyped, typedFromHash } from '@/app/link-typed';
 import { SignOutHere } from '@/app/no-company/sign-out';
 import { inviteRoleKeys } from '@/lib/member-roles.mjs';
 import { reportClientError } from '@/lib/client-errors';
 import { signInMessage, signInFailure } from '@/lib/sign-in-message.mjs';
-// The name and email a refused send typed come back after `#` (#3466), never the password.
-const typedFromHash=(hash:string)=>{ const fields=new URLSearchParams(hash.replace(/^#/,'')); return {name:fields.get('name')??'',email:fields.get('email')??''}; };
 const onHashChange=(changed:()=>void)=>{ window.addEventListener('hashchange',changed); return ()=>window.removeEventListener('hashchange',changed); };
 // The Supabase browser client is large: it loads only when someone signs in.
 const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserSupabase();
-export type JoinInvalid='setupInvalid'|'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'inviteLinkEmailTaken'|'couldNotSignIn';
+export type JoinInvalid='setupInvalid'|'setupFailed'|'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'inviteLinkEmailTaken'|'couldNotSignIn';
 type Checked={code:string,state:'open'|'refused'|'unchecked',company?:string,role?:string,member?:boolean,inviter?:string|null,agents?:string[],label?:string|null};
 // An invite link's Role, or a Guest link's (#1371), which gives no Role.
 const roles=new Set([...inviteRoleKeys,'guest']);
@@ -46,7 +45,7 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
  const [checked,setChecked]=useState<Checked>();
  const [asked,setAsked]=useState(0);
  // Read once, in the browser: the server renders this component too, but draws the form only after the link's check.
- const [typed]=useState(()=>typeof window==='undefined'?{name:'',email:''}:typedFromHash(window.location.hash));
+ const [typed]=useState(()=>typedFromHash(typeof window==='undefined'?'':window.location.hash));
  useEffect(()=>{
   if(!code) return;
   let current=true;
@@ -107,7 +106,7 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
    <input type="hidden" name="mode" value="signin"/>
   </form>
  </>;
- return <form action="/join/submit" method="post" onSubmit={()=>setPending(true)} className="mt-6 space-y-4">
+ return <form action="/join/submit" method="post" onSubmit={event=>{ keepTyped(event.currentTarget,code); setPending(true); }} className="mt-6 space-y-4">
   <JoinIntro checked={checked} t={t}/>
   <input type="hidden" name="code" value={code}/>
   <label className="block text-xs text-muted-foreground">{t('yourName')}<Input className="field max-md:min-h-11" dir="auto" name="name" autoComplete="name" required maxLength={120} defaultValue={typed.name||checked.label||''}/></label>

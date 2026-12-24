@@ -24,6 +24,8 @@
   "setUpGtmworks": "Set up gtmworks",
   "createAndSignIn": "Create and sign in",
   "setupInvalid": "Check the names and email, then try again.",
+  "setupFailed": "That didn’t go through. Try again.",
+  "setupDone": "gtmworks is already set up on this server.",
   "setupNeedsLink": "Open the setup link the installer printed on your server. To see it again, run the installer there.",
   "joinTitle": "Join your team",
   "joinCompanyAs": "You’re joining {0} as {1}.",
@@ -32,7 +34,7 @@
   "joinAndSignIn": "Join and sign in",
   "forgotPasswordAsk": "Ask an Administrator or Manager of your Company for a password link: they make it in Settings › Members. It works once, for 24 hours.",
   "joinCompanyAsGuest": "You’re joining {0} as a Guest: you’ll see only the Plan boards you’re invited to.",
-  "removedFromCompany": "You were removed from {0}.",
+  "removedFromCompany": "You’re no longer a Member of {0}.",
   "removedFromCompanyHint": "You can’t open its Agents, chats or settings. An Administrator can add you back.",
   "passwordTooLong": "Use at most 72 English letters and digits, or 36 Arabic letters.",
   "linkNotChecked": "Couldn’t check this link. Check your connection and try again."

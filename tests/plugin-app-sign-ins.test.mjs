@@ -191,6 +191,37 @@ said(waits=waits, empties=empties, picked=picked, again=again, started=[(tokens(
  assert.deepEqual(out.started,[false,false,'second','alone']);
 });
 
+// A backup holds no link (ADR 0048), and the links are all that says which Agents have a sign-in, so a restore brought the
+// token back and signed every Agent out of the App.
+test('after a restore, which brings back no link, every Agent that has the App on has its sign-in again', () => {
+ const out=run(String.raw`
+s.join('miro', [A, B]); signed(A, 'first'); s.share('miro', A)
+on(C, enabled=False); on(D, 'https://other.example/mcp')
+def restored():
+    for path in list(base.rglob('*')):
+        if path.is_symlink():
+            path.unlink()
+restored()
+lost = [holds(A), holds(B)]
+s.give_back()
+back = [holds(name) for name in (A, B, C, D)]
+# The links are the shared sign-in's, so a renewal by one is the other's.
+pathlib.Path(os.path.realpath(tokens(B) / 'miro.json')).write_text(json.dumps({'access_token': 'renewed', 'expires_at': 200}))
+renewed = [holds(A), own(A)]
+# An Agent signed in on its own keeps that, and one that has its links already leaves an Agent nobody picked with none.
+restored(); signed(B, 'alone')
+s.give_back()
+alone = [holds(A), holds(B), own(B)]
+on(C); s.give_back()
+said(lost=lost, back=back, renewed=renewed, alone=alone, unpicked=holds(C))
+`);
+ assert.deepEqual(out.lost,[null,null],'a restore brings back no link');
+ assert.deepEqual(out.back,['first','first',null,null],'and nobody with the App off, or at another address, is given it');
+ assert.deepEqual(out.renewed,['renewed',false]);
+ assert.deepEqual(out.alone,['renewed','alone',true]);
+ assert.equal(out.unpicked,null);
+});
+
 test('two servers under one name are two sign-ins, and an Agent with the App off is given none', () => {
  const out=run(String.raw`
 on(B, 'https://other.example/mcp')
@@ -210,40 +241,109 @@ said(split=split, refused=refused, off=tokens(D).exists())
  assert.equal(out.off,false);
 });
 
-test('an App turned off while its vendor window is open leaves no file, though the Engine puts its files back as the sign-in ends', () => {
- const out=run(String.raw`
-import threading, time
-signed(A, 'first'); s.share('miro', A); s.join('miro', [B])
+// A new sign-in runs in a folder of its own. The Engine's worker is stood in for by one that does what the pinned one does to the
+// files (hermes_cli/web_server_mcp.py _run_dashboard_mcp_oauth): it removes those of the home it runs in, registers a client,
+// waits for the person, and writes the token. On the pinned Engine: docs/engine-probes/app-life/run.sh.
+const opened=String.raw`
+import asyncio, threading, time
 class Flow:
-    # As the Engine's dashboard flow: ended, its worker puts back the files it read before it began.
-    def __init__(self, name):
-        self.server_name, self.hermes_home, self.worker_done, self.status = 'miro', str(base / 'profiles' / name), False, 'authorization_required'
-        self.held = (tokens(name) / 'miro.json').read_text()
-        (tokens(name) / 'miro.json').unlink()
-    def snapshot(self):
-        return {'status': self.status}
-    def mark_error(self, message, cancelled=False):
-        self.status = 'error'
-        threading.Timer(0.5, self.end).start()
-    def end(self):
-        if any(path.name != 'miro.json.refresh.lock' for path in tokens(A).iterdir() if path.exists()):
-            self.worker_done = True; return
-        (pathlib.Path(self.hermes_home) / 'mcp-tokens' / 'miro.json').write_text(self.held); self.worker_done = True
-flow = Flow(A)
-stub('hermes_cli.web_server_mcp', _mcp_oauth_flows={'one': flow})
-s.leave('miro', [A])
-at_once = [path for path in files() if A in path]
-time.sleep(0.55); back = [flow.worker_done]
-for _ in range(100):
-    left = [path for path in files() if A in path]
-    if not left and flow.worker_done: break
-    time.sleep(0.05)
-# Turned on again while an ended sign-in's worker still runs, it keeps its links.
-s.join('miro', [A]); again = Flow(A); _mcp = sys.modules['hermes_cli.web_server_mcp']._mcp_oauth_flows; _mcp['two'] = again
-s.leave('miro', [A]); s.join('miro', [A]); time.sleep(1)
-said(at_once=at_once, ended=back, left=left, other=holds(B), kept=[holds(A), own(A)])
+    def __init__(self, *, flow_id, server_name, profile, hermes_home, redirect_uri):
+        self.flow_id, self.server_name, self.profile, self.hermes_home, self.redirect_uri = flow_id, server_name, profile, hermes_home, redirect_uri
+        self.created_at, self.status, self.error, self.cancelled = time.time(), 'authorization_required', None, False
+        self._callback_ready = threading.Event()
+    async def wait_for_callback(self, timeout=300.0):
+        if not self._callback_ready.wait(timeout): raise TimeoutError()
+        if self.error: raise RuntimeError(self.error)
+        return 'code'
+    def deliver_callback(self, *, code, state, error, iss=None):
+        self.error = error; self._callback_ready.set()
+    def mark_error(self, error, cancelled=False):
+        self.cancelled = self.cancelled or cancelled
+        if self.status != 'approved': self.status, self.error = 'error', self.error or error
+        self._callback_ready.set()
+flows, connecting, seen = {}, set(), []
+def worker(flow, cfg):
+    folder = pathlib.Path(flow.hermes_home) / 'mcp-tokens'; folder.mkdir()
+    seen.append({'cfg': cfg, 'connecting': len(connecting), 'mode': oct(pathlib.Path(flow.hermes_home).stat().st_mode & 0o777)})
+    (folder / 'miro.client.json').write_text('{"client_id": "new"}'); (folder / 'miro.meta.json').write_text('{}')
+    try:
+        asyncio.run(flow.wait_for_callback())
+    except Exception:
+        return
+    (folder / 'miro.json').write_text(json.dumps({'access_token': 'new', 'refresh_token': 'r-new', 'expires_at': 900})); flow.status = 'approved'
+stub('hermes_cli.web_routers')
+stub('hermes_cli.web_routers.mcp', _mcp_oauth_flows=flows, _mcp_oauth_flows_lock=threading.Lock(), _gc_mcp_oauth_flows=lambda: None)
+sys.modules['hermes_cli.web_routers'].mcp = sys.modules['hermes_cli.web_routers.mcp']
+stub('hermes_cli.web_server_mcp', _run_dashboard_mcp_oauth=worker)
+stub('tools'); stub('tools.mcp_dashboard_oauth', DashboardOAuthFlow=Flow)
+stub('tools.mcp_oauth_manager', get_manager=lambda: types.SimpleNamespace(evict=lambda app, hermes_home=None: None))
+stub('tools.mcp_tool_common', _core=types.SimpleNamespace(_lock=threading.Lock(), _server_connecting=connecting))
+CFG = {'url': URL, 'oauth': {'redirect_uri': 'https://gtm.example/api/apps/callback/miro'}}
+def until(check):
+    end = time.time() + 10
+    while not check():
+        assert time.time() < end, 'it never came'
+        time.sleep(0.01)
+def ended():
+    until(lambda: not [one for one in threading.enumerate() if one.name.startswith('app-sign-in-')])
+def begin(name):
+    count = len(seen); flow = s.begin('miro', name, CFG); until(lambda: len(seen) > count); return flow
+s.join('miro', [A, B]); signed(A, 'first'); s.share('miro', A)
+`;
+
+test('a new sign-in left half way, cancelled or refused at the vendor takes nothing from the Agents, and one that finished is everyone\'s', () => {
+ const out=run(opened+String.raw`
+before = files()
+left = begin(A)
+during = [holds(A), holds(B), own(A)]
+# A press again ends the one left open, and its end leaves the new one as it is.
+again = begin(A); until(lambda: not (pathlib.Path(left.hermes_home)).exists())
+replaced = [left.status, left.cancelled, again.status, len(connecting)]
+again.deliver_callback(code=None, state='s', error='access_denied')
+refused = [again.status, again.cancelled]
+ended(); kept = [holds(A), holds(B), files() == before, len(connecting)]
+done = begin(B); done.deliver_callback(code='c', state='s', error=None); ended()
+said(during=during, replaced=replaced, refused=refused, kept=kept, done=[holds(A), holds(B), own(B), files() == before],
+     client=json.loads((tokens(A) / 'miro.client.json').read_text())['client_id'], share=s.share('miro', B)['profiles'],
+     asked=[seen[0]['cfg']['oauth']['timeout'] > 600, seen[0]['cfg']['auth'], seen[0]['connecting'], seen[0]['mode']], given=CFG['oauth'])
 `);
- assert.deepEqual(out,{at_once:[],ended:[true],left:[],other:'first',kept:['first',false]});
+ assert.deepEqual(out.during,['first','first',false],'the Agents go on with the sign-in there is');
+ assert.deepEqual(out.replaced,['error',true,'authorization_required',1]);
+ assert.deepEqual(out.refused,['error',true],'told at once, where the Engine would begin three times more');
+ assert.deepEqual(out.kept,['first','first',true,0],'and no file is left of either');
+ assert.deepEqual(out.done,['new','new',false,true]);
+ assert.equal(out.client,'new','the client comes with the token made for it');
+ assert.equal(out.share.length,2);
+ assert.deepEqual(out.asked,[true,'oauth',1,'0o700'],'longer than the Engine\'s five minutes, and told to it as a connection being made');
+ assert.deepEqual(Object.keys(out.given),['redirect_uri'],'written nowhere');
+});
+
+test('an App turned off while its vendor window is open is given nothing, and a sign-in the Engine lost takes nothing with it', () => {
+ const out=run(opened+String.raw`
+flow = begin(A)
+s.leave('miro', [A]); ended()
+off = [flow.status, holds(A), holds(B), [path for path in files() if 'apart' in path]]
+refused = []
+for ask in (lambda: s.begin('miro', 'cs-' + 'a' * 32, CFG), lambda: s.begin('miro', B, {}), lambda: (on(C, enabled=False), s.begin('miro', C, CFG))):
+    try:
+        ask(); refused.append(False)
+    except ValueError:
+        refused.append(True)
+# The dashboard stopped with one open: its folder goes as it starts again.
+(base / 'mcp-tokens' / 'shared' / 'apart' / 'x' / 'mcp-tokens').mkdir(parents=True); s.clear_apart()
+# An earlier plugin ran a sign-in in the Agent's profile, and one left there took its files: the Engine's start gives them back.
+s.join('miro', [A])
+for ending in ('.json', '.client.json', '.meta.json'):
+    (tokens(A) / f'miro{ending}').unlink()
+(tokens(A) / 'miro.client.json').write_text('{"client_id": "half"}')
+lost = holds(A); s.bring_back()
+said(off=off, refused=refused, apart=(base / 'mcp-tokens' / 'shared' / 'apart').exists(), lost=lost, back=[holds(A), own(A), json.loads((tokens(A) / 'miro.client.json').read_text())['client_id']])
+`);
+ assert.deepEqual(out.off,['error',null,'first',[]]);
+ assert.deepEqual(out.refused,[true,true,true]);
+ assert.equal(out.apart,false);
+ assert.equal(out.lost,null);
+ assert.deepEqual(out.back,['first',false,'c-first']);
 });
 
 // #4551: before it, gtmworks asked an App whether it was there outside its profile, so the renewed token was written in the

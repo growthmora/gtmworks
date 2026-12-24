@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, type Page, laneRunAsync as quer
 import { createHash, randomBytes } from 'node:crypto';
 import { signIn, seededPassword } from './sign-in';
 import type { Locator } from '@playwright/test';
+import { loseNextAnswer } from './lose-answer';
 
 // #950, ADR 0019: an Administrator makes an Invite link in the Team dialog with the Person's name, a Role and the
 // Agents they will see, and copies it once. Opening the link, as a chat app's preview does, uses nothing; the Person
@@ -470,4 +471,24 @@ test('an open Members table shows a join without a reload and tells the Administ
  await expect(overlay.locator('.ta-table tbody tr.ta-member').filter({hasText:label})).toContainText('Viewer',{timeout:20000});
  await expect(pending).toHaveCount(0);
  expect(await page.evaluate(()=> (window as unknown as {__open?:boolean}).__open)).toBe(true);
+});
+
+// The link is made and the answer that carries it is lost: made again from the same form it is the same link, shown now,
+// never a second one beside a link nobody has seen.
+test('a link whose answer was lost is shown when it is made again, and is made once',async({page,clientErrors})=>{
+ clientErrors.expect({source:'server-action'}); // the action whose answer is dropped here
+ const label='Lost Answer';
+ const made=async()=>(await laneRowsAsync(`select role,secret_hash from public.company_links where label='${label}'`));
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ const dialog=await openTeam(page);
+ await dialog.getByRole('button',{name:'Make an invite link'}).click();
+ await page.locator('#lnk-label').fill(label);
+ await loseNextAnswer(page);
+ await dialog.getByRole('button',{name:'Make link'}).click();
+ await expect(dialog.getByText('Couldn’t make the link. Try again.')).toBeVisible();
+ expect(await made()).toHaveLength(1);
+ await dialog.getByRole('button',{name:'Make link'}).click();
+ const field=dialog.getByRole('textbox',{name:`Invite link for ${label}`});
+ await expect(field).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+ expect(await made()).toEqual([{role:'contributor',secret_hash:hash((await field.inputValue()).split('#code=')[1])}]);
 });

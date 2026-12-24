@@ -298,6 +298,8 @@
   "conversationCompacted": "A message here was compacted and can no longer be shown.",
   "messageReact": "React",
   "messageReactTo": "React to {0}’s {1} reply",
+  "voiceNote": "Voice note",
+  "voiceNoteWords": "Read the words",
   "reactionGood": "Good",
   "reactionNotRight": "Not right",
   "reactionLove": "Love it",

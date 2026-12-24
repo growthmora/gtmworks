@@ -5,6 +5,8 @@ import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { canMove } from '@/lib/board-columns.mjs';
 import { bulkLimit } from '@/lib/task-id.mjs';
+import { inParts } from '@/lib/in-parts.mjs';
+import { LeftLine } from '@/app/board-left';
 import { toast } from '@/app/toast';
 import type { BoardAnswer } from '@/app/card-window';
 import { boardChoice, type BoardColumn } from '@/app/board-read';
@@ -13,9 +15,9 @@ import './board-bulk.css';
 
 // The bulk bar (spec #2118, #2160; the Engine's own page: BulkActionBar, selectedIds, moveSelected, applyBulk): a Member who
 // may write chooses several Tasks (a Task's box, Shift or Ctrl with a press, a column's select-all box) and acts on them at
-// once: → Todo, → Ready, Block, Unblock, Complete, Archive, a priority, or an Agent with "Stop running work first". Each act is one
-// call of the Engine's own bulk route for the whole selection (app/api/board/bulk), and so is dragging several chosen Tasks
-// into a column. The Engine decides Task by Task and the answer names those it left as they were, which the board says in
+// once: → Todo, → Ready, Block, Unblock, Complete, Archive, a priority, or an Agent with "Stop running work first". Each act is
+// asked of the Engine's own bulk route (app/api/board/bulk) for the whole selection, `bulkLimit` Tasks at a time however many are
+// chosen (lib/in-parts.mjs), and so is dragging several chosen Tasks into a column. The Engine decides Task by Task and the answer names those it left as they were, which the board says in
 // a line; a move is told with Undo where the Engine takes the Tasks back. Archive goes through its own route and its one
 // confirmation (app/board-archive.tsx), which asks the Engine's bulk route the same way.
 
@@ -27,16 +29,17 @@ export function useBulkText():Say {
 }
 
 type Act={status:string,summary?:string}|{priority:number}|{assignee:string|null,reclaimFirst?:boolean};
-type Why='missing'|'engine'|'waits'|'busy'|'unnamed';
+type Why='missing'|'engine'|'waits'|'busy'|'unnamed'|'unanswered';
 type Answer=BoardAnswer&{changed?:string[],left?:{id:string,why:Why}[],unnamed?:string[],error?:string};
-async function ask(company:string,board:string,cards:string[],act:Act):Promise<{status:number,answer:Answer|null}> {
+type Asked={status:number,answer:Answer|null};
+async function ask(company:string,board:string,cards:string[],act:Act):Promise<Asked> {
  try {
   const response=await fetch(`/api/board/bulk?board=${encodeURIComponent(board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards,act})});
   return {status:response.status,answer:await response.json().catch(()=>null) as Answer|null};
  } catch { return {status:0,answer:null}; }
 }
 
-const leftKey:Record<Why,string>={waits:'bulkLeftWaits',busy:'bulkLeftBusy',engine:'bulkLeftEngine',missing:'bulkLeftMissing',unnamed:'bulkLeftUnnamed'};
+const leftKey:Record<Exclude<Why,'unanswered'>,string>={waits:'bulkLeftWaits',busy:'bulkLeftBusy',engine:'bulkLeftEngine',missing:'bulkLeftMissing',unnamed:'bulkLeftUnnamed'};
 type Seen={id:string,title:string,column:string};
 
 /**
@@ -51,17 +54,19 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh
  // Every title the board has shown, so a Task that left it meanwhile is still named.
  const titles=useRef(new Map<string,string>());
  useEffect(()=>{ for(const card of cards) titles.current.set(card.id,card.title); },[cards]);
- const named=(list:{id:string,why:Why}[])=>setLeft((['waits','busy','engine','missing','unnamed'] as Why[]).map(why=>({why,titles:list.filter(one=>one.why===why).map(one=>titles.current.get(one.id)??'')})).filter(one=>one.titles.length));
+ const named=(list:{id:string,why:Why}[])=>setLeft((['waits','busy','engine','missing','unnamed','unanswered'] as Why[]).map(why=>({why,titles:list.filter(one=>one.why===why).map(one=>titles.current.get(one.id)??'')})).filter(one=>one.titles.length));
  // An act is asked of the board it was made on (`board`), and an Undo of it too: a person who has chosen another board since
  // finds that board as it was, and the answer's board is drawn only where it belongs.
  async function apply(ids:string[],act:Act,board=boardChoice(company)) {
   setLeft([]); setBusy(true);
-  const {status,answer}=await ask(company,board,ids,act);
+  const {taken,unanswered}=await inParts(ids,bulkLimit,part=>ask(company,board,part,act),({status,answer}:Asked)=>status===200&&!!answer);
   setBusy(false);
+  const answers=taken.flatMap(({answer})=>answer?[answer]:[]), last=answers.at(-1);
   // A call that failed may have changed Tasks whose answer was lost: the board is read again, as the message says.
-  if(status!==200||!answer) { toast(b('bulkFailed'),{icon:'x'}); refresh(); return null; }
-  if(boardChoice(company)===board) onBoard(answer);
-  return {changed:answer.changed??[],left:[...answer.left??[],...(answer.unnamed??[]).map(id=>({id,why:'unnamed' as Why}))]};
+  if(!last) { toast(b('bulkFailed'),{icon:'x'}); refresh(); return null; }
+  if(boardChoice(company)===board) onBoard(last);
+  if(unanswered.length) refresh();
+  return {changed:answers.flatMap(answer=>answer.changed??[]),left:[...answers.flatMap(answer=>[...answer.left??[],...(answer.unnamed??[]).map(id=>({id,why:'unnamed' as Why}))]),...unanswered.map(id=>({id,why:'unanswered' as Why}))]};
  }
  /** Moves the Tasks into the column `to`, told with Undo for six seconds where the Engine takes them back. */
  async function move(ids:string[],to:string,{summary,refused=[]}:{summary?:string,refused?:string[]}={}) {
@@ -101,9 +106,7 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh
   toast(done.changed.length?b(...counted(key,done.changed.length,done.changed.length,agent)):b('bulkNothing'),done.changed.length?{}:{icon:'x'});
   return {changed:done.changed,left:done.left.map(one=>one.id)};
  }
- const quoted=(title:string)=><>“<bdi>{title}</bdi>”</>;
- const line=left.length>0&&<div className="bulk-left">{left.map(group=>{ const [before,after]=b(leftKey[group.why],'\u0000').split('\u0000');
-  return <p key={group.why} role="alert" className="work-error">{before}{group.titles.map((title,n)=><span key={n}>{n>0&&t('boardNamesJoin')}{quoted(title)}</span>)}{after}</p>; })}</div>;
+ const line=left.length>0&&<div className="bulk-left">{left.map(({why,titles})=><LeftLine key={why} sentence={why==='unanswered'?t('boardNoAnswer','\u0000'):b(leftKey[why],'\u0000')} titles={titles}/>)}</div>;
  return {move,priority,assign,busy,left:line||null,clearLeft:()=>setLeft([])};
 }
 
@@ -125,8 +128,7 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
   void fetch(`/api/board/cards?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(async response=>response.ok?await response.json() as Choices:null,()=>null).then(found=>{ if(live&&found) setChoices(found); });
   return ()=>{ live=false; };
  },[company]);
- // The route takes at most `bulkLimit` Tasks, so the bar offers no act for more and says so.
- const stuck=busy||count>bulkLimit;
+ const stuck=busy;
  const button=(key:string,label:ReactNode,act:()=>void,lead?:ReactNode)=><button key={key} type="button" className="btn btn--secondary btn--sm" disabled={stuck} onClick={act}>{lead}{label}</button>;
  const arrow=(column:string)=><span>{b('bulkTo',columnName(column))}</span>;
  const number=priority.trim()===''?null:Number(priority);
@@ -160,7 +162,6 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
    </span>
    <button type="button" className="link-btn" onClick={onAll}>{b('bulkSelectAll')}</button>
   </div>
-  {count>bulkLimit&&<p role="status" className="bbar__hint">{b('bulkTooMany',bulkLimit)}</p>}
   {completing&&<div className="bbar__complete">
    <label className="sr-only" htmlFor="bbar-summary">{b('bulkCompleteSummary')}</label>
    <textarea className="set-input set-textarea" id="bbar-summary" rows={2} dir="auto" value={summary} maxLength={20000} placeholder={b('bulkCompleteHint')} onChange={event=>setSummary(event.target.value)}/>

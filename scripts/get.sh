@@ -1068,6 +1068,20 @@ update_to() {
   # #4493): one that finds otherwise stops there with waits_status, and the next try takes the full backup.
   if GTMWORKS_DATABASE_COPY=$copy GTMWORKS_AGENTS_FOLLOW=$pages_alone run_installer update; then :; else
     status=$?
+    # The installer records the release it runs only once that release serves whole: what failed after it is a step the
+    # version does without, so the version stays. Putting the one before back would stop everyone twice for nothing, and
+    # again at every try.
+    case "$status" in 75|"$waits_status") ;; *)
+      if [ "$(cat .install-release 2> /dev/null || true)" = "$release_ref" ]; then
+        record_target "$target"
+        rm -f "$copy_refused" "$together_file" "$ahead_file"
+        place_command
+        [ -z "${GTMWORKS_PAGES_SWITCH:-}" ] || switch_done
+        say "gtmworks $target is running: $release_ref. A later step of its update stopped (exit $status, above): run gtmworks install to try that step again." >&2
+        say_copies >&2
+        exit "$status"
+      fi;;
+    esac
     [ -z "${GTMWORKS_PAGES_SWITCH:-}" ] || switch_failed "$status"
     # 75: this update's installer could not take its lock and ran nothing, but the step that held it may have run on the
     # files this update placed, migrations included (#1596). The update waits for that lock itself, and under it judges

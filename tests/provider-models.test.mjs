@@ -361,6 +361,7 @@ test('giving an OpenCode Go key sets the Company\'s model to one OpenCode serves
   try {
    seedGo(fake,go.base);
    for(const name of [space,main]) { delete fake.settings.profiles.get(name).env.OPENCODE_GO_API_KEY; }
+   Object.assign(fake.settings.profiles.get(main),{provider:'auto',model:''});
    const set=await setProviderKey(install(fake),{space,profiles:[main],provider:'opencode-go',value:goKey});
    assert.equal(set.state,'written');
    assert.equal(set.model,expected,'the first of the Engine\'s list that OpenCode serves');
@@ -388,6 +389,7 @@ test('an OpenCode Go key served no model offers none, and an address the Engine 
   const {db}=database();
   assert.deepEqual((await readProviderModels(db,{company}))['key-opencode-go'],[],'OpenCode answered that it serves none');
   for(const name of [space,main]) delete fake.settings.profiles.get(name).env.OPENCODE_GO_API_KEY;
+  Object.assign(fake.settings.profiles.get(main),{provider:'auto',model:''});
   const set=await setProviderKey(install(fake),{space,profiles:[main],provider:'opencode-go',value:goKey});
   assert.deepEqual([set.model,set.profiles[main]],[null,'noModel'],'no model OpenCode refuses is set');
  } finally { await go.close(); await fake.close(); }

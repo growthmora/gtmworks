@@ -14,7 +14,7 @@ import { settingsHref } from '@/lib/settings-sections.mjs';
 import { toast } from '@/app/toast';
 import { signInToApp } from '@/app/app-sign-in';
 import { removeAgentApp } from '@/app/agent-app-remove';
-import { appsChanged, onForAnother, useAppsChanges, useAppsFollowed, useHeldApps } from '@/app/company-apps-read';
+import { appsChanged, onForAnother, useAppsChanges, useAppsFollowed, useHeldApps, warmApps } from '@/app/company-apps-read';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { useAgentToolsRead, settledState, type AgentToolItem } from '@/app/agent-tools-read';
 import type { AppState } from '@/lib/app-catalogue.mjs';
@@ -62,6 +62,10 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
  const changed=useAppsChanges();
  const askedFor=useRef('');
  useEffect(()=>{ const ask=`${lacking}|${changed}`; if(given!==undefined||!lacking||askedFor.current===ask) return; askedFor.current=ask; reload(); },[lacking,changed,given,reload]);
+ // Connect asks the Company's list whether another Agent is signed in already and how a server a person added signs in
+ // (#4487, #4517), and no page reads that list by itself since #4513: it is read once a row offers Connect.
+ const offers=owner&&!!tools?.some(tool=>tool.state==='missing'); const {person}=reader;
+ useEffect(()=>{ if(offers) warmApps({company,person}); },[offers,company,person]);
  const stateOf=(tool:AgentToolItem):State=>{
   const own=states[tool.key];
   if(own) return own;

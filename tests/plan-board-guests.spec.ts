@@ -511,6 +511,14 @@ test('a Guest opens Your cards and Your activity through the frame, each of only
   await expect(inside.locator('#my-activity').getByText('Not the guest plan')).toHaveCount(0);
   await expect(inside.locator('#my-activity').getByText('Guest list elsewhere')).toHaveCount(0);
   await page.screenshot({path:test.info().outputPath('plan-board-guest-activity.png')});
+  // Their notifications by email and in this browser are chosen in the bell over the board (#4151): they have no Settings.
+  await page.locator('.solo-bell .bell-btn').click();
+  const bell=page.getByRole('dialog',{name:'Notifications'});
+  await bell.getByRole('button',{name:'Preferences'}).click();
+  await expect(bell.getByRole('switch')).toBeVisible();
+  await bell.getByLabel('Email notifications').selectOption('never');
+  await expect.poll(async()=>(await call(context.request,'GET','email')).body.frequency).toBe('never');
+  await page.screenshot({path:test.info().outputPath('plan-board-guest-bell.png')});
   // The old Settings address leads them to the board's Home (#3420): a Guest has no Settings of gtmworks's.
   await page.goto(`${frame}/settings`);
   await expect(page).toHaveURL(new RegExp(`${frame}$`));

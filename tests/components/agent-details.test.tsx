@@ -9,6 +9,8 @@ import { AgentAboutsValue } from '@/app/agent-abouts';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/shell.css';
 import { AgentNeeds, AgentUsagePart } from '@/app/agent-usage';
+import { AgentScreen } from '@/app/agent-screen';
+import { readsApart } from './reads-apart';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
@@ -230,4 +232,20 @@ test('an Agent\'s usage announces loading then unread in one status region', asy
  await expect.poll(() => status?.textContent).toBe('The Agent’s usage can’t be read right now.');
  expect(screen.container.querySelector('[role="status"]')).toBe(status);
  expect(status!.querySelector('dl, [data-figure]')).toBeNull();
+});
+
+// #4337 put the Agent's screen in the panel beside every chat and Home: until its first read answered, it said nothing was
+// running, whatever the Screen was doing.
+test('until the Agent\'s screen is read it says it is loading, and that nothing runs only once told so', async () => {
+ let answer = () => {}; const held = new Promise<void>(done => { answer = done; });
+ vi.stubGlobal('fetch', readsApart(async address => { if (address.includes('/api/agent-screen')) { await held; return Response.json({ screen: { state: 'none' } }); } return Response.json({}, { status: 404 }); }));
+ try {
+  const screen = await render(<div className="gw"><AgentScreen company="co-1" agent={seo.id} name={seo.name} canWake/></div>);
+  const card = screen.getByRole('region', { name: 'Agent’s screen' });
+  await expect.element(card.getByText('Loading the screen')).toBeVisible();
+  expect(card.element().textContent).not.toContain('Nothing is running');
+  answer();
+  await expect.element(card.getByText('Nothing is running on the screen right now.')).toBeVisible();
+  expect(card.element().textContent).not.toContain('Loading');
+ } finally { vi.unstubAllGlobals(); }
 });

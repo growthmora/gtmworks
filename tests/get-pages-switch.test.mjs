@@ -148,6 +148,13 @@ test('a version that fails before it serves leaves the one before on its own fil
  busy(); ok(run({MAIN_HEX:newest,PROBE_HEX:newest})); assert.deepEqual(asked(),['begin','commit','watch']);
 });
 
+test('a version that serves whole keeps its visitors when a later step of its update fails, and is watched like any other',t=>{
+ const {m,run,asked}=working(t);
+ const late=run({LATE_FAIL_REF:newerRef});
+ assert.notEqual(late.status,0); assert.deepEqual(asked(),['begin','commit','watch']);
+ assert.match(late.stderr,/came up healthy, then the update stopped on a later step/); assert.equal(m.file('.install-release'),`${newerRef}\n`);
+});
+
 test('a version that stops answering just after the switch, or before the updater looks again, gives its place back and is said to have failed',t=>{
  const {m,run,why}=working(t);
  assert.equal(run({WATCH_ENDS:'3'}).status,1);

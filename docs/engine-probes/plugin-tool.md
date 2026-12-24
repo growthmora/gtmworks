@@ -302,3 +302,11 @@ answer (`roster.py`). They lean on `hermes_cli.profiles` `read_profile_meta`, `g
 `hermes_cli.projects_db` `connect_closing`, `list_projects` and `get_active_id`, which `GET /api/profiles` and the chat
 socket's `projects.list` are made of. A profile the Engine does not have is left out. `./ci.sh plugin-before` runs both on the
 pinned Engine.
+
+## Many Tasks of a board in one answer (#4510)
+
+`GET /cards?board=…&task=…&task=…` (up to 200) tells of each Task named its title and status, its links, its events and its
+Runs (`cards.py`), the part of `GET /api/plugins/kanban/tasks/{id}` a board's read needs. It leans on `hermes_cli.kanban_db`
+`init_db`, `board_exists`, `read_board_metadata`, `get_task`, `parent_ids`, `child_ids`, `list_events` and `list_runs`, and on
+`hermes_cli.kanban_db_connect` `connect`. A Task the board does not hold is left out. `./ci.sh plugin-before` runs it on the
+pinned Engine.

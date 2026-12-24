@@ -632,6 +632,23 @@ test('a failed update puts the previous release back when its migrations rolled 
  assert.deepEqual(m.installer(),[]);
 });
 
+test('an update whose release came up whole keeps it when a later step fails, with a new migration or none', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ // The database takes nothing new here, which once read as a release whose migrations rolled back: it was put back.
+ for(const [from,to] of [['v1.2.3','v1.3.0'],['v1.3.0','v1.10.0']]) {
+  writeFileSync(m.env.DB_FILE,readFileSync(join(m.env.FIXTURE,'migrations',ref(to).split(':').at(-1)),'utf8'));
+  m.clear();
+  const late=m.gtmworks(['update','--version',to],{extra:{LATE_FAIL_REF:ref(to)}});
+  assert.equal(late.status,5,late.stderr);
+  assert.deepEqual(m.installer().slice(1).map(line=>line.split(' ')[1]),['update'],`${from} is not put back`);
+  assert.match(late.stderr,new RegExp(`^gtmworks ${to.replaceAll('.','\\.')} is running: .* A later step of its update stopped \\(exit 5, above\\): run gtmworks install`,'m'));
+  assert.equal(m.file('.install-release'),`${ref(to)}\n`);
+  assert.equal(m.file('.gtmworks-version'),`${to}\n`);
+  assert.equal(existsSync(join(m.dir,'.gtmworks-pending')),false);
+ }
+});
+
 test('when putting the previous release back does not finish, gtmworks install restores it on its own files', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));

@@ -13,7 +13,7 @@ type T=I18n['t'];
 // Its way to Settings › Apps is drawn only for a reader whose Settings has Apps (`apps`, visibleSections): a Viewer has
 // none, so they read who connects the Company's apps instead of a button that lands on another section (#3402).
 export function NoApp({t,slug,apps}:{t:T,slug:string,apps:boolean}) {
- return <div className="wait-empty dash-empty"><b>{t('numbersNoApp')}</b>
+ return <div className="wait-empty dash-empty"><b>{t('numbersNoApp')}</b><span>{t('numbersAppsRead')}</span>
   {apps?<Link className="btn btn--secondary btn--sm" href={settingsHref(slug,'apps')}><PageIcon name="plug"/>{t('numbersSeeApps')}</Link>:<span>{t('numbersAppsByAdmin')}</span>}</div>;
 }
 

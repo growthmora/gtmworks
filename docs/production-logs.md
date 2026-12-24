@@ -120,8 +120,9 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   `company`, `agent`, `app` (the app's key, such as `meta-ads`), `reason` (`registration`: the vendor refuses OAuth
   dynamic client registration, so the install needs its own client: `docs/connect-meta-ads.md`; `redirect`: the vendor
   registers an App, but neither with gtmworks's way back nor with one on the person's own computer (#4621,
-  [ADR 0084](adr/0084-a-vendor-that-takes-no-public-way-back-gets-a-loopback-one.md)); `other`: the vendor
-  refused otherwise; `engine`: the Engine's own failure) and `message` (Hermes's own words, redacted whole, then cut to
+  [ADR 0084](adr/0084-a-vendor-that-takes-no-public-way-back-gets-a-loopback-one.md)); `silent`: the
+  vendor could not be reached or gave no sign-in page in time; `other`: the vendor answered otherwise; `engine`: the Engine's
+  own failure) and `message` (Hermes's own words, redacted whole, then cut to
   400 characters; the failed state when Hermes gave none). The person sees the reason, never the message.
 - `"event":"live_voice_held"`: a GPT-Live session was asked for while the Company's GPT-Live switch was being written
   (#1716): the open waited for the switch, then read the Company as the switch left it. One line per open held. Fields:

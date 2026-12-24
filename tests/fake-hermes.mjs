@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { answerAppSignIns } from './fake-hermes-app-sign-ins.mjs';
+import { answerAppSignIns, beginAppSignIn } from './fake-hermes-app-sign-ins.mjs';
 import { answerWebhooks, webhookListener } from './fake-hermes-webhooks.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { servedEnvs } from '../lib/served-models.mjs';
@@ -816,7 +816,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // (tools/mcp_tool_handlers.py _ask_for_call). Always keeps the command's keys, or mcp:<server>/<tool>,
   // in the run's profile's command_allowlist (#166), and a later request whose kept key is there is not asked: it reads
   // as allowed (`standing`), as tools/approval.py _approval_scope does, at once after the list changes.
-  // The Apps a Team chat's Turn asks to be connected, by its input (#4561, tests/fake-hermes-socket/cards.mjs).
+  // The Apps a Team chat's Turn asks to be connected, by its input, or the one Skill it offers, by its id in the hub (#4561,
+  // #4563, tests/fake-hermes-socket/cards.mjs).
   boxes:/** @type {(input:string)=>string[]} */(()=>[]),
   approvals:/** @type {(input:string)=>{description?:string,command?:string,choices?:string[],keys?:string[],app?:{server:string,tool:string},said?:string}[]} */(()=>[]),
   // `permits` keeps every approval request's status and body; with `flatPermitErrors` the route answers a refusal's code
@@ -1073,7 +1074,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // A vendor that refuses OAuth dynamic client registration (#914; Meta's Ads MCP): Hermes's sign-in start fails with the
   // vendor's answer unless the server's config names a fixed client (tools/mcp_oauth.py, oauth.client_id), and a
   // vendor's own sign-in page by server name, which the fixed client's id is sent to.
-  dcrRefused:/** @type {Set<string>} */(new Set()),appAuthPages:/** @type {Record<string,string>} */({}),
+  appAuthError:/** @type {Record<string,string>} */({}),dcrRefused:/** @type {Set<string>} */(new Set()),appAuthPages:/** @type {Record<string,string>} */({}),
   // A vendor that registers an App but not with a public way back (#4621): it takes one on the person's own computer
   // (`loopback`), only a public one (`public`), or none at all (`none`). Hermes's start fails with the vendor's words.
   wayBackTaken:/** @type {Record<string,'loopback'|'public'|'none'>} */({}),
@@ -1163,6 +1164,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   botChats:/** @type {Map<string,{id:string,title:string}>} */(new Map()),
   // What the plugin was asked of many profiles at once (#4510), in order.
   rosterReads:/** @type {{what:string,profiles:string[]}[]} */([]),rosterGone:false,
+  // A plugin from before the read of many Tasks (#4510).
+  cardsGone:false,
   // The profiles whose Bot Chat the plugin was asked for (#4510), in order.
   botChatReads:/** @type {string[]} */([]),botChatGone:false,
   // The watches of a Team chat opened on the plugin's route (#2081), in the order they were opened.
@@ -1770,16 +1773,18 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
   }
-  // The box that connects an App (#4561), which the Turn waits on until its App is there or a viewer closes it.
+  // The box that connects an App (#4561) or offers a Skill (#4563), which the Turn waits on until it is there or a viewer
+  // closes the box.
   const boxed=run.stopped||!watched?[]:settings.boxes(inputText(run.input));
   if(boxed.length) {
-   const box=watched.box(boxed); const args={action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
-   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:'manage_connections',arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
+   const box=watched.box(boxed); const offers=boxed[0].includes('/'); const tool=offers?'gtmworks_offer_skill':'manage_connections';
+   const args=offers?{id:boxed[0]}:{action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
+   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:tool,arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
    let answer=null; void box.answer.then(said=>{ answer=said; });
    while(!answer&&!run.stopped) await wait(20);
    if(!answer) box.settle('interrupt');
    settings.chat.cards.delete(box.op);
-   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:'manage_connections',content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
+   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:tool,content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
   }
   // A Bot Chat turn's Steps are the session's own event stream, sent to its viewers, and never the Run's (#2079).
   for(const step of run.stopped?[]:settings.liveSteps(inputText(run.input))) {
@@ -2660,7 +2665,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     return send(response,200,{ok:true,server:body.server,asked:Date.now()/1000});
    }
    if(url.pathname.startsWith('/api/plugins/gtmworks/app-sign-ins/')&&!pluginLoaded(settings,'default')) return send(response,404,{detail:'Plugin not found'});
-   if(answerAppSignIns(settings,{url,method:request.method,body,send:(status,answer)=>send(response,status,answer)})) return;
+   if(answerAppSignIns(settings,{url,method:request.method,body,host:request.headers.host,send:(status,answer)=>send(response,status,answer)})) return;
    // #1384: a Plan card Run's grant given and taken back, as the plugin's route does (gtmworks-plugin/plan.py).
    if(url.pathname==='/api/plugins/gtmworks/plan-grants') {
     const named=url.searchParams.get('profile')||'default';
@@ -3347,9 +3352,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.botChatGone) return send(response,404,{detail:'Not Found'});
     if(profile!=='default'&&!settings.profiles.has(profile)) return send(response,404,{detail:`Profile '${profile}' does not exist.`});
     const session=settings.botChats.get(profile)?.id??null; const limit=Number(url.searchParams.get('limit')??0);
-    const page=session&&limit?await fetch(`http://${request.headers.host}/api/plugins/gtmworks/session-messages?${new URLSearchParams({profile,session,limit:String(limit),offset:'0',include_compacted:'true'})}`,{headers:{authorization:request.headers.authorization??''}}):null;
-    if(page&&!page.ok) return send(response,page.status,await page.json());
-    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?await page.json():null});
+    // Closed with this read on its way, as a spec's end closes it, the fake has nobody left to answer: the read is let go (#4567).
+    const read=async()=>{
+     const answer=await fetch(`http://${request.headers.host}/api/plugins/gtmworks/session-messages?${new URLSearchParams({profile,session:session??'',limit:String(limit),offset:'0',include_compacted:'true'})}`,{headers:{authorization:request.headers.authorization??''}});
+     return {ok:answer.ok,status:answer.status,body:await answer.json()};
+    };
+    const page=session&&limit?await read().catch(error=>{ if(request.socket.destroyed) return null; throw error; }):null;
+    if(request.socket.destroyed) return;
+    if(page&&!page.ok) return send(response,page.status,page.body);
+    return send(response,200,{name:settings.botMarks.get(profile)?.['hermes-bots']?.title??null,session,page:page?page.body:null});
    }
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;
@@ -4153,19 +4164,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      if(servers[name].auth==='header'&&!settings.serverTokens.has(`${scoped}:${name}`)) return send(response,200,{ok:false,error:'Bearer token required.',tools:[]});
      return send(response,200,{ok:true,tools:(settings.appTools[named]||[`get_${named}`,`delete_${named}`]).map(tool=>({name:tool,description:''})),prompts:0,resources:0});
     }
-    if(server[2]==='auth'&&request.method==='POST') {
-     if([...settings.appFlows.values()].some(flow=>flow.server===name&&flow.profile===scoped&&['authorization_required','callback_received'].includes(flow.status))) return send(response,409,{detail:`MCP OAuth for '${name}' is already in progress`});
-     const id=randomUUID().replaceAll('-',''); const state=randomUUID();
-     const redirect=servers[name].oauth?.redirect_uri||`http://${request.headers.host}/api/mcp/oauth/callback/${name}`;
-     if(settings.appAuthFailure) return send(response,settings.appAuthFailure.status,{detail:settings.appAuthFailure.detail});
-     const client=typeof servers[name].oauth?.client_id==='string'?servers[name].oauth.client_id:null;
-     if(!client&&settings.dcrRefused.has(name)) return send(response,200,{flow_id:id,server_name:name,status:'error',authorization_url:null,error:'Registration failed: 400 {"error":"invalid_client_metadata","error_description":"Dynamic registration is not available for this client."}'});
-     const taken=settings.wayBackTaken[name];
-     if(!client&&taken&&taken!==(redirect.startsWith('http://127.0.0.1:47613/')?'loopback':'public')) return send(response,200,{flow_id:id,server_name:name,status:'error',authorization_url:null,error:'Registration failed: 400 {"error":"invalid_redirect_uri","error_description":"The provided redirect URIs are not approved for use by this authorization server."}'});
-     settings.appFlows.set(id,{server:name,profile:scoped,status:'authorization_required',state,redirect});
-     const page=settings.appAuthPages[name]??`${settings.appAuthScheme}://auth.${name}.example/authorize`;
-     return send(response,200,{flow_id:id,server_name:name,status:'authorization_required',authorization_url:`${page}?${client?`client_id=${encodeURIComponent(client)}&`:''}state=${state}&redirect_uri=${encodeURIComponent(redirect)}`,error:null});
-    }
+    if(server[2]==='auth'&&request.method==='POST') return beginAppSignIn(settings,{name,scoped,entry:servers[name],host:request.headers.host,apart:false,send:(status,answer)=>send(response,status,answer)});
    }
    // The dashboard's other pages an Owner changes things on (#871, spec #866), small: Channels (messaging.py 974-1033: a
    // platform's switch and its keys), MCP's list (mcp.py 94), Plugins (dashboard_ui.py 111, 202: an install from Hermes's
@@ -4532,6 +4531,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    const state=settings.kanban.on(url.searchParams.get('board')||'default');
    if(!state) return send(response,404,{detail:`board ${url.searchParams.get('board')} does not exist`});
+   // Many Tasks of a board read whole in one answer (#4510, gtmworks-plugin/cards.py), one the board does not hold left out.
+   if(url.pathname==='/api/plugins/gtmworks/cards'&&request.method==='GET') {
+    if(settings.cardsGone) return send(response,404,{detail:'Not Found'});
+    const asked=url.searchParams.getAll('task');
+    if(!asked.length||asked.length>200) return send(response,422,{detail:[{msg:'task'}]});
+    return send(response,200,{cards:Object.fromEntries(asked.flatMap(id=>{ const whole=state.detail(id); if(!whole) return [];
+     return [[id,{task:{id:whole.task.id,title:whole.task.title,status:whole.task.status},links:whole.links,link_tasks:whole.link_tasks,events:whole.events,
+      runs:whole.runs.map((/** @type {any} */ run)=>Object.fromEntries(['id','profile','status','outcome','started_at','ended_at'].map(name=>[name,run[name]])))}]]; }))});
+   }
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,state.workflow);
    if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,state.board({archived:url.searchParams.get('include_archived')==='true'}));
    // A Card made (create_task: an empty title is a 400) and its Agent changed (update_task's assign_task: "" clears it,

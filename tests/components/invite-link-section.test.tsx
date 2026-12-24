@@ -38,7 +38,7 @@ test('the form takes a name, a Role without Administrator and the Agents, and sh
  await expect.element(screen.getByRole('switch', { name: 'Meta Ads' })).toHaveAttribute('aria-checked', 'false');
  expect(document.body.textContent).not.toContain('main agent is shown');
  await screen.getByRole('button', { name: 'Make link' }).click();
- expect(make).toHaveBeenCalledWith('Nour Salah', 'viewer', ['a-3']);
+ expect(make).toHaveBeenCalledWith('Nour Salah', 'viewer', ['a-3'], expect.stringMatching(/^[0-9a-f-]{36}$/));
  // The link in full, read-only, and the copy button with the focus on it.
  await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
  await expect.poll(() => document.activeElement?.id).toBe('lnk-copy');

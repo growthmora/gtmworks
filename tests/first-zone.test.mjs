@@ -9,6 +9,7 @@ import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { appUrl } from '../lib/app-origin.mjs';
 import { keepCompanyProfiles } from '../lib/company-profiles.mjs';
 import * as input from '../lib/first-run-input.mjs';
+import * as answer from '../lib/first-run-answer.mjs';
 import { giveFirstZones, holdFirstZone } from '../lib/first-zone.mjs';
 import * as i18n from '../lib/i18n.mjs';
 import * as ownerLink from '../lib/owner-link.mjs';
@@ -46,7 +47,7 @@ async function make(kind,db,timezone) {
  const {outputText}=ts.transpileModule(readFileSync(`app/${kind}/submit/route.ts`,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext}});
  const imports={'@/lib/first-run':{setupIsOpen:async()=>true,setupAdmin:()=>db},'@/lib/first-run-input.mjs':input,'@/lib/password.mjs':password,'@/lib/i18n.mjs':i18n,'@/lib/first-zone.mjs':{holdFirstZone},
   '@/lib/supabase':{supabase:async()=>({auth:{signInWithPassword:async()=>({error:null})}})},'@/lib/diagnostics.mjs':{logActionFailure:(action,error)=>assert.fail(`${action}: ${error.message}`)},
-  '@/lib/app-origin.mjs':{appUrl},'@/lib/setup-code.mjs':{setupCodeMatches:()=>true},'@/lib/owner-link.mjs':ownerLink,'@/lib/request-body.mjs':requestBody,'@/app/join/link-refusal':{}};
+  '@/lib/app-origin.mjs':{appUrl},'@/lib/setup-code.mjs':{setupCodeMatches:()=>true},'@/lib/owner-link.mjs':ownerLink,'@/lib/request-body.mjs':requestBody,'@/app/join/link-refusal':{},'@/lib/first-run-answer.mjs':answer};
  const exports={}; runInNewContext(outputText,{exports,require:name=>imports[name]??require(name),URL,Error,process});
  const body=new URLSearchParams({name:'Owner',email:'owner@example.test',company:'Made',code:'a'.repeat(64),password:'long-enough-1',confirm:'long-enough-1',...(timezone===undefined?{}:{timezone})});
  assert.equal((await exports.POST(new NextRequest(`http://app.test/${kind}/submit`,{method:'POST',body}))).status,303);
