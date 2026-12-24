@@ -7,7 +7,14 @@ import { lineDirection } from '@/lib/card-description.mjs';
 // on a Latin letter, a digit, a mark or `/`; inside, it crosses anything but an Arabic letter, a line break and «», so a
 // path, a link, an apostrophe (O'Reilly) and any hyphen (Jean‑Luc) stay inside it. An Arabic run keeps its vowel
 // marks, which Unicode counts as Inherited, not Arabic, and crosses anything but a Latin letter, a line break and "“”.
-const latinRun=/([0-9]*\p{Script=Latin}(?:[^\p{Script_Extensions=Arabic}\n«»]*[\p{Script=Latin}0-9\p{M}/])?)/u;
+// A number written against a Latin word is that word's (3.2x, 1,200kg, 10-15GB), with its separators, and so are the marks
+// written against either end of it (#Ramadan, .NET, C++, SAVE20%): cut off, they are drawn on its far side and the number
+// reads as another. Some runs are left to right with no Latin word to say so: a web address, whatever letters its path has,
+// and a number written in groups (a phone number, 2026-12-24, 10 000 000), which an Arabic line would draw last group first.
+const address=String.raw`https?:\/\/[^\s«»"“”<>]*[^\s«»"“”<>.,;:!?()[\]{}،؛؟]`;
+const groups=String.raw`(?<![\p{L}\p{N}+])(?:\+[0-9]+|0[0-9]+)(?:[ -]\(?[0-9]{2,}\)?)+(?![\p{L}\p{N}])|(?<![\p{L}\p{N}-])[0-9]+(?:-[0-9]+){2,}(?![\p{L}\p{N}-])|(?<![\p{L}\p{N}.,-])[0-9]{1,3}(?:[ \u00a0\u202f][0-9]{3})+(?![\p{L}\p{N}])`;
+const word=String.raw`(?:(?<![\p{L}\p{N}\p{P}\p{S}])[#@.])?(?:[0-9]+(?:[.,:–-][0-9]+)*(?:% ?)?)?\p{Script=Latin}(?:[^\p{Script_Extensions=Arabic}\n«»]*[\p{Script=Latin}0-9\p{M}/])?(?:[+#%]+(?![\p{L}\p{N}]))?`;
+const latinRun=new RegExp(`(${address}|${groups}|${word})`,'u');
 const arabicRun=/(\p{Script_Extensions=Arabic}(?:[^\p{Script=Latin}“”"\n]*[\p{Script_Extensions=Arabic}\p{M}])?)/u;
 // A run that opened a bracket inside itself keeps the closing one that follows it (#4758), with the marks before it: «Acme
 // (Inc.)» is one name, and the bracket left to the line would be drawn on its far side, turned round. One opened before
@@ -47,7 +54,7 @@ export const textPieces=(text:string,rtl:boolean):Piece[]=>otherRuns(text,rtl).f
 /** A part that holds words of its own (bold, a link): `draw` is given the line's direction when its runs are its own to isolate. */
 export function partPiece(text:string,rtl:boolean,draw:(rtl?:boolean)=>ReactNode):Piece {
  const script=scriptIn(text,rtl);
- const kind=script==='other'?'run':script==='none'&&joinsRuns(text,rtl)?'join':'own';
+ const kind=script==='other'?'run':script==='none'&&joinsRuns(text,rtl)&&otherRuns(text,rtl).length<2?'join':'own';
  return {kind,text,node:draw(kind==='own'?rtl:undefined)};
 }
 export function isolatedRuns(pieces:Piece[],rtl:boolean):ReactNode[] {
