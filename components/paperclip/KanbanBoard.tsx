@@ -235,6 +235,12 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
  </DndContext>;
 }
 
+/** The columns the board shows whole now, in their order. */
+export function columnsInSight(scroller:HTMLElement):HTMLElement[] {
+ const box=scroller.getBoundingClientRect();
+ return [...scroller.querySelectorAll<HTMLElement>(':scope > .col')].filter(column=>{ const r=column.getBoundingClientRect(); return Math.min(r.right,box.right)-Math.max(r.left,box.left)>=r.width-2; });
+}
+
 // Which columns are in view: the position text, the two arrows, and an edge fade where more columns wait
 // (design-reference: syncBoardNav, scrollBoard).
 export function BoardPager() {
@@ -243,8 +249,8 @@ export function BoardPager() {
  useEffect(()=>{
   const scroller=document.getElementById('board-cols'); if(!scroller) return;
   const sync=()=>{
-   const columns=[...scroller.querySelectorAll<HTMLElement>(':scope > .col')]; const box=scroller.getBoundingClientRect();
-   const full=columns.map((column,index)=>{const r=column.getBoundingClientRect();return Math.min(r.right,box.right)-Math.max(r.left,box.left)>=r.width-2?index:-1;}).filter(index=>index>=0);
+   const columns=[...scroller.querySelectorAll<HTMLElement>(':scope > .col')];
+   const full=columnsInSight(scroller).map(column=>columns.indexOf(column));
    const max=scroller.scrollWidth-scroller.clientWidth,position=Math.abs(scroller.scrollLeft);
    const atStart=position<=2,atEnd=position>=max-2;
    scroller.classList.toggle('has-more-start',max>2&&!atStart); scroller.classList.toggle('has-more-end',max>2&&!atEnd);

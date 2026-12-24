@@ -10,7 +10,7 @@ import { BoardNotMember } from '@/app/board-not-member';
 import { BoardIcon } from '@/components/board-icon';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
-import { BoardPager, KanbanBoard, KanbanCard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
+import { BoardPager, columnsInSight, KanbanBoard, KanbanCard, KanbanColumn } from '@/components/paperclip/KanbanBoard';
 import { isTaskId } from '@/lib/task-id.mjs';
 import { opensHere } from '@/lib/opens-here';
 import { canDrop, columnText, handMoves, moveTarget, refusalKey } from '@/lib/board-columns.mjs';
@@ -83,6 +83,10 @@ export type { BoardCard } from '@/app/board-read';
 // board switcher that opens its Kanban docs in a new tab (dist/index.js DOCS_URL, DocsLink); the board carries both (#2941).
 const kanbanDocs='https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban';
 type Agent={id:string,name:string};
+// A move asked of the board: the Tasks that go, the one carried or under the keyboard, and the column.
+type Move={ids:string[],id:string,to:string};
+const taskLink=(id:string)=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`);
+const intoView=(element?:Element|null)=>element?.scrollIntoView({block:'nearest',inline:'center'});
 
 // The columns a new Task lands in (the Engine: Triage from its form, ready else); any other column's "+" promises nothing.
 const madeIn=new Set(['triage','ready']);
@@ -121,6 +125,18 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const drawn=(cards??[]).filter(card=>shown(card,filter)&&matchesSearch(card,query));
  // The columns this browser keeps collapsed (#4908): their Tasks are out of sight, so no act on a selection reaches them.
  const collapsed=useKept(collapsedColumns,company); const inView=drawn.filter(card=>!collapsed.includes(card.column));
+ // The person changed the search words or a filter (#4979): where no column in sight has a match, the first that has one comes
+ // into view, so "No tasks match" never stands alone while the match is columns away, as on a phone, one column wide. The
+ // focus stays where it is, and a collapsed column counts only when every match is in one.
+ const looking=useRef(false);
+ useEffect(()=>{
+  if(!looking.current||!cards) return; looking.current=false; if(!filtered) return;
+  const matched=new Set((inView.length?inView:drawn).map(card=>card.column)); const scroller=document.getElementById('board-cols'); if(!scroller) return;
+  if(columnsInSight(scroller).some(column=>matched.has(column.dataset.column??''))) return;
+  const first=[...scroller.querySelectorAll<HTMLElement>(':scope > .col')].find(column=>matched.has(column.dataset.column??''));
+  intoView(first?.querySelector('.kcard')??first);
+ });
+ const pickFilter=(next:BoardFilter)=>{ looking.current=true; setFilter(next); };
  const flipColumn=(column:string)=>collapsedColumns.write(company,collapsed.includes(column)?collapsed.filter(one=>one!==column):[...collapsed,column]);
  const accept=(answer:{orchestrator?:unknown,cards?:unknown,main?:Agent|null,lines?:unknown,columns?:unknown,manual?:unknown})=>{ if(Array.isArray(answer.cards)) read.accept({cards:answer.cards as BoardCard[],main:answer.main??null,
   ...answer.orchestrator!==undefined?{orchestrator:answer.orchestrator as {auto:boolean}|null}:{},
@@ -187,7 +203,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); showCard(id); };
  const closeCard=()=>{ const id=open;
   if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',boardPath);
-  if(id) requestAnimationFrame(()=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`)?.focus()); };
+  if(id) requestAnimationFrame(()=>taskLink(id)?.focus()); };
  const columnName=(column:string)=>columnText(workflow,column);
  // What a column means, in its name's tooltip and under a press (#4908); Triage says whether the Orchestrator works on it by itself.
  const aboutColumn=(column:string)=>[columnAbout[column]?t(columnAbout[column]):'',column==='triage'&&read.board?.orchestrator?t(read.board.orchestrator.auto?'boardOrchestratorAuto':'boardOrchestratorAsked'):''].filter(Boolean).join(' ')||undefined;
@@ -223,31 +239,51 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const chosenMoves=handMoves(workflow,inView.filter(card=>selected.has(card.id)).map(card=>card.column));
  // A move the board makes (#837): one the Engine's workflow does not allow says why at once; any other is the Engine's
  // to take, and the keyboard stays on the Task where it is drawn after.
- const moving=useRef(false);
+ // `moving` holds each Task whose move is not answered yet, with the last move asked of it meanwhile (#4979): the board's live
+ // read draws a Task in its new column before the answer is in, so a person moves it on from there, and that move is made once
+ // the answer is in. Another Task's move waits for none of them. `carried` is the Task last moved: a redraw in another column
+ // takes the focus off it, and gives it back at once, for the next press.
+ const moving=useRef(new Map<string,Move|null>()); const carried=useRef<string|null>(null);
+ // Never taken from another Task the keyboard has gone on to.
+ const focusTask=(id:string)=>{ const on=document.activeElement?.closest<HTMLElement>('#board-cols .kcard'); if(!on||on.dataset.card===id) taskLink(id)?.focus({preventScroll:true}); };
+ useLayoutEffect(()=>{ if(carried.current&&document.activeElement===document.body) focusTask(carried.current); },[cards]);
+ const answered=async(ids:string[],id:string,asked:()=>Promise<boolean>):Promise<boolean>=>{
+  for(const one of ids) moving.current.set(one,null);
+  carried.current=id;
+  // Once the answer's board is drawn: the kept move starts from where the Task is now.
+  try { return await asked(); }
+  finally { setTimeout(()=>{
+   const kept=ids.flatMap(one=>moving.current.get(one)??[]); for(const one of ids) moving.current.delete(one);
+   if(carried.current===id) carried.current=null;
+   focusTask(id); for(const next of kept) void makeNow.current(next);
+  }); }
+ };
  // One chosen Task carried or moved takes every chosen Task with it (#2160), each by the rule a single Task gets: the ones the
  // workflow does not allow into the column stay where they are and are named, and when none may go the refusal is the single one.
- const together=async(id:string,to:string):Promise<boolean>=>{
-  const chosen=[...selected].map(one=>cards?.find(found=>found.id===one)).filter((one):one is BoardCard=>!!one&&one.column!==to);
+ const together=async({ids,id,to}:Move):Promise<boolean>=>{
+  const chosen=ids.map(one=>cards?.find(found=>found.id===one)).filter((one):one is BoardCard=>!!one&&one.column!==to);
   const going=chosen.filter(one=>canDrop(workflow,one.column,to)); const refused=chosen.filter(one=>!canDrop(workflow,one.column,to)).map(one=>one.id);
   if(!going.length) { const first=cards?.find(found=>found.id===id); if(first&&first.column!==to) toast(t(refusalKey(workflow,first.column,to),columnName(to)),{icon:'x'}); return false; }
-  moving.current=true;
-  try { const done=await bulk.move(going.map(one=>one.id),to,{refused}); if(done) letGo(done.changed); return !!done&&done.changed.length>0; }
-  finally { moving.current=false; requestAnimationFrame(()=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`)?.focus({preventScroll:true})); }
+  const taken=going.map(one=>one.id);
+  return answered(taken,id,async()=>{ const done=await bulk.move(taken,to,{refused}); if(done) letGo(done.changed); return !!done&&done.changed.length>0; });
  };
  // After an act the Tasks it changed are let go; the ones it left stay chosen, and a Task chosen meanwhile stays too.
  const letGo=(changed:string[])=>setSelected(now=>{ const next=new Set(now); for(const id of changed) next.delete(id); return next; });
- const move=async(id:string,to:string):Promise<boolean>=>{
-  const card=cards?.find(found=>found.id===id); if(!card||!writer||moving.current) return false;
-  if(selected.size>1&&selected.has(id)) return together(id,to);
+ const make=async(asked:Move):Promise<boolean>=>{
+  const {ids,id,to}=asked; const card=cards?.find(found=>found.id===id); if(!card||!writer) return false;
+  const unanswered=ids.find(one=>moving.current.has(one)); if(unanswered) { moving.current.set(unanswered,asked); return false; }
+  if(ids.length>1) return together(asked);
   if(card.column===to) return false;
   if(!canDrop(workflow,card.column,to)) { toast(t(refusalKey(workflow,card.column,to),columnName(to)),{icon:'x'}); return false; }
-  moving.current=true;
-  try { return await moveCard({company,card:id,from:card.column,to,t,columnName,workflow:read.board,onBoard:accept}); }
-  finally { moving.current=false; requestAnimationFrame(()=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`)?.focus({preventScroll:true})); }
+  return answered([id],id,()=>moveCard({company,card:id,from:card.column,to,t,columnName,workflow:read.board,onBoard:accept}));
  };
+ const makeNow=useRef(make); useLayoutEffect(()=>{ makeNow.current=make; });
+ const move=(id:string,to:string)=>make({ids:selected.size>1&&selected.has(id)?[...selected]:[id],id,to});
  const keys=(card:BoardCard)=>(event:KeyboardEvent<HTMLAnchorElement>)=>{
   if(!event.shiftKey||!writer||(event.key!=='ArrowLeft'&&event.key!=='ArrowRight'&&event.key!=='ArrowUp'&&event.key!=='ArrowDown')) return;
   event.preventDefault();
+  // A key held down asks for nothing while its Task's move is unanswered: only a press of its own is kept.
+  if(event.repeat&&moving.current.has(card.id)) return;
   const to=moveTarget(workflow,card.column,event.key); if(to) void move(card.id,to);
  };
  // "Running by Agent" (the Engine's own page: lanes): the Running column's Tasks grouped by their Agent, the Agents in name order
@@ -273,7 +309,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // wide, is seldom the one in sight.
  const showMade=()=>{ const id=shownNext.current; shownNext.current=null; const column=cards?.find(card=>card.id===id)?.column;
   // In a collapsed column it is the column that comes into view.
-  if(id) requestAnimationFrame(()=>(document.querySelector(`.board-cols [data-card="${CSS.escape(id)}"]`)??document.querySelector(`.board-cols [data-column="${CSS.escape(column??'')}"]`))?.scrollIntoView({block:'nearest',inline:'center'})); };
+  if(id) requestAnimationFrame(()=>intoView(document.querySelector(`.board-cols [data-card="${CSS.escape(id)}"]`)??document.querySelector(`.board-cols [data-column="${CSS.escape(column??'')}"]`))); };
  const newTask=writer&&making&&hydrated&&<Suspense key="new-task" fallback={null}><NewCard company={company} person={me} column={making.column} columnName={making.column&&madeIn.has(making.column)?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
    tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); shownNext.current=answer.made; }} onOpen={showCard}
    onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardPath); (formFrom.current??opener.current)?.focus({preventScroll:!!shownNext.current}); formFrom.current=null; showMade(); }}/></Suspense>;
@@ -300,10 +336,10 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
     <a className="ib board-docs" href={kanbanDocs} target="_blank" rel="noopener noreferrer" aria-label={t('boardDocs')} title={t('boardDocs')}><ShellIcon name="help"/></a>
    </span>
    {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/><span className="bt-summary__t">{t('boardReadOnly')}</span></span>}
-   <span className="bt-desk bt-filters">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} onClear={clearAll} cleared={cleared}/>}
+   <span className="bt-desk bt-filters">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={pickFilter} onClear={clearAll} cleared={cleared}/>}
     {showArchived&&!cleared&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={clearAll}><ShellIcon name="x"/></button>}</span>
    {searching||query?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="bf-q">{t(showArchived?'boardSearchArchived':'boardSearch')}</label>
-    <input ref={searchField} type="search" id="bf-q" autoComplete="off" dir="auto" placeholder={t(showArchived?'boardSearchArchived':'boardSearch')} value={query} maxLength={200} onChange={event=>setQuery(event.target.value)}
+    <input ref={searchField} type="search" id="bf-q" autoComplete="off" dir="auto" placeholder={t(showArchived?'boardSearchArchived':'boardSearch')} value={query} maxLength={200} onChange={event=>{ looking.current=true; setQuery(event.target.value); }}
      onBlur={()=>{ if(!query) setSearching(false); }} onKeyDown={event=>{ if(event.key==='Escape'&&!query) { event.preventDefault(); setSearching(false); } }}/></div>
     :<button type="button" className="ib" aria-label={t(showArchived?'boardSearchArchived':'boardSearch')} title={t(showArchived?'boardSearchArchived':'boardSearch')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>}
    <span className="vsep bt-desk" aria-hidden="true"/>
@@ -312,7 +348,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
    <button type="button" className="ib bt-desk" aria-label={t('boardRefresh')} title={t('boardRefresh')} onClick={refresh}><ShellIcon name="regen"/></button>
    {writer&&<button type="button" className="ib bt-nudge bt-desk" onClick={()=>void nudge()}><ShellIcon name="bolt"/><span className="ib__l">{t('boardNudge')}</span></button>}
    {admin&&<button ref={orchOpener} type="button" className="ib bt-desk" aria-label={t('orchestration')} title={t('orchestration')} aria-haspopup="dialog" onClick={()=>setOrchestrating(true)}><ShellIcon name="gear"/></button>}
-   <BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:archivedOn,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
+   <BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={pickFilter} archived={{on:archivedOn,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
     refresh={refresh} nudge={writer?()=>void nudge():undefined} orchestrate={admin?()=>setOrchestrating(true):undefined} onClear={clearAll} cleared={cleared}/>
    {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} aria-keyshortcuts="T" disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({}); }}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
   </div>

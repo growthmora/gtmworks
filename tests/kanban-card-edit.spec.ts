@@ -239,6 +239,34 @@ test('a drop into a column the Engine\'s workflow allows moves the Task on the E
  await page.screenshot({path:'test-results/screenshots/card-status-1280.png'});
 });
 
+// The board's live read draws a moved Task in its new column before the move's own answer is back, and a second press then
+// was lost without a word (#4979).
+test('a second Shift and arrow pressed before the first move is answered is made once the answer is in, and another Task\'s move does not wait for it',async({page})=>{
+ const id=put({title:'Second press of the arrow',status:'triage'}), other=put({title:'A Task beside it',status:'triage'});
+ await signIn(page,'omar@example.com',board);
+ await expect(inColumn(page,'triage',id)).toBeVisible();
+ let answer=()=>{}; const held=new Promise<void>(let_go=>{ answer=let_go; }); let first=true; const asked:string[]=[];
+ await page.route('**/api/board/card/edit*',async route=>{
+  const {card,change}=route.request().postDataJSON() as {card:string,change:{column:string}}; asked.push(`${card===id?'first':'other'} ${change.column}`);
+  if(card!==id||!first) return route.continue();
+  first=false; const response=await route.fetch(); await held; await route.fulfill({response});
+ });
+ await cardOn(page,id).locator('a').focus();
+ await page.keyboard.press('Shift+ArrowRight');
+ // Drawn in Todo by the live read, its move still unanswered: the keyboard is on it there, for the next press.
+ await expect(inColumn(page,'todo',id).locator('a')).toBeFocused();
+ await page.keyboard.press('Shift+ArrowRight');
+ // Another Task is moved meanwhile.
+ await cardOn(page,other).locator('a').focus();
+ await page.keyboard.press('Shift+ArrowRight');
+ await expect(inColumn(page,'todo',other)).toBeVisible();
+ expect(asked).toEqual(['first todo','other todo']);
+ answer();
+ await expect(inColumn(page,'ready',id)).toBeVisible();
+ await expect.poll(()=>task(id).status).toBe('ready');
+ expect(asked).toEqual(['first todo','other todo','first ready']);
+});
+
 test('a drop the Engine does not take leaves the Task where it was and says why in one line',async({page})=>{
  const first=put({title:'Course page',status:'todo'});
  const then=put({title:'Email after the course page',status:'todo'});
