@@ -8,6 +8,7 @@ promise: In the browser, in English and in Arabic right to left: the app's one b
 promise; forgetting another person's browser takes the mark only a push to them at that registration carries; a notification opens its card and is read; and all are marked read.
 promise: A browser's push registration re-sent as a page loads only refreshes a row already the signed-in person's and moves none between people (one made again at a new address keeps the row only when the old address was theirs); another person signed in to that browser sees desktop notifications off and gets none until they turn them on, which makes the registration theirs alone (#2078).
 promise: In the browser the bell is checked only once its panel has said it settled (`aria-busy="false"`, `tests/settled.ts`), on the page's first read, its opening, a filter and Only show unread turned on and off, so a read never races the check (#2890, #2374).
+promise: A card's front counts every unread notification of its card, and a board's own are marked read together, however many came since.
 runtime: 100 s
 also guarded by: plan-board-notifications.test.mjs (wording, filters, the push's encryption and signature, the push address checks, the service worker, the bell's socket)
 decision: new (#1377)
