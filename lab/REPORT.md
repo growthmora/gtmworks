@@ -101,7 +101,7 @@ The day was done on the local app with its demo team, in a real browser as a pho
 | Skip, in a question of several parts, was 20 px high. | Fixed, #4990 |
 | Four small buttons gave a finger 16 to 30 px. | Fixed, #4914 |
 | The menu of a Plan board's list: 18 acts of 32 px, "Archive this list" right above "Archive all cards". | Fixed, #5003 |
-| Six menus and windows with acts of 20 to 39 px, the notifications' own filters among them. | #5004, open |
+| Six menus and windows with acts of 20 to 39 px, the notifications' own filters among them. | Fixed, #5004 |
 
 Four mistakes were my own and were caught before a person met them:
 
