@@ -33,8 +33,10 @@ function changed(entry:MemberAudit,t:T) {
 // (member_audit); a Contributor, a Manager or an Administrator reads it, as row-level security allows (#3995).
 export function MemberChangeLog({t,audit,count,slug,names}:{t:T,audit:MemberAudit[]|null,count:number,slug:string,names:Record<string,string>}) {
  return <section className="dp-sec" aria-labelledby="co-h-log"><Label id="co-h-log">{t('changeLog')}</Label>
-  {audit===null?<p className="set-hint" role="status">{t('changeLogNotRead')}</p>:audit.length?<ul className="panel-card">{audit.map(entry=>{ const detail=changed(entry,t); return <li className="panel-row" key={entry.id}>
-   <span className="panel-row__text"><span className="panel-row__t"><bdi>{names[entry.actor_id||'']||entry.actor_name||t('system')}</bdi>: {t(actions[entry.action]||'changedMemberPermissions')} · <bdi>{names[entry.person_id]||entry.person_name||t('member')}</bdi></span>
+  {audit===null?<p className="set-hint" role="status">{t('changeLogNotRead')}</p>:audit.length?<ul className="panel-card">{audit.map(entry=>{ const detail=changed(entry,t);
+   // Who left by themselves removed nobody: the line names them once, as the Activity log does.
+   const left=entry.action==='DELETE'&&!!entry.actor_id&&entry.actor_id===entry.person_id; return <li className="panel-row" key={entry.id}>
+   <span className="panel-row__text"><span className="panel-row__t"><bdi>{names[entry.actor_id||'']||entry.actor_name||t('system')}</bdi>: {left?t('leftTheCompany'):<>{t(actions[entry.action]||'changedMemberPermissions')} · <bdi>{names[entry.person_id]||entry.person_name||t('member')}</bdi></>}</span>
     <span className="panel-row__d">{detail&&<>{detail} · </>}<ReaderDateTime at={entry.created_at}/></span></span>
   </li>; })}</ul>:<p className="set-hint">{t('noChangesRecordedYet')}</p>}
  {audit!==null&&count>audit.length&&<p className="set-hint">{t('changeLogNewest',formatNumber(audit.length,0,locale),formatNumber(count,0,locale))} <Link className="link-btn" href={`/c/${slug}/log?kind=members`}>{t('changeLogAll')}</Link></p>}

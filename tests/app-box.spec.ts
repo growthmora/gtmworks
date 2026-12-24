@@ -165,6 +165,23 @@ test('a box pressed after the reply went on without it tells the Agent once, in 
  await page.reload(); await expect(box(page,'canva')).toContainText('Connected',{timeout:20000}); await expect(words).toHaveCount(1);
 });
 
+// #4650: a press is its own box's. The older box's time ran out, so its reply is over, and the waiting Turn carries on by itself.
+test('of two boxes of one App, the one that waits is pressed and the one whose time ran out says nothing to the Agent',async({page})=>{
+ test.setTimeout(90000);
+ await approving(page);
+ await signIn(page,'omar@example.com',chats.private);
+ const asked=(said:string)=>send(page,enable('canva').replace(/REPLY.*/,`REPLY ${said}`));
+ const time=fake.settings.chat.cardTimeout; fake.settings.chat.cardTimeout=1000;
+ try { await asked('Nobody pressed it.'); await expect(reply(page,'Nobody pressed it.')).toBeVisible({timeout:20000}); } finally { fake.settings.chat.cardTimeout=time; }
+ await asked('Here it is.');
+ await expect(box(page,'canva')).toHaveCount(2,{timeout:20000});
+ const [vendor]=await Promise.all([page.waitForEvent('popup'),box(page,'canva').last().getByRole('button',{name:'Connect Canva for Mona'}).click()]);
+ await expect(reply(page,'Here it is.')).toBeVisible({timeout:30000}); await vendor.close().catch(()=>{});
+ // Both say so now, from the list of the Company's Apps, and nobody wrote a message for either.
+ for(const one of [box(page,'canva').first(),box(page,'canva').last()]) await expect(one).toContainText('Connected',{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
+});
+
 // #4621: a sign-in whose last page does not open is finished on the App's own page, which opens over the chat.
 test('an App whose sign-in ends on a page that does not open is finished on its own page over the chat, and the same reply carries on',async({page})=>{
  test.setTimeout(120000);

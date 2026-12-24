@@ -187,6 +187,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/surface.py',
   'lib/engine/gtmworks-plugin/teamchat.py',
   'lib/engine/gtmworks-plugin/roster.py',
+  'lib/engine/gtmworks-plugin/cards.py',
   'lib/engine/gtmworks-plugin/usage_outcomes.py',
   'lib/engine/gtmworks-plugin/voice_note.py',
   'lib/engine/gtmworks-plugin/webhooks.py',
@@ -386,6 +387,8 @@ const SPEC_NAMES = {
   'app/conversation-sheet.tsx': 'sidebar',
   'app/shell/rows.css': 'sidebar',
   'app/shell/row-facts.css': 'sidebar',
+  // Acts on many: the Kanban's bulk bar, archive and delete go through it.
+  'lib/in-parts.mjs': 'kanban',
   // The browsers a person's notifications go to (#4439).
   'lib/push-devices.mjs': 'plan-board-notifications',
   'lib/lists-at-start.ts': 'sidebar',

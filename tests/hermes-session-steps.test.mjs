@@ -163,6 +163,22 @@ test('a turn\'s gtmworks_add_routine carries the Routine it put on another Agent
  } finally { await fake.close(); }
 });
 
+// #4650: two boxes of one App are told apart by the Engine's own id of each card, which its tool answers with.
+test('the Apps a box asked to connect carry the card they stood on',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-box',{profile,messages:[
+   user(1000,'Read our designs'),
+   asked(1001,[call('b1','manage_connections',{action:'enable',connectors:[{name:'canva',mcp:true}]})]),
+   result(1002,'b1','manage_connections',{status:'settled',op_id:'op-1',settled_by:'deadline',targets:[{name:'canva',kind:'mcp',action:'enable',state:'not_connected'}]}),
+   asked(1003,[call('b2','manage_connections',{action:'enable',connectors:[{name:'canva',mcp:true}]})]),
+   result(1004,'b2','manage_connections',{status:'settled',op_id:'op-2',settled_by:'all_resolved',targets:[{name:'canva',kind:'mcp',action:'enable',state:'connected'}]}),
+   replied(1005,'Here it is.')]});
+  const read=await engineFor(connection(fake)).session('session-box');
+  assert.deepEqual(read.turns[0].steps.map(step=>step.apps),[[{app:'canva',card:'op-1',connected:false}],[{app:'canva',card:'op-2',connected:true}]]);
+ } finally { await fake.close(); }
+});
+
 // #1135 (spec #1124): the main Agent's give tool and make tool, called through the Engine's tool search, answer which
 // Apps they gave and which wait for a sign-in; each waiting App is carried with the profile it was given to, for the
 // Conversation to offer the sign-in. A refusal, a working App and a key's name carry none.

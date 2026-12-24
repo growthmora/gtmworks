@@ -13,13 +13,14 @@ docs/engine-probes/shared-app-sign-in.md measures it on the pinned Engine.
 - **Who has it.** A profile whose lock is a link into the shared folder was picked: ``join`` makes the links and nothing
   else does, so an Agent nobody picked has no way to the sign-in. The link may be made before there is a sign-in; the
   Agent then waits, and gets the App with the others when one finishes.
-- **A new sign-in** runs in one Agent's profile, by the Engine's own route. The Engine first removes that profile's files
-  (its links, never what they point at, and it keeps the lock), then writes files of its own. ``share`` moves those to the
-  shared folder and makes the links again, for every Agent that has the App.
-- **A sign-in that did not finish** may leave files of its own too: the Engine puts back what it read before it began, as
-  plain files, where it finds none. ``join`` makes the links again as gtmworks ends a sign-in, so it finds some, and
-  ``settle`` at the start of the Agent's next turn, for one that ended with no one following it; a
-  sign-in the Agent made in its own Conversation, newer than the shared one, is shared the same way.
+- **A new sign-in** (``begin``) is the Engine's own (hermes_cli/web_server_mcp.py ``_run_dashboard_mcp_oauth``), run in a
+  folder made for it, never in the Agent's profile: the Engine starts by removing the sign-in of the place it runs in, so in
+  the profile one that was left half way took the App from an Agent that had it. Once it has finished, ``share`` moves its
+  files to the shared folder and links every Agent that has the App. One that does not finish is thrown away with its
+  folder, and nothing an Agent works on was touched.
+- **Files of a profile's own**, from a sign-in begun there by an earlier plugin and left, are links again as the Engine
+  starts and at the Agent's next turn (``settle``); a sign-in the Agent made in its own Conversation, newer than the shared
+  one, is shared the same way.
 - **An Agent signed in on its own before this** keeps its files and works until the App is next connected or reconnected.
 - **A token astray** in the Engine's own home, where a renewal made outside its profile wrote it (#4551), goes back to the
   sign-in it renewed as the Engine starts, before an App connects: ``bring_back``.
@@ -42,6 +43,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -58,9 +60,16 @@ FILES = (TOKEN, ".client.json", ".meta.json", ".cimd-off")
 LOCK = ".json.refresh.lock"
 # What the Engine may leave beside them when it drops a client the vendor no longer knows (poison_client_registration).
 LEFT = (".client.json.bak",)
-# How long a renewal under way is waited for, and the worker of a sign-in that was ended (the Engine gives one 300 seconds).
+# How long a renewal under way is waited for.
 RENEWAL_SECONDS = 30.0
-ENDING_SECONDS = 330.0
+# How long a person has at the vendor: the Engine forgets a sign-in after fifteen minutes (_MCP_DASHBOARD_OAUTH_TTL), and the
+# page that follows it stops then too. How long the vendor has to answer before there is a page to send the person to.
+OPEN_SECONDS = 14 * 60.0
+PAGE_SECONDS = 25.0
+# The most sign-ins open at once in one Company; the one open longest makes room for the next.
+MOST_OPEN = 24
+# The folders the new sign-ins run in, each its own, beside the shared files.
+APART = "apart"
 # How long after its access token ended a sign-in in use may have been renewed: a connected App is asked every three minutes.
 RENEWED_WITHIN = 600.0
 
@@ -236,27 +245,123 @@ def _settle(root: Path, home: Path, app: str, sign_in: Path) -> None:
         _link(home, app, sign_in)
 
 
-def _stop(root: Path, home: Path, app: str) -> None:
-    """A sign-in still open in this profile, ended as the Engine's own cancel ends it. Its worker ends some seconds later
-    (hermes_cli/web_server_mcp.py _run_dashboard_mcp_oauth), and where it finds no file it puts back those it read before
-    it began, a copy of the sign-in this profile no longer has: they are removed once it has ended."""
-    with contextlib.suppress(Exception):
-        from hermes_cli.web_server_mcp import _mcp_oauth_flows
-        ending = [flow for flow in list(_mcp_oauth_flows.values())
-                  if flow.server_name == app and Path(str(flow.hermes_home)).resolve() == home.resolve() and not flow.worker_done]
-        for flow in ending:
-            flow.mark_error("Cancelled by user", cancelled=True)
-        if ending:
-            threading.Thread(target=_clear_after, args=(ending, root, home, app), daemon=True, name=f"app-sign-in-{app}").start()
+class _Open:
+    """A sign-in a person has open at the vendor: the Engine's own flow, the folder it runs in, and whose it is."""
+    def __init__(self, flow, root: Path, app: str, profile: str, sign_in: Path):
+        self.flow, self.root, self.app, self.profile, self.sign_in = flow, root, app, profile, sign_in
+        self.place = Path(flow.hermes_home)
+
+    def end(self) -> None:
+        """As the Engine's own cancel ends it. What it still comes to is thrown away with its folder."""
+        self.flow.mark_error("Cancelled by user", cancelled=True)
+        if self.flow.status == "approved":
+            self.forget()
+
+    def forget(self) -> None:
+        with _opening:
+            _open.pop(self.flow.flow_id, None)
+        shutil.rmtree(self.place, ignore_errors=True)
 
 
-def _clear_after(ending: list, root: Path, home: Path, app: str) -> None:
-    until = time.monotonic() + ENDING_SECONDS
-    while time.monotonic() < until and not all(flow.worker_done for flow in ending):
-        time.sleep(0.1)
-    # Picked again meanwhile, the profile has the sign-in as links, and the Engine puts nothing back over them.
-    if _held(root, home, app) is None:
-        _empty(home, app)
+# The open sign-ins, by the Engine's name of each. They live in the dashboard's process, as the Engine's own do.
+_open: dict[str, _Open] = {}
+_opening = threading.RLock()
+
+
+def _of(app: str, profile: str) -> list[_Open]:
+    with _opening:
+        return [one for one in _open.values() if (one.app, one.profile) == (app, profile)]
+
+
+def _flow(**given):
+    """The Engine's flow as a person at a browser needs it. It waits as long as gtmworks's page follows it, holding no
+    thread of the loop that every App of this process shares; and one refused at the vendor has ended at once, where the
+    Engine would begin it three times more."""
+    from tools.mcp_dashboard_oauth import DashboardOAuthFlow
+
+    class SignIn(DashboardOAuthFlow):
+        async def wait_for_callback(self, timeout: float = OPEN_SECONDS):
+            import asyncio
+            until = time.monotonic() + OPEN_SECONDS
+            while not self._callback_ready.is_set() and time.monotonic() < until:
+                await asyncio.sleep(0.2)
+            return await super().wait_for_callback(0.01)
+
+        def deliver_callback(self, *, code, state, error, iss=None) -> None:
+            super().deliver_callback(code=code, state=state, error=error, iss=iss)
+            if error or not code:
+                self.mark_error(f"OAuth authorization failed: {error or 'no code'}", cancelled=True)
+
+    return SignIn(**given)
+
+
+def begin(app: str, profile: str, cfg: dict, *, root: Path | None = None):
+    """A new sign-in of the App for an Agent that has it on, ``cfg`` its settings: the Engine's flow, whose page the person
+    is sent to. One already open for the same Agent and App gives way to it."""
+    import hermes_cli.web_routers.mcp as engine
+    root, app = Path(root or _root()), _app(app)
+    sign_in = _wanted(root, home_of(profile, root=root), app)
+    back = (cfg.get("oauth") or {}).get("redirect_uri")
+    if sign_in is None or not cfg.get("url") or not back:
+        raise ValueError("the App is not on in the profile")
+    engine._gc_mcp_oauth_flows()
+    place = _shared(root) / APART / secrets.token_hex(8)
+    place.mkdir(mode=0o700, parents=True)
+    one = _Open(_flow(flow_id=secrets.token_urlsafe(24), server_name=app, profile=profile, hermes_home=str(place), redirect_uri=back),
+                root, app, profile, sign_in)
+    with _opening:
+        for left in list(_open.values()):
+            if left.flow.flow_id not in engine._mcp_oauth_flows:
+                left.end()
+                left.forget()
+        for left in _of(app, profile) or list(_open.values())[:-(MOST_OPEN - 1)]:
+            left.end()
+        _open[one.flow.flow_id] = one
+    with engine._mcp_oauth_flows_lock:
+        engine._mcp_oauth_flows[one.flow.flow_id] = one.flow
+    # The Engine bounds the whole sign-in by this setting too. It is given to this one and written nowhere.
+    cfg = {**cfg, "auth": "oauth", "oauth": {**cfg["oauth"], "timeout": OPEN_SECONDS}}
+    threading.Thread(target=_work, args=(one, cfg), daemon=True, name=f"app-sign-in-{app}").start()
+    return one.flow
+
+
+@contextlib.contextmanager
+def _connecting(one: _Open):
+    """The sign-in told to the Engine as a connection being made. Every test of an App ends by stopping the loop that all
+    of this process's connections run on, when none is there or being made (tools/mcp_tool_loop.py ``_stop_mcp_loop``), and
+    the Engine's own sign-in does not say that it is one: whoever opened Settings › Apps ended every sign-in that a person
+    still had open."""
+    from tools.mcp_tool_common import _core
+    key = (str(one.place), one.app)
+    with _core._lock:
+        _core._server_connecting.add(key)
+    try:
+        yield
+    finally:
+        with _core._lock:
+            _core._server_connecting.discard(key)
+
+
+def _work(one: _Open, cfg: dict) -> None:
+    """The Engine's own worker. A sign-in it finished is every Agent's at once, whoever still follows it."""
+    from hermes_cli.web_server_mcp import _run_dashboard_mcp_oauth
+    from tools.mcp_oauth_manager import get_manager
+    try:
+        with _connecting(one):
+            _run_dashboard_mcp_oauth(one.flow, cfg)
+        if one.flow.status == "approved":
+            share(one.app, one.profile, root=one.root)
+    except Exception:  # noqa: BLE001 - its folder is kept: gtmworks asks for the share itself, and says what came of it
+        logger.warning("gtmworks: a finished sign-in of App %s was not shared", one.app, exc_info=True)
+    finally:
+        get_manager().evict(one.app, hermes_home=one.place)
+        if one.flow.status != "approved":
+            one.forget()
+
+
+def clear_apart(*, root: Path | None = None) -> None:
+    """The folders of sign-ins that were open when the dashboard stopped. It is asked as it starts, when none is open."""
+    shutil.rmtree(_shared(Path(root or _root())) / APART, ignore_errors=True)
 
 
 def _clear(home: Path, app: str) -> None:
@@ -302,20 +407,25 @@ def join(app: str, profiles: list[str], *, root: Path | None = None) -> dict:
 
 
 def share(app: str, profile: str, *, root: Path | None = None) -> dict:
-    """A sign-in that finished in one profile, given to every Agent that has the App: the picked ones, and one signed in
-    on its own before, whose sign-in the vendor may have ended with this one. Asked again, it changes nothing. Answers
-    the profiles that have it."""
+    """A sign-in that finished for one Agent, given to every Agent that has the App: the picked ones, and one signed in on
+    its own before, whose sign-in the vendor may have ended with this one. Asked again, it changes nothing. Answers the
+    profiles that have it."""
     root, app = Path(root or _root()), _app(app)
     home = home_of(profile, root=root)
     sign_in = _wanted(root, home, app)
     if sign_in is None:
         raise ValueError("the App is not on in the profile")
     with _fence(sign_in):
-        if _own(home, app):
+        finished = [one for one in _of(app, profile) if one.flow.status == "approved" and one.sign_in == sign_in]
+        if finished:
+            _publish(root, finished[-1].place, app, sign_in)
+            for one in finished:
+                one.forget()
+        elif _own(home, app):
             _publish(root, home, app, sign_in)
         if _at(sign_in, TOKEN).is_file():
             for other in _homes(root):
-                if _held(root, other, app) == sign_in or _own(other, app) and _wanted(root, other, app) == sign_in:
+                if other == home or _held(root, other, app) == sign_in or _own(other, app) and _wanted(root, other, app) == sign_in:
                     _link(other, app, sign_in)
         return {"shared": _at(sign_in, TOKEN).is_file(), "profiles": [other.name for other in _having(root, sign_in)]}
 
@@ -327,7 +437,8 @@ def leave(app: str, profiles: list[str], *, root: Path | None = None) -> dict:
     if not all(isinstance(profile, str) and PROFILE.match(profile) for profile in profiles):
         raise ValueError("profile")
     for home in [Path(root) / "profiles" / profile for profile in profiles]:
-        _stop(root, home, app)
+        for one in _of(app, home.name):
+            one.end()
         sign_in = _held(root, home, app)
         # A renewal under way ends first, so it writes to the file it read and never makes a new one here.
         with _fence(sign_in) if sign_in else contextlib.nullcontext():
@@ -344,19 +455,20 @@ def prune(*, root: Path | None = None) -> None:
 
 
 def settle(home, *, root: Path | None = None) -> None:
-    """At the start of a turn: a picked profile whose files are its own again, after a sign-in in its Conversation or one
-    that ended with no one following it, has links again before a tool is called."""
+    """At the start of a turn, and as the Engine starts: a picked profile whose files are its own again, after a sign-in in
+    its Conversation, or that has none, after one an earlier plugin left half way, has links again before a tool is called."""
     home = Path(str(home))
     if home.parent.name != "profiles" or not PROFILE.match(home.name):
         return
     root = Path(root or home.parent.parent)
     for lock in list((home / FOLDER).glob(f"*{LOCK}")):
         app = lock.name.removesuffix(LOCK)
-        sign_in = _held(root, home, app) if APP.match(app) and _own(home, app) else None
+        token = home / FOLDER / f"{app}{TOKEN}"
+        sign_in = _held(root, home, app) if APP.match(app) and not token.is_symlink() else None
         if sign_in is None:
             continue
         with _fence(sign_in):
-            if _own(home, app):
+            if not token.is_symlink():
                 _settle(root, home, app, sign_in)
 
 
@@ -405,14 +517,19 @@ def _renewed_by(root: Path, app: str, astray: Path) -> Path | None:
 
 
 def bring_back(*, root: Path | None = None) -> None:
-    """Every token of an App in the Engine's own home that renewed a profile's sign-in, moved to that sign-in, whose own
-    refresh token the vendor may take no more. Left alone when it is not certain whose it is, or the Engine has the App itself.
-    The empty sign-ins (``_empty``) go too: as the Engine starts, no process holds an App that was turned off."""
+    """As the Engine starts, before it connects an App: every picked profile's links made again where they are gone
+    (``settle``), the empty sign-ins (``_empty``) removed, as no process holds an App that was turned off, and every token of
+    an App in the Engine's own home that renewed a profile's sign-in, moved to that sign-in, whose own refresh token the
+    vendor may take no more. One is left alone when it is not certain whose it is, or the Engine has the App itself."""
     root = Path(root or _root())
     for home in _homes(root):
-        for token in list((home / FOLDER).glob(f"*{TOKEN}")):
-            if APP.match(app := token.name.removesuffix(TOKEN)) and not token.is_symlink() and _token(token) == EMPTY[TOKEN]:
-                _clear(home, app)
+        try:
+            for token in list((home / FOLDER).glob(f"*{TOKEN}")):
+                if APP.match(app := token.name.removesuffix(TOKEN)) and not token.is_symlink() and _token(token) == EMPTY[TOKEN]:
+                    _clear(home, app)
+            settle(home, root=root)
+        except Exception:  # noqa: BLE001 - the other Agents' are still made; this one is tried at its next turn
+            logger.warning("gtmworks: an App's sign-in was not shared again", exc_info=True)
     for astray in list((root / FOLDER).glob(f"*{TOKEN}")):
         app = astray.name.removesuffix(TOKEN)
         if not APP.match(app):
