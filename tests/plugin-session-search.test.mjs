@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 // gtmworks's plugin searches the sessions it is named and no other (session_search.py): over the plugin's own Python, with a
-// stand-in of the Engine's store that pages its hits as `search_messages` does. scripts/plugin-walk.mjs walks the same route
+// stand-in of the Engine's store (store.py) that pages its hits as the Engine does. scripts/plugin-walk.mjs walks the same route
 // on the pinned Engine.
 const plugin = fileURLToPath(new URL('../lib/engine/gtmworks-plugin/session_search.py', import.meta.url));
 const script = String.raw`
@@ -15,10 +15,10 @@ spec.loader.exec_module(search)
 class Store:
     def __init__(self, hits, chains=()):
         self.hits, self.chains, self.asked = hits, dict(chains), []
-    def search_messages(self, *, query, role_filter, limit, offset, fields):
-        self.asked.append([query, role_filter, limit, offset])
+    def search(self, words, *, roles, limit, offset):
+        self.asked.append([words, roles, limit, offset])
         return [{'session_id': one, 'role': 'user', 'snippet': f'{one} {n}'} for n, one in enumerate(self.hits)][offset:offset + limit]
-    def get_compression_tip(self, session_id):
+    def tip(self, session_id):
         return self.chains.get(session_id, session_id)
 out = {}
 store = Store(['other'] * 7 + ['mine', 'other', 'mine-2'])

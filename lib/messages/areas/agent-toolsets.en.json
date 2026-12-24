@@ -11,6 +11,8 @@
   "heldPluginProcess": "A plugin runs in a process of its own, so one that breaks stops no Agent.",
   "heldPlaces": "gtmworks tells every Agent what its chats can show.",
   "heldUnasked": "Hermes adds or changes nothing by itself for any Agent.",
+  "heldLimits": "A goal stops after 20 turns and a sub-agent after 250 steps, for every Agent.",
+  "heldCompaction": "A long Conversation is shortened by a summary gtmworks can read, for every Agent.",
   "heldQuestion": "A question an Agent asks waits an hour for its person.",
   "heldChats": "Every Agent’s private Conversations run in one place, set for the whole install."
 }

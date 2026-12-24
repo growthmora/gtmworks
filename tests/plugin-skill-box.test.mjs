@@ -80,7 +80,10 @@ def run_operation(targets, kind, *, session_key, tool_call_id, connection_callba
     return json.dumps(kind.result(operation))
 stub('tools.connectors.run', Kind=lambda **hooks: types.SimpleNamespace(**hooks), run_operation=run_operation)
 rows = []
-agent = types.SimpleNamespace(session_id='s1', connection_callback=drawn.append, _session_db=types.SimpleNamespace(get_messages=lambda session, **_: rows))
+agent = types.SimpleNamespace(session_id='s1', connection_callback=drawn.append, kept=types.SimpleNamespace(messages=types.SimpleNamespace(read_transcript=lambda session, asked: [types.SimpleNamespace(as_wire_row=lambda row=row: row) for row in rows])))
+stub('agent.agent_init_session', agent_interface=lambda agent: agent.kept)
+stub('persistence'); stub('persistence.conversation')
+stub('persistence.conversation.messages', TranscriptRead=lambda **asked: asked, TranscriptView=types.SimpleNamespace(DISPLAY='display', ACTIVE='active'))
 stub('agent.subagent_lifecycle', get_active_subagent_parent=lambda: agent)
 found = [Row(identifier='slug', name='slug', source='clawhub', trust_level='community', description='x' * 900),
          Row(identifier='official/ads/brief', name='brief', source='official', trust_level='builtin', description='Writes  a\nbrief.')]

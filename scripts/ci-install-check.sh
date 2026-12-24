@@ -52,16 +52,25 @@ import pathlib, tempfile
 from unittest.mock import MagicMock
 home = pathlib.Path(tempfile.mkdtemp())
 (home / "config.yaml").write_text("terminal: {ssh_sync_files: true}\n")
-from tools.terminal_scope import build_profile_terminal_scope, set_terminal_scope
+from terminal_backends.terminal_scope import build_profile_terminal_scope, set_terminal_scope
 set_terminal_scope(build_profile_terminal_scope(home))
-from tools import terminal_tool_backends
+from terminal_backends import backends
 from tools.terminal_tool import _get_env_config
-from tools.terminal_tool_lifecycle import _create_configured_env
-terminal_tool_backends._SSHEnvironment = built = MagicMock()
+from terminal_backends.lifecycle import _create_configured_env
+backends._SSHEnvironment = built = MagicMock()
 config = _get_env_config()
 _create_configured_env(config, config["env_type"], image="", cwd="/work", timeout=30, task_id="sync-check", host_cwd=None)
-assert config["env_type"] == "ssh" and built.call_args.kwargs["sync_files"] is False, built.call_args
-PY' || fail 'the pinned Engine builds its ssh sandbox with file sync off'
+assert config["env_type"] == "ssh" and built.call_args.kwargs["sync_files"] is False and built.call_args.kwargs["passthrough_env"] is False, built.call_args
+PY' || fail 'the pinned Engine builds its ssh sandbox with file sync off and no variable passed to it'
+# Every name gtmworks's plugin takes from Hermes is there under the name it has now (#4864), in the pinned image with the plugin
+# mounted as an install mounts it: an old alias Hermes still serves for a while fails too.
+docker run --rm -i --network none -v "$PWD/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro" --entrypoint /bin/sh "$engine_image" \
+  -ec 'cd /opt/hermes; exec .venv/bin/python -' < scripts/check-engine-names.py || fail "the plugin's names are all in the pinned Engine"
+# And every verb it asks of a session store answers as it reads them, on a store the pinned Engine wrote, where a sub-agent's row
+# that lost its mark is never the Conversation (#3534, #3558).
+docker run --rm --network none -e HERMES_HOME=/tmp/store -v "$PWD/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro" \
+  -v "$PWD/scripts/check-engine-store.py:/check.py:ro" --entrypoint /bin/sh "$engine_image" \
+  -ec 'mkdir -p "$HERMES_HOME"; cd /opt/hermes; .venv/bin/python /check.py make; .venv/bin/python /check.py walk' || fail "the plugin reads the pinned Engine's session store"
 # A ChatGPT sign-in from Settings adds its account (#618): the cont-init hook patches the dashboard's device-code save.
 # In a throwaway container of the pinned image the hook runs twice, and the save the worker calls keeps a second account
 # beside the first, renews an account signed in again in place (same id), removes the second alone with the first still
@@ -87,6 +96,8 @@ assert [i for i, _, _ in again] == [i for i, _, _ in two] and again[0][2] == jwt
 from hermes_cli.auth import get_codex_auth_status
 asyncio.run(ops.remove_credential_pool_entry("openai-codex", 2, None))
 assert rows() == again[:1] and get_codex_auth_status().get("logged_in") is True, rows()
+from hermes_cli.auth import _load_auth_store
+assert not (_load_auth_store().get("suppressed_sources") or {}).get("openai-codex"), "the removal of one account fell back to suppressing them"
 asyncio.run(ops.remove_credential_pool_entry("openai-codex", 1, None))
 assert rows() == []
 oauth._gtmworks_save_codex_login({"access_token": jwt("c"), "refresh_token": "r"})

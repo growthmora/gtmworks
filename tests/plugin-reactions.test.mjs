@@ -14,8 +14,8 @@ sys.modules['gtmworks_plugin'] = importlib.util.module_from_spec(package)
 reactions = importlib.import_module('gtmworks_plugin.reactions')
 class Store:
     def __init__(self, sessions): self.sessions, self.held, self.writes = sessions, {}, []
-    def get_messages(self, session, limit=None, latest=False, include_compacted=False): return self.sessions.get(session, [])[-limit:]
-    def get_message_reactions(self, session, row): return [{'emoji': self.held[row], 'author': 'agent'}] if row in self.held else []
+    def messages(self, session, limit=None, ancestors=True):
+        return [{**row, 'display_metadata': {'reactions': [{'emoji': '👀', 'author': 'user'}, {'emoji': self.held[row['id']], 'author': 'agent'}]} if row['id'] in self.held else None} for row in self.sessions.get(session, [])[-limit:]]
 def engine(db, fails=False):
     def react(emoji, message_row_id=None):
         db.writes.append([message_row_id, emoji])

@@ -33,13 +33,12 @@ def write(path, held, **_):
     beside.replace(path)
 stub('hermes_cli', profiles=stub('hermes_cli.profiles'))
 stub('hermes_cli.config', read_user_config_raw=read)
-stub('hermes_cli.web_routers')
-stub('hermes_cli.web_routers._common', _CONFIG_MUTATION_LOCK=threading.Lock())
+stub('hermes_cli.config_backend', CONFIG_MUTATION_LOCK=threading.Lock())
 probed = []
 stub('hermes_cli.mcp_config', _probe_single_server=lambda name, entry, **_: probed.append(name))
 import contextlib
 stub('tools')
-stub('tools.mcp_oauth', suppress_interactive_oauth=contextlib.nullcontext)
+stub('tools.mcp'); stub('tools.mcp.auth'); stub('tools.mcp.auth.flows', suppress_interactive_oauth=contextlib.nullcontext)
 stub('hermes_constants', get_hermes_home=lambda: home)
 stub('utils', atomic_yaml_write=write)
 surface = {'is': 'card'}

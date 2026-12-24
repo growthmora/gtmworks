@@ -74,12 +74,12 @@ import prompts
 root = pathlib.Path(sys.argv[2])
 asked = []
 class Store:
-    def __init__(self, path): self.path = path
-    def request_prompt_refresh(self, session): asked.append([self.path.parent.name[:2], session])
+    def __init__(self, home): self.home = home
+    def refresh_prompts(self): asked.append(self.home.name[:2])
 broken = {'on': False}
-def acquire(path):
+def acquire(home):
     if broken['on']: raise OSError('locked')
-    return Store(path)
+    return Store(home)
 engine = types.SimpleNamespace(acquire=acquire, release=lambda db: None)
 def home(name, held=True):
     made = root / name; made.mkdir()
@@ -97,5 +97,5 @@ out['asked'], out['noted'] = asked, [(root / one / 'plugin-data').exists() for o
 print(json.dumps(out))
 `,plugin,folder); } finally { rmSync(folder,{recursive:true,force:true}); } })();
  assert.deepEqual(out,{first:true,same:false,changed:true,failed:false,again:true,fresh:false,space:false,
-  asked:[['ag',null],['ag',null],['ag',null]],noted:[true,false]});
+  asked:['ag','ag','ag'],noted:[true,false]});
 });

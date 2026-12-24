@@ -242,13 +242,13 @@ said(split=split, refused=refused, off=tokens(D).exists())
 });
 
 // A new sign-in runs in a folder of its own. The Engine's worker is stood in for by one that does what the pinned one does to the
-// files (hermes_cli/web_server_mcp.py _run_dashboard_mcp_oauth): it removes those of the home it runs in, registers a client,
+// files (tools/connectors/mcp_oauth.py run_worker): it removes those of the home it runs in, registers a client,
 // waits for the person, and writes the token. On the pinned Engine: docs/engine-probes/app-life/run.sh.
 const opened=String.raw`
 import asyncio, threading, time
 class Flow:
-    def __init__(self, *, flow_id, server_name, profile, hermes_home, redirect_uri):
-        self.flow_id, self.server_name, self.profile, self.hermes_home, self.redirect_uri = flow_id, server_name, profile, hermes_home, redirect_uri
+    def __init__(self, *, flow_id, server_name, hermes_home, redirect_uri):
+        self.flow_id, self.server_name, self.hermes_home, self.redirect_uri = flow_id, server_name, hermes_home, redirect_uri
         self.created_at, self.status, self.error, self.cancelled = time.time(), 'authorization_required', None, False
         self._callback_ready = threading.Event()
     async def wait_for_callback(self, timeout=300.0):
@@ -262,9 +262,9 @@ class Flow:
         if self.status != 'approved': self.status, self.error = 'error', self.error or error
         self._callback_ready.set()
 flows, connecting, seen = {}, set(), []
-def worker(flow, cfg):
-    folder = pathlib.Path(flow.hermes_home) / 'mcp-tokens'; folder.mkdir()
-    seen.append({'cfg': cfg, 'connecting': len(connecting), 'mode': oct(pathlib.Path(flow.hermes_home).stat().st_mode & 0o777)})
+def worker(place, app, cfg, reconnect, *, flow):
+    folder = pathlib.Path(place) / 'mcp-tokens'; folder.mkdir()
+    seen.append({'cfg': cfg, 'connecting': len(connecting), 'mode': oct(pathlib.Path(place).stat().st_mode & 0o777), 'place': place, 'home': flow.hermes_home})
     (folder / 'miro.client.json').write_text('{"client_id": "new"}'); (folder / 'miro.meta.json').write_text('{}')
     try:
         asyncio.run(flow.wait_for_callback())
@@ -274,9 +274,8 @@ def worker(flow, cfg):
 stub('hermes_cli.web_routers')
 stub('hermes_cli.web_routers.mcp', _mcp_oauth_flows=flows, _mcp_oauth_flows_lock=threading.Lock(), _gc_mcp_oauth_flows=lambda: None)
 sys.modules['hermes_cli.web_routers'].mcp = sys.modules['hermes_cli.web_routers.mcp']
-stub('hermes_cli.web_server_mcp', _run_dashboard_mcp_oauth=worker)
-stub('tools'); stub('tools.mcp'); stub('tools.mcp.auth'); stub('tools.mcp.auth.flows', DashboardOAuthFlow=Flow)
-stub('tools.mcp_oauth_manager', get_manager=lambda: types.SimpleNamespace(evict=lambda app, hermes_home=None: None))
+stub('tools'); stub('tools.connectors'); stub('tools.connectors.mcp_oauth', run_worker=worker); stub('tools.mcp'); stub('tools.mcp.auth'); stub('tools.mcp.auth.flows', DashboardOAuthFlow=Flow)
+stub('tools.mcp.auth.coordinator', get_manager=lambda: types.SimpleNamespace(evict=lambda app, hermes_home=None: None))
 stub('tools.mcp.models', get_runtime_store=lambda: types.SimpleNamespace(lock=threading.Lock(), servers={}, connecting=connecting, scope_keys={}))
 CFG = {'url': URL, 'oauth': {'redirect_uri': 'https://gtm.example/api/apps/callback/miro', 'client_id': 'own', 'redirect_host': 'localhost', 'redirect_port': 27890}}
 def until(check):
@@ -297,7 +296,7 @@ before = files()
 left = begin(A)
 during = [holds(A), holds(B), own(A)]
 # A press again ends the one left open, and its end leaves the new one as it is.
-again = begin(A); until(lambda: not (pathlib.Path(left.hermes_home)).exists())
+again = begin(A); until(lambda: not pathlib.Path(seen[0]['place']).exists())
 replaced = [left.status, left.cancelled, again.status, len(connecting)]
 again.deliver_callback(code=None, state='s', error='access_denied')
 refused = [again.status, again.cancelled]
@@ -305,6 +304,7 @@ ended(); kept = [holds(A), holds(B), files() == before, len(connecting)]
 done = begin(B); done.deliver_callback(code='c', state='s', error=None); ended()
 said(during=during, replaced=replaced, refused=refused, kept=kept, done=[holds(A), holds(B), own(B), files() == before],
      client=json.loads((tokens(A) / 'miro.client.json').read_text())['client_id'], share=s.share('miro', B)['profiles'],
+     followed=seen[0]['home'] == str(tokens(A).parent),
      asked=[seen[0]['cfg']['oauth']['timeout'] > 600, seen[0]['cfg']['auth'], seen[0]['connecting'], seen[0]['mode']], ports=[seen[0]['cfg']['oauth'].get('redirect_port'), seen[0]['cfg']['oauth']['client_id']], given=CFG['oauth'])
 `);
  assert.deepEqual(out.during,['first','first',false],'the Agents go on with the sign-in there is');
@@ -312,6 +312,7 @@ said(during=during, replaced=replaced, refused=refused, kept=kept, done=[holds(A
  assert.deepEqual(out.refused,['error',true],'told at once, where the Engine would begin three times more');
  assert.deepEqual(out.kept,['first','first',true,0],'and no file is left of either');
  assert.deepEqual(out.done,['new','new',false,true]);
+ assert.equal(out.followed,true,'the flow is the profile\'s own, by whose folder the Engine finds it for the page, and runs apart');
  assert.equal(out.client,'new','the client comes with the token made for it');
  assert.equal(out.share.length,2);
  assert.deepEqual(out.asked,[true,'oauth',1,'0o700'],'longer than the Engine\'s five minutes, and told to it as a connection being made');

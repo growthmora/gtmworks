@@ -46,7 +46,7 @@ stub('hermes_cli.profiles', get_profile_dir=lambda name: root / 'profiles' / nam
 START, END = '<!-- hermes-plugin-sections:start -->', '<!-- hermes-plugin-sections:end -->'
 def frame(section_id, content):
     return f"## Plugin Context: {section_id}\n<!-- hermes-plugin-section-chars:{len(content)} -->\n\n{content}"
-stub('hermes_cli.plugins_dispatch', MAX_SYSTEM_PROMPT_SECTION_CHARS=4000, MAX_SYSTEM_PROMPT_SECTIONS_TOTAL_CHARS=8000,
+stub('hermes_cli.plugins_dispatch', system_prompt_sections_limit=lambda window: 20000,
      PLUGIN_SECTIONS_START=START, PLUGIN_SECTIONS_END=END, format_system_prompt_section=frame)
 
 # The Skills' blocks as the Engine's builder renders them, of the length the case asks for: those the configuration names,
@@ -99,18 +99,18 @@ class Context:
 module.register(Context())
 
 def prompt(info):
-    """The pinned Engine's render of every section, as its prompt holds them."""
+    """The pinned Engine's render of every section, as its prompt holds them: one past the room of all of them would be
+    replaced by the name of a file, the largest first."""
     rendered, total = [], len(START) + len(END) + 2
     for section_id in sorted(sections):
         text = sections[section_id](dict(info))
         text = text.strip() if isinstance(text, str) else ''
-        if not text or len(text) > 4000:
-            continue
-        chars = len(frame(section_id, text)) + (2 if rendered else 0)
-        if total + chars > 8000:
+        if not text:
             continue
         rendered.append((section_id, text))
-        total += chars
+        total += len(frame(section_id, text)) + (2 if len(rendered) > 1 else 0)
+    if total > 20000:
+        rendered.remove(max(rendered, key=lambda one: len(one[1])))
     return {'ids': [one[0] for one in rendered], 'text': '\n\n'.join(frame(*one) for one in rendered)}
 
 def session(platform, session_id):
@@ -128,7 +128,7 @@ out['own_workdir_owner'] = prompt(session('cron', 'sess-own'))
 execution['now'] = None
 out['gone_workdir'] = prompt(session('cron', 'cron_gone_20261207_231708'))
 # Blocks longer than the room the rules leave: the Skills are named, never dropped, and the rules stay.
-size['knowledge'] = 9000
+size['knowledge'] = 30000
 out['long'] = prompt(session('cron', 'cron_old_20261207_231709'))
 # The three Skills a Company's shared space really holds, as long as the pinned Engine renders them (#4581), with more and
 # more Company knowledge written (#4586).
@@ -138,11 +138,11 @@ for at, one in enumerate(shared):
 # Every length of knowledge between: which Skills are whole, which are named, and whether the rules stay (#4586).
 out['between'] = []
 draft = next(one['block'] for one in shared['line'] if one['name'] == 'task-drafts')
-for chars in range(0, 4400, 40):
+for chars in range(0, 21000, 100):
     held = {'company-knowledge': 'Knowledge:' + 'K' * chars, 'business-lines': 'Lines:' + 'L' * 2400, 'task-drafts': draft}
     shared['between'] = [{'name': name, 'block': block} for name, block in held.items()]
     size['shared'] = 'between'
-    text = prompt(session('cron', f'cron_old_20261207_{240000 + chars}'))['text']
+    text = prompt(session('cron', f'cron_old_20261207_{200000 + chars}'))['text']
     named = text.partition('## Skills of every session')[2]
     out['between'].append({'chars': chars, 'whole': [name for name in held if text.count(held[name]) == 1],
                            'named': [name for name in held if f'"{name}"' in named], 'rules': module.ROUTINE_RULE in text})
@@ -158,7 +158,7 @@ ${(name==='company-knowledge'?knowledgeSkill({voice}):content).trim()}
 
 [Skill directory: ${folderOf}/${name}]
 Resolve any relative paths in this skill (e.g. \`scripts/foo.js\`, \`templates/config.yaml\`) against that directory, then run them with the terminal tool using the absolute path.`}));
-const shared={line:sharedWith('Sign every post as team 12345678.'),page:sharedWith('k'.repeat(1500)),pages:sharedWith('k'.repeat(9000))};
+const shared={line:sharedWith('Sign every post as team 12345678.'),page:sharedWith('k'.repeat(1500)),pages:sharedWith('k'.repeat(30000))};
 
 const run=profile=>{
  const folder=mkdtempSync(join(tmpdir(),'plugin-auto-load-'));
@@ -191,14 +191,14 @@ for(const [who,profile] of [['another Agent',`ag-${'a'.repeat(32)}`],['the main 
  assert.ok(!out.routine.text.includes(out.team),'a Routine\'s run is told of no tool that refuses in it');
  for(const [platform,other] of Object.entries(out.others)) assert.equal(other.text.includes(out.team),profile.startsWith('co-'),`the team rule on platform "${platform}"`);
  // #4581: the shared Skills as gtmworks writes them fit beside this release's rules, each block whole and once.
- // #4586: and so they do with 1,500 characters of Company knowledge, more than one section holds with the other two.
+ // #4586: and so they do with 1,500 characters of Company knowledge, more than one section held with the other two before v1.1.0.
  for(const written of ['line','page']) {
   for(const {name,block} of shared[written]) assert.equal(count(out[written].text,block),1,`${name} is in the Routine's prompt once, whole (${written})`);
   assert.ok(out[written].text.includes(out.routine_rule),'the rules stay beside the shared Skills');
   assert.doesNotMatch(out[written].text,/## Skills of every session/,'none is only named');
  }
- // Knowledge longer than any section: the other two whole, and it alone named, to be read with skill_view.
- for(const {name,block} of shared.pages) assert.equal(count(out.pages.text,block),name==='company-knowledge'?0:1,`${name} beside knowledge too long for a section`);
+ // Knowledge longer than the room of all the sections: the other two whole, and it alone named, to be read with skill_view.
+ for(const {name,block} of shared.pages) assert.equal(count(out.pages.text,block),name==='company-knowledge'?0:1,`${name} beside knowledge too long for them`);
  assert.match(out.pages.text,/The skill "company-knowledge" is auto-loaded[^]*skill_view/);
  assert.ok(out.pages.text.includes(out.routine_rule),'the rules stay beside the long knowledge');
  // Whatever the length of the knowledge, no Skill is lost: each is whole or named, never both, and the rules stay.
@@ -207,8 +207,9 @@ for(const [who,profile] of [['another Agent',`ag-${'a'.repeat(32)}`],['the main 
   assert.ok(rules,`the rules stay beside ${chars} characters`);
  }
  // As the knowledge grows: the draft rule is named, then the lines give way too where its name has no room beside them, then
- // the draft rule fits where the longer lines do not, and last the knowledge passes one section.
- assert.deepEqual([...new Set(out.between.map(({named})=>named.join()))],['','task-drafts','business-lines,task-drafts','business-lines','company-knowledge']);
+ // the draft rule fits where the longer lines do not, then all three are named for the same reason, and last the knowledge
+ // alone, past the room of them all.
+ assert.deepEqual([...new Set(out.between.map(({named})=>named.join()))],['','task-drafts','business-lines,task-drafts','business-lines','company-knowledge,business-lines,task-drafts','company-knowledge']);
  // The Engine's own builder, for the session's own profile home and the run's session.
  const home=`${out.folder}/profiles/${profile}`;
  assert.deepEqual(out.built,['company-knowledge','business-lines','no-such-skill'].map(name=>({names:[name],task_id:'cron_old_20261207_231708',home})),'each Skill read once');

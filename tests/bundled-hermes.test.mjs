@@ -144,6 +144,8 @@ test('an Engine publishes no host port, joins its install network and its work n
   // ADR 0046: the management process runs the private Conversations.
   dashboard:{sessions:'legacy'},
   cron:{proactive:false},security:{allow_lazy_installs:false},
+  // What v1.1.0 raised or turned on at the Company's cost stays as it was.
+  goals:{max_turns:20},delegation:{max_iterations:250},compression:{codex_responses_native:false,prepare_ahead:false},
   // ADR 0082: no chat is told it is a terminal; the words are the plugin's (tests/plugin-surface.test.mjs).
   platform_hints:managed.platform_hints,
   platforms:{webhook:{enabled:true,extra:{host:'${API_SERVER_HOST}',port:8644}}},

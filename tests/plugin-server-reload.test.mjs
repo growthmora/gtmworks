@@ -32,18 +32,17 @@ class Runner:
         calls['refresh'].append([multiplex, profile])
 
 runner = Runner()
-for prefix in ('gateway', 'tools'):
+for prefix in ('gateway', 'tools', 'tools.mcp', 'tools.mcp.auth', 'agent'):
     package = types.ModuleType(prefix)
     package.__path__ = []
     sys.modules[prefix] = package
 management = len(sys.argv) > 3 and sys.argv[3] == 'management'
 module('gateway.run', _profile_runtime_scope=lambda path: contextlib.nullcontext(), _gateway_runner_ref=lambda: None if management else runner)
 module('gateway.session_authorities', served_profile_name=lambda path: 'ag-' + 'a' * 32)
-module('tools.mcp_tool_discovery', reconcile_mcp_servers_with_config=lambda: calls.__setitem__('reconcile', calls['reconcile'] + 1))
-module('tools.mcp_tool_lifecycle', shutdown_mcp_servers=lambda scope, names: calls['shutdown'].append([scope, sorted(names)]))
-module('tools.mcp_tool_agent', reprobe_tool_availability=lambda: calls.__setitem__('reprobe', calls['reprobe'] + 1))
-module('tools.mcp_tool_common', _core=types.SimpleNamespace(_mcp_registry_scope=lambda: 'the-profile'))
-module('tools.mcp_oauth', suppress_interactive_oauth=lambda: contextlib.nullcontext())
+module('tools.mcp.runtime', reconcile_mcp_servers_with_config=lambda: calls.__setitem__('reconcile', calls['reconcile'] + 1), shutdown_mcp_servers=lambda scope, names: calls['shutdown'].append([scope, sorted(names)]))
+module('agent.tool_snapshot', reprobe_tool_availability=lambda: calls.__setitem__('reprobe', calls['reprobe'] + 1))
+module('tools.mcp.models', _mcp_registry_scope=lambda: 'the-profile')
+module('tools.mcp.auth.flows', suppress_interactive_oauth=lambda: contextlib.nullcontext())
 module('hermes_constants', reset_hermes_home_override=lambda token: None, set_hermes_home_override=lambda home: None)
 
 def live_sessions(home):
@@ -131,8 +130,8 @@ module('gateway.session_local', load_profile_config=lambda home: {'servers': giv
 module('gateway.session_policy', SURFACES=('cli',), policy_for_source=lambda runner, source: Policy([], given.get('source', 'cli')),
        policy_turn_toolsets=lambda authority, policy, config, session: ['web', *policy.servers])
 module('gateway.session_policy_refresh', refreshed_policy=lambda policy, live, terminal, mcp_only: (Policy(live['servers']), {}, set()))
-module('tools')
-module('tools.mcp_tool_agent', refresh_agent_mcp_tools=lambda agent, enabled_override: taken.append([agent.session_id, enabled_override]))
+module('agent')
+module('agent.tool_snapshot', refresh_agent_mcp_tools=lambda agent, enabled_override: taken.append([agent.session_id, enabled_override]))
 
 module('box')
 module('box.agent_plugins', toolsets=lambda: set(given.get('plugins', [])))

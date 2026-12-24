@@ -14,9 +14,9 @@ import threading
 import time
 from pathlib import Path
 
-from tools.terminal_scope import build_profile_terminal_scope, set_terminal_scope
+from terminal_backends.terminal_scope import build_profile_terminal_scope, set_terminal_scope
 from tools.terminal_tool import _get_env_config
-from tools.terminal_tool_lifecycle import _create_configured_env
+from terminal_backends.lifecycle import _create_configured_env
 
 failed = False
 
