@@ -1,6 +1,5 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import type { WebSocketRoute } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
@@ -13,7 +12,7 @@ import { engineName } from './ui-words.mjs';
 // Engine's listener is the pinned Engine's wake.* methods, and the test makes it hear the phrase. Nothing waits a fixed
 // time: every step waits on what the page or the fake Engine shows.
 test.use({permissions:['microphone'],launchOptions:{args:['--autoplay-policy=no-user-gesture-required']}});
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -28,8 +27,8 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  await giveSharedSpace(fake,company);
- query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
- query(`do $$ begin
+ await query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
+ await query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -41,8 +40,8 @@ test.beforeEach(()=>{ Object.assign(fake.settings.wake,{available:true,phrase:'h
 
 // The microphone: a tone through the browser's own audio, silent until the test talks; or a browser that refuses it.
 const stubs=(refuse:boolean)=>{
- type Voice={talk:()=>void,opened:number};
- const voice:Voice={talk:()=>{},opened:0};
+ type Voice={talk:()=>void,unplug:()=>void,opened:number};
+ const voice:Voice={talk:()=>{},unplug:()=>{},opened:0};
  (window as unknown as {voice:Voice}).voice=voice;
  navigator.mediaDevices.getUserMedia=async()=>{
   if(refuse) throw new DOMException('Permission denied','NotAllowedError');
@@ -50,6 +49,7 @@ const stubs=(refuse:boolean)=>{
   const tone=context.createOscillator(); const gain=context.createGain(); gain.gain.value=0;
   const out=context.createMediaStreamDestination(); tone.connect(gain).connect(out); tone.start();
   voice.talk=()=>{ gain.gain.value=0.6; }; voice.opened+=1;
+  voice.unplug=()=>{ for(const track of out.stream.getAudioTracks()) { track.stop(); track.dispatchEvent(new Event('ended')); } };
   return out.stream;
  };
  // The live voice conversation's sounds, which this spec never plays to the end.
@@ -60,7 +60,7 @@ const fed=()=>fake.settings.wake.fed.reduce((sum,bytes)=>sum+bytes,0);
 
 const openConversation=async(page:Page,{as='omar',person=omar,refuse=false}:{as?:string,person?:string,refuse?:boolean}={})=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Lead','${session}')`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Plan the week',timestamp:1},{role:'assistant',content:'Here is the week.',finish_reason:'stop',timestamp:2}]});
  await page.addInitScript(stubs,refuse);
  await signIn(page,`${as}@example.com`,`/c/rs-learning/conversations/${conversation}`);
@@ -207,6 +207,16 @@ test('the ear is each person\'s own, and stops when the page closes',async({page
  expect(fake.settings.wake.owner).not.toBeNull();
  await page.close();
  await expect.poll(()=>fake.settings.wake.owner,{timeout:20000}).toBeNull();
+});
+
+test('a microphone that goes away turns the ear off with a line that says so, and the Engine is let go',async({page})=>{
+ await openConversation(page);
+ await ear(page).click();
+ await expect(earStatus(page)).toHaveAttribute('data-ear','on',{timeout:20000});
+ await page.evaluate(()=>(window as unknown as {voice:{unplug:()=>void}}).voice.unplug());
+ await expect(ear(page)).toHaveAttribute('aria-pressed','false');
+ await expect(page.getByText('The wake word stopped listening. Turn it on again.').first()).toBeVisible();
+ await expect.poll(()=>fake.settings.wake.owner).toBe(null);
 });
 
 test('a browser that refuses the microphone gets a line that says so, and the Engine is never asked',async({page})=>{

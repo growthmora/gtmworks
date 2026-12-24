@@ -1,0 +1,5 @@
+{
+ "issue": 4591,
+ "date": "2026-12-24",
+ "en": { "title": "Send waits for a Screen note you are changing", "body": "While you change a saved Screen note, Send waits until you save or cancel the change, and if the note was sent on its own meanwhile, your new words stay under it to copy or drop." }
+}
