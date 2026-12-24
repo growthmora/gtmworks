@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, useTransition, type ComponentProps } from 'react';
 import { toast } from '@/app/toast';
-import { pageBeingOpened, setPageBeingOpened } from './page-opening';
+import { askedToOpen, pageBeingOpened, setPageBeingOpened } from './page-opening';
 import { opensHere } from './opens-here';
 
 const requests = new Set<{ path: string }>();
@@ -114,7 +114,7 @@ type Asked = { open?: (wanted: () => boolean) => Promise<string | null>, opening
 export default function Link({ children, open, opening, ...props }: ComponentProps<typeof NextLink> & Asked) {
   const router = useRouter();
   const [asking, ask] = useTransition();
-  const presses = useRef(0);
+  const latest = useRef<() => boolean>(() => false);
   const target = props.as || props.href;
   const href = typeof target === 'string' ? target : target.pathname || '';
   const intent = () => { if (open) return; try { if (!isShown(href) && navigator.onLine !== false) router.prefetch(href, { kind: 'full' } as Parameters<typeof router.prefetch>[1]); } catch { /* A prefetch never stands in the way of a press. */ } };
@@ -126,10 +126,10 @@ export default function Link({ children, open, opening, ...props }: ComponentPro
     const path = new URL(opening ?? href, location.href).pathname;
     if (!open) return setPageBeingOpened(path);
     event.preventDefault();
-    // A later press asks again, and its answer is the one that counts: the person may have pressed another page in between.
-    const press = ++presses.current;
+    // A later press, of this link or another way to the same page, asks again, and its answer is the one that counts.
+    const last = latest.current = askedToOpen();
     setPageBeingOpened(path);
-    const wanted = () => press === presses.current && pageBeingOpened() === path;
+    const wanted = () => last() && pageBeingOpened() === path;
     ask(async () => {
       const address = await open(wanted);
       if (address && wanted()) startTransition(() => router.push(address));
@@ -139,7 +139,7 @@ export default function Link({ children, open, opening, ...props }: ComponentPro
   // The page asked for has landed, the one already shown included, which changes no address (NavigationFeedback).
   const asked = useRef(false);
   useEffect(() => {
-    if (asked.current && !asking && pageBeingOpened() === new URL(opening ?? href, location.href).pathname) setPageBeingOpened(null);
+    if (asked.current && !asking && latest.current() && pageBeingOpened() === new URL(opening ?? href, location.href).pathname) setPageBeingOpened(null);
     asked.current = asking;
   }, [asking, opening, href]);
   return <NextLink {...props} onClick={onClick} prefetch={false}

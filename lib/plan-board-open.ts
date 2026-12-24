@@ -1,4 +1,4 @@
-import { pageBeingOpened } from './page-opening';
+import { askedToOpen, pageBeingOpened, setPageBeingOpened } from './page-opening';
 import { lastBoardOf, lastBoardPath, lastBoardPatience, planAddress } from './plan-board-last.mjs';
 
 // Work opens the board the person viewed last (#4547). A press asks which one it is as it is made: the router keeps the
@@ -29,13 +29,14 @@ export const openWork = (slug: string, otherwise?: string) => async (wanted: () 
   return window.dispatchEvent(new CustomEvent(planOpenEvent, { cancelable: true, detail: address })) ? address : null;
 };
 
-let asks = 0;
 /**
  * Work opened from a control that is no link (the search box, the Company menu): it goes where a press of Work goes, unless
  * the person has gone or is going elsewhere, or asked again, while the board was asked.
  */
 export async function goToWork(slug: string, push: (address: string) => void, otherwise?: string) {
-  const ask = ++asks, at = location.href, opening = pageBeingOpened();
-  const address = await openWork(slug, otherwise)(() => ask === asks && location.href === at && pageBeingOpened() === opening);
+  const last = askedToOpen(), at = location.href;
+  // A link pressed before it is given up for this.
+  setPageBeingOpened(null);
+  const address = await openWork(slug, otherwise)(() => last() && location.href === at && pageBeingOpened() === null);
   if (address) push(address);
 }

@@ -130,11 +130,13 @@ function wire(drawn) {
 let making = false;
 async function make(form) {
   if (making) return;
-  const data = new FormData(form), submit = /** @type {HTMLButtonElement|null} */ (form.querySelector('button[type="submit"]'));
+  const data = new FormData(form), submit = /** @type {HTMLButtonElement|null} */ (form.querySelector(':scope > button[type="submit"]'));
   const name = String(data.get('name') ?? '').replace(/\s+/g, ' ').trim();
   if (!name) { refuse(t('boardNameNeeded'), true); return; }
   refuse('');
   const template = String(data.get('template') ?? ''), colour = data.get('background');
+  // The background of this press: another chosen while the board is being made is not its own.
+  const chosen = photo;
   making = true;
   if (submit) submit.disabled = true;
   try {
@@ -146,7 +148,7 @@ async function make(form) {
     if (cutShort(made)) made = { id: madeOf(made) };
     if (!made.id) { refuse(t('boardMadeUnseen', name)); return; }
     // The photo is read by the gate from the library; a colour is the board's own change.
-    const ground = photo ? [undefined, false, { 'X-Plan-Board-Photo': photo.id }] : colour ? [{ colour }] : null;
+    const ground = chosen ? [undefined, false, { 'X-Plan-Board-Photo': chosen.id }] : colour ? [{ colour }] : null;
     if (ground) await api('PUT', `boards/${made.id}/background`, ...ground).catch(() => notice(t('saveFailed')));
     location.href = new URL(`b/${made.id}`, document.baseURI).href;
   } catch (error) {

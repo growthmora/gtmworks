@@ -53,6 +53,8 @@ export async function toggleSwitcher(from = nameButton()) {
   try {
     await starSave;
     const [boards, recent] = await Promise.all([api('GET', 'boards'), api('GET', 'me/recent-boards').catch(() => ({ company: '', boards: [] }))]);
+    // An answer cut on its way holds no list: said as one that could not be read.
+    if (!Array.isArray(boards)) throw new Error('no boards');
     switcherBoards = boards;
     switcherRecent = recent.boards.map(one => one.id);
     switcherCompany = recent.company;

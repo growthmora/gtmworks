@@ -60,6 +60,21 @@ test('a person who opened another page while it was asked stays there', async ()
  expect(router.push).toHaveBeenCalledTimes(1);
 });
 
+test('of two controls pressed one after the other, only the later one\'s answer opens a board', async () => {
+ const screen = await render(<><WorkTabs slug="acme" plan/><div data-testid="other"><WorkTabs slug="acme" plan/></div></>);
+ const [first, second] = screen.getByRole('link', { name: 'Plan' }).all();
+ const answers: ((response: Response) => void)[] = [];
+ last.mockImplementation(() => new Promise(resolve => { answers.push(resolve); }));
+ await first!.click();
+ await second!.click();
+ answers[0]!(Response.json({ board: boardA }));
+ // The first one's answer has been read by the time a later one has.
+ await expect.poll(() => answers.length).toBe(2);
+ answers[1]!(Response.json({ board: boardB }));
+ await expect.poll(() => router.push.mock.calls).toEqual([[`/c/acme/plan/b/${boardB}`]]);
+ await expect.poll(pageBeingOpened).toBeNull();
+});
+
 test('Work from the search box or the Company menu opens the last board there, and nothing once the person goes elsewhere', async () => {
  const push = vi.fn();
  says(boardA);
