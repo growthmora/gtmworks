@@ -998,6 +998,10 @@ second_pwd=$(sed -n 's/.*"pwd":"\/work\/\([^"]*\)".*/\1/p' sandbox-proof.log | t
 if docker exec "$engine_id" sh -ec "test -e /work/$sandbox_marker-terminal.txt -o -e /work/$sandbox_marker-file.txt -o -e /work/$sandbox_marker-code.txt"; then
   fail 'nothing an Agent wrote is on the Engine'
 fi
+# What two Agents' commands do to each other (docs/engine-probes/shared-connection.md): they share one ssh connection, and
+# a chat Hermes closes leaves the commands of the others running.
+docker exec -i -u hermes "$engine_id" sh -c 'cd /opt/hermes && exec .venv/bin/python -' < scripts/check-engine-commands.py \
+  || fail "one Agent's command is not cut or changed by what another Agent does"
 # A command MCP server runs in the work sandbox (#459, ADR 0024) with a key (#1021, ADR 0061): a small stdio server placed
 # in the Company's work folder is added as the Owner's own command server with a key value that has a line break and Arabic
 # letters, and Test lists its tool. The Engine is then restarted, which connects every configured server at its start (its

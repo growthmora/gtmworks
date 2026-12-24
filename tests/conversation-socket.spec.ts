@@ -393,6 +393,30 @@ test('Cancel lets the retry at a rate limit\'s reset go: nothing is sent, and th
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY never retried'})).toHaveCount(1);
 });
 
+// #4665: the sidebar is read while the retry waits, and its answer comes on a slow server after the Cancel's end: it still names
+// the retry as a Turn at work, so the page looks for one again. None is open, and the line keeps its reason and Try again.
+test('a sidebar read that lands after the Cancel leaves the rate limit\'s line and its Try again',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ const gate=()=>{ let open=()=>{}; const passed=new Promise<void>(resolve=>{ open=resolve; }); return {open,passed}; };
+ const waits=gate(),read=gate(),ended=gate();
+ await page.route('**/api/sidebar?**',async route=>{ await waits.passed; const answer=await route.fetch(); read.open(); await ended.passed; await route.fulfill({response:answer}); });
+ await send(page,'LIMIT 600\nREPLY never retried');
+ const retry=page.locator('[data-outcome="retry-at"]');
+ await expect(retry).toBeVisible({timeout:20000});
+ waits.open(); await read.passed;
+ await retry.getByRole('button',{name:'Cancel'}).click();
+ const again=page.locator('[data-outcome="rate-limit"]').getByRole('button',{name:'Try again'});
+ await expect(again).toBeVisible();
+ const looked=page.waitForResponse(answer=>answer.url().includes('/api/conversation-live?'));
+ ended.open(); await (await looked).finished();
+ await expect(again).toBeVisible();
+ await expect(retry).toHaveCount(0);
+ await page.unrouteAll({behavior:'ignoreErrors'});
+});
+
 // #1486: the Engine restarts mid-Turn. Its live session goes with its process; the Turn it ran did not finish, and the
 // Conversation says why, keeps the person's message and the Step the Turn made, and the next message runs. With the
 // Engine's own auto-continue off, nothing runs it again.

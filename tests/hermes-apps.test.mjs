@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, prepareApp, prepareServer, prepareCommandServer, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, turnOffApp, readWayBack, writeWayBack, testApp, testServer, replaceCommandKeys, replaceServerToken, appTestTimes } from '../lib/engine/apps.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
-import { apps, openDesignGuide } from '../lib/app-catalogue.mjs';
+import { appByKey, apps, openDesignGuide } from '../lib/app-catalogue.mjs';
 import { sandboxCommandOf, sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { loopbackBack } from '../lib/app-loopback.mjs';
 import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
@@ -883,6 +883,8 @@ test('a vendor that refuses only the way back is told from one that registers no
   for(const [words,state,reason] of [
    ["MCP OAuth 'asana': this provider does not support automatic client registration (its authorization server advertises no registration_endpoint), so the SDK's fallback would POST https://app.asana.com/register and fail",'vendorRefused','registration'],
    ["'klaviyo' only allows pre-approved OAuth clients — it rejected client registration (403), so no browser flow can start.",'vendorRefused','registration'],
+   // #4791: a server that answered with no sign-in asked for.
+   ['The server responded, but no OAuth token was obtained — this provider may require a manually-registered OAuth client.','vendorRefused','registration'],
    ['Registration failed: 429 {"error":"too_many_requests"}','vendorRefused','other'],
    ['Could not read authorization-server metadata (500 from https://mcp.klaviyo.com/.well-known/oauth-authorization-server); dynamic client registration then fell back to a guessed endpoint on the MCP host and failed: Registration failed: 404 {}','vendorRefused','other'],
    ['Invalid registration response: expected value at line 1 column 1','vendorRefused','other'],
@@ -892,6 +894,24 @@ test('a vendor that refuses only the way back is told from one that registers no
    const said=await startAppSignIn(target,'klaviyo',back('klaviyo'));
    assert.deepEqual([said.state,said.reason,said.detail],[state,reason,words]);
   }
+ } finally { await fake.close(); }
+});
+
+// #4791: the address the Engine's catalogue gives Hugging Face asks nobody to sign in, so a Connect writes the one that does,
+// over the plain one an earlier try left too.
+test('Hugging Face is connected at the address that asks for its sign-in, one saved by an earlier try included', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  if(!fake.settings.catalog.includes('hugging_face')) fake.settings.catalog.push('hugging_face');
+  // The fake Engine's catalogue gives the plain address; tests/app-catalogue.test.mjs holds the one that asks.
+  const asks=appByKey('hugging_face')?.url, plain='https://mcp.hugging_face.example/mcp';
+  assert.ok(asks&&asks!==plain);
+  assert.equal((await startAppSignIn(target,'hugging_face',back('hugging_face'))).state,'started');
+  assert.equal(servers().hugging_face.url,asks);
+  servers().hugging_face.url=plain;
+  assert.equal((await startAppSignIn(target,'hugging_face',back('hugging_face'))).state,'started');
+  assert.equal(servers().hugging_face.url,asks);
+  assert.equal(servers().hugging_face.oauth.redirect_uri,back('hugging_face'),'the rest of the entry stays');
  } finally { await fake.close(); }
 });
 

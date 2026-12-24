@@ -12,6 +12,7 @@ import { archiveRoot, buildTarGz, parseTarGz } from '../lib/tar-gz.mjs';
 import { noteRoute } from './engine-routes.mjs';
 import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
+import { agentVoice } from '../lib/engine/speech.mjs';
 import { ownProfile } from '../lib/engine/skills.mjs';
 import { everyAgentTools, mainAgentTools } from '../lib/engine/plan-board-tools.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
@@ -1508,7 +1509,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const mainAgent=main.config?.agent&&typeof main.config.agent==='object'?{...main.config.agent}:{};
    delete mainAgent.reasoning_effort;
    const agent={...mainAgent,...(typeof mark.effort==='string'&&['low','medium','high'].includes(mark.effort)?{reasoning_effort:mark.effort}:{})};
-   const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(Object.keys(agent).length?{agent}:{}),terminal:{cwd:`/work/${profile}`},
+   const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(Object.keys(agent).length?{agent}:{}),terminal:{cwd:`/work/${profile}`},tts:{edge:{voice:agentVoice}},
     ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
     // Each side job's provider and model (#1262), never its address or key.
     ...(main.config?.auxiliary&&typeof main.config.auxiliary==='object'?{auxiliary:Object.fromEntries(Object.entries(main.config.auxiliary)
@@ -3147,11 +3148,16 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // >>> <<< marks around the matched word in its snippet, `limit` sessions at most. The first matching message names its
    // session, as the Engine's first hit does. A status in `sessionSearchStatus` answers instead (an Engine busy or
    // stopped); no `q` finds nothing.
-   if(url.pathname==='/api/sessions/search'&&request.method==='GET') {
+   // gtmworks's plugin's search of named sessions (gtmworks-plugin/session_search.py) is the same, in those alone and in what
+   // was said, each named as it was asked for.
+   const forSearch=url.pathname==='/api/plugins/gtmworks/session-search'&&request.method==='POST';
+   if(forSearch&&(settings.pluginRouteGone||!pluginLoaded(settings,String(body?.profile??'')))) return send(response,404,{detail:'Plugin not found'});
+   if(forSearch&&!(Array.isArray(body?.sessions)&&body.sessions.length)) return send(response,422,{detail:'sessions'});
+   if(url.pathname==='/api/sessions/search'&&request.method==='GET'||forSearch) {
     if(settings.sessionSearchStatus) return send(response,settings.sessionSearchStatus,{detail:'Search failed'});
-    const profile=url.searchParams.get('profile')||'default';
-    const q=(url.searchParams.get('q')||'').trim();
-    const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit')||20),100));
+    const profile=(forSearch?body.profile:url.searchParams.get('profile'))||'default';
+    const q=((forSearch?body.q:url.searchParams.get('q'))||'').trim();
+    const limit=forSearch?Infinity:Math.max(1,Math.min(Number(url.searchParams.get('limit')||20),100));
     const words=q?[...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))]:[];
     const wordAt=(text,word)=>{ const folded=text.toLowerCase(); for(let at=folded.indexOf(word);at>=0;at=folded.indexOf(word,at+1)) if(at===0||!/[\p{L}\p{N}]/u.test(folded[at-1])) return at; return -1; };
     const textOf=content=>typeof content==='string'?content:Array.isArray(content)?content.flatMap(part=>part?.type==='text'?[part.text]:[]).join(''):'';
@@ -3178,8 +3184,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      return columns[held.indexOf(Math.max(...held))]; };
     const results=[];
     for(const [id,session] of settings.sessions) {
-     if(session.profile!==profile||results.length>=limit) continue;
-     const messages=Array.isArray(session.messages)?session.messages:[];
+     if(session.profile!==profile||results.length>=limit||forSearch&&!body.sessions.includes(id)) continue;
+     const messages=(Array.isArray(session.messages)?session.messages:[]).filter(message=>!forSearch||['user','assistant'].includes(message.role??'user'));
      const hit=words.length?messages.find(message=>matched(message)!==undefined):null;
      if(!hit) continue;
      const times=messages.map(message=>Number(message.timestamp)).filter(Number.isFinite);
@@ -3190,7 +3196,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
       last_active:Math.max(session.started_at??times[0]??0,...times),session_started:session.started_at??times[0]??0,
       archived:settings.archivedSessions.has(`${profile}:${id}`),profile});
     }
-    return send(response,200,{results});
+    return send(response,200,forSearch?{hits:results.map(({session_id,snippet,role})=>({session:session_id,snippet,role}))}:{results});
    }
    // The list of a profile's sessions (#881; hermes_cli/web_routers/sessions.py get_sessions): newest activity first
    // with `order=recent`, `archived` exclude (the default), only or include, at most 100 a page from `offset`, with the
@@ -3747,6 +3753,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
     if(typeof body?.text!=='string'||!body.text.trim()) return send(response,400,{detail:'Text is required'});
     if(settings.speakRefusal) return send(response,400,{detail:settings.speakRefusal});
+    // The free Microsoft voices (#4758): an English-only one gives no sound at all for words with no Latin letter.
+    const tts=effectiveConfig(home.config)?.tts, voice=tts?.edge?.voice??'en-US-AriaNeural';
+    if((tts?.provider??'edge').toLowerCase()==='edge'&&/^en-(?!.*Multilingual)/.test(voice)&&!/\p{Script=Latin}/u.test(body.text)) return send(response,400,{detail:'TTS generation failed (edge): No audio was received. Please verify that your parameters are correct.'});
     if(settings.speakLarge) return send(response,200,{ok:true,data_url:`data:audio/mpeg;base64,${'A'.repeat(4*1024*1024+16)}`,mime_type:'audio/mpeg',provider:'edge'});
     return send(response,200,{ok:true,data_url:settings.speakDataUrl,mime_type:'audio/mpeg',provider:(home.config?.tts?.provider)||'edge'});
    }

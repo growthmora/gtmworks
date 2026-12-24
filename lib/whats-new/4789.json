@@ -1,0 +1,5 @@
+{
+ "issue": 4789,
+ "date": "2026-12-24",
+ "en": { "title": "A new reply no longer starts with the last one's words", "body": "When your connection drops in a private chat and comes back during the next reply, that reply now starts empty, where it used to show the words of the one before it." }
+}

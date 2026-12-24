@@ -36,7 +36,9 @@ bump: it exits non-zero when an answer changed.
 Measured on 2026-12-24 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
 the image `scripts/engine-template.yml` pins, unmodified, with this release's managed configuration and gtmworks's plugin
 where the template mounts them, the fake model of `engine-stack/` and no route out. The voice is a command provider of the
-probe's own (`tts.providers`), so no provider's key was used and no real voice was heard.
+probe's own (`tts.providers`), so no provider's key was used and no real voice was heard. The real free voices were asked
+apart (#4758): Hermes's default, `en-US-AriaNeural`, gives no audio at all for words that are only Arabic, and
+`en-US-AvaMultilingualNeural`, which gtmworks gives an Agent that saved no voice, speaks Arabic and English.
 
 Run it again with `sh docs/engine-probes/voice-and-reactions/run.sh` (about a minute).
 

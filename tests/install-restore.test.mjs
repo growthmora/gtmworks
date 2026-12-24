@@ -339,7 +339,9 @@ esac
  const read=['run --rm -i -v '+join(directory,'.install-lock/checked')+':/checked '+alpineImage+' sh -ec'];
  // Nothing changed: the archive was read and refused, and no volume, container or setting was touched.
  const refusedBefore=(refused,label)=>{
-  assert.deepEqual(refused.commands.trimEnd().split('\n'),['ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=hermes',...read],label);
+  assert.deepEqual(refused.commands.trimEnd().split('\n'),['ps -aq --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=hermes',
+   // The question whether this install is empty reads the database and changes nothing.
+   "compose --env-file .env.install -f docker-compose.install.yml exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c select not exists(select 1 from public.companies) and not exists(select 1 from auth.users) and not exists(select 1 from storage.objects);",...read],label);
   assert.equal(refused.file,'original-private-key',label);
  };
  for(const [label,entries] of [
@@ -403,7 +405,9 @@ esac
  assert.equal(existsSync(join(directory,'.install-lock')),false);
 });
 
-test('restore refuses an occupied install before replacing any volume or key', t => {
+// `asked` names the first question the database answers with "holds data": a restore typed by mistake is refused at the
+// first, before anything stops (it cut every Turn that ran), and a person who joins while things stop is found by the second.
+for(const [asked,name] of [[1,'restore refuses an occupied install before it stops anything'],[2,'restore refuses an install that someone joined meanwhile, before replacing any volume or key']]) test(name, t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-restore-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder));
@@ -421,7 +425,7 @@ case "$*" in
 ${archiveReadArm({entries:"printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install"})}
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
- *'exec -T db psql'*) echo f;;
+ *'exec -T db psql'*) echo asked >> "$COMMANDS.asked"; [ "$(grep -c . "$COMMANDS.asked")" -lt ${asked} ] && echo t || echo f;;
 esac
 `,{mode:0o755});
  const commands=join(directory,'commands');
@@ -431,7 +435,13 @@ esac
  assert.match(result.stderr,/empty install/);
  assert.equal(readFileSync(join(directory,'.env.install'),'utf8'),'original-private-key');
  assert.doesNotMatch(readFileSync(commands,'utf8'),/find \/var|stop db|force-recreate/);
- assert.match(readFileSync(commands,'utf8'),/up -d/);
+ if(asked===1){
+  assert.match(result.stderr,/Nothing was stopped or changed\. .*--version <release>/);
+  assert.doesNotMatch(readFileSync(commands,'utf8'),/ stop /);
+ } else {
+  assert.match(result.stderr,/What was stopped starts again/);
+  assert.match(readFileSync(commands,'utf8'),/up -d/);
+ }
 });
 
 // An install the previous release made still runs its Engine in a `hermes` container of the install project and has no

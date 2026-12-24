@@ -1,10 +1,10 @@
 'use client';
-import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { writeClipboard } from '@/lib/clipboard';
 import { plainOf, type Block, type Inline } from '@/lib/reply-markdown.mjs';
 import { lineDirection } from '@/lib/card-description.mjs';
-import { isolate, joinsRuns, otherRuns, ownDirection, scriptIn } from '@/lib/bidi';
+import { isolate, isolatedRuns, ownDirection, partPiece, textPieces, type Piece } from '@/lib/bidi';
 import type { MessageFile } from '@/lib/conversations';
 
 // A reply drawn as Markdown (#1474, spec #1460 B16; design-reference-conversation/5-reading-a-reply.html, "Markdown").
@@ -75,6 +75,7 @@ const blockWords=(block:Block):string=>{
   case 'heading': case 'paragraph': return inlineWords(block.inline);
   case 'list': return block.items.map(item=>[inlineWords(item.inline),...item.blocks.map(blockWords)].filter(Boolean).join('\n')).join('\n');
   case 'table': return [...block.head,...block.rows.flat()].map(inlineWords).join(' ');
+  case 'quote': return blocksWords(block.blocks);
   case 'code': return '';
  }
 };
@@ -90,6 +91,7 @@ function Phrasing({parts,files,href,previews,rtl}:{parts:Inline[],files:MessageF
    case 'code': return <code key={index} dir="ltr">{part.text}</code>;
    case 'strong': return <strong key={index}><Phrasing parts={part.children} files={files} href={href} previews={previews} rtl={inside}/></strong>;
    case 'em': return <em key={index}><Phrasing parts={part.children} files={files} href={href} previews={previews} rtl={inside}/></em>;
+   case 'del': return <del key={index}><Phrasing parts={part.children} files={files} href={href} previews={previews} rtl={inside}/></del>;
    case 'link': return <a key={index} className="link" href={part.href} target="_blank" rel="noreferrer"><Phrasing parts={part.children} files={files} href={href} previews={previews} rtl={inside}/></a>;
    case 'file': {
     const file=href&&fileNamed(part.path,files);
@@ -102,23 +104,9 @@ function Phrasing({parts,files,href,previews,rtl}:{parts:Inline[],files:MessageF
   }
  };
  if(rtl===undefined) return parts.map((part,index)=>drawn(part,index));
- // Each piece of the line: a run of the other script, a piece that may join two runs, or one that keeps the line's own.
- const pieces:{kind:'run'|'join'|'own',node:ReactNode}[]=[];
- parts.forEach((part,index)=>{
-  if(part.kind==='text') { otherRuns(part.text,rtl).forEach((bit,at)=>{ if(bit) pieces.push({kind:at%2?'run':joinsRuns(bit,rtl)?'join':'own',node:<Fragment key={`${index}.${at}`}>{bit}</Fragment>}); }); return; }
-  if(part.kind==='code'||part.kind==='break') { pieces.push({kind:'own',node:drawn(part,index)}); return; }
-  const text=plainOf(part.children), script=scriptIn(text,rtl);
-  pieces.push(script==='other'?{kind:'run',node:drawn(part,index)}:script==='none'&&joinsRuns(text,rtl)?{kind:'join',node:drawn(part,index)}:{kind:'own',node:drawn(part,index,rtl)});
- });
- const out:ReactNode[]=[];
- for(let at=0;at<pieces.length;at+=1) {
-  if(pieces[at].kind!=='run') { out.push(pieces[at].node); continue; }
-  let last=at;
-  for(let next=at+1;next<pieces.length&&pieces[next].kind!=='own';next+=1) if(pieces[next].kind==='run') last=next;
-  out.push(<bdi key={`run${at}`} dir={rtl?'ltr':'rtl'}>{pieces.slice(at,last+1).map(piece=>piece.node)}</bdi>);
-  at=last;
- }
- return out;
+ return isolatedRuns(parts.flatMap((part,index):Piece[]=>part.kind==='text'?textPieces(part.text,rtl)
+  :part.kind==='code'||part.kind==='break'?[{kind:'own',text:'',node:drawn(part,index)}]
+  :[partPiece(plainOf(part.children),rtl,inside=>drawn(part,index,inside))]),rtl);
 }
 
 function blockParts(blocks:Block[],c:Text,files:MessageFile[],bubbleDir:'rtl'|'ltr'|'auto',href?:FileHref,previews?:FilePreviews):ReactNode[] {
@@ -137,10 +125,16 @@ function blockParts(blocks:Block[],c:Text,files:MessageFile[],bubbleDir:'rtl'|'l
    case 'list': {
     const items=block.items.map((item,at)=>{
      const dir=ownDir(blockWords({kind:'list',ordered:false,start:1,items:[item]}));
-     return <li key={at} dir={dir}>{words(item.inline,dir)}{blockParts(item.blocks,c,files,bubbleDir,href,previews)}</li>;
+     // A checklist's box is a picture of its state: the reply is the Agent's own words, so nothing here ticks it (#4758).
+     const box=item.done!==undefined&&<span className={`md-box${item.done?' is-done':''}`} role="img" aria-label={c(item.done?'replyTaskDone':'replyTaskOpen')}>{item.done&&<ShellIcon name="check"/>}</span>;
+     return <li key={at} dir={dir} className={box?'is-task':undefined}>{box}{words(item.inline,dir)}{blockParts(item.blocks,c,files,bubbleDir,href,previews)}</li>;
     });
     const dir=ownDir(blockWords(block));
     return block.ordered?<ol key={index} dir={dir} start={block.start===1?undefined:block.start}>{items}</ol>:<ul key={index} dir={dir}>{items}</ul>;
+   }
+   case 'quote': {
+    const dir=ownDir(blockWords(block));
+    return <blockquote key={index} dir={dir}>{blockParts(block.blocks,c,files,dir,href,previews)}</blockquote>;
    }
    case 'table': {
     const end=(at:number)=>block.align[at]==='end'?'n':undefined;
