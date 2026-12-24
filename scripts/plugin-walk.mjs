@@ -136,6 +136,10 @@ export const steps={
   works:said=>Array.isArray(said)&&said.every(one=>one.state==='disconnected')},
  'an Agent is deleted':{routes:['POST /app-sign-ins/prune'],
   does:async({engine,kept})=>{ const name=`ag-${hex()}`; await kept.make(name); return engine.agents.remove(name); },works:said=>said.state==='removed'},
+ 'a page shows its Agents\' Abouts and projects':{routes:['GET /abouts','GET /projects'],
+  does:async({on,engine,kept})=>{ await on().agents.writeAbout({name:agent,description:'Writes the posts.'}); if(await kept.lacks('/api/plugins/gtmworks/abouts')) return {state:'older'};
+   return {abouts:(await engine.agents.abouts([agent])).descriptions,told:(await engine.projects([agent])).get(agent),own:await on().projects.list()}; },
+  works:said=>said.abouts?.[agent]==='Writes the posts.'&&!!said.told&&JSON.stringify(said.told.projects)===JSON.stringify(said.own?.projects)},
  'a Team chat is opened again':{routes:['GET /bot-chat'],
   does:async({on,kept})=>{ const chat=on().botChat; await chat.open({name:'Sara'}); const again=await chat.open({name:'Sara',limit:50}); return again.state==='found'&&again.page===undefined&&await kept.lacks('/api/plugins/gtmworks/bot-chat')?{state:'older'}:again; },
   works:said=>said.state==='found'&&!said.created&&Array.isArray(said.page?.messages)},
