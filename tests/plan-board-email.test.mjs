@@ -193,9 +193,10 @@ test('a message of 1 MiB written to be slow to read is read in well under a seco
   // 75,000 repeated continuation parameters: appended in place and bounded, never copied n² (#1834 review).
   `From: a@example.com\r\nContent-Type: text/plain; ${'filename*0*=x; '.repeat(75000)}charset=utf-8\r\n\r\nx`,
   `From: a@example.com\r\nSubject: =?utf-8?q?a?= ${'\u0000'.repeat(1000000)}\r\n\r\nx`]) {
-  const began=performance.now();
+  // This process's own processor time: what else runs on the machine meanwhile is no part of what the message costs.
+  const began=process.cpuUsage();
   readMessage(body);
-  const took=performance.now()-began;
+  const spent=process.cpuUsage(began),took=(spent.user+spent.system)/1000;
   assert.ok(took<1000,`read in ${Math.round(took)} ms`);
  }
 });
