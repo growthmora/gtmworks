@@ -125,12 +125,12 @@ const plainSelectors = (list, ends = true) => topLevel(list, /,/).flatMap(one =>
     return plainSelectors(`${before}${busy ? '[aria-busy]' : ':x'}${after}`, ends);
   }
   // `.a:is(.b *)` is an `.a` inside a `.b`: only an alternative's last part is the part the `:is()` stands on.
-  const cut = /** @param {string} selector */ selector => selector.search(/[^\s>+~]*$/);
-  const own = before.slice(cut(before));
+  const lastPartAt = /** @param {string} selector */ selector => selector.search(/[^\s>+~]*$/);
+  const own = before.slice(lastPartAt(before));
   return plainSelectors(inside, styled).flatMap(inner => {
-    const part = inner.slice(cut(inner));
+    const part = inner.slice(lastPartAt(inner));
     const whole = /^\w/.test(part) ? part + own : own + part;
-    return plainSelectors(before.slice(0, cut(before)) + inner.slice(0, cut(inner)) + whole + after, ends);
+    return plainSelectors(before.slice(0, lastPartAt(before)) + inner.slice(0, lastPartAt(inner)) + whole + after, ends);
   });
 });
 
