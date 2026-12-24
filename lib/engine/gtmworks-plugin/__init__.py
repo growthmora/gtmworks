@@ -3,7 +3,7 @@ Agent's team tools, ``gtmworks_read_team`` (#1886), ``gtmworks_make_agent``, ``g
 ``gtmworks_give_apps`` (#1135), ``gtmworks_add_routine`` (#1352) and ``gtmworks_remove_agent`` (#1136), on the main
 Agent's profile only, and the rules every Agent keeps in its system prompt: publish or spend only when a person asks, do
 the work in the conversation with a Card only when a person asks or a Card needs more Cards (#1128), manage the team for
-an Administrator, and connect an App only for an Administrator, only one already on the Apps screen (#1133).
+an Administrator, and connect an App only by its box in the chat, which an Administrator presses (ADR 0083).
 
 The plugin arrives with the install, mounted read-only where the Engine scans its bundled plugins (scripts/
 engine-template.yml), and the managed configuration enables it for every profile (scripts/engine-managed.yml). The Engine
@@ -252,23 +252,25 @@ SETTING_SCHEMA = {
 GIVE_TOOL = "gtmworks_give_apps"
 EVERY = ("all", "every", "*")
 NOT_OWNER_GIVE = ("Only an Administrator of this Company can give an Agent an App. An Administrator asks for this " + OWN_MESSAGE)
-MAIN_GIVE = "The main Agent's own Apps are connected on the Apps screen, not given."
+MAIN_GIVE = ("The main Agent's own Apps are connected, not given: put the App's box in this chat with manage_connections, and an "
+             "Administrator presses it.")
+NOTHING_TO_GIVE = ("You have no App to give. Put the App's box in this chat with manage_connections: once an Administrator connects it for "
+                   "you, give it.")
 # What the answer tells the main Agent to say: when the Apps reach the Agent, and who finishes a waiting sign-in.
 GIVEN_NOTE = ("An App that works reaches the Agent's next Runs, its open Conversations included, on its next turn. An App that waits for a sign-in "
-              "works once the Administrator signs in to it for that Agent: the button under your reply in a private "
-              "conversation, or the Apps screen.")
+              "works once the Administrator signs in to it for that Agent: the button under your reply here.")
 # When the Engine did not take the reload request, the answer never promises the next turn (a second give retries it).
 RELOAD_FAILED_NOTE = ("Some Apps are given but the Engine did not take their reload request: its own housekeeping "
                       "connects them within a few minutes, and giving the App again asks again. Tell the person which "
                       "Apps. An App that waits for a sign-in works once the Administrator signs in to it for that Agent: "
-                      "the button under your reply in a private conversation, or the Apps screen.")
+                      "the button under your reply here.")
 
 
 def _seen(name: str) -> str:
     """Who sees a new Agent (#1548): gtmworks's rule, stated, not read (supabase agent_visible_to): the Company's
     Administrators always, another Member only once someone gives them it, on the card under the reply or in Settings."""
     return (f"Only the Company's Administrators see {name} until someone chooses who else does: tell the person so, and "
-            f"that they choose under \"Who sees it\" on the card under your reply in a private conversation, or in Settings › Members.")
+            f"that they choose under \"Who sees it\" on the card under your reply here, or in Settings › Members.")
 
 
 GIVE_SCHEMA = {
@@ -926,7 +928,7 @@ def give_apps(args: dict, **kwargs) -> str:
         home = _home()
         held = apps.held(home)
         if not held:
-            return _refused("You have no App to give. An Administrator connects one on the Apps screen.")
+            return _refused(NOTHING_TO_GIVE)
         if app.casefold() in EVERY:
             names = held
         else:
