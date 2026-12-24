@@ -42,6 +42,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import sys
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -76,6 +77,7 @@ names = _beside("names")
 profile_reads = _beside("profile_reads")
 teamchat = _beside("teamchat")
 roster = _beside("roster")
+cards = _beside("cards")
 team_watch = _beside("team_watch")
 stops = _beside("stops")
 session_reads = _beside("session_reads")
@@ -597,6 +599,17 @@ async def session_message(profile: str = Query(min_length=1, max_length=64), ses
             "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
 
 
+# Many Tasks of one board read whole in one answer (#4510, cards.py): those a board's own answer cannot say enough of.
+@router.get("/cards")
+def cards_whole(task: list[str] = Query(min_length=1, max_length=cards.MOST), board: str = Query(default="default", min_length=1, max_length=64)):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", board):
+        raise HTTPException(status_code=422, detail="a board is named")
+    told = cards.whole(board, task)
+    if told is None:
+        raise HTTPException(status_code=404, detail=f"board {board!r} does not exist")
+    return {"cards": told}
+
+
 def _named(profile: list[str]) -> list[str]:
     if not all(session_reads.PROFILE.match(name) for name in profile):
         raise HTTPException(status_code=422, detail="profiles are named")
@@ -794,6 +807,7 @@ settled = profile_reads.Unchanged(profile_reads.Unchanged.SETTINGS, settings_fil
 # Only in the dashboard itself, which mounts this file: a test or a tool that imports it loads nothing.
 if "hermes_cli.web_server" in sys.modules:
     warm.start()
+    app_sign_ins.clear_apart()
 
 # What gtmworks reads of a listed session (lib/engine/sessions.mjs sessionOf).
 LISTED = ("id", "title", "preview", "last_active", "last_activity_at", "started_at", "archived", "message_count", "input_tokens",
@@ -927,6 +941,39 @@ def app_sign_ins_waiting(profile: str = Query(min_length=1, max_length=64)):
         raise HTTPException(status_code=422, detail="a profile is named")
     from hermes_cli.web_routers import sessions as engine_sessions
     return {"apps": apps.waiting(engine_sessions._history_profile_home(profile))}
+
+
+class NewSignIn(BaseModel):
+    app: str = Field(min_length=1, max_length=64)
+    profile: str = Field(min_length=1, max_length=64)
+
+
+# A new sign-in of an App, run by the Engine in a folder of its own (app_sign_ins.py begin), so the sign-in an Agent works
+# on stays as it is until the new one has finished. It answers as the Engine's own route does (POST
+# /api/mcp/servers/<App>/auth): the flow's state and the vendor's page. The Engine's routes follow, finish and end it.
+@router.post("/app-sign-ins/start")
+async def app_sign_in_start(body: NewSignIn):
+    from hermes_cli.mcp_config import _get_mcp_servers, _resolve_mcp_server_config
+    from hermes_cli.web_routers.mcp import _profile_secret_scope
+    from tools.mcp_dashboard_oauth import exception_message
+
+    def begun():
+        app_sign_ins.home_of(body.profile)
+        # The values the entry names are the profile's, which the folder has none of.
+        with _profile_secret_scope(body.profile):
+            entry = _get_mcp_servers().get(body.app)
+            cfg = _resolve_mcp_server_config(dict(entry)) if isinstance(entry, dict) else {}
+        return app_sign_ins.begin(body.app, body.profile, cfg)
+
+    try:
+        flow = await run_in_threadpool(begun)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    try:
+        await flow.wait_for_authorization_url(timeout=app_sign_ins.PAGE_SECONDS)
+    except Exception as error:  # noqa: BLE001 - whatever it is, no page came; the flow says why
+        flow.mark_error(exception_message(error), cancelled=True)
+    return flow.snapshot()
 
 
 @router.post("/app-sign-ins/join")

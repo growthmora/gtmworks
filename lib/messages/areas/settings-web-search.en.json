@@ -3,6 +3,7 @@
   "webSearchUses": "Web search uses",
   "webSearchReading": "Reading what the agents search with…",
   "webSearchUnreadNow": "The engine did not answer, so what the agents search with cannot be shown now.",
+  "webSearchUnset": "Nothing yet",
   "webSearchNone": "No web search backend can run now. Give one of the web search keys below.",
   "webSearchApplied": "Web search applied to every agent.",
   "webSearchDifferOne": "Searching another way than {2} on the one agent.",

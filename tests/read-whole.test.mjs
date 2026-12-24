@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { readWhole, restRows } from '../lib/read-whole.mjs';
+import { readByIds, readWhole, restRows } from '../lib/read-whole.mjs';
 
 // A list the database answers a page of, as PostgREST does: at most `most` rows, and no word that there are more.
 const answering = (list, asked = []) => () => ({ range: async (from, to) => { asked.push([from, to]); return { data: list.slice(from, to + 1), error: null }; } });
@@ -74,4 +74,11 @@ test('no read asks for a whole list that may be longer than one answer, except t
  assert.deepEqual(reads.filter(read => !small.has(read.split(' ')[1]) && !known.has(read)), [],
   'these reads stop at 1,000 rows and nothing says so: read them with readWhole (lib/read-whole.mjs), or name a limit and say on the screen that the list is cut');
  assert.deepEqual([...known.keys()].filter(read => !reads.includes(read)), [], 'a read that ends now leaves the list');
+});
+
+test('the rows many ids name are asked for a part at a time, so no address is longer than the gateway takes', async () => {
+ const asked = []; const query = async part => { asked.push(part); return { data: part.filter(id => id !== 'c').map(id => ({ id })), error: null }; };
+ assert.deepEqual(await readByIds([...'abcde'], query, 2), { data: [{ id: 'a' }, { id: 'b' }, { id: 'd' }, { id: 'e' }], error: null });
+ assert.deepEqual(asked, [['a', 'b'], ['c', 'd'], ['e']]);
+ assert.deepEqual(await readByIds([...'abc'], async part => part.includes('c') ? { data: null, error: 'refused' } : { data: [], error: null }, 2), { data: null, error: 'refused' });
 });
