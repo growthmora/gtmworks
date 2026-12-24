@@ -19,6 +19,17 @@ const main=`co-${company.replaceAll('-','')}`, agent=`ag-${agentId.replaceAll('-
 const days={profiles:[agent],days:7};
 /** @typedef {{on:(profile?:string)=>any,engine:any,read:Record<string,Function>,kept:Record<string,any>,inReadScope:Function}} At */
 
+/** What a read takes after its profile; `null` is a read this walk leaves out. @type {Record<string,string|number|null>} */
+const secondArgument={usage:7,usageSessions:7,routineWeek:0,reveal:'OPENCODE_GO_API_KEY',skillContent:null};
+/** The address of each kind of read (lib/engine/read-paths.mjs) on one profile. One that takes more than its profile and is
+ * not in `secondArgument` is refused by its name, so it fails on its own pull request and not on the ones after it (#4585).
+ * @param {Record<string,string|((profile:string,second?:any)=>string)>} readPath @param {string} profile @returns {Record<string,string>} */
+export function partPaths(readPath,profile) {
+ const paths=Object.entries(readPath).filter(([name])=>secondArgument[name]!==null).map(([name,path])=>[name,typeof path==='string'?path:path(profile,secondArgument[name])]);
+ for(const [name,path] of paths) if(/NaN|undefined/.test(path)) throw new Error(`the read ${name} takes more than a profile (${path}): say what in \`secondArgument\`, scripts/plugin-walk.mjs`);
+ return Object.fromEntries(paths);
+}
+
 /** Every step, each with the plugin's routes it needs: what is asked, and the answer that says it worked.
  * `parts`: each of the answer's parts is a step, named after it.
  * @type {Record<string,{routes:string[],parts?:true,does:(at:At)=>Promise<any>,works:(said:any)=>boolean}>} */
@@ -86,7 +97,7 @@ export const steps={
  'a session is made ready for its next Turn':{routes:['POST /session-marks'],does:async({read,kept,on})=>read.restoreSessionMarks(kept.connection(agent),await kept.session,on),works:said=>said.state==='found'},
  'a stopped Turn is asked to be marked':{routes:['POST /turn-stops'],does:async({read,kept})=>read.markStop(kept.connection(agent),{profile:agent,session:await kept.session}),works:said=>said.state==='unchanged'},
  'usage is read, with its kinds of work and its failed runs':{routes:['GET /usage-sessions','GET /usage-outcomes'],does:async({on,kept})=>{ await kept.session; return on().sessions.usage(7); },works:said=>said.state==='found'&&said.byKind!==null&&said.failedRun===false},
- 'a Routine\'s runs are read':{routes:['GET /routine-runs/{job}'],
+ 'a Routine\'s runs are read':{routes:['GET /routine-runs/{job}','GET /routine-week'],
   does:async({on,kept})=>{ const {id}=await kept.routine; return [await on().routines.runs({id}),await on().routines.lastResult({id}),await on().routines.week({since:0})]; },
   works:([runs,last,week])=>runs.state==='found'&&last.state==='found'&&week.state==='found'&&week.unread===0&&!week.older},
  // No Agent here has the App: what the gateway's part of the plugin says of that comes from its route.
@@ -121,8 +132,7 @@ export const steps={
  // Each kind of read a Settings part asks for many profiles at once, answered by the plugin and not by an ordinary call:
  // a step of its own for each (`parts`), so a kind a change adds is a new step.
  'a Settings part reads many profiles in one call':{routes:['POST /reads'],parts:true,
-  does:async({engine,read,inReadScope,kept})=>{ await kept.session; const at=read.readPath;
-   const paths=Object.fromEntries(Object.entries(at).map(([name,path])=>[name,typeof path==='string'?path:['usage','usageSessions'].includes(name)?path(agent,7):name==='skillContent'?null:name==='reveal'?path(agent,'OPENCODE_GO_API_KEY'):path(agent)]).filter(([,path])=>path));
+  does:async({engine,read,inReadScope,kept})=>{ await kept.session; const paths=partPaths(/** @type {any} */(read.readPath),agent);
    return Object.fromEntries(await Promise.all(Object.entries(paths).map(async([name,path])=>[name,await inReadScope(()=>engine.prefetch([path]))||(await kept.lacks(path)?'older':'the plugin does not answer it')]))); },
   works:said=>said===true},
 };
@@ -176,7 +186,7 @@ async function walk() {
  };
  for(const one of [kept.session,kept.card,kept.routine]) one.catch(()=>{});
  /** @type {At} */ const at={on,engine,kept,inReadScope,read:{readPath,readRowsNow,restoreSessionMarks,markStop,readLooks,manage,refusal}};
- /** @type {[string,{ok:boolean,older:boolean,said:string}][]} */ const said=[]; const left=Object.entries(steps);
+ /** @type {[string,{ok:boolean,older:boolean,said:string}][]} */ const said=[]; const left=Object.entries(steps).filter(([,step])=>!step.parts), alone=Object.entries(steps).filter(([,step])=>step.parts);
  const next=async()=>{ for(let one;(one=left.shift());) said.push(...await taken(...one)); };
  /** @returns {Promise<[string,{ok:boolean,older:boolean,said:string}][]>} */
  const taken=async(/** @type {string} */ name,/** @type {(typeof steps)[string]} */ {does,works,parts})=>{
@@ -186,6 +196,9 @@ async function walk() {
  };
  // A few at a time, as the app's own reads are: the Engine answers a busy listener late, which is no missing route.
  await Promise.all(Array.from({length:4},next));
+ // The many-profile reads go after the steps that write: a write of this process overtakes a read beside it, and after three
+ // the reader leaves the route to an ordinary call (lib/engine/read-batch.mjs), which this step would tell as a missing one.
+ for(const one of alone) said.push(...await taken(...one));
  writeFileSync(out,JSON.stringify(Object.fromEntries(said)));
  process.exit(0);
 }

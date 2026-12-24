@@ -27,6 +27,7 @@ import { AgentsOlder } from '@/app/agents-older';
 import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '@/app/conversation-branch';
 import { AskingCard } from '@/app/conversation/asking-card';
 import { useView } from '@/app/conversation/chat-view';
+import { useChatRead } from '@/app/details-after';
 import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce, type EngineRead } from '@/app/conversation/engine-page';
 import { repliedInRead, sessionAheadOfLive, useEngineRun, useLimitElsewhere, type MovedSteer } from '@/app/conversation/engine-run';
 import type { LiveStore } from '@/app/conversation/live-store';
@@ -52,7 +53,7 @@ const emptyPage={messages:[],nextOffset:0,hasMore:false};
 // `limited` (#2520): when the limit a provider ended the last Turn on resets, when it is a day or more away and its retry waits
 // for the person's press, so a page opened after it says so as the page that saw it end did.
 export function EngineLoaded({initial,team,open=false,limited,owner=false,first}:{initial:ConversationRecord,team:boolean,open?:boolean,limited?:string,owner?:boolean,first?:Promise<EngineRead>}) {
- const {slug,agent,company,conversation,writer,person,personName,suggest,live:store,store:chat}=useView();
+ const {slug,agent,company,conversation,writer,person,personName,suggest,live:store,store:chat,chatRead}=useView();
  const {record,sent:sentHereList,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial,filing:chat.filing,me:person?{id:person,name:personName??''}:undefined});
  const {c}=useConversationText(); const {t}=useI18n();
  // Where this Conversation parts from its person's others (#1491), read beside its usage after each read of its messages.
@@ -63,6 +64,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const branchIds=useRef(new Map<number,string>());
  const branchIdOf=(reply:number)=>{ const held=branchIds.current.get(reply)??crypto.randomUUID(); branchIds.current.set(reply,held); return held; };
  const engine=useEnginePage(company,conversation.id,()=>void branches.read(),chat,first);
+ useChatRead(chatRead,!!engine.page||!engine.busy);
  // A Run's end reads the session again; the messages sent before it then leave the drawn list, as the session holds them.
  // A Run's end reads the session again; a sent message leaves the drawn list only once a read holds it (below).
  // The reply's wait (#1066): from the live read's end of a Run it saw working until the reply is drawn (lib/waits).

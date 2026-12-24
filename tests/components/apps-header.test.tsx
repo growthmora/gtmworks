@@ -13,9 +13,9 @@ import '@/app/apps.css';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
 
-// #2699 (class B): at a phone's width the Connect apps sheet's title never wraps a few letters a line beside its badges
-// ("3 connected", "1 waiting for a sign-in"): the badges take a line of their own under it. An App's own page and the
-// own-tool form keep their title whole beside the back and close buttons, a long App name included.
+// #2699 (class B): at a phone's width the Connect apps sheet's title never wraps a few letters a line. An App's own page and
+// the own-tool form keep their title whole beside the back and close buttons, a long App name with its state's badge
+// included; and a card's faces never run under its button, however many Agents use the app (#4458).
 const lead: AppAgent = { id: 'a-1', name: 'Lead', connection: 'c-1', main: true, own: true, state: 'connected' };
 const app = (key: string, name: string, state: AppItem['state']): AppItem => ({ key, name, mark: key.slice(0, 2).toUpperCase(), category: 'more', source: 'custom', auth: 'none', state, use: '', can: '', words: name,
   agents: [{ ...lead, state }] });
@@ -26,16 +26,16 @@ const drawn = (body: React.ReactNode) => render(<>
 // One line of the title: its box is no taller than one line, and wider than its longest word.
 const oneLine = (title: HTMLElement) => title.getBoundingClientRect().height <= parseFloat(getComputedStyle(title).lineHeight) * 1.2;
 
-test(`at 390 px the sheet's title keeps one line, with its badges on a line of their own under it`, async () => {
+test(`at 390 px the sheet's title keeps one line, and no card's faces reach its button for an app sixteen Agents use`, async () => {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 })));
-  const text = (en) as Record<string, string>;
-  await drawn(<AppsList company="c-header" place={sheet} owner items={items} text={text}/>);
+  const many: AppItem = { ...items[0], agents: Array.from({ length: 16 }, (_, at) => ({ ...lead, id: `a-${at}`, name: `Agent ${at}`, main: at === 0 })) };
+  const screen = await drawn(<AppsList company="c-header" place={sheet} owner items={[many, ...items.slice(1)]} text={en as Record<string, string>}/>);
   const title = document.getElementById('apps-title')!;
-  const badges = document.querySelector('.apps-tallies')!;
-  await expect.poll(() => badges.querySelectorAll('.badge').length).toBe(3);
   expect(oneLine(title), `title ${title.getBoundingClientRect().width}×${title.getBoundingClientRect().height}`).toBe(true);
   expect(title.getBoundingClientRect().width).toBeGreaterThan(120);
-  expect(badges.getBoundingClientRect().top).toBeGreaterThanOrEqual(title.getBoundingClientRect().bottom - 1);
+  const faces = screen.container.querySelector('[aria-labelledby="app-t-one"] .fstack')!;
+  expect(faces.textContent, 'the rest are counted').toBe('+11');
+  expect(Math.max(...[...faces.children].map(face => face.getBoundingClientRect().right))).toBeLessThanOrEqual(document.getElementById('app-btn-one')!.getBoundingClientRect().left);
   vi.unstubAllGlobals();
 });
 
@@ -55,7 +55,7 @@ test('at 390 px an App page with a long name and the own-tool form keep their ti
   vi.unstubAllGlobals();
 });
 
-// What comes with the apps (the tally, an Administrator's own tool, the kinds) has its place kept while they are read, so
+// What comes with the apps (an Administrator's own tool, the kinds) has its place kept while they are read, so
 // the list under it starts where it will stay: it used to drop by up to 72 px as a person reached for it.
 for (const width of [390, 760]) test(`at ${width} px the list starts where it will stay once the apps are read`, async () => {
   vi.stubGlobal('fetch', () => new Promise(() => {}));

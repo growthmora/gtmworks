@@ -1,6 +1,7 @@
 import { api, boardPage, el, t } from './shared.js';
 import { icon } from './plan-icons.js';
 import { boardId } from './board.js';
+import { held as page } from './state.js';
 
 // Dictation in a board's text boxes (#3421, spec #3414 "Dictation"): the Add-on's own microphone, drawn and pressed as the
 // Conversation's is (app/composer-mic.tsx: a click starts and a second click finishes, Escape cancels, Ctrl+Shift+Space
@@ -47,13 +48,29 @@ function sayUnder(area, words) {
   place?.querySelector(':scope > .dictation-said')?.remove();
   if (words) place?.append(el('p', { class: 'hint dictation-said', role: 'status', text: words }));
 }
-/** The words heard, put in at the caret as typing them would be, so Undo takes them back. */
+/** Whether the person is writing in another box now: the words never take the keyboard from it. */
+const writingElsewhere = area => { const on = document.activeElement; return on !== area && Boolean(on?.matches('input, textarea, select, [contenteditable="true"]')); };
+/**
+ * The box words go into once they come: the one they were spoken for, or the same box of the same card opened again
+ * meanwhile. A box gone with its card still takes them, as the description's draft is kept for that card; one its person
+ * finished or cancelled, the card still open, takes none.
+ * @param {HTMLElement} area @param {string|null} card the card open as the recording began
+ */
+function boxFor(area, card) {
+  if (area.isConnected || page.opened !== card) return area;
+  return [...boardPage?.querySelectorAll('[data-dictation]') ?? []].find(one => one.className === area.className) ?? null;
+}
+/**
+ * The words heard, put in at the caret as typing them would be, so Undo takes them back. The browser types into whatever
+ * holds the focus, so words for a box that is gone from the page, or left for another one, are set in it instead.
+ */
 function insert(area, text) {
   if (!text) return;
-  area.focus();
+  const typed = area.isConnected && !writingElsewhere(area);
+  if (typed) area.focus();
   const before = area.value.slice(0, area.selectionStart);
   const spaced = before && !/\s$/.test(before) ? ` ${text}` : text;
-  if (!document.execCommand('insertText', false, spaced)) { area.setRangeText(spaced, area.selectionStart, area.selectionEnd, 'end'); area.dispatchEvent(new Event('input', { bubbles: true })); }
+  if (!typed || document.activeElement !== area || !document.execCommand('insertText', false, spaced)) { area.setRangeText(spaced, area.selectionStart, area.selectionEnd, 'end'); area.dispatchEvent(new Event('input', { bubbles: true })); }
 }
 /** Each microphone of a box, drawn as it records or not. */
 const mics = new Map();
@@ -74,7 +91,7 @@ export async function startDictation(area) {
   if (recording) return;
   const box = boxOf(area);
   sayUnder(area, '');
-  const held = recording = { area, box, chunks: [], seconds: 0, cancelled: false, recorder: null, stream: null, timer: 0 };
+  const held = recording = { area, box, card: page.opened, chunks: [], seconds: 0, cancelled: false, recorder: null, stream: null, stopped: null, timer: 0 };
   drawMic(area);
   redraw(area);
   api('GET', `boards/${boardId}/dictation?box=${box}`).then(read => { if (Number.isFinite(read?.limit)) limit = read.limit; if (read?.state === 'unavailable') unavailable(area, read); }, () => {});
@@ -84,14 +101,19 @@ export async function startDictation(area) {
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('no microphone');
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     // Stopped, or another recording started, while the microphone was asked for: this recording is over.
+    if (recording === held && !area.isConnected) recording = null;
     if (recording !== held) { stream.getTracks().forEach(track => track.stop()); return; }
     const recorder = new MediaRecorder(stream);
-    Object.assign(held, { stream, recorder });
+    // A microphone that goes away (unplugged, taken back) ends the recorder by itself: what it heard is finished as Stop does.
+    const stopped = new Promise(resolve => recorder.addEventListener('stop', () => { resolve(); if (recording === held) stopDictation(true); }, { once: true }));
+    Object.assign(held, { stream, recorder, stopped });
     // Its own recording's: the last piece comes once it is stopped, when the page holds no recording any more.
     recorder.addEventListener('dataavailable', event => { if (event.data.size) held.chunks.push(event.data); });
     recorder.start();
     held.timer = setInterval(() => {
       if (recording !== held) return;
+      // The box left the page with its card or its editor: nobody can stop this microphone any more, so it stops itself.
+      if (!area.isConnected) { stopDictation(true); return; }
       held.seconds++;
       drawMic(area);
       if (held.seconds >= limit) stopDictation(true);
@@ -124,9 +146,8 @@ export async function stopDictation(keep) {
   let answered = false;
   const done = result => { if (wrote && !answered) { answered = true; settle(result); } return result; };
   try {
-    const stopped = new Promise(resolve => recorder.addEventListener('stop', resolve, { once: true }));
-    recorder.stop();
-    await stopped;
+    if (recorder.state !== 'inactive') recorder.stop();
+    await held.stopped;
     stream.getTracks().forEach(track => track.stop());
     if (!keep) return done({ ok: false, cancelled: true });
     if (!held.chunks.length) {
@@ -140,8 +161,9 @@ export async function stopDictation(keep) {
     const words = typeof heard.text === 'string' ? heard.text.trim() : '';
     if (!words) { sayUnder(area, t('dictationNothingHeard')); return done({ ok: false }); }
     sayUnder(area, '');
-    insert(area, words);
-    return done({ ok: true, text: words });
+    const into = boxFor(area, held.card);
+    if (into) insert(into, words);
+    return done({ ok: into === area, text: words });
   } catch (error) {
     if (keep) sayUnder(area, t(error.status === 403 ? 'dictationNotAllowed' : 'dictationFailed'));
     return done({ ok: false });

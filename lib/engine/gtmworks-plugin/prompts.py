@@ -11,14 +11,25 @@ store of each profile's state.db (hermes_state_registry), in every Agent profile
 Only the profile-wide epoch is recorded: a request that names a session, or anything else, is refused. A profile whose
 state.db cannot be written does not keep the others from theirs; the request then fails, naming it, so the person is
 told that open Conversations may keep the old text.
+
+``renew`` does the same for gtmworks's own words in the prompt: a Team chat is one session that lives for months, so a
+release's new rules reached only chats opened after it. The plugin's load compares its texts with the ones this profile
+last loaded, kept in the profile's own plugin data, and records one refresh when they differ.
 """
 from __future__ import annotations
 
+import hashlib
+import logging
 import pathlib
 import re
 
 # An Agent's profile, as gtmworks names it (lib/engine/skills.mjs ownProfile).
 AGENT = re.compile(r"^(co|ag)-[0-9a-f]{32}$")
+
+
+logger = logging.getLogger(__name__)
+# The digest of gtmworks's own prompt texts this profile's open sessions were last asked to read.
+SEEN = "prompt-texts"
 
 
 def _engine():
@@ -60,3 +71,32 @@ def refresh(asked=None, *, engine=None) -> list[dict]:
 
 class Unrecorded(RuntimeError):
     """Some Agent profiles' refresh could not be recorded; the others' was."""
+
+
+def renew(home, texts, *, engine=None) -> bool:
+    """One refresh epoch for this profile's open sessions when gtmworks's prompt texts changed since it last loaded them;
+    True when one was recorded. The digest is written after the epoch, so a load that fails is made up by the next one,
+    and two processes that load at once cost one extra rebuild at most. It never keeps the plugin from loading."""
+    home = pathlib.Path(home)
+    if not AGENT.match(home.name):
+        return False
+    digest = hashlib.sha256("\0".join(texts).encode()).hexdigest()
+    seen = home / "plugin-data" / "gtmworks" / SEEN
+    try:
+        if seen.is_file() and seen.read_text(encoding="utf-8") == digest:
+            return False
+        store = home / "state.db"
+        asked = store.is_file()
+        if asked:
+            engine = engine or _engine()
+            db = engine.acquire(store)
+            try:
+                db.request_prompt_refresh(None)
+            finally:
+                engine.release(db)
+        seen.parent.mkdir(parents=True, exist_ok=True)
+        seen.write_text(digest, encoding="utf-8")
+        return asked
+    except Exception:  # noqa: BLE001 - the chats keep their old words until the next load; the plugin still loads
+        logger.warning("gtmworks: the open chats of %s were not asked to read the new rules", home.name, exc_info=True)
+        return False

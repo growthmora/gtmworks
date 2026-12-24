@@ -68,7 +68,7 @@ for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, each App'
  await expect(page.locator('#app-added')).toHaveText(/^عمر had the main Agent give it to Writer · .+$/);
  // "Nobody yet" is said only of an App its test found waiting; until then it reads checking, and a test the Engine
  // fails under load is asked again 3 s and 10 s later, past the assertion's own wait (#2809).
- await expect(page.locator('.sheet__meta .badge')).toHaveText('Waits for a sign-in',{timeout:45_000});
+ await expect(page.locator('.ro-note')).toHaveText('Agents can’t use it until someone signs in.',{timeout:45_000});
  await expect(page.locator('#app-signed-in')).toHaveText('Nobody yet');
 
  // Added before the log began: unknown, never a guess.
