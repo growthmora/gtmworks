@@ -1,6 +1,7 @@
 'use client';
 // An Agent's Apps as the Engine's profile holds them, read by the browser from GET /api/company-apps (#204, #770, #2514):
-// the list at once, each App that is on reading `checking` until its own test answers, and the list kept for a minute so a
+// the list at once, each App that is on and not yet tested as `checking` (until its own test answers, in a part that asks
+// the tests; for good in one that asks none, which never says "Checking…", #4835), and the list kept for a minute so a
 // slow moment never reads as "can't be read". The details' Connected tools (app/connected-tools.tsx) and the Agent's
 // page in Settings (app/settings-agent-tools.tsx) both read through here, so the states are the one Connect apps computes
 // (lib/company-apps.mjs) and never a second classification.
@@ -21,14 +22,16 @@ export const toolStateWords:Record<AgentToolItem['state'],string>={connected:'ag
  unchecked:'agentToolUnchecked',turnedOff:'agentToolOff',missing:'agentToolMissing',checking:'agentToolChecking'};
 export const toolStatesWaiting:ReadonlySet<AgentToolItem['state']>=new Set(['waiting','attention','unchecked','checking']);
 
-// The state a row shows once its own test may have answered: an App that is on reads `checking` until then.
+// The state a row shows once its own test may have answered: an App that is on is `checking` until then. In a part that
+// asks no test, `checking` says only that the state is not known (#4835).
 export const settledState=(tool:AgentToolItem,tested:Record<string,AgentToolItem['state']>):AgentToolItem['state']=>tool.state==='checking'?tested[tool.key]??'checking':tool.state;
 
 // `given` is a list the caller already holds, which is then never read. undefined is a list still being read, null one
 // that cannot be read. `reload` reads again (an App was signed in to elsewhere).
 // `only`: the Apps whose own test is asked for; a part that shows a few of the Agent's Apps tests no others (#2517).
 // `tests`: this part shows the Agent's Apps' states (the Agent's Tools tab, its Apps in Settings), so each App that is on is
-// tested (#3892); any part that only draws the list (a Conversation's details and made-Agent card) asks no test.
+// tested (#3892); any part that only draws the list (a Conversation's details and made-Agent card) asks no test, and draws
+// no "Checking…" for an App that stays `checking` (#3927, #4835).
 export function useAgentToolsRead({company,agent,given,only,tests=true}:{company:string,agent:string,given?:AgentToolItem[]|null,only?:readonly string[],tests?:boolean}) {
  // Until the read lands the list is undefined, or the last good list this browser read for the Agent in the last minute
  // (#770); a failed read keeps that list and is tried again, more slowly each time, and with none is null, still tried again.
@@ -54,7 +57,8 @@ export function useAgentToolsRead({company,agent,given,only,tests=true}:{company
   ask();
   return ()=>{ live=false; clearTimeout(timer); };
  },[given,company,agent,reads]);
- // Each connected app's own test (#770): its row reads "Checking…" until its answer, which no other row waits for.
+ // Each connected app's own test (#770), when this part asks them: its row reads "Checking…" until its answer, which no
+ // other row waits for.
  const checking=tests?(read??[]).filter(tool=>tool.state==='checking'&&(!only||only.includes(tool.key))).map(tool=>tool.key).join(','):'';
  useEffect(()=>{
   if(!checking) return;

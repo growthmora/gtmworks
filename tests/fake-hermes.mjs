@@ -121,6 +121,8 @@ const poolOf=(/** @type {any} */ settings,/** @type {string} */ named)=>{
  if(env.ANTHROPIC_API_KEY) pool.anthropic=[...pool.anthropic||[],{id:'envkey',label:'ANTHROPIC_API_KEY',auth_type:'api_key',source:'env:ANTHROPIC_API_KEY',priority:(pool.anthropic||[]).length,access_token:env.ANTHROPIC_API_KEY}];
  return pool;
 };
+// Whether an Agent's words may name a file, as gtmworks-plugin/session_reads.py names_file says it.
+const namesFile=(/** @type {unknown} */ words)=>/media:|\/work\/|\/cache\/generated\/|<(?:img|video|audio)|\]\((?![ \t<]*https?:)/i.test(typeof words==='string'?words:JSON.stringify(words??''));
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
 // The ChatGPT token's profile claim, built from parts so the provider-host guard (#266) reads no real host in tests.
 const codexProfileClaim='https://'+['api','openai','com'].join('.')+'/profile';
@@ -3358,6 +3360,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     }
     return send(response,200,{sessions:told});
    }
+   // gtmworks's plugin says which of these sessions name a file of the Agent's (#4814, gtmworks-plugin/session_reads.py with_files;
+   // which words name one is proven on its own Python, tests/library-reads.test.mjs).
+   if(url.pathname==='/api/plugins/gtmworks/sessions-with-files'&&request.method==='POST') {
+    const owner=typeof body?.profile==='string'?body.profile:''; const asked=Array.isArray(body?.sessions)?body.sessions:[];
+    if(settings.pluginRouteGone||!pluginLoaded(settings,owner)) return send(response,404,{detail:'Plugin not found'});
+    if(!asked.length||asked.length>200) return send(response,422,{detail:'at most 200 sessions are named'});
+    return send(response,200,{sessions:asked.filter((/** @type {string} */ id)=>settings.sessions.get(id)?.profile===owner
+     &&(settings.sessions.get(resumeTip(id,{subagents:false}))?.messages??[]).some((/** @type {any} */ row)=>row?.role==='assistant'&&namesFile(row.content)))});
+   }
    // gtmworks's plugin says what each of these rows' messages is now (#4477, gtmworks-plugin/session_reads.py rows_now): its uid,
    // and the row that holds it once the Engine wrote the session's rows again (`dropped`), null once a cut took it. Each ask is
    // kept (`sessionRowAsks`). `pluginRowsGone`: a dashboard whose plugin serves no such route.
@@ -4597,6 +4608,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      return [[id,{task:{id:whole.task.id,title:whole.task.title,status:whole.task.status},links:whole.links,link_tasks:whole.link_tasks,events:whole.events,
       runs:whole.runs.map((/** @type {any} */ run)=>Object.fromEntries(['id','profile','status','outcome','started_at','ended_at'].map(name=>[name,run[name]])))}]]; }))});
    }
+   // The Tasks of a board an Agent's file may be on (#4814, gtmworks-plugin/cards.py with_files).
+   if(url.pathname==='/api/plugins/gtmworks/cards-with-files'&&request.method==='GET') return send(response,200,{cards:state.tasks.map((/** @type {any} */ task)=>task.id).filter((/** @type {string} */ id)=>{
+    const whole=state.detail(id);
+    return whole.runs.some((/** @type {any} */ run)=>namesFile(run.summary))||whole.comments.some((/** @type {any} */ comment)=>namesFile(comment.body))
+     ||whole.events.some((/** @type {any} */ event)=>event.kind==='completed'&&event.payload?.artifacts)||whole.attachments.some((/** @type {any} */ file)=>/^(ag|co)-/.test(file.uploaded_by??''));
+   })});
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,state.workflow);
    // A test's own: an answer with the archive that is no board, as one gtmworks cannot read.
    if(url.pathname==='/api/plugins/kanban/board'&&settings.kanban.archiveUnread&&url.searchParams.get('include_archived')==='true') return send(response,200,{});
