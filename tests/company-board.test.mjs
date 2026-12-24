@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, withNoEngine } from './engine-records.mjs';
 import { agentsByProfile, readCompanyBoard } from '../lib/company-board.mjs';
+import { readArchivedCards } from '../lib/company-board-archive.mjs';
+import { readTaskIds } from '../lib/engine/board.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
@@ -179,6 +181,22 @@ test('each Task says whom it waits on and whether that is the reader', async () 
   // A reader the board does not know is waited on by nothing; a Members read that fails gives no board.
   assert.deepEqual(Object.values(await as(undefined)).filter(waits=>waits?.mine),[]);
   assert.deepEqual(await readCompanyBoard(reader(agents,rows,null),{company,me:omar}),{state:'failed'});
+ } finally { await fake.close(); }
+});
+
+// The Engine answers a board with every Task's whole description and result, so a year's Tasks are more than any other
+// answer may hold (lib/engine/transport.mjs bodyLimit): the board, its archive and its search still read them all.
+test('a board whose Tasks\' texts come to more than any other Engine answer may hold is read whole', async () => {
+ const fake=await engineServing(company);
+ try {
+  const text='x'.repeat(2*1024*1024);
+  for(const title of ['One','Two','Three']) fake.settings.kanban.task({title,status:'done',assignee:companyProfile,body:text});
+  const gone=fake.settings.kanban.task({title:'Four',status:'archived',assignee:companyProfile,body:text}).id;
+  const read=await readCompanyBoard(reader(),{company,me:omar});
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.cards.map(card=>card.title).sort(),['One','Three','Two']);
+  assert.deepEqual((await readArchivedCards(reader(),{company,me:omar})).cards.map(card=>card.id),[gone]);
+  assert.equal((await readTaskIds({address:fake.address,key:'test-only-key'})).ids?.size,4);
  } finally { await fake.close(); }
 });
 

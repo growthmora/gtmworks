@@ -171,6 +171,9 @@ def _take_servers(home: str, session: str) -> None:
                 return
             policy, _, _ = refreshed_policy(kept, load_profile_config(Path(home)), {}, mcp_only=True)
             enabled = policy_turn_toolsets(authority, policy, policy.config(authority, secrets=False), live.source.chat_id)
+            # And the plugins its Agent has now (#4564): the chat's kept policy names those of when it was made.
+            from . import agent_plugins
+            enabled = [*enabled, *sorted(agent_plugins.toolsets() - set(enabled))]
             if set(enabled) != set(agent.enabled_toolsets or ()):
                 refresh_agent_mcp_tools(agent, enabled_override=enabled)
             return

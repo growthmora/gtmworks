@@ -7,14 +7,13 @@ import { heardVersion } from './upgraded.js';
 // each notification as it is made, and this page tells the app's one bell (app/shell-bell) at once and each card front how
 // many of its card's notifications are unread (#3702). The bell itself, its panel and the browser notification switch are
 // gtmworks's: the top bar's bell and Settings › Your account.
-const notes = { held: [], heard: 0 };
+// `cards`: how many unread each card has, counted by the store, and `came`: those the socket brought since.
+const notes = { cards: {}, came: new Set(), heard: 0 };
 const noteReads = readOrder();
 let toldUnread = '';
 /** Tells the board's fronts (lists.js) how many unread notifications each card has, whenever that changes. */
 function tellUnread() {
-  const byCard = {};
-  for (const note of notes.held) if (!note.read && note.card) byCard[note.card.id] = (byCard[note.card.id] ?? 0) + 1;
-  const told = JSON.stringify(byCard);
+  const byCard = { ...notes.cards }, told = JSON.stringify(byCard);
   if (told === toldUnread) return;
   toldUnread = told;
   document.dispatchEvent(new CustomEvent('planboard:unread', { detail: byCard }));
@@ -23,16 +22,16 @@ function tellUnread() {
 function tellBell(detail = {}) {
   try { if (typeof parent !== 'undefined' && parent !== window) parent.dispatchEvent(new CustomEvent('planboard:notes', { detail })); } catch { /* not gtmworks's frame */ }
 }
-/** Reads the person's first page of notifications for the card fronts, and tells the bell how many are unread in all. */
+/** Reads how many unread notifications each card has, for its front, and tells the bell how many there are in all. */
 async function read(again = 2, mine = noteReads.next()) {
   const heard = notes.heard;
   try {
-    const answer = await api('GET', 'notifications?');
+    const answer = await api('GET', 'notifications?cards=1');
     if (noteReads.older(mine)) return;
     // A notification the socket brought while this was read may be missing from it: read it again.
     if (notes.heard !== heard && again > 0) { void read(again - 1); return; }
     noteReads.draw(mine);
-    notes.held = answer.notifications;
+    notes.cards = answer.cards; notes.came = new Set(answer.notifications.map(note => note.id));
     tellUnread();
     tellBell({ unread: answer.unread });
   } catch { /* the next socket hello or notification reads again */ }
@@ -62,7 +61,10 @@ function connect() {
     } else if (message.kind === 'notification') {
       const note = message.notification;
       notes.heard += 1;
-      if (!notes.held.some(one => one.id === note.id)) { notes.held.unshift(note); tellUnread(); }
+      if (!notes.came.has(note.id)) {
+        notes.came.add(note.id);
+        if (!note.read && note.card) { notes.cards[note.card.id] = (notes.cards[note.card.id] ?? 0) + 1; tellUnread(); }
+      }
       tellBell({ note });
     }
   });

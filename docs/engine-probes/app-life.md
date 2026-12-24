@@ -29,6 +29,15 @@ Started, approved, then tested at once and after each of three renewals.
 Before, a 403 and a missing registration address read `other`, so the page said "Try again in a few minutes" of an App that can
 never be connected, and a sign-in the Engine ended itself was said to be refused by the vendor.
 
+## C. A client the Company made at the vendor
+
+The Engine's catalogue has one such App, Asana, whose vendor registers nobody: its entry names a client and its secret, and
+`redirect_host` and `redirect_port`, a port of the Engine's own machine.
+
+| Question | Before | Now |
+| --- | --- | --- |
+| Signed in to with gtmworks's own way back? | Never finished: with a port named, the Engine listens there and not to the answer handed on to it (`tools/mcp_oauth.py`, `_configure_callback_port`) | `approved`, and `connected` after a renewal with the secret |
+
 ## P, W, T, M. A person at the vendor
 
 | Question | Before | Now |
@@ -109,6 +118,7 @@ K few: ["connected","connected","connected","connected"]
 K slow: "silent"
 K torn: "other"
 K nobody: "silent"
+C a client of the Company's own, then a renewal: ["approved","connected",0]
 P pressed again with the first still open: ["started","failed"]
 P four seconds after a cancel, then the vendor's answer ten seconds later: ["started","approved"]
 P once more, refused at the vendor: ["started","failed"]

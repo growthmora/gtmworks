@@ -42,6 +42,10 @@ export const steps={
   works:([made,off,read,gone])=>made.state==='saved'&&off.state==='saved'&&read.items?.[0]?.enabled===false&&gone.state==='saved'},
  'the hub Skills a profile holds are read':{routes:['GET /hub-skills'],does:({on})=>on().hub.installed({check:false}),works:said=>said.state==='found'},
  'a hub Skill not there is not updated':{routes:['POST /hub-updates'],does:({on})=>on().hub.update({name:'pdf'}),works:said=>said.state==='absent'},
+ // No plugin is on the Agent, and one that is not there is not switched: both of the Engine's processes answer for it.
+ 'an Agent\'s plugins are read, and one not there is not switched':{routes:['GET /agent-plugins','POST /agent-plugins','POST /gtmworks/agent-plugins'],
+  does:async({on})=>[await on().plugins.read(),await on().plugins.switch({name:'not-here',on:false})],
+  works:([read,off])=>read.state==='found'&&read.plugins?.length===0&&off.state==='kept'&&off.why==='unknown'},
  // This Engine has no Work sandbox: the plugin's own answer for that says it took the write as far as it goes.
  'a file is uploaded to the work folder':{routes:['POST /library-files'],does:({on})=>on().files.upload({name:'a.txt',body:new Uint8Array([1])}),works:said=>said.state==='sandboxStopped'},
  'a folder is made in the work folder':{routes:['POST /library-folders'],does:({on})=>on().files.makeFolder({name:'plans'}),works:said=>said.state==='sandboxStopped'},
@@ -150,6 +154,9 @@ export const steps={
   does:async({on,engine,kept})=>{ await on().agents.writeAbout({name:agent,description:'Writes the posts.'}); if(await kept.lacks('/api/plugins/gtmworks/abouts')) return {state:'older'};
    return {abouts:(await engine.agents.abouts([agent])).descriptions,told:(await engine.projects([agent])).get(agent),own:await on().projects.list()}; },
   works:said=>said.abouts?.[agent]==='Writes the posts.'&&!!said.told&&JSON.stringify(said.told.projects)===JSON.stringify(said.own?.projects)},
+ 'the sidebar asks which Agents wrote nothing':{routes:['GET /session-marks'],
+  does:async({on,kept})=>{ await kept.session; const {sessions}=on(); const {mark}=await sessions.newest({limit:50}); if(await kept.lacks(`/api/plugins/gtmworks/session-marks?seen=${agent}~${mark}`)) return {state:'older'};
+   return Promise.all([sessions.since(mark),sessions.since('1.1')]); },works:said=>Array.isArray(said)&&said[0]==='unchanged'&&said[1]==='written'},
  'a board says what its waiting Tasks wait for':{routes:['GET /cards'],
   does:async({engine,kept})=>{ const board=engine.board; const first=await board.make({title:'First',body:'',assignee:null,key:hex(),triage:true}); const then=await board.make({title:'Then',body:'',assignee:null,key:hex()});
    const [parent,child]=[first.card?.id,then.card?.id]; await board.link({parent,child}); if(await kept.lacks(`/api/plugins/gtmworks/cards?task=${parent}`)) return {state:'older'};
