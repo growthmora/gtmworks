@@ -100,6 +100,8 @@ test('through the gate, a card\'s files are read, copied and written as its card
   expect(await visitorImage(named)).toBe(200);
   await call(request,'PATCH',`lists/${list}`,{archived:true});
   expect([await visitorImage(named),await visitorReads(attachment)]).toEqual([404,404]);
+  const archivedListsOf=async(by:APIRequestContext)=>((await by.get(`${addon}/api/boards/${board}`)).json()).then(read=>read.archivedLists.map((one:{id:string})=>one.id));
+  expect([await archivedListsOf(signedOut.request),await archivedListsOf(request)]).toEqual([[],[list]]);
   expect(await served(request,named)).toBe(200);
   await call(request,'PATCH',`lists/${list}`,{archived:false});
   await call(request,'PATCH',`boards/${board}`,{visibility:'company'});

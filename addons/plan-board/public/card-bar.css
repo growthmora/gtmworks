@@ -20,3 +20,9 @@
 .card-window .popover .card-rules .card-rule { height: auto; align-items: flex-start; padding: var(--pb-space-xs); text-align: start; }
 .card-rule-name, .card-rule-said { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .card-back .popover .popover-act { display: grid; gap: var(--pb-pop-gap); }
+/* On a phone the card scrolls under its bar, so a field being written in is brought above it; while the phone's keyboard is
+   open (gtmworks's page says so, lib/phone-keyboard.tsx) the bar steps aside for the words. */
+@media (max-width: 749px) {
+  .card-window.card-back { scroll-padding-block: 56px 64px; }
+  html[data-keyboard] .card-window.card-back .card-nav { display: none; }
+}

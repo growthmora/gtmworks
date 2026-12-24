@@ -21,6 +21,9 @@ import { counted } from '@/lib/i18n.mjs';
 // by the kind of act and by the period it happened in (#3370), every choice kept in the address. Read with the signed-in
 // person's session, so the database shows only their own Company's rows. The page and its head are drawn first, and the
 // filters and rows follow with their loading frame in their place (#3385), as Numbers does (#172).
+/** Choices of the Who list, by name. */
+const byLabel=<T extends {label:string},>(options:T[])=>[...options].sort((a,b)=>a.label.localeCompare(b.label));
+
 export default async function ActivityLogPage({params,searchParams}:{params:Promise<{slug:string}>,searchParams:Promise<{who?:string,before?:string,kind?:string,period?:string,from?:string,to?:string,tz?:string}>}) {
  const {t}=i18n(); const {slug}=await params; const query=await searchParams;
  const db=await supabase(); const reader=await companyReader(slug);
@@ -73,13 +76,13 @@ async function LogBody({db,slug,company:companyId,me,role,who,before,kind,span,t
   return {...row,knowledge:kept??'older' as const};
  }):rows;
  const live=people.members.filter(member=>!member.removed_at);
- const peopleOptions=live.map(member=>({value:`p:${member.person_id}`,label:member.people?.name||t('logSomeone')}));
+ const peopleOptions=byLabel(live.map(member=>({value:`p:${member.person_id}`,label:member.people?.name||t('logSomeone')})));
  // Those who left did what the log says of them, so it is filtered by them too, apart from the Members of now.
  const now=new Set(live.map(member=>member.person_id));
  const formerOptions=[...new Map(people.members.filter(member=>!now.has(member.person_id)).map(member=>[member.person_id,{value:`p:${member.person_id}`,label:member.people?.name||t('logSomeone')}])).values()];
- const agentOptions=people.agents.map(agent=>({value:`a:${agent.id}`,label:agent.name}));
+ const agentOptions=byLabel(people.agents.map(agent=>({value:`a:${agent.id}`,label:agent.name})));
  // Everything about each Agent, what anyone did to it too (#3284), as its details panel lists it and opens here.
- const aboutOptions=people.agents.map(agent=>({value:`t:${agent.id}`,label:t('logAboutAgent',agent.name)}));
+ const aboutOptions=byLabel(people.agents.map(agent=>({value:`t:${agent.id}`,label:t('logAboutAgent',agent.name)})));
  const filter=whoValue(who);
  // Every filter stays in the address, on an older page as on the newest (#3370).
  const filterState={who:filter,kind,period:span.key,from:span.key==='range'?span.fromDay:undefined,to:span.key==='range'?span.toDay:undefined,zone:span.key==='all'?undefined:span.zone};

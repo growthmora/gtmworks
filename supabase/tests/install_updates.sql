@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(43);
+select plan(47);
 -- Update now (#443, #917): the install owner asks for an update and reads its state; an Owner of a second Company who is
 -- not the install owner, a Manager, a Viewer and anyone signed out are refused and read nothing; the button the install
 -- owner turned off refuses even them; and no role of the app reaches the row itself, so the switches and the state are
@@ -125,5 +125,15 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002'
 select ok(public.install_update() is null,'nor does a Manager');
 reset role;
 select throws_ok($$update public.install_updates set agents_waiting='{}'$$,'23514',null,'only a list is kept');
+-- #4495: why the newest version's pages did not go in while people work, for the install owner alone.
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select ok(public.install_update()->>'pages' is null,'nothing holds the pages, nothing to read');
+update public.install_updates set pages_waiting='cutover';
+set local role authenticated;
+select is(public.install_update()->>'pages','cutover','the install owner reads why');
+select set_config('request.jwt.claim.sub','a9170000-0000-0000-0000-000000000001',true);
+select ok(public.install_update() is null,'another Company''s Owner reads none of it');
+reset role;
+select throws_ok($$update public.install_updates set pages_waiting='Two words'$$,'23514',null,'only a code is kept');
 select * from finish();
 rollback;

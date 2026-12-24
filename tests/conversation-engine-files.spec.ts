@@ -447,12 +447,12 @@ test('the Files tab of a Conversation lists its files newest first, each opening
  await expect(section).toHaveAccessibleName('Files 4',{timeout:20000});
  const rows=section.getByRole('listitem');
  await expect(rows.locator('.panel-row__t')).toHaveText(['report.pdf','cover.png','gone.txt','image-1']);
- await expect(rows.nth(0).locator('.panel-row__d')).toHaveText(/^PDF · 14 B · \w{3}, Jan 2$/);
- await expect(rows.nth(1).locator('.panel-row__d')).toHaveText(new RegExp(`^PNG · ${png.length} B · \\w{3}, Jan 2$`));
+ await expect(rows.nth(0).locator('.panel-row__d')).toHaveText(/^PDF · 14 B · \w{3}, Jan 2, 1970$/);
+ await expect(rows.nth(1).locator('.panel-row__d')).toHaveText(new RegExp(`^PNG · ${png.length} B · \\w{3}, Jan 2, 1970$`));
  // A file the reply named that its folder no longer holds says so by its name; a tag outside the folder is never listed.
  await expect(rows.nth(2).locator('.panel-row__d')).toHaveText('gone.txt is no longer in the agent’s folder.');
  await expect(rows.nth(2).getByRole('link')).toHaveCount(0);
- await expect(rows.nth(3).locator('.panel-row__d')).toHaveText(/^Image · \w{3}, Jan 1$/);
+ await expect(rows.nth(3).locator('.panel-row__d')).toHaveText(/^Image · \w{3}, Jan 1, 1970$/);
  expect(await page.locator('.msg [data-file]').count(),'the thread came with the page, its read still held').toBe(4);
  releaseThread();
  expect(await section.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|secrets|co-/);

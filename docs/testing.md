@@ -348,7 +348,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   matrix entry and one more case of the script. Every area is independent: each makes the install, its first run, the
   Companies, the archives, its local registry and its release files itself, so no area needs another to have run (#406,
   #407, #408, #409); the profile-size measurement is the `install-measure` job below, and the isolated pair handoff
-  proof (`./ci.sh install pair-handoff`, #3502) is a case of the script with no matrix entry, run by hand alone. Every
+  proof (`./ci.sh install pair-handoff`, #3502) is a case of the script with no matrix entry, run by hand alone, as is the pages'
+  switch proof (`./ci.sh install pages-switch`, #4495, ADR 0088). Every
   entry loads the one image
   the `image` job built, tagged as the source install's own compose file names (read from `docker-compose.install.yml`,
   #411), and the installer skips its build for it and says so in one line (`GTMWORKS_IMAGE_PREBUILT`, tests only); the
@@ -591,8 +592,14 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   the fix and `main` is `ahead` of it or `identical`. A job of an incident that names failing tests is held back
   the same way when the newest closed incident whose body holds each of those tests was fixed after the run's commit, a test
   matched by its name, whatever job listed it and wherever a fix moved its line: it comments there and is left out of the
-  incident (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held). A job that names no test is never held back so (its title names the
-  job, not the fault), and a comment on the closed ticket that fails opens the ticket instead (#2927). A test whose file an open findings ticket
+  incident (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held). A job that names no
+  test is held back the same way by the fault its log names: the sentence of the line an install area's `fail` ends it
+  with (`install check failed: …`), with the checks it missed (`MISSED: …`) and the message of the assertion above it, the ids a run makes anew masked. The
+  incident lists it under the job's line, and only a closed incident that held the same fault of the same job holds
+  the job back (#4902: #4898 opened for the fault #4866 held). Another fault of the job, a log that cannot be read, or
+  one that names no such line opens the incident; so does the next run, which has the fix, when a second fault was
+  behind the first. A comment on the closed ticket that fails opens the ticket instead (#2927).
+  A test whose file an open findings ticket
   names (`scripts/finding.mjs`), by its whole path or name, in a line not ticked yet or in that line's brief, opens no
   ticket either: the run's evidence is a comment there, so one fault is not built twice (#4592: #4580 was opened for the
   test #4574 already named). Tests of several files that failed the same way go there only when one line names every
@@ -895,6 +902,7 @@ Each issue carries one `Shape:` line in its body. The recorder writes `Shape: un
 | `CI` | CI itself | a cache that pushes `main`'s entry out; a file written into the checkout |
 
 - **Acted before ready** (#3226): a press, a click or typing that met a control the server drew before the page's scripts gave it its handlers is its own shape, not `test wait`: the test waited on no time or count, it acted too early. Its source is fixed once: the page says when it is wired (`data-wired` on its root element, from the app's root layout, `lib/wired.tsx`, and the Plan board's last module, `addons/plan-board/public/page/wired.js`), and every act of a browser test (a locator's, a page's, the keyboard's and the mouse's) waits for that and for React's own mark on its control (`tests/wired.ts`, installed on every context by `tests/offline-browser.ts`), so no spec waits for it itself (`tests/hydrated.test.mjs`). A spec whose subject is a press made before then holds the page's scripts and says so with `test.use({ actBeforeWired: true })`; one that needs the page wired for something that is no act (a click timed inside the page, an error forced in it) waits with `expect(locator).toBeWired()`. #3226 moved #2720, #3271, #3275 and #3091 from `test wait` to it.
+- **Several reads** (#4455): the order of ADR 0063 was on `main` when #2434, #3826 and #4413 failed, but only four files used it; every other screen kept a counter or a flag of its own, or nothing. Its source is closed by one door and one check: a screen asks each read through `ask` or `take` of `lib/read-order.ts` (`useReads()` of `app/settled.tsx` in a component, which also holds its region busy; `page/read-order.js` on the Plan board), and `scripts/ordered-reads.mjs` fails `./ci.sh tree` naming the file and line of a read that reaches a screen any other way. A component test lands the answers in the order it chooses with `holdReads` (`tests/components/held-reads.ts`).
 - **Test wait** (#3924): `aria-busy` and `fixed-waits` were on `main` when #2381, #3642 and #3883 failed; what each lacked was a shared wait for a signal the page already gives. A test measures an element only once its motion has ended through the one wait, `motionEnded` (`tests/settled.ts`: it waits for every finite animation, ignores an endless one, leaves out the ones a test names, has a limit and names the element), and `fixed-waits` refuses a test's own copy of it (a `Promise.all` over the `finished` of what `getAnimations` found, or an `expect.poll` that reads `getAnimations`). A file goes to a composer by its picker, a paste or a drop through one step, `giveFile` (`tests/composer-files.ts`), which waits for the composer to be free of the message before (`aria-busy="false"` on its box) and for the file's tile. #3642 measured a slow call from the wrong moment; its fix (25048fa) measures from the end of the call's deadline.
 - **Set**: `node scripts/flaky-shape.mjs set <issue> "<shape>"` (needs `gh` and `REPO=growthmora/gtmworks`) writes the line. `unknown` is no shape: a line that is missing, empty or names none of the six reads as unknown.
 - **Other** (#2891, #2902): a cause that fits none of the six is set as `Shape: other: <the cause it found, in one line>` (`set <issue> "other: <cause>"`). Both design issues opened before it (#2848, #2858) were built on shapes set to the nearest of five. `check` accepts `other` only with its cause: `Shape: other` with none fails it, naming the form. An `other` issue counts toward no design issue.

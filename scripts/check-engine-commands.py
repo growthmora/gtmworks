@@ -162,6 +162,70 @@ def a_patch_of_files_by_name() -> None:
     told("a patch finds a file by its name", len(said) == 3 and all(answer.get("success") for answer in said), said or ran.stderr[-300:])
 
 
+def what_a_command_leaves_running() -> None:
+    """A script that leaves a server behind is over when it ends, and a start in the background does not wait."""
+    from tools.process_registry import process_registry
+    env = terminal("left")
+    began = time.monotonic()
+    answer = env.execute("(sleep 45 &); echo ready", timeout=30)
+    told("a command is over when it ends, whatever it left running",
+         answer["returncode"] == 0 and answer["output"].strip() == "ready", f"{answer['output'].strip()} ({time.monotonic() - began:.1f} s)")
+    began = time.monotonic()
+    left = process_registry.spawn_via_env(env=env, command="sleep 46", cwd="/work", task_id="left")
+    took = time.monotonic() - began
+    process_registry.kill_process(left.id)
+    env.execute("pkill -xf 'sleep 45'")
+    told("and a command starts in the background at once", took < 5, f"{took:.1f} s")
+
+
+def a_screen_that_is_taken() -> None:
+    """The first Agent there is asks for the Screen while another Agent's is up (gtmworks-plugin/screen_turns.py), through
+    Hermes's own dispatch of a tool call. The other's is a stand-in: its folder, a socket and a launcher that runs."""
+    import subprocess
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("a Screen that is taken is told as that", False, "this Engine has no Agent")
+    env, up = terminal("screen"), "/tmp/hermes-bot-desktop/ag-check"
+    env.execute(f"mkdir -p {up} && (setsid sleep 60 > /dev/null 2>&1 < /dev/null & echo $! > {up}/launcher.pid) && "
+                f"python3 -c \"import socket; socket.socket(socket.AF_UNIX).bind('{up}/rfb.sock')\"")
+    call = ("from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools; "
+            "print(model_tools.handle_function_call('computer_use', {'action': 'capture'}, task_id='check'))")
+    began = time.monotonic()
+    ran = subprocess.run([sys.executable, "-c", call], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    env.execute(f"kill $(cat {up}/launcher.pid); rm -r {up}")
+    told("a Screen that is taken is told as that", "another Agent has it now" in ran.stdout, f"{ran.stdout[-300:].strip() or ran.stderr[-300:]} ({time.monotonic() - began:.0f} s)")
+
+
+def a_background_command_after_a_restart() -> None:
+    """The first Agent there is leaves three commands running, and the process that serves its chat ends. The one after finds
+    them again, tells how two ended, one of them meanwhile, and stops the third (gtmworks-plugin/kept_commands.py)."""
+    import subprocess
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("a background command is found again after a restart", False, "this Engine has no Agent")
+    begin = ("import json, os; from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools\n"
+             "for line in ('sleep 1235', 'sleep 40; echo long; exit 3', 'sleep 14; echo short; exit 4'):\n"
+             "    print('SAID', json.loads(model_tools.handle_function_call('terminal', {'command': line, 'background': True, 'notify_on_complete': True}, task_id='kept'))['session_id'], flush=True)\n"
+             "os._exit(0)")
+    after = ("import json, sys, time; from hermes_cli.plugins import discover_plugins; discover_plugins(); from tools.process_registry import process_registry as r\n"
+             "names, until = sys.argv[2:], time.time() + 30\n"
+             "while time.time() < until and not all(r.get(name) for name in names): time.sleep(0.2)\n"
+             "stopped = r.kill_process(names[0])\n"
+             "ends = [r.wait(name, timeout=60) for name in names[1:]]\n"
+             "print('SAID', json.dumps([[end.get('exit_code'), end.get('output', '').strip()] for end in ends] + [stopped['status'], sorted(r.completion_queue.get(timeout=9)['session_id'] for _ in names) == sorted(names)]))")
+    run = lambda code, *words: subprocess.run([sys.executable, "-c", code, "dashboard", *words], capture_output=True, text=True, timeout=120,
+                                              env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    first = run(begin)
+    names = [line[5:] for line in first.stdout.splitlines() if line.startswith("SAID ")]
+    if len(names) == 3:
+        terminal("kept").execute(f"until [ -s /tmp/hermes_bg_{names[2]}.exit ]; do sleep 0.2; done")
+    then = run(after, *names) if len(names) == 3 else first
+    said = next((line[5:] for line in then.stdout.splitlines() if line.startswith("SAID ")), "") if then is not first else ""
+    told("a background command is found again after a restart, and its end is told",
+         said == '[[3, "long"], [4, "short"], "killed", true]', said or then.stderr[-300:])
+
+
 # A profile with no settings of its own: the managed ones are what every Agent has.
 set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
@@ -171,4 +235,7 @@ a_skills_script()
 an_arabic_invoice()
 a_background_command_stopped()
 a_patch_of_files_by_name()
+what_a_command_leaves_running()
+a_screen_that_is_taken()
+a_background_command_after_a_restart()
 sys.exit(1 if failed else 0)

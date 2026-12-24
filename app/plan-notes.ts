@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { readOrder } from '@/lib/read-order';
 import { yearSaid } from '@/lib/work-date.mjs';
 
 // The person's own Plan board notifications (#3706), read and marked through the Plan board Add-on's routes behind this
@@ -43,39 +44,38 @@ const asked=(filter:string,unreadOnly:boolean)=>{ const query=new URLSearchParam
  * shown, and one of these reads that fails changes nothing. */
 export function usePlanNotes(slug:string,filter:string,unreadOnly:boolean,on=true) {
  const [notes,setNotes]=useState<{notes:Note[],unread:number,more:boolean}|null|false>(null);
- const latest=useRef(0);
+ // The pages asked for, and what comes while the page is open, each in its order (lib/read-order.ts).
+ const [pages]=useState(readOrder); const [follows]=useState(readOrder);
  const read=useCallback((from:Note[])=>{
   if(!on) return;
-  const ask=++latest.current;
-  if(!from.length) setNotes(null);
+  // From the newest again, or of another kind: an answer to the question before is not drawn.
+  if(!from.length) { pages.fence(); follows.fence(); setNotes(null); }
   const query=asked(filter,unreadOnly);
   const last=from.at(-1); if(last) query.set('before',String(last.id));
-  void addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${query}`).then(
-   answer=>{ if(ask===latest.current) setNotes({notes:[...from,...answer.notifications],unread:answer.unread,more:answer.notifications.length>=pageSize}); },
-   ()=>{ if(ask===latest.current) setNotes(false); });
- },[slug,filter,unreadOnly,on]);
+  // An older page joins the notes as they are when it lands, with what came meanwhile.
+  pages.ask(()=>addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${query}`),({unread,notifications})=>setNotes(held=>({
+   notes:[...(held?held.notes:[]).filter(note=>!notifications.some(one=>one.id===note.id)),...notifications],unread,more:notifications.length>=pageSize})),{failed:()=>setNotes(false)});
+ },[slug,filter,unreadOnly,on,pages,follows]);
  const reread=useCallback(()=>read([]),[read]);
  const next=useCallback(()=>{ if(notes&&notes.more) read(notes.notes); },[notes,read]);
  useEffect(()=>{ queueMicrotask(reread); },[reread]);
  useEffect(()=>{
   if(!on) return;
-  let newest=0;
   const follow=()=>{
    if(document.visibilityState!=='visible') return;
-   const shown=latest.current, ask=++newest;
-   void addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${asked(filter,unreadOnly)}`).then(({unread,notifications})=>{
-    if(ask===newest&&shown===latest.current) setNotes(held=>{
+   follows.ask(()=>addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${asked(filter,unreadOnly)}`),({unread,notifications})=>{
+    setNotes(held=>{
      if(!held) return held;
      // A whole page: older ones already shown stay under it. Less than one is every one there is.
      const whole=notifications.length>=pageSize, last=notifications.at(-1), older=whole&&last?held.notes.filter(note=>note.id<last.id):[];
      return {notes:[...notifications,...older],unread,more:whole&&(!older.length||held.more)};
     });
-   },()=>{});
+   });
   };
   const every=setInterval(follow,60000);
   document.addEventListener('visibilitychange',follow); window.addEventListener('planboard:notes',follow);
-  return ()=>{ newest=-1; clearInterval(every); document.removeEventListener('visibilitychange',follow); window.removeEventListener('planboard:notes',follow); };
- },[slug,filter,unreadOnly,on]);
+  return ()=>{ follows.fence(); clearInterval(every); document.removeEventListener('visibilitychange',follow); window.removeEventListener('planboard:notes',follow); };
+ },[slug,filter,unreadOnly,on,follows]);
  return {held:notes,reread,next};
 }
 
