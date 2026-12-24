@@ -60,7 +60,7 @@
   "updateToastUpdated": "gtmworks was updated",
   "updateToastFailed": "The update did not finish",
   "updateToastOpen": "Details",
-  "updateReasonUnfinished": "The new version is half installed. The version from before still serves.",
+  "updateReasonUnfinished": "The new version is half installed. gtmworks runs meanwhile.",
   "updateNextFinish": "With automatic updates on, it finishes by itself in the next quiet hour. Or press Update now an hour after it stopped.",
   "backupFailedTitle": "The nightly backup failed",
   "backupFailedAt": "It failed on {0}.",

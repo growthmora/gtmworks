@@ -1,5 +1,5 @@
 import { hex } from './words.mjs';
-import { offerSkill, openBox } from './cards.mjs';
+import { offerPlugin, offerSkill, openBox } from './cards.mjs';
 import { labelsOf } from './model.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs), a file per concern since #1753: the watch of a
@@ -81,11 +81,11 @@ export function watchOf(ctx) {
    return {
     // A prompt the turn now waits on; a viewer holding `session:respond` answers it.
     prompt:(/** @type {'clarify'|'approval'} */ kind,/** @type {any} */ asking)=>publish(chat,`${kind}.request`,promptOf(chat,kind,asking)),
-    // The box that connects Apps (#4561), or offers a Skill by its id in the hub (#4563), opened and closed on the session's own
+    // The box that connects Apps (#4561), or offers a Skill by its id in the hub (#4563) or a plugin by its name (#4564), opened and closed on the session's own
     // stream (./cards.mjs).
     box:(/** @type {string[]} */ asked)=>{
      const given={settings,profile:run.profile,timeout:settings.chat.cardTimeout,publish:(/** @type {string} */ type,/** @type {any} */ payload)=>publish(chat,type,payload)};
-     const box=asked[0].includes('/')?offerSkill({...given,id:asked[0],chat:chat.id}):openBox({...given,apps:asked});
+     const box=asked[0].startsWith('plugin:')?offerPlugin({...given,name:asked[0].slice(7),chat:chat.id}):asked[0].includes('/')?offerSkill({...given,id:asked[0],chat:chat.id}):openBox({...given,apps:asked});
      settings.chat.cards.set(box.op,{chat:{live:chat.id},settle:(/** @type {any} */ answer)=>box.settle(answer.settled_by??'continue')});
      return box;
     },

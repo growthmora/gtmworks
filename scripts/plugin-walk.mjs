@@ -42,6 +42,10 @@ export const steps={
   works:([made,off,read,gone])=>made.state==='saved'&&off.state==='saved'&&read.items?.[0]?.enabled===false&&gone.state==='saved'},
  'the hub Skills a profile holds are read':{routes:['GET /hub-skills'],does:({on})=>on().hub.installed({check:false}),works:said=>said.state==='found'},
  'a hub Skill not there is not updated':{routes:['POST /hub-updates'],does:({on})=>on().hub.update({name:'pdf'}),works:said=>said.state==='absent'},
+ // No plugin is on the Agent, and one that is not there is not switched: both of the Engine's processes answer for it.
+ 'an Agent\'s plugins are read, and one not there is not switched':{routes:['GET /agent-plugins','POST /agent-plugins','POST /gtmworks/agent-plugins'],
+  does:async({on})=>[await on().plugins.read(),await on().plugins.switch({name:'not-here',on:false})],
+  works:([read,off])=>read.state==='found'&&read.plugins?.length===0&&off.state==='kept'&&off.why==='unknown'},
  // This Engine has no Work sandbox: the plugin's own answer for that says it took the write as far as it goes.
  'a file is uploaded to the work folder':{routes:['POST /library-files'],does:({on})=>on().files.upload({name:'a.txt',body:new Uint8Array([1])}),works:said=>said.state==='sandboxStopped'},
  'a folder is made in the work folder':{routes:['POST /library-folders'],does:({on})=>on().files.makeFolder({name:'plans'}),works:said=>said.state==='sandboxStopped'},

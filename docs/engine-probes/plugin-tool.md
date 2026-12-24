@@ -64,7 +64,8 @@ a Card's worker uses.
 
 - **The plugin is bundled, not per profile.** It is mounted at `/opt/hermes/plugins/gtmworks`, the folder the Engine scans
   for its bundled plugins (`hermes_cli/plugins.py`, `get_bundled_plugins_dir`), and the managed `plugins.enabled: [gtmworks]`
-  names it for every profile (a bundled plugin of its kind is still opt-in; #1039, question 3). `plugins.disabled: []` is
+  names it for every profile (a bundled plugin of its kind is still opt-in; #1039, question 3; since #4564 its kind is `backend`, which
+  loads with no list, and the managed file names none, `agent-plugins.md` P1). `plugins.disabled: []` is
   managed too, so a profile's own list cannot remove it (question 4).
 - **It registers the tool on the main Agent's profile only.** The dashboard and the gateway create one plugin manager per
   profile home (`_plugin_managers_by_home`, `hermes_cli/plugins.py`), and `register(ctx)` reads the home it is called for:

@@ -11,6 +11,10 @@ Nothing has to be checked again. Two choices came with it: a managed tool list i
 per-Agent sub-agents switch (#29) could not stay as it was and is gone (#1055); and the managed plugin lists replace the
 Administrator's own.
 
+Since #4564 the managed file names no `plugins.enabled`: gtmworks's plugin says it is a `backend`, a kind the Engine loads with no
+list, so a profile's own list can say which catalogue plugins its Agent has (`agent-plugins.md`, P1). What is written below of
+that line is what was measured then.
+
 | Part | Verdict | Why |
 | --- | --- | --- |
 | The tool list | **the Engine holds it once** | A managed `platform_toolsets.api_server` is every profile's list (question 1). An App of the profile's own still reaches its Runs, and only its Runs. |
