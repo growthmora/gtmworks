@@ -4106,7 +4106,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(!settings.catalog.includes(body?.name)) return send(response,404,{detail:`No catalog entry '${body?.name}'`});
     // As Hermes leaves an entry it cannot probe yet: no tool filter, every tool on once signed in.
     const auth=settings.catalogAuth[body.name]||'oauth';
-    keepServers({...servers,[body.name]:{url:`https://mcp.${body.name}.example/mcp`,...(auth==='oauth'?{auth:'oauth'}:{}),enabled:body.enable!==false}});
+    // A client of the Company's own (Asana's manifest): the id goes into the entry, the secret into the profile's .env, which the
+    // entry names, with the port of the Engine's machine the manifest has the vendor come back to.
+    const own=(settings.catalogEnv[body.name]??[]).map(field=>field.name); const id=own.find(name=>name.endsWith('_CLIENT_ID')), secret=own.find(name=>name.endsWith('_CLIENT_SECRET'));
+    if(secret&&body.env?.[secret]) (home.env||={})[secret]=String(body.env[secret]);
+    keepServers({...servers,[body.name]:{url:`https://mcp.${body.name}.example/mcp`,...(auth==='oauth'?{auth:'oauth'}:{}),...(id&&secret?{oauth:{client_id:String(body.env?.[id]??''),client_secret:`\${${secret}}`,redirect_host:'localhost',redirect_port:27890}}:{}),enabled:body.enable!==false}});
     return send(response,200,{ok:true,name:body.name,background:false});
    }
    // The dashboard's own server routes (hermes_cli/web_routers/mcp.py): add a remote server by address, replace the whole
