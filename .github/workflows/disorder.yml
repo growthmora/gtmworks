@@ -25,6 +25,7 @@ on:
       - scripts/disorder.mjs
       - scripts/finding.mjs
       - tests/fake-hermes-disorder.mjs
+      - tests/page-disorder.ts
       - addons/plan-board/disorder.mjs
 
 permissions:
