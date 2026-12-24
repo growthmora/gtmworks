@@ -45,8 +45,8 @@ test('the Total, the day and the model each name the Engine\'s estimated cost, t
   const screen = await render(draw());
   expect([...document.querySelectorAll('.use-kpis .kpi__label')].map(node => node.textContent)).toEqual(['Tokens', 'API calls', 'Estimated cost', 'Runs and chats', 'Heaviest agent']);
   expect(values()).toEqual(['6,294', '7', '$3.91', '3', 'Writer']);
-  await expect.element(screen.getByText('The Engine also reports an actual cost of $0.60.', { exact: true })).toBeVisible();
-  await expect.element(screen.getByText('The Engine’s estimate from its known model prices.', { exact: true })).toBeVisible();
+  await expect.element(screen.getByText('Actual cost: $0.60', { exact: true })).toBeVisible();
+  await expect.element(screen.getByText('The Engine’s estimate, from known model prices', { exact: true })).toBeVisible();
   // Each Per agent row opens that Agent's conversations: each name is its own way there, a shared profile included.
   await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', '/c/rs-learning/chat/a-lead');
   await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', '/c/rs-learning/chat/a-writer');
@@ -86,7 +86,7 @@ test('the Total, the day and the model each name the Engine\'s estimated cost, t
     ['openai/gpt-5.5', '5,000', '60', '$3.14'],
     ['anthropic/claude-opus-4.6', '1,200', '34', '$0.77'],
   ]);
-  await expect.element(screen.getByText('This table includes auxiliary work the total leaves out.', { exact: true })).toBeVisible();
+  await expect.element(screen.getByText('Includes auxiliary work the total leaves out.', { exact: true })).toBeVisible();
 });
 
 for (const width of [390, 1440] as const) test(`the cost is drawn at ${width} with nothing scrolling sideways`, async () => {
@@ -102,8 +102,7 @@ for (const width of [390, 1440] as const) test(`the cost is drawn at ${width} wi
 });
 
 // #3404: the count is every Engine session of the profile (Task and Routine runs, the team chat, private Conversations),
-// so it is never called "Conversations": 47 Task runs and 16 Conversations read as 63 Runs and chats, and the line under
-// the figures says what it counts.
+// so it is never called "Conversations": 47 Task runs and 16 Conversations read as 63 Runs and chats.
 test('a period of 47 Task runs and 16 Conversations is never labelled 63 Conversations', async () => {
   await page.viewport(1440, 900);
   const lead: UsageRow = { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 900, output: 90, sessions: 63, cost: 1, actual: 0, apiCalls: 40,
@@ -115,16 +114,41 @@ test('a period of 47 Task runs and 16 Conversations is never labelled 63 Convers
     expect(label).toBe(t('usageSessions'));
     expect(label).not.toMatch(/conversation/i);
     for (const header of document.querySelectorAll('.usage-table th[scope=col]')) expect(header.textContent).not.toMatch(/^Conversations$/);
-    await expect.element(screen.getByText(t('usageSessionsNote'), { exact: true })).toBeVisible();
     await screen.unmount();
   }
 });
 
 
-// #3996: a profile whose tokens the Engine did not separate says so, never guessing a kind.
-test('a profile whose tokens the Engine did not separate says so', async () => {
+// #3996: a profile whose tokens the Engine did not separate says so, never guessing a kind; when it separated none, that is
+// said once for all of them (#4463).
+const section = (shown: UsageRow[]) => <div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage"><UsageSection t={i18n().t} locale={locale} company="rs" rows={shown}/></div></div></div>;
+test('a profile whose tokens the Engine did not separate says so, and said of every one it is said once', async () => {
   await page.viewport(1440, 900);
   const { t } = i18n();
-  const screen = await render(<><div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage"><UsageSection t={t} locale={locale} company="rs" rows={[{ ...rows[0], byKind: null }]}/></div></div></div></>);
-  await expect.element(screen.getByText(t('usageKindUnsupported'), { exact: true })).toBeVisible();
+  const one = await render(section([rows[0], { ...rows[1], byKind: null }]));
+  await expect.element(one.getByText(t('usageKindUnsupported'), { exact: true })).toBeVisible();
+  await one.unmount();
+  const none = await render(section(rows.map(row => ({ ...row, byKind: null }))));
+  await expect.element(none.getByText(t('usageKindsUnsupported'), { exact: true })).toBeVisible();
+  expect(none.getByText(t('usageKindUnsupported'), { exact: true }).elements()).toHaveLength(0);
+});
+
+// #4463: a figure the Engine left out on every row of a table is said once over all of them, on the row alone when only
+// that row lacks it, and the tile that has none to show holds the whole word.
+for (const width of [390, 1440] as const) test(`what the Engine left out of every row is said once, and "Unavailable" is not cut off (${width})`, async () => {
+  await page.viewport(width, 900);
+  const days = Array.from({ length: 16 }, (_, n) => ({ day: `2026-12-${String(n + 1).padStart(2, '0')}`, sessions: 1, cost: null, input: 10, output: 1, apiCalls: 1 }));
+  const models = days.map((_, n) => ({ model: `vendor/model-${n}`, input: 10 + n, output: 1, sessions: 1, cost: null as number | null }));
+  const bare: UsageRow = { ...rows[0], cost: null, daily: days, models };
+  const screen = await render(section([bare]));
+  const said = (table: string) => [...document.querySelectorAll(`.${table} tbody td`)].filter(cell => cell.textContent === 'Unavailable');
+  await expect.poll(() => document.querySelectorAll('.usage-days tbody tr').length).toBe(16);
+  for (const table of ['usage-days', 'usage-models']) { expect(said(table)).toHaveLength(1); expect((said(table)[0] as HTMLTableCellElement).rowSpan).toBe(16); }
+  const tile = [...document.querySelectorAll<HTMLElement>('.use-kpis .kpi')].find(node => node.querySelector('.kpi__label')?.textContent === 'Estimated cost')!;
+  const value = tile.querySelector<HTMLElement>('.kpi__val')!;
+  expect(value.textContent).toBe('Unavailable');
+  expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
+  expect(value.getBoundingClientRect().right).toBeLessThanOrEqual(tile.getBoundingClientRect().right);
+  await screen.rerender(section([{ ...bare, models: models.map((model, n) => n === 3 ? { ...model, cost: 0.5 } : model) }]));
+  await expect.poll(() => said('usage-models').length).toBe(15);
 });

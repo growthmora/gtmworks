@@ -161,6 +161,27 @@
 /* Recurring tasks (#31) and an Agent's Routines in its details (#205; design-reference/index.html: "routines: next run,
    run now, empty state", .panel-form): each Routine's row with its schedule, next run and Run now beside its switch, the
    form that adds one or changes when it runs, the switch and the inputs they share. */
+/* A list row that opens in place (#4465, app/row-opener.tsx): its name and grey line are the button that opens it, with a
+   chevron at the end; what waits one press away stands under it. */
+.gw :is(.sov, .details, .ag-panel, .ag-page) .row-open { display: flex; align-items: center; gap: var(--s2); width: 100%; min-width: 0; padding: 0; border-radius: var(--gw-r-xs); font: inherit; text-align: start; color: inherit; cursor: pointer; }
+.gw :is(.sov, .details, .ag-panel, .ag-page) .row-open__chev { flex: none; display: inline-flex; color: var(--gw-text-3); }
+.gw :is(.sov, .details, .ag-panel, .ag-page) .row-open__chev > * { width: 16px; height: 16px; transition: transform var(--gw-dur) var(--gw-ease-out); }
+.gw :is(.sov, .details, .ag-panel, .ag-page) :is([aria-expanded="true"], [open] > summary) > .row-open__chev > * { transform: rotate(180deg); }
+.gw :is(.sov, .details, .ag-panel, .ag-page) .row-body { display: grid; gap: 4px; min-width: 0; padding-block: var(--s1); }
+.gw :is(.sov, .details, .ag-panel, .ag-page) .row-body[hidden] { display: none; }
+.gw :is(.sov, .details, .ag-panel, .ag-page) .row-body__acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-inline-start: -6px; }
+@media (hover: hover) { .gw :is(.sov, .details, .ag-panel, .ag-page) :is(.row-open, .ta-open):hover .row-open__chev { color: var(--gw-text-1); } }
+@media (max-width: 767px), (pointer: coarse) {
+  .gw :is(.sov, .details, .ag-panel, .ag-page) .row-open { min-height: 44px; }
+  /* What waits in the row wraps onto more lines, so each action is 44px itself: a ring round it would reach its neighbour. */
+  .gw :is(.sov, .details, .ag-panel, .ag-page) .row-body :is(.row-body__acts, .rt-meta) { row-gap: 0; }
+  .gw :is(.sov, .details, .ag-panel, .ag-page) .row-body :is(.row-body__acts, .rt-meta) .link-btn { min-height: 44px; }
+  .gw :is(.sov, .details, .ag-panel, .ag-page) .row-body :is(.row-body__acts, .rt-meta) .link-btn::before { content: none; }
+  /* Run now, right under the row's own button, takes its band from below so it does not reach into it. */
+  .gw :is(.sov, .details, .ag-panel, .ag-page) .rt-run::before { inset: -6px 0 -13px; }
+  .gw :is(.sov, .details, .ag-panel, .ag-page) .rt-add-to { min-width: 44px; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details, .ag-panel, .ag-page) .row-open__chev > * { transition: none; } }
 .gw :is(.sov, .details, .ag-panel) .panel-row.rt-row { align-items: flex-start; padding-block: 10px; }
 .gw :is(.sov, .details, .ag-panel) .rt-row .panel-row__icon { margin-top: 1px; }
 .gw :is(.sov, .details, .ag-panel) .rt-row .switch { margin-top: 2px; }

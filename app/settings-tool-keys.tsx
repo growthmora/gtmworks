@@ -5,8 +5,9 @@ import { send } from './settings-saved';
 import { partUrl, useSettingsPart } from './settings-part-read';
 import { goodInShape } from '@/lib/settings-part-good.mjs';
 import { toast } from './toast';
-import { groupToolKeys, type ToolKeyGroup } from '@/lib/tool-key-groups.mjs';
+import { groupToolKeys, toolKeyNames, type ToolKeyGroup } from '@/lib/tool-key-groups.mjs';
 import { focusBack, whileSaving } from './while-saving';
+import { RowOpener, useOpenRow } from './row-opener';
 import { VideosMadeWith, WebSearchUses } from './settings-tool-backends';
 
 // Settings → Tools' keys (#1132, spec #1126): the keys the Engine's tools can use, as the Engine lists them for the
@@ -16,8 +17,10 @@ import { VideosMadeWith, WebSearchUses } from './settings-tool-backends';
 // drawn back, and each change reaches every Agent of the Company. Whether a tool can run now is not drawn: the Engine
 // has no answer for it (docs/engine-probes/tool-keys.md).
 // The keys are grouped by what the Agents can do with them (#2518), from the tools the Engine says each one is used by
-// (lib/tool-key-groups.mjs): each group says how many of its keys are set, and each key reads as what it is for, in the
-// Engine's words (a keyless tier included, as the Engine writes it), with its variable name smaller under it.
+// (lib/tool-key-groups.mjs): each group says how many of its keys are set. A row reads as its maker's name, whether it is
+// set, and the button (#4465); opened, it says what the key is for in the Engine's words (a keyless tier included, as the
+// Engine writes it), its variable, the tools that use it, where to get it and Remove. Giving a key opens the row too, so
+// what it is for and where to get it are read beside the field.
 type Named={agent:string|null,name:string|null};
 type ToolKey={name:string,description:string,url:string|null,tools:string[],set:boolean,waiting:Named[],leftover:Named[]};
 export type ToolKeysData={keys:ToolKey[]|null,unknown:Named[]|null};
@@ -32,7 +35,7 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
  const read=useSettingsPart<ToolKeysData>(partUrl(company,'toolKeys'),asked+again,good);
  const names=(list:Named[])=>list.map(one=>one.name||t('settingsModelsAnAgent')).join(', ');
  const keys=read.data?.keys;
- const groups=keys?groupToolKeys(keys):[];
+ const groups=keys?groupToolKeys(keys):[]; const makers=toolKeyNames(keys??[]);
  // What every Agent searches with (#3707) is the Engine's own choice, which a keyless backend serves with no key at all:
  // once the keys are read with no web key among them, it is a Web search group of its own.
  const ownWeb=!groups.some(found=>found.group==='web');
@@ -49,7 +52,7 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
   {group==='web'&&<WebSearchUses company={company} asked={asked+again}/>}
   {/* What every Agent makes videos with (#3707): the backends the keys of this group make ready. */}
   {group==='media'&&<VideosMadeWith company={company} asked={asked+again}/>}
-  <ul className="panel-card">{held.map(key=><ToolKeyRow key={key.name} company={company} row={key} names={names} changed={()=>setAgain(value=>value+1)}/>)}</ul>
+  <ul className="panel-card">{held.map(key=><ToolKeyRow key={key.name} company={company} row={key} maker={makers[key.name]} names={names} changed={()=>setAgain(value=>value+1)}/>)}</ul>
  </section>)}</div>;
  const unknown=read.data?.unknown;
  return <section className="dp-sec" aria-labelledby="sov-h">
@@ -67,11 +70,13 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
  </section>;
 }
 
-// One key: its name, the Engine's words for it, its tools and where to get it; whether the Company holds it; and the one
-// field that gives it, which starts empty every time and is cleared as it is sent.
-function ToolKeyRow({company,row,names,changed}:{company:string,row:ToolKey,names:(list:Named[])=>string,changed:()=>void}) {
+// One key: its maker's name and whether the Company holds it, with Give or Replace beside them; the rest once the row is
+// opened; and the one field that gives it, which starts empty every time and is cleared as it is sent. A key the Company
+// lacks says so by its button and its group's count alone. What a key left behind, or has not reached, stays in sight, with
+// the Remove it asks for.
+function ToolKeyRow({company,row,maker,names,changed}:{company:string,row:ToolKey,maker:string,names:(list:Named[])=>string,changed:()=>void}) {
  const {t}=useI18n();
- const [open,setOpen]=useState(false); const [value,setValue]=useState(''); const [busy,setBusy]=useState(false);
+ const [open,setOpen]=useState(false); const {open:shown,toggle,show,body}=useOpenRow<HTMLDivElement>(); const [value,setValue]=useState(''); const [busy,setBusy]=useState(false);
  const [error,setError]=useState(''); const [missed,setMissed]=useState<Named[]>([]);
  const id=`tk-${row.name.toLowerCase().replace(/_/g,'-')}`;
  const act=async(intent:'set'|'remove')=>{
@@ -92,21 +97,23 @@ function ToolKeyRow({company,row,names,changed}:{company:string,row:ToolKey,name
   focusBack(document.getElementById(`${id}-open`),document.getElementById(`${id}-form`),document.getElementById(`${id}-remove`));
   changed();
  };
- return <li className="panel-row" id={id}>
-  <span className="panel-row__text">
-   {/* What the key is for is its title, in the Engine's words; a key the Engine says nothing of is named by its name. */}
-   {row.description?<span className="panel-row__t" dir="ltr" lang="en">{row.description}</span>:<span className="panel-row__t"><bdi dir="ltr"><code>{row.name}</code></bdi></span>}
-   {row.description&&<span className="panel-row__d"><bdi dir="ltr"><code className="tk-name">{row.name}</code></bdi></span>}
-   {row.tools.length>0&&<span className="panel-row__d">{t('toolKeysTools')} <bdi dir="ltr">{row.tools.join(', ')}</bdi></span>}
-   {row.url&&<span className="panel-row__d"><a className="link-btn" href={row.url} target="_blank" rel="noopener noreferrer" id={`${id}-get`}>{t('toolKeysGet')}</a></span>}
-   <span className="panel-row__d" id={`${id}-state`}>{t(row.set?'settingsModelsKeySet':'settingsModelsKeyUnset')}</span>
+ const left=row.leftover.length>0;
+ const remove=(row.set||left)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} {...whileSaving(busy)} aria-label={t('settingsModelsKeyRemoveLabel',maker)} onClick={()=>act('remove')}>{t('settingsModelsKeyRemove')}</button>;
+ return <li className="panel-row tk-row" id={id}>
+  <div className="panel-row__text">
+   <RowOpener id={`${id}-name`} title={<bdi dir="ltr" lang="en">{maker}</bdi>} line={row.set?<span id={`${id}-state`}>{t('settingsModelsKeySet')}</span>:undefined} open={shown} onOpen={toggle} controls={`${id}-body`}/>
    {row.waiting.length>0&&<span className="panel-row__d" id={`${id}-waiting`}>{t('toolKeysWaiting',names(row.waiting))}</span>}
-   {row.leftover.length>0&&<span className="panel-row__d" id={`${id}-leftover`}>{t('toolKeysLeftover',names(row.leftover))}</span>}
-  </span>
-  <span>
-   {(row.set||row.leftover.length>0)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} {...whileSaving(busy)} aria-label={t('settingsModelsKeyRemoveLabel',row.name)} onClick={()=>act('remove')}>{t('settingsModelsKeyRemove')}</button>}
-   <button type="button" className="link-btn" id={`${id}-open`} aria-expanded={open} aria-controls={`${id}-form`} onClick={()=>{ setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'settingsModelsKeyReplace':'settingsModelsKeyGive')}</button>
-  </span>
+   {left&&<span className="panel-row__d" id={`${id}-leftover`}>{t('toolKeysLeftover',names(row.leftover))}</span>}
+  </div>
+  {left&&remove}
+  <button type="button" className="link-btn" id={`${id}-open`} aria-expanded={open} aria-controls={`${id}-form`} aria-label={`${t(row.set?'settingsModelsKeyReplace':'settingsModelsKeyGive')} · ${maker}`}
+   onClick={()=>{ if(!open) show(); setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'settingsModelsKeyReplace':'settingsModelsKeyGive')}</button>
+  <div className="row-body" id={`${id}-body`} ref={body} hidden={!shown}>
+   {row.description&&<span className="panel-row__d" dir="ltr" lang="en">{row.description}</span>}
+   <span className="panel-row__d"><bdi dir="ltr"><code className="tk-name">{row.name}</code></bdi></span>
+   {row.tools.length>0&&<span className="panel-row__d">{t('toolKeysTools')} <bdi dir="ltr">{row.tools.join(', ')}</bdi></span>}
+   {(row.url||(!left&&remove))&&<span className="row-body__acts">{row.url&&<a className="link-btn" href={row.url} target="_blank" rel="noopener noreferrer" id={`${id}-get`}>{t('toolKeysGet')}</a>}{!left&&remove}</span>}
+  </div>
   {open&&<div className="sub-step" id={`${id}-form`}>
    <label className="set-label" htmlFor={`${id}-value`}>{t('settingsModelsKeyValue')}</label>
    <input className="set-input" id={`${id}-value`} type="password" dir="ltr" autoComplete="new-password" spellCheck={false} value={value} readOnly={busy}

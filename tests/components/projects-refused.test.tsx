@@ -26,7 +26,7 @@ test('a projects read refused for another session leaves the kept projects as th
  });
  const now = new Date().toISOString();
  const screen = await render(<ProjectsProvider company="co-p" slug="rs" person="p-1">
-  <RecentChats person="p-1" slug="rs" company="co-p" chats={[{ id: 'c-1', title: 'Keep the place', at: now }, { id: 'c-2', title: 'Plan the launch', at: now }]} lead="Lead"/>
+  <RecentChats person="p-1" slug="rs" company="co-p" chats={[{ id: 'c-1', title: 'Keep the place', at: now }, { id: 'c-2', title: 'Plan the launch', at: now }]}/>
  </ProjectsProvider>);
  await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
  expect(asked.mock.calls[0][0]).toBe('/api/projects?company=co-p&person=p-1');

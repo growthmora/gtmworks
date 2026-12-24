@@ -18,7 +18,7 @@ import { queueActs, type Place, type Queue, type Queued } from '@/app/conversati
 // Where each part of the Conversation lives: docs/conversation-code.md.
 const undoFor=6000;
 // `steer` (#1499): while a Turn runs that takes a steer, a queued message can leave the line and go into it.
-export type QueuePanelActs={edit:(entry:Queued)=>void,sendNow:(entry:Queued)=>void,resume:()=>void,steer?:(entry:Queued)=>void};
+export type QueuePanelActs={edit?:(entry:Queued)=>void,sendNow:(entry:Queued)=>void,resume:()=>void,steer?:(entry:Queued)=>void};
 export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Queue,change:(act:(queue:Queue)=>Queue)=>Queue,busy:boolean,held:boolean,agent:string,editing:string|null,acts:QueuePanelActs}) {
  const {c}=useConversationText();
  const [open,setOpen]=useState(false);
@@ -51,7 +51,7 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
   return [
    {key:'steer',icon:'steer',label:c('queueSteer'),note:canSteer?c('queueSteerNow'):c('queueSteerOnly',agent),off:editingThis||!canSteer,run:()=>acts.steer?.(entry)},
    {key:'send-next',icon:'sendNext',label:c('queueSendNext'),note:c(busy?'queueSendNextAfter':'queueSendNextNow'),off:editingThis,run:()=>sendNext(entry)},
-   {key:'edit',icon:'pencil',label:c('queueEdit'),off:editingThis,apart:true,run:()=>acts.edit(entry)},
+   {key:'edit',icon:'pencil',label:c('queueEdit'),off:editingThis||!acts.edit,apart:true,run:()=>acts.edit?.(entry)},
    {key:'delete',icon:'trash',label:c('queueDelete'),danger:true,run:()=>remove(entry)},
   ];
  };
@@ -64,7 +64,7 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
    <button type="button" className="qrow__body" aria-expanded={opened} aria-label={c('queueRow',number,entry.text)} onClick={()=>setPreview(opened?null:entry.id)}><span className={`qrow__text${opened?' is-open':''}`} dir="auto">{entry.text}</span></button>
    {tag}
    <span className="qrow__acts">
-    <button type="button" className="ibtn qrow__quick" aria-label={c('queueEditRow',number)} title={c('queueEdit')} disabled={editingThis} onClick={()=>acts.edit(entry)}><ShellIcon name="pencil"/></button>
+    <button type="button" className="ibtn qrow__quick" aria-label={c('queueEditRow',number)} title={c('queueEdit')} disabled={editingThis||!acts.edit} onClick={()=>acts.edit?.(entry)}><ShellIcon name="pencil"/></button>
     <button type="button" className="ibtn qrow__quick" aria-label={c('queueDeleteRow',number)} title={c('queueDelete')} onClick={()=>remove(entry)}><ShellIcon name="trash"/></button>
     <MoreMenu className="qrow__more" popClass="qmenu" look="ibtn" area=".qrow" label={c('queueMore',number)} menuLabel={c('queueMenu',number)} items={rowMenu(entry)}/>
    </span>

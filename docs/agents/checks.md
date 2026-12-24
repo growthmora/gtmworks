@@ -52,7 +52,7 @@ A Team chat's Steps reach gtmworks through one route of its plugin that attaches
 
 The Numbers page's ad spend (#4198) and a Routine that runs only when something is new (#4204, ADR 0079) read a connected App from gtmworks's plugin in the gateway, and lean on names of the Engine that are its own. The pull request that bumps the pin runs `sh docs/engine-probes/app-read/run.sh` and `sh docs/engine-probes/routine-look/run.sh` on the new image; each exits non-zero when an answer changed.
 
-One sign-in of an App is shared by the Agents an Administrator picked (#4449, ADR 0080) through links in the Engine's own sign-in folders, which leans on how the Engine writes, locks and reads those files. The pull request that bumps the pin runs `sh docs/engine-probes/shared-app-sign-in/run.sh` on the new image (about three minutes); it exits non-zero when an answer changed.
+One sign-in of an App is shared by the Agents an Administrator picked (#4449, ADR 0080) through links in the Engine's own sign-in folders, which leans on how the Engine writes, locks and reads those files. The pull request that bumps the pin runs `sh docs/engine-probes/shared-app-sign-in/run.sh`, and the same with `idle` for an App no turn uses (#4551), on the new image (about three minutes each); each exits non-zero when an answer changed.
 
 ## Every Engine pin bump: an App reaching the open Conversations
 

@@ -56,6 +56,8 @@ export const motionTable = [
   { built: '.gw.modal.is-closing', file: 'app/shell.css', html: '<div role="dialog" class="gw modal is-closing" data-state="open"></div>' },
   { built: '.gw .tpl-search input', file: 'app/shell.css', html: '<div class="gw"><label class="tpl-search"><input type="search"></label></div>' },
   // Fields: the reason an Owner gives for a no, the settings fields and the Activity log's filters.
+  // A row that opens in place turns its chevron (#4465).
+  { built: '.gw .row-open__chev > *', file: 'app/shell/details.css', html: '<main class="gw content sov-root"><div class="sov"><button type="button" class="row-open" aria-expanded="true"><span class="row-open__chev"><svg class="sov-icon"></svg></span></button></div></main>' },
   { built: '.gw .sov .set-input', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><input class="set-input" type="text"></div></main>' },
   { built: '.gw :is(.log-page, .numbers-page, .sheet) .set-input', file: 'app/log.css', html: '<div class="gw"><main class="log-page"><select class="set-input"></select></main></div>' },
   // The board: a column lights up under a carried card; an item waiting on the reader.

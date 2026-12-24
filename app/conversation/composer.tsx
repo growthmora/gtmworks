@@ -13,6 +13,7 @@ import { counted } from '@/lib/i18n.mjs';
 import type { ThreadConversation } from '@/app/conversation/record';
 import type { LinkedChat } from '@/app/conversation/linked-chat-row';
 import { useConversationText } from '@/app/conversation/text';
+import { useLiveHeld } from '@/app/live-voice';
 import { QueuePanel } from '@/app/conversation/queue';
 import { ShelfPanel } from '@/app/conversation/shelf';
 import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
@@ -229,6 +230,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   if(navigator.onLine===false) return;
   void hand(head.id);
  },[queueing?.busy,queue.paused,head?.id,editing?.id,handed]); // eslint-disable-line react-hooks/exhaustive-deps
+ // While a live voice conversation takes the box's place, no queued message is edited in it: what the person says would be
+ // saved as its new words.
+ const talking=useLiveHeld(conversation.id);
  const edit=(entry:Queued)=>{
   const aside=editing?editing.aside:own.current?.read()??'';
   setEditing({id:entry.id,aside});
@@ -262,7 +266,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   {/* The Agent's work above the queue (#1508): its goal, its to-do list and its background processes, on the socket only. */}
   {turn&&<ShelfPanel company={company} conversation={conversation.id} agent={conversation.agent_name} agentId={conversation.agent_id} person={turn.person} busy={turn.busy} writer={writer}/>}
   {queueing&&<QueuePanel queue={queue} change={change} busy={queueing.busy} held={queueing.held} agent={conversation.agent_name} editing={editing?.id??null}
-   acts={{edit,sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume),...(steer?.steer&&!steer.answer?{steer:steerWith(steer.steer)}:{})}}/>}
+   acts={{...(talking?{}:{edit}),sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume),...(steer?.steer&&!steer.answer?{steer:steerWith(steer.steer)}:{})}}/>}
   {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} escStops={!record?.asking} history={history} anyFile agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
    editing={boxEditing} sendLabel={queueing?.busy&&!steer?.answer?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!record&&!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:(words:string)=>steer.steer!(words)}:undefined} slash={slash} references={references} linkChats={conversation.id} send={async(message,sendKey,files,_after,links,chats):Promise<Sent>=>{
    const typed=message.trim();

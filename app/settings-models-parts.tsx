@@ -156,7 +156,7 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  };
  const list=listed?<CompanyProviders company={company} companyName={companyName} owner={owner} keys={keys.data??null} models={providers.data??null} names={names} order={order}
   subscriptions={subscriptions} agents={held} agentsKnown={modelsKnown&&accountsKnown} limits={limits} usage={usage} usageReadAt={usageReadAt}
-  refreshingUsage={refreshingUsage} onRefreshUsage={()=>{ void refreshUsage(); }} answeredAt={signIns.readAt}
+  refreshingUsage={refreshingUsage} onRefreshUsage={()=>{ void refreshUsage(); }} answeredAt={signIns.readAt} unsureSaid={answering?.state==='unknown'}
   adding={adding} onAdding={setAdding}/>:<Line>{t('settingsPartReading')}</Line>;
  return <>
   <AgentsStatus company={company} owner={owner} answering={answering} unread={!choices&&models.state==='failed'} agents={agents} readAt={models.readAt} providerName={nameOf}

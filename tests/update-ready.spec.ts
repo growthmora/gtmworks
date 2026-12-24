@@ -202,8 +202,8 @@ test('a failed update: its toast leaves, its dot stays until the window was open
  await item.click();
  const window=page.getByRole('dialog',{name:'Updates'});
  await expect(window.getByRole('alert')).toContainText('It stopped at: Installing.');
- await expect(window.getByRole('alert')).toContainText('The new version stayed half installed');
- await expect(window.getByRole('alert')).toContainText('gtmworks finishes this update by itself in the next quiet hour');
+ await expect(window.getByRole('alert')).toContainText('The new version is half installed');
+ await expect(window.getByRole('alert')).toContainText('it finishes by itself in the next quiet hour');
  await window.getByRole('button',{name:'Close'}).click();
  await expect(item).toHaveCount(0);
  await page.reload();

@@ -106,7 +106,7 @@ test('an account signed out with nobody on a page is one alert within five minut
  await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(ours()!.scopeURL).origin,registrationId:ours()!.registrationId,data:text});
  await watching.settled();
  const shown=await theirs.evaluate(async script=>(await (await navigator.serviceWorker.getRegistration(location.origin+script))!.getNotifications()).map(one=>[one.body,new URL(one.data.url).pathname+new URL(one.data.url).search+new URL(one.data.url).hash]),`${addon}/sw.js`);
- expect(shown).toEqual([['Signed out: ChatGPT\nNo other account can take over, so Agents have stopped. Sign in again in Settings › Providers.','/c/rs-learning/settings?section=models#md-providers']]);
+ expect(shown).toEqual([['Signed out: ChatGPT\nAgents have stopped. Sign in again in Settings › Providers.','/c/rs-learning/settings?section=models#md-providers']]);
  // Its push service cannot be reached here, so the worker goes on trying; with the browser turned off there is nobody left
  // to send it to, and its next pass is done with the alert, which is not sent again though the fault is still there.
  const sentAt=()=>laneRowsAsync<{sent:boolean}>('select sent_at is not null as sent from public.company_alerts');

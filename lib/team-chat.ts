@@ -8,7 +8,7 @@ import { pastedContent } from './attachments.mjs';
 import { namedFileTags } from './media-tags.mjs';
 import { readReplyFile } from './reply-files.mjs';
 import { withSandboxState } from './reply-message-files';
-import { clean, handedOver, heldBesideIn, says, teamFiles, textOf, type HeldByProfile, type TeamFiles } from './team-chat-files';
+import { clean, handedOver, heldBesideIn, says, teamFiles, textOf, withEarlierFiles, type HeldByProfile, type TeamFiles } from './team-chat-files';
 import type { ConversationRecord } from './conversation-frame';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, agentTurn, handleOfProfile, isWakeTurn, seenAgents } from './engine/handle.mjs';
@@ -22,7 +22,7 @@ import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
 import { pastCards, type CardWait } from './team-chat-cards';
-import { madeCall, replySteps } from './team-chat-steps';
+import { callsBefore, madeCall, replySteps } from './team-chat-steps';
 import { teamChatSender } from './team-chat-sends.mjs';
 import { withoutEngineBlocks, withWorkCopies } from './team-chat-words.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
@@ -241,7 +241,8 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   }
   // An assistant message that made a call is no reply, even with narration: the turn's reply comes after its results.
   if(message?.role==='assistant'&&!madeCall(message)) {
-   const id=idOf(message); const reply=handedOver(textOf(message?.content),id,handed.profile,handed);
+   const id=idOf(message); const said=textOf(message?.content);
+   const reply=withEarlierFiles(handedOver(said,id,handed.profile,handed),callsBefore(context,from+at).map(call=>({id:idOf(call),text:textOf(call.content)})),handed,said);
    return says(reply)?[{id,author:'agent' as const,author_name:agentName,...reply,created_at:atOf(message),...replySteps(context,from+at)}]:[];
   }
   return [];
@@ -411,8 +412,8 @@ export async function teamChatStep(db:Database,{company,agent,reply,step}:{compa
  * page draws it, so a key opens exactly what the page offered, from the folder of the Agent that wrote it, and nothing of an
  * Agent the reader is not shown or of an `attachments/` folder. `notNow` is an Engine or a work sandbox that cannot be read
  * now, never a file that is gone.
- * @param {Database} db @param {{company:string,agent:string,file:string}} target */
-export async function readTeamChatFile(db:Database,{company,agent,file}:{company:string,agent:string,file:string}):ReturnType<typeof readReplyFile> {
+ * @param {Database} db @param {{company:string,agent:string,file:string,look?:boolean}} target `look`: whether it is there and its size alone */
+export async function readTeamChatFile(db:Database,{company,agent,file,look}:{company:string,agent:string,file:string,look?:boolean}):ReturnType<typeof readReplyFile> {
  const key=/^f(\d{1,15})-\d{1,2}$/.exec(file);
  if(!key) return {state:'missing'};
  const id=Number(key[1]);
@@ -426,6 +427,8 @@ export async function readTeamChatFile(db:Database,{company,agent,file}:{company
  if(!shown) return {state:'notNow'};
  const inPage=(messages:SessionMessage[],before:SessionMessage[]=[],after:SessionMessage[]=[])=>{
   const files=teamFiles(engine.profile);
+  // A file handed over beside a call is drawn under the reply that ends the Turn, however many calls later.
+  if(messages.length===1&&madeCall(messages[0])) withEarlierFiles({},[{id:idOf(messages[0]),text:textOf(messages[0].content)}],files,'');
   drawn({messages,context:[...before,...messages,...after],from:before.length,newest:false,names:new Map(),agentName:target.agent.name,agents:otherAgents(shown,agent),waits:new Map(),files});
   return files.named.get(file);
  };
@@ -440,7 +443,7 @@ export async function readTeamChatFile(db:Database,{company,agent,file}:{company
  if(!named) return {state:'missing'};
  const writer=named.profile===engine.profile?target:await targetOfProfile(db,company,shown,named.profile);
  if(writer.state!=='found') return {state:writer.state==='failed'?'notNow':'missing'};
- return readReplyFile(writer.engine,named.path,company);
+ return readReplyFile(writer.engine,named.path,company,{look});
 }
 type Shown=NonNullable<Awaited<ReturnType<typeof seenAgents>>>;
 // The other Agents the reader is shown, by profile.

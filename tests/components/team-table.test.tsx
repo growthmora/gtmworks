@@ -5,6 +5,7 @@ import { TeamTable, type CancelLink, type ChangeMember, type SaveSwitch, type Te
 import type { MakePasswordLink } from '@/app/password-link-section';
 import { i18n } from '@/lib/i18n.mjs';
 import { roleDescription } from '@/lib/member-roles.mjs';
+import { openRows } from './open-rows';
 import { ToastHost } from '@/app/toast';
 
 const refresh = vi.hoisted(() => ({ calls: 0 }));
@@ -38,6 +39,7 @@ test('a switch whose save cannot be sent turns back and says so, keeping the tab
   <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
    allowed={new Set()} userId="p-0" owner={false} save={offline}/>
  </>);
+ await openRows();
  await screen.getByRole('switch', { name: 'Nour · Meta Ads' }).click();
  expect(offline).toHaveBeenCalledWith('co-1', 'p-1', 'a-2', true);
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Not saved: no connection. Try again.');
@@ -51,6 +53,7 @@ test('a switch whose save throws for another reason turns back with the refusal 
   <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
    allowed={new Set()} userId="p-0" owner={false} save={broken}/>
  </>);
+ await openRows();
  await screen.getByRole('switch', { name: 'Nour · Meta Ads' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Couldn’t change who sees this agent. Try again.');
  await expect.poll(() => switchOf().getAttribute('aria-checked')).toBe('false');
@@ -65,6 +68,7 @@ for (const [name, seesAll, description] of [
   <TeamTable company="co-1" members={[{ person_id: 'p-0', role: 'owner', people: { name: 'Omar' } }, { person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
    allowed={new Set()} userId="p-0" owner={true} save={save}/>
  </>);
+ await openRows();
  const omar = screen.getByRole('row').filter({ hasText: 'Omar' });
  await expect.element(omar.getByText(name, { exact: true })).toBeVisible();
  await expect.element(omar.getByText(seesAll, { exact: true })).toBeVisible();
@@ -135,6 +139,7 @@ const tableWithPasswords = (userId: string, owner: boolean, makePasswordLink: Ma
 test('an Administrator makes a password link for another Member and sees it once to copy', async () => {
  const make = vi.fn<MakePasswordLink>(async () => ({ link: 'https://app.example.test/password#code=abc' }));
  const screen = await render(tableWithPasswords('p-0', true, make));
+ await openRows();
  expect(document.querySelector('[aria-label="Make a password link for Omar"]')).toBeNull();
  await expect.element(screen.getByRole('button', { name: 'Make a password link for Mona' })).toBeVisible();
  await screen.getByRole('button', { name: 'Make a password link for Nour' }).click();
@@ -149,6 +154,7 @@ test('an Administrator makes a password link for another Member and sees it once
 test('a Manager gets no password link for an Administrator, and a refusal says why on the row', async () => {
  const make = vi.fn<MakePasswordLink>(async () => ({ error: 'passwordLinkNotAllowed' }));
  const screen = await render(tableWithPasswords('p-2', false, make));
+ await openRows();
  expect(document.querySelector('[aria-label="Make a password link for Omar"]')).toBeNull();
  expect(document.querySelector('[aria-label="Make a password link for Mona"]')).toBeNull();
  await screen.getByRole('button', { name: 'Make a password link for Nour' }).click();
@@ -180,6 +186,7 @@ const optionsOf = (name: string) => Array.from(roleSelect(name)!.options).map(op
 test('an Administrator changes any Member\'s Role, Administrator among them, and sees it saved', async () => {
  const change = vi.fn<ChangeMember>(async () => '');
  const screen = await render(tableWithChanges('p-0', true, change));
+ await openRows();
  for (const name of ['Omar', 'Mona', 'Nour']) expect(optionsOf(name)).toEqual(['owner', 'manager', 'contributor', 'viewer']);
  const save = screen.getByRole('button', { name: 'Save · Nour' });
  await expect.element(save).toBeDisabled();
@@ -191,6 +198,7 @@ test('an Administrator changes any Member\'s Role, Administrator among them, and
 
 test('a Manager is offered no change on an Administrator\'s row or their own, and no Administrator Role', async () => {
  const screen = await render(tableWithChanges('p-2', false, vi.fn<ChangeMember>(async () => '')));
+ await openRows();
  expect(roleSelect('Omar')).toBeNull();
  expect(roleSelect('Mona')).toBeNull();
  expect(document.querySelector('[aria-label="Remove · Omar"], [aria-label="Remove · Mona"]')).toBeNull();
@@ -201,6 +209,7 @@ test('a Manager is offered no change on an Administrator\'s row or their own, an
 test('Remove asks first in a line that names the Member, and Cancel removes nobody', async () => {
  const change = vi.fn<ChangeMember>(async () => '');
  const screen = await render(tableWithChanges('p-0', true, change));
+ await openRows();
  await screen.getByRole('button', { name: 'Remove · Nour' }).click();
  const ask = screen.getByRole('group', { name: 'Remove Nour' });
  await expect.element(ask.getByText('Remove Nour? They lose access to this Company at once. The Activity log keeps their name.')).toBeVisible();
@@ -216,6 +225,7 @@ test('Remove asks first in a line that names the Member, and Cancel removes nobo
 
 test('a change the database refuses says why on the row: the last Administrator stays', async () => {
  const screen = await render(tableWithChanges('p-0', true, async () => 'theLastOwnerCannotBeRemovedOrHave'));
+ await openRows();
  await screen.getByRole('button', { name: 'Remove · Omar' }).click();
  await screen.getByRole('button', { name: 'Remove Omar', exact: true }).click();
  await expect.element(screen.getByRole('row').filter({ hasText: 'Omar' }).getByRole('alert')).toHaveTextContent('The last Administrator can’t be removed or given another Role.');
@@ -228,6 +238,7 @@ test('a Manager\'s own row shows its Agents as words, with no switch; another Me
   <TeamTable company="co-1" members={people} ended={[]} agents={[...agents, { id: 'a-3', connection_id: 'c-3', name: 'Writer', is_default: false }]}
    allowed={new Set(['p-2:a-2'])} userId="p-2" owner={false} save={save}/>
  </>);
+ await openRows();
  const mona = screen.getByRole('row').filter({ hasText: 'Mona' });
  await expect.element(mona.getByText('Shown', { exact: true })).toBeVisible();
  await expect.element(mona.getByText('Hidden', { exact: true })).toBeVisible();
@@ -247,6 +258,7 @@ for (const [answer, line] of [
   <TeamTable company="co-1" members={people} ended={[]} agents={agents} allowed={new Set()} userId="p-0" owner={true}
    save={async () => answer} change={async () => answer} makePasswordLink={make}/>
  </>);
+ await openRows();
  for (const press of [
   async () => { await screen.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('viewer'); await screen.getByRole('button', { name: 'Save · Nour' }).click(); },
   () => screen.getByRole('switch', { name: 'Nour · Meta Ads' }).click(),
@@ -262,6 +274,7 @@ for (const [answer, line] of [
 
 test('a Save that cannot be sent says there is no connection', async () => {
  const offline = await render(tableWithChanges('p-0', true, async () => { throw new TypeError('Failed to fetch'); }));
+ await openRows();
  await offline.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('viewer');
  await offline.getByRole('button', { name: 'Save · Nour' }).click();
  await expect.element(offline.getByRole('row').filter({ hasText: 'Nour' }).getByRole('alert')).toHaveTextContent('Not saved: no connection. Try again.');
@@ -269,6 +282,7 @@ test('a Save that cannot be sent says there is no connection', async () => {
 
 test('a Save refused for another reason says to try again, naming the Member', async () => {
  const refused = await render(tableWithChanges('p-0', true, async () => 'memberChangeFailed'));
+ await openRows();
  await refused.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('viewer');
  await refused.getByRole('button', { name: 'Save · Nour' }).click();
  await expect.element(refused.getByRole('row').filter({ hasText: 'Nour' }).getByRole('alert')).toHaveTextContent('Couldn’t save the change for Nour. Try again.');
@@ -308,6 +322,7 @@ test('an Agent switch pressed with Space keeps the focus while its save runs and
   <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
    allowed={new Set()} userId="p-0" owner={false} save={slow}/>
  </>);
+ await openRows();
  const toggle = screen.getByRole('switch', { name: 'Nour · Meta Ads' });
  (toggle.element() as HTMLElement).focus();
  await userEvent.keyboard(' ');
@@ -329,6 +344,7 @@ test('a Role\'s Save pressed with Enter keeps the focus while it saves, then giv
   <TeamTable company="co-1" members={members(role)} ended={[]} agents={agents} allowed={new Set()} userId="p-0" owner save={save} change={change}/>
  </>;
  const screen = await render(draw('contributor'));
+ await openRows();
  await screen.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('viewer');
  const saveButton = screen.getByRole('button', { name: 'Save · Nour' });
  (saveButton.element() as HTMLElement).focus();
@@ -349,6 +365,7 @@ test('a Role\'s Save pressed with Enter keeps the focus while it saves, then giv
 // #3994: a Member's Role choice says what the chosen Role may do, Administrator included.
 test('each Role chosen on a Member\'s row says what it may do, Administrator included', async () => {
  const screen = await render(tableWithChanges('p-0', true, vi.fn<ChangeMember>(async () => '')));
+ await openRows();
  const select = screen.getByRole('combobox', { name: 'Member role · Nour' });
  expect(document.getElementById('role-hint-p-1')).toBeNull();
  expect(select.element().getAttribute('aria-describedby')).toBeNull();
@@ -356,4 +373,45 @@ test('each Role chosen on a Member\'s row says what it may do, Administrator inc
   await select.selectOptions(role);
   expect((select.element() as HTMLSelectElement).value).toBe(role);
  }
+});
+
+// #4465: a closed row says who the Member is and how many Agents they work with; the keyboard opens it to the controls, and
+// the redraw a saved switch brings keeps it open with the new count.
+test('a Member\'s row says how many Agents they work with and opens to their switches', async () => {
+ const nour = (allowed: string[], boards = 0) => <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' }, boards }, { person_id: 'p-0', role: 'owner', people: { name: 'Omar' } }]} ended={[]}
+  agents={[...agents, { id: 'a-3', connection_id: 'c-3', name: 'Writer', is_default: false }]} allowed={new Set(allowed)} userId="p-0" owner save={save} change={vi.fn<ChangeMember>(async () => '')}/>;
+ const screen = await render(nour(['p-1:a-2']));
+ const row = screen.getByRole('row').filter({ hasText: 'Nour' }), opener = row.getByRole('button', { name: /^Nour/ });
+ await expect.element(row.getByText('Agents: 2 of 3')).toBeVisible();
+ await expect.element(screen.getByRole('row').filter({ hasText: 'Omar' }).getByText('Agents: 3 of 3')).toBeVisible();
+ expect(screen.getByRole('switch').query()).toBeNull();
+ expect(screen.getByRole('combobox', { name: 'Member role · Nour' }).query()).toBeNull();
+ // On no board, nothing is said of boards.
+ expect(document.body.textContent).not.toContain('Boards');
+ (opener.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(opener).toHaveAttribute('aria-expanded', 'true');
+ await expect.element(row.getByRole('switch', { name: 'Nour · Writer' })).toBeVisible();
+ await expect.element(row.getByRole('button', { name: 'Remove · Nour' })).toBeVisible();
+ await screen.rerender(nour(['p-1:a-2', 'p-1:a-3'], 2));
+ await expect.element(row.getByText('Agents: 3 of 3')).toBeVisible();
+ await expect.element(row.getByText('Boards (2)')).toBeVisible();
+ await expect.element(row.getByRole('switch', { name: 'Nour · Writer' })).toBeVisible();
+});
+
+// #4465: a refusal that comes back after the row was closed opens it, so it is read.
+test('a switch refused after its Member\'s row was closed opens the row with why', async () => {
+ const open = held<string>();
+ const screen = await render(<><ToastHost/>
+  <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
+   allowed={new Set()} userId="p-0" owner={false} save={() => open.saving}/>
+ </>);
+ await openRows();
+ await screen.getByRole('switch', { name: 'Nour · Meta Ads' }).click();
+ const opener = screen.getByRole('button', { name: /^Nour/ });
+ await opener.click();
+ await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
+ open.finish('agentVisibilityFailed');
+ await expect.element(opener).toHaveAttribute('aria-expanded', 'true');
+ await expect.element(screen.getByRole('alert')).toBeVisible();
 });

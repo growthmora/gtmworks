@@ -42,8 +42,8 @@ test('the spend shows with its app, its days, when it was read and the period be
  const asked = stub([read(egp), read([{ currency: 'EGP', value: '1300.00' }])]);
  const screen = await render(tile());
  await expect.poll(() => document.querySelector('.kpi__final')?.textContent).toBe('1,235');
- await expect.element(screen.getByText('From Meta Ads · Dec 16 – Dec 22')).toBeVisible();
- await expect.element(screen.getByText('Before: EGP 900 · Dec 9 – Dec 15')).toBeVisible();
+ await expect.element(screen.getByText('Meta Ads · Dec 16 – 22')).toBeVisible();
+ await expect.element(screen.getByText('Previous 7 days: EGP 900')).toBeVisible();
  expect(document.querySelector('.kpi__when')!.textContent).toMatch(/Today · /);
  await screen.getByRole('button', { name: 'Read again' }).click();
  await expect.poll(() => document.querySelector('.kpi__final')?.textContent).toBe('1,300');
@@ -73,15 +73,15 @@ test('what could not be read says so, never 0, and is tried again', async () => 
  expect(text()).not.toMatch(/\d/);
  await again.click();
  await expect.poll(() => asked.length).toBe(2);
- await expect.element(screen.getByText('From Meta Ads · Dec 16 – Dec 22')).toBeVisible();
+ await expect.element(screen.getByText('Meta Ads · Dec 16 – 22')).toBeVisible();
  await expect.element(screen.getByText('Could not be read')).toBeVisible();
  expect(document.querySelector('.kpi__final')).toBeNull();
  // The period before was read, so it still shows.
- await expect.element(screen.getByText('Before: EGP 900 · Dec 9 – Dec 15')).toBeVisible();
+ await expect.element(screen.getByText('Previous 7 days: EGP 900')).toBeVisible();
  await again.click();
- await expect.element(screen.getByText('Before: could not be read · Dec 9 – Dec 15')).toBeVisible();
+ await expect.element(screen.getByText('Previous 7 days: could not be read')).toBeVisible();
  await again.click();
- await expect.element(screen.getByText('Before: EGP 900 · Dec 9 – Dec 15')).toBeVisible();
+ await expect.element(screen.getByText('Previous 7 days: EGP 900')).toBeVisible();
  // A kept half is not asked of the App again: only a reading that was whole is asked fresh.
  expect(asked.every(([url]) => !url.includes('fresh'))).toBe(true);
 });
@@ -108,7 +108,7 @@ for (const width of [390, 1440]) test(`an Administrator picks the accounts that 
  const asked = stub([{ state: 'pick' }, read(egp)], { state: 'read', partial: false, picked: [], accounts: [shop, other, closed] });
  const screen = await render(tile());
  await screen.getByRole('button', { name: 'Choose ad accounts' }).click();
- const dialog = screen.getByRole('dialog', { name: 'Ad accounts' });
+ const dialog = screen.getByRole('dialog', { name: 'This Company’s ad accounts' });
  const box = dialog.getByRole('checkbox', { name: /متجر/ });
  await expect.element(box).not.toBeChecked();
  await expect.element(dialog.getByRole('checkbox', { name: /Old/ })).toBeDisabled();
@@ -146,7 +146,7 @@ test('an account picked before that no sign-in lists stays ticked until it is ta
  const old = screen.getByRole('checkbox', { name: /Old/ });
  await expect.element(old).toBeChecked();
  await expect.element(old).toBeEnabled();
- await expect.element(screen.getByText(/One Agent’s Meta Ads sign-in could not be read/)).toBeVisible();
+ await expect.element(screen.getByText(/one Agent’s Meta Ads sign-in couldn’t be read/)).toBeVisible();
  await screen.getByRole('button', { name: 'Save' }).click();
  await expect.poll(() => asked.find(([, body]) => body)?.[1]).toEqual({ company: 'c1', accounts: ['1', '3'], was: ['1', '3'] });
 });

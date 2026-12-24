@@ -17,7 +17,7 @@ vi.mock('@/app/projects', async (actual) => ({ ...await actual<typeof import('@/
  useProjectsMissed: () => projectsRead.missed }));
 
 const drawn = (company: string, chats: { id: string, title: string, at: string }[] | null, person = 'p-1') => <>
- <RecentChats person={person} slug="rs" company={company} chats={chats} lead="Lead"/>
+ <RecentChats person={person} slug="rs" company={company} chats={chats}/>
 </>;
 
 // #3972: while the projects are read again, a Conversation the last read placed under a project stays out of the list,
