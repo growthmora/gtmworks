@@ -37,6 +37,13 @@ COPY --from=build --chown=node:node /app/addons/plan-board/contract.mjs /app/add
 # gate and the worker sign with, and the service worker the gate serves, with or without the Add-on.
 COPY --from=build --chown=node:node /app/addons/plan-board/push.mjs ./addons/plan-board/
 COPY --from=build --chown=node:node /app/addons/plan-board/public/sw.js ./addons/plan-board/public/
+# The words of an alert on a phone (lib/company-alert-push.mjs) hold an Arabic name apart as the Add-on's do, and an Agent's
+# card and comment have the Add-on's own limits (lib/plan-board-agent.mjs), with what that file imports. A file lib/, the
+# worker or a script here imports from outside them is copied by name: tests/image-imports.test.mjs fails on one left out.
+COPY --from=build --chown=node:node /app/addons/plan-board/public/page/note-words.js ./addons/plan-board/public/page/
+COPY --from=build --chown=node:node /app/addons/plan-board/routes/requests.mjs ./addons/plan-board/routes/
+COPY --from=build --chown=node:node /app/addons/plan-board/comments.mjs /app/addons/plan-board/refused.mjs ./addons/plan-board/
+COPY --from=build --chown=node:node /app/addons/plan-board/public/markdown.js ./addons/plan-board/public/
 # The installer registers the install's Engine record through this script (#380); a release image needs it too.
 COPY --from=build --chown=node:node /app/scripts/install-engine.mjs /app/scripts/company-add.mjs /app/scripts/company-list.mjs /app/scripts/company-password-link.mjs /app/scripts/install-owner.mjs ./scripts/
 # The updater asks every Engine's GET /health/detailed through this script (#2119): the web image serves it too.
