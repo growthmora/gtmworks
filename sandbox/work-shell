@@ -42,9 +42,10 @@ open STDIN, '<', '/dev/null';
 $0 = 'work-shell';
 
 # sshd holds the other end of the command's output for as long as the session is open. Once it lets go, select() says so
-# of the end held here; nothing else ever makes this end readable, so this sleeps until the command or its session ends.
+# of the end held here; nothing else ever makes the writing end of a pipe readable, so this sleeps until the command or its
+# session ends. An output that is no pipe, a person's terminal or a file, says nothing of a session and is not asked.
 my $wait = '';
-vec($wait, fileno(STDOUT), 1) = 1;
+vec($wait, fileno(STDOUT), 1) = 1 if -p STDOUT;
 vec($wait, fileno($ended), 1) = 1;
 my $ready;
 do { $ready = $wait } while select($ready, undef, undef, undef) < 0;
