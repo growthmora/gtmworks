@@ -50,6 +50,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sqlite3
 
 # A stored session's id (lib/engine/sessions.mjs sessionIdLike), and a profile's name as the Engine's routes take it.
 SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
@@ -319,22 +320,26 @@ def _named(sessions) -> list:
 
 def with_files(db, sessions, *, sql=None) -> list:
     """Of the sessions named, those whose Agent's words may name a file, in the rows `files` reads (its compression ancestors'
-    with them): the only ones the Library has to read. A session the store does not hold names none."""
+    with them): the only ones the Library has to read. A session the store does not hold names none, and one the store fails on
+    is told with them: it is read by itself, and fails by itself, not all that were asked with it."""
     asked = _named(sessions)
     chain_step, child_step, chain_cap = sql or engine_sql()
     told = []
     for session_id in asked:
-        if db.get_session(session_id) is None:
-            continue
-        with db._read_ctx() as conn:
-            landed = tip(conn, session_id, chain_step, child_step, chain_cap)
-        lineage = db._resume_lineage_ids(landed)
-        # The words as they are stored: one made of parts is their JSON, which holds the same marks.
-        with db._read_ctx() as conn:
-            rows = conn.execute(f"SELECT content FROM messages WHERE session_id IN ({','.join('?' * len(lineage))}) "
-                                "AND role = 'assistant' AND (active = 1 OR compacted = 1)", lineage)
-            if any(isinstance(row[0], str) and names_file(row[0]) for row in rows):
-                told.append(session_id)
+        try:
+            if db.get_session(session_id) is None:
+                continue
+            with db._read_ctx() as conn:
+                landed = tip(conn, session_id, chain_step, child_step, chain_cap)
+            lineage = db._resume_lineage_ids(landed)
+            # The words as they are stored: one made of parts is their JSON, which holds the same marks.
+            with db._read_ctx() as conn:
+                rows = conn.execute(f"SELECT content FROM messages WHERE session_id IN ({','.join('?' * len(lineage))}) "
+                                    "AND role = 'assistant' AND (active = 1 OR compacted = 1)", lineage)
+                if any(isinstance(row[0], str) and names_file(row[0]) for row in rows):
+                    told.append(session_id)
+        except sqlite3.Error:
+            told.append(session_id)
     return told
 
 

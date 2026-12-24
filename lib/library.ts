@@ -42,8 +42,8 @@ export async function readLibrary(db:Database,{company,person}:{company:string,p
  const listings:Listings=new Map();
  const chats=(await Promise.all([...byAgent].map(async([agent,held])=>{
   const target=await agentEngine(db,{company,agent}).catch(()=>null);
-  // An Agent the reader no longer sees, or whose profile is gone, holds no file of theirs.
-  if(target?.state==='missing'||target?.state==='invalid'||target?.state==='profileMissing') return [];
+  // An Agent the reader no longer sees holds no file of theirs.
+  if(target?.state==='missing'||target?.state==='invalid') return [];
   const named=target?.state==='found'?await target.engine.sessions.withFiles(held.map(chat=>chat.session)):null;
   // An Engine whose plugin cannot say it yet has each read by itself, as before.
   if(target?.state!=='found'||named?.state!=='found'&&named?.state!=='older') { partial=true; return []; }
