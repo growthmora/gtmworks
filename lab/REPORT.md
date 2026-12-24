@@ -1,6 +1,6 @@
 # The parts no fault hunt had driven: what breaks, and what was done
 
-2026-12-24. The work goes on; this page is kept current. Most of it was tried on the local app with demo data, the fake Engine and a real browser. Some flows were not driven: they were read in the code, or are held by tests the repository already had, and "Tried and found sound" says which. What the real Engine does was checked in the pinned image where a line says so. A fault is marked fixed only when a test fails without its fix. "Written" means fixed and proved, and waiting for one of the three pull requests open at once to merge.
+2026-12-24. The work is finished: 32 pull requests, all merged. Most of it was tried on the local app with demo data, the fake Engine and a real browser. Some flows were not driven: they were read in the code, or are held by tests the repository already had, and "Tried and found sound" says which. What the real Engine does was checked in the pinned image where a line says so. A fault is marked fixed only when a test fails without its fix.
 
 ## Faults, the costliest first
 
@@ -19,7 +19,7 @@
 | **A saved view of the sidebar stored what the person's other device had chosen**, not what was on this screen. | Fixed, #4636 |
 | **Vocabulary whose save failed was gone from its box** (Settings › Voice). | Fixed, #4671 |
 | **A person's own note for the Agents was replaced** when one read of it had failed: Your account drew an empty box over it, and saving one new line said "Note saved." | Fixed, #4661 |
-| **The older note came back over the newer one** after leaving Settings and pressing Back. Reduce motion showed off while it was on, the same way. | #4672, being merged |
+| **The older note came back over the newer one** after leaving Settings and pressing Back. Reduce motion showed off while it was on, the same way. | Fixed, #4672 |
 | **Refine and Learn threw away a message half written** in the chat they open. | Fixed, #4653 |
 | **Words dictated into a Plan board card's description were lost** when Save was pressed before they were written. | Fixed, #4652 |
 
@@ -36,7 +36,7 @@
 | What a person met | Now |
 |---|---|
 | **An Outside assistant was told "Company not found", "you are a Viewer" or "sign in again"** when gtmworks could not read its own database for a moment. | Fixed, #4558 |
-| **Search said there was nothing before it had looked**, or when a source could not be read; Arabic typed another way found nothing, and the wrong letters were marked. | Fixed, #4609 |
+| **Search said there was nothing before it had looked**, or when a source could not be read; Arabic typed another way found nothing, in Ctrl+K and in the composer's `@` list, and the wrong letters were marked. | Fixed, #4609 |
 | **The Plan board's finders and an Agent's memory did not find an Arabic name typed another way** (أحمد and احمد, حملة and حمله). | Fixed, #4629 |
 | **Two people taking control of a Screen at once: one was told "You have control" and had none**, and what they typed went nowhere. | Fixed, #4637 |
 | **A file or folder an Agent named with a colon was not listed**, so it could not be seen, downloaded or deleted. | Fixed, #4620 |
@@ -67,7 +67,6 @@
 - **Right after gtmworks starts with the Engine down**, All conversations searches Agents' names only, since the chats' titles are the Engine's.
 - **An Agent's own Skill named `line-…`** is taken for a business line and left out of its exported file. None of the Engine's own Skills is named so.
 - **Same-named labels** can be made; each works as its own.
-- **The composer's `@` list** compares an Agent's Arabic name letter by letter. That file belongs to the chat session's open pull request (#4604).
 - **An Outside assistant's chats** begin "[from Claude]" in lists' previews, as their messages do.
 - **Pages left open across an update** are #4495's.
 
