@@ -234,7 +234,7 @@ test('a profile the Engine does not hold, one with no chat and a name that is no
 });
 
 test('any method a caller does not name is refused and nothing reaches the Engine beyond the attach',()=>{
- assert.deepEqual(out.calls.named,['approve','clarify','interrupt'],'the Stop (#2082) and the two answers (#2083), each by the route\'s own name, never the Engine\'s');
+ assert.deepEqual(out.calls.named,['approve','clarify','connection','interrupt'],'the Stop (#2082), the two answers (#2083) and a box left for later (#4561), each by the route\'s own name, never the Engine\'s');
  assert.equal(out.calls.answers.length,10);
  for(const [,code,message] of out.calls.answers) assert.deepEqual([code,message],[4004,'method_not_named']);
  assert.deepEqual(out.calls.results,[]);

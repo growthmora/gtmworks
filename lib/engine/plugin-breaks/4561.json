@@ -1,0 +1,1 @@
+{ "issue": 4561, "why": "The box that connects an App in a chat replaces the sign-in link of the plugin before it: the pages no longer mark a session for that link, nor hand its answer to the plugin's relay, so an Agent on the older plugin could connect no App from a chat." }

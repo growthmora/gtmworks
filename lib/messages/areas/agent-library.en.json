@@ -35,5 +35,6 @@
   "agentLibraryDownload": "Download {0}",
   "agentLibraryDownloading": "Downloading “{0}”",
   "agentLibraryFolderFailedAway": "The folder “{0}” wasn’t made. Try again.",
-  "agentLibraryUnreadable": "The Library can’t be read right now."
+  "agentLibraryUnreadable": "The Library can’t be read right now.",
+  "agentLibraryDownloadTooLarge": "“{0}” is over {1}, too large to download here."
 }

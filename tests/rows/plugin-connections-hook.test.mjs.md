@@ -1,10 +1,7 @@
 file: `plugin-connections-hook.test.mjs`
-promise: #1361: the plugin's `pre_tool_call` hook on Hermes's own connections tool, on a real profile folder with stand-ins for the Engine's own modules.
-promise: Every call the pinned Engine's source shows reaching the Nous portal is refused whoever asks, an Administrator included, with words the Agent passes on: `connect` and `reconnect` of a hosted connector, `status` (and no action)
-promise, `display`, `rename`, a bare name under any action, an unknown action, and `install`, `enable` or `authorize` of a server not on the Agent's Apps screen.
-promise: The sign-in of an App on the screen still starts for an Administrator, and only for one.
-promise: The prompt rule says the same.
-promise: And `connections.py` loads on its own, as the dashboard's route loads it.
-runtime: 0.4 s
-also guarded by: none: a hosted connector is not started on purpose (docs/engine-probes/connections-tool.md, section 7)
-decision: new
+promise: Hermes's own connections tool under the plugin's hooks, on a real profile folder with stand-ins for the Engine's modules (#4561, ADR 0083): a call that names Apps becomes their box, whatever action and spelling it was written with; no call reaches the Nous portal, whoever asks (#1361); an unknown App, a call that names none, a run nobody reads and a hook that fails open no box.
+promise: An App's place in the profile stands only until its card is open; the card is approved once the profile has the App on, signed in, and its server answers, and nobody is asked before the press; an unpressed card leaves nothing behind.
+promise: The card's answer tells the Agent to carry on, or what still waits.
+runtime: 3 s
+also guarded by: docs/engine-probes/app-box/probe.mjs (the same on the pinned Engine)
+decision: new (#1361, #4561)

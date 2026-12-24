@@ -13,8 +13,17 @@ the same sans-serif text stack without relying on host font packages.
 - License: SIL Open Font License 1.1
 - License text: https://github.com/rsms/inter/blob/v4.1/LICENSE.txt
 
-Redistribution note: Inter is redistributed under the SIL Open Font License 1.1.
-The bundled WOFF2 files are included unmodified from the upstream v4.1 release.
+Redistribution note: Inter is redistributed under the SIL Open Font License 1.1, which names no reserved font name for it.
+
+gtmworks cuts each upstream file in two (#4510), so a page downloads about a third of it: `-Latin` holds the characters
+`../theme.css` lists for it, `-More` every other character of the upstream file. The outlines, both axes and every
+OpenType feature are unchanged. Each part is made from the upstream file with fontTools 4.69.1, the characters the ones its
+`unicode-range` names:
+
+```sh
+pyftsubset InterVariable.woff2 --unicodes=<the part's unicode-range> --flavor=woff2 --layout-features='*' \
+ --name-IDs='*' --name-languages='*' --notdef-outline --drop-tables= --output-file=InterVariable-Latin.woff2
+```
 
 ## IBM Plex Sans Arabic
 

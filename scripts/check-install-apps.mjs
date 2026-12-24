@@ -128,32 +128,26 @@ for(const given of kinds) {
 }
 assert.equal(JSON.stringify(await servers()).includes(token),false,'no token in any profile config');
 
-// #1133 (spec #1124): an Agent starts an App's sign-in itself in an Administrator's Conversation, with Hermes's own
-// connections tool, and the person finishes it on gtmworks's way back without leaving it. The message is the
-// Conversation's own Turn on the Engine's socket (startConversationTurn, #1511), followed to its end by this process,
-// which holds the socket it runs on as the web process holds a person's; the sign-in is kept on the page's own read of
-// the Conversation's messages, the app's own route, which reads the Engine's session and needs no socket; the link is
-// the one the Agent says in its reply, and the vendor's way back is the app's own callback route, opened as the person's
-// browser does. The
-// plugin refuses the tool in a session no Administrator asked in, and keeps the receiver of the sign-in it left waiting
-// so the Engine's own callback — which knows no such flow — is finished through the plugin's relay. The App is the OAuth
-// server this check serves, on the Agent's Apps screen with gtmworks's way back, under a name nothing signed in to
-// before: Hermes keeps a sign-in's token after the server is removed, so an App this check connected earlier would
-// answer with no link at all.
+// #4561 (ADR 0083): an Agent that needs an App opens its box in the Conversation, with Hermes's own connections tool, and an
+// Administrator's press connects it while the same Turn waits. The message is the Conversation's own Turn on the Engine's
+// socket (startConversationTurn, #1511), followed to its end by this process, which holds the socket it runs on as the web
+// process holds a person's; the press is the box's own, `/api/company-apps` as the person's browser asks it, and the vendor's
+// way back is the app's own callback route. A Run nobody reads as it goes gets no box, and says which App waits. The App is
+// the OAuth server this check serves, on the Agent's Apps screen under a name nothing signed in to before: Hermes keeps a
+// sign-in's token after the server is removed, so an App this check connected earlier would need no press.
 const toolPort=9124;
-const connectionsCall=()=>`Use the App I asked for.\nCALL manage_connections ${JSON.stringify({action:'authorize',connectors:[{name:'check-tool-oauth',mcp:true}]})}`;
+const connectionsCall=()=>`Use the App I asked for.\nCALL manage_connections ${JSON.stringify({action:'enable',connectors:[{name:'check-tool-oauth',mcp:true}]})}`;
 const toolModel=createServer((request,response)=>{
  let raw=''; request.on('data',chunk=>{raw+=chunk;}); request.on('end',()=>{
   if(request.method!=='POST'||!request.url.endsWith('/chat/completions')) { response.writeHead(404); return response.end(); }
   const body=JSON.parse(raw||'{}'); const last=body.messages?.at(-1)??{};
   const text=message=>typeof message?.content==='string'?message.content:Array.isArray(message?.content)?message.content.map(part=>typeof part?.text==='string'?part.text:'').join(''):'';
-  // The tool's answer is the last thing said: the Agent says the link it carries, as the tool's own note tells it to, or
-  // says the call was refused. Otherwise the person's ask is the last thing said, and the Agent calls the tool.
+  // The tool's answer is the last thing said: the Agent says how its App stands, or why it was refused. Otherwise the
+  // person's ask is the last thing said, and the Agent calls the tool.
   let call=null, reply='ok';
   if(last.role==='tool') {
    const answer=(()=>{ try { return JSON.parse(String(last.content)); } catch { return null; } })();
-   const link=answer?.targets?.find(target=>target?.connect_url)?.connect_url;
-   reply=link?`Here is the sign-in link: ${link}`:String(answer?.error??answer?.status??'ok');
+   reply=answer?.targets?`${answer.targets.map(target=>`${target?.name} ${target?.state}`).join(', ')}. ${answer.note??''}`:String(answer?.error??answer?.status??'ok');
   } else {
    const asked=/CALL ([a-z_]+) (\{[^\n]*\})(?:\s|$)/.exec(text(last));
    let args=null; try { args=asked?JSON.parse(asked[2]):null; } catch { args=null; }
@@ -196,7 +190,6 @@ try {
  let company=null;
  for(const row of companies) { const at=await engineOf(row.id,service); if(at?.address===target.address) { company=row.id; break; } }
  assert.ok(company,'the first Company runs on the Engine under check');
- const slug=companies.find(row=>row.id===company)?.slug??null;
  const agents=(await person.from('hermes_agents').select('id,name,is_default,profile').eq('company_id',company)).data??[];
  const lead=agents.find(one=>one.profile===profile);
  assert.ok(lead?.is_default,`the main Agent runs on ${profile}`);
@@ -208,8 +201,7 @@ try {
   const page=await manageAt(`/api/sessions/${encodeURIComponent(session)}/messages?order=oldest&limit=50`);
   return (page.body?.messages??[]).filter(message=>message.role==='tool'&&message.tool_name==='manage_connections').map(message=>{ try { return JSON.parse(String(message.content)); } catch { return {raw:String(message.content)}; } });
  };
- // A Run on a session no Administrator asked in (a Team chat turn, a Routine, a board worker): the plugin refuses the
- // tool with the words the Apps screen uses, and nothing is started.
+ // A Run nobody reads as it goes (the Run API): no box, no wait, and the App that is missing is named for the answer.
  const stranger=`install-check-connections-refused-${randomUUID()}`;
  const started=await fetch(`${target.address}/p/${encodeURIComponent(profile)}/v1/runs`,{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify({input:connectionsCall(),session_id:stranger})});
  assert.equal(started.status,202,'the refusing Run starts');
@@ -219,21 +211,21 @@ try {
   if(!['queued','started','running','claimed'].includes(read.status)) break;
   await new Promise(resolve=>setTimeout(resolve,1000));
  }
- assert.match(JSON.stringify((await toolAnswers(stranger)).at(-1)),/Only an Administrator of this Company can connect an App/,'an unmarked session is refused, and says why');
- // An Administrator's Conversation: its Turn ends, the page's own read of its messages keeps the sign-in the tool
- // started, the Agent says the link, and the vendor's way back finishes it at the app's own callback.
- // The live read of a Turn is the holder's, in the process that holds its socket (#1511): here, this one, so the Turn is
- // followed to its end here rather than through /api/conversation-live, whose web process holds none of it.
+ assert.match(JSON.stringify((await toolAnswers(stranger)).at(-1)),/nobody reads this run as it goes.*check-tool-oauth still has to be connected/,'a Run with no chat gets no box, and says what waits');
+ // An Administrator's Conversation: its Turn waits on the box, the press signs the App in at the vendor's own page and the
+ // app's own callback, and the same Turn ends with the App connected.
  const conversation=randomUUID();
  const begun=await startConversationTurn(person,service,{company,person:user.id,conversation,agent:lead.id,message:connectionsCall(),sendKey:randomUUID()});
  assert.equal(begun.state,'started',JSON.stringify(begun));
  // The Turn runs on the Engine's LOCAL platform, where approvals.unattended_mode does not reach (probe bot-mode.md,
  // question 8): a call the Engine holds for its person is answered Allow once here, as the Conversation's card would be,
  // and named if the Turn still does not end.
- const asked=[]; const answered=new Set(); let watching=true;
+ const asked=[]; const answered=new Set(); let watching=true; let box=null;
+ const waitsOn=async()=>{ for(let left=360;left>0;left--) { if(box) return box; await new Promise(resolve=>setTimeout(resolve,250)); } return null; };
  void (async()=>{
   while(watching) {
    for(const [id,open] of chatOf(conversation)?.requests.entries()??[]) {
+    if(open.turn===begun.run&&open.ask.kind==='apps') box=open.ask;
     if(answered.has(id)||open.turn!==begun.run||open.ask.kind!=='permission') continue;
     answered.add(id);
     asked.push(String(askedTurn({conversation,turn:begun.run,request:id})?.command??''));
@@ -242,25 +234,23 @@ try {
    await new Promise(resolve=>setTimeout(resolve,500));
   }
  })();
- const settled=await turnSettled(conversation,begun.run,{signal:AbortSignal.timeout(180000)}).finally(()=>{ watching=false; });
+ const turnOver=turnSettled(conversation,begun.run,{signal:AbortSignal.timeout(240000)});
+ assert.deepEqual((await waitsOn())?.apps,['check-tool-oauth'],'the Turn waits on the App\'s box');
+ const press=await visit('/api/company-apps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:lead.id,app:'check-tool-oauth',action:'connect'})});
+ const pressed=await press.json();
+ assert.equal(press.status,200,`the box's press starts the sign-in: ${JSON.stringify(pressed)}`);
+ const link=new URL(pressed.url);
+ assert.equal(link.searchParams.get('redirect_uri'),back('check-tool-oauth'),'the vendor sends the person back to gtmworks');
+ const vendor=await fetch(link,{redirect:'manual'});
+ const backTo=new URL(String(vendor.headers.get('location')));
+ assert.equal((await visit(`${backTo.pathname}${backTo.search}`)).status,303,'the app answers the vendor\'s way back');
+ const settled=await turnOver.finally(()=>{ watching=false; });
  assert.equal(settled?.outcome,'done',`the Conversation's Turn ends: ${JSON.stringify(settled)} (permission asked and allowed: ${JSON.stringify(asked)}; open requests: ${JSON.stringify([...(chatOf(conversation)?.requests.values()??[])].map(open=>open.ask))})`);
  const held=await sessionOf(conversation);
  assert.ok(held,`the Conversation holds its Engine session`);
- const read=await visit(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=read`);
- assert.equal(read.status,200,'the Conversation\'s page reads its messages');
- await read.text();
- const page=await manageAt(`/api/sessions/${encodeURIComponent(held)}/messages?order=latest&limit=20`);
- const said=(page.body?.messages??[]).filter(message=>message.role==='assistant').map(message=>typeof message.content==='string'?message.content:'').join('\n');
- const found=/(https?:\/\/[^\s)]+)/.exec(said);
- assert.ok(found,`the Agent says the sign-in link in its reply: ${said.slice(0,300)}`);
- const link=new URL(found[1]);
- assert.equal(link.searchParams.get('redirect_uri'),back('check-tool-oauth'),`the reply\'s link comes back to gtmworks: ${said.slice(0,300)}`);
- assert.ok(link.searchParams.get('state'),'the link names the sign-in');
- const vendor=await fetch(link,{redirect:'manual'});
- const backTo=new URL(String(vendor.headers.get('location')));
- const callback=await visit(`${backTo.pathname}${backTo.search}`);
- assert.equal(callback.status,303,'the app answers the vendor\'s way back with its own page');
- assert.equal((callback.headers.get('location')??'').includes(`/c/${slug}/conversations/${conversation}`),true,`the person comes back to the Conversation: ${callback.headers.get('location')}`);
+ const answer=(await toolAnswers(held)).at(-1);
+ assert.deepEqual(answer?.targets?.map(one=>[one.name,one.state]),[['check-tool-oauth','connected']],`the same Turn has the App: ${JSON.stringify(answer)}`);
+ assert.match(String(answer.note),/carry on with what the person asked for/);
  let state='attention';
  for(let tries=0;tries<40&&state!=='connected';tries++) { await new Promise(resolve=>setTimeout(resolve,500)); state=await stateOf('check-tool-oauth'); }
  assert.equal(state,'connected','the Apps screen reads the App connected for that Agent');
@@ -268,7 +258,7 @@ try {
  const logged=(await person.from('company_log').select('actor_id,action,details').eq('company_id',company).eq('action','app_connected')).data??[];
  assert.ok(logged.some(row=>row.actor_id===user.id&&row.details?.app==='check-tool-oauth'&&row.details?.agent_name===lead.name),`the Activity log names the person and the Agent: ${JSON.stringify(logged)}`);
  assert.deepEqual(await disconnectApp(target,'check-tool-oauth'),{state:'disconnected',was:'on'},'check-tool-oauth removed');
- console.log(JSON.stringify({connections:'refused without an Owner\'s mark; the Conversation\'s Turn ended and its page\'s read kept it; the Agent said the link; the app\'s callback finished it through the plugin\'s relay; connected for the Agent; logged'}));
+ console.log(JSON.stringify({connections:'no box in a Run nobody reads; the Conversation\'s Turn waited on the box; the press signed the App in through the app\'s own callback; the same Turn carried on; connected for the Agent; logged'}));
 } finally { toolModel.close(); }
 
 mcp.close();

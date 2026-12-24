@@ -19,6 +19,4 @@ export const uuid:RegExp;
 export const callbackOf:(key:string)=>string;
 export const badToken:(token:unknown)=>boolean;
 export function changeCompanyApp(db:SupabaseClient,request:{company:string,agent?:unknown,agents?:unknown,person:string,app:unknown,action:unknown,fields?:unknown,token?:unknown,keys?:unknown}):Promise<{status:number,body:Record<string,unknown>}>;
-export function noteToolSignIns(db:SupabaseClient,request:{company:string,conversation:string,profile:string,session:string,person?:string,on:{profile:string,sessions:{messages:(session:string,page?:{offset?:number,limit?:number})=>Promise<unknown>}},run?:string,turns?:{row:number,uid?:string}[]}):Promise<string[]>;
-export const connectionsTool:string;
-export function finishCompanyAppSignIn(db:SupabaseClient,request:{person:string,app:string,answer:Record<string,string>}):Promise<{slug:string|null,outcome:'connected'|'waiting'|'failed',conversation?:string}>;
+export function finishCompanyAppSignIn(db:SupabaseClient,request:{person:string,app:string,answer:Record<string,string>}):Promise<{slug:string|null,outcome:'connected'|'waiting'|'failed'}>;

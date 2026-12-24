@@ -63,7 +63,7 @@ async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogu
  await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(sidebar); await page.keyboard.press('Escape');
  await openApps(page);
  await expect(sheetOf(page).locator('#apps-q')).toBeFocused();
- await expect(sheetOf(page).locator('.app-card')).toHaveCount(37);
+ await expect(sheetOf(page).locator('.app-card')).toHaveCount(38);
  // The list shows at once and each app that is on reads "Checking…" until its own test answers (#898).
  await expect(sheetOf(page).locator('.app__state',{hasText:'Checking…'})).toHaveCount(0);
  expect(await catalogueOf(sheetOf(page))).toEqual(section);
@@ -108,9 +108,9 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(card(page,'Notion').getByText('Sign in')).toHaveCount(0);
  await expect(card(page,'Airtable').locator('.app__state')).toHaveText('Needs attention');
  await expect(card(page,'Airtable').getByRole('link',{name:'Reconnect Airtable'})).toBeVisible();
- await expect(page.locator('#apps-h-off')).toHaveText('Available to connect 34');
+ await expect(page.locator('#apps-h-off')).toHaveText('Available to connect 35');
  await expect(card(page,'Canva').locator('.app__state')).toHaveCount(0);
- await expect(page.locator('.app__name'),'every app the Engine offers, the ready-made ones and the form').toHaveCount(37);
+ await expect(page.locator('.app__name'),'every app the Engine offers, the ready-made ones and the form').toHaveCount(38);
  const section=await catalogueOf(page.locator('.sov'));
  await page.locator('#apps-q').fill('كانفا');
  await expect(page.locator('.app__name')).toHaveText(['Canva']);
@@ -164,7 +164,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.appTokens.delete(`${profile}:airtable`);
  delete fake.settings.appErrors.airtable;
  await page.goto('/c/rs-learning/settings?section=apps');
- await expect(page.locator('#apps-h-off')).toHaveText('Available to connect 37');
+ await expect(page.locator('#apps-h-off')).toHaveText('Available to connect 38');
  await expect(page.locator('.sov .apps-sec'),'every app is off, and no card repeats it').toHaveCount(1);
  await expect(page.locator('.app__state')).toHaveCount(0);
  await sheetMatches(page,await catalogueOf(page.locator('.sov')),'0 connected');

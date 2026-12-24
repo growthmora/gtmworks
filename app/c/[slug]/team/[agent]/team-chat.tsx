@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
@@ -12,6 +12,7 @@ import { useTeamLive } from './team-live';
 import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
+import { ChatSay } from '@/app/conversation/app-box';
 import { referenceText } from '@/lib/reference-text.mjs';
 import { MessageBox, type MessageBoxHandle } from '@/app/conversation-composer';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
@@ -64,7 +65,7 @@ const withUnanswered=(messages:ConversationMessage[],failed:FailedTurn|null,owne
 // The session's past cards (#2834) the live read also draws, told by the question's words or the command asked for.
 const withoutLive=(record:ConversationRecord,asking:readonly Asking[]):ConversationRecord=>{
  if(!asking.length) return record;
- const live=new Set(asking.flatMap(({card})=>card.kind==='question'?(card.parts??[{text:card.text}]).map(part=>`question:${part.text}`):[`permission:${card.command}`]));
+ const live=new Set(asking.flatMap(({card})=>card.kind==='question'?(card.parts??[{text:card.text}]).map(part=>`question:${part.text}`):card.kind==='permission'?[`permission:${card.command}`]:[]));
  const drawnLive=(message:ConversationMessage)=>message.kind==='asked'&&!!message.cards?.some(each=>each.kind==='reply'&&live.has(each.card.kind==='question'?`question:${each.card.question}`:`permission:${each.card.command}`));
  return record.messages.some(drawnLive)?{...record,messages:record.messages.filter(message=>!drawnLive(message))}:record;
 };
@@ -307,7 +308,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  };
  // Each card the Turn asked, in order, each settled one saying who answered it.
  const card=live.asking.length?<>{live.asking.map(asking=><Fragment key={asking.card.id}>
-  <AskingCard company={company} conversation={agent.id} asking={asking} writer={writer} chips={false} settle={live.settle} post={answerPost}/>
+  <AskingCard company={company} conversation={agent.id} agent={{id:agent.id,name:agentName}} asking={asking} writer={writer} chips={false} settle={live.settle} post={answerPost}/>
   {asking.settled?.by&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',asking.settled.by)}</p>}
  </Fragment>)}</>:undefined;
  const send=async(message:string,sendKey:string,files:File[]=[]):Promise<string|null>=>{
@@ -354,7 +355,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   return null;
  };
 
- const box=useRef<MessageBoxHandle>(null);
+ const box=useRef<MessageBoxHandle>(null); const say=useCallback((text:string)=>box.current?.say(text),[]);
  const writing=open&&!unread;
  if(lost) return <div className="convo team-chat"><AgentNoAccess name={agentName}/></div>;
  return <div className="convo team-chat">
@@ -365,7 +366,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
      <div className="transcript__col">
       <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agentName)}</span></p>
       {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
-      <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/>
+      <ChatSay value={writer?say:null}><ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/></ChatSay>
      </div>
     </div>
     <div className="composer-area">
