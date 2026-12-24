@@ -1,0 +1,5 @@
+{
+ "issue": 4820,
+ "date": "2026-12-24",
+ "en": { "title": "Cancel never calls an open sign-in cancelled", "body": "When gtmworks can’t check an app’s sign-in, Cancel now says it didn’t work, so you can press it again, and a sign-in you are finishing is no longer reported as failed." }
+}
