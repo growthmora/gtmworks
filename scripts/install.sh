@@ -74,6 +74,9 @@ previous_sandbox_image=
 # The staging volume a backup copies the install into before it compresses it (#3079, backup_archive), and the two acts
 # the exit handler needs from it, defined before it so an exit from any point can run them.
 backup_staging=gtmworks-install-backup
+# The megabytes a backup leaves free on each disk it writes, for the database and the Engines that go on writing. Tests
+# only: GTMWORKS_BACKUP_SPARE names another number.
+backup_spare=${GTMWORKS_BACKUP_SPARE:-1024}
 backup_staged=
 # Every container .install-paused names runs again; the file goes once each one does.
 backup_release() {
@@ -2762,7 +2765,7 @@ backup_left_out='
 backup_copy() {
   volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
     -v "$PWD/.install-lock/engines.list:/engines.list:ro" -v "$backup_staging:/staging" -e "BACKUP_PASS=$1" \
-    -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_PREPARE:-}" "$alpine_image" sh -ec '
+    -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_PREPARE:-}" -e "BACKUP_SPARE=$backup_spare" "$alpine_image" sh -ec '
       cd /'"$backup_left_out"'
       # tar is given every entry by its own path, one a line: tar reads a pattern to leave out (`-X`) against the end of
       # every path. A name with a line break cannot be one line, so the backup stops and names it rather than lose it.
@@ -2797,6 +2800,14 @@ backup_copy() {
         rm -f /staging/record
         # A file removed between the walk and its record or its copy is not recorded: the held copy finds it gone.
         tr "\n" "\0" < /tmp/entries | xargs -0 stat -c "$record" > /tmp/record 2> /dev/null || true
+        # The copy is as large as the data. One that filled the disk would stop the database and every Engine from
+        # writing while it stands, so a copy that would leave them less than $BACKUP_SPARE is not begun.
+        need=$(awk "{ bytes += \$2 + 4096 } END { printf \"%.0f\", bytes / 1048576 + 1 }" /tmp/record)
+        free=$(df -Pm /staging | awk "NR == 2 { print \$4 }")
+        case "$free" in ""|*[!0-9]*) ;; *) if [ "$free" -lt $((need + BACKUP_SPARE)) ]; then
+          echo "Not enough free space in the folder Docker keeps its data in for the backup: its copy takes about $need MB, and $free MB are free there, of which $BACKUP_SPARE MB stay for gtmworks itself. Free space, then run this again." >&2
+          exit 1
+        fi;; esac
         [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
         # Copied a thousand entries at a time, whatever each copy says: tar stops at a file that shrinks while it reads,
         # and only that part is lost. The record below keeps only what arrived whole.
@@ -2867,12 +2878,28 @@ backup_ready() {
 }
 # The archive, compressed from the staging volume with the held copy's list, while everything serves. Tests only
 # (#3079): GTMWORKS_BACKUP_SLOW_COMPRESS, a number of seconds, holds the compression that long before it starts.
+#
+# How large it becomes is known only as it is written, so it is written up to what the disk of the install's folder can
+# give, and never into the last $backup_spare MB: gtmworks serves meanwhile, often from that same disk. The helper keeps no
+# log: Docker would write all it prints there too, as text, over four times the archive's size on the disk of its volumes.
+backup_helper=gtmworks-install-backup-archive
 backup_compress() {
-  docker run --rm -v "$backup_staging:/staging:ro" -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_COMPRESS:-}" "$alpine_image" sh -ec '
+  bc_free=$(df -Pm .install-lock 2> /dev/null | awk 'NR == 2 { print $4 }')
+  case "$bc_free" in ''|*[!0-9]*) bc_room=9000000;; *) bc_room=$((bc_free - backup_spare)); [ "$bc_room" -gt 0 ] || bc_room=1;; esac
+  rm -f .install-lock/uncompressed
+  docker rm -f "$backup_helper" > /dev/null 2>&1 || true
+  { docker run --rm --name "$backup_helper" --log-driver none -v "$backup_staging:/staging:ro" -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_COMPRESS:-}" "$alpine_image" sh -ec '
     [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
     cd /staging/data
     tar -czf - --no-recursion -T /staging/entries
-  ' > .install-lock/backup.tgz || { echo 'The backup could not compress the archive (is the disk full?), so nothing was archived.' >&2; return 1; }
+  ' || : > .install-lock/uncompressed; } | head -c "$((bc_room * 1048576))" > .install-lock/backup.tgz || : > .install-lock/uncompressed
+  if [ "$(wc -c < .install-lock/backup.tgz)" -ge "$((bc_room * 1048576))" ]; then
+    # It goes on reading the staging volume otherwise, which then could not be removed.
+    docker rm -f "$backup_helper" > /dev/null 2>&1 || true
+    echo "Not enough free space in $PWD for the backup: its archive needs more than the $bc_room MB it may take there, as $backup_spare MB stay for gtmworks itself. Free space, then run this again. Nothing was archived." >&2
+    return 1
+  fi
+  [ ! -e .install-lock/uncompressed ] || { echo 'The backup could not compress the archive (is the disk full?), so nothing was archived.' >&2; return 1; }
 }
 # The files written since the second $1, archived into $2 (#4451): in Storage, every Engine's volume and every work folder,
 # without what a backup leaves out. The updater runs it before it puts back a backup an earlier try took, whose restore
@@ -2880,7 +2907,7 @@ backup_compress() {
 # database's files changed, all of them are taken. A file counts as written by its last change (ctime, which no program
 # can set back). No file written since leaves no archive.
 save_since() {
-  volumes ro -e "SINCE=$1" "$alpine_image" sh -ec '
+  volumes ro --log-driver none -e "SINCE=$1" "$alpine_image" sh -ec '
     cd /'"$backup_left_out"'
     roots="var/lib/storage engines work"
     find $roots \( "$@" \) -prune -o -name "*
