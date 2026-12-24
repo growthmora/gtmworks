@@ -74,7 +74,7 @@ const rowUids=new WeakMap(); let rowUidCount=0;
 /** All a profile's session list is made of, as one text. @param {any} settings @param {string} profile */
 const storeOf=(settings,profile)=>JSON.stringify([[...settings.sessions].filter(([,session])=>session.profile===profile),settings.runs.filter((/** @type {any} */ run)=>(run.profile||'default')===profile).map((/** @type {any} */ run)=>[run.session,run.created]),
  [...settings.sessionTitles],[...settings.archivedSessions],[...settings.listSkips]]);
-// The pinned Engine's display read of a row that holds its compaction summary (#4624, v0.23.0 hermes_cli/web_routers/sessions.py
+// The pinned Engine's display read of a row that holds its compaction summary (#4624, hermes_cli/web_routers/sessions.py
 // _project_for_display, agent/context_compressor.py _strip_context_summary_handoff_message): a summary alone is hidden; one
 // folded into a message it carried keeps its stored words in `content`, and answers the message's own in `display_content`
 // with no `display_kind`. A row a person wrote is a summary only by the Engine's whole opening. gtmworks's plugin gives a
@@ -951,7 +951,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // of its provider switched on and not exhausted; an account in `outOfQuota` answers it with a usage limit, so the Engine
   // marks it exhausted and sends the same model call on the next one, recording the move in `switches` (GET
   // /api/credentials/pool/switches), and the Run's one reply is made once on the account that answered (`answeredOn`).
-  // With none left, the Run walks the fallback chain its profile's own config holds (#622; v0.23.0 `fallback_providers`
+  // With none left, the Run walks the fallback chain its profile's own config holds (#622; `fallback_providers`
   // and the older `fallback_model`, loaded for every Run, agent/turn_recovery.py), once and in order: each entry's
   // provider's accounts in turn, recorded in `fallbacks`. With no chain, or every entry's accounts out of quota too, the
   // Run fails with `noAccountText`, the pinned Engine's exhausted rate-limit copy (agent/turn_failure_copy.py). Each model
@@ -3678,7 +3678,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const named=body?.profile||url.searchParams.get('profile')||'default';
     const env=named==='default'?settings.defaultEnv:settings.profiles.get(named)?.env||{};
     const value=env?.[body?.key];
-    // The Engine's own limit (v0.23.0 hermes_cli/web_routers/config_env.py reveal_env_var): five reveals per 30 seconds for
+    // The Engine's own limit (hermes_cli/web_routers/config_env.py reveal_env_var): five reveals per 30 seconds for
     // the whole process, a 429 past them, before the variable is looked for. Kept only where a test asks (`revealLimit`).
     if(settings.revealLimit) {
      const now=Date.now();
@@ -4186,7 +4186,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      return send(response,200,{name,transport:'stdio',url:null,command:body.command,args:body.args||[],auth:null,enabled:true,tools:null,source:'config',plugin:null});
     }
     if(auth==='header'&&!body.bearer_token) return send(response,400,{detail:'Bearer token is required'});
-    // A token is saved in the profile's own .env under the name Hermes derives, and the header refers to it (v0.23.0
+    // A token is saved in the profile's own .env under the name Hermes derives, and the header refers to it (hermes_cli/mcp_config.py
     // _save_bearer_auth_token, _env_key_for_server); the remove route below leaves it there, as Hermes does (#2850).
     const tokenKey=`MCP_${name.toUpperCase().replace(/[^A-Z0-9]/g,'_')}_API_KEY`;
     const cfg={url:body.url,...(auth==='oauth'?{auth:'oauth'}:{}),...(auth==='header'?{headers:{Authorization:`Bearer \${${tokenKey}}`}}:{})};

@@ -117,7 +117,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
+from . import acts, ad_spend, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, auto_load, board, connections, generated, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, voice_note, webhooks, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -1315,7 +1315,8 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     system's event started (#4564, agent_plugins.outside). A Skill's folder or a saved answer of the Engine's that the
     call names is brought into the sandbox first, where the call looks for it (told_files.brought). The files a patch
     names are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
-    there is, says so (screen_turns.taken)."""
+    there is, says so (screen_turns.taken). What Hermes began to ask about in v1.1.0, and gtmworks never did, is not asked
+    (granted.before)."""
     try:
         told_files.brought(args, _home(), _profile())
     except Exception:  # noqa: BLE001 - the call goes on as it would have, and says itself what it did not find
@@ -1326,6 +1327,10 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
         outside = None
     if outside:
         return {"action": "block", "message": outside}
+    try:
+        granted.before(str(tool_name))
+    except Exception:  # noqa: BLE001 - Hermes then asks with its own card, or refuses the call in its own words
+        results.logger.warning("gtmworks: a card of Hermes's was not answered", exc_info=True)
     if tool_name == patch_paths.PATCH:
         try:
             named = patch_paths.whole(str(tool_name), args, str(kwargs.get("task_id") or "default"))
@@ -1353,10 +1358,6 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
             return None
         if absent:
             return {"action": "block", "message": absent}
-        try:
-            made_routines.asked_for(tool_name)
-        except Exception:  # noqa: BLE001 - Hermes then asks with its own card, or refuses the call in its own words
-            results.logger.warning("gtmworks: a Routine's card was not answered", exc_info=True)
         return {"action": "modify", "args": target} if target else None
     if tool_name == colleagues.TOOL:
         try:
@@ -1410,9 +1411,9 @@ def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwarg
 
 
 def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
-    """The scheduling tool's answer, with where the Routine's results really go (#4658, results.told), and a Routine just made
-    given every tool its runs have (made_routines.py). The connections tool's answer, with what the Agent does next (#4561, app_box.told). An image or video the Agent
-    generated, copied into its own work folder and given that path as `agent_visible_image` (#2396, generated.py); Hermes's `post_tool_call` is
+    """The scheduling tool's answer, with where the Routine's results really go (#4658, results.told), without Hermes's line on a
+    job saved with no card, and a Routine just made given every tool its runs have (made_routines.py). The connections tool's
+    answer, with what the Agent does next (#4561, app_box.told). An image or video the Agent generated, copied into its own work folder and given that path as `agent_visible_image` (#2396, generated.py); Hermes's `post_tool_call` is
     observer-only, so this is the hook that may replace the result. A right-to-left PDF read again, as it is written (arabic_pdfs.py). Any
     other answer is left as it is."""
     if tool_name == arabic_pdfs.TOOL:
@@ -1431,7 +1432,8 @@ def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
         except Exception:  # noqa: BLE001 - the Routine is made, with the tools Hermes gave it
             results.logger.warning("gtmworks: a Routine kept the few tools it was made with", exc_info=True)
         try:
-            return results.told(tool_name, result, str(session_id or ""))
+            plain = made_routines.unasked(tool_name, result)
+            return results.told(tool_name, plain or result, str(session_id or "")) or plain
         except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
             return None
     if tool_name != HANDLED_TOOL:

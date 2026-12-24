@@ -42,11 +42,13 @@ await main(async()=>{
  const [weekly]=await inTeam(make('weekly'));
  answer('R1 made in the Team chat, with no target',seen(weekly),[true,'bot-chat',false],weekly.message);
  answer('R1 with the target "origin", the chat it was asked in',seen((await inTeam(make('asked',{deliver:'origin'})))[0]),[true,'bot-chat',false]);
- answer('R2 made in the Team chat to be kept only',seen((await inTeam(make('quiet',{deliver:'local'})))[0]).slice(0,2),[true,'local']);
+ const [quiet]=await inTeam(make('quiet',{deliver:'local'}));
+ answer('R2 made in the Team chat to be kept only',seen(quiet).slice(0,2),[true,'local'],quiet.message);
  const [mine]=await inPrivate(make('private'));
  answer('R3 made in a private Conversation',[mine.success,mine.deliver==='bot-chat',outside.test(mine.message),/private chat: each is kept with the Routine/.test(mine.message)],[true,false,false,true],mine.message);
  const [moved]=await inPrivate(schedule({action:'update',job_id:mine.job_id,deliver:'bot-chat'}));
  answer('R3 and sent to the Team chat once the person agrees',[moved.success,(await jobs()).find(job=>job.id===mine.job_id)?.deliver],[true,'bot-chat']);
+ answer('R6 the Agent is told of no command that takes it back',[weekly,quiet,mine].map(made=>/\/cron|without a card|tell_user/.test(JSON.stringify(made))),[false,false,false]);
  answer('R6 its runs have every tool a Routine has',(await jobs()).filter(job=>[mine.job_id,weekly.job_id].includes(job.id)).map(job=>job.enabled_toolsets??null),[null,null]);
  answer('R6 and changed later, with no card',(await inTeam(schedule({action:'update',job_id:weekly.job_id,schedule:'0 8 * * 1'})))[0].success,true);
  // From the ask to the result: the Routine is run now, and what it answered is read in the Team chat.

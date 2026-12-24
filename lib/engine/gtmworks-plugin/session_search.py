@@ -1,6 +1,6 @@
 """The words of a person's own Conversations, found however many others' sessions on their Agent hold the same words.
 
-The Engine's search route (GET /api/sessions/search, v0.23.0 hermes_cli/web_routers/sessions.py `search_sessions`) searches
+The Engine's search route (GET /api/sessions/search, hermes_cli/web_routers/sessions.py `search_sessions`) searches
 every session of the profile and answers its 100 best, with no pager and no way to name sessions. A Company's people share
 its Agents, so a common word's 100 best were other people's and Routines' within weeks, and a person's own Conversation that
 said it was told as not found. This is the same search, by the Engine's own `search_messages` with the words made prefixes

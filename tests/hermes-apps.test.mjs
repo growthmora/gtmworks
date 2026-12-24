@@ -199,7 +199,7 @@ test('a test that never reached the Engine reads unchecked, while a server that 
  } finally { await fake.close(); }
 });
 
-// #1362: Hermes v0.23.0 says an OAuth server has no token only in the words of its test (hermes_cli/web_routers/mcp.py
+// #1362: Hermes says an OAuth server has no token only in the words of its test (hermes_cli/web_routers/mcp.py
 // test_mcp_server, tools/mcp_oauth.py build_oauth_auth): no field or route tells it. Either sentence is an App never
 // signed in to, which waits for its first sign-in; a token refused after it worked is attention.
 test('an App never signed in to waits for its sign-in, and one whose token was refused needs attention', async () => {

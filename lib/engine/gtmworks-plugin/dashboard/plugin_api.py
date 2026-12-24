@@ -933,7 +933,7 @@ async def reads(request: Request, body: Reads):
 
     async def env_of(profile: str) -> dict:
         # The profile's .env as the Engine's reveal route reads it: its own load_env under its own profile scope, on a
-        # worker thread (v0.23.0 hermes_cli/web_routers/config_env.py reveal_env_var). Not the route itself, which admits
+        # worker thread (hermes_cli/web_routers/config_env.py reveal_env_var). Not the route itself, which admits
         # five reveals per 30 s for the whole process (profile_reads.py); an unknown profile is the scope's own 404.
         from hermes_cli.config import load_env
         from hermes_cli.web_routers._common import scoped_to_thread

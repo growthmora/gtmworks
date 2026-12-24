@@ -4,7 +4,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
 
 // #160: voice dictation. One recording becomes text on the Engine's management listener, for the Agent's own profile
-// (v0.23.0 hermes_cli/web_routers/audio.py 89-149). The recording goes in the request body only; the driver returns its
+// (hermes_cli/web_routers/audio.py transcribe_audio_upload). The recording goes in the request body only; the driver returns its
 // words, and nothing of the recording is stored or logged.
 const profile='ag-10000000000000000000000000000001';
 const settings=fake=>{ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:'test-only-key',config:{stt:{language:'ar-EG',provider:'deepgram'}},credentials:{}}); };

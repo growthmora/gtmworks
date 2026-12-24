@@ -48,7 +48,7 @@ test('a session\'s hits are found however many of other sessions rank before the
  assert.equal(out.one, 3);
 });
 
-// The Engine's index (hermes_state_common.py messages_fts: FTS5 with its own tokenizer) keeps an Arabic word as it was written,
+// The Engine's index (messages_fts: FTS5 with its own tokenizer) keeps an Arabic word as it was written,
 // so a search typed another way found nothing. Asked here of a real FTS5 table, each page in the order it was written; the
 // same words were asked of the pinned Engine's own store (nousresearch/hermes-agent v0.23.0, SessionDB.search_messages).
 const arabic = String.raw`

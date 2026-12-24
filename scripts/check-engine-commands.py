@@ -164,7 +164,7 @@ def a_patch_of_files_by_name() -> None:
 
 def what_a_command_leaves_running() -> None:
     """A script that leaves a server behind is over when it ends, and a start in the background does not wait."""
-    from tools.process_registry import process_registry
+    from terminal_backends.process_registry import process_registry
     env = terminal("left")
     began = time.monotonic()
     answer = env.execute("(sleep 45 &); echo ready", timeout=30)
@@ -208,7 +208,7 @@ def a_background_command_after_a_restart() -> None:
              "for line in ('sleep 1235', 'sleep 40; echo long; exit 3', 'sleep 14; echo short; exit 4'):\n"
              "    print('SAID', json.loads(model_tools.handle_function_call('terminal', {'command': line, 'background': True, 'notify_on_complete': True}, task_id='kept'))['session_id'], flush=True)\n"
              "os._exit(0)")
-    after = ("import json, sys, time; from hermes_cli.plugins import discover_plugins; discover_plugins(); from tools.process_registry import process_registry as r\n"
+    after = ("import json, sys, time; from hermes_cli.plugins import discover_plugins; discover_plugins(); from terminal_backends.process_registry import process_registry as r\n"
              "names, until = sys.argv[2:], time.time() + 30\n"
              "while time.time() < until and not all(r.get(name) for name in names): time.sleep(0.2)\n"
              "stopped = r.kill_process(names[0])\n"

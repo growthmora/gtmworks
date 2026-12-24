@@ -16,6 +16,7 @@ non-zero.
 | R3 | Then an `update` with `deliver: bot-chat`? | The Routine's target is the Team chat. |
 | R4 | The Routine of R1 is run? | Its result is a message in the Team chat, and none in the private Conversation. |
 | R6 | The tools of a Routine made with none named, and a later `update` of it? | Every tool a Routine's run has, and the change needs no card. |
+| R6 | What the Agent is told of a Routine saved with no card? | Nothing: Hermes's line "Undo: /cron remove …" names a command no chat here has, and is taken off the answer. |
 | R5 | From a private Conversation, for an Agent whose Team chat nobody opened yet? | The Team chat is opened first, and the target is it. |
 
 ## Why Hermes alone did not
@@ -29,8 +30,9 @@ non-zero.
   plugin's own fault here leaves the call as it was asked for.
 - Since v1.1.0 Hermes asks for a job's making, change and resuming on a card of its own (`tools/cronjob_consent.py`), which it
   refuses at once in a Team chat, where it sees nobody; and it gives a job made with no tools named those that only read. The
-  plugin answers the card for the scheduling tool alone, through Hermes's own `approve_session`, and takes the read-only list
-  off a job whose maker named none (`gtmworks-plugin/made_routines.py`, #4864).
+  plugin answers the card for the scheduling tool alone, through Hermes's own `approve_session`, takes the read-only list off
+  a job whose maker named none, and takes off the answer the line Hermes writes for a job saved with no card
+  (`gtmworks-plugin/granted.py`, `made_routines.py`, #4864).
 - No way into a private Conversation was found on the pinned release: a result there would need Hermes to deliver to a socket
   session that may be closed.
 

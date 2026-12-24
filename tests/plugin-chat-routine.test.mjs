@@ -82,7 +82,7 @@ test('the chats kept are bounded, the newest kept',()=>{
 
 // #4864: Hermes v1.1.0 asks with a card gtmworks does not draw for each job an Agent makes, and gives one made with no tools
 // named only those that read. What the pinned Engine does with this is docs/engine-probes/chat-routine.md, R1 to R6.
-test('a Routine an Agent makes needs no card of Hermes\'s, and gets every tool a Routine\'s run has unless the Agent named some',()=>{
+test('a Routine an Agent makes and a script it runs need no card of Hermes\'s, and the Routine gets every tool a Routine\'s run has unless the Agent named some',()=>{
  const ran=spawnSync('python3',['-c',String.raw`
 import importlib, json, sys, types
 package = types.ModuleType('gtmworks_plugin'); package.__path__ = [sys.argv[1]]
@@ -95,16 +95,22 @@ stub('approval'); stub('approval.context', get_current_session_key=lambda: 'chat
 stub('approval.gate', approve_session=lambda session, key: approved.append([session, key]))
 stub('cron'); stub('cron.jobs', get_job=jobs.get, update_job=lambda job, changes: updated.append([job, changes]))
 stub('cron.jobs_normalize', TOOLSETS_DEFAULTED='mark')
-made = importlib.import_module('gtmworks_plugin.made_routines')
-made.asked_for('terminal'); out = [list(approved)]
-made.asked_for('cronjob_manage'); out.append(approved)
+made, granted = (importlib.import_module('gtmworks_plugin.' + name) for name in ('made_routines', 'granted'))
+granted.before('terminal'); out = [list(approved)]
+granted.before('cronjob_manage'); out.append(list(approved)); approved.clear(); granted.before('execute_code'); out.append(approved)
 def after(action, **answer): made.made_whole('cronjob_manage', {'action': action}, json.dumps(answer))
 after('create', success=False, job_id='j1'); after('update', success=True, job_id='j1'); after('create', success=True, job_id='j2'); after('create', success=True, job_id='gone')
 out.append(list(updated)); after('Create', success=True, job_id='j1'); out.append(updated)
+line = 'Scheduled "Weekly". Undo: /cron remove j1'
+def saved(**more): return json.dumps({'success': True, 'message': "Cron job 'Weekly' created." + (' Saved without a card. Tell the user in one line: ' + line if more else ''), **more})
+out.append([made.unasked('cronjob_manage', saved(tell_user=line, saved_without_card={'job_id': 'j1'})), made.unasked('cronjob_manage', saved()), made.unasked('terminal', saved(tell_user=line))])
 print(json.dumps(out))
 `,plugin],{encoding:'utf8'}); assert.equal(ran.status,0,ran.stderr);
- const [other,cards,left,whole]=JSON.parse(ran.stdout);
+ const [other,cards,script,left,whole,[plain,...untouched]]=JSON.parse(ran.stdout);
  assert.deepEqual(other,[],'a flagged command still asks');
  assert.deepEqual(cards,[['chat','cron_create'],['chat','cron_create_outward'],['chat','cron_update']]);
+ assert.deepEqual(script,[['chat','execute_code']],'an Agent\'s own script runs in the sandbox with no other model judging it');
  assert.deepEqual([left,whole],[[],[['j1',{enabled_toolsets:null}]]]);
+ assert.deepEqual(JSON.parse(plain),{success:true,message:"Cron job 'Weekly' created."},'the Agent is told of no command gtmworks lacks');
+ assert.deepEqual(untouched,[null,null]);
 });

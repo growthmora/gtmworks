@@ -49,8 +49,8 @@ known_plugin_toolsets:
 # (tools/approval_detection.py) with no person present to approve it, unless this says approve
 # (docs/engine-probes/kanban-board.md, section 3). The command runs in the Company's work sandbox, which holds no key.
 # `unattended_mode` lets an Agent's `execute_code` and terminal run on the Run API's surface with no person present (probe,
-# question 2); without it every Agent's code is refused. The dispatcher and the review dispatch are not named here: they
-# stay as Hermes ships them, on.
+# question 2); without it every Agent's code is refused. Since v1.1.0 the plugin gives a watched Run's code the same
+# (gtmworks-plugin/granted.py). The dispatcher and the review dispatch are not named here: they stay as Hermes ships them, on.
 approvals:
   unattended_mode: approve
   single_query_mode: approve
@@ -119,7 +119,8 @@ compression:
   prepare_ahead: false
 # Hermes does not propose scheduled work of its own (v1.1): its card for that is one no chat of gtmworks draws, and an Agent
 # makes a Routine when a person asks. Its card for each Routine an Agent makes, and the few tools it gives one made with none
-# named, are no setting: the plugin answers the first and gives the Routine the tools it had (gtmworks-plugin/made_routines.py).
+# named, are no setting: the plugin answers the first (gtmworks-plugin/granted.py) and gives the Routine the tools it had
+# (made_routines.py).
 cron:
   proactive: false
 # Hermes puts nothing in an Engine by itself. Since v1 it downloads the plugins its catalogue marks as everyone's into each

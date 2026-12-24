@@ -5,7 +5,7 @@ import { load } from 'js-yaml';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
 import { eventToolsets, everyAgentGets, noAgentGets, managedPlatforms, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
 
-// The 36 toolsets the pinned release names for a session (toolsets.py, TOOLSETS keys of v0.23.0, without the `hermes-*`
+// The 33 toolsets the pinned release names for a session (tools/toolsets.py, TOOLSETS keys of v1.1.0, without the `hermes-*`
 // entries, which are whole Hermes surfaces rather than a session's toolset), so a misspelt name fails here instead of
 // being ignored by Hermes, and a new one of the pin cannot go unnamed in ADR 0042.
 const pinnedToolsets=['web','search','x_search','vision','video','image_gen','video_gen','computer_use','terminal','skills','browser','cronjob','file','tts','todo','memory','context_engine',
@@ -110,8 +110,8 @@ test('no Agent gets a switch for browser, speech, project, desktop, catalog or o
 });
 
 test('every toolset of the pinned Engine has its state, its reason and its way back in ADR 0042', () => {
- // #1120, ADR 0042: the record is the table, the module holds the two lists, and neither may drift. The 36 are the
- // pinned Engine's static toolsets (toolsets.py of v0.23.0) without the hermes-* bundles, which are whole Hermes surfaces.
+ // #1120, ADR 0042: the record is the table, the module holds the two lists, and neither may drift. The 33 are the
+ // pinned Engine's static toolsets (tools/toolsets.py of v1.1.0) without the hermes-* bundles, which are whole Hermes surfaces.
  const record=readFileSync('docs/adr/0042-every-toolset-has-its-state-and-its-reason-written.md','utf8');
  const rows=[...record.matchAll(/^\| `([a-z_]+)` \| (on|off|not offered) \| (.+?) \| (.+?) \|$/gm)]
   .map(([,name,state,why,would])=>({name,state,why,would}));
