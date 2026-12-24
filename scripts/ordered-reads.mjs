@@ -32,6 +32,7 @@ export const apart = {
   'app/wake-word.tsx: fetch(`/api/live-voice?': 'asks only whether the person is still signed in, before the ear connects again',
   'app/screen-notes-layer.ts#mountScreenNotes': 'the note taker\'s own layer, drawn from its own notes; its one read says whether a microphone may be used',
   'app/agent-made-page.tsx#readFont': 'a font that never changes, put into a page an Agent made',
+  'app/c/[slug]/team/[agent]/team-live.ts: fetch(`/api/team-chat-live?': 'one stream held open, one at a time, whose lines come in their own order; what its Turn left is read by the chat in its order',
   'lib/plan-board-open.ts#workAddress': 'where a press goes, asked once for each press, which `wanted` lets go of when the person went elsewhere',
   'lib/session-reaches-server.mjs#sessionReachesServer': 'asks only whether the sign-in just made reached the server',
 };
