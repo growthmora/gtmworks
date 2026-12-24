@@ -26,6 +26,7 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 //   - a Word file and a sheet with Arabic become PDFs, the sheet's formula worked out, whose text and pages are read back,
 //     and a 7z is opened: what an Agent cannot install for itself;
 //   - a program an Agent installs for itself is found by its name in the same chat, and by a command that is no login;
+//   - the Screen's browser opens with its sign-ins after the container it was left open in was replaced;
 //   - the image's size on disk is printed, for the README's Install section.
 // The install job calls this after it builds the image. Nothing of the image's is left behind, unless --keep is given.
 //   node scripts/check-work-sandbox.mjs --image <name:tag>
@@ -354,6 +355,15 @@ $s 'check-own-npm'
   const own = inside('sh /tmp/check/own.sh', { allowFailure: true }).stdout.trim().replaceAll('\n', ' ');
   if (own !== 'npm pip npm') throw new Failed(`a program an Agent installs for itself is not found by its name: ${own}`);
   say('own programs', 'one that npm put there and one that pip would, found in the same chat and by a command that is no login');
+
+  // Criterion: the Screen's browser after an update (sandbox/entrypoint.sh). The lock is the one a browser left open in the
+  // container before this one keeps in the home.
+  const profile = `/home/${user}/.hermes/bot-desktop/browser-profile`;
+  inside(`mkdir -p ${profile} && ln -s the-last-container-42 ${profile}/SingletonLock`);
+  docker(['restart', name]);
+  const page = inside(`timeout 30 sh -c 'until ss -ltn | grep -q :${sshPort}; do sleep 0.1; done'; timeout 60 chromium --headless --user-data-dir=${profile} --dump-dom 'data:text/html,<p>opened</p>'`, { allowFailure: true });
+  if (!page.stdout.includes('<p>opened</p>')) throw new Failed(`the Screen's browser does not open after its container was replaced: ${page.stderr.trim().slice(0, 400)}`);
+  say('browser', 'opens with its own folder after the container it was left open in was replaced');
 
   // Criterion: the size on disk, printed for the README.
   const bytes = Number(docker(['image', 'inspect', '--format', '{{.Size}}', image]).stdout.trim());

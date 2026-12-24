@@ -28,4 +28,10 @@ else
 fi
 [ ! -f "$home/.ssh/authorized_keys" ] || chmod 600 "$home/.ssh/authorized_keys"
 
+# The Screen's browser keeps its sign-ins in the home, which outlives the container. When an update made this container anew
+# while the browser was open, its lock still names the last one, and Chromium takes that for another computer: it opened a
+# box about a profile in use there, never the page, until somebody pressed it away. A lock of this container's own stays.
+lock="$home/.hermes/bot-desktop/browser-profile/SingletonLock"
+case "$(readlink "$lock" || true)" in "" | "$(hostname)"-*) ;; *) rm -f "$lock" ;; esac
+
 exec /usr/sbin/sshd -D -e -f /etc/ssh/sshd_config
