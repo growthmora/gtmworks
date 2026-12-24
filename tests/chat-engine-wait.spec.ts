@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { isEngineRead } from './fake-hermes.mjs';
 import { holdManaged } from './hold-managed';
-import { dropKept } from './drop-kept';
 import { giveSharedSpace } from './shared-space';
 import { serverLogOf } from './lane.mjs';
 import { motionEnded } from './settled';
@@ -44,14 +43,12 @@ test.afterAll(async()=>{ await fake?.close(); });
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 const limitLine=(page:Page,where:'composer'|'gallery')=>page.locator(`.provider-limit--${where}`);
 const noModel=(page:Page)=>page.locator('.composer-area [data-no-model]');
-const isLimitRead=(request:{url():string})=>/\/api\/settings-parts\?.*part=providerLimits/.test(request.url());
+// The page's own read of the limit, not its question to the web process for the last one kept.
+const isLimitRead=(request:{url():string})=>/\/api\/settings-parts\?.*part=providerLimits/.test(request.url())&&!request.url().includes('kept=1');
 const resets=()=>new Date(Date.now()+2*3600*1000).toISOString();
-// Signs in on a page that is no chat, with nothing the web process kept of the lines (a save drops it, #2477: it shows the
-// last limit read at once), then holds the Engine.
+// Signs in on a page that is no chat, then holds the Engine.
 async function heldFor(page:Page,email:string) {
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
- await dropKept(page,company,lead);
- if(email!=='omar@example.com') { await page.context().clearCookies(); await signIn(page,email,'/c/rs-learning/settings?section=account'); }
+ await signIn(page,email,'/c/rs-learning/settings?section=account');
  return held=holdManaged(fake,(method,path)=>isEngineRead({method,path}));
 }
 
@@ -93,7 +90,7 @@ test('with the Engine held, the ready-made gallery opens and is searched, and it
  await expect(page.locator('.tpl').getByRole('button',{name:/^Add /})).toBeEnabled();
 });
 
-test('a Company with no model says so once the Engine answers, and an Engine that never answers leaves the chat open with neither line',async({page})=>{
+test('a Company with no model says so once the Engine answers',async({page})=>{
  for(const profile of [space,co,'ads']) Object.assign(fake.settings.profiles.get(profile)!,{provider:'auto',model:'',env:{}});
  const engine=await heldFor(page,'manager@example.com');
  await page.goto('/c/rs-learning/chat');
@@ -103,6 +100,19 @@ test('a Company with no model says so once the Engine answers, and an Engine tha
  engine.release();
  await expect(noModel(page)).toContainText('This company has no AI subscription or model key connected yet',{timeout:40000});
  await expect(box(page)).toBeFocused(); await expect(box(page)).toHaveValue('Plan the launch');
+});
+
+test('an Engine that never answers leaves the chat open and typed in, with neither line',async({page})=>{
+ fake.settings.providerLimits.anthropic=resets();
+ const engine=await heldFor(page,'manager@example.com');
+ await page.goto('/c/rs-learning/chat');
+ await box(page).fill('Plan the launch');
+ // Both lines are asked for and held to the end of the test; the page is whole without them.
+ await expect.poll(engine.held).toBeGreaterThan(1);
+ await box(page).press('End'); await page.keyboard.type(' now');
+ await expect(box(page)).toBeFocused(); await expect(box(page)).toHaveValue('Plan the launch now');
+ await expect(page.getByRole('status').filter({hasText:'Opening page'})).toHaveCount(0);
+ await expect(noModel(page)).toHaveCount(0); await expect(limitLine(page,'composer')).toHaveCount(0);
 });
 
 test('a new chat\'s opening writes its step times to the web log',async({page})=>{

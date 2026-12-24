@@ -16,12 +16,13 @@ vi.mock('@/app/toast', () => ({ toast }));
 const parts = ['providerLimits', 'hasModel'] as const;
 let asked: string[] = [];
 let answer: Record<string, (data: object) => void> = {};
+let kept: Record<string, object> = {};
 beforeEach(() => {
- asked = []; answer = {}; toast.mockReset();
+ asked = []; answer = {}; kept = {}; toast.mockReset();
  vi.stubGlobal('fetch', (url: unknown) => {
   const query = new URL(String(url), 'http://app.test').searchParams; const part = query.get('part');
   if (!parts.some(name => name === part)) return Promise.resolve(Response.json({}));
-  if (query.get('kept') === '1') return Promise.resolve(Response.json({ kept: false }));
+  if (query.get('kept') === '1') return Promise.resolve(Response.json(kept[part!] ? { kept: true, data: kept[part!], readAt: 1 } : { kept: false }));
   asked.push(part!);
   return new Promise<Response>(resolve => { answer[part!] = data => resolve(Response.json({ data, readAt: Date.now() })); });
  });
@@ -64,6 +65,17 @@ test('a read that could not tell draws no line, and a Viewer, who has no box, as
  await chat('co-viewer', { writer: false });
  await new Promise(resolve => setTimeout(resolve, 100));
  expect(asked).toEqual([]);
+});
+
+test('a limit or a missing model kept from an earlier read is not said before this page\'s own read, nor once that fails', async () => {
+ kept = { providerLimits: { state: 'found', limits: { 'openai-codex': null } }, hasModel: { state: 'found', has: false } };
+ await chat('co-kept');
+ await expect.poll(() => asked.length).toBe(2);
+ await new Promise(resolve => setTimeout(resolve, 100));
+ expect([limit(), noModel()]).toEqual([null, null]);
+ answer.providerLimits({ state: 'failed' }); answer.hasModel({ state: 'failed' });
+ await new Promise(resolve => setTimeout(resolve, 100));
+ expect([limit(), noModel()]).toEqual([null, null]);
 });
 
 test('first run is told all is set only once the Engine says there is a model', async () => {

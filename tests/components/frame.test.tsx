@@ -162,8 +162,7 @@ test('a press whose page is on its way draws its loading frame in the page\'s pl
 });
 
 // #4909: a page on its way shows something to see where its content will be, never an empty area: a chat's placeholder for a
-// chat, plain lines for any other page. It is drawn as the frame is, 100ms after the press, and stands still for a person who
-// asked for less motion.
+// chat, plain lines for any other page. It is drawn as the frame is, 100ms after the press.
 test('the loading frame of a chat draws the chat placeholder, and that of another page its own lines', async () => {
  await show(1440);
  onTestFinished(() => setPageBeingOpened(null));
