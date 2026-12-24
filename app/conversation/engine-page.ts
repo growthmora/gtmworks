@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { createContext, use, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { useHydrated } from '@/lib/hydrated';
@@ -100,7 +101,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // The newest reads still out, counted for the transcript's `aria-busy` (#2752): the page is settled once none is out, no older
  // page is being read and the first read has been asked. `newestReads` below counts the same for the cut's waiters, in a ref.
  const [asking,setAsking]=useState(0); const [began,setBegan]=useState(false);
- const [usage,setUsage]=useState<ConversationRecord['usage']>(null);
+ const [usage,setUsage]=useState<ConversationRecord['usage']>(null); const [usageReads]=useState(readOrder);
  const lastAsk=useRef(0);
  // A discarded answer can still be newer than the page drawn (the Engine may answer the two in either order), so one that
  // names a message the page lacks asks again until a read lands, and the live view waits for that read.
@@ -112,13 +113,13 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  const landings=useRef<((outcome:Refreshed)=>void)[]>([]); const newestReads=useRef(0);
  useEffect(()=>()=>{ askAgainDone.current=true; if(askAgainTimer.current) clearTimeout(askAgainTimer.current); },[]);
  // The token use is the session detail's, on a request of its own, so a slow detail never holds the messages (ADR 0030).
- const readUsage=async()=>{
-  try {
+ const readUsage=()=>{
+  // The last usage read stays when one fails, and an older one never takes a newer one's place.
+  usageReads.ask(async()=>{
    const response=await readRoute(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=usage`);
-   if(!response.ok) { await response.arrayBuffer().catch(()=>{}); return; }
-   const body=await response.json() as {usage?:ConversationRecord['usage']};
-   if(body.usage) setUsage(body.usage);
-  } catch { /* The last usage read stays. */ }
+   if(!response.ok) { await response.arrayBuffer().catch(()=>{}); return null; }
+   return (await response.json() as {usage?:ConversationRecord['usage']}).usage;
+  },setUsage);
  };
  // Answers how the Engine's read went: `read`, so a Run's end lets go of its live words only once the session holds them;
  // `again` for a read that may answer later (the Engine slow or not reached, or a cut asked since, #1906); `stop` for one that never will (signed out,
@@ -129,7 +130,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   const order=cutNow?store.cut():store.read(); numbered?.(order);
   const held=rememberedPage(storage);
   if(held) store.seed(held);
-  void readUsage(); besides?.();
+  readUsage(); besides?.();
   const landed=store.newest(order,await read(company,conversation,0));
   if(landed.reconcile&&!askAgain.current) {
    askAgain.current=true;

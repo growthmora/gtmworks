@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { useAppsReader } from '@/app/apps-sheet-open';
@@ -60,14 +61,12 @@ function PluginPress({company,agent,card,plugin,live=false,waits=false,writer,le
  const [keys,setKeys]=useState<Record<string,string>>({}); const [warned,setWarned]=useState(false);
  const [leaving,setLeaving]=useState(false); const [refused,setRefused]=useState('');
  // A box its reply left may have been pressed since, by anyone: what the Agent has is asked before a button is drawn.
- const [read,setRead]=useState(waits);
+ const [read,setRead]=useState(waits); const [reads]=useState(readOrder);
  useEffect(()=>{
   if(waits) return;
-  let gone=false;
-  void fetch(`/api/agent-plugins?${new URLSearchParams({company,agent:agent.id})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<{plugins:{name:string,on:boolean,why:string,trying:boolean}[]}>:null).catch(()=>null)
-   .then(answer=>{ if(gone) return; setNow(answer?.plugins.find(one=>one.name===plugin.id&&!one.trying)??null); setRead(true); });
-  return ()=>{ gone=true; };
- },[waits,company,agent.id,plugin.id]);
+  return reads.ask(()=>fetch(`/api/agent-plugins?${new URLSearchParams({company,agent:agent.id})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<{plugins:{name:string,on:boolean,why:string,trying:boolean}[]}>:null),
+   answer=>{ setNow(answer.plugins.find(one=>one.name===plugin.id&&!one.trying)??null); setRead(true); },{failed:()=>{ setNow(null); setRead(true); }});
+ },[waits,company,agent.id,plugin.id,reads]);
  const done=press?.at==='connected'||!press&&!!now?.on&&!now.why;
  const pressable=usePressers(company,person); const pressers=read?pressable:null;
  // A press that installed it after its Turn went on tells the Agent once, from whichever box shows it then.

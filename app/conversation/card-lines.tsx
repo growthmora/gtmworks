@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -50,23 +51,21 @@ export function SignInLine({company,signIn,rise}:{company:string,signIn:RunStepS
  const {t}=useI18n(); const {cb,c}=useConversationText(); const openSheet=useAppsSheet(); const reader=useAppsReader(company); const changed=useAppsChanges();
  // Whether another Agent has the App on decides if a press opens a window first (app/app-sign-in.ts); no App is tested for it.
  const apps=useCompanyApps(reader,{tests:false});
- const [state,setState]=useState<'waiting'|'connecting'|'connected'|'taken'>('waiting'); const [error,setError]=useState('');
+ const [reads]=useState(readOrder); const [state,setState]=useState<'waiting'|'connecting'|'connected'|'taken'>('waiting'); const [error,setError]=useState('');
  const name=appByKey(signIn.app)?.name??signIn.app;
  useEffect(()=>{
-  let live=true;
-  void fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(signIn.agent.id)}`,{cache:'no-store'})
-   .then(response=>response.ok?response.json():null).catch(()=>null).then(body=>{
-    if(!live||!Array.isArray(body?.tools)) return;
+  return reads.ask(()=>fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(signIn.agent.id)}`,{cache:'no-store'})
+   .then(response=>response.ok?response.json():null),body=>{
+    if(!Array.isArray(body.tools)) return;
     const tool=(body.tools as {key:string,state:string}[]).find(one=>one.key===signIn.app);
     // A read that finds the App with the Agent again (given again from its page, or a read before it that answered from a
     // list kept from before the give) offers the sign-in again; a sign-in on its way is left as it is.
     const gone=!tool||tool.state==='missing'||tool.state==='turnedOff';
     setState(now=>gone?(now==='waiting'?'taken':now):(now==='taken'?'waiting':now));
    });
-  return ()=>{ live=false; };
   // Read again on every App change this tab makes or hears of: an Undo pressed in this open Conversation takes the
   // sign-in away at once (#2737).
- },[company,signIn.agent.id,signIn.app,changed]);
+ },[company,signIn.agent.id,signIn.app,changed,reads]);
  if(state==='taken') return <li className={`note note--icon${rise}`} data-kind="sign-in" data-state="taken"><ShellIcon name="plug" className="note__icon"/>
   <span>{cb('chatAppTaken',name,signIn.agent.name)}</span>
   {openSheet&&<button type="button" className="link-btn note__link" onClick={event=>openSheet(event.currentTarget,signIn.app,signIn.agent.id)}>{c('chatAppTakenOpen',name)}</button>}</li>;
