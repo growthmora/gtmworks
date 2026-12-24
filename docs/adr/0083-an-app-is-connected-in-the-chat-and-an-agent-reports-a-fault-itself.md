@@ -15,6 +15,9 @@ where nobody presses a box and no message brings a file, so its length does not 
 Amended by #4563 (2026-12-24): the same box offers a Skill of the Skills hub (decision 9). The box's rule is left out of a
 Routine's run too.
 
+Amended by #4564 (2026-12-24): and a plugin of Hermes's own catalogue
+([ADR 0087](0087-an-agent-offers-a-plugin-in-the-chat-and-one-that-breaks-is-switched-off.md)).
+
 ## Context
 
 - An Agent that needed an App sent the person to another screen, and could not start on an App that was not there yet.

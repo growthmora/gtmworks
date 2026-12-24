@@ -27,23 +27,31 @@ import type { Thought } from '@/lib/conversations';
 type OnClock={since?:number};
 export type LiveRun=Omit<LiveView,'now'>&{now:(NonNullable<LiveView['now']>&OnClock)|null,ended?:true,until?:number,calls?:Record<string,number>}&OnClock;
 
-// The reply that lands after live steps were drawn takes their place (#646): the turn it is drawn in does not rise in
-// again, and its list is drawn open if the person opened the live one. `newest` is the newest reply now. A Run whose
-// events ended is over once a newer reply lands, so its view is no longer drawn, though the place may still wait on a
-// next Run (a queued turn, or the next Agent a message called) that is not read yet; a Run still streaming is never
-// taken for over, whatever else the place draws meanwhile. Whether the live list is open is kept here, per Run, so a
-// read again of the same Run draws it as it was. Kept as state from the render before, as React keeps it.
-export function useLanding<Id>({working,live,newest}:{working:boolean,live:LiveRun|null,newest:Id|null}) {
- const [shown,setShown]=useState<string|null>(null); const [landed,setLanded]=useState<{id:Id|null,open:boolean}>({id:null,open:false});
+// The words of a reply being written, as they are drawn. A MEDIA line (ADR 0028) names a file, listed under the reply once it
+// lands (#880): it is never shown as words, nor is a bare path in an Agent's work folder (#1319). The page holds no profile,
+// and this view serves nothing, so a path in any Agent's work folder is hidden here.
+const wordsOf=(reply:string|undefined)=>reply?takeFileTags(reply,anyAgent).body:'';
+
+// The reply that lands after live steps (#646) or live words (#4775) were drawn takes their place: the turn it is drawn in
+// does not rise in again, then or as a later one lands, and its list is drawn open if the person opened the live one.
+// `newest` is the newest reply now, `reply` the words of the one being written. A Run whose events ended is over once a
+// newer reply lands, so its view is no longer drawn, though the place may still wait on a next Run (a queued turn, or the
+// next Agent a message called) that is not read yet; a Run still streaming is never taken for over, whatever else the
+// place draws meanwhile. A Run drawn live has landed once it is drawn no more: nothing works, it is over, or the place
+// follows another Run already. Whether the live list is open is kept here, per Run, so a read again of the same Run draws
+// it as it was. Kept as state from the render before, as React keeps it.
+export function useLanding<Id>({working,live,reply,newest}:{working:boolean,live:LiveRun|null,reply?:string,newest:Id|null}) {
+ const [shown,setShown]=useState<string|null>(null); const [landed,setLanded]=useState<ReadonlyMap<Id,boolean>>(()=>new Map());
  const [openRun,setOpenRun]=useState<string|null>(null);
  const [ended,setEnded]=useState<{run:string,newest:Id|null}|null>(null);
  if(live?.ended&&ended?.run!==live.run) setEnded({run:live.run,newest});
  const over=!!live?.ended&&ended?.run===live.run&&ended.newest!==newest;
- if(working&&!over&&!!live?.steps.length&&shown!==live.run) setShown(live.run);
- if((!working||over)&&shown!==null) { setShown(null); setLanded({id:newest,open:openRun===shown}); }
+ const drawn=working&&!over?live:null;
+ if(shown!==null&&shown!==drawn?.run) { setShown(null); if(newest!==null) setLanded(new Map([...landed,[newest,openRun===shown]])); }
+ else if(drawn&&shown===null&&(drawn.steps.length||wordsOf(reply))) setShown(drawn.run);
  const run=live?.run??null;
  return {view:over?null:live,open:run!==null&&openRun===run,toggled:(open:boolean)=>setOpenRun(open?run:null),
-  landed:(id:Id)=>landed.id!==null&&id===landed.id,opened:(id:Id)=>landed.id!==null&&id===landed.id&&landed.open};
+  landed:(id:Id)=>landed.has(id),opened:(id:Id)=>landed.get(id)===true};
 }
 
 // The line under the transcript while an Agent works: the live line, "Thinking" while no Run's view is drawn yet (#756).
@@ -90,10 +98,7 @@ export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,thought,thinki
  // Its face is 24px and alive, in the state the chat's head and the sidebar show (#700): thinking until the Run's first
  // step, working after it. Past replies are 20px and still.
  const state=useAgentState(face,'working');
- // A MEDIA line (ADR 0028) names a file, listed under the reply once it lands (#880): it is never shown as words, nor
- // is a bare path in an Agent's work folder (#1319). The page holds no profile, and this view serves nothing, so a path
- // in any Agent's work folder is hidden here.
- const written=reply?takeFileTags(reply,anyAgent).body:'';
+ const written=wordsOf(reply);
  // The call made now, drawn running at the end of the list where its view names it (#1475).
  const running=details&&view?.now?.call?view.now:null;
  return <li className="turn turn--agent msg" data-author="agent" data-live>

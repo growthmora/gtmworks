@@ -5,6 +5,7 @@ import { QuestionPartsCard } from '@/app/question-parts-card';
 import type { ReplyCard as Card } from '@/lib/conversations';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AppBox } from '@/app/conversation/app-box';
+import { PluginBox } from '@/app/conversation/plugin-box';
 import { SkillBox } from '@/app/conversation/skill-box';
 
 // The card the open Run waits on (#878), drawn as every card of a reply is (app/reply-card.tsx): a question, or a
@@ -32,7 +33,7 @@ export function AskingCard({company,conversation,agent,asking,writer,chips,settl
    return {ok:response.ok,body:await response.json() as Record<string,unknown>};
   } catch { return {ok:false,body:{}}; }
  });
- // The boxes for an Administrator's press, one for each App (#4561) or Skill (#4563) the Agent asked for. "Not now" closes the whole request.
+ // The boxes for an Administrator's press, one for each App (#4561), Skill (#4563) or plugin (#4564) the Agent asked for. "Not now" closes the whole request.
  if(asking.card.kind==='box') {
   const {settled}=asking; const connected=settled&&'connected' in settled?settled.connected:[];
   const leave=async()=>{
@@ -41,7 +42,8 @@ export function AskingCard({company,conversation,agent,asking,writer,chips,settl
    settle({kind:'box',id,connected:[]}); return null;
   };
   return <>{asking.card.apps.map(app=><AppBox key={`${id}:${app}`} company={company} agent={agent} card={id} app={app} live waits={!settled} connected={connected.includes(app)} writer={writer} leave={settled?undefined:leave}/>)}
-   {asking.card.skills.map(skill=><SkillBox key={`${id}:${skill.id}`} company={company} agent={agent} card={id} skill={skill} live waits={!settled} installed={connected.includes(skill.id)} writer={writer} leave={settled?undefined:leave}/>)}</>;
+   {asking.card.skills.map(skill=><SkillBox key={`${id}:${skill.id}`} company={company} agent={agent} card={id} skill={skill} live waits={!settled} installed={connected.includes(skill.id)} writer={writer} leave={settled?undefined:leave}/>)}
+   {asking.card.plugins.map(plugin=><PluginBox key={`${id}:${plugin.id}`} company={company} agent={agent} card={id} plugin={plugin} live waits={!settled} installed={connected.includes(plugin.id)} writer={writer} leave={settled?undefined:leave}/>)}</>;
  }
  const card=askingCard({...asking,card:asking.card});
  // A question of several parts on a Turn on the Engine's socket (#1484) is answered part by part and confirmed once.

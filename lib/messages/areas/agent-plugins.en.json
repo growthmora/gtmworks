@@ -1,0 +1,23 @@
+{
+  "agentPluginsTitle": "Plugins",
+  "agentPluginsReading": "Reading plugins…",
+  "agentPluginsUnread": "The plugins can’t be read now.",
+  "agentPluginsNone": "None yet. {0} offers one in a chat when it needs a tool it doesn’t have.",
+  "agentPluginsShared": "{0} shares its profile, so it can’t have plugins of its own.",
+  "agentPluginsOfficial": "Official",
+  "agentPluginsVerified": "Trusted source",
+  "agentPluginsCommunity": "Community",
+  "agentPluginsKeeper": "kept by {0}",
+  "agentPluginsOn": "On",
+  "agentPluginsOff": "Off",
+  "agentPluginsNotRunning": "Not running: {0}",
+  "agentPluginsOffSince": "Switched off by an update: {0}",
+  "agentPluginsStopped": "It didn’t run, so it is switched off again. {0}",
+  "agentPluginsMissing": "Missing a key: {0}",
+  "agentPluginsBusy": "Working…",
+  "agentPluginsRemove": "Remove",
+  "agentPluginsRemoveLabel": "Remove {0}",
+  "agentPluginsRemoveSure": "Remove it",
+  "agentPluginsKeep": "Keep",
+  "agentPluginsFailed": "The Engine did not answer. Try again."
+}

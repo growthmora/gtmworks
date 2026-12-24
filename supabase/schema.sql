@@ -7430,6 +7430,28 @@ end $_$;
 ALTER FUNCTION public.log_agent_morning(c uuid, agent uuid, old_value text, new_value text, change uuid) OWNER TO postgres;
 
 --
+-- Name: log_agent_plugin(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_agent_plugin(c uuid, agent uuid, act text, plugin text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare held public.hermes_agents;
+begin
+ if not public.is_company_owner(c) then raise exception 'agentPluginNotAllowed' using errcode='42501'; end if;
+ select * into held from public.hermes_agents a where a.company_id=c and a.id=log_agent_plugin.agent;
+ if not found or act is null or act not in ('installed','on','off','removed','stopped') or plugin is null or plugin !~ '^[a-z0-9_-]{1,64}$'
+  then raise exception 'agentPluginInvalid' using errcode='22023'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  select c,by.id,public.log_actor_kind(c,by.id),coalesce((select p.name from public.people p where p.id=by.id),'gtmworks'),'agent',held.id,'agent_plugin_'||act,
+   jsonb_build_object('plugin',plugin,'agent_name',held.name),'hermes_agent_audit',nextval('public.agent_log_ids'),now()
+  from (select case when act='stopped' then null else (select auth.uid()) end as id) by;
+end $_$;
+
+ALTER FUNCTION public.log_agent_plugin(c uuid, agent uuid, act text, plugin text) OWNER TO postgres;
+
+--
 -- Name: log_agent_setting(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -24571,6 +24593,13 @@ GRANT ALL ON FUNCTION public.log_agent_instructions(c uuid, agent uuid) TO authe
 
 REVOKE ALL ON FUNCTION public.log_agent_morning(c uuid, agent uuid, old_value text, new_value text, change uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_agent_morning(c uuid, agent uuid, old_value text, new_value text, change uuid) TO authenticated;
+
+--
+-- Name: FUNCTION log_agent_plugin(c uuid, agent uuid, act text, plugin text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_agent_plugin(c uuid, agent uuid, act text, plugin text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_agent_plugin(c uuid, agent uuid, act text, plugin text) TO authenticated;
 
 --
 -- Name: FUNCTION log_agent_setting(c uuid, agent uuid, field text, old_value text, new_value text); Type: ACL; Schema: public; Owner: postgres

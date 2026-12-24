@@ -163,6 +163,38 @@ test('no stylesheet under app/ styles unnamed parts from aria-busy, so a poll do
   for (const file of stylesheets) assert.deepEqual(busyToAnyPart(css(file)), [], file);
 });
 
+/**
+ * Rules that go from `:has()`, or from the document's `data-opening` (components/face-life), to a part they do not name.
+ * Chromium keeps one list of what to style again for every `:has()` rule, and one for an attribute: a single rule that
+ * ends in "any child" makes each change that any of them looks at style the whole page again (#4510).
+ * @param {string} text the stylesheet, comments removed
+ */
+const wholePage = text => [...text.matchAll(/(?<=^|[{};])([^{};]*(?::has\(|\[data-opening)[^{};]*)\{/g)]
+  .flatMap(match => topLevel(match[1], /,/))
+  .filter(one => {
+    const parts = topLevel(one, /[\s>+~]/), last = parts.at(-1) ?? '';
+    /** @param {string} part @returns {boolean} */
+    const named = part => {
+      const list = part.match(/^:(?:is|where)\((.*)\)/);
+      return list ? topLevel(list[1], /,/).every(inner => named(topLevel(inner, /[\s>+~]/).at(-1) ?? '')) : /^[.#[\w]/.test(part);
+    };
+    return parts.slice(0, -1).some(part => /:has\(|\[data-opening/.test(part)) && !named(last);
+  });
+
+test('the guard catches a rule from :has() or data-opening to a part it does not name', () => {
+  assert.equal(wholePage('.gw .card:has(.pick) > :nth-last-child(2) { padding: 0; }').length, 1);
+  assert.equal(wholePage('.gw .a { color: red; } .gw .b, .gw .c:has(> .d) * { opacity: 0; }').length, 1);
+  assert.equal(wholePage('.gw .card:has(.pick) > :is(.foot, :last-child) { padding: 0; }').length, 1);
+  assert.equal(wholePage('.gw .app-content[data-opening] > :not(.page-loading) { display: none; }').length, 1);
+  assert.deepEqual(wholePage('.gw .card > :is(.foot, .bar):has(+ .pick) { padding: 0; }'), []);
+  assert.deepEqual(wholePage('.gw:has(.view > .window[open]) :is(.top, .head) { display: none; }'), []);
+  assert.deepEqual(wholePage('html[data-opening] .gw .face .breath { animation-play-state: paused; }'), []);
+});
+
+test('no stylesheet under app/ styles unnamed parts from :has() or data-opening, so a press does not style the whole page', () => {
+  for (const file of stylesheets) assert.deepEqual(wholePage(css(file)), [], file);
+});
+
 test('no component of ours outside the Paperclip copies uses Tailwind transition-all', () => {
   /** @param {string} dir @returns {string[]} */
   const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
