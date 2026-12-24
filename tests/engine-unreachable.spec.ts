@@ -30,7 +30,7 @@ test('an Engine that is not running says so once in Settings, keeps a message in
   await fake.stop();
 
   await page.goto('/c/rs-learning/settings?section=models');
-  await expect(page.locator('#sub-no-engine')).toHaveText('The Agents’ Engine isn’t running. Ask the install owner to start it.');
+  await expect(page.locator('#sub-no-engine')).toHaveText('The Agents’ Engine isn’t running. The install owner can start it from the server.');
   await expect(page.locator('#md-providers').getByRole('button')).toHaveCount(0);
   await expect(page.locator('#sub-openai-codex, #add-sub-openai-codex')).toHaveCount(0);
   await expect(page.locator('#md-providers code')).toHaveCount(0);
