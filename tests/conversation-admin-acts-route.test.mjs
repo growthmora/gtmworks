@@ -50,6 +50,7 @@ const stubs=new Map(Object.entries({
  'lib/diagnostics.mjs':`export const withActionLog=(_name,fn)=>fn; export const logActionFailure=()=>{}; export const messageSentLine=()=>'';`,
  'lib/provider-models.mjs':`
   export const serverAccessReader=async()=>null;
+  export const providerSwitchOff=async()=>false;
   export const modelOffered=()=>false;
   export const readModelAccess=async()=>({entries:[]});
   export const offeredModels=()=>[];`,
