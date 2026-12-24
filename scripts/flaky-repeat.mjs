@@ -5,14 +5,18 @@
 //
 //   node scripts/flaky-repeat.mjs plan
 //       reads PR_BODY, EVENT_NAME and REPO; reads each issue the body closes once, through `gh api`; writes
-//       `flaky-repeat=true|false` and `flaky-tests=<json>` to GITHUB_OUTPUT
+//       `flaky-repeat=true|false`, `flaky-tests=<json>` and `flaky-marks` (the tests' marks, for the job's name) to
+//       GITHUB_OUTPUT. A title or body edited alone (EVENT_ACTION, BASE_FROM) also reads what the runs on HEAD_SHA say of
+//       each test (#4674), leaves out the ones they passed, failed or are repeating, and writes those as `flaky-on-head`
 //   node scripts/flaky-repeat.mjs run <tests.json>
 //       repeats each test (ci.sh flaky-repeat, with the lanes up): says how many repeats ran and how many failed; exits 1
 //       when one failed
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { alsoRecordItems } from './flaky-record.mjs';
 
@@ -87,9 +91,8 @@ export function testsToRepeat(body, issues, options) {
     const own = testOf(issue.title);
     if (!own) unread.push({ issue: issue.number, title: issue.title });
     for (const found of [own, ...alsoRecordItems(issue.body).map(line => testOf(line, { merged: true }))]) {
-      // Once per title and kind: a cut title shows the text of the exact title it starts, and both must run.
       if (!found) continue;
-      const key = `${found.title}\n${found.cut}`;
+      const key = identity(found);
       if (seen.has(key)) continue;
       seen.add(key);
       tests.push({ issue: issue.number, ...found });
@@ -98,12 +101,50 @@ export function testsToRepeat(body, issues, options) {
   return { tests, unread };
 }
 
-/** The issues whose tests this event's run repeats: what a pull request's body closes, on every event of the pull request
- * (opened, pushed to, reopened or edited), so a closing line added after a run gets its verdict from the edit's own run and
- * no earlier edit's cancelled run can leave it without one. Only a pull request has a body: the queue, main and a manual
- * run repeat nothing here. */
+/** The issues whose tests this event's pull request must have repeated: what its body closes, on every event of the pull
+ * request (opened, pushed to, reopened or edited), so a closing line added after a run gets its verdict and no earlier
+ * edit's cancelled run can leave it without one. Only a pull request has a body: the queue, main and a manual run repeat
+ * nothing here. */
 export function issuesToRead({ event, body }) {
   return event === 'pull_request' ? closedIssues(body) : [];
+}
+
+// One title and kind is one test: a cut title shows the text of the exact title it starts, and both must run.
+const identity = test => `${test.title}\n${test.cut}`;
+
+/** A test's mark: eight hex digits of its title. The `flaky-repeat` job carries the mark of each test it repeats in its
+ * name (`flaky-repeat (1a2b3c4d 5e6f7a8b)`), so the commit's check runs alone say which tests a run repeated (#4674). */
+export const markOf = test => createHash('sha256').update(identity(test)).digest('hex').slice(0, 8);
+
+const isRepeat = check => check.name.startsWith('flaky-repeat');
+const inRun = (check, run) => Boolean(run) && Boolean(check.details_url?.includes(`/runs/${run}/`));
+
+/** What the head's other runs say of the test with this mark: the newest `flaky-repeat` check run that names it, finished
+ * or still running, or null. A skipped or cancelled one repeated nothing to the end, so it says nothing. */
+export function resultOnHead(checks, mark, runId) {
+  return checks
+    .filter(check => isRepeat(check) && !inRun(check, runId) && !['skipped', 'cancelled'].includes(check.conclusion)
+      && check.name.match(/\b[0-9a-f]{8}\b/g)?.includes(mark))
+    .sort((a, b) => b.id - a.id)[0] ?? null;
+}
+
+/** Which of an edit's tests to repeat, and which the head's runs answer for (#4674): passed, failed or being repeated
+ * there. An edit often lands seconds after the push it follows, while that push's code run has not registered its
+ * `flaky-repeat` job, not even as skipped, and so has not said what it repeats: it is waited for, bounded. When the bound
+ * runs out the edit repeats the tests itself, so none passes unproven. `fetchRuns` gives the head's CI runs of a pull
+ * request (`{ id, status }`), read before the check runs so a run that ends in between is never missed. */
+export async function splitOnHead(tests, { runId, fetchChecks, fetchRuns, waitSeconds = 900, everySeconds = 30, now = Date.now, sleep: pause = sleep }) {
+  const deadline = now() + waitSeconds * 1000;
+  for (;;) {
+    const running = fetchRuns().filter(run => String(run.id) !== String(runId) && run.status !== 'completed');
+    const checks = fetchChecks();
+    const onHead = tests.filter(item => resultOnHead(checks, markOf(item), runId));
+    const repeat = tests.filter(item => !onHead.includes(item));
+    const silent = running.filter(run => !checks.some(check => isRepeat(check) && inRun(check, run.id)));
+    if (repeat.length === 0 || silent.length === 0 || now() >= deadline) return { repeat, onHead };
+    console.log(`Waiting for run ${silent.map(run => run.id).join(', ')} on the same head to say which flaky tests it repeats.`);
+    await pause(Math.max(0, Math.min(everySeconds * 1000, deadline - now())));
+  }
 }
 
 /** Every test entry of a Playwright JSON report: one per repeat, per project. */
@@ -143,7 +184,14 @@ function readIssue(repo, number) {
   return JSON.parse(read.stdout);
 }
 
-function plan(env) {
+function readLines(path, jq) {
+  const read = spawnSync('gh', ['api', path, '--paginate', '--jq', jq], { encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
+  // A read that fails fails the plan: a test the head failed is never repeated in its place.
+  if (read.status !== 0) throw new Error(`reading ${path} failed: ${(read.stderr || read.error?.message || '').trim()}`);
+  return read.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line));
+}
+
+async function plan(env) {
   const repo = env.REPO;
   const numbers = issuesToRead({ event: env.EVENT_NAME, body: env.PR_BODY });
   const issues = numbers.map(number => readIssue(repo, number)).filter(Boolean);
@@ -152,9 +200,21 @@ function plan(env) {
     console.log(`#${issue.number} is labelled flaky: ${tests.filter(item => item.issue === issue.number).length} test(s) to repeat ${REPEATS} times.`);
   }
   for (const { issue, title } of unread) console.log(`::warning::#${issue} is labelled flaky but its title names no test (${title}); only its "## Also records" list is repeated.`);
-  if (numbers.length === 0) console.log('This run repeats no flaky test.');
-  output('flaky-repeat', tests.length > 0 ? 'true' : 'false');
-  output('flaky-tests', JSON.stringify(tests));
+  // A title or body edited alone changes no code (#2407), so what the head's runs say of a test stands (#4674). A new base
+  // branch moves the diff, so that edit repeats every test, as a push does.
+  const edit = env.EVENT_ACTION === 'edited' && !env.BASE_FROM;
+  const { repeat, onHead } = edit && tests.length > 0 ? await splitOnHead(tests, {
+    runId: env.RUN_ID,
+    fetchChecks: () => readLines(`repos/${repo}/commits/${env.HEAD_SHA}/check-runs?per_page=100&filter=all`, '.check_runs[] | {id, name, status, conclusion, details_url}'),
+    fetchRuns: () => readLines(`repos/${repo}/actions/workflows/ci.yml/runs?event=pull_request&head_sha=${env.HEAD_SHA}&per_page=100`, '.workflow_runs[] | {id, status}'),
+  }) : { repeat: tests, onHead: [] };
+  for (const item of onHead) console.log(`#${item.issue}: ${item.title}: a run on this head answers for it, so this edit does not repeat it.`);
+  if (repeat.length === 0) console.log('This run repeats no flaky test.');
+  const marks = items => items.map(markOf).join(' ');
+  output('flaky-repeat', repeat.length > 0 ? 'true' : 'false');
+  output('flaky-tests', JSON.stringify(repeat));
+  output('flaky-marks', repeat.length > 0 ? ` (${marks(repeat)})` : '');
+  output('flaky-on-head', marks(onHead));
 }
 
 function run(file, env) {
@@ -215,7 +275,7 @@ function run(file, env) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === 'plan') {
-    plan(process.env);
+    await plan(process.env);
   } else if (process.argv[2] === 'run' && process.argv[3]) {
     run(process.argv[3], process.env);
   } else {

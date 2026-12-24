@@ -12,6 +12,7 @@ promise; a title or body edited alone passes with the fast job and every suite s
 promise, and the required check waits for the `edit-code-result` job's answer (#2443).
 promise: the flaky repeat is a stage of its own (#2545): `changes` reads the issues a pull request body closes and answers `flaky-repeat`, its job is skipped unless asked for (a pull request that closes no `flaky` issue, the queue, main and a manual run answer `false`).
 promise; it takes the tests as a file and runs `./ci.sh flaky-repeat`, its ceiling is a hang's, and `check` is red when it was asked for and not green.
+promise; its name carries the marks of the tests it repeats, and the tests an edit left to the head's runs reach `edit-code-result` (#4674).
 promise: `ci.sh integration` turns `--shard` into the shard's spec files, passes every other argument on without one, and refuses them beside it, where Playwright would run the shard's files and theirs alike (#653).
 promise: (#69, #76, #258, #259, #335, #403, #404, #405, #406, #408, #410, #411, #421, #653, #1221, #2494, #2407)
 promise: a pull request run a newer run of the same pull request superseded (a newer head, or a newer edit for an edit's run; a same-named branch elsewhere is not it) passes naming that run, and any other cancel is still red, a push run followed only by an edit included (#2867); `check` asks only when a stage was cancelled, before any step can fail, with `actions: read`, and skips every judging step on a superseded run; the step's read of the branch's runs is proved through the real process with a `gh` stub.
@@ -23,3 +24,4 @@ decision, extended (#2317): a pull request over the specs budget is judged by th
 decision, extended (#2600)
 decision, extended (#2800): the smoke set and the boot proof are stages of their own, which the fast gate asks for and the whole suite does not; the gate passes with every stage of the whole suite skipped and is red when either is not green.
 decision, extended (#2867)
+decision, extended (#4674)

@@ -19,10 +19,14 @@
 // A manual `repeat` run (#2566) tested chosen specs, not the head's code, so it is no code result either, however it
 // ended (#3662): it is known by its name, REPEAT_BY_HAND, on a run by hand. A run that also ran the whole suite keeps
 // the whole suite's name, and is judged by its ordinary jobs; its `repeat (n)` legs are no judged job.
+// The flaky tests this edit left to the head's runs (#4674, FLAKY_ON_HEAD: their marks, from scripts/flaky-repeat.mjs) are
+// judged here too: each by the newest `flaky-repeat` result on the head that names it, waited for while it runs, so a failed
+// repeat stays red after any number of edits. A repeat the edit was not given is not read: its body closes no such issue.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { resultOnHead } from './flaky-repeat.mjs';
 
 // The name `ci.yml`'s `run-name` gives a manual run that repeats chosen browser tests (#3662).
 export const REPEAT_BY_HAND = 'CI, repeat by hand';
@@ -59,8 +63,10 @@ const newest = checks => {
  * has not registered after its judged jobs is `open`, its green so far not yet its result (#2648). A code run whose newest result for a
  * job is cancelled, with no failure beside it, is left out while another code run exists; a snapshot holding such runs
  * alone is `cancelled`, waited for like `none`, and names the cancel at the bound: no code run has decided the head.
+ * `flakyMarks` are the flaky tests the edit left to the head's runs (#4674): `repeats` holds the check runs that answer for
+ * them, judged like a suite, and `unrepeated` the marks none answers for (a repeat cancelled since), which are waited for.
  */
-export function judge(checks, runId, workflowRuns = []) {
+export function judge(checks, runId, workflowRuns = [], flakyMarks = []) {
   const byRun = new Map();
   for (const check of checks) {
     if (runId && check.details_url?.includes(`/runs/${runId}/`)) continue;
@@ -100,12 +106,17 @@ export function judge(checks, runId, workflowRuns = []) {
   const cancelledJobs = code.length ? [] : results(newest(runs.flatMap(run => results(run.jobs)))).filter(check => check.conclusion === 'cancelled');
   const cancelled = cancelledJobs.length || code.length ? cancelledJobs
     : runs.filter(run => cancelledRun.has(run.id)).map(run => ({ name: `run ${run.id}`, run: run.id }));
-  const open = results(latest).filter(check => check.status !== 'completed');
-  const red = results(latest).filter(check => check.status === 'completed' && check.conclusion !== 'success');
+  const answers = flakyMarks.map(mark => resultOnHead(checks, mark, runId));
+  const repeats = [...new Set(answers.filter(Boolean))];
+  const unrepeated = flakyMarks.filter((_, index) => !answers[index]);
+  const all = [...results(latest), ...repeats];
+  const open = all.filter(check => check.status !== 'completed');
+  const red = all.filter(check => check.status === 'completed' && check.conclusion !== 'success');
   // The code runs that still owe jobs: what they registered so far may all be green, but it is not their result yet.
   const unfinished = code.filter(run => !run.finished).map(run => ({ run: run.id, names: [...run.jobs.keys()].sort() }));
-  const state = red.length ? 'red' : open.length || unfinished.length ? 'open' : latest.size ? 'green' : cancelled.length ? 'cancelled' : 'none';
-  return { state, latest, open, red, cancelled, unfinished };
+  const state = red.length ? 'red' : open.length || unfinished.length ? 'open'
+    : latest.size ? (unrepeated.length ? 'open' : 'green') : cancelled.length ? 'cancelled' : 'none';
+  return { state, latest, open, red, cancelled, unfinished, repeats, unrepeated };
 }
 
 /** What a verdict prints, as [stream, line] pairs: the job's log reads as the edit's reason. */
@@ -113,12 +124,14 @@ export function report(verdict, waitSeconds = 0) {
   if (verdict.state === 'superseded') {
     return [['log', `This edit's commit is superseded by ${verdict.by}: the pull request's head moved, so that head's own run judges it.`]];
   }
-  if (verdict.state === 'green') return [['log', `The commit's suites are green: ${[...verdict.latest.keys()].sort().join(', ')}.`]];
-  if (!verdict.latest.size && verdict.cancelled?.length) {
+  if (verdict.state === 'green') return [['log', `The commit's suites are green: ${[...verdict.latest.keys(), ...verdict.repeats.map(check => check.name)].sort().join(', ')}.`]];
+  // A failed flaky repeat is named even when no code run decided the head.
+  const decided = verdict.latest.size || verdict.red.length;
+  if (!decided && verdict.cancelled?.length) {
     const rest = 'rerun the code: no other run tested the head, so an edit alone has nothing to rest on.';
     return verdict.cancelled.map(check => ['error', check.run ? `The commit's code run ${check.run} was cancelled, ${rest}` : `The commit's newest ${check.name} result is cancelled, ${rest}`]);
   }
-  if (!verdict.latest.size) return [['error', "The commit has no finished code result for an edit to rest on: its suites ran nowhere, or none has finished."]];
+  if (!decided) return [['error', "The commit has no finished code result for an edit to rest on: its suites ran nowhere, or none has finished."]];
   const lines = [];
   if (verdict.waitedOut && (verdict.open.length || verdict.unfinished.length)) {
     const minutes = Math.round(waitSeconds / 60);
@@ -128,6 +141,7 @@ export function report(verdict, waitSeconds = 0) {
   for (const check of verdict.red) lines.push(['error', `The commit's newest ${check.name} result is ${result(check)}, not a green suite; an edit alone cannot pass over it.`]);
   if (verdict.waitedOut) {
     for (const { run, names } of verdict.unfinished) lines.push(['error', `The commit's code run ${run} had not finished its jobs when the wait ran out: it has registered ${names.join(', ')} so far.`]);
+    if (verdict.unrepeated.length) lines.push(['error', `The run that repeated the flaky test(s) ${verdict.unrepeated.join(', ')} on this commit was cancelled: rerun its flaky-repeat job, then this one.`]);
   }
   return lines;
 }
@@ -141,19 +155,19 @@ export function report(verdict, waitSeconds = 0) {
  * is read before the first read and after every pause: once it is not `headSha`, the verdict is `superseded` (#3540). `now`
  * and `sleep` are given so a test drives the clock instead of waiting.
  */
-export async function waitFor(fetchChecks, { runId, headSha, fetchHead = () => '', fetchRuns = () => [], waitSeconds = 0, everySeconds = 60, now = Date.now, sleep: pause = sleep } = {}) {
+export async function waitFor(fetchChecks, { runId, headSha, flakyMarks = [], fetchHead = () => '', fetchRuns = () => [], waitSeconds = 0, everySeconds = 60, now = Date.now, sleep: pause = sleep } = {}) {
   // A bound or a poll that is not a number would keep the deadline from ever passing; judge at once instead.
   const wait = Number.isFinite(waitSeconds) && waitSeconds > 0 ? waitSeconds : 0;
   const every = Number.isFinite(everySeconds) && everySeconds > 0 ? everySeconds : 60;
   const deadline = now() + wait * 1000;
-  const read = () => judge(fetchChecks(), runId, fetchRuns());
+  const read = () => judge(fetchChecks(), runId, fetchRuns(), flakyMarks);
   // The pull request's head when it is no longer this commit, else null: a head that could not be read moves nothing,
   // so the edit keeps today's rules rather than passing on a guess (#3540).
   const movedTo = () => {
     const head = fetchHead();
     return head && headSha && head !== headSha ? head : null;
   };
-  const supersededBy = by => ({ state: 'superseded', by, latest: new Map(), open: [], red: [], cancelled: [], unfinished: [] });
+  const supersededBy = by => ({ state: 'superseded', by, latest: new Map(), open: [], red: [], cancelled: [], unfinished: [], repeats: [], unrepeated: [] });
   let shown = null;
   for (;;) {
     // The head is read before each read of the checks: before the wait, and after every pause.
@@ -168,7 +182,8 @@ export async function waitFor(fetchChecks, { runId, headSha, fetchHead = () => '
       console.log(running ? `Waiting for the commit's code run: ${running} still running.`
         : owing ? `Waiting for the commit's code run: run ${owing} has not registered all its jobs yet.`
         : verdict.state === 'cancelled' ? "Waiting for the commit's code run: the only one on the head was cancelled."
-          : "Waiting for the commit's code run: no suite has registered yet.");
+          : verdict.state === 'open' ? `Waiting for a run on the commit to repeat the flaky test(s) ${verdict.unrepeated.join(', ')}: the one that did was cancelled.`
+            : "Waiting for the commit's code run: no suite has registered yet.");
       shown = waitingOn;
     }
     if (now() >= deadline) return { ...verdict, state: 'red', red: verdict.open, waitedOut: true };
@@ -197,7 +212,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   };
   const asked = Number(process.env.EDIT_WAIT_SECONDS ?? 0);
   const waitSeconds = Number.isFinite(asked) && asked > 0 ? asked : 0;
-  const verdict = await waitFor(readChecks, { runId: process.env.RUN_ID, headSha: process.env.HEAD_SHA, fetchHead: readHead, fetchRuns: readRuns, waitSeconds });
+  const verdict = await waitFor(readChecks, { runId: process.env.RUN_ID, headSha: process.env.HEAD_SHA, flakyMarks: (process.env.FLAKY_ON_HEAD ?? '').split(' ').filter(Boolean), fetchHead: readHead, fetchRuns: readRuns, waitSeconds });
   for (const [stream, line] of report(verdict, waitSeconds)) console[stream](line);
   // `check` reads the newer head from here and judges nothing of this run's (scripts/ci-verdict.mjs superseded).
   if (verdict.state === 'superseded' && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `superseded-by=${verdict.by}\n`);
